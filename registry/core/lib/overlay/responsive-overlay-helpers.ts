@@ -33,10 +33,10 @@ import {
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayHandleRootBridge,
-  ResponsiveOverlayHandleSurfaceSnapshot,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayHandleRootBridge,
+  AdaptiveOverlayHandleSurfaceSnapshot,
+} from "@/lib/adaptive-handle"
 
 export interface UseAnchoredNativeTriggerGuardOptions {
   readonly handle:
@@ -122,7 +122,7 @@ export function useAnchoredNativeTriggerGuard({
 }
 
 /**
- * Anchor resolver for detached `ResponsiveOverlayHandle` usage on anchored
+ * Anchor resolver for detached `AdaptiveOverlayHandle` usage on anchored
  * Native Surfaces: requires `requestedTriggerId` to be mounted when provided,
  * falls back to a lone mounted inline or detached trigger when unanchored, and
  * returns `null` when absent or ambiguous so callers close instead of letting Base UI throw.
@@ -204,7 +204,7 @@ function createInlineTriggerStore(): InlineTriggerRegistry {
 
 /**
  * Tracks mounted inline trigger ids for anchored overlays that also accept a
- * detached `ResponsiveOverlayHandle` via a lightweight external store so
+ * detached `AdaptiveOverlayHandle` via a lightweight external store so
  * mounting inline triggers while closed incurs zero root re-renders.
  */
 export function useInlineTriggerRegistry(): InlineTriggerRegistry {
@@ -913,7 +913,7 @@ export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
   readonly isDetached: boolean
   readonly overlayContext?: OverlayTriggerContextLike | null | undefined
   readonly overlaySurface?: OverlayTriggerSurfaceLike | null | undefined
-  readonly handleSnapshot: ResponsiveOverlayHandleSurfaceSnapshot
+  readonly handleSnapshot: AdaptiveOverlayHandleSurfaceSnapshot
   readonly isSurface: (value: string | null | undefined) => value is S
   readonly fallbackSurface: S
 }
@@ -989,7 +989,7 @@ export type OverlayPrimitiveHandleBridgeState<Payload = unknown> =
 
 export interface OverlayPrimitiveHandleBridge<Payload = unknown> {
   /** Pass to `useResponsiveOverlayController({ primitiveHandleAdapter })`. */
-  readonly adapter: ResponsiveOverlayHandleRootBridge<Payload> | undefined
+  readonly adapter: AdaptiveOverlayHandleRootBridge<Payload> | undefined
   /** Internal state updater invoked by `useOverlaySurfaceHandles`. */
   readonly syncState: (next: OverlayPrimitiveHandleBridgeState<Payload>) => void
 }
@@ -997,12 +997,12 @@ export interface OverlayPrimitiveHandleBridge<Payload = unknown> {
 export const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = Object.freeze([])
 
 /**
- * Creates a reusable `ResponsiveOverlayHandleRootBridge` for Tier 1–3 overlays
+ * Creates a reusable `AdaptiveOverlayHandleRootBridge` for Tier 1–3 overlays
  * so roots do not repeat per-Surface `primitiveHandleAdapter` boilerplate.
  * Pair with `useOverlaySurfaceHandles` after resolving the active Surface.
  */
 export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): OverlayPrimitiveHandleBridge<Payload> {
   const handleRef = useRef(handle)
   const stateRef = useRef<OverlayPrimitiveHandleBridgeState<Payload>>({
@@ -1023,7 +1023,7 @@ export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
   )
 
   const stableAdapter = useMemo<
-    ResponsiveOverlayHandleRootBridge<Payload>
+    AdaptiveOverlayHandleRootBridge<Payload>
   >(() => {
     const openAnchored = (
       activeHandle: AnchoredOverlayPrimitiveHandleLike<Payload>,
@@ -1126,7 +1126,7 @@ export interface UseDetachedOverlayTriggerOptions<
   Payload = unknown,
   TElement extends HTMLElement = HTMLElement,
 > {
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle: AdaptiveOverlayHandle<Payload> | undefined
   readonly id: string | undefined
   readonly payload: Payload | undefined
   readonly overlayContext?: OverlayTriggerContextLike | null | undefined

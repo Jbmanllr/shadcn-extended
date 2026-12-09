@@ -19,8 +19,9 @@
       "target": "@ui/systheme-breadcrumb.tsx"
     },
     {
-      "path": "registry/core/hooks/use-responsive-breadcrumb-collapse.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-responsive-breadcrumb-collapse.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-responsive-breadcrumb-collapse.ts"
     }
   ],
   "categories": ["responsive", "navigation", "breadcrumb"],

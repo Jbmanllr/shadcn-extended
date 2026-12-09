@@ -23,7 +23,7 @@ import {
   ResponsiveAdaptedOverlayTrigger,
 } from "@/components/ui/responsive-overlay"
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 export type HoverCardRootKind = "entity" | "link"
 
@@ -64,7 +64,7 @@ type AnchorAttrKey = (typeof ANCHOR_ATTR_KEYS)[number]
 type AnchorOnlyAttributes = Pick<ComponentProps<"a">, AnchorAttrKey>
 
 export function getPreviewCardPrimitiveHandle<Payload>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): PreviewCardPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(handle, "hover-card", () =>
     PreviewCardPrimitive.createHandle<Payload>(),
@@ -72,7 +72,7 @@ export function getPreviewCardPrimitiveHandle<Payload>(
 }
 
 export function getPopoverPrimitiveHandle<Payload>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): PopoverPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(handle, "popover", () =>
     PopoverPrimitive.createHandle<Payload>(),
@@ -163,7 +163,7 @@ export interface SysthemeHoverCardTriggerProps<Payload = unknown>
     Omit<HTMLAttributes<HTMLElement>, "className" | "style" | "onClick">,
     AnchorOnlyAttributes,
     SysthemeHoverCardHoverProps {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly payload?: Payload | undefined
   readonly disabled?: boolean | undefined
   readonly nativeButton?: boolean | undefined

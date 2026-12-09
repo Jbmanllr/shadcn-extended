@@ -1,0 +1,20 @@
+{
+  "name": "use-adaptive-selection",
+  "type": "registry:hook",
+  "title": "useAdaptiveSelection Hook",
+  "description": "Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/systheme/react-utils"],
+  "files": [
+    {
+      "path": "registry/core/hooks/use-adaptive-selection.ts",
+      "type": "registry:hook"
+    }
+  ],
+  "categories": ["responsive", "hooks"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useAdaptiveSelection<T>()` with composable `getTabsProps()` and `getAccordionProps()` prop-getters for composing unmodified stock `Tabs` and `Accordion` primitives with zero UI code.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

@@ -29,7 +29,7 @@ import {
   type ResolvedSurfaceVariant,
   type ResponsiveConfig,
 } from "@/lib/responsive-engine"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 function resolveHoverCardViaSsr(options: {
   readonly ssrBreakpoint?: "base" | "sm" | "md"
@@ -459,7 +459,7 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
   })
 
   it("renders detached handle triggers cleanly during SSR", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
     const html = renderToString(
       <div>
         <SysthemeHoverCardTrigger
@@ -786,7 +786,7 @@ describe("SysthemeHoverCard & SysthemeLinkHoverCard SSR", () => {
   })
 
   it("reuses nativeHandle from useAnchoredOverlayController without duplicate getPrimitiveHandle lookups and aligns adapted Sheet body spacing", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
     const getPrimitiveSpy = vi.spyOn(handle, "getPrimitiveHandle")
 
     renderToString(

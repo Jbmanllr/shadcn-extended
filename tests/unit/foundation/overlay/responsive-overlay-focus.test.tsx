@@ -4,7 +4,7 @@ import {
   createNonModalFocusController,
   registerTrapFocusOutsideDismiss,
 } from "@/lib/responsive-overlay-focus"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 const DOCUMENT_POSITION_PRECEDING = 2
 const DOCUMENT_POSITION_FOLLOWING = 4
@@ -457,7 +457,7 @@ describe("registerTrapFocusOutsideDismiss (F4 nested LIFO ownership & F20 touch/
     const detachedTrigger = doc.body.appendChild(
       doc.createHTMLElement({ id: "detached-trig" }),
     )
-    const handle = createResponsiveOverlayHandle()
+    const handle = createAdaptiveOverlayHandle()
     const unregisterTrigger = handle.registerTrigger("detached-trig", {
       element: detachedTrigger as unknown as HTMLElement,
     })

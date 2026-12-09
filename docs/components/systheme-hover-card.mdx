@@ -16,7 +16,7 @@ related:
 
 - You want rich entity previews on hover/focus with fine pointers that automatically adapt into a **Popover** on coarse touch screens and into a **Drawer** or **Sheet** on narrow **Breakpoints**.
 - You need `<a href>` link previews (`SysthemeLinkHoverCard`) that navigate directly on coarse touch taps by default with zero double-tap trap, or opt into touch previews with a reachable link inside content.
-- You want to share one detached `createResponsiveOverlayHandle<Payload>()` across multiple hover targets or triggers.
+- You want to share one detached `createAdaptiveOverlayHandle<Payload>()` across multiple hover targets or triggers.
 
 ### Avoid when
 
@@ -196,7 +196,7 @@ export function TouchOptInLinkPreview() {
 
 ### Detached Handle with Modal Popover & Per-Surface Close
 
-Share a single `createResponsiveOverlayHandle<Payload>()` across multiple team member triggers with per-**Surface** `modal` and `showCloseButton` configuration.
+Share a single `createAdaptiveOverlayHandle<Payload>()` across multiple team member triggers with per-**Surface** `modal` and `showCloseButton` configuration.
 
 ```tsx
 "use client"
@@ -215,7 +215,7 @@ import {
   SysthemeHoverCardTitle,
   SysthemeHoverCardTrigger,
 } from "@/components/ui/systheme-hover-card"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface TeamMemberPayload {
   readonly handle: string
@@ -238,7 +238,7 @@ const TEAM_MEMBERS: readonly TeamMemberPayload[] = [
 
 export function DetachedHoverCardHandle() {
   const [teamHandle] = useState(() =>
-    createResponsiveOverlayHandle<TeamMemberPayload>(),
+    createAdaptiveOverlayHandle<TeamMemberPayload>(),
   )
 
   return (
@@ -312,7 +312,7 @@ Defaults by explicit root:
 
 - **Single 4-Surface controller**: `SysthemeHoverCard` and `SysthemeLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` wrapping unmodified host `SheetContent` + CSS `:has(~)` non-modal backdrop hiding per ADR-0015), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
 - **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer-<edge>"` and `"sheet-<edge>"` literals.
-- **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.
+- **Detached handles**: supports `createAdaptiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.
 - **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/hover-card`, `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched. `Portal`, `Overlay`, and `Arrow` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
 

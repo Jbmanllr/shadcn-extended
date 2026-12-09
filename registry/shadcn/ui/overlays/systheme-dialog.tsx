@@ -62,9 +62,9 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type SysthemeDialogSurface = "dialog" | "drawer" | "sheet"
 
@@ -92,7 +92,7 @@ export interface SysthemeDialogProps<
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?:
     RefObject<DialogPrimitive.Root.Actions | null> | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
@@ -100,7 +100,7 @@ export interface SysthemeDialogProps<
   /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: SysthemeDialogSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 export type SysthemeDialogTriggerState = DialogPrimitive.Trigger.State
@@ -109,7 +109,7 @@ export interface SysthemeDialogTriggerProps<Payload = unknown> extends Omit<
   DialogPrimitive.Trigger.Props<Payload>,
   "handle"
 > {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
 }
 
 export type SysthemeDialogContentState = Pick<
@@ -180,7 +180,7 @@ const DialogDisablePointerDismissalContext = createContext<boolean>(false)
 const DialogShowCloseButtonContext = createContext<boolean>(false)
 
 function getDialogPrimitiveHandle<Payload>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): DialogPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(handle, "dialog", () =>
     DialogPrimitive.createHandle<Payload>(),

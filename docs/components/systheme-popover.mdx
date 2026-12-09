@@ -195,7 +195,7 @@ export function DimensionsPopover() {
 
 ### Anchored Detached Handle & Modal Popover
 
-Use `createResponsiveOverlayHandle<Payload>()` with `id` on each trigger so the anchored `"popover"` **Native Surface** positions against the active trigger. When `modal` is enabled on `"popover"`, mount `SysthemePopoverClose` inside content.
+Use `createAdaptiveOverlayHandle<Payload>()` with `id` on each trigger so the anchored `"popover"` **Native Surface** positions against the active trigger. When `modal` is enabled on `"popover"`, mount `SysthemePopoverClose` inside content.
 
 ```tsx
 "use client"
@@ -214,11 +214,11 @@ import {
   SysthemePopoverTitle,
   SysthemePopoverTrigger,
 } from "@/components/ui/systheme-popover"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 export function AnchoredDetachedPopover() {
   const [handle] = useState(() =>
-    createResponsiveOverlayHandle<{ readonly label: string }>(),
+    createAdaptiveOverlayHandle<{ readonly label: string }>(),
   )
 
   return (
@@ -288,7 +288,7 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach
 - **Positioning & hover prop isolation**: `Popover` positioning props (`align`, `alignOffset`, `side`, `sideOffset`) on `SysthemePopoverContent` and hover props (`openOnHover`, `delay`, `closeDelay`) on `SysthemePopoverTrigger` apply strictly on `"popover"` and are stripped on **Drawer** and **Sheet** so they never collide with **Sheet**'s viewport **Edge Direction**.
 - **Per-Surface `modal` defaults**: defaults to `{ popover: false, drawer: true, sheet: true }`, overridable with a scalar (`boolean | "trap-focus"`) or partial per-**Surface** map.
 - **Modal `"popover"` close control**: `SysthemePopoverClose` renders Base UI's `Popover.Close` on `"popover"` (and `DrawerClose` / `SheetClose` on adapted **Surfaces**). When `modal !== false` on `"popover"`, mount `SysthemePopoverClose` inside `SysthemePopoverContent` (a dev-only warning fires if omitted).
-- **Detached handle anchor safety**: `createResponsiveOverlayHandle<Payload>()` supports anchored `handle.open(triggerId)` across all 3 **Surfaces**. On the anchored `"popover"` **Native Surface**, unanchored calls (`open(null)` / `openWithPayload(payload)`) fall back to a lone mounted trigger or close gracefully with a dev warning rather than throwing.
+- **Detached handle anchor safety**: `createAdaptiveOverlayHandle<Payload>()` supports anchored `handle.open(triggerId)` across all 3 **Surfaces**. On the anchored `"popover"` **Native Surface**, unanchored calls (`open(null)` / `openWithPayload(payload)`) fall back to a lone mounted trigger or close gracefully with a dev warning rather than throwing.
 - **Mobile Drawer hygiene**: when resolved to `"drawer"`, `SysthemePopover` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable inner container (`min-h-0 flex-1`) and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`).
 - **Unmodified host wrapping & missing stock sub-part fill (ADR-0002)**: wraps `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched, importing `Popover.Close` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export a close wrapper. `Portal`, `Overlay`, and `Arrow` are intentionally omitted.
 - **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015)**: **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `responsive-overlay`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.

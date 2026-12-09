@@ -30,7 +30,7 @@ import {
   SysthemePopoverContent,
   SysthemePopoverTrigger,
 } from "@/components/ui/systheme-popover"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createOverlayChangeEventDetails } from "@/lib/responsive-overlay-helpers"
 
 function parsePx(value: string): number {
@@ -47,7 +47,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
   it("exempts detached handle triggers under trap-focus, captures stopPropagation, and uses ownerDocument", async () => {
     await page.viewport(1280, 800)
     type ItemPayload = { readonly id: string; readonly label: string }
-    const handle = createResponsiveOverlayHandle<ItemPayload>()
+    const handle = createAdaptiveOverlayHandle<ItemPayload>()
     const openChanges: Array<{
       readonly open: boolean
       readonly reason: string
@@ -207,7 +207,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
   })
 
   it("avoids controlled open-echo self-re-renders and ignores refused controlled open metadata", async () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     const cleanupA = handle.registerTrigger("ctrl-a", { payload: { id: "A" } })
     const cleanupB = handle.registerTrigger("ctrl-b", { payload: { id: "B" } })
 
@@ -313,7 +313,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
 
   it("derives handle-backed uncontrolled defaultOpen, disabled, and native-reset synchronously", async () => {
     // 1. Handle-backed defaultOpen: open === true on Commit 1 (zero closed-to-open flash)
-    const defaultOpenHandle = createResponsiveOverlayHandle<string>()
+    const defaultOpenHandle = createAdaptiveOverlayHandle<string>()
     const defaultOpenCommits: boolean[] = []
 
     function DefaultOpenProbe() {
@@ -349,7 +349,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
     }
 
     // 2. Dynamic disabled=true on open handle-backed uncontrolled overlay: zero 1-commit open lag
-    const disabledHandle = createResponsiveOverlayHandle<string>()
+    const disabledHandle = createAdaptiveOverlayHandle<string>()
     const disabledCommits: Array<{
       readonly disabled: boolean
       readonly open: boolean
@@ -403,7 +403,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
 
     // 3. resetUncontrolledOpenOnNative on handle-backed uncontrolled overlay: zero 1-commit open lag
     await page.viewport(390, 844)
-    const nativeResetHandle = createResponsiveOverlayHandle<string>()
+    const nativeResetHandle = createAdaptiveOverlayHandle<string>()
     const nativeCommits: Array<{
       readonly surface: string
       readonly open: boolean
@@ -464,7 +464,7 @@ describe("ResponsiveOverlay hardening (#228)", () => {
 
   it("mounts handle-backed anchored popover with inline trigger in 1 commit and anchors handle.open(null)", async () => {
     await page.viewport(1280, 800)
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     let childRenders = 0
 
     function CountingBody({ children }: { readonly children: ReactNode }) {

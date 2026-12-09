@@ -1,0 +1,20 @@
+{
+  "name": "use-overlay-outside-dismiss",
+  "type": "registry:hook",
+  "title": "useOverlayOutsideDismiss Hook",
+  "description": "Opt-in capture-phase outside-press dismissal hook for modal=\"trap-focus\" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/systheme/react-utils"],
+  "files": [
+    {
+      "path": "registry/core/hooks/use-overlay-outside-dismiss.ts",
+      "type": "registry:hook"
+    }
+  ],
+  "categories": ["responsive", "hooks", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` and `registerOverlayOutsideDismiss` for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

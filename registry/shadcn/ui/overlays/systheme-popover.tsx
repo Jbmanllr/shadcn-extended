@@ -62,9 +62,9 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type SysthemePopoverSurface = "popover" | "drawer" | "sheet"
 
@@ -75,7 +75,7 @@ function isResponsivePopoverSurface(
 }
 
 function getPopoverPrimitiveHandle<Payload>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): PopoverPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(handle, "popover", () =>
     PopoverPrimitive.createHandle<Payload>(),
@@ -138,7 +138,7 @@ export interface SysthemePopoverProps<
    * Modal behavior per **Surface**. Defaults to `{ popover: false, drawer: true, sheet: true }`.
    */
   readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
@@ -146,7 +146,7 @@ export interface SysthemePopoverProps<
   /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: SysthemePopoverSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 export function SysthemePopover<
@@ -247,7 +247,7 @@ export interface SysthemePopoverTriggerProps<Payload = unknown> extends Omit<
   PopoverPrimitive.Trigger.Props<Payload>,
   "handle"
 > {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
 }
 
 export function SysthemePopoverTrigger<Payload = unknown>({

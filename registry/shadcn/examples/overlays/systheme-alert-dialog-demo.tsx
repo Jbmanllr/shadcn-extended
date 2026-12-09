@@ -19,7 +19,7 @@ import {
   SysthemeAlertDialogTrigger,
 } from "@/components/ui/systheme-alert-dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface ApiKeyRow {
   readonly id: string
@@ -55,7 +55,7 @@ export function SysthemeAlertDialogDemo() {
 
   const [apiKeys, setApiKeys] = useState<readonly ApiKeyRow[]>(INITIAL_API_KEYS)
   const [revokeHandle] = useState(() =>
-    createResponsiveOverlayHandle<ApiKeyRow>(),
+    createAdaptiveOverlayHandle<ApiKeyRow>(),
   )
   const deleteTimerRef = useRef<number | null>(null)
 

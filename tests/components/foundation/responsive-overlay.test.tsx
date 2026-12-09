@@ -66,12 +66,12 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  createResponsiveOverlayHandle,
-  useResponsiveOverlayHandleSnapshot,
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  createAdaptiveOverlayHandle,
+  useAdaptiveOverlayHandleSnapshot,
+  useAdaptiveOverlayHandleSurface,
+  type AdaptiveOverlayHandle,
+  type AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
 import {
   emulateSafeAreaInsets,
@@ -114,9 +114,9 @@ function TestOverlayHarness<Payload = unknown>({
   ) => void
   readonly modal?: ResponsiveModalProp<TestOverlaySurface>
   readonly disablePointerDismissal?: boolean
-  readonly handle?: ResponsiveOverlayHandle<Payload>
+  readonly handle?: AdaptiveOverlayHandle<Payload>
   readonly drawerSnapPoints?: DrawerSnapPointsConfig
-  readonly children: ReactNode | ResponsiveOverlayPayloadRenderFn<Payload>
+  readonly children: ReactNode | AdaptiveOverlayPayloadRenderFn<Payload>
 }) {
   const primitiveHandleRef = useRef<
     DialogPrimitive.Handle<Payload> | DrawerPrimitive.Handle<Payload> | null
@@ -281,12 +281,12 @@ function DetachedTrigger<Payload>({
   payload,
   children,
 }: {
-  readonly handle: ResponsiveOverlayHandle<Payload>
+  readonly handle: AdaptiveOverlayHandle<Payload>
   readonly id: string
   readonly payload: Payload
   readonly children: ReactNode
 }) {
-  const snapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const snapshot = useAdaptiveOverlayHandleSnapshot(handle)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
@@ -613,11 +613,11 @@ describe("responsive-overlay runtime", () => {
       .not.toBeInTheDocument()
   })
 
-  it("synchronizes detached createResponsiveOverlayHandle triggers, payloads, open(null), openWithPayload, and focus recovery across live Surface swaps", async () => {
+  it("synchronizes detached createAdaptiveOverlayHandle triggers, payloads, open(null), openWithPayload, and focus recovery across live Surface swaps", async () => {
     await page.viewport(1200, 800)
 
     type RowItem = { readonly id: string; readonly name: string }
-    const handle = createResponsiveOverlayHandle<RowItem>()
+    const handle = createAdaptiveOverlayHandle<RowItem>()
 
     await render(
       <div>
@@ -1216,7 +1216,7 @@ describe("responsive-overlay runtime", () => {
     await uncontrolledView.unmount()
 
     // 3. Controlled handle-backed overlay preserves handle semantics and no-ops when open
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const handleEvents: Array<{
       readonly open: boolean
       readonly reason: string
@@ -1277,7 +1277,7 @@ describe("responsive-overlay runtime", () => {
 
     // 4. Uncontrolled handle-backed overlay without primitiveHandleAdapter commits
     //    imperative open in ONE atomic subscriber notification and returns boolean.
-    const rawHandle = createResponsiveOverlayHandle<string>()
+    const rawHandle = createAdaptiveOverlayHandle<string>()
     const rawSnapshots: Array<{
       readonly open: boolean
       readonly openedWithoutTrigger: boolean
@@ -1337,7 +1337,7 @@ describe("responsive-overlay runtime", () => {
     await page.viewport(1200, 800)
 
     type RowItem = { readonly id: string; readonly name: string }
-    const handle = createResponsiveOverlayHandle<RowItem>()
+    const handle = createAdaptiveOverlayHandle<RowItem>()
 
     const view = await render(
       <div>
@@ -1409,7 +1409,7 @@ describe("responsive-overlay runtime", () => {
   })
 
   it("enforces cancelable veto ordering on handle.open/openWithPayload/close and controller actions even when the primitive adapter does not dispatch", async () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const cleanupA = handle.registerTrigger("t-a", { payload: "alpha" })
     const cleanupB = handle.registerTrigger("t-b", { payload: "beta" })
 
@@ -1513,7 +1513,7 @@ describe("responsive-overlay runtime", () => {
   })
 
   it("keeps useResponsiveOverlaySurface and useResponsiveOverlayActions consumers stable when open state or payload toggles (F-07)", async () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const counts = {
       surface: 0,
       actions: 0,
@@ -1718,7 +1718,7 @@ describe("responsive-overlay runtime", () => {
   })
 
   it("preserves defaultTriggerId across lazy trigger mount and live Surface swaps, with zero unrelated detached trigger re-renders on open/close", async () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const triggerRenderCounts = new Map<string, number>()
 
     const DetachedRowTrigger = memo(function DetachedRowTrigger({
@@ -1728,7 +1728,7 @@ describe("responsive-overlay runtime", () => {
       readonly id: string
       readonly label: string
     }) {
-      const surfaceSlice = useResponsiveOverlayHandleSurface(handle)
+      const surfaceSlice = useAdaptiveOverlayHandleSurface(handle)
       useEffect(() => {
         triggerRenderCounts.set(id, (triggerRenderCounts.get(id) ?? 0) + 1)
       })

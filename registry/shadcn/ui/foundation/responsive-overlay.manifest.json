@@ -2,12 +2,13 @@
   "name": "responsive-overlay",
   "type": "registry:ui",
   "title": "Responsive Overlay Runtime",
-  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
+  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createAdaptiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "drawer",
     "sheet",
     "button",
+    "Jbmanllr/systheme/adaptive-handle",
     "Jbmanllr/systheme/react-utils",
     "Jbmanllr/systheme/runtime-primitives",
     "Jbmanllr/systheme/use-responsive-surface",
@@ -55,12 +56,14 @@
   },
   "files": [
     {
-      "path": "registry/core/lib/responsive-overlay-focus.ts",
-      "type": "registry:lib"
+      "path": "registry/core/lib/overlay/responsive-overlay-focus.ts",
+      "type": "registry:lib",
+      "target": "@lib/responsive-overlay-focus.ts"
     },
     {
-      "path": "registry/core/lib/responsive-overlay-helpers.ts",
-      "type": "registry:lib"
+      "path": "registry/core/lib/overlay/responsive-overlay-helpers.ts",
+      "type": "registry:lib",
+      "target": "@lib/responsive-overlay-helpers.ts"
     },
     {
       "path": "registry/shadcn/ui/foundation/responsive-overlay-controller.tsx",
@@ -71,11 +74,6 @@
       "path": "registry/shadcn/ui/foundation/responsive-overlay.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-overlay.tsx"
-    },
-    {
-      "path": "registry/core/lib/runtime/responsive-overlay-handle.ts",
-      "type": "registry:lib",
-      "target": "@lib/responsive-overlay-handle.ts"
     }
   ],
   "categories": ["responsive", "overlay"],

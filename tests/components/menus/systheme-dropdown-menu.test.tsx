@@ -28,7 +28,7 @@ import {
   SysthemeDropdownMenuTrigger,
 } from "@/components/ui/systheme-dropdown-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
@@ -524,7 +524,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
     // 3. Multi-trigger detached handle across Dropdown -> Sheet -> Drawer -> Dropdown + unanchored guard
     warnSpy.mockClear()
     await page.viewport(1200, 800)
-    const multiHandle = createResponsiveOverlayHandle<{
+    const multiHandle = createAdaptiveOverlayHandle<{
       readonly label: string
     }>()
 
@@ -637,7 +637,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
     // 4. Unanchored openWithPayload WITH a lone mounted inline trigger falls back safely across Drawer -> Dropdown with zero warnings
     warnSpy.mockClear()
     await page.viewport(390, 844)
-    const loneHandle = createResponsiveOverlayHandle<{
+    const loneHandle = createAdaptiveOverlayHandle<{
       readonly summary: string
     }>()
 
@@ -1203,7 +1203,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
 
   it("cleans up detached trigger registrations after re-renders and unmount (F1 regression)", async () => {
     await page.viewport(1440, 900)
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     const stablePayload = { id: "stable-row" }
 
     function DetachedMenuHarness() {
@@ -1390,7 +1390,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
     // Controlled + handle unanchored guard on "dropdown" notifies onOpenChange(false, details)
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     await page.viewport(1440, 900)
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const unanchoredCalls: Array<{
       readonly open: boolean
       readonly reason: string
@@ -1800,7 +1800,7 @@ describe("SysthemeDropdownMenu in Playwright Chromium", () => {
       }
 
       // 3. Imperative open via handle.open(...) while disabled={true} is canceled and stays closed
-      const impHandle = createResponsiveOverlayHandle<string>()
+      const impHandle = createAdaptiveOverlayHandle<string>()
       const onOpenChangeSpy = vi.fn()
       const impView = await render(
         <div>

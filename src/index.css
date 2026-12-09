@@ -246,3 +246,11 @@
     transition-duration: 0s;
   }
 }
+
+/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018) */
+[data-adaptive-swapped][data-open],
+[data-adaptive-swapped][data-starting-style] {
+  animation: none;
+  animation-duration: 0s;
+  transition-duration: 0s;
+}

@@ -61,16 +61,19 @@
       "target": "@lib/navbar-handle.ts"
     },
     {
-      "path": "registry/core/hooks/use-bar-focus-guard.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-bar-focus-guard.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-bar-focus-guard.ts"
     },
     {
-      "path": "registry/core/hooks/use-bar-keyboard-behavior.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-bar-keyboard-behavior.ts"
     },
     {
-      "path": "registry/core/hooks/use-navbar-toggleable.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-navbar-toggleable.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-navbar-toggleable.ts"
     },
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",

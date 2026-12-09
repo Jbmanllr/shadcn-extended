@@ -8,7 +8,8 @@
     "Jbmanllr/systheme/responsive-overlay",
     "Jbmanllr/systheme/responsive-engine",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/adaptive-handle"
   ],
   "files": [
     {

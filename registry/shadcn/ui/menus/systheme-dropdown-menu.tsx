@@ -87,9 +87,9 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type SysthemeDropdownMenuSurface = "dropdown" | "drawer" | "sheet"
 
@@ -154,7 +154,7 @@ export interface SysthemeDropdownMenuProps<
   readonly actionsRef?:
     RefObject<SysthemeDropdownMenuActions | null> | undefined
   readonly modal?: ResponsiveModalProp<SysthemeDropdownMenuSurface> | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly loopFocus?: boolean | undefined
@@ -172,7 +172,7 @@ export interface SysthemeDropdownMenuProps<
   /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: SysthemeDropdownMenuSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 export function SysthemeDropdownMenu<
@@ -318,7 +318,7 @@ export interface SysthemeDropdownMenuTriggerProps<Payload = unknown>
       "handle" | "className" | "style" | "render" | "ref"
     >,
     SysthemeDropdownMenuHoverProps {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly ref?: Ref<HTMLButtonElement> | undefined
   readonly className?:
     | string

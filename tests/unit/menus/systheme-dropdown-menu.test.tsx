@@ -33,7 +33,7 @@ import {
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemeDropdownMenu SSR", () => {
   it("renders deterministically on the server as dropdown at default ssrBreakpoint (md) with all 20 parts", () => {
@@ -148,7 +148,7 @@ describe("SysthemeDropdownMenu SSR", () => {
   })
 
   it("renders detached handle triggers deterministically on the server", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly rowName: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly rowName: string }>()
     const html = renderToString(
       <div>
         <SysthemeDropdownMenuTrigger
@@ -177,7 +177,7 @@ describe("SysthemeDropdownMenu SSR", () => {
   })
 
   it("resolves detached trigger surface and edge from its own handle rather than a nested parent overlay context", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     handle.setActiveSurface("drawer", "top")
     const clientSnapshotHandle = {
       ...handle,

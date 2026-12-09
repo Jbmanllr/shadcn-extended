@@ -60,7 +60,7 @@
 - [Systheme Menubar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-menubar.mdx): Responsive adaptive menubar across Menubar, Drawer, and Sheet Action Sheet with full 16-export host Menubar parity, composable SysthemeMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation. (`systheme-menubar`)
 - [Systheme Navigation Menu](https://github.com/Jbmanllr/systheme/blob/main/docs/components/systheme-navigation-menu.mdx): Responsive adaptive navigation menu across NavigationMenu, Drawer, and Sheet with decoupled Accordion (SysthemeNavigationMenu) and tree-shakable Drilldown (SysthemeNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces. (`systheme-navigation-menu`)
 
-## Tier 1 Registry Catalog (25 Items)
+## Tier 1 Registry Catalog (29 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -73,7 +73,10 @@
 
 ### Public Hooks (`registry:hook`)
 
+- `use-adaptive-overlay`: Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.
+- `use-adaptive-selection`: Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.
 - `use-input-capability`: Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.
+- `use-overlay-outside-dismiss`: Opt-in capture-phase outside-press dismissal hook for modal="trap-focus" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.
 - `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
 
 ### Runnable Demos (`registry:component`)
@@ -87,6 +90,7 @@
 
 ### Internal Tier 1 Foundation
 
+- `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.
 - `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.
 - `input-capability-context` (`registry:lib`): Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
@@ -95,7 +99,7 @@
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-drilldown` (`registry:ui`): Lean Tier 1 single-portal Sheet drill-down store (useSyncExternalStore selector isolation), Escape / CloseWatcher level-pop controller, nested Drawer finalFocus resolver, and stock-first DrilldownSubHeader.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.
-- `responsive-overlay` (`registry:ui`): Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.
+- `responsive-overlay` (`registry:ui`): Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createAdaptiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
@@ -165,7 +169,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (25 Items — 102 Registry Items · 32 Public UI Components · 7 Public Hooks · 32 Runnable Demos Total)
+## Tier 3 Registry Catalog (25 Items — 106 Registry Items · 32 Public UI Components · 10 Public Hooks · 32 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

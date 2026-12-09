@@ -1,0 +1,25 @@
+{
+  "name": "use-adaptive-overlay",
+  "type": "registry:hook",
+  "title": "useAdaptiveOverlay Hook",
+  "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/core/hooks/use-adaptive-overlay.ts",
+      "type": "registry:hook"
+    }
+  ],
+  "categories": ["responsive", "hooks", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useAdaptiveOverlay` and `edgeToDrawerSwipeDirection` for composing unmodified stock `Dialog`, `Drawer`, `Sheet`, `Popover`, and `AlertDialog` primitives directly with `0 B` UI code and `0 B` `adaptive-handle` when unused.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

@@ -6,7 +6,8 @@
   "dependencies": ["@base-ui/react"],
   "registryDependencies": [
     "Jbmanllr/systheme/responsive-overlay",
-    "Jbmanllr/systheme/responsive-engine"
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/adaptive-handle"
   ],
   "files": [
     {

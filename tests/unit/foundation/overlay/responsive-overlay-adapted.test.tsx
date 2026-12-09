@@ -45,7 +45,7 @@ import {
   type OverlaySlotElementsContextValue,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("ResponsiveOverlayProvider split contexts, controller options, OverlaySlotsProvider, and adapted edge/chrome", () => {
   it("preserves exact actions/meta/resolved identities in ResponsiveOverlayProvider and exposes split open-state hooks", () => {
@@ -461,7 +461,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
     ).toBeUndefined()
     expect(createSpy).not.toHaveBeenCalled()
 
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     expect(
       getOverlayPrimitiveHandle(handle, "dialog", createSpy, false),
     ).toBeUndefined()
@@ -491,7 +491,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
   })
 
   it("useUnanchoredOverlayController wires native, drawer, and sheet handles strictly on their active Surface", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const nativeStub = {
       open: vi.fn(),
       openWithPayload: vi.fn(),
@@ -598,7 +598,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
       id,
       hasRootContext,
     }: {
-      readonly handle?: ReturnType<typeof createResponsiveOverlayHandle<string>>
+      readonly handle?: ReturnType<typeof createAdaptiveOverlayHandle<string>>
       readonly id?: string
       readonly hasRootContext?: boolean
     }) {
@@ -660,7 +660,7 @@ describe("Wave 2A shared overlay DRY helpers", () => {
     ).toThrow("Missing dialog root.")
 
     // Detached handle trigger ignores parent sheet provider and reads its own handle
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     handle.setActiveSurface("drawer", "top")
     const ssrHandle = {
       ...handle,

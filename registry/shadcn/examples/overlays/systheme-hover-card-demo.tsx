@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/systheme-hover-card"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface TeamMemberPayload {
   readonly handle: string
@@ -67,7 +67,7 @@ function getInteractionCue(
 
 export function SysthemeHoverCardDemo() {
   const [teamHandle] = useState(() =>
-    createResponsiveOverlayHandle<TeamMemberPayload>(),
+    createAdaptiveOverlayHandle<TeamMemberPayload>(),
   )
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"

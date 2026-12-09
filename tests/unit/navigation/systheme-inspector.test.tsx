@@ -33,7 +33,7 @@ import {
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemeInspector snap-point validation, SSR, and type contracts", () => {
   it("filters snap-point units strictly (accepts px, rem, finite positive numbers; rejects dvh, %, non-positive, non-finite)", () => {
@@ -320,8 +320,8 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     expect(sheetHtml).toContain('data-edge="right"')
   })
 
-  it("renders deterministically on SSR with a detached createResponsiveOverlayHandle and isolates detached triggers from parent overlay contexts", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+  it("renders deterministically on SSR with a detached createAdaptiveOverlayHandle and isolates detached triggers from parent overlay contexts", () => {
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
 
     const html = renderToString(
       <div>
@@ -389,7 +389,7 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     expect(nestedDetachedHtml).not.toContain('data-slot="sheet-trigger"')
 
     // Detached trigger rendered INSIDE an open outer SysthemeInspector must NOT leak outer panelId into aria-controls
-    const innerHandle = createResponsiveOverlayHandle<{
+    const innerHandle = createAdaptiveOverlayHandle<{
       readonly name: string
     }>()
     const detachedInsideOuterHtml = renderToString(

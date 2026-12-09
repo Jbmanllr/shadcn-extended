@@ -505,7 +505,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
     expect(appendix).toContain("32 Public UI Components")
-    expect(appendix).toContain("7 Public Hooks")
+    expect(appendix).toContain("10 Public Hooks")
     expect(appendix).toContain("32 Runnable Demos")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")

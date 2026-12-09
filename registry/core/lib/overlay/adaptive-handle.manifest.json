@@ -1,0 +1,21 @@
+{
+  "name": "adaptive-handle",
+  "type": "registry:lib",
+  "title": "Adaptive Overlay Handle",
+  "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/systheme/runtime-primitives"],
+  "files": [
+    {
+      "path": "registry/core/lib/overlay/adaptive-handle.ts",
+      "type": "registry:lib",
+      "target": "@lib/adaptive-handle.ts"
+    }
+  ],
+  "categories": ["responsive", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` and slice-isolated subscription hooks (`useAdaptiveOverlayHandleSnapshot`, `useAdaptiveOverlayHandleSurface`, `useAdaptiveOverlayHandleState`, `useAdaptiveOverlayHandleTriggerMeta`). Bundles `0 B` whenever not imported.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

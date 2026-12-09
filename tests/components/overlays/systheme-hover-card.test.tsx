@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/systheme-hover-card"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { InputCapability } from "@/lib/input-capability-context"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   nextFrames,
@@ -687,7 +687,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     await page.viewport(1200, 800)
 
-    const multiHandle = createResponsiveOverlayHandle<{
+    const multiHandle = createAdaptiveOverlayHandle<{
       readonly name: string
     }>()
     let setCapabilityControl: ((next: InputCapability) => void) | null = null
@@ -840,7 +840,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
     // Lone inline trigger fallback across Drawer -> hover-card with zero warnings
     warnSpy.mockClear()
     await page.viewport(390, 844)
-    const loneHandle = createResponsiveOverlayHandle<{
+    const loneHandle = createAdaptiveOverlayHandle<{
       readonly summary: string
     }>()
 
@@ -986,7 +986,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
 
     // 1. Initial mount on "drawer" with controlled open + details.cancel() veto
     await page.viewport(390, 844)
-    const drawerHandle = createResponsiveOverlayHandle<CardPayload>()
+    const drawerHandle = createAdaptiveOverlayHandle<CardPayload>()
     const drawerEvents: Array<{
       readonly open: boolean
       readonly canceled: boolean
@@ -1079,7 +1079,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
 
     // 2. Initial mount on "sheet" with controlled open + handle.open(id) / handle.close()
     await page.viewport(700, 800)
-    const sheetHandle = createResponsiveOverlayHandle<CardPayload>()
+    const sheetHandle = createAdaptiveOverlayHandle<CardPayload>()
     const sheetNotifications: boolean[] = []
 
     function ControlledSheetFixture() {
@@ -1136,7 +1136,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
 
     // 3. Initial mount on coarse "popover" with lone-trigger anchor resolution + onOpenChange
     await page.viewport(1200, 800)
-    const popoverHandle = createResponsiveOverlayHandle<CardPayload>()
+    const popoverHandle = createAdaptiveOverlayHandle<CardPayload>()
     const popoverNotifications: boolean[] = []
 
     const popoverView = await render(
@@ -1240,7 +1240,7 @@ describe("SysthemeHoverCard in Playwright Chromium", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     await page.viewport(1200, 800)
 
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
     const events: Array<{
       readonly open: boolean
       readonly canceled: boolean

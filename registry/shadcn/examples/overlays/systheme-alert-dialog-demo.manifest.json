@@ -10,7 +10,7 @@
     "input",
     "spinner",
     "Jbmanllr/systheme/systheme-alert-dialog",
-    "Jbmanllr/systheme/responsive-overlay"
+    "Jbmanllr/systheme/adaptive-handle"
   ],
   "files": [
     {

@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/systheme-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { SysthemeAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-alert-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -857,7 +857,7 @@ describe("SysthemeAlertDialog", () => {
     await page.viewport(1200, 800)
 
     type RowPayload = { readonly id: string; readonly name: string }
-    const handle = createResponsiveOverlayHandle<RowPayload>()
+    const handle = createAdaptiveOverlayHandle<RowPayload>()
     const onDelete = vi.fn()
 
     await render(

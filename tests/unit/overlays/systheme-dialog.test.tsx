@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { registerTrapFocusOutsideDismiss } from "@/lib/responsive-overlay-focus"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createOverlayChangeEventDetails } from "@/lib/responsive-overlay-helpers"
 
 describe("SysthemeDialog SSR", () => {
@@ -85,7 +85,7 @@ describe("SysthemeDialog SSR", () => {
   })
 
   it("renders detached handle triggers deterministically on the server without throwing", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
 
     const html = renderToString(
       <div>
@@ -110,7 +110,7 @@ describe("SysthemeDialog SSR", () => {
   })
 
   it("resolves detached trigger surface from its own handle rather than a nested parent overlay context", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     handle.setActiveSurface("dialog", null)
 
     const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {

@@ -26,7 +26,7 @@ import {
   type SysthemeCommandDialogProps,
 } from "@/components/ui/systheme-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { SysthemeCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/systheme-command-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -1466,7 +1466,7 @@ describe("SysthemeCommandDialog", () => {
       controlled?: boolean
     }) {
       const [handle] = useState(() =>
-        createResponsiveOverlayHandle<{ label: string }>(),
+        createAdaptiveOverlayHandle<{ label: string }>(),
       )
       const [open, setOpen] = useState(false)
 

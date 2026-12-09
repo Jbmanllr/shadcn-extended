@@ -16,7 +16,7 @@ related:
 ### Use when
 
 - You need a centered modal or non-modal **Dialog** on desktop that adapts automatically into a swipeable **Drawer** on phones or a side **Sheet** on tablets.
-- You want a single declarative `responsive` map, normalized scrollable `SysthemeDialogBody`, and shared `createResponsiveOverlayHandle<Payload>()` support across all three **Surfaces**.
+- You want a single declarative `responsive` map, normalized scrollable `SysthemeDialogBody`, and shared `createAdaptiveOverlayHandle<Payload>()` support across all three **Surfaces**.
 
 ### Avoid when
 
@@ -292,7 +292,7 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach
 
 ### `SysthemeDialog`
 
-Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange` (typed with the active `Dialog` | `Drawer` `ChangeEventDetails` union, honoring `eventDetails.cancel()`), `onOpenChangeComplete`, `actionsRef`, `modal` (scalar `boolean | "trap-focus"` or per-**Surface** map, defaulting to `true` on all 3 **Surfaces**), `disablePointerDismissal`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
+Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange` (typed with the active `Dialog` | `Drawer` `ChangeEventDetails` union, honoring `eventDetails.cancel()`), `onOpenChangeComplete`, `actionsRef`, `modal` (scalar `boolean | "trap-focus"` or per-**Surface** map, defaulting to `true` on all 3 **Surfaces**), `disablePointerDismissal`, `handle` (`createAdaptiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/systheme-dialog.tsx"

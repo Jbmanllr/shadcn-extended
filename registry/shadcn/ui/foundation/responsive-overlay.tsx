@@ -64,9 +64,9 @@ import {
   type ResolvedSurfaceVariant,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-} from "@/lib/responsive-overlay-handle"
+  useAdaptiveOverlayHandleSurface,
+  type AdaptiveOverlayHandle,
+} from "@/lib/adaptive-handle"
 import {
   EMPTY_INLINE_TRIGGER_IDS,
   isVerticalEdge,
@@ -1176,7 +1176,7 @@ export function ResponsiveAdaptedOverlayTrigger<Payload = unknown>({
 }: Omit<DrawerPrimitive.Trigger.Props<Payload>, "handle"> & {
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
 }) {
   const resolvedEdge = useResolvedAdaptedEdge(surface, edge)
   if (surface === "drawer") {
@@ -1239,7 +1239,7 @@ export type UseOverlaySurfaceHandlesOptions<
     OverlayPrimitiveHandleLike<Payload>,
 > =
   | {
-      readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+      readonly handle: AdaptiveOverlayHandle<Payload> | undefined
       readonly bridge: OverlayPrimitiveHandleBridge<Payload>
       readonly surface: string
       readonly nativeHandle?: TNativeHandle | undefined
@@ -1248,7 +1248,7 @@ export type UseOverlaySurfaceHandlesOptions<
       readonly getInlineTriggerIds?: (() => readonly string[]) | undefined
     }
   | {
-      readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+      readonly handle: AdaptiveOverlayHandle<Payload> | undefined
       readonly bridge: OverlayPrimitiveHandleBridge<Payload>
       readonly surface: string
       readonly nativeHandle?: OverlayPrimitiveHandleLike<Payload> | undefined
@@ -1317,7 +1317,7 @@ export interface UseAnchoredOverlayControllerOptions<
   readonly isAnchoredSurface?:
     ((surface: TResolvedSurface) => boolean) | undefined
   readonly getNativeHandle: (
-    handle: ResponsiveOverlayHandle<Payload>,
+    handle: AdaptiveOverlayHandle<Payload>,
     surface: TResolvedSurface,
   ) => TNativeHandle | undefined
 }
@@ -1509,7 +1509,7 @@ export interface UseUnanchoredOverlayControllerOptions<
 > {
   readonly getNativeHandle?:
     | ((
-        handle: ResponsiveOverlayHandle<Payload>,
+        handle: AdaptiveOverlayHandle<Payload>,
         surface: TResolvedSurface,
       ) => TNativeHandle | undefined)
     | undefined
@@ -1611,7 +1611,7 @@ export interface UseResolvedOverlayTriggerOptions<
   Payload = unknown,
   TElement extends HTMLElement = HTMLButtonElement,
 > {
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle: AdaptiveOverlayHandle<Payload> | undefined
   readonly id: string | undefined
   readonly payload: Payload | undefined
   readonly ref: Ref<TElement> | undefined
@@ -1656,7 +1656,7 @@ export function useResolvedOverlayTrigger<
 >): ResolvedOverlayTriggerResult<TSurface, TElement> {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
+  const handleSnapshot = useAdaptiveOverlayHandleSurface(handle)
   const generatedInlineId = useId()
   const inlineElementRef = useRef<TElement | null>(null)
   const inlinePayloadRef = useRef<Payload | undefined>(payload)

@@ -36,9 +36,9 @@ import type {
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type SysthemeSheetSurface = "sheet" | "drawer"
 
@@ -74,7 +74,7 @@ export interface SysthemeSheetProps<
     RefObject<DialogPrimitive.Root.Actions | null> | undefined
   readonly modal?: ResponsiveModalProp<SysthemeSheetSurface> | undefined
   readonly disablePointerDismissal?: boolean | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   /** Options applied exclusively when resolved to the `"drawer"` **Surface**. */
@@ -82,14 +82,14 @@ export interface SysthemeSheetProps<
   /** Options applied exclusively when resolved to the `"sheet"` **Surface**. */
   readonly sheetProps?: SysthemeSheetSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 export interface SysthemeSheetTriggerProps<Payload = unknown> extends Omit<
   DialogPrimitive.Trigger.Props<Payload>,
   "handle"
 > {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
 }
 
 export interface SysthemeSheetContentProps extends Omit<

@@ -93,9 +93,9 @@ import {
   type ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type {
   SysthemeHoverCardHoverProps,
@@ -235,13 +235,13 @@ export interface SysthemeHoverCardProps<
   readonly actionsRef?: RefObject<SysthemeHoverCardActions | null> | undefined
   readonly modal?:
     ResponsiveModalProp<"popover" | "drawer" | "sheet"> | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly drawerProps?: SysthemeHoverCardDrawerProps | undefined
   readonly sheetProps?: SysthemeHoverCardSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 export type SysthemeLinkHoverCardProps<

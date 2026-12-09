@@ -26,7 +26,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
 } from "@/components/ui/responsive-overlay"
 import { Slider } from "@/components/ui/slider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDragFromPoint,
@@ -764,7 +764,7 @@ describe("SysthemeInspector", () => {
   })
 
   it("preserves open, payload, and snapPoint across drawer/sheet/panel swaps, resets on close, and morphs drawer edges in place", async () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
 
     function SwapReadout() {
       const { state, actions } = useSysthemeInspector()
@@ -1893,7 +1893,7 @@ describe("SysthemeInspector", () => {
 
     // 2. Detached trigger inside outer panel never leaks outer panelId and binds to its own handle panelId
     await page.viewport(1280, 800)
-    const innerHandle = createResponsiveOverlayHandle<{
+    const innerHandle = createAdaptiveOverlayHandle<{
       readonly name: string
     }>()
     const nestedView = await render(

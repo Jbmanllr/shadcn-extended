@@ -680,10 +680,10 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 32 extended across 5 categories, 7 hooks, 102 total items, transitive item deps & manifest CSS)", () => {
+  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 32 extended across 5 categories, 10 hooks, 106 total items, transitive item deps & manifest CSS)", () => {
     expect(CATALOG_STATS.publicComponents).toBe(32)
-    expect(CATALOG_STATS.hooks).toBe(7)
-    expect(CATALOG_STATS.totalItems).toBe(102)
+    expect(CATALOG_STATS.hooks).toBe(10)
+    expect(CATALOG_STATS.totalItems).toBe(106)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 6,
       menus: 3,
@@ -692,8 +692,8 @@ describe("prepare-registry single-pass orchestrator", () => {
       pickers: 15,
     })
     expect(CATALOG_COMPONENTS).toHaveLength(32)
-    expect(CATALOG_HOOKS).toHaveLength(7)
-    expect(CATALOG_ITEMS).toHaveLength(102)
+    expect(CATALOG_HOOKS).toHaveLength(10)
+    expect(CATALOG_ITEMS).toHaveLength(106)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(24)
@@ -721,9 +721,11 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(byInputEntry?.adaptation).toBe("hybrid")
     expect(byInputEntry?.usesInputCapability).toBe(true)
 
-    // F35: Every hook points to its registry/core/hooks/<name>.ts entrypoint, never a helper lib.
+    // F35: Every hook points to its registry/core/hooks/(navigation/)?<name>.ts entrypoint, never a helper lib.
     for (const hook of CATALOG_HOOKS) {
-      expect(hook.entryFilePath).toBe(`registry/core/hooks/${hook.name}.ts`)
+      expect(hook.entryFilePath).toMatch(
+        new RegExp(`^registry/core/hooks/(?:navigation/)?${hook.name}\\.ts$`),
+      )
     }
 
     // F8: Non-component items (standalone hooks, demos) expose transitive dependencies and manifest CSS.

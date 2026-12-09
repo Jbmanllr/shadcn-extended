@@ -11,7 +11,8 @@
     "Jbmanllr/systheme/use-input-capability",
     "Jbmanllr/systheme/responsive-config",
     "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/use-responsive-surface"
+    "Jbmanllr/systheme/use-responsive-surface",
+    "Jbmanllr/systheme/adaptive-handle"
   ],
   "files": [
     {

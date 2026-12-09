@@ -19,7 +19,7 @@ import {
   type SysthemeDialogChangeEventDetails,
 } from "@/components/ui/systheme-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { SysthemeDialogDemo } from "../../../registry/shadcn/examples/overlays/systheme-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -548,11 +548,11 @@ describe("SysthemeDialog", () => {
     expect(snapWarnings).toHaveLength(1)
   })
 
-  it("supports detached createResponsiveOverlayHandle (open(triggerId), open(null), openWithPayload) across all 3 Surfaces and live swaps", async () => {
+  it("supports detached createAdaptiveOverlayHandle (open(triggerId), open(null), openWithPayload) across all 3 Surfaces and live swaps", async () => {
     await page.viewport(1200, 800)
 
     type ItemPayload = { readonly id: string; readonly label: string }
-    const handle = createResponsiveOverlayHandle<ItemPayload>()
+    const handle = createAdaptiveOverlayHandle<ItemPayload>()
 
     await render(
       <div>
@@ -1154,7 +1154,7 @@ describe("SysthemeDialog", () => {
     await noCloseView.unmount()
 
     // 7. Split overlay contexts isolate SysthemeDialogContent from unrelated detached handle payload updates
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     let contentRenders = 0
     const StaticDialogContent = memo(function StaticDialogContent() {
       return (

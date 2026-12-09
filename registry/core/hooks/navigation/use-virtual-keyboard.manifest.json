@@ -12,8 +12,9 @@
       "target": "@lib/virtual-keyboard.ts"
     },
     {
-      "path": "registry/core/hooks/use-virtual-keyboard.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-virtual-keyboard.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-virtual-keyboard.ts"
     }
   ],
   "categories": ["responsive", "hooks", "navigation"],

@@ -1112,8 +1112,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 102-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 102-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 106-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 106-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1128,8 +1128,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 102
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(102)
-    expect(checkedIn.items).toHaveLength(102)
+    expect(assembled.items).toHaveLength(106)
+    expect(checkedIn.items).toHaveLength(106)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1137,8 +1137,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 102
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(16)
-    expect(countsByType.get("registry:hook")).toBe(7)
+    expect(countsByType.get("registry:lib")).toBe(17)
+    expect(countsByType.get("registry:hook")).toBe(10)
     expect(countsByType.get("registry:ui")).toBe(47)
     expect(countsByType.get("registry:component")).toBe(32)
 

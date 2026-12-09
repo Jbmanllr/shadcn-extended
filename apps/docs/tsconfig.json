@@ -39,10 +39,15 @@
         "../../src/lib/*",
         "../../registry/core/lib/*",
         "../../registry/core/lib/navigation/*",
+        "../../registry/core/lib/overlay/*",
         "../../registry/core/lib/pickers/*",
         "../../registry/core/lib/runtime/*"
       ],
-      "@/hooks/*": ["../../src/hooks/*", "../../registry/core/hooks/*"],
+      "@/hooks/*": [
+        "../../src/hooks/*",
+        "../../registry/core/hooks/*",
+        "../../registry/core/hooks/navigation/*"
+      ],
       "@/*": ["../../src/*"]
     }
   },

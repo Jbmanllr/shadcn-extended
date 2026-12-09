@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/systheme-popover"
 import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemePopover default modal contract", () => {
   it("defaults popover to non-modal and Drawer/Sheet to modal", () => {
@@ -137,7 +137,7 @@ describe("SysthemePopover SSR", () => {
   })
 
   it("renders detached handle triggers deterministically on the server", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const html = renderToString(
       <div>
         <SysthemePopoverTrigger
@@ -237,7 +237,7 @@ describe("SysthemePopover SSR", () => {
   })
 
   it("enforces SysthemePopover API prop contracts (defaultOpen, modal, showCloseButton, closeIcon, focus, handle/payload)", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     const rootProps: SysthemePopoverProps<{ readonly id: string }> = {
       defaultOpen: true,
       modal: { popover: true, drawer: true, sheet: "trap-focus" },

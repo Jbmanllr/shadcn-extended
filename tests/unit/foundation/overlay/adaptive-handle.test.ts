@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
-describe("createResponsiveOverlayHandle", () => {
+describe("createAdaptiveOverlayHandle", () => {
   it("starts closed with a frozen deterministic initial snapshot and SSR server snapshot", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: number }>()
     const snapshot = handle.getSnapshot()
     const serverSnapshot = handle.getServerSnapshot()
 
@@ -25,7 +25,7 @@ describe("createResponsiveOverlayHandle", () => {
 
   it("transitions cleanly across open(triggerId), open(null), openWithPayload(payload), and close()", () => {
     type RowPayload = { readonly rowId: string }
-    const handle = createResponsiveOverlayHandle<RowPayload>()
+    const handle = createAdaptiveOverlayHandle<RowPayload>()
     const listener = vi.fn()
     const unsubscribe = handle.subscribe(listener)
 
@@ -115,7 +115,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("allocates private per-Surface primitive handles lazily and caches them by Surface key", () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const dialogFactory = vi.fn(() => ({ kind: "dialog-handle" }))
     const drawerFactory = vi.fn(() => ({ kind: "drawer-handle" }))
 
@@ -130,7 +130,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("tracks activeSurface updates and avoids stale cleanup during trigger remounts", () => {
-    const handle = createResponsiveOverlayHandle<number>()
+    const handle = createAdaptiveOverlayHandle<number>()
     const listener = vi.fn()
     handle.subscribe(listener)
 
@@ -153,7 +153,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("delegates imperative calls to an attached root bridge and falls back when unhandled", () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
 
     // Bridge handles openWithPayload (simulating onOpenChange veto -> store stays closed)
     const vetoBridge = {
@@ -185,7 +185,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("tracks activeEdge alongside activeSurface and snapshots listeners safely during notification", () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const calls: string[] = []
     const secondRef: { unsub?: () => void } = {}
 
@@ -216,7 +216,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("isolates surface-slice and state-slice subscriptions from bulk trigger mounts and open/close fan-out", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: number }>()
     const surfaceListener = vi.fn()
     const stateListener = vi.fn()
     const fullListener = vi.fn()
@@ -290,7 +290,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("preserves initial activeTriggerId before lazy trigger registration and surfaces payload upon registration", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const stateListener = vi.fn()
     const unsubState = handle.subscribeState(stateListener)
 
@@ -345,7 +345,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("seeds defaultTriggerId immediately when a matching trigger is registered eagerly before syncState", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const stateListener = vi.fn()
     const unsubState = handle.subscribeState(stateListener)
 
@@ -376,7 +376,7 @@ describe("createResponsiveOverlayHandle", () => {
   })
 
   it("isolates trigger-metadata slice notifications from open, surface, and triggerCount updates", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: number }>()
     const triggerMetaListener = vi.fn()
     const stateListener = vi.fn()
 
@@ -458,5 +458,48 @@ describe("createResponsiveOverlayHandle", () => {
     cleanupRow2Updated()
     unsubTriggerMeta()
     unsubState()
+  })
+
+  it("suppresses redundant state commits when registerTrigger receives structurally equivalent inline payloads", () => {
+    interface RowPayload {
+      readonly id: string
+      readonly tags: readonly string[]
+      readonly meta: { readonly label: string }
+    }
+    const handle = createAdaptiveOverlayHandle<RowPayload>()
+    const stateListener = vi.fn()
+    const triggerMetaListener = vi.fn()
+    const unsubState = handle.subscribeState(stateListener)
+    const unsubMeta = handle.subscribeTriggerMeta(triggerMetaListener)
+
+    const c1 = handle.registerTrigger("row-a", {
+      payload: { id: "a", tags: ["urgent"], meta: { label: "Invoice #42" } },
+    })
+    handle.open("row-a")
+    expect(stateListener).toHaveBeenCalledTimes(1)
+    expect(triggerMetaListener).toHaveBeenCalledTimes(1)
+    const snapAfterOpen = handle.getStateSnapshot()
+
+    // Re-register active trigger with a fresh inline object literal carrying identical fields
+    const c2 = handle.registerTrigger("row-a", {
+      payload: { id: "a", tags: ["urgent"], meta: { label: "Invoice #42" } },
+    })
+    expect(stateListener).toHaveBeenCalledTimes(1)
+    expect(triggerMetaListener).toHaveBeenCalledTimes(1)
+    expect(handle.getStateSnapshot()).toBe(snapAfterOpen)
+
+    // Genuine field change notifies subscribers once
+    const c3 = handle.registerTrigger("row-a", {
+      payload: { id: "a", tags: ["paid"], meta: { label: "Invoice #42" } },
+    })
+    expect(stateListener).toHaveBeenCalledTimes(2)
+    expect(triggerMetaListener).toHaveBeenCalledTimes(2)
+    expect(handle.getStateSnapshot().payload?.tags).toEqual(["paid"])
+
+    c1()
+    c2()
+    c3()
+    unsubState()
+    unsubMeta()
   })
 })

@@ -881,10 +881,10 @@ describe(
 
       // 4. ADR_0012_BAR_INDICATOR_FILES dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
       for (const hookFile of [
-        "registry/core/hooks/use-bar-focus-guard.ts",
-        "registry/core/hooks/use-bar-keyboard-behavior.ts",
-        "registry/core/hooks/use-navbar-toggleable.ts",
-        "registry/core/hooks/use-nav-indicator.ts",
+        "registry/core/hooks/navigation/use-bar-focus-guard.ts",
+        "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
+        "registry/core/hooks/navigation/use-navbar-toggleable.ts",
+        "registry/core/hooks/navigation/use-nav-indicator.ts",
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       ]) {
         expect(ADR_0012_BAR_INDICATOR_FILES.has(hookFile), hookFile).toBe(true)
@@ -904,7 +904,7 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/core/hooks/use-bar-keyboard-behavior.ts",
+          "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
         ),
       ).toHaveLength(1)
 

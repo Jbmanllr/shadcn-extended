@@ -16,7 +16,7 @@ related:
 
 - You need a destructive or irreversible confirmation prompt that cannot be dismissed accidentally by outside clicks or **Drawer** swipe gestures.
 - You want `role="alertdialog"` semantics and WAI-ARIA `Cancel`-first `initialFocus` preserved consistently across **AlertDialog** (**Native Surface**), **Drawer**, and **Sheet**.
-- You need a single confirmation dialog shared across table or list rows via `createResponsiveOverlayHandle<Payload>()`.
+- You need a single confirmation dialog shared across table or list rows via `createAdaptiveOverlayHandle<Payload>()`.
 
 ### Avoid when
 
@@ -218,7 +218,7 @@ export function AsyncAndTypedConfirmation() {
 
 ### Detached Multi-Row Handle
 
-Share one `<SysthemeAlertDialog>` instance across multiple table or list rows via `createResponsiveOverlayHandle<Payload>()` and payload render-prop children.
+Share one `<SysthemeAlertDialog>` instance across multiple table or list rows via `createAdaptiveOverlayHandle<Payload>()` and payload render-prop children.
 
 ```tsx
 "use client"
@@ -237,7 +237,7 @@ import {
   SysthemeAlertDialogTitle,
   SysthemeAlertDialogTrigger,
 } from "@/components/ui/systheme-alert-dialog"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface ApiKeyRow {
   readonly id: string
@@ -253,7 +253,7 @@ const API_KEYS: readonly ApiKeyRow[] = [
 export function DetachedMultiRowConfirm() {
   const [keys, setKeys] = useState(API_KEYS)
   const [revokeHandle] = useState(() =>
-    createResponsiveOverlayHandle<ApiKeyRow>(),
+    createAdaptiveOverlayHandle<ApiKeyRow>(),
   )
 
   return (

@@ -21,7 +21,7 @@ import {
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemeAlertDialog SSR & manifest invariants", () => {
   it("renders deterministically on the server at default ssrBreakpoint (md -> alert-dialog)", () => {
@@ -90,7 +90,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
   })
 
   it("renders detached handle triggers deterministically on the server without throwing", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
 
     const html = renderToString(
       <div>
@@ -123,7 +123,7 @@ describe("SysthemeAlertDialog SSR & manifest invariants", () => {
   })
 
   it("resolves detached trigger surface from its own handle rather than a nested parent overlay context", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly name: string }>()
     handle.setActiveSurface("alert-dialog", null)
 
     const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {

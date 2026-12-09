@@ -13,7 +13,7 @@ import {
   type OverlaySlotElementsContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import {
   createOverlayChangeEventDetails,
   useInlineTriggerRegistry,
@@ -288,7 +288,7 @@ describe("useInlineTriggerRegistry external store", () => {
 
 describe("useResponsiveOverlayController handle hardening", () => {
   it("resolves handle-backed uncontrolled defaultOpen as open on initial render without Commit-2 flash", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const unregister = handle.registerTrigger("eager-1", {
       payload: { label: "Eager" },
     })
@@ -330,7 +330,7 @@ describe("useResponsiveOverlayController handle hardening", () => {
   })
 
   it("derives handle-backed uncontrolled open as false synchronously when disabled or resetUncontrolledOpenOnNative applies", () => {
-    const disabledHandle = createResponsiveOverlayHandle<string>()
+    const disabledHandle = createAdaptiveOverlayHandle<string>()
     disabledHandle.openWithPayload("opened-before-disabled")
 
     function DisabledHandleProbe() {
@@ -355,7 +355,7 @@ describe("useResponsiveOverlayController handle hardening", () => {
     )
     expect(disabledHtml).toContain('data-open="false"')
 
-    const nativeResetHandle = createResponsiveOverlayHandle<string>()
+    const nativeResetHandle = createAdaptiveOverlayHandle<string>()
     nativeResetHandle.openWithPayload("opened-before-native")
 
     function NativeResetHandleProbe() {
@@ -382,7 +382,7 @@ describe("useResponsiveOverlayController handle hardening", () => {
   })
 
   it("does not mutate committed handle payload, activeTriggerId, or openedWithoutTrigger when controlled open={false} ignores open requests", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     const cleanupA = handle.registerTrigger("t-a", { payload: { id: "A" } })
     const cleanupB = handle.registerTrigger("t-b", { payload: { id: "B" } })
 

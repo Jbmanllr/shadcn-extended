@@ -9,7 +9,8 @@
     "Jbmanllr/systheme/responsive-overlay",
     "Jbmanllr/systheme/responsive-drilldown",
     "Jbmanllr/systheme/responsive-action-sheet",
-    "Jbmanllr/systheme/responsive-engine"
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/adaptive-handle"
   ],
   "files": [
     {

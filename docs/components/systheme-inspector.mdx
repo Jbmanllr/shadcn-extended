@@ -18,7 +18,7 @@ related:
 
 - Providing a persistent property inspector, layer panel, or telemetry companion alongside an interactive canvas or map (`modal={false}` by default).
 - Adapting seamlessly between an inline docked `<aside>` `"panel"` **Native Surface** on desktop, a snap-point **Drawer** (`[0.3, 0.6, 1]`) on phones, and a zero-backdrop non-modal **Sheet**.
-- Updating inspector payloads from outside the panel via `createResponsiveOverlayHandle<Payload>()` without closing or re-animating the open surface.
+- Updating inspector payloads from outside the panel via `createAdaptiveOverlayHandle<Payload>()` without closing or re-animating the open surface.
 
 ### Avoid when
 
@@ -128,7 +128,7 @@ Flex / Grid Workspace Container (zero extra root wrapper DOM)
 
 ### Detached Handle Payloads & Peek-Locked Snap Drawer
 
-Use `createResponsiveOverlayHandle<Payload>()` to switch the inspected node in place from anywhere in the canvas without closing the inspector, and set `dismissBehavior="peek-locked"` so swipes or `Escape` step down to the peek snap point instead of dismissing:
+Use `createAdaptiveOverlayHandle<Payload>()` to switch the inspected node in place from anywhere in the canvas without closing the inspector, and set `dismissBehavior="peek-locked"` so swipes or `Escape` step down to the peek snap point instead of dismissing:
 
 ```tsx
 "use client"
@@ -146,7 +146,7 @@ import {
   SysthemeInspectorTitle,
   SysthemeInspectorTrigger,
 } from "@/components/ui/systheme-inspector"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface WorkspaceNode {
   readonly id: string
@@ -160,9 +160,7 @@ const NODES: readonly WorkspaceNode[] = [
 ]
 
 export function DetachedInspectorExample() {
-  const [handle] = useState(() =>
-    createResponsiveOverlayHandle<WorkspaceNode>(),
-  )
+  const [handle] = useState(() => createAdaptiveOverlayHandle<WorkspaceNode>())
 
   return (
     <div className="flex min-h-96 overflow-hidden rounded-lg border border-border">
@@ -238,7 +236,7 @@ export function DetachedInspectorExample() {
 - **Selective `data-base-ui-swipe-ignore=""` on inner drag controls**: never place `data-base-ui-swipe-ignore=""` on the entire `SysthemeInspectorBody` (which would disable Drawer dragging). Instead, apply `data-base-ui-swipe-ignore=""` selectively on horizontal or continuous drag controls such as `<Slider data-base-ui-swipe-ignore="" />`, scrubbers, or color pickers so they track pointer drags cleanly without triggering **Drawer** snap gestures.
 - **Lifted snap-point persistence & keyboard accessibility**: `activeSnapPoint` persists across live resizes and can be cycled via keyboard using `useSysthemeInspector().actions.cycleSnapPoint()`.
 - **Direct `Drawer.Popup` dynamic snap-point padding**: on vertical **Drawer**s, applies dynamic bottom padding (`env(safe-area-inset-bottom)` + active snap clearance) so scrollable content near the bottom of partial snap points stays reachable.
-- **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` so clicking different canvas nodes updates the inspector payload in place without closing or re-animating the panel.
+- **Detached handles**: supports `createAdaptiveOverlayHandle<Payload>()` so clicking different canvas nodes updates the inspector payload in place without closing or re-animating the panel.
 
 ### Inherited Host Primitive Boundaries & Platform Notes
 

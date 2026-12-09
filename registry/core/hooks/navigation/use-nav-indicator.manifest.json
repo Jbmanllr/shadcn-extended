@@ -12,8 +12,9 @@
       "target": "@lib/nav-indicator-engine.ts"
     },
     {
-      "path": "registry/core/hooks/use-nav-indicator.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-nav-indicator.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-nav-indicator.ts"
     }
   ],
   "categories": ["responsive", "hooks", "navigation"],

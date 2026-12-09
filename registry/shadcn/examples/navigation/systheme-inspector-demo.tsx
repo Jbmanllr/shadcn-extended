@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/systheme-inspector"
 import { Slider } from "@/components/ui/slider"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 interface TelemetryEvent {
   readonly id: string
@@ -604,7 +604,7 @@ export function SysthemeInspectorDemo() {
   const [dismissBehavior, setDismissBehavior] =
     useState<InspectorDismissBehavior>("dismissible")
   const [inspectorHandle] = useState(() =>
-    createResponsiveOverlayHandle<WorkspaceNode>(),
+    createAdaptiveOverlayHandle<WorkspaceNode>(),
   )
 
   const handleOpacityChange = (nodeId: string, nextOpacity: number) => {

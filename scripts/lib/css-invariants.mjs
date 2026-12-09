@@ -92,7 +92,7 @@ const PICKER_FRAME_GROUP_PB_RE = /\/picker-frame:pb-(?:\[|\()/
 const ADR_0012_BAR_INDICATOR_MANIFESTS = [
   "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
   "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
-  "registry/core/hooks/use-nav-indicator.manifest.json",
+  "registry/core/hooks/navigation/use-nav-indicator.manifest.json",
 ]
 
 function loadAdr0012BarIndicatorFiles() {

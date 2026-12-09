@@ -17,8 +17,9 @@
       "target": "@lib/scroll-state-store.ts"
     },
     {
-      "path": "registry/core/hooks/use-scroll-state.ts",
-      "type": "registry:hook"
+      "path": "registry/core/hooks/navigation/use-scroll-state.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-scroll-state.ts"
     }
   ],
   "categories": ["responsive", "hooks", "navigation"],

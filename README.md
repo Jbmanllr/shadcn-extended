@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 102 registry items across Tiers 1–3: 32 public UI components, 7 public hooks, and 32 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 106 registry items across Tiers 1–3: 32 public UI components, 10 public hooks, and 32 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -19,9 +19,9 @@ pnpm install
 pnpm dev
 ```
 
-## Components (32 Public UI Components · 102 Registry Items)
+## Components (32 Public UI Components · 106 Registry Items)
 
-### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (25 items)
+### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (29 items)
 
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
@@ -62,10 +62,13 @@ pnpm dev
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
-### Public Hooks (7 hooks)
+### Public Hooks (10 hooks)
 
 - `use-responsive-surface` (Tier 1)
 - `use-input-capability` (Tier 1)
+- `use-adaptive-overlay` (Tier 1)
+- `use-adaptive-selection` (Tier 1)
+- `use-overlay-outside-dismiss` (Tier 1)
 - `use-async-facet-items` (Tier 2)
 - `use-virtual-facet-list` (Tier 2)
 - `use-scroll-state` (Tier 3)

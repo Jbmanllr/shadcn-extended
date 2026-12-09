@@ -19,7 +19,7 @@ import {
   SysthemeSheetTrigger,
   type SysthemeSheetChangeEventDetails,
 } from "@/components/ui/systheme-sheet"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -664,11 +664,11 @@ describe("SysthemeSheet in Playwright Chromium", () => {
     )
   })
 
-  it("supports detached createResponsiveOverlayHandle<Payload>() and onOpenChange eventDetails/cancel veto across Sheet ↔ Drawer swaps", async () => {
+  it("supports detached createAdaptiveOverlayHandle<Payload>() and onOpenChange eventDetails/cancel veto across Sheet ↔ Drawer swaps", async () => {
     await page.viewport(1024, 768)
 
     type RecordPayload = { readonly id: string; readonly title: string }
-    const handle = createResponsiveOverlayHandle<RecordPayload>()
+    const handle = createAdaptiveOverlayHandle<RecordPayload>()
     let vetoClose = true
     const reasons: string[] = []
 

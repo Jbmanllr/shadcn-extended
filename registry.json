@@ -4,6 +4,32 @@
   "homepage": "https://github.com/Jbmanllr/systheme",
   "items": [
     {
+      "name": "adaptive-handle",
+      "type": "registry:lib",
+      "title": "Adaptive Overlay Handle",
+      "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/core/lib/overlay/adaptive-handle.ts",
+          "type": "registry:lib",
+          "target": "@lib/adaptive-handle.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` and slice-isolated subscription hooks (`useAdaptiveOverlayHandleSnapshot`, `useAdaptiveOverlayHandleSurface`, `useAdaptiveOverlayHandleState`, `useAdaptiveOverlayHandleTriggerMeta`). Bundles `0 B` whenever not imported.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "bar-retraction-lock-context",
       "type": "registry:lib",
       "title": "Bar Retraction Lock Context",
@@ -413,6 +439,60 @@
       }
     },
     {
+      "name": "use-adaptive-overlay",
+      "type": "registry:hook",
+      "title": "useAdaptiveOverlay Hook",
+      "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-adaptive-overlay.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useAdaptiveOverlay` and `edgeToDrawerSwipeDirection` for composing unmodified stock `Dialog`, `Drawer`, `Sheet`, `Popover`, and `AlertDialog` primitives directly with `0 B` UI code and `0 B` `adaptive-handle` when unused.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "use-adaptive-selection",
+      "type": "registry:hook",
+      "title": "useAdaptiveSelection Hook",
+      "description": "Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-adaptive-selection.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useAdaptiveSelection<T>()` with composable `getTabsProps()` and `getAccordionProps()` prop-getters for composing unmodified stock `Tabs` and `Accordion` primitives with zero UI code.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "use-async-facet-items",
       "type": "registry:hook",
       "title": "useAsyncFacetItems Hook",
@@ -480,8 +560,9 @@
           "target": "@lib/nav-indicator-engine.ts"
         },
         {
-          "path": "registry/core/hooks/use-nav-indicator.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-nav-indicator.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-nav-indicator.ts"
         }
       ],
       "categories": [
@@ -493,6 +574,32 @@
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "use-overlay-outside-dismiss",
+      "type": "registry:hook",
+      "title": "useOverlayOutsideDismiss Hook",
+      "description": "Opt-in capture-phase outside-press dismissal hook for modal=\"trap-focus\" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-overlay-outside-dismiss.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` and `registerOverlayOutsideDismiss` for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -552,8 +659,9 @@
           "target": "@lib/scroll-state-store.ts"
         },
         {
-          "path": "registry/core/hooks/use-scroll-state.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-scroll-state.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-scroll-state.ts"
         }
       ],
       "categories": [
@@ -610,8 +718,9 @@
           "target": "@lib/virtual-keyboard.ts"
         },
         {
-          "path": "registry/core/hooks/use-virtual-keyboard.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-virtual-keyboard.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-virtual-keyboard.ts"
         }
       ],
       "categories": [
@@ -1055,16 +1164,19 @@
           "target": "@lib/navbar-handle.ts"
         },
         {
-          "path": "registry/core/hooks/use-bar-focus-guard.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-bar-focus-guard.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-bar-focus-guard.ts"
         },
         {
-          "path": "registry/core/hooks/use-bar-keyboard-behavior.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-bar-keyboard-behavior.ts"
         },
         {
-          "path": "registry/core/hooks/use-navbar-toggleable.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-navbar-toggleable.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-navbar-toggleable.ts"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
@@ -1300,7 +1412,7 @@
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
-      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
+      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createAdaptiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, 100% stock SheetContent/DialogContent non-modal CSS :has(~) support, and shared modal/snapPoints/accessible-name guards.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -1309,6 +1421,7 @@
         "drawer",
         "sheet",
         "button",
+        "Jbmanllr/systheme/adaptive-handle",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/runtime-primitives",
         "Jbmanllr/systheme/use-responsive-surface",
@@ -1356,12 +1469,14 @@
       },
       "files": [
         {
-          "path": "registry/core/lib/responsive-overlay-focus.ts",
-          "type": "registry:lib"
+          "path": "registry/core/lib/overlay/responsive-overlay-focus.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-overlay-focus.ts"
         },
         {
-          "path": "registry/core/lib/responsive-overlay-helpers.ts",
-          "type": "registry:lib"
+          "path": "registry/core/lib/overlay/responsive-overlay-helpers.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-overlay-helpers.ts"
         },
         {
           "path": "registry/shadcn/ui/foundation/responsive-overlay-controller.tsx",
@@ -1372,11 +1487,6 @@
           "path": "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-overlay.tsx"
-        },
-        {
-          "path": "registry/core/lib/runtime/responsive-overlay-handle.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-overlay-handle.ts"
         }
       ],
       "categories": [
@@ -1583,7 +1693,8 @@
         "alert-dialog",
         "button",
         "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -1627,8 +1738,9 @@
           "target": "@ui/systheme-breadcrumb.tsx"
         },
         {
-          "path": "registry/core/hooks/use-responsive-breadcrumb-collapse.ts",
-          "type": "registry:hook"
+          "path": "registry/core/hooks/navigation/use-responsive-breadcrumb-collapse.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-responsive-breadcrumb-collapse.ts"
         }
       ],
       "categories": [
@@ -1948,7 +2060,8 @@
       "registryDependencies": [
         "dialog",
         "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -1981,7 +2094,8 @@
         "Jbmanllr/systheme/responsive-overlay",
         "Jbmanllr/systheme/responsive-drilldown",
         "Jbmanllr/systheme/responsive-action-sheet",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -2104,7 +2218,8 @@
         "Jbmanllr/systheme/use-input-capability",
         "Jbmanllr/systheme/responsive-config",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
+        "Jbmanllr/systheme/use-responsive-surface",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -2142,7 +2257,8 @@
         "Jbmanllr/systheme/responsive-overlay",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/systheme/runtime-primitives",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -2270,7 +2386,8 @@
       "registryDependencies": [
         "popover",
         "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -2351,7 +2468,8 @@
       ],
       "registryDependencies": [
         "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -2871,7 +2989,7 @@
         "input",
         "spinner",
         "Jbmanllr/systheme/systheme-alert-dialog",
-        "Jbmanllr/systheme/responsive-overlay"
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {
@@ -3283,7 +3401,7 @@
         "badge",
         "button",
         "Jbmanllr/systheme/systheme-hover-card",
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/adaptive-handle",
         "Jbmanllr/systheme/use-input-capability",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
@@ -3321,7 +3439,7 @@
         "slider",
         "toggle-group",
         "Jbmanllr/systheme/systheme-inspector",
-        "Jbmanllr/systheme/responsive-overlay"
+        "Jbmanllr/systheme/adaptive-handle"
       ],
       "files": [
         {

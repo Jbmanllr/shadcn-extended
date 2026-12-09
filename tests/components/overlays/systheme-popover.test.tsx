@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/systheme-popover"
 import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -597,7 +597,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
 
     // 1. Multi-trigger detached handle across Popover -> Sheet -> Drawer -> Popover
     await page.viewport(1200, 800)
-    const multiHandle = createResponsiveOverlayHandle<{
+    const multiHandle = createAdaptiveOverlayHandle<{
       readonly label: string
     }>()
 
@@ -700,7 +700,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     // 2. Unanchored openWithPayload WITH a lone mounted inline trigger falls back safely across Drawer -> Popover with zero warnings
     warnSpy.mockClear()
     await page.viewport(390, 844)
-    const loneHandle = createResponsiveOverlayHandle<{
+    const loneHandle = createAdaptiveOverlayHandle<{
       readonly summary: string
     }>()
 
@@ -792,7 +792,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
 
   it("cleans up detached trigger registrations after re-renders and unmount (F1 regression)", async () => {
     await page.viewport(1200, 800)
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const stablePayload = { label: "stable-item" }
 
     function DetachedLifecycleHarness() {
@@ -903,7 +903,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await uncontrolledView.unmount()
 
     // 2. Controlled + handle unanchored guard notifies onOpenChange(false, details)
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const controlledCalls: Array<{
       readonly open: boolean
       readonly reason: string
@@ -1146,7 +1146,7 @@ describe("SysthemePopover in Playwright Chromium", () => {
     await unlabeledModalView.unmount()
 
     // 6. Split overlay contexts isolate SysthemePopoverContent from detached handle payload updates
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     let contentRenders = 0
     const StaticPopoverContent = memo(function StaticPopoverContent() {
       return (

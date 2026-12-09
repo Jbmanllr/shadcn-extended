@@ -5,7 +5,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { OverlayModalMode } from "@/lib/responsive-engine"
-import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 const DOCUMENT_POSITION_FOLLOWING = 4
 const TOUCH_DISMISS_SLOP_PX = 10
@@ -641,7 +641,7 @@ export interface TrapFocusOutsideDismissRegistration {
     | undefined
   readonly getTriggerElement?: (() => HTMLElement | null) | undefined
   readonly handle?:
-    | Pick<ResponsiveOverlayHandle<unknown>, "getTriggerIds" | "getTrigger">
+    | Pick<AdaptiveOverlayHandle<unknown>, "getTriggerIds" | "getTrigger">
     | undefined
 }
 
@@ -667,7 +667,7 @@ interface TrapFocusStackEntry {
     | undefined
   getTriggerElement: (() => HTMLElement | null) | undefined
   handle:
-    | Pick<ResponsiveOverlayHandle<unknown>, "getTriggerIds" | "getTrigger">
+    | Pick<AdaptiveOverlayHandle<unknown>, "getTriggerIds" | "getTrigger">
     | undefined
 }
 

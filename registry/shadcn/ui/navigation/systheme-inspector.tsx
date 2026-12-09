@@ -48,7 +48,7 @@ import {
   type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
-import type { ResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 import {
   EMPTY_INSPECTOR_PANEL_META_SNAPSHOT,
@@ -84,7 +84,7 @@ export interface SysthemeInspectorTriggerProps<Payload = unknown> extends Omit<
   DialogPrimitive.Trigger.Props<Payload>,
   "handle"
 > {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
@@ -180,7 +180,7 @@ function SysthemeInspectorPanelTrigger<Payload = unknown>({
   onPanelToggle,
   ...rest
 }: Omit<SysthemeInspectorTriggerProps<Payload>, "payload" | "handle"> & {
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle: AdaptiveOverlayHandle<Payload> | undefined
   readonly isDetached: boolean
   readonly isOpen: boolean
   readonly ariaControls: string | undefined
@@ -373,7 +373,7 @@ function SysthemeInspectorTrigger<Payload = unknown>({
   const resolvedAdaptedHandle =
     handle ??
     ((adaptedTriggerHandle ?? undefined) as
-      ResponsiveOverlayHandle<Payload> | undefined)
+      AdaptiveOverlayHandle<Payload> | undefined)
 
   return (
     <ResponsiveAdaptedOverlayTrigger

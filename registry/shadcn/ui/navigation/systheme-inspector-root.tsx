@@ -49,10 +49,10 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  createResponsiveOverlayHandle,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  createAdaptiveOverlayHandle,
+  type AdaptiveOverlayHandle,
+  type AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 export type SysthemeInspectorSurface = "panel" | "drawer" | "sheet"
 
@@ -161,14 +161,14 @@ export interface SysthemeInspectorProps<
   readonly dismissBehavior?: InspectorDismissBehavior | undefined
   readonly actionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly panelProps?: SysthemeInspectorPanelProps | undefined
   readonly drawerProps?: SysthemeInspectorDrawerProps | undefined
   readonly sheetProps?: SysthemeInspectorSheetProps | undefined
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 interface InspectorSnapPointValidationResult {
@@ -318,7 +318,7 @@ export const EMPTY_INSPECTOR_PANEL_META_SNAPSHOT: InspectorPanelMetaSnapshot =
   })
 
 export function getInspectorPanelMetaStore<Payload = unknown>(
-  handle: ResponsiveOverlayHandle<Payload>,
+  handle: AdaptiveOverlayHandle<Payload>,
 ): InspectorPanelMetaStore {
   return handle.getPrimitiveHandle("inspector-panel-meta", () => {
     let snapshot: InspectorPanelMetaSnapshot =
@@ -380,7 +380,7 @@ export const SysthemeInspectorInternalActionsContext =
 export const SysthemeInspectorPanelMetaContext =
   createContext<SysthemeInspectorPanelMetaValue | null>(null)
 export const SysthemeInspectorAdaptedTriggerHandleContext =
-  createContext<ResponsiveOverlayHandle<unknown> | null>(null)
+  createContext<AdaptiveOverlayHandle<unknown> | null>(null)
 const SysthemeInspectorAdaptedRootContext =
   createContext<SysthemeInspectorAdaptedRootValue | null>(null)
 
@@ -808,7 +808,7 @@ export function SysthemeInspector<
   )
 
   const [fallbackHandle] = useState(() =>
-    createResponsiveOverlayHandle<Payload>(),
+    createAdaptiveOverlayHandle<Payload>(),
   )
   const effectiveAdaptedHandle = handle ?? fallbackHandle
 
@@ -1158,7 +1158,7 @@ export function SysthemeInspector<
       <SysthemeInspectorInternalActionsContext value={internalActionsValue}>
         <SysthemeInspectorPanelMetaContext value={panelMetaValue}>
           <SysthemeInspectorAdaptedTriggerHandleContext
-            value={effectiveAdaptedHandle as ResponsiveOverlayHandle<unknown>}
+            value={effectiveAdaptedHandle as AdaptiveOverlayHandle<unknown>}
           >
             <SysthemeInspectorAdaptedRootContext value={adaptedRootValue}>
               <SysthemeInspectorActionsContext value={inspectorActionsValue}>

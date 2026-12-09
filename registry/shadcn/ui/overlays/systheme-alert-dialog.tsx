@@ -53,9 +53,9 @@ import {
 } from "@/components/ui/responsive-overlay"
 import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import type {
-  ResponsiveOverlayHandle,
-  ResponsiveOverlayPayloadRenderFn,
-} from "@/lib/responsive-overlay-handle"
+  AdaptiveOverlayHandle,
+  AdaptiveOverlayPayloadRenderFn,
+} from "@/lib/adaptive-handle"
 
 /** Active presentation **Surface** rendered by `<SysthemeAlertDialog>`. */
 export type SysthemeAlertDialogSurface = "alert-dialog" | "drawer" | "sheet"
@@ -90,15 +90,15 @@ export interface SysthemeAlertDialogProps<
   /** Imperative handle exposing `close()` and `unmount()` actions. */
   readonly actionsRef?:
     RefObject<AlertDialogPrimitive.Root.Actions | null> | undefined
-  /** Detached overlay handle (`createResponsiveOverlayHandle()`) for external triggers and payloads. */
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  /** Detached overlay handle (`createAdaptiveOverlayHandle()`) for external triggers and payloads. */
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   /** Controlled active trigger id when sharing one dialog across multiple triggers. */
   readonly triggerId?: string | null | undefined
   /** Initial uncontrolled trigger id when sharing one dialog across multiple triggers. */
   readonly defaultTriggerId?: string | null | undefined
   /** Static children or payload-aware render callback `(ctx) => ReactNode`. */
   readonly children?:
-    ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
+    ReactNode | AdaptiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
 /** State passed to `SysthemeAlertDialogTrigger` render callbacks. */
@@ -109,7 +109,7 @@ export interface SysthemeAlertDialogTriggerProps<
   Payload = unknown,
 > extends Omit<AlertDialogPrimitive.Trigger.Props<Payload>, "handle"> {
   /** Detached overlay handle linking an external trigger to `<SysthemeAlertDialog>`. */
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
 }
 
 /** State exposed to `SysthemeAlertDialogContent` style and `render` callbacks. */
@@ -185,7 +185,7 @@ const AlertDialogFocusContext =
   createContext<AlertDialogFocusContextValue | null>(null)
 
 function getAlertDialogPrimitiveHandle<Payload>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
 ): AlertDialogPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(handle, "alert-dialog", () =>
     AlertDialogPrimitive.createHandle<Payload>(),

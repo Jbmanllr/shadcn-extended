@@ -45,7 +45,7 @@ import {
   type SlotRegistrationStore,
 } from "@/lib/react-utils"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import {
   formatModalPopoverCloseWarning,
   hasAccessibleDialogName,
@@ -431,7 +431,7 @@ function SsrConsumerProbe() {
 
 function SsrOverlayProbe({ useHandle }: { readonly useHandle?: boolean }) {
   const handle = useHandle
-    ? createResponsiveOverlayHandle<{ readonly label: string }>()
+    ? createAdaptiveOverlayHandle<{ readonly label: string }>()
     : undefined
   const controller = useResponsiveOverlayController({
     responsive: "md",
@@ -637,7 +637,7 @@ describe("resolveOverlayTriggerSurface", () => {
 
   it("ignores parent overlayContext when isDetached is true and reads handleSnapshot activeSurface/activeEdge", () => {
     const parentSheetContext = createParentSheetContext()
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     handle.setActiveSurface("drawer", "bottom")
 
     // Detached trigger inside a nested SysthemeSheet must read its OWN handle, never the parent Sheet.
@@ -663,7 +663,7 @@ describe("resolveOverlayTriggerSurface", () => {
     ).toEqual({ surface: "sheet", edge: "right" })
 
     // Detached trigger before root mounts falls back cleanly.
-    const unmountedHandle = createResponsiveOverlayHandle<string>()
+    const unmountedHandle = createAdaptiveOverlayHandle<string>()
     expect(
       resolveOverlayTriggerSurface({
         isDetached: true,
@@ -680,7 +680,7 @@ describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygien
   it("initializes useTitleRegistry and useOverlayPrimitiveHandleBridge cleanly during SSR", () => {
     function HelpersSsrProbe() {
       const registry = useTitleRegistry()
-      const handle = createResponsiveOverlayHandle<string>()
+      const handle = createAdaptiveOverlayHandle<string>()
       const bridge = useOverlayPrimitiveHandleBridge(handle)
       useOverlaySurfaceHandles({
         handle,
@@ -1044,7 +1044,7 @@ describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts"
 
 describe("useOverlayPrimitiveHandleBridge openAnchored DOM connection guard", () => {
   it("skips activeHandle.open when the resolved trigger element is disconnected or absent from document, and opens when connected", () => {
-    const handle = createResponsiveOverlayHandle<string>()
+    const handle = createAdaptiveOverlayHandle<string>()
     const bridgeBox: {
       current: ReturnType<typeof useOverlayPrimitiveHandleBridge<string>> | null
     } = { current: null }

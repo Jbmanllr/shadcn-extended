@@ -17,7 +17,7 @@ import {
   type SysthemeSheetFooterProps,
   type SysthemeSheetProps,
 } from "@/components/ui/systheme-sheet"
-import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 describe("SysthemeSheet SSR and type contracts", () => {
   it("exports all 9 composable parts and resolves default responsive='md' deterministically to right Sheet on SSR", () => {
@@ -72,8 +72,8 @@ describe("SysthemeSheet SSR and type contracts", () => {
     expect(html).not.toContain('data-slot="sheet-trigger"')
   })
 
-  it("renders deterministically on SSR with a detached createResponsiveOverlayHandle", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+  it("renders deterministically on SSR with a detached createAdaptiveOverlayHandle", () => {
+    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
 
     const html = renderToString(
       <div>

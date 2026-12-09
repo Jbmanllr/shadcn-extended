@@ -35,13 +35,13 @@ import {
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleState,
-  useResponsiveOverlayHandleTriggerMeta,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayHandleRootBridge,
-  type ResponsiveOverlayPayloadRenderFn,
-  type ResponsiveOverlayPendingOpenIntent,
-} from "@/lib/responsive-overlay-handle"
+  useAdaptiveOverlayHandleState,
+  useAdaptiveOverlayHandleTriggerMeta,
+  type AdaptiveOverlayHandle,
+  type AdaptiveOverlayHandleRootBridge,
+  type AdaptiveOverlayPayloadRenderFn,
+  type AdaptiveOverlayPendingOpenIntent,
+} from "@/lib/adaptive-handle"
 import {
   createOverlayChangeEventDetails,
   resolveSurfaceModal,
@@ -53,7 +53,7 @@ import {
 } from "@/lib/responsive-overlay-helpers"
 
 export function getOverlayPrimitiveHandle<THandle, Payload = unknown>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
   key: string,
   createHandle: () => THandle,
   active = true,
@@ -64,7 +64,7 @@ export function getOverlayPrimitiveHandle<THandle, Payload = unknown>(
 }
 
 export function getDrawerPrimitiveHandle<Payload = unknown>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
   active: boolean,
 ): DrawerPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(
@@ -76,7 +76,7 @@ export function getDrawerPrimitiveHandle<Payload = unknown>(
 }
 
 export function getSheetPrimitiveHandle<Payload = unknown>(
-  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  handle: AdaptiveOverlayHandle<Payload> | undefined,
   active: boolean,
 ): DialogPrimitive.Handle<Payload> | undefined {
   return getOverlayPrimitiveHandle(
@@ -88,7 +88,7 @@ export function getSheetPrimitiveHandle<Payload = unknown>(
 }
 
 export function resolveOverlayChildren<Payload = unknown>(
-  children: ReactNode | ResponsiveOverlayPayloadRenderFn<Payload>,
+  children: ReactNode | AdaptiveOverlayPayloadRenderFn<Payload>,
   payload: Payload | undefined,
 ): ReactNode {
   return typeof children === "function" ? children({ payload }) : children
@@ -132,7 +132,7 @@ export interface InlineOverlayTriggerRegistration<Payload = unknown> {
 
 export interface ResponsiveOverlayMeta<Payload = unknown> {
   readonly triggerRef: RefObject<HTMLElement | null>
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle: AdaptiveOverlayHandle<Payload> | undefined
   readonly resolveFinalFocus: (
     userFinalFocus?: ResponsiveOverlayFinalFocus,
   ) => ResponsiveOverlayFinalFocus
@@ -273,7 +273,7 @@ export function ResponsiveOverlayProvider<
   )
 }
 
-interface PendingControlledOpenRecord extends ResponsiveOverlayPendingOpenIntent<unknown> {
+interface PendingControlledOpenRecord extends AdaptiveOverlayPendingOpenIntent<unknown> {
   readonly inlineTriggerId?: string | null | undefined
   readonly triggerElement: HTMLElement | null
   cancel: () => void
@@ -419,7 +419,7 @@ export interface UseResponsiveOverlayControllerOptions<
   readonly modal?: ResponsiveModalProp<TResolvedSurface> | undefined
   readonly defaultModal:
     OverlayModalMode | Readonly<Record<TResolvedSurface, OverlayModalMode>>
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly handle?: AdaptiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly drawerSnapPoints?: DrawerSnapPointsConfig | undefined
@@ -428,7 +428,7 @@ export interface UseResponsiveOverlayControllerOptions<
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
   readonly closePrimitive?: (() => boolean) | undefined
   readonly primitiveHandleAdapter?:
-    ResponsiveOverlayHandleRootBridge<Payload> | undefined
+    AdaptiveOverlayHandleRootBridge<Payload> | undefined
   readonly registerInlineTrigger?:
     ((triggerId: string) => () => void) | undefined
 }
@@ -457,7 +457,7 @@ export interface ResponsiveOverlayControllerResult<
     Payload
   >
   readonly renderPayloadChildren: (
-    children: ReactNode | ResponsiveOverlayPayloadRenderFn<Payload>,
+    children: ReactNode | AdaptiveOverlayPayloadRenderFn<Payload>,
   ) => ReactNode
 }
 
@@ -467,7 +467,7 @@ export interface ResponsiveOverlayControllerResult<
  * preserves Base UI `eventDetails` and `details.cancel()` vetoes, supports
  * opt-in `disabled` and `resetUncontrolledOpenOnNative` policies, captures
  * `triggerRef` for post-swap `finalFocus` restoration, coordinates lazy
- * detached `ResponsiveOverlayHandle` stores, and guards `modal` + `snapPoints`.
+ * detached `AdaptiveOverlayHandle` stores, and guards `modal` + `snapPoints`.
  */
 export function useResponsiveOverlayController<
   S extends string,
@@ -569,10 +569,10 @@ export function useResponsiveOverlayController({
   )
 
   const isControlled = openProp !== undefined
-  const uncontrolledHandleState = useResponsiveOverlayHandleState(
+  const uncontrolledHandleState = useAdaptiveOverlayHandleState(
     !isControlled ? handle : undefined,
   )
-  const controlledHandleTriggerMeta = useResponsiveOverlayHandleTriggerMeta(
+  const controlledHandleTriggerMeta = useAdaptiveOverlayHandleTriggerMeta(
     isControlled ? handle : undefined,
   )
   const handleTriggerMeta = isControlled
@@ -596,7 +596,7 @@ export function useResponsiveOverlayController({
     )
 
   const [uninitializedDefaultOpenHandle, setUninitializedDefaultOpenHandle] =
-    useState<ResponsiveOverlayHandle<unknown> | undefined>(() =>
+    useState<AdaptiveOverlayHandle<unknown> | undefined>(() =>
       !isControlled &&
       !suppressInitialUncontrolledOpen &&
       defaultOpen === true &&
@@ -807,7 +807,7 @@ export function useResponsiveOverlayController({
     null,
   )
   const initializedHandleRef = useRef<
-    ResponsiveOverlayHandle<unknown> | undefined
+    AdaptiveOverlayHandle<unknown> | undefined
   >(undefined)
 
   const clearScheduledTriggerCleanup = useCallback(() => {
@@ -1155,7 +1155,7 @@ export function useResponsiveOverlayController({
       if (handle !== undefined) {
         if (nextOpen) {
           const pendingIntent = handle.getPendingOpenIntent()
-          let nextMeta: ResponsiveOverlayPendingOpenIntent<unknown>
+          let nextMeta: AdaptiveOverlayPendingOpenIntent<unknown>
           if (pendingIntent !== undefined) {
             nextMeta = pendingIntent
           } else {
@@ -1252,7 +1252,7 @@ export function useResponsiveOverlayController({
 
     const dispatchToAdapter = (
       nextOpen: boolean,
-      invoke: (adapter: ResponsiveOverlayHandleRootBridge<unknown>) => boolean,
+      invoke: (adapter: AdaptiveOverlayHandleRootBridge<unknown>) => boolean,
       trigger?: Element,
     ): boolean => {
       if (nextOpen && disabledRef.current) {
@@ -1296,7 +1296,7 @@ export function useResponsiveOverlayController({
       return true
     }
 
-    const bridge: ResponsiveOverlayHandleRootBridge<unknown> = {
+    const bridge: AdaptiveOverlayHandleRootBridge<unknown> = {
       open: (nextTriggerId) => {
         const triggerElement =
           nextTriggerId !== null
@@ -1578,7 +1578,7 @@ export function useResponsiveOverlayController({
   )
 
   const renderPayloadChildren = (
-    children: ReactNode | ResponsiveOverlayPayloadRenderFn<unknown>,
+    children: ReactNode | AdaptiveOverlayPayloadRenderFn<unknown>,
   ) => resolveOverlayChildren(children, effectivePayload)
 
   return {
