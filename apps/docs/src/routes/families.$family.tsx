@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
-import { Suspense } from "react"
-import { Link, useParams } from "react-router"
+import { Suspense, useEffect } from "react"
+import { Link, useLocation, useParams } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
 
@@ -42,6 +42,51 @@ export function meta({ params }: Route.MetaArgs) {
       { name: summary.meta.label, pathname: `/families/${summary.meta.slug}` },
     ],
   })
+}
+
+export function scrollToFragmentHash(
+  hash: string,
+  doc: Pick<Document, "getElementById"> | null = typeof document !== "undefined"
+    ? document
+    : null,
+  win: {
+    readonly matchMedia?: (query: string) => { readonly matches: boolean }
+  } | null = typeof window !== "undefined" ? window : null,
+): boolean {
+  if (!doc || !hash || hash.length <= 1) {
+    return false
+  }
+  const rawId = hash.slice(1)
+  let targetId: string
+  try {
+    targetId = decodeURIComponent(rawId)
+  } catch {
+    targetId = rawId
+  }
+  if (targetId.length === 0) {
+    return false
+  }
+  const target = doc.getElementById(targetId)
+  if (!target || typeof target.scrollIntoView !== "function") {
+    return false
+  }
+  const prefersReducedMotion =
+    win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
+  target.scrollIntoView({
+    behavior: prefersReducedMotion ? "auto" : "smooth",
+    block: "start",
+  })
+  return true
+}
+
+function FragmentScrollSync({ family }: { readonly family: string }) {
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    scrollToFragmentHash(hash)
+  }, [family, hash])
+
+  return null
 }
 
 function FamilyPageLoadingFallback({ label }: { readonly label: string }) {
@@ -144,6 +189,7 @@ export default function FamilyDetailPage() {
             fallback={<FamilyPageLoadingFallback label={summary.meta.label} />}
           >
             <FamilyPage />
+            <FragmentScrollSync family={summary.meta.slug} />
           </Suspense>
 
           <nav

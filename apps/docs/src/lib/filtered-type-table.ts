@@ -1,3 +1,4 @@
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -36,6 +37,65 @@ export const DEFAULT_TYPE_TABLE_CACHE_DIR = path.join(
 )
 
 export const FILTER_CACHE_VERSION = "dom-filter-v1"
+
+const FINGERPRINT_TS_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"] as const
+
+function walkTypeSourceFiles(
+  rootDir: string,
+  currentDir: string,
+  out: string[],
+): void {
+  if (!fs.existsSync(currentDir)) {
+    return
+  }
+  const entries = fs
+    .readdirSync(currentDir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+
+  for (const entry of entries) {
+    if (entry.name === "node_modules" || entry.name === "dist") {
+      continue
+    }
+    const absPath = path.join(currentDir, entry.name)
+    if (entry.isDirectory()) {
+      walkTypeSourceFiles(rootDir, absPath, out)
+      continue
+    }
+    if (
+      entry.isFile() &&
+      FINGERPRINT_TS_EXTENSIONS.some((ext) => entry.name.endsWith(ext))
+    ) {
+      out.push(path.relative(rootDir, absPath).split(path.sep).join("/"))
+    }
+  }
+}
+
+export function computeWorkspaceTypeSourceFingerprint(
+  rootDir: string = REPO_ROOT_DIR,
+): string {
+  const hash = crypto.createHash("sha256")
+  const relFiles: string[] = []
+
+  const rootTsConfig = path.join(rootDir, "tsconfig.json")
+  if (fs.existsSync(rootTsConfig)) {
+    relFiles.push("tsconfig.json")
+  }
+
+  for (const relDir of ["registry", "packages/time/src"] as const) {
+    walkTypeSourceFiles(rootDir, path.join(rootDir, relDir), relFiles)
+  }
+
+  relFiles.sort((a, b) => a.localeCompare(b, "en"))
+  for (const relPath of relFiles) {
+    const absPath = path.join(rootDir, relPath)
+    hash.update(relPath)
+    hash.update("\0")
+    hash.update(fs.readFileSync(absPath))
+    hash.update("\0")
+  }
+
+  return hash.digest("hex").slice(0, 16)
+}
 
 export const CORE_HTML_PROP_ALLOWLIST: ReadonlySet<string> = new Set([
   "className",
@@ -218,6 +278,7 @@ export interface FilteredTypeTablePipelineDeps {
   readonly tsconfigPath?: string | undefined
   readonly cacheDir?: string | undefined
   readonly rootDir?: string | undefined
+  readonly sourceFingerprint?: string | undefined
   readonly createGeneratorFn?: typeof createGenerator | undefined
   readonly createCacheFn?: typeof createFileSystemGeneratorCache | undefined
   readonly createHighlighterFn?: typeof createShikiHighlighter | undefined
@@ -253,9 +314,14 @@ export function createFilteredTypeTablePipeline(
   const getGenerator = (): Generator => {
     if (!generatorSingleton) {
       const baseCache = createCache(cacheDir)
+      const fingerprint =
+        deps.sourceFingerprint ?? computeWorkspaceTypeSourceFingerprint(rootDir)
       const baseGenerator = createGen({
         tsconfigPath,
-        cache: createFilteredTypeTableCache(baseCache),
+        cache: createFilteredTypeTableCache(
+          baseCache,
+          `${FILTER_CACHE_VERSION}-${fingerprint}`,
+        ),
       })
       generatorSingleton = wrapGeneratorWithDomFilter(baseGenerator, {
         rootDir,

@@ -1,5 +1,9 @@
 import { execFileSync } from "node:child_process"
 
+import {
+  isPlaygroundSlug,
+  PLAYGROUND_CATALOG_BY_SLUG,
+} from "../playgrounds/playground-catalog.ts"
 import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
@@ -151,10 +155,16 @@ export function routeToCandidateSourcePaths(
     return ["apps/docs/src/routes/home.tsx"]
   }
   if (normalized === "/docs") {
-    return ["apps/docs/src/routes/docs.tsx"]
+    return ["docs/index.mdx", "docs/index.md", "apps/docs/src/routes/docs.tsx"]
   }
   if (normalized === "/components") {
     return ["apps/docs/src/routes/components.tsx"]
+  }
+  if (normalized === "/playgrounds") {
+    return [
+      "apps/docs/src/routes/playgrounds.index.tsx",
+      "apps/docs/src/playgrounds/playground-catalog.ts",
+    ]
   }
   if (normalized === "/families") {
     return [
@@ -187,14 +197,20 @@ export function routeToCandidateSourcePaths(
     return [
       `docs/${rest}.mdx`,
       `docs/${rest}.md`,
+      `docs/${rest}/index.mdx`,
+      `docs/${rest}/index.md`,
       "apps/docs/src/routes/docs.tsx",
     ]
   }
   if (normalized.startsWith("/playgrounds/")) {
     const slug = normalized.slice("/playgrounds/".length)
+    const implPaths = isPlaygroundSlug(slug)
+      ? PLAYGROUND_CATALOG_BY_SLUG[slug].sourcePaths
+      : []
     return [
-      `apps/docs/src/playgrounds/${slug}.tsx`,
-      `apps/docs/src/routes/playgrounds.$slug.tsx`,
+      ...implPaths,
+      "apps/docs/src/playgrounds/playground-catalog.ts",
+      "apps/docs/src/routes/playgrounds.$slug.tsx",
     ]
   }
   return []

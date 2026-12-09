@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react"
 import {
   getActiveSidebarVariantSnapshot,
   getServerSidebarVariantSnapshot,
+  handleRovingRadioKeyDown,
   normalizeSidebarVariant,
   setSidebarVariantPreference,
   SIDEBAR_VARIANT_META,
@@ -200,7 +201,7 @@ export function SidebarVariantSwitcher({
         className,
       )}
     >
-      {SIDEBAR_VARIANTS.map((variant) => {
+      {SIDEBAR_VARIANTS.map((variant, index) => {
         const meta = SIDEBAR_VARIANT_META[variant]
         const isActive = activeVariant === variant
         return (
@@ -208,11 +209,20 @@ export function SidebarVariantSwitcher({
             key={variant}
             type="button"
             role="radio"
+            tabIndex={isActive ? 0 : -1}
             aria-checked={isActive}
             aria-label={`${meta.label} sidebar layout (${meta.shortSummary})`}
             title={`${meta.label} — ${meta.shortSummary}`}
             data-sidebar-variant-option={variant}
             onClick={() => handleSelect(variant)}
+            onKeyDown={(event) =>
+              handleRovingRadioKeyDown(
+                event,
+                SIDEBAR_VARIANTS,
+                index,
+                handleSelect,
+              )
+            }
             className={cn(
               "inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
               isActive

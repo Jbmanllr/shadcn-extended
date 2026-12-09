@@ -477,11 +477,13 @@ function CascadeLiveProbes({
   readonly nativeTarget: CascadeNativeTarget
 }) {
   const inheritedSurface = useResponsiveSurface(undefined, nativeTarget)
+  const dialogSurface = useResponsiveSurface(undefined, "dialog")
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
 
   const resolvedEdge =
     "edge" in inheritedSurface ? inheritedSurface.edge : undefined
+  const dialogEdge = "edge" in dialogSurface ? dialogSurface.edge : undefined
 
   return (
     <div className="flex flex-col gap-4">
@@ -527,9 +529,9 @@ function CascadeLiveProbes({
                       Inherited SysthemeDialog
                     </SysthemeDialogTitle>
                     <SysthemeDialogDescription>
-                      Resolved to {formatSurfaceLabel(inheritedSurface.surface)}
-                      {resolvedEdge !== undefined
-                        ? ` along the ${resolvedEdge} edge`
+                      Resolved to {formatSurfaceLabel(dialogSurface.surface)}
+                      {dialogEdge !== undefined
+                        ? ` along the ${dialogEdge} edge`
                         : ""}{" "}
                       at Breakpoint {activeBreakpoint}.
                     </SysthemeDialogDescription>

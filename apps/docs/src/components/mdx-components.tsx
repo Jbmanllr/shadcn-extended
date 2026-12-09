@@ -31,13 +31,20 @@ import {
   CATALOG_ITEMS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import type { HighlightedSourceFilePayload } from "../build/remark-expand-mdx"
+import type {
+  HighlightedSourceFilePayload,
+  ManualCssBlockPayload,
+} from "../build/remark-expand-mdx"
 import { useCopyFeedback } from "../families/clipboard"
 import {
   formatPackageInstallCommand,
   formatRegistryAddCommand,
+  formatRegistryCssTree,
   PACKAGE_MANAGERS,
   type PackageManager,
+  type RegistryCssTree,
+  type RegistryGraphItemLike,
+  resolveRegistryItemDependencies,
   usePackageManager,
 } from "../lib/cli-command"
 import { ComponentCard } from "./component-card"
@@ -68,6 +75,29 @@ function parseNamesJson(rawJson: string | undefined): readonly string[] {
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === "string")
       : []
+  } catch {
+    return []
+  }
+}
+
+function parseCssBlocksJson(
+  rawJson: string | undefined,
+): readonly ManualCssBlockPayload[] {
+  if (!rawJson) {
+    return []
+  }
+  try {
+    const parsed = JSON.parse(rawJson)
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    return parsed.filter(
+      (item): item is ManualCssBlockPayload =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as ManualCssBlockPayload).name === "string" &&
+        typeof (item as ManualCssBlockPayload).css === "string",
+    )
   } catch {
     return []
   }
@@ -206,6 +236,7 @@ export function ComponentSource({
 
 interface FetchedDependencyItem {
   readonly name: string
+  readonly css?: RegistryCssTree | undefined
   readonly files: ReadonlyArray<{
     readonly path: string
     readonly target?: string | undefined
@@ -334,6 +365,60 @@ function TransitiveDependencyDisclosure({
                   </div>
                 )
               })}
+              {(() => {
+                const cssText = formatRegistryCssTree(payload.css)
+                if (cssText.length === 0) {
+                  return null
+                }
+                const cssKey = `${depName}:css`
+                const isCssCopied = copiedPath === cssKey
+                return (
+                  <div
+                    data-slot="dependency-required-css"
+                    className="overflow-hidden rounded-lg border border-border bg-muted/20"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
+                      <code className="truncate font-mono text-[11px] text-muted-foreground">
+                        {depName} (required global CSS)
+                      </code>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => {
+                          void copyFileContent(cssText, cssKey)
+                        }}
+                        className="text-[11px]"
+                      >
+                        {isCssCopied ? (
+                          <>
+                            <CheckIcon
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                              className="text-emerald-600 dark:text-emerald-400"
+                            />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                            />
+                            <span>Copy CSS</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <pre
+                      tabIndex={0}
+                      className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                    >
+                      <code>{cssText}</code>
+                    </pre>
+                  </div>
+                )
+              })()}
             </div>
           )}
         </div>
@@ -348,12 +433,16 @@ export type InstallTabsProps =
       readonly package?: undefined
       readonly sourceFiles?: readonly HighlightedSourceFilePayload[] | undefined
       readonly sourceFilesJson?: string | undefined
+      readonly cssBlocks?: readonly ManualCssBlockPayload[] | undefined
+      readonly cssBlocksJson?: string | undefined
     }
   | {
       readonly name?: undefined
       readonly package: string
       readonly sourceFiles?: undefined
       readonly sourceFilesJson?: undefined
+      readonly cssBlocks?: undefined
+      readonly cssBlocksJson?: undefined
     }
 
 function formatHostPrimitiveAddCommand(
@@ -379,6 +468,7 @@ export function InstallTabs(props: InstallTabsProps) {
   const { copied: copiedCmd, copy: copyCmd } = useCopyFeedback()
   const { copied: copiedNpm, copy: copyNpm } = useCopyFeedback()
   const { copied: copiedHost, copy: copyHost } = useCopyFeedback()
+  const { copiedValue: copiedCssName, copy: copyCss } = useCopyFeedback(1600)
 
   const itemName = props.name
   const packageName = props.package
@@ -392,17 +482,54 @@ export function InstallTabs(props: InstallTabsProps) {
     throw new Error('<InstallTabs /> accepts "name" XOR "package", not both.')
   }
 
-  const catalogComponent = itemName
-    ? CATALOG_COMPONENTS_BY_NAME[itemName]
-    : undefined
-  const catalogItem = itemName
-    ? CATALOG_ITEMS.find((entry) => entry.name === itemName)
-    : undefined
+  const resolvedDeps = useMemo(
+    () =>
+      itemName
+        ? resolveRegistryItemDependencies(
+            itemName,
+            CATALOG_ITEMS as readonly RegistryGraphItemLike[],
+            CATALOG_COMPONENTS_BY_NAME,
+          )
+        : {
+            internalDependencies: [],
+            hostDependencies: [],
+            npmDependencies: [],
+          },
+    [itemName],
+  )
 
-  const npmDeps =
-    catalogComponent?.npmDependencies ?? catalogItem?.dependencies ?? []
-  const hostDeps = catalogComponent?.hostDependencies ?? []
-  const internalDeps = catalogComponent?.internalDependencies ?? []
+  const npmDeps = resolvedDeps.npmDependencies
+  const hostDeps = resolvedDeps.hostDependencies
+  const internalDeps = resolvedDeps.internalDependencies
+
+  const resolvedCssBlocks = useMemo<readonly ManualCssBlockPayload[]>(() => {
+    if (props.cssBlocks && props.cssBlocks.length > 0) {
+      return props.cssBlocks
+    }
+    const fromJson = parseCssBlocksJson(props.cssBlocksJson)
+    if (fromJson.length > 0) {
+      return fromJson
+    }
+    if (!itemName) {
+      return []
+    }
+    const itemsByName = new Map(
+      (CATALOG_ITEMS as readonly RegistryGraphItemLike[]).map((entry) => [
+        entry.name,
+        entry,
+      ]),
+    )
+    const blocks: ManualCssBlockPayload[] = []
+    for (const candidateName of [...internalDeps, itemName]) {
+      const candidate = itemsByName.get(candidateName)
+      const cssText = formatRegistryCssTree(candidate?.css)
+      if (cssText.length > 0) {
+        blocks.push({ name: candidateName, css: cssText })
+      }
+    }
+    return blocks
+  }, [internalDeps, itemName, props.cssBlocks, props.cssBlocksJson])
+
   const resolvedSourceFiles = useMemo(
     () => props.sourceFiles ?? parseSourceFilesJson(props.sourceFilesJson),
     [props.sourceFiles, props.sourceFilesJson],
@@ -628,6 +755,50 @@ export function InstallTabs(props: InstallTabsProps) {
                     {resolvedSourceFiles.map((file) => (
                       <HighlightedSourceBlock key={file.path} file={file} />
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {resolvedCssBlocks.length > 0 && (
+                <div data-slot="install-required-css">
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Required global CSS ({resolvedCssBlocks.length})
+                  </h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Add these rules to your global stylesheet when installing
+                    manually (the CLI installs them automatically).
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2">
+                    {resolvedCssBlocks.map((block) => {
+                      const isCopied = copiedCssName === block.name
+                      return (
+                        <div
+                          key={block.name}
+                          className="overflow-hidden rounded-lg border border-border bg-muted/20"
+                        >
+                          <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
+                            <code className="truncate font-mono text-[11px] text-muted-foreground">
+                              {block.name} (globals.css)
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyCss(block.css, block.name)
+                              }
+                              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                              {isCopied ? "Copied" : "Copy CSS"}
+                            </button>
+                          </div>
+                          <pre
+                            tabIndex={0}
+                            className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                          >
+                            <code>{block.css}</code>
+                          </pre>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}

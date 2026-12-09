@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react"
 
-import { BOOKMARKS_STORAGE_KEY, type StorageLike } from "./style-preference"
+import {
+  BOOKMARKS_STORAGE_KEY,
+  getSafeLocalStorage,
+  type StorageLike,
+} from "./style-preference"
 
 export const EMPTY_BOOKMARKS: readonly string[] = []
 
@@ -12,14 +16,21 @@ let storeHydrated = false
 let syncRefCount = 0
 let detachStorageListener: (() => void) | null = null
 
-function getDefaultStorage(): StorageLike | null {
-  if (typeof window === "undefined") {
-    return null
+function readReadableBookmarks(
+  storage: StorageLike | null | undefined,
+):
+  | { readonly ok: true; readonly bookmarks: readonly string[] }
+  | { readonly ok: false } {
+  if (!storage) {
+    return { ok: false }
   }
   try {
-    return window.localStorage
+    return {
+      ok: true,
+      bookmarks: parseBookmarksJson(storage.getItem(BOOKMARKS_STORAGE_KEY)),
+    }
   } catch {
-    return null
+    return { ok: false }
   }
 }
 
@@ -60,21 +71,15 @@ export function parseBookmarksJson(
 }
 
 export function readBookmarks(
-  storage: StorageLike | null | undefined = getDefaultStorage(),
+  storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): readonly string[] {
-  if (!storage) {
-    return EMPTY_BOOKMARKS
-  }
-  try {
-    return parseBookmarksJson(storage.getItem(BOOKMARKS_STORAGE_KEY))
-  } catch {
-    return EMPTY_BOOKMARKS
-  }
+  const result = readReadableBookmarks(storage)
+  return result.ok ? result.bookmarks : EMPTY_BOOKMARKS
 }
 
 export function writeBookmarks(
   slugs: readonly string[],
-  storage: StorageLike | null | undefined = getDefaultStorage(),
+  storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): readonly string[] {
   const normalized = normalizeBookmarkSlugs(slugs)
   if (storage?.setItem) {
@@ -137,7 +142,7 @@ function ensureStoreHydrated(): void {
     return
   }
   storeHydrated = true
-  currentBookmarks = readBookmarks(getDefaultStorage())
+  currentBookmarks = readBookmarks(getSafeLocalStorage())
 }
 
 function commitBookmarksState(next: readonly string[]): void {
@@ -167,13 +172,11 @@ export function subscribeBookmarks(listener: BookmarkListener): () => void {
 
 export function toggleBookmark(
   slug: string,
-  storage: StorageLike | null | undefined = getDefaultStorage(),
+  storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): boolean {
   ensureStoreHydrated()
-  const base =
-    storage !== undefined && storage !== getDefaultStorage()
-      ? readBookmarks(storage)
-      : currentBookmarks
+  const latest = readReadableBookmarks(storage)
+  const base = latest.ok ? latest.bookmarks : currentBookmarks
   const result = toggleBookmarkInList(base, slug)
   const persisted = writeBookmarks(result.bookmarks, storage)
   commitBookmarksState(persisted)
@@ -181,7 +184,7 @@ export function toggleBookmark(
 }
 
 export function clearBookmarks(
-  storage: StorageLike | null | undefined = getDefaultStorage(),
+  storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): void {
   const persisted = writeBookmarks(EMPTY_BOOKMARKS, storage)
   commitBookmarksState(persisted)
@@ -205,7 +208,15 @@ export function initBookmarksSync(): () => void {
     return () => {}
   }
 
+  const wasDetached = syncRefCount === 0
+  const wasAlreadyHydrated = storeHydrated
   ensureStoreHydrated()
+  if (wasDetached && wasAlreadyHydrated) {
+    const latest = readReadableBookmarks(getSafeLocalStorage())
+    if (latest.ok) {
+      commitBookmarksState(latest.bookmarks)
+    }
+  }
   syncRefCount += 1
 
   if (!detachStorageListener) {

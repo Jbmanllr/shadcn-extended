@@ -15,6 +15,8 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { useCopyFeedback } from "../../clipboard"
+
 import {
   Attachment,
   AttachmentContent,
@@ -74,9 +76,12 @@ import {
   TraceTitle,
 } from "@/components/ui/trace"
 
+const ASSISTANT_MESSAGE_TEXT =
+  "Split the showcase into focused primitive and AI Elements modules under families/pages/ai/ so every file stays well within structural limits."
+
 export function MessageDemo() {
   const [helpful, setHelpful] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback()
 
   return (
     <MessageGroup className="w-full">
@@ -127,7 +132,9 @@ export function MessageDemo() {
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => setCopied((prev) => !prev)}
+              onClick={() => {
+                void copy(ASSISTANT_MESSAGE_TEXT)
+              }}
             >
               {copied ? (
                 <CheckIcon aria-hidden="true" data-icon="inline-start" />

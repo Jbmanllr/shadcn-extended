@@ -45,6 +45,7 @@ import { formatPreviewTelemetry } from "../lib/preview-protocol"
 import {
   getActiveStyleSnapshot,
   getServerStyleSnapshot,
+  handleRovingRadioKeyDown,
   normalizeStyleName,
   prefetchStyle,
   setStylePreference,
@@ -220,9 +221,15 @@ function HeroHybridTooltipCard({
 
 export function LandingHeroDemo() {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [name, setName] = useState("Jean-Baptiste")
+  const [committedName, setCommittedName] = useState("Jean-Baptiste")
+  const [draftName, setDraftName] = useState("Jean-Baptiste")
   const [inputOverride, setInputOverride] = useState<HeroInputOverride>("auto")
   const formId = useId()
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    setDraftName(committedName)
+    setDialogOpen(nextOpen)
+  }
 
   const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const resolvedDialog = useResponsiveSurface(THREE_WAY_RESPONSIVE, "dialog")
@@ -346,7 +353,7 @@ export function LandingHeroDemo() {
 
               <SysthemeDialog
                 open={dialogOpen}
-                onOpenChange={setDialogOpen}
+                onOpenChange={handleDialogOpenChange}
                 responsive={THREE_WAY_RESPONSIVE}
                 drawerProps={HERO_DRAWER_PROPS}
               >
@@ -374,6 +381,7 @@ export function LandingHeroDemo() {
                       id={formId}
                       onSubmit={(event) => {
                         event.preventDefault()
+                        setCommittedName(draftName)
                         setDialogOpen(false)
                       }}
                     >
@@ -384,15 +392,20 @@ export function LandingHeroDemo() {
                           </FieldLabel>
                           <Input
                             id={`${formId}-name`}
-                            value={name}
-                            onChange={(event) => setName(event.target.value)}
+                            value={draftName}
+                            onChange={(event) =>
+                              setDraftName(event.target.value)
+                            }
                           />
                         </Field>
                       </FieldGroup>
                     </form>
                   </SysthemeDialogBody>
                   <SysthemeDialogFooter>
-                    <SysthemeDialogClose render={<Button variant="outline" />}>
+                    <SysthemeDialogClose
+                      render={<Button variant="outline" />}
+                      onClick={() => setDraftName(committedName)}
+                    >
                       Cancel
                     </SysthemeDialogClose>
                     <Button type="submit" form={formId}>
@@ -466,7 +479,7 @@ export function LandingHeroDemo() {
               aria-label="Simulator Base UI style"
               className="grid grid-cols-5 gap-1"
             >
-              {STYLE_NAMES.map((styleName) => {
+              {STYLE_NAMES.map((styleName, index) => {
                 const preset = STYLE_PRESETS[styleName]
                 const selected = activeStyle === styleName
                 return (
@@ -474,6 +487,7 @@ export function LandingHeroDemo() {
                     key={styleName}
                     type="button"
                     role="radio"
+                    tabIndex={selected ? 0 : -1}
                     aria-checked={selected}
                     onPointerEnter={() =>
                       prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
@@ -482,6 +496,14 @@ export function LandingHeroDemo() {
                       prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
                     }
                     onClick={() => handleSelectStyle(styleName)}
+                    onKeyDown={(event) =>
+                      handleRovingRadioKeyDown(
+                        event,
+                        STYLE_NAMES,
+                        index,
+                        handleSelectStyle,
+                      )
+                    }
                     className={cn(
                       "inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
                       selected

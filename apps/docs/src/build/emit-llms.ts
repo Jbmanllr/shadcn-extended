@@ -143,6 +143,90 @@ async function removeMarkdownDataSidecars(dir: string): Promise<void> {
   }
 }
 
+export function findDocPageByMarkdownPath(
+  source: LlmsSourceLike,
+  mdPath: string,
+): LlmsDocPageLike | undefined {
+  for (const page of source.getPages()) {
+    if (getMarkdownPath(page.url) === mdPath) {
+      return page as unknown as LlmsDocPageLike
+    }
+  }
+  return undefined
+}
+
+export async function renderSingleDocPageMarkdown(
+  source: LlmsSourceLike,
+  page: LlmsDocPageLike,
+): Promise<string> {
+  const llmsInstance = llms(source, {
+    renderPage: (candidate) =>
+      renderDocPageMarkdown(candidate as unknown as LlmsDocPageLike),
+  })
+  const mdPath = getMarkdownPath(page.url)
+  const rendered = await llmsInstance.page(
+    page as unknown as Parameters<typeof llmsInstance.page>[0],
+  )
+  assertNoUnexpandedCustomTags(rendered, mdPath)
+  return rendered
+}
+
+export function renderLlmsIndexTxt(options: {
+  readonly source: LlmsSourceLike
+  readonly rootDir?: string | undefined
+  readonly siteConfig?: Pick<SiteConfig, "siteUrl"> | undefined
+  readonly assembleRegistry?: typeof assembleRegistryObject | undefined
+  readonly collectCatalogInputs?: typeof collectLlmsCatalogInputs | undefined
+}): string {
+  const rootDir = options.rootDir ?? DEFAULT_REPO_ROOT_DIR
+  const siteConfig = options.siteConfig ?? resolveSiteConfig()
+  const assembleRegistry = options.assembleRegistry ?? assembleRegistryObject
+  const collectInputs = options.collectCatalogInputs ?? collectLlmsCatalogInputs
+
+  const llmsInstance = llms(options.source, {
+    renderPage: (page) =>
+      renderDocPageMarkdown(page as unknown as LlmsDocPageLike),
+  })
+
+  const llmsIndexRaw = llmsInstance.index().trimEnd()
+  const registry = assembleRegistry()
+  const catalogInputs = collectInputs({ rootDir, registry })
+  const appendix = renderLlmsCatalogAppendix({
+    ...catalogInputs,
+    siteUrl: siteConfig.siteUrl,
+  }).trimEnd()
+
+  return `${llmsIndexRaw}\n\n${appendix}\n`
+}
+
+export async function renderLlmsFullTxt(
+  source: LlmsSourceLike,
+): Promise<string> {
+  const pageRenderCache = new Map<string, Promise<string>>()
+  const renderPageMemoized = (page: LlmsDocPageLike): Promise<string> => {
+    const existing = pageRenderCache.get(page.url)
+    if (existing) {
+      return existing
+    }
+    const task = renderDocPageMarkdown(page)
+    pageRenderCache.set(page.url, task)
+    return task
+  }
+
+  const llmsInstance = llms(source, {
+    renderPage: (page) =>
+      renderPageMemoized(page as unknown as LlmsDocPageLike),
+  })
+
+  const llmsFullTxtRaw = await llmsInstance.full()
+  const llmsFullTxt =
+    llmsFullTxtRaw.trimEnd().length > 0
+      ? `${llmsFullTxtRaw.trimEnd()}\n`
+      : "# Systheme Documentation\n"
+  assertNoUnexpandedCustomTags(llmsFullTxt, "/llms-full.txt")
+  return llmsFullTxt
+}
+
 export async function renderLlmsBundle(options: {
   readonly source: LlmsSourceLike
   readonly rootDir?: string | undefined

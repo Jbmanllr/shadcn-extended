@@ -195,6 +195,101 @@ export interface StorageLike {
   setItem?(key: string, value: string): void
 }
 
+export function getSafeLocalStorage(): StorageLike | null {
+  if (typeof window === "undefined") {
+    return null
+  }
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+export function resolveRovingRadioIndex(
+  currentIndex: number,
+  count: number,
+  key: string,
+  isRtl = false,
+): number | null {
+  if (count <= 0) {
+    return null
+  }
+  const safeIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0
+  switch (key) {
+    case "ArrowRight":
+      return (safeIndex + (isRtl ? -1 : 1) + count) % count
+    case "ArrowLeft":
+      return (safeIndex + (isRtl ? 1 : -1) + count) % count
+    case "ArrowDown":
+      return (safeIndex + 1) % count
+    case "ArrowUp":
+      return (safeIndex - 1 + count) % count
+    case "Home":
+      return 0
+    case "End":
+      return count - 1
+    default:
+      return null
+  }
+}
+
+export function handleRovingRadioKeyDown<T>(
+  event: {
+    readonly key: string
+    readonly currentTarget: HTMLElement
+    preventDefault(): void
+  },
+  options: readonly T[],
+  currentIndex: number,
+  onSelect: (value: T) => void,
+): void {
+  const target = event.currentTarget
+  const isRtl =
+    typeof getComputedStyle === "function"
+      ? getComputedStyle(target).direction === "rtl"
+      : target.closest("[dir]")?.getAttribute("dir") === "rtl"
+  const nextIndex = resolveRovingRadioIndex(
+    currentIndex,
+    options.length,
+    event.key,
+    isRtl,
+  )
+  if (nextIndex === null) {
+    return
+  }
+  event.preventDefault()
+  const nextValue = options[nextIndex]
+  if (nextValue === undefined) {
+    return
+  }
+  onSelect(nextValue)
+  const group = target.closest('[role="radiogroup"]')
+  const radios = group?.querySelectorAll<HTMLElement>('[role="radio"]')
+  radios?.[nextIndex]?.focus()
+}
+
+export function resolveThemeQueryPreference(
+  pathname: string,
+  search: string,
+  windowLocation?: LocationLike | undefined,
+): ThemePreference | null {
+  if (isPreviewRoute(pathname)) {
+    return null
+  }
+  const routeParams = new URLSearchParams(search)
+  if (!routeParams.has("theme")) {
+    return null
+  }
+  if (windowLocation && windowLocation.pathname === pathname) {
+    const windowParams = new URLSearchParams(windowLocation.search)
+    if (windowParams.has("theme")) {
+      return normalizeThemePreference(windowParams.get("theme"))
+    }
+  }
+  return normalizeThemePreference(routeParams.get("theme"))
+}
+
 export interface ResolvedPreferences {
   readonly style: StyleName
   readonly theme: ThemePreference
@@ -381,9 +476,10 @@ export function applyStyleAttributesToDocument(
 }
 
 const swapSequenceByDoc = new WeakMap<Document, number>()
+const latestTargetStyleByDoc = new WeakMap<Document, StyleName>()
 const pendingSwapPromisesByDoc = new WeakMap<
   Document,
-  Map<StyleName, Promise<void>>
+  Map<StyleName, Promise<boolean>>
 >()
 
 function removeOtherStyleLinks(doc: Document, activeStyle: StyleName | null) {
@@ -440,6 +536,7 @@ export function swapStyleSheet(
 
   const nextSeq = (swapSequenceByDoc.get(doc) ?? 0) + 1
   swapSequenceByDoc.set(doc, nextSeq)
+  latestTargetStyleByDoc.set(doc, style)
 
   if (style === "nova") {
     options.onBeforeRemovePrevious?.()
@@ -454,9 +551,14 @@ export function swapStyleSheet(
     return Promise.resolve()
   }
 
-  const existing = doc.head.querySelector(
+  let existing = doc.head.querySelector(
     `link[data-docs-style-sheet="${style}"]`,
   ) as HTMLLinkElement | null
+
+  if (existing && existing.getAttribute("data-load-error") === "true") {
+    existing.remove()
+    existing = null
+  }
 
   if (
     existing &&
@@ -476,8 +578,8 @@ export function swapStyleSheet(
 
   const inFlight = docPending.get(style)
   if (inFlight) {
-    return inFlight.then(() => {
-      if (swapSequenceByDoc.get(doc) === nextSeq) {
+    return inFlight.then((loaded) => {
+      if (loaded && swapSequenceByDoc.get(doc) === nextSeq) {
         options.onBeforeRemovePrevious?.()
         removeOtherStyleLinks(doc, style)
       }
@@ -491,7 +593,7 @@ export function swapStyleSheet(
     link.setAttribute("data-docs-style-sheet", style)
   }
 
-  const promise = new Promise<void>((resolve) => {
+  const loadPromise = new Promise<boolean>((resolve) => {
     const cleanupListeners = () => {
       link.removeEventListener("load", handleLoad)
       link.removeEventListener("error", handleError)
@@ -506,17 +608,19 @@ export function swapStyleSheet(
         removeOtherStyleLinks(doc, style)
       } else {
         const activeStyle = doc.documentElement.getAttribute("data-style")
-        if (activeStyle !== style) {
+        const latestTarget = latestTargetStyleByDoc.get(doc)
+        if (latestTarget !== style && activeStyle !== style) {
           link.remove()
         }
       }
-      resolve()
+      resolve(true)
     }
 
     const handleError = () => {
       cleanupListeners()
+      link.setAttribute("data-load-error", "true")
       link.remove()
-      resolve()
+      resolve(false)
     }
 
     link.addEventListener("load", handleLoad)
@@ -527,8 +631,8 @@ export function swapStyleSheet(
     }
   })
 
-  docPending.set(style, promise)
-  return promise
+  docPending.set(style, loadPromise)
+  return loadPromise.then(() => undefined)
 }
 
 type StoreListener = () => void
@@ -597,8 +701,9 @@ export function setSidebarVariantPreference(
 
   if (typeof window !== "undefined" && persist) {
     if (!isPreviewRoute(window.location.pathname)) {
+      const storage = getSafeLocalStorage()
       try {
-        window.localStorage.setItem(SIDEBAR_VARIANT_STORAGE_KEY, nextVariant)
+        storage?.setItem?.(SIDEBAR_VARIANT_STORAGE_KEY, nextVariant)
       } catch {
         // Ignore storage write errors.
       }
@@ -626,8 +731,9 @@ export async function setStylePreference(
 
   if (typeof window !== "undefined" && persist) {
     if (!isPreviewRoute(window.location.pathname)) {
+      const storage = getSafeLocalStorage()
       try {
-        window.localStorage.setItem(STYLE_STORAGE_KEY, nextStyle)
+        storage?.setItem?.(STYLE_STORAGE_KEY, nextStyle)
       } catch {
         // Ignore storage write errors.
       }
@@ -661,9 +767,10 @@ export function initStylePreference(
     return () => {}
   }
 
+  const storage = getSafeLocalStorage()
   const resolved = resolveInitialPreferences({
     search: window.location.search,
-    storage: window.localStorage,
+    storage,
   })
 
   if (activeStyle !== resolved.style) {
@@ -679,16 +786,13 @@ export function initStylePreference(
   if (!isPreviewRoute(window.location.pathname)) {
     try {
       if (resolved.styleFromQuery) {
-        window.localStorage.setItem(STYLE_STORAGE_KEY, resolved.style)
+        storage?.setItem?.(STYLE_STORAGE_KEY, resolved.style)
       }
       if (resolved.themeFromQuery) {
-        window.localStorage.setItem(THEME_STORAGE_KEY, resolved.theme)
+        storage?.setItem?.(THEME_STORAGE_KEY, resolved.theme)
       }
       if (resolved.sidebarVariantFromQuery) {
-        window.localStorage.setItem(
-          SIDEBAR_VARIANT_STORAGE_KEY,
-          resolved.sidebarVariant,
-        )
+        storage?.setItem?.(SIDEBAR_VARIANT_STORAGE_KEY, resolved.sidebarVariant)
       }
     } catch {
       // Ignore storage write errors.

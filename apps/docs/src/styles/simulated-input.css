@@ -4,7 +4,13 @@
  * shortcuts without mutating registry/core/ or registry/shadcn/ or host OS pointer media queries.
  */
 
-html[data-simulated-input="coarse"] {
+html[data-simulated-input="coarse"]
+  :is(
+    [data-slot="selection-commit-apply"],
+    [data-slot="selection-commit-cancel"],
+    [data-slot="selection-commit-clear"],
+    [data-slot="selection-commit-reset"]
+  ) {
   --selection-commit-action-min: 2.75rem;
 }
 
@@ -41,6 +47,9 @@ html[data-simulated-input="coarse"] [data-slot="context-menu-checkbox-item"],
 html[data-simulated-input="coarse"] [data-slot="context-menu-radio-item"],
 html[data-simulated-input="coarse"] [data-slot="context-menu-sub-trigger"],
 html[data-simulated-input="coarse"] [data-slot="menubar-item"],
+html[data-simulated-input="coarse"] [data-slot="menubar-checkbox-item"],
+html[data-simulated-input="coarse"] [data-slot="menubar-radio-item"],
+html[data-simulated-input="coarse"] [data-slot="menubar-sub-trigger"],
 html[data-simulated-input="coarse"] [data-slot="menubar-trigger"] {
   min-height: 2.75rem;
 }
@@ -54,7 +63,13 @@ html[data-simulated-input="coarse"]
   min-height: 2.75rem;
 }
 
-html[data-simulated-input="fine"] {
+html[data-simulated-input="fine"]
+  :is(
+    [data-slot="selection-commit-apply"],
+    [data-slot="selection-commit-cancel"],
+    [data-slot="selection-commit-clear"],
+    [data-slot="selection-commit-reset"]
+  ):not([data-surface="drawer"], [data-surface="sheet"]) {
   --selection-commit-action-min: auto;
 }
 
@@ -72,6 +87,22 @@ html[data-simulated-input="fine"] [data-slot="context-menu-shortcut"],
 html[data-simulated-input="fine"] [data-slot="menubar-shortcut"],
 html[data-simulated-input="fine"] [data-slot="action-sheet-shortcut"] {
   display: inline;
+}
+
+html[data-simulated-input="fine"] [data-slot="dropdown-menu-item"],
+html[data-simulated-input="fine"] [data-slot="dropdown-menu-checkbox-item"],
+html[data-simulated-input="fine"] [data-slot="dropdown-menu-radio-item"],
+html[data-simulated-input="fine"] [data-slot="dropdown-menu-sub-trigger"],
+html[data-simulated-input="fine"] [data-slot="context-menu-item"],
+html[data-simulated-input="fine"] [data-slot="context-menu-checkbox-item"],
+html[data-simulated-input="fine"] [data-slot="context-menu-radio-item"],
+html[data-simulated-input="fine"] [data-slot="context-menu-sub-trigger"],
+html[data-simulated-input="fine"] [data-slot="menubar-item"],
+html[data-simulated-input="fine"] [data-slot="menubar-checkbox-item"],
+html[data-simulated-input="fine"] [data-slot="menubar-radio-item"],
+html[data-simulated-input="fine"] [data-slot="menubar-sub-trigger"],
+html[data-simulated-input="fine"] [data-slot="menubar-trigger"] {
+  min-height: 0;
 }
 
 html[data-simulated-input="fine"]

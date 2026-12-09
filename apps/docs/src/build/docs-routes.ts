@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url"
 import { createGetUrl, getSlugs } from "fumadocs-core/source"
 
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
+import { FAMILY_ORDER } from "../families/taxonomy.ts"
+import { isPublicSitemapRoute } from "../lib/sitemap-robots.ts"
+import { PLAYGROUND_CATALOG } from "../playgrounds/playground-catalog.ts"
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DOCS_CONTENT_DIR = path.resolve(BUILD_DIR, "../../../../docs")
@@ -59,4 +62,28 @@ export function getDocsPrerenderPaths(
   }
 
   return [...urls].sort((a, b) => a.localeCompare(b, "en"))
+}
+
+export function getPublicPrerenderRoutes(
+  docsRootDir: string = DEFAULT_DOCS_CONTENT_DIR,
+): readonly string[] {
+  const routes = new Set<string>([
+    "/",
+    "/docs",
+    "/components",
+    "/families",
+    "/playgrounds",
+  ])
+  for (const family of FAMILY_ORDER) {
+    routes.add(`/families/${family}`)
+  }
+  for (const playground of PLAYGROUND_CATALOG) {
+    routes.add(`/playgrounds/${playground.slug}`)
+  }
+  for (const docPath of getDocsPrerenderPaths(docsRootDir)) {
+    routes.add(docPath)
+  }
+  return [...routes]
+    .filter((route) => isPublicSitemapRoute(route))
+    .sort((a, b) => a.localeCompare(b, "en"))
 }

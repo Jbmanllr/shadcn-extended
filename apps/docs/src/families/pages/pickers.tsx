@@ -301,7 +301,14 @@ export default function PickersFamilyPage() {
               fullWidth={isFullWidth}
               canvasClassName={isFullWidth ? "items-stretch" : undefined}
             >
-              <ExtendedDemoCanvas name={item.name} />
+              <ExtendedDemoCanvas
+                name={item.name}
+                demoProps={
+                  item.name === "systheme-command-dialog"
+                    ? { shortcut: false }
+                    : undefined
+                }
+              />
             </FamilyShowcaseCard>
           )
         })}

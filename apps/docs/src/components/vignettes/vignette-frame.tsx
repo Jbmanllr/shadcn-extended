@@ -10,7 +10,10 @@ export interface VignetteFrameProps {
 
 export function VignetteSkeleton() {
   return (
-    <div className="flex h-full w-4/5 flex-col justify-center gap-2 rounded-lg border border-border/70 bg-background/70 p-3">
+    <div
+      data-slot="vignette-skeleton"
+      className="flex h-full w-4/5 flex-col justify-center gap-2 rounded-lg border border-border/70 bg-background/70 p-3"
+    >
       <div className="h-2.5 w-1/2 rounded-sm bg-muted" />
       <div className="h-2 w-4/5 rounded-sm bg-muted/80" />
       <div className="mt-1 flex gap-1.5">
@@ -30,6 +33,7 @@ export function VignetteFrame({
   return (
     <div
       ref={frameRef}
+      data-slot="vignette-frame"
       style={{
         contentVisibility: "auto",
         containIntrinsicSize: "auto 200px",
