@@ -1,18 +1,18 @@
 ---
-title: Systheme Date Time Picker
+title: Adaptive Date Time Picker
 description: 3-Surface date and Wall Time picker adapting across Popover, Drawer, and Sheet with 0 px Date/Time tabs, Staged Drafts, and DST Disambiguation.
-component: systheme-date-time-picker
+component: adaptive-date-time-picker
 playground: /playgrounds/time-pickers
 related:
   - date-time-picker
-  - systheme-date-picker
-  - systheme-time-picker
-  - systheme-date-range-picker
+  - adaptive-date-picker
+  - adaptive-time-picker
+  - adaptive-date-range-picker
 ---
 
-3-**Surface** responsive date-and-time picker (`Date | undefined`, emitting read-only `TZDate` when `timeZone` is set) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**. Pairs `DateTimePickerBase`, `ResponsivePickerShell`, and pure-CSS `0 px` `SysthemeDateTimePickerTabs` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives, powered by [`@systheme/time`](/docs/packages/time) and [`@systheme/time/dst`](/docs/packages/time/dst).
+3-**Surface** responsive date-and-time picker (`Date | undefined`, emitting read-only `TZDate` when `timeZone` is set) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**. Pairs `DateTimePickerBase`, `ResponsivePickerShell`, and pure-CSS `0 px` `AdaptiveDateTimePickerTabs` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives, powered by [`@systheme/time`](/docs/packages/time) and [`@systheme/time/dst`](/docs/packages/time/dst).
 
-<ComponentPreview name="systheme-date-time-picker-demo" />
+<ComponentPreview name="adaptive-date-time-picker-demo" />
 
 > Interactive workbench: test 3-**Surface** side-by-side vs Date/Time tabs, **DST Disambiguation**, and compact mobile viewports in the [Time Pickers Playground](/playgrounds/time-pickers).
 
@@ -27,20 +27,20 @@ related:
 ### Avoid when
 
 - **You need an inline embedded `Panel` or zero responsive overlay runtime**: use standalone [DateTimePicker](/docs/components/date-time-picker) (`DateTimePickerPanel`).
-- **You only need a calendar date**: use [SysthemeDatePicker](/docs/components/systheme-date-picker).
-- **You only need a clock Wall Time**: use [SysthemeTimePicker](/docs/components/systheme-time-picker).
+- **You only need a calendar date**: use [AdaptiveDatePicker](/docs/components/adaptive-date-picker).
+- **You only need a clock Wall Time**: use [AdaptiveTimePicker](/docs/components/adaptive-time-picker).
 
 ## Installation
 
-<InstallTabs name="systheme-date-time-picker" />
+<InstallTabs name="adaptive-date-time-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.1.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
-- **Strictly capability-isolated**: Excludes `use-input-capability`, `responsive-action-sheet`, `systheme-command`, and `date-picker-base`.
+- **Strictly capability-isolated**: Excludes `use-input-capability`, `responsive-action-sheet`, `command-panel`, and `date-picker-base`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `tabs`, `calendar`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
 
-<InstallTabs name="systheme-date-time-picker-demo" />
+<InstallTabs name="adaptive-date-time-picker-demo" />
 
 ## Usage
 
@@ -54,26 +54,27 @@ import { CalendarClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeDateTimePicker,
-  SysthemeDateTimePickerApply,
-  SysthemeDateTimePickerCalendar,
-  SysthemeDateTimePickerCancel,
-  SysthemeDateTimePickerClear,
-  SysthemeDateTimePickerContent,
-  SysthemeDateTimePickerDescription,
-  SysthemeDateTimePickerFooter,
-  SysthemeDateTimePickerHeader,
-  SysthemeDateTimePickerNow,
-  SysthemeDateTimePickerTab,
-  SysthemeDateTimePickerTabPanel,
-  SysthemeDateTimePickerTabs,
-  SysthemeDateTimePickerTabsList,
-  SysthemeDateTimePickerTimeColumns,
-  SysthemeDateTimePickerTitle,
-  SysthemeDateTimePickerTrigger,
-  SysthemeDateTimePickerValue,
+  AdaptiveDateTimePicker,
+  AdaptiveDateTimePickerApply,
+  AdaptiveDateTimePickerCalendar,
+  AdaptiveDateTimePickerCancel,
+  AdaptiveDateTimePickerClear,
+  AdaptiveDateTimePickerContent,
+  AdaptiveDateTimePickerDescription,
+  AdaptiveDateTimePickerFooter,
+  AdaptiveDateTimePickerHeader,
+  AdaptiveDateTimePickerNow,
+  AdaptiveDateTimePickerTab,
+  AdaptiveDateTimePickerTabPanel,
+  AdaptiveDateTimePickerTabs,
+  AdaptiveDateTimePickerTabsList,
+  AdaptiveDateTimePickerTimeColumns,
+  AdaptiveDateTimePickerTitle,
+  AdaptiveDateTimePickerTrigger,
+  AdaptiveDateTimePickerValue,
   useDateTimePicker,
-} from "@/components/ui/systheme-date-time-picker"
+} from "@/components/ui/adaptive-date-time-picker"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { resolveWallDateTime } from "@systheme/time/dst"
 
 const FALLBACK_INSTANT = new Date(
@@ -114,8 +115,9 @@ export function SchedulePickerExample() {
   const [value, setValue] = useState<Date | undefined>(FALLBACK_INSTANT)
 
   return (
-    <SysthemeDateTimePicker
+    <AdaptiveDateTimePicker
       responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
       value={value}
       onValueChange={setValue}
       timeZone="America/New_York"
@@ -124,44 +126,44 @@ export function SchedulePickerExample() {
       minuteStep={15}
       drawerProps={{ showSwipeHandle: true }}
     >
-      <SysthemeDateTimePickerTrigger className="w-60">
+      <AdaptiveDateTimePickerTrigger className="w-60">
         <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
-        <SysthemeDateTimePickerValue placeholder="Pick date & time" />
-      </SysthemeDateTimePickerTrigger>
-      <SysthemeDateTimePickerContent align="start">
-        <SysthemeDateTimePickerHeader>
-          <SysthemeDateTimePickerTitle>
+        <AdaptiveDateTimePickerValue placeholder="Pick date & time" />
+      </AdaptiveDateTimePickerTrigger>
+      <AdaptiveDateTimePickerContent align="start">
+        <AdaptiveDateTimePickerHeader>
+          <AdaptiveDateTimePickerTitle>
             Schedule deployment
-          </SysthemeDateTimePickerTitle>
-          <SysthemeDateTimePickerDescription>
+          </AdaptiveDateTimePickerTitle>
+          <AdaptiveDateTimePickerDescription>
             Confirm staged edits on Drawer and Sheet, or edit live in Popover.
-          </SysthemeDateTimePickerDescription>
-        </SysthemeDateTimePickerHeader>
-        <SysthemeDateTimePickerTabs layout="auto">
-          <SysthemeDateTimePickerTabsList>
-            <SysthemeDateTimePickerTab value="date">
+          </AdaptiveDateTimePickerDescription>
+        </AdaptiveDateTimePickerHeader>
+        <AdaptiveDateTimePickerTabs layout="auto">
+          <AdaptiveDateTimePickerTabsList>
+            <AdaptiveDateTimePickerTab value="date">
               Date
-            </SysthemeDateTimePickerTab>
-            <SysthemeDateTimePickerTab value="time">
+            </AdaptiveDateTimePickerTab>
+            <AdaptiveDateTimePickerTab value="time">
               Time
-            </SysthemeDateTimePickerTab>
-          </SysthemeDateTimePickerTabsList>
-          <SysthemeDateTimePickerTabPanel value="date">
-            <SysthemeDateTimePickerCalendar />
-          </SysthemeDateTimePickerTabPanel>
-          <SysthemeDateTimePickerTabPanel value="time">
-            <SysthemeDateTimePickerTimeColumns />
+            </AdaptiveDateTimePickerTab>
+          </AdaptiveDateTimePickerTabsList>
+          <AdaptiveDateTimePickerTabPanel value="date">
+            <AdaptiveDateTimePickerCalendar />
+          </AdaptiveDateTimePickerTabPanel>
+          <AdaptiveDateTimePickerTabPanel value="time">
+            <AdaptiveDateTimePickerTimeColumns />
             <DstOccurrenceToggle />
-          </SysthemeDateTimePickerTabPanel>
-        </SysthemeDateTimePickerTabs>
-        <SysthemeDateTimePickerFooter visibility="always">
-          <SysthemeDateTimePickerNow className="mr-auto" />
-          <SysthemeDateTimePickerClear />
-          <SysthemeDateTimePickerCancel />
-          <SysthemeDateTimePickerApply />
-        </SysthemeDateTimePickerFooter>
-      </SysthemeDateTimePickerContent>
-    </SysthemeDateTimePicker>
+          </AdaptiveDateTimePickerTabPanel>
+        </AdaptiveDateTimePickerTabs>
+        <AdaptiveDateTimePickerFooter visibility="always">
+          <AdaptiveDateTimePickerNow className="mr-auto" />
+          <AdaptiveDateTimePickerClear />
+          <AdaptiveDateTimePickerCancel />
+          <AdaptiveDateTimePickerApply />
+        </AdaptiveDateTimePickerFooter>
+      </AdaptiveDateTimePickerContent>
+    </AdaptiveDateTimePicker>
   )
 }
 ```
@@ -169,35 +171,35 @@ export function SchedulePickerExample() {
 ## Composition
 
 ```text
-SysthemeDateTimePicker
-├── SysthemeDateTimePickerTrigger
-│   └── SysthemeDateTimePickerValue
-└── SysthemeDateTimePickerContent                ("popover" | "drawer" | "sheet")
-    ├── SysthemeDateTimePickerHeader             (Zone 1 pinned header)
-    │   ├── SysthemeDateTimePickerTitle
-    │   ├── SysthemeDateTimePickerDescription
-    │   └── SysthemeDateTimePickerClose
-    ├── SysthemeDateTimePickerPresets
-    │   └── SysthemeDateTimePickerPreset
-    ├── SysthemeDateTimePickerTabs               ("side-by-side" on Popover, "tabs" on Drawer/Sheet)
-    │   ├── SysthemeDateTimePickerTabsList
-    │   │   ├── SysthemeDateTimePickerTab        (value="date")
-    │   │   └── SysthemeDateTimePickerTab        (value="time")
-    │   ├── SysthemeDateTimePickerTabPanel       (value="date")
-    │   │   └── SysthemeDateTimePickerCalendar
-    │   └── SysthemeDateTimePickerTabPanel       (value="time")
-    │       ├── SysthemeDateTimePickerTimeInput
-    │       ├── SysthemeDateTimePickerTimeColumns
-    │       │   └── SysthemeDateTimePickerTimeColumn
-    │       ├── SysthemeDateTimePickerTimeSlots
-    │       │   └── SysthemeDateTimePickerTimeSlot
-    │       └── SysthemeDateTimePickerTimeList
-    └── SysthemeDateTimePickerFooter             (Selection Commit Zone 3)
-        ├── SysthemeDateTimePickerNow
-        ├── SysthemeDateTimePickerClear
-        ├── SysthemeDateTimePickerReset
-        ├── SysthemeDateTimePickerCancel
-        └── SysthemeDateTimePickerApply
+AdaptiveDateTimePicker
+├── AdaptiveDateTimePickerTrigger
+│   └── AdaptiveDateTimePickerValue
+└── AdaptiveDateTimePickerContent                ("popover" | "drawer" | "sheet")
+    ├── AdaptiveDateTimePickerHeader             (Zone 1 pinned header)
+    │   ├── AdaptiveDateTimePickerTitle
+    │   ├── AdaptiveDateTimePickerDescription
+    │   └── AdaptiveDateTimePickerClose
+    ├── AdaptiveDateTimePickerPresets
+    │   └── AdaptiveDateTimePickerPreset
+    ├── AdaptiveDateTimePickerTabs               ("side-by-side" on Popover, "tabs" on Drawer/Sheet)
+    │   ├── AdaptiveDateTimePickerTabsList
+    │   │   ├── AdaptiveDateTimePickerTab        (value="date")
+    │   │   └── AdaptiveDateTimePickerTab        (value="time")
+    │   ├── AdaptiveDateTimePickerTabPanel       (value="date")
+    │   │   └── AdaptiveDateTimePickerCalendar
+    │   └── AdaptiveDateTimePickerTabPanel       (value="time")
+    │       ├── AdaptiveDateTimePickerTimeInput
+    │       ├── AdaptiveDateTimePickerTimeColumns
+    │       │   └── AdaptiveDateTimePickerTimeColumn
+    │       ├── AdaptiveDateTimePickerTimeSlots
+    │       │   └── AdaptiveDateTimePickerTimeSlot
+    │       └── AdaptiveDateTimePickerTimeList
+    └── AdaptiveDateTimePickerFooter             (Selection Commit Zone 3)
+        ├── AdaptiveDateTimePickerNow
+        ├── AdaptiveDateTimePickerClear
+        ├── AdaptiveDateTimePickerReset
+        ├── AdaptiveDateTimePickerCancel
+        └── AdaptiveDateTimePickerApply
 ```
 
 ## Examples
@@ -211,28 +213,29 @@ import { CalendarClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeDateTimePicker,
-  SysthemeDateTimePickerApply,
-  SysthemeDateTimePickerCalendar,
-  SysthemeDateTimePickerCancel,
-  SysthemeDateTimePickerClear,
-  SysthemeDateTimePickerContent,
-  SysthemeDateTimePickerFooter,
-  SysthemeDateTimePickerHeader,
-  SysthemeDateTimePickerTab,
-  SysthemeDateTimePickerTabPanel,
-  SysthemeDateTimePickerTabs,
-  SysthemeDateTimePickerTabsList,
-  SysthemeDateTimePickerTimeList,
-  SysthemeDateTimePickerTitle,
-  SysthemeDateTimePickerTrigger,
-  SysthemeDateTimePickerValue,
-} from "@/components/ui/systheme-date-time-picker"
+  AdaptiveDateTimePicker,
+  AdaptiveDateTimePickerApply,
+  AdaptiveDateTimePickerCalendar,
+  AdaptiveDateTimePickerCancel,
+  AdaptiveDateTimePickerClear,
+  AdaptiveDateTimePickerContent,
+  AdaptiveDateTimePickerFooter,
+  AdaptiveDateTimePickerHeader,
+  AdaptiveDateTimePickerTab,
+  AdaptiveDateTimePickerTabPanel,
+  AdaptiveDateTimePickerTabs,
+  AdaptiveDateTimePickerTabsList,
+  AdaptiveDateTimePickerTimeList,
+  AdaptiveDateTimePickerTitle,
+  AdaptiveDateTimePickerTrigger,
+  AdaptiveDateTimePickerValue,
+} from "@/components/ui/adaptive-date-time-picker"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 export function BoundedDeploymentFormExample() {
   return (
     <form className="flex flex-col gap-4">
-      <SysthemeDateTimePicker
+      <AdaptiveDateTimePicker
         id="window-start"
         name="windowStart"
         required
@@ -242,36 +245,37 @@ export function BoundedDeploymentFormExample() {
         maxDateTime={new Date("2026-06-20T21:00:00.000Z")}
         minuteStep={30}
         responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        sheetSurface={sheetSurface}
       >
-        <SysthemeDateTimePickerTrigger className="w-64">
+        <AdaptiveDateTimePickerTrigger className="w-64">
           <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
-          <SysthemeDateTimePickerValue placeholder="Choose window start" />
-        </SysthemeDateTimePickerTrigger>
-        <SysthemeDateTimePickerContent align="start">
-          <SysthemeDateTimePickerHeader>
-            <SysthemeDateTimePickerTitle>
+          <AdaptiveDateTimePickerValue placeholder="Choose window start" />
+        </AdaptiveDateTimePickerTrigger>
+        <AdaptiveDateTimePickerContent align="start">
+          <AdaptiveDateTimePickerHeader>
+            <AdaptiveDateTimePickerTitle>
               Maintenance window
-            </SysthemeDateTimePickerTitle>
-          </SysthemeDateTimePickerHeader>
-          <SysthemeDateTimePickerTabs layout="auto">
-            <SysthemeDateTimePickerTabsList>
-              <SysthemeDateTimePickerTab value="date" />
-              <SysthemeDateTimePickerTab value="time" />
-            </SysthemeDateTimePickerTabsList>
-            <SysthemeDateTimePickerTabPanel value="date">
-              <SysthemeDateTimePickerCalendar />
-            </SysthemeDateTimePickerTabPanel>
-            <SysthemeDateTimePickerTabPanel value="time">
-              <SysthemeDateTimePickerTimeList />
-            </SysthemeDateTimePickerTabPanel>
-          </SysthemeDateTimePickerTabs>
-          <SysthemeDateTimePickerFooter>
-            <SysthemeDateTimePickerClear />
-            <SysthemeDateTimePickerCancel />
-            <SysthemeDateTimePickerApply />
-          </SysthemeDateTimePickerFooter>
-        </SysthemeDateTimePickerContent>
-      </SysthemeDateTimePicker>
+            </AdaptiveDateTimePickerTitle>
+          </AdaptiveDateTimePickerHeader>
+          <AdaptiveDateTimePickerTabs layout="auto">
+            <AdaptiveDateTimePickerTabsList>
+              <AdaptiveDateTimePickerTab value="date" />
+              <AdaptiveDateTimePickerTab value="time" />
+            </AdaptiveDateTimePickerTabsList>
+            <AdaptiveDateTimePickerTabPanel value="date">
+              <AdaptiveDateTimePickerCalendar />
+            </AdaptiveDateTimePickerTabPanel>
+            <AdaptiveDateTimePickerTabPanel value="time">
+              <AdaptiveDateTimePickerTimeList />
+            </AdaptiveDateTimePickerTabPanel>
+          </AdaptiveDateTimePickerTabs>
+          <AdaptiveDateTimePickerFooter>
+            <AdaptiveDateTimePickerClear />
+            <AdaptiveDateTimePickerCancel />
+            <AdaptiveDateTimePickerApply />
+          </AdaptiveDateTimePickerFooter>
+        </AdaptiveDateTimePickerContent>
+      </AdaptiveDateTimePicker>
       <Button type="submit">Schedule window</Button>
     </form>
   )
@@ -289,18 +293,18 @@ export function BoundedDeploymentFormExample() {
 - **Mobile-first ascending Resolution Cascade**: unspecified higher **Breakpoints** inherit the nearest lower configured **Breakpoint**; switching **Surface** without an explicit **Edge Direction** suffix resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 - Configure overlay behavior declaratively with `modal`, `drawerProps`, and `sheetProps`. Detached `handle` is intentionally omitted in v1 — relay `triggerId`, `open`, and `actionsRef` instead. For inline embedded panels without responsive/tab runtimes, use [DateTimePicker](/docs/components/date-time-picker) (`DateTimePickerPanel`).
 
-### `SysthemeDateTimePickerTabs` & Pure-CSS `0 px` Stability
+### `AdaptiveDateTimePickerTabs` & Pure-CSS `0 px` Stability
 
 - **`layout?: "auto" | "tabs" | "side-by-side"` (default `"auto"`):** resolved synchronously in render from `(layout, activeSurface)` — `"side-by-side"` on `"popover"` **Native Surface** (where `TabsList` returns `null` and both panels stay visible side-by-side) and `"tabs"` on **Drawer** and **Sheet**.
-- **Pure-CSS `0 px` tab-bar stability (zero JS height measurement):** in `"tabs"` layout, `SysthemeDateTimePickerTabs` mounts directly inside `ResponsivePickerFrame`, `TabsList` stays `shrink-0 min-h-11` in row 1, the Date `TabPanel` keeps `keepMounted` and `hidden={false}` (neutralizing Tailwind v4 `[hidden] { display: none }` while Base UI retains `data-hidden=""`, `inert`, and `tabIndex=-1`) with `data-[hidden]:invisible data-[hidden]:pointer-events-none max-h-full overflow-y-auto`, and the Time `TabPanel` uses `keepMounted` with `absolute inset-0 flex min-h-0 flex-col overflow-y-auto`. Switching between Date and Time moves the tab bar by `0 px` across `defaultActiveTab="time"`, `showWeekNumber`, multi-month calendars, custom `classNames`, and viewport resizes.
+- **Pure-CSS `0 px` tab-bar stability (zero JS height measurement):** in `"tabs"` layout, `AdaptiveDateTimePickerTabs` mounts directly inside `ResponsivePickerFrame`, `TabsList` stays `shrink-0 min-h-11` in row 1, the Date `TabPanel` keeps `keepMounted` and `hidden={false}` (neutralizing Tailwind v4 `[hidden] { display: none }` while Base UI retains `data-hidden=""`, `inert`, and `tabIndex=-1`) with `data-[hidden]:invisible data-[hidden]:pointer-events-none max-h-full overflow-y-auto`, and the Time `TabPanel` uses `keepMounted` with `absolute inset-0 flex min-h-0 flex-col overflow-y-auto`. Switching between Date and Time moves the tab bar by `0 px` across `defaultActiveTab="time"`, `showWeekNumber`, multi-month calendars, custom `classNames`, and viewport resizes.
 - **Live Surface swap continuity:** the root lifts `activeTab` (`activeTab` / `defaultActiveTab` / `onActiveTabChange`), visible `month`, **Staged Draft**, and `flushPendingInput`/`discardPendingInput` registration so resizing across **Drawer**, **Sheet**, and **Popover** preserves every in-progress edit without remount loss.
 - **Focus-safe `Date -> Time` auto-advance (`autoAdvanceToTime`, default `true`):** when a day is selected on the Date tab in `"tabs"` layout, focus moves out of the Date panel _before_ `inert` engages on it and honors `useTouchSafeInitialFocus` (focusing the overlay popup instead of `<input>` under touch or `coarse` **Input Capability**, while moving keyboard focus straight into the destination Time view).
 
 ### Selection Commit (`STAGED_ADAPTED_COMMIT_DEFAULTS`)
 
 - Defaults to `STAGED_ADAPTED_COMMIT_DEFAULTS` (`{ native: "immediate", drawer: "staged", sheet: "staged" }`) with `dismissPolicy="discard"`.
-- When an adapted **Surface** runs in `"staged"` mode with `dismissPolicy !== "commit"` and no `SysthemeDateTimePickerApply` button is mounted, a development-only `warnDevOnce` diagnostic alerts you so users are never trapped without a commit action.
-- On **Native Surface** `"immediate"` mode, `SelectionCommitFooter` hides by default unless you pass `<SysthemeDateTimePickerFooter visibility="always">` or place `<SysthemeDateTimePickerClear />` outside the footer.
+- When an adapted **Surface** runs in `"staged"` mode with `dismissPolicy !== "commit"` and no `AdaptiveDateTimePickerApply` button is mounted, a development-only `warnDevOnce` diagnostic alerts you so users are never trapped without a commit action.
+- On **Native Surface** `"immediate"` mode, `SelectionCommitFooter` hides by default unless you pass `<AdaptiveDateTimePickerFooter visibility="always">` or place `<AdaptiveDateTimePickerClear />` outside the footer.
 
 ### Time Zones, DST Disambiguation & `resolveWallDateTime`
 
@@ -318,113 +322,121 @@ export function BoundedDeploymentFormExample() {
 
 ### Mobile Ergonomics (`375×548`, Landscape, Coarse Touch & Safe Area)
 
-- **Compact height (`@media (max-height: 600px)`):** sets `--time-picker-rows: 3` on `SysthemeDateTimePickerTimeColumns` and trims header/tab/footer padding so `375×548` Safari iOS viewports and landscape sheets render with zero double vertical scroll.
+- **Compact height (`@media (max-height: 600px)`):** sets `--time-picker-rows: 3` on `AdaptiveDateTimePickerTimeColumns` and trims header/tab/footer padding so `375×548` Safari iOS viewports and landscape sheets render with zero double vertical scroll.
 - **Uniform `44 px` adapted calendar cells:** `CalendarAdapter` renders `aspect-auto h-(--cell-size) min-h-11` (`>= 44 px`, including 8-column `showWeekNumber` at `360 px`) with `showWeekNumber`-branched selection corner radii, while preserving `aspect-square` on **Native Surface** `Popover`.
 - **Coarse touch & safe-area clearance:** interactive targets (`Tabs`, `Columns`, `Slots`, `Presets`, `Now`, `Footer`) meet `>= 44 px` (`48 px` for adapted `TimeList` rows), `TimeInput` applies `16 px` (`any-pointer-coarse:text-base`) to prevent iOS focus auto-zoom, and `ResponsivePickerFrame` owns bottom `env(safe-area-inset-bottom)` + `--drawer-keyboard-inset` clearance.
 
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
 ## API Reference
 
-### `SysthemeDateTimePicker`
+### `AdaptiveDateTimePicker`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerProps"
 />
 
-### `SysthemeDateTimePickerTrigger` & `Value`
+### `AdaptiveDateTimePickerTrigger` & `Value`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTriggerProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerValueProps"
-/>
-
-### `SysthemeDateTimePickerContent` & `Tabs`
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerContentProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTriggerProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTabsProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerValueProps"
+/>
+
+### `AdaptiveDateTimePickerContent` & `Tabs`
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerContentProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTabProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTabsProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTabPanelProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTabProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTabPanelProps"
 />
 
 ### `Calendar`, `Time*` Views & `Preset`
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerCalendarProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerCalendarProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTimeColumnsProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTimeColumnsProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTimeSlotsProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTimeSlotsProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTimeListProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTimeListProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerTimeInputProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerTimeInputProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerPresetProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerPresetProps"
 />
 
 ### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerFooterProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerFooterProps"
 />
 
 <auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/systheme-date-time-picker.tsx"
-  name="SysthemeDateTimePickerApplyProps"
+  path="registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx"
+  name="AdaptiveDateTimePickerApplyProps"
 />
 
 | Control                        | Visibility                                    | Behavior & `disabled` Guard                                                                                                                 | Notes                                                                      |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `SysthemeDateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                     | Defaults to `SysthemeDateTimePickerClear` + `SysthemeDateTimePickerApply`. |
-| `SysthemeDateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                  |
-| `SysthemeDateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial.                                              | Returns `null` in `"immediate"` mode.                                      |
-| `SysthemeDateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                           |
-| `SysthemeDateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                 |
-| `SysthemeDateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.       |
+| `AdaptiveDateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders sticky Zone 3 footer; returns `null` when `"staged"` resolves to `"immediate"`.                                                     | Defaults to `AdaptiveDateTimePickerClear` + `AdaptiveDateTimePickerApply`. |
+| `AdaptiveDateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                  |
+| `AdaptiveDateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial.                                              | Returns `null` in `"immediate"` mode.                                      |
+| `AdaptiveDateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                           |
+| `AdaptiveDateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                 |
+| `AdaptiveDateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.       |
 
 ### Structural Slots & Hook
 
 | Export                                                             | Kind      | Role & Notes                                                                           |
 | ------------------------------------------------------------------ | --------- | -------------------------------------------------------------------------------------- |
-| `SysthemeDateTimePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Zone 1 pinned header (`<h2>` title, `<p>` description, close button).                  |
-| `SysthemeDateTimePickerTabsList`                                   | Tab slot  | Returns `null` in `"side-by-side"` layout and stays `min-h-11` in `"tabs"` layout.     |
-| `SysthemeDateTimePickerTimeColumn` / `TimeSlot` / `Presets`        | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.      |
+| `AdaptiveDateTimePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Zone 1 pinned header (`<h2>` title, `<p>` description, close button).                  |
+| `AdaptiveDateTimePickerTabsList`                                   | Tab slot  | Returns `null` in `"side-by-side"` layout and stays `min-h-11` in `"tabs"` layout.     |
+| `AdaptiveDateTimePickerTimeColumn` / `TimeSlot` / `Presets`        | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.      |
 | `useDateTimePicker`                                                | Hook      | Returns `{ state, actions, meta }` including `state.dst` and `setAmbiguousOccurrence`. |
 
 ## Data Attributes
@@ -445,10 +457,10 @@ export function BoundedDeploymentFormExample() {
 | Key                                 | Context                           | Behavior                                                                                     |
 | ----------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
 | `Enter` / `Space`                   | Closed trigger                    | Opens **Popover**, **Drawer**, or **Sheet** and focuses the active tab's calendar/time view. |
-| `ArrowLeft` / `ArrowRight`          | `SysthemeDateTimePickerTabsList`  | Switches between `"date"` and `"time"` tabs (`0 px` tab-bar stability).                      |
-| `Arrow*` / `Home` / `End` / `Page*` | `SysthemeDateTimePickerCalendar`  | Navigates days, weeks, months, and years; selecting a day auto-advances to `"time"` in tabs. |
+| `ArrowLeft` / `ArrowRight`          | `AdaptiveDateTimePickerTabsList`  | Switches between `"date"` and `"time"` tabs (`0 px` tab-bar stability).                      |
+| `Arrow*` / `Home` / `End` / `Page*` | `AdaptiveDateTimePickerCalendar`  | Navigates days, weeks, months, and years; selecting a day auto-advances to `"time"` in tabs. |
 | `ArrowUp` / `ArrowDown` / `Page*`   | `TimeColumn` / `TimeList`         | Navigates options with `ColumnGoal` retention (`Intl.Collator` typeahead on `TimeList`).     |
-| `ArrowUp`/`Down`/`Left`/`Right`     | `SysthemeDateTimePickerTimeSlots` | 2D spatial roving across time slots.                                                         |
+| `ArrowUp`/`Down`/`Left`/`Right`     | `AdaptiveDateTimePickerTimeSlots` | 2D spatial roving across time slots.                                                         |
 | `Tab`                               | Open **Drawer** / **Sheet**       | Moves focus between `TabsList`, active `TabPanel`, and Zone 3 footer controls.               |
 | `Escape`                            | Open overlay                      | Dismisses per `dismissPolicy` and restores focus (`finalFocus`) to the trigger.              |
 

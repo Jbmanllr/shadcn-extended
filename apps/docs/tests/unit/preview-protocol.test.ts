@@ -160,14 +160,14 @@ describe("preview protocol origin & schema validation", () => {
 
 describe("preview URL query serialization & parsing", () => {
   it("serializes frozen /preview/<demo> URLs and parses query overrides cleanly", () => {
-    const url = buildPreviewUrl("systheme-dialog-demo", {
+    const url = buildPreviewUrl("adaptive-dialog-demo", {
       style: "maia",
       theme: "dark",
       dir: "rtl",
       input: "coarse",
     })
     expect(url).toBe(
-      "/preview/systheme-dialog-demo?style=maia&theme=dark&dir=rtl&input=coarse",
+      "/preview/adaptive-dialog-demo?style=maia&theme=dark&dir=rtl&input=coarse",
     )
 
     expect(

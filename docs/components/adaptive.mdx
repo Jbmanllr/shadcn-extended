@@ -4,8 +4,8 @@ description: Stateless Breakpoint layout switcher following mobile-first Resolut
 component: adaptive
 related:
   - by-input
-  - systheme-dialog
-  - systheme-inspector
+  - adaptive-dialog
+  - adaptive-inspector
 status: new
 ---
 
@@ -22,7 +22,7 @@ status: new
 ### Avoid when
 
 - **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
-- **You need a live overlay Surface Swap:** Use a ready-made adaptive overlay (`SysthemeDialog`, `SysthemePopover`, `SysthemeSheet`) rather than swapping open overlays with stateless `<Adaptive>`.
+- **You need a live overlay Surface Swap:** Use a ready-made adaptive overlay (`AdaptiveDialog`, `AdaptivePopover`, `AdaptiveSheet`) rather than swapping open overlays with stateless `<Adaptive>`.
 - **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
 
 ## Installation

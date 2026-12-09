@@ -29,39 +29,40 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import {
-  SysthemeDialog,
-  SysthemeDialogBody,
-  SysthemeDialogClose,
-  SysthemeDialogContent,
-  SysthemeDialogDescription,
-  SysthemeDialogFooter,
-  SysthemeDialogHeader,
-  SysthemeDialogTitle,
-  SysthemeDialogTrigger,
-} from "@/components/ui/systheme-dialog"
+  AdaptiveDialog,
+  AdaptiveDialogBody,
+  AdaptiveDialogClose,
+  AdaptiveDialogContent,
+  AdaptiveDialogDescription,
+  AdaptiveDialogFooter,
+  AdaptiveDialogHeader,
+  AdaptiveDialogTitle,
+  AdaptiveDialogTrigger,
+} from "@/components/ui/adaptive-dialog"
 import {
-  SysthemePopover,
-  SysthemePopoverBody,
-  SysthemePopoverClose,
-  SysthemePopoverContent,
-  SysthemePopoverDescription,
-  SysthemePopoverFooter,
-  SysthemePopoverHeader,
-  SysthemePopoverTitle,
-  SysthemePopoverTrigger,
-} from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverBody,
+  AdaptivePopoverClose,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverFooter,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeSheet,
-  SysthemeSheetBody,
-  SysthemeSheetClose,
-  SysthemeSheetContent,
-  SysthemeSheetDescription,
-  SysthemeSheetFooter,
-  SysthemeSheetHeader,
-  SysthemeSheetTitle,
-  SysthemeSheetTrigger,
-} from "@/components/ui/systheme-sheet"
+  AdaptiveSheet,
+  AdaptiveSheetBody,
+  AdaptiveSheetClose,
+  AdaptiveSheetContent,
+  AdaptiveSheetDescription,
+  AdaptiveSheetFooter,
+  AdaptiveSheetHeader,
+  AdaptiveSheetTitle,
+  AdaptiveSheetTrigger,
+} from "@/components/ui/adaptive-sheet"
 import {
   Select,
   SelectContent,
@@ -517,106 +518,106 @@ function CascadeLiveProbes({
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-center gap-2">
-              <SysthemeDialog>
-                <SysthemeDialogTrigger
+              <AdaptiveDialog sheetSurface={sheetSurface}>
+                <AdaptiveDialogTrigger
                   render={<Button type="button" size="sm" />}
                 >
-                  Open SysthemeDialog
-                </SysthemeDialogTrigger>
-                <SysthemeDialogContent>
-                  <SysthemeDialogHeader>
-                    <SysthemeDialogTitle>
-                      Inherited SysthemeDialog
-                    </SysthemeDialogTitle>
-                    <SysthemeDialogDescription>
+                  Open AdaptiveDialog
+                </AdaptiveDialogTrigger>
+                <AdaptiveDialogContent>
+                  <AdaptiveDialogHeader>
+                    <AdaptiveDialogTitle>
+                      Inherited AdaptiveDialog
+                    </AdaptiveDialogTitle>
+                    <AdaptiveDialogDescription>
                       Resolved to {formatSurfaceLabel(dialogSurface.surface)}
                       {dialogEdge !== undefined
                         ? ` along the ${dialogEdge} edge`
                         : ""}{" "}
                       at Breakpoint {activeBreakpoint}.
-                    </SysthemeDialogDescription>
-                  </SysthemeDialogHeader>
-                  <SysthemeDialogBody>
+                    </AdaptiveDialogDescription>
+                  </AdaptiveDialogHeader>
+                  <AdaptiveDialogBody>
                     <p className="text-sm text-muted-foreground">
                       This overlay reads <code>defaultResponsive</code> and{" "}
                       <code>defaultEdge</code> from the nearest{" "}
                       <code>ResponsiveProvider</code>.
                     </p>
-                  </SysthemeDialogBody>
-                  <SysthemeDialogFooter>
-                    <SysthemeDialogClose
+                  </AdaptiveDialogBody>
+                  <AdaptiveDialogFooter>
+                    <AdaptiveDialogClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Close
-                    </SysthemeDialogClose>
-                  </SysthemeDialogFooter>
-                </SysthemeDialogContent>
-              </SysthemeDialog>
+                    </AdaptiveDialogClose>
+                  </AdaptiveDialogFooter>
+                </AdaptiveDialogContent>
+              </AdaptiveDialog>
 
-              <SysthemeSheet>
-                <SysthemeSheetTrigger
+              <AdaptiveSheet>
+                <AdaptiveSheetTrigger
                   render={<Button type="button" size="sm" variant="outline" />}
                 >
-                  Open SysthemeSheet
-                </SysthemeSheetTrigger>
-                <SysthemeSheetContent>
-                  <SysthemeSheetHeader>
-                    <SysthemeSheetTitle>
-                      Inherited SysthemeSheet
-                    </SysthemeSheetTitle>
-                    <SysthemeSheetDescription>
+                  Open AdaptiveSheet
+                </AdaptiveSheetTrigger>
+                <AdaptiveSheetContent>
+                  <AdaptiveSheetHeader>
+                    <AdaptiveSheetTitle>
+                      Inherited AdaptiveSheet
+                    </AdaptiveSheetTitle>
+                    <AdaptiveSheetDescription>
                       Adapts between Drawer and Sheet using the configured{" "}
                       <code>defaultEdge</code> pair.
-                    </SysthemeSheetDescription>
-                  </SysthemeSheetHeader>
-                  <SysthemeSheetBody>
+                    </AdaptiveSheetDescription>
+                  </AdaptiveSheetHeader>
+                  <AdaptiveSheetBody>
                     <p className="text-sm text-muted-foreground">
                       Switching Surface resets to that Surface&apos;s own{" "}
                       <code>defaultEdge</code> unless an explicit edge is set.
                     </p>
-                  </SysthemeSheetBody>
-                  <SysthemeSheetFooter>
-                    <SysthemeSheetClose
+                  </AdaptiveSheetBody>
+                  <AdaptiveSheetFooter>
+                    <AdaptiveSheetClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Done
-                    </SysthemeSheetClose>
-                  </SysthemeSheetFooter>
-                </SysthemeSheetContent>
-              </SysthemeSheet>
+                    </AdaptiveSheetClose>
+                  </AdaptiveSheetFooter>
+                </AdaptiveSheetContent>
+              </AdaptiveSheet>
 
-              <SysthemePopover>
-                <SysthemePopoverTrigger
+              <AdaptivePopover sheetSurface={sheetSurface}>
+                <AdaptivePopoverTrigger
                   render={
                     <Button type="button" size="sm" variant="secondary" />
                   }
                 >
-                  Open SysthemePopover
-                </SysthemePopoverTrigger>
-                <SysthemePopoverContent>
-                  <SysthemePopoverHeader>
-                    <SysthemePopoverTitle>
-                      Inherited SysthemePopover
-                    </SysthemePopoverTitle>
-                    <SysthemePopoverDescription>
+                  Open AdaptivePopover
+                </AdaptivePopoverTrigger>
+                <AdaptivePopoverContent>
+                  <AdaptivePopoverHeader>
+                    <AdaptivePopoverTitle>
+                      Inherited AdaptivePopover
+                    </AdaptivePopoverTitle>
+                    <AdaptivePopoverDescription>
                       Follows the same Breakpoint cascade table.
-                    </SysthemePopoverDescription>
-                  </SysthemePopoverHeader>
-                  <SysthemePopoverBody>
+                    </AdaptivePopoverDescription>
+                  </AdaptivePopoverHeader>
+                  <AdaptivePopoverBody>
                     <p className="text-xs text-muted-foreground">
                       Native Surface renders an anchored Popover; adapted tiers
                       render Drawer or Sheet.
                     </p>
-                  </SysthemePopoverBody>
-                  <SysthemePopoverFooter>
-                    <SysthemePopoverClose
+                  </AdaptivePopoverBody>
+                  <AdaptivePopoverFooter>
+                    <AdaptivePopoverClose
                       render={<Button type="button" variant="outline" />}
                     >
                       Close
-                    </SysthemePopoverClose>
-                  </SysthemePopoverFooter>
-                </SysthemePopoverContent>
-              </SysthemePopover>
+                    </AdaptivePopoverClose>
+                  </AdaptivePopoverFooter>
+                </AdaptivePopoverContent>
+              </AdaptivePopover>
             </div>
           </CardContent>
         </Card>

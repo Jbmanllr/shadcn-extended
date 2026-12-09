@@ -779,7 +779,7 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
 describe("catalog multi-axis filtering across 97 unified items", () => {
   const ordered = sortCatalogComponents(UNIFIED_COMPONENTS)
 
-  it("places systheme-dialog at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
+  it("places adaptive-dialog at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
     expect(hasActiveCatalogFilters(DEFAULT_CATALOG_FILTER)).toBe(false)
     const defaultResults = filterCatalogComponents(
       ordered,
@@ -787,9 +787,9 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       new Set(),
     )
     expect(defaultResults).toHaveLength(97)
-    // systheme-dialog stays visible in the top cards of the default catalog view
+    // adaptive-dialog stays visible in the top cards of the default catalog view
     expect(
-      defaultResults.slice(0, 6).some((c) => c.name === "systheme-dialog"),
+      defaultResults.slice(0, 6).some((c) => c.name === "adaptive-dialog"),
     ).toBe(true)
 
     const extendedOnly = filterCatalogComponents(
@@ -881,7 +881,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
     })
 
     const saved = new Set([
-      "systheme-dialog",
+      "adaptive-dialog",
       "navbar",
       "time-picker",
       "code-block",
@@ -929,13 +929,13 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
   })
 
   it("matches space-separated multi-token search queries across intervening words in live catalog filtering", () => {
-    const systhemeDialog = UNIFIED_COMPONENT_MAP.get("systheme-dialog")!
+    const adaptiveDialog = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
     const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
-    if (systhemeDialog.source !== "extended") {
-      throw new Error("Expected systheme-dialog to be an extended catalog item")
+    if (adaptiveDialog.source !== "extended") {
+      throw new Error("Expected adaptive-dialog to be an extended catalog item")
     }
     const pairItems: readonly UnifiedCatalogItem[] = [
-      systhemeDialog,
+      adaptiveDialog,
       stockDialog,
     ]
 
@@ -945,24 +945,45 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
         { ...DEFAULT_CATALOG_FILTER, query: "responsive dialog" },
         new Set(),
       ).map((c) => c.name),
-    ).toEqual(["systheme-dialog"])
+    ).toEqual(["adaptive-dialog"])
 
-    // Live 93-item catalog multi-token match for "responsive dialog" includes SysthemeDialog
+    // Live 97-item catalog multi-token matches for v2 taxonomy queries
     expect(
       filterCatalogComponents(
         ordered,
         { ...DEFAULT_CATALOG_FILTER, query: "responsive dialog" },
         new Set(),
       ).map((c) => c.name),
-    ).toContain("systheme-dialog")
+    ).toContain("adaptive-dialog")
+    expect(
+      filterCatalogComponents(
+        ordered,
+        { ...DEFAULT_CATALOG_FILTER, query: "adaptive dialog" },
+        new Set(),
+      ).map((c) => c.name),
+    ).toContain("adaptive-dialog")
+    expect(
+      filterCatalogComponents(
+        ordered,
+        { ...DEFAULT_CATALOG_FILTER, query: "command panel" },
+        new Set(),
+      ).map((c) => c.name),
+    ).toContain("command-panel")
+    expect(
+      filterCatalogComponents(
+        ordered,
+        { ...DEFAULT_CATALOG_FILTER, query: "by-input" },
+        new Set(),
+      ).map((c) => c.name),
+    ).toContain("by-input")
 
     expect(
       filterCatalogComponents(
         pairItems,
-        { ...DEFAULT_CATALOG_FILTER, query: "  systheme   drawer " },
+        { ...DEFAULT_CATALOG_FILTER, query: "  adaptive   drawer " },
         new Set(),
       ).map((c) => c.name),
-    ).toEqual(["systheme-dialog"])
+    ).toEqual(["adaptive-dialog"])
 
     expect(
       filterCatalogComponents(
@@ -990,36 +1011,36 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
     expect(parseBookmarksJson("not-json")).toEqual([])
     expect(parseBookmarksJson('{"bad":true}')).toEqual([])
     expect(
-      parseBookmarksJson('["systheme-dialog", 42, "", "systheme-dialog"]'),
-    ).toEqual(["systheme-dialog"])
+      parseBookmarksJson('["adaptive-dialog", 42, "", "adaptive-dialog"]'),
+    ).toEqual(["adaptive-dialog"])
 
-    const added = toggleBookmarkInList([], "systheme-dialog")
+    const added = toggleBookmarkInList([], "adaptive-dialog")
     expect(added).toEqual({
-      bookmarks: ["systheme-dialog"],
+      bookmarks: ["adaptive-dialog"],
       bookmarked: true,
     })
 
-    writeBookmarks(["systheme-dialog", "navbar"], storage)
+    writeBookmarks(["adaptive-dialog", "navbar"], storage)
     expect(storage.map.get(BOOKMARKS_STORAGE_KEY)).toBe(
-      '["systheme-dialog","navbar"]',
+      '["adaptive-dialog","navbar"]',
     )
-    expect(readBookmarks(storage)).toEqual(["systheme-dialog", "navbar"])
+    expect(readBookmarks(storage)).toEqual(["adaptive-dialog", "navbar"])
 
     const listener = vi.fn()
     const unsubscribe = subscribeBookmarks(listener)
 
-    expect(toggleBookmark("systheme-sheet", storage)).toBe(true)
+    expect(toggleBookmark("adaptive-sheet", storage)).toBe(true)
     expect(getBookmarksSnapshot()).toEqual([
-      "systheme-dialog",
+      "adaptive-dialog",
       "navbar",
-      "systheme-sheet",
+      "adaptive-sheet",
     ])
     expect(listener).toHaveBeenCalledTimes(1)
 
     expect(toggleBookmark("navbar", storage)).toBe(false)
     expect(getBookmarksSnapshot()).toEqual([
-      "systheme-dialog",
-      "systheme-sheet",
+      "adaptive-dialog",
+      "adaptive-sheet",
     ])
     expect(listener).toHaveBeenCalledTimes(2)
 
@@ -1057,31 +1078,31 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
 
     expect(
       getComponentCliCommand(
-        "systheme-dialog",
+        "adaptive-dialog",
         createMemoryStorage({ [PM_STORAGE_KEY]: "pnpm" }),
       ),
-    ).toMatch(/^pnpm dlx shadcn@latest add .*\/r\/systheme-dialog\.json$/)
+    ).toMatch(/^pnpm dlx shadcn@latest add .*\/r\/adaptive-dialog\.json$/)
 
     expect(
       getComponentCliCommand(
-        "systheme-dialog",
+        "adaptive-dialog",
         createMemoryStorage({ [PM_STORAGE_KEY]: "npm" }),
       ),
-    ).toMatch(/^npx shadcn@latest add .*\/r\/systheme-dialog\.json$/)
+    ).toMatch(/^npx shadcn@latest add .*\/r\/adaptive-dialog\.json$/)
 
     expect(
       getComponentCliCommand(
-        "systheme-dialog",
+        "adaptive-dialog",
         createMemoryStorage({ [PM_STORAGE_KEY]: "yarn" }),
       ),
-    ).toMatch(/^yarn dlx shadcn@latest add .*\/r\/systheme-dialog\.json$/)
+    ).toMatch(/^yarn dlx shadcn@latest add .*\/r\/adaptive-dialog\.json$/)
 
     expect(
       getComponentCliCommand(
-        "systheme-dialog",
+        "adaptive-dialog",
         createMemoryStorage({ [PM_STORAGE_KEY]: "bun" }),
       ),
-    ).toMatch(/^bunx --bun shadcn@latest add .*\/r\/systheme-dialog\.json$/)
+    ).toMatch(/^bunx --bun shadcn@latest add .*\/r\/adaptive-dialog\.json$/)
 
     // Stock items use official upstream shadcn@latest add <slug> without hosted /r/ URL
     const stockCodeBlock = UNIFIED_COMPONENT_MAP.get("code-block")!
@@ -1285,9 +1306,9 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
   it("renders extended ComponentCard (from both CatalogComponentEntry and UnifiedCatalogItem) with strictly 3 interactive stops and zero nested controls", () => {
     const legacyEntry = CATALOG_COMPONENTS.find(
-      (c) => c.name === "systheme-dialog",
+      (c) => c.name === "adaptive-dialog",
     )!
-    const unifiedEntry = UNIFIED_COMPONENT_MAP.get("systheme-dialog")!
+    const unifiedEntry = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
 
     for (const sample of [legacyEntry, unifiedEntry]) {
       const html = renderToStaticMarkup(
@@ -1307,9 +1328,9 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
       const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
       expect(links).toHaveLength(1)
       expect(buttons).toHaveLength(2)
-      expect(links[0]).toContain('href="/docs/components/systheme-dialog"')
+      expect(links[0]).toContain('href="/docs/components/adaptive-dialog"')
       expect(links[0]).not.toMatch(/<button\b/i)
-      expect(html).toContain('data-component-card="systheme-dialog"')
+      expect(html).toContain('data-component-card="adaptive-dialog"')
       expect(html).toContain('data-source="extended"')
       expect(html).toContain("<h2 ")
       expect(html).toContain("Tier 1")
@@ -1369,7 +1390,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
   })
 
   it("skips useBookmarks() when ComponentCard receives controlled bookmark props and subscribes only when uncontrolled", () => {
-    const dialogItem = UNIFIED_COMPONENT_MAP.get("systheme-dialog")!
+    const dialogItem = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
     const useBookmarksSpy = vi.spyOn(bookmarksModule, "useBookmarks")
 
     renderToStaticMarkup(

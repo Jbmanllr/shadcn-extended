@@ -18,11 +18,11 @@ describe("Overlays family showcase page", () => {
     "alert-drawer",
     "drawer-keyboard-shell",
     "hybrid-tooltip",
-    "systheme-alert-dialog",
-    "systheme-dialog",
-    "systheme-hover-card",
-    "systheme-popover",
-    "systheme-sheet",
+    "adaptive-alert-dialog",
+    "adaptive-dialog",
+    "adaptive-hover-card",
+    "adaptive-popover",
+    "adaptive-sheet",
   ] as const
 
   const STOCK_OVERLAYS = [
@@ -88,9 +88,9 @@ describe("Overlays family showcase page", () => {
 
 describe("Menus family showcase page", () => {
   const EXTENDED_MENUS = [
-    "systheme-context-menu",
-    "systheme-dropdown-menu",
-    "systheme-menubar",
+    "adaptive-context-menu",
+    "adaptive-dropdown-menu",
+    "adaptive-menubar",
   ] as const
 
   const STOCK_MENUS = ["context-menu", "dropdown-menu", "menubar"] as const
@@ -146,10 +146,10 @@ describe("Menus family showcase page", () => {
 describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
-    "systheme-action-bar",
-    "systheme-breadcrumb",
-    "systheme-inspector",
-    "systheme-navigation-menu",
+    "adaptive-action-bar",
+    "adaptive-breadcrumb",
+    "adaptive-inspector",
+    "adaptive-navigation-menu",
     "scroll-progress",
   ] as const
 

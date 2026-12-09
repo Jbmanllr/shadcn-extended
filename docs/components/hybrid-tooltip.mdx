@@ -3,9 +3,9 @@ title: Hybrid Tooltip
 description: Input-capability hybrid infotip and action tooltip adapting between Tooltip and compact Popover without Drawer or Sheet escalation.
 component: hybrid-tooltip
 related:
-  - systheme-hover-card
-  - systheme-popover
-  - systheme-action-bar
+  - adaptive-hover-card
+  - adaptive-popover
+  - adaptive-action-bar
 ---
 
 <ComponentPreview name="hybrid-tooltip-demo" />
@@ -20,7 +20,7 @@ related:
 
 ### Avoid when
 
-- You need rich structured content, forms, or **Breakpoint**-driven **Drawer** and **Sheet** escalation—use `SysthemePopover` or `SysthemeHoverCard` instead.
+- You need rich structured content, forms, or **Breakpoint**-driven **Drawer** and **Sheet** escalation—use `AdaptivePopover` or `AdaptiveHoverCard` instead.
 - You need a touch-accessible confirmation or navigation surface rather than a compact hint.
 
 ## Installation
@@ -246,11 +246,11 @@ export function ActionLinksAndDetachedHandle() {
 - **`HybridActionTooltip` (action buttons and `<a href>` links)**:
   - Statically locked to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
   - Coarse touch taps execute the button's `onClick` or follow `<a href>` immediately without double-tap traps, dual-fire mutations, or `aria-haspopup="dialog"` pollution.
-  - For disabled toolbar actions (such as `<SysthemeActionBarAction disabled>`), wrap the disabled button inside `<HybridTooltipTrigger>` using the inverted composition pattern so keyboard focus (`focusableWhenDisabled`), hover, and coarse touch semantics stay intact without corrupting toolbar roving focus.
+  - For disabled toolbar actions (such as `<AdaptiveActionBarAction disabled>`), wrap the disabled button inside `<HybridTooltipTrigger>` using the inverted composition pattern so keyboard focus (`focusableWhenDisabled`), hover, and coarse touch semantics stay intact without corrupting toolbar roving focus.
 
 ### Strict Hybrid Component Boundary & Inherited Host Primitives
 
-- **Strict Hybrid Component boundary**: `hybrid-tooltip` never escalates to a **Drawer** or **Sheet** and installs zero `drawer`, `sheet`, `responsive-engine`, `use-responsive-surface`, or `responsive-overlay` dependencies.
+- **Strict Hybrid Component boundary**: `hybrid-tooltip` never escalates to a **Drawer** or **Sheet** and installs zero `drawer`, `sheet`, `drawer-surface`, `sheet-surface`, `responsive-engine`, or `use-responsive-surface` dependencies.
 - **Compact stock Popover styling**: on `"popover"`, `HybridTooltipContent` renders unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with no forked arrow or duplicated `TooltipContent` visual tokens, inheriting the host project's `base-*` preset cleanly.
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/tooltip` and `@/components/ui/popover` files untouched, inheriting every `shadcn/create` `base-*` visual preset automatically.
 - **No forked arrow**: relies strictly on unmodified host `<PopoverContent className={cn("w-fit max-w-xs", className)}>` with zero runtime `@base-ui/react/popover` sub-part imports.

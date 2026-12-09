@@ -172,7 +172,7 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
     expect(html).toContain("Back to Playgrounds")
     expect(html).toContain("Default Fallback Surface")
     expect(html).toContain("Compiled Resolution Output")
-    expect(html).toContain("SysthemeDialog")
+    expect(html).toContain("AdaptiveDialog")
     expect(html).toContain("HybridTooltip")
     expect(html).not.toContain("<main")
     expect(html).not.toContain("<header")

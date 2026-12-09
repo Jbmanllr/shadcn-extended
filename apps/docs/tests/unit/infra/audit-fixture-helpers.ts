@@ -90,9 +90,9 @@ export function buildValidSearchIndexJson(
     readonly content: string
   }> = [
     {
-      id: "docs/systheme-dialog",
-      url: "/docs/components/systheme-dialog",
-      content: "Systheme Dialog adaptive overlay component.",
+      id: "docs/adaptive-dialog",
+      url: "/docs/components/adaptive-dialog",
+      content: "Adaptive Dialog adaptive overlay component.",
     },
   ],
 ): string {
@@ -298,7 +298,7 @@ export function createValidStaticClientFixture(
     homepage: siteUrl,
     items: [
       {
-        name: "systheme-dialog",
+        name: "adaptive-dialog",
         type: "registry:ui",
         registryDependencies: [
           "dialog",
@@ -315,16 +315,16 @@ export function createValidStaticClientFixture(
   write("registry.json", registryJson)
   write("r/registry.json", registryJson)
   write(
-    "r/systheme-dialog.json",
+    "r/adaptive-dialog.json",
     JSON.stringify({
-      name: "systheme-dialog",
+      name: "adaptive-dialog",
       type: "registry:ui",
       registryDependencies: ["dialog", `${siteUrl}/r/responsive-overlay.json`],
       files: [
         {
-          path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+          path: "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
           type: "registry:ui",
-          content: "export function SysthemeDialog() { return null }\n",
+          content: "export function AdaptiveDialog() { return null }\n",
         },
       ],
     }),
@@ -351,7 +351,7 @@ export function createValidStaticClientFixture(
     [
       "# Systheme",
       "",
-      "- [Systheme Dialog](/docs/components/systheme-dialog.md)",
+      "- [Adaptive Dialog](/docs/components/adaptive-dialog.md)",
       "",
       "## Domain Glossary & Architecture Decisions",
       "",
@@ -362,12 +362,12 @@ export function createValidStaticClientFixture(
   )
   write(
     "llms-full.txt",
-    '# Systheme Dialog\n\n```tsx\n<ComponentPreview name="systheme-dialog-demo" />\n```\n',
+    '# Adaptive Dialog\n\n```tsx\n<ComponentPreview name="adaptive-dialog-demo" />\n```\n',
   )
   write("docs.md", "# Documentation\n")
   write(
-    "docs/components/systheme-dialog.md",
-    "# Systheme Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/systheme/blob/main/README.md).\n",
+    "docs/components/adaptive-dialog.md",
+    "# Adaptive Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/systheme/blob/main/README.md).\n",
   )
 
   const png = buildRealValidPng()
@@ -378,7 +378,7 @@ export function createValidStaticClientFixture(
     write(`og/families/${slug}.png`, png)
   }
   write("og/docs.png", png)
-  write("og/docs/components/systheme-dialog.png", png)
+  write("og/docs/components/adaptive-dialog.png", png)
   write("og/playgrounds.png", png)
   write("og/playgrounds/navbar.png", png)
 
@@ -436,13 +436,13 @@ export function createValidStaticClientFixture(
     }),
   )
   write(
-    "docs/components/systheme-dialog/index.html",
+    "docs/components/adaptive-dialog/index.html",
     buildHtmlDocument({
-      title: "Systheme Dialog",
+      title: "Adaptive Dialog",
       robots: robotsContent,
-      canonical: `${siteUrl}/docs/components/systheme-dialog`,
-      markdownAlternate: `${siteUrl}/docs/components/systheme-dialog.md`,
-      ogImage: `${siteUrl}/og/docs/components/systheme-dialog.png`,
+      canonical: `${siteUrl}/docs/components/adaptive-dialog`,
+      markdownAlternate: `${siteUrl}/docs/components/adaptive-dialog.md`,
+      ogImage: `${siteUrl}/og/docs/components/adaptive-dialog.png`,
       jsonLdTypes: ["TechArticle", "BreadcrumbList"],
     }),
   )
@@ -467,9 +467,9 @@ export function createValidStaticClientFixture(
     }),
   )
   write(
-    "preview/systheme-dialog-demo/index.html",
+    "preview/adaptive-dialog-demo/index.html",
     buildHtmlDocument({
-      title: "Systheme Dialog Preview",
+      title: "Adaptive Dialog Preview",
       robots: "noindex, nofollow",
     }),
   )
@@ -488,7 +488,7 @@ export function createValidStaticClientFixture(
     `${siteUrl}/families`,
     ...ALL_FAMILY_SLUGS.map((slug) => `${siteUrl}/families/${slug}`),
     `${siteUrl}/docs`,
-    `${siteUrl}/docs/components/systheme-dialog`,
+    `${siteUrl}/docs/components/adaptive-dialog`,
     `${siteUrl}/playgrounds`,
     `${siteUrl}/playgrounds/navbar`,
   ]

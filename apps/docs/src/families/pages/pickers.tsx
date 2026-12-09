@@ -45,11 +45,11 @@ import { getFamilySummary } from "../unified-catalog"
 const FULL_WIDTH_EXTENDED_PICKERS = new Set<string>([
   "date-time-picker",
   "faceted-filter",
-  "systheme-command",
-  "systheme-date-time-picker",
-  "systheme-filters",
-  "systheme-time-picker",
-  "systheme-time-range-picker",
+  "command-panel",
+  "adaptive-date-time-picker",
+  "adaptive-filters",
+  "adaptive-time-picker",
+  "adaptive-time-range-picker",
   "time-picker",
   "time-range-picker",
 ])
@@ -304,7 +304,7 @@ export default function PickersFamilyPage() {
               <ExtendedDemoCanvas
                 name={item.name}
                 demoProps={
-                  item.name === "systheme-command-dialog"
+                  item.name === "adaptive-command-dialog"
                     ? { shortcut: false }
                     : undefined
                 }

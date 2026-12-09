@@ -4,10 +4,10 @@ description: Standalone static Time Range picker with Columns, Slots, List, and 
 component: time-range-picker
 playground: /playgrounds/time-pickers
 related:
-  - systheme-time-range-picker
+  - adaptive-time-range-picker
   - time-picker
   - date-time-picker
-  - systheme-date-range-picker
+  - adaptive-date-range-picker
 ---
 
 Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
@@ -26,16 +26,16 @@ Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: stri
 
 ### Avoid when
 
-- **The range picker must adapt into a Drawer or Sheet by Breakpoint**: use [SysthemeTimeRangePicker](/docs/components/systheme-time-range-picker).
+- **The range picker must adapt into a Drawer or Sheet by Breakpoint**: use [AdaptiveTimeRangePicker](/docs/components/adaptive-time-range-picker).
 - **You only need a single Wall Time**: use [TimePicker](/docs/components/time-picker).
-- **You need a multi-day calendar date range**: use [SysthemeDateRangePicker](/docs/components/systheme-date-range-picker).
+- **You need a multi-day calendar date range**: use [AdaptiveDateRangePicker](/docs/components/adaptive-date-range-picker).
 
 ## Installation
 
 <InstallTabs name="time-range-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `SysthemePopover`), `Calendar`, `date-fns`, or `react-day-picker`.
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `AdaptivePopover`), `Calendar`, `date-fns`, or `react-day-picker`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:

@@ -537,17 +537,17 @@ export default function MenusFamilyPage() {
         count={3}
         description="Adaptive Systheme menu components that transition between Native Surface menus and touch-friendly Action Sheet Drawers or Sheets."
       >
-        <FamilyShowcaseCard slug="systheme-context-menu">
-          <ExtendedDemoCanvas name="systheme-context-menu" />
+        <FamilyShowcaseCard slug="adaptive-context-menu">
+          <ExtendedDemoCanvas name="adaptive-context-menu" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-dropdown-menu">
-          <ExtendedDemoCanvas name="systheme-dropdown-menu" />
+        <FamilyShowcaseCard slug="adaptive-dropdown-menu">
+          <ExtendedDemoCanvas name="adaptive-dropdown-menu" />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="systheme-menubar" fullWidth>
+        <FamilyShowcaseCard slug="adaptive-menubar" fullWidth>
           <ExtendedDemoCanvas
-            name="systheme-menubar"
+            name="adaptive-menubar"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>

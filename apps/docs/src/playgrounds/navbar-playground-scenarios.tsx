@@ -44,11 +44,11 @@ import {
   type NavbarProviderProps,
 } from "@/components/ui/navbar"
 import {
-  SysthemeNavigationMenuContent,
-  SysthemeNavigationMenuItem,
-  SysthemeNavigationMenuLink,
-  SysthemeNavigationMenuTrigger,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -97,9 +97,9 @@ export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
   {
     id: "2",
     badge: "top · retractable",
-    title: "2 · SaaS / Docs top bar + SysthemeNavigationMenu",
+    title: "2 · SaaS / Docs top bar + AdaptiveNavigationMenu",
     summary:
-      "Retractable top banner composing SysthemeNavigationMenu with automatic Retraction Lock and fixed popups.",
+      "Retractable top banner composing AdaptiveNavigationMenu with automatic Retraction Lock and fixed popups.",
   },
   {
     id: "3",
@@ -783,26 +783,26 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
             <NavbarLabel>Docs</NavbarLabel>
           </NavbarBrand>
           <PlaygroundResponsiveNavMenu ariaLabel="Primary" indicator>
-            <SysthemeNavigationMenuItem value="guides">
-              <SysthemeNavigationMenuTrigger>
+            <AdaptiveNavigationMenuItem value="guides">
+              <AdaptiveNavigationMenuTrigger>
                 <NavbarLabel>Guides</NavbarLabel>
-              </SysthemeNavigationMenuTrigger>
-              <SysthemeNavigationMenuContent>
+              </AdaptiveNavigationMenuTrigger>
+              <AdaptiveNavigationMenuContent>
                 <div className="grid w-64 gap-1 p-2">
-                  <SysthemeNavigationMenuLink href="#hero">
+                  <AdaptiveNavigationMenuLink href="#hero">
                     Quickstart
-                  </SysthemeNavigationMenuLink>
-                  <SysthemeNavigationMenuLink href="#features">
+                  </AdaptiveNavigationMenuLink>
+                  <AdaptiveNavigationMenuLink href="#features">
                     4-Edge Architecture
-                  </SysthemeNavigationMenuLink>
+                  </AdaptiveNavigationMenuLink>
                 </div>
-              </SysthemeNavigationMenuContent>
-            </SysthemeNavigationMenuItem>
-            <SysthemeNavigationMenuItem>
-              <SysthemeNavigationMenuLink href="#pricing">
+              </AdaptiveNavigationMenuContent>
+            </AdaptiveNavigationMenuItem>
+            <AdaptiveNavigationMenuItem>
+              <AdaptiveNavigationMenuLink href="#pricing">
                 <NavbarLabel>Pricing</NavbarLabel>
-              </SysthemeNavigationMenuLink>
-            </SysthemeNavigationMenuItem>
+              </AdaptiveNavigationMenuLink>
+            </AdaptiveNavigationMenuItem>
           </PlaygroundResponsiveNavMenu>
         </>
       ),

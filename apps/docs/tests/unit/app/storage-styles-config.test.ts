@@ -242,7 +242,7 @@ afterEach(() => {
 describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggle", () => {
   it("re-reads localStorage when initBookmarksSync reattaches from 0 -> 1 and preserves cross-tab writes on toggle", () => {
     const { storage, map } = createMapStorage({
-      [BOOKMARKS_STORAGE_KEY]: JSON.stringify(["systheme-dialog"]),
+      [BOOKMARKS_STORAGE_KEY]: JSON.stringify(["adaptive-dialog"]),
     })
     installFakeWindow({ storage })
 
@@ -250,7 +250,7 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     const unsub = subscribeBookmarks(listener)
 
     const detach1 = initBookmarksSync()
-    expect(getBookmarksSnapshot()).toEqual(["systheme-dialog"])
+    expect(getBookmarksSnapshot()).toEqual(["adaptive-dialog"])
 
     // Simulate navigating away to /docs -> syncRefCount drops to 0, storage listener detaches
     detach1()
@@ -258,37 +258,37 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     // Another tab updates localStorage while this tab was detached
     map.set(
       BOOKMARKS_STORAGE_KEY,
-      JSON.stringify(["systheme-dialog", "navbar", "systheme-select"]),
+      JSON.stringify(["adaptive-dialog", "navbar", "adaptive-select"]),
     )
 
     // Returning to /components reattaches sync from 0 -> 1
     const detach2 = initBookmarksSync()
     expect(getBookmarksSnapshot()).toEqual([
-      "systheme-dialog",
+      "adaptive-dialog",
       "navbar",
-      "systheme-select",
+      "adaptive-select",
     ])
     expect(listener).toHaveBeenCalled()
 
     // Even if another tab writes before toggleBookmark runs, toggleBookmark merges against latest persisted list
     map.set(
       BOOKMARKS_STORAGE_KEY,
-      JSON.stringify(["systheme-dialog", "navbar", "systheme-select", "sheet"]),
+      JSON.stringify(["adaptive-dialog", "navbar", "adaptive-select", "sheet"]),
     )
-    expect(toggleBookmark("systheme-sheet")).toBe(true)
+    expect(toggleBookmark("adaptive-sheet")).toBe(true)
     expect(getBookmarksSnapshot()).toEqual([
-      "systheme-dialog",
+      "adaptive-dialog",
       "navbar",
-      "systheme-select",
+      "adaptive-select",
       "sheet",
-      "systheme-sheet",
+      "adaptive-sheet",
     ])
     expect(JSON.parse(map.get(BOOKMARKS_STORAGE_KEY) ?? "[]")).toEqual([
-      "systheme-dialog",
+      "adaptive-dialog",
       "navbar",
-      "systheme-select",
+      "adaptive-select",
       "sheet",
-      "systheme-sheet",
+      "adaptive-sheet",
     ])
 
     detach2()
@@ -306,10 +306,10 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     }
     expect(toggleBookmark("navbar", throwingStorage)).toBe(true)
     expect(getBookmarksSnapshot()).toEqual(["navbar"])
-    expect(toggleBookmark("systheme-dialog", throwingStorage)).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual(["navbar", "systheme-dialog"])
+    expect(toggleBookmark("adaptive-dialog", throwingStorage)).toBe(true)
+    expect(getBookmarksSnapshot()).toEqual(["navbar", "adaptive-dialog"])
     expect(toggleBookmark("navbar", throwingStorage)).toBe(false)
-    expect(getBookmarksSnapshot()).toEqual(["systheme-dialog"])
+    expect(getBookmarksSnapshot()).toEqual(["adaptive-dialog"])
   })
 })
 
@@ -507,8 +507,8 @@ describe("astra:F7 — vite define parity for REGISTRY_DEP_PREFIX", () => {
       REGISTRY_DEP_PREFIX: "@team",
     })
     expect(cfg.registryDepPrefix).toBe("@team")
-    expect(formatRegistryAddCommand("systheme-dialog", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add @team/systheme-dialog",
+    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
+      "pnpm dlx shadcn@latest add @team/adaptive-dialog",
     )
   })
 })
@@ -600,10 +600,10 @@ describe("astra:F14 — history navigation ?theme= query sync", () => {
     // Preview routes own their own isolated theme
     expect(
       resolveThemeQueryPreference(
-        "/preview/systheme-dialog-demo",
+        "/preview/adaptive-dialog-demo",
         "?theme=dark",
         {
-          pathname: "/preview/systheme-dialog-demo",
+          pathname: "/preview/adaptive-dialog-demo",
           search: "?theme=dark",
         },
       ),

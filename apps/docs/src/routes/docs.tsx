@@ -27,13 +27,13 @@ import {
 } from "react"
 import { data, Link } from "react-router"
 
-import { Badge } from "@/components/ui/badge"
 import {
-  SysthemeBreadcrumb,
-  SysthemeBreadcrumbItems,
-  SysthemeBreadcrumbList,
-  type SysthemeBreadcrumbSegment,
-} from "@/components/ui/systheme-breadcrumb"
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbItems,
+  AdaptiveBreadcrumbList,
+  type AdaptiveBreadcrumbSegment,
+} from "@/components/ui/adaptive-breadcrumb"
+import { Badge } from "@/components/ui/badge"
 
 import type { Route } from "./+types/docs"
 import {
@@ -405,7 +405,7 @@ function DocsBreadcrumbBar({
 }: {
   readonly breadcrumbs: readonly BreadcrumbItem[]
 }) {
-  const segments: SysthemeBreadcrumbSegment[] = breadcrumbs
+  const segments: AdaptiveBreadcrumbSegment[] = breadcrumbs
     .filter((entry) => entry.pathname !== "/")
     .map((entry, idx, arr) => {
       const isLast = idx === arr.length - 1
@@ -423,11 +423,11 @@ function DocsBreadcrumbBar({
   }
 
   return (
-    <SysthemeBreadcrumb>
-      <SysthemeBreadcrumbList>
-        <SysthemeBreadcrumbItems items={segments} />
-      </SysthemeBreadcrumbList>
-    </SysthemeBreadcrumb>
+    <AdaptiveBreadcrumb>
+      <AdaptiveBreadcrumbList>
+        <AdaptiveBreadcrumbItems items={segments} />
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
   )
 }
 

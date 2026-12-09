@@ -82,11 +82,11 @@ describe("site-config and CLI addressing guards", () => {
     expect(customNsCfg.registryCliAddressing).toBe("namespace")
     expect(customNsCfg.registryDepPrefix).toBe("@custom")
     expect(
-      formatRegistryAddCommand("systheme-dialog", "pnpm", {}, customNsCfg),
-    ).toBe("pnpm dlx shadcn@latest add @custom/systheme-dialog")
+      formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, customNsCfg),
+    ).toBe("pnpm dlx shadcn@latest add @custom/adaptive-dialog")
     expect(
-      formatRegistryAddCommand("systheme-dialog", "npm", {}, customNsCfg),
-    ).toBe("npx shadcn@latest add @custom/systheme-dialog")
+      formatRegistryAddCommand("adaptive-dialog", "npm", {}, customNsCfg),
+    ).toBe("npx shadcn@latest add @custom/adaptive-dialog")
   })
 
   it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", () => {
@@ -150,8 +150,8 @@ describe("site-config and CLI addressing guards", () => {
       registryCliAddressing: "url",
       registryDepPrefix: "https://cdn.systheme.dev/r",
     })
-    expect(formatRegistryAddCommand("systheme-dialog", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/systheme-dialog.json",
+    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
+      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/adaptive-dialog.json",
     )
 
     expect(() => resolveSiteConfig({ SITE_URL: "ftp://bad.example" })).toThrow(
@@ -210,27 +210,27 @@ describe("site-config and CLI addressing guards", () => {
       SITE_URL: "https://docs.example.com",
     })
     expect(
-      formatRegistryAddCommand("systheme-dialog", "pnpm", {}, urlCfg),
+      formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, urlCfg),
     ).toBe(
-      "pnpm dlx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
+      "pnpm dlx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
     )
-    expect(formatRegistryAddCommand("systheme-dialog", "npm", {}, urlCfg)).toBe(
-      "npx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
+    expect(formatRegistryAddCommand("adaptive-dialog", "npm", {}, urlCfg)).toBe(
+      "npx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
     )
     expect(
-      formatRegistryAddCommand("systheme-dialog", "yarn", {}, urlCfg),
+      formatRegistryAddCommand("adaptive-dialog", "yarn", {}, urlCfg),
     ).toBe(
-      "yarn dlx shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
+      "yarn dlx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
     )
-    expect(formatRegistryAddCommand("systheme-dialog", "bun", {}, urlCfg)).toBe(
-      "bunx --bun shadcn@latest add https://docs.example.com/r/systheme-dialog.json",
+    expect(formatRegistryAddCommand("adaptive-dialog", "bun", {}, urlCfg)).toBe(
+      "bunx --bun shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
     )
 
     const nsCfg = resolveSiteConfig({
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
-    expect(formatRegistryAddCommand("systheme-dialog", "pnpm", {}, nsCfg)).toBe(
-      "pnpm dlx shadcn@latest add @systheme/systheme-dialog",
+    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, nsCfg)).toBe(
+      "pnpm dlx shadcn@latest add @systheme/adaptive-dialog",
     )
 
     expect(formatPackageInstallCommand("@systheme/time", "pnpm")).toBe(
@@ -302,7 +302,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         "description: Responsive navigation bar.",
         "component: navbar",
         "related:",
-        "  - systheme-sheet",
+        "  - adaptive-sheet",
         "playground: /playgrounds/navbar",
         "status: stable",
         "---",
@@ -436,9 +436,9 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "systheme-combobox",
+          name: "adaptive-combobox",
           type: "registry:ui",
-          title: "Systheme Combobox",
+          title: "Adaptive Combobox",
           description: "Picker with both breakpoint and input capability",
           categories: ["picker"],
           dependencies: ["@base-ui/react"],
@@ -449,16 +449,16 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/shadcn/ui/pickers/combobox/systheme-combobox-core.tsx",
+              path: "registry/shadcn/ui/pickers/combobox/adaptive-combobox-core.tsx",
               type: "registry:ui",
-              target: "@ui/systheme-combobox-core.tsx",
+              target: "@ui/adaptive-combobox-core.tsx",
               content: "export const core = 1\n",
             },
             {
-              path: "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
+              path: "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
               type: "registry:ui",
-              target: "@ui/systheme-combobox.tsx",
-              content: "export function SysthemeCombobox() { return null }\n",
+              target: "@ui/adaptive-combobox.tsx",
+              content: "export function AdaptiveCombobox() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -498,19 +498,19 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "systheme-combobox-demo",
+          name: "adaptive-combobox-demo",
           type: "registry:component",
-          title: "Systheme Combobox Demo",
+          title: "Adaptive Combobox Demo",
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/systheme-combobox"],
+          registryDependencies: ["Jbmanllr/systheme/adaptive-combobox"],
           files: [
             {
-              path: "registry/shadcn/examples/pickers/systheme-combobox-demo.tsx",
+              path: "registry/shadcn/examples/pickers/adaptive-combobox-demo.tsx",
               type: "registry:component",
               content:
-                "export function SysthemeComboboxDemo() { return null }\n",
+                "export function AdaptiveComboboxDemo() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -602,7 +602,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       usesInputCapability: false,
       demoName: "navbar-demo",
       demoExportName: "NavbarDemo",
-      related: ["systheme-sheet"],
+      related: ["adaptive-sheet"],
       playground: "/playgrounds/navbar",
       status: "stable",
     })
@@ -618,15 +618,15 @@ describe("prepare-registry single-pass orchestrator", () => {
     })
 
     const comboboxEntry = result.catalogComponents.find(
-      (c) => c.name === "systheme-combobox",
+      (c) => c.name === "adaptive-combobox",
     )
     expect(comboboxEntry).toMatchObject({
       primaryCategory: "pickers",
       entryFilePath:
-        "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
+        "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
       adaptation: "breakpoint",
       usesInputCapability: true,
-      demoExportName: "SysthemeComboboxDemo",
+      demoExportName: "AdaptiveComboboxDemo",
     })
 
     const generatedDir = path.join(docsDir, "src", ".generated")
@@ -698,8 +698,14 @@ describe("prepare-registry single-pass orchestrator", () => {
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(24)
     expect(
-      CATALOG_COMPONENTS.filter((c) => c.name.startsWith("systheme-")),
-    ).toHaveLength(23)
+      CATALOG_COMPONENTS.filter((c) => c.name.startsWith("adaptive-")),
+    ).toHaveLength(22)
+    expect(CATALOG_COMPONENTS.some((c) => c.name === "command-panel")).toBe(
+      true,
+    )
+    expect(CATALOG_COMPONENTS.some((c) => c.name.startsWith("systheme-"))).toBe(
+      false,
+    )
     expect(
       CATALOG_COMPONENTS.some((c) => c.name.startsWith("responsive-")),
     ).toBe(false)
@@ -735,8 +741,8 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(surfaceHookItem?.internalDependencies).toContain("responsive-engine")
 
-    const dialogDemoItem = CATALOG_ITEMS_BY_NAME["systheme-dialog-demo"]
-    expect(dialogDemoItem?.internalDependencies).toContain("systheme-dialog")
+    const dialogDemoItem = CATALOG_ITEMS_BY_NAME["adaptive-dialog-demo"]
+    expect(dialogDemoItem?.internalDependencies).toContain("adaptive-dialog")
     expect(dialogDemoItem?.internalDependencies).toContain("drawer-surface")
     expect(dialogDemoItem?.internalDependencies).toContain("dialog-surface")
     expect(dialogDemoItem?.internalDependencies).toContain("sheet-surface")

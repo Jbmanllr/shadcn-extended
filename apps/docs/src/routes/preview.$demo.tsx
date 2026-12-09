@@ -106,7 +106,7 @@ const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
   "landing-hero": {
     title: "Resolution Cascade Simulator",
     description:
-      "Interactive 3-way SysthemeDialog Breakpoint and HybridTooltip Input Capability showcase.",
+      "Interactive 3-way AdaptiveDialog Breakpoint and HybridTooltip Input Capability showcase.",
     align: "center",
     surfaceProbe: true,
     component: lazy(() =>
