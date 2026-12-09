@@ -346,7 +346,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
 
       const [lintResult] = await eslint.lintFiles([playgroundFile])
-      expect(lintResult?.errorCount ?? 0).toBe(0)
+      expect(
+        lintResult?.errorCount ?? 0,
+        JSON.stringify(lintResult?.messages ?? []),
+      ).toBe(0)
     },
   )
 })
