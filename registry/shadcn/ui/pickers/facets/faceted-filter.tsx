@@ -215,8 +215,9 @@ const PLUS_CIRCLE_ICON = (
   <PlusCircleIcon aria-hidden="true" data-icon="inline-start" />
 )
 const CLEAR_ICON = <XIcon aria-hidden="true" />
-const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
-  snapshot.canClear
+const selectCanClearCommitted = (snapshot: {
+  readonly canClearCommitted: boolean
+}) => snapshot.canClearCommitted
 const selectHasCommittedSelection = (snapshot: {
   readonly committedValues: readonly string[]
 }) => snapshot.committedValues.length > 0
@@ -648,13 +649,16 @@ export interface FacetedFilterTriggerClearProps extends Omit<
 }
 
 /**
- * Sibling quick-clear button for split-button trigger composition. Renders only
- * when `state.canClear && !state.disabled` and maintains `>= 24x24px` fine and
- * `>= 44x44px` coarse touch targets.
+ * Sibling quick-clear button for split-button trigger composition. Derives
+ * visibility from committed selection state (`committedValues.length > 0 &&
+ * minSelection === 0 && !state.disabled`), locks while a non-modal staged
+ * overlay is open, commits clear directly when closed on staged surfaces, and
+ * maintains `>= 24x24px` fine and `>= 44x44px` coarse touch targets.
  */
 export function FacetedFilterTriggerClear({
   variant = "outline",
   size = "icon-sm",
+  disabled: disabledProp,
   "aria-label": ariaLabelProp,
   onClick,
   className,
@@ -662,29 +666,35 @@ export function FacetedFilterTriggerClear({
   ...props
 }: FacetedFilterTriggerClearProps) {
   const state = useFacetedFilterState()
-  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
+  const canClearCommitted = useFacetedFilterSelectionFlag(
+    selectCanClearCommitted,
+  )
   const actions = useFacetedFilterActions()
 
-  if (!canClear || state.disabled || state.isHubAdapted) {
+  if (!canClearCommitted || state.disabled || state.isHubAdapted) {
     return null
   }
+
+  const isStagedOpenLocked = state.commitMode === "staged" && state.open
+  const resolvedDisabled = Boolean(disabledProp) || isStagedOpenLocked
 
   const facetLabel =
     typeof state.title === "string" && state.title.length > 0
       ? state.title
       : (state.name ?? "filter")
-  const resolvedAriaLabel = ariaLabelProp ?? `Clear ${facetLabel}`
+  const resolvedAriaLabel =
+    ariaLabelProp ?? (children == null ? `Clear ${facetLabel}` : undefined)
 
   const handleClick = (event: ButtonClickEvent) => {
     onClick?.(event)
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || resolvedDisabled) {
       return
     }
     const wasFocused = document.activeElement === event.currentTarget
     const groupEl = event.currentTarget.closest(
       '[data-slot="faceted-filter-trigger-group"]',
     )
-    actions.clear()
+    actions.clearCommitted()
     if (wasFocused && groupEl !== null) {
       const siblingTrigger = groupEl.querySelector<HTMLElement>(
         '[data-faceted-filter-part="trigger"]',
@@ -700,6 +710,7 @@ export function FacetedFilterTriggerClear({
       type="button"
       variant={variant}
       size={size}
+      disabled={resolvedDisabled}
       data-slot="faceted-filter-trigger-clear"
       aria-label={resolvedAriaLabel}
       onClick={handleClick}
@@ -880,12 +891,7 @@ export function FacetedFilterTrigger({
     />
   )
 
-  const customTriggerProps = hasCustomRender
-    ? {
-        ...props,
-        ...(typeof style === "object" ? { style } : {}),
-      }
-    : undefined
+  const customTriggerProps = hasCustomRender ? props : undefined
 
   if (meta.adapter.renderTriggerPrimitive !== undefined) {
     return meta.adapter.renderTriggerPrimitive({
@@ -894,7 +900,11 @@ export function FacetedFilterTrigger({
       render: resolvedRender,
       nativeButton,
       ...(hasCustomRender
-        ? { className, triggerProps: customTriggerProps }
+        ? {
+            className,
+            style,
+            triggerProps: customTriggerProps,
+          }
         : {}),
       children: children ?? defaultContent,
     })
@@ -908,6 +918,7 @@ export function FacetedFilterTrigger({
       nativeButton={nativeButton}
       render={resolvedRender}
       className={hasCustomRender ? className : undefined}
+      style={hasCustomRender ? style : undefined}
       {...customTriggerProps}
     >
       {children ?? defaultContent}
@@ -1128,12 +1139,13 @@ export function FacetedFilterTitle({
 export type FacetedFilterDescriptionProps = PopoverPrimitive.Description.Props
 
 function FacetedFilterInlineDescription({
+  id,
   className,
   style,
   render,
   ref,
   ...props
-}: FacetedFilterDescriptionProps) {
+}: FacetedFilterDescriptionProps & { readonly id: string }) {
   const resolvedClassName = resolveEmptyPopoverTextClassName(className)
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
@@ -1148,6 +1160,7 @@ function FacetedFilterInlineDescription({
       "data-faceted-filter-part": "description",
       ...mergeProps<"p">(
         {
+          id,
           className: cn("text-muted-foreground", resolvedClassName),
           ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
@@ -1158,24 +1171,52 @@ function FacetedFilterInlineDescription({
 }
 
 export function FacetedFilterDescription({
+  id: idProp,
   className,
   render,
+  ref,
   ...props
 }: FacetedFilterDescriptionProps) {
   const meta = useFacetedFilterMeta()
-  if (meta.adapter.isHubAdapted) {
+  const isHubAdapted = meta.adapter.isHubAdapted ?? false
+  const isInline = meta.adapter.surface === "inline"
+  const hasAdapterDescription =
+    meta.adapter.renderDescriptionPrimitive !== undefined
+  const shouldSyncPopoverId =
+    !isHubAdapted && !isInline && !hasAdapterDescription
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLParagraphElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: shouldSyncPopoverId,
+  })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const attachDescription = useCallback(
+    (element: HTMLParagraphElement | null) => mergedRef(element),
+    [mergedRef],
+  )
+
+  if (isHubAdapted) {
     return null
   }
   if (meta.adapter.renderDescriptionPrimitive !== undefined) {
     return meta.adapter.renderDescriptionPrimitive({
+      id: fallbackId,
+      descriptionRef: attachDescription,
       className,
       render,
       ...props,
     })
   }
-  if (meta.adapter.surface === "inline") {
+  if (isInline) {
     return (
       <FacetedFilterInlineDescription
+        ref={mergedRef}
+        id={fallbackId}
         className={className}
         render={render}
         {...props}
@@ -1188,8 +1229,10 @@ export function FacetedFilterDescription({
 
   return (
     <PopoverDescription
+      ref={mergedRef}
+      id={syncedId}
       data-faceted-filter-part="description"
-      render={render}
+      render={effectiveRender}
       {...props}
       {...descriptionClassProps}
     />
@@ -1263,7 +1306,7 @@ export interface UseFacetedFilterVirtualSyncOptions<
  * searchless typeahead, query scroll reset, and infinite-scroll window signals:
  * - Keyboard/`"none"` `onItemHighlighted` -> microtask `scrollToIndex` (never on pointer hover).
  * - Query-change `scrollTop = 0` reset.
- * - `PageDown`/`PageUp` (and empty-input `Home`/`End`) without scrolling the host page.
+ * - `PageDown`/`PageUp` (and searchless or empty-input `Home`/`End`) without scrolling the host page.
  * - Searchless virtualized typeahead scanning in-memory filtered items and syncing `activeIndex`.
  * - Post-`Load more` scroll to `firstNewIndex` and virtualized infinite-scroll threshold triggers.
  */
@@ -1336,6 +1379,7 @@ export function useFacetedFilterVirtualSync<
         bridge.syncActiveIndex(targetIndex, {
           reason,
           suppressAutoScroll: true,
+          exactIndex: true,
         }),
       )
     },
@@ -1445,8 +1489,8 @@ export function useFacetedFilterVirtualSync<
       }
 
       if (
-        source === "input" &&
-        inputValueRef.current.length === 0 &&
+        (source === "list" ||
+          (source === "input" && inputValueRef.current.length === 0)) &&
         (event.key === "Home" || event.key === "End")
       ) {
         const targetIndex = event.key === "Home" ? 0 : total - 1
