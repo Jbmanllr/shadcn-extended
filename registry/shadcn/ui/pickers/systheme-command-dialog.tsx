@@ -42,17 +42,15 @@ import {
   SysthemeDialogHeader,
   SysthemeDialogTitle,
   SysthemeDialogTrigger,
+  useSysthemeDialogActions,
+  useSysthemeDialogOpen,
+  useSysthemeDialogSurface,
   type SysthemeDialogChangeEventDetails,
   type SysthemeDialogContentProps,
   type SysthemeDialogProps,
-  type SysthemeDialogSurface,
+  type SysthemeDialogSheetProps,
   type SysthemeDialogTriggerProps,
 } from "@/components/ui/systheme-dialog"
-import {
-  useResponsiveOverlayActions,
-  useResponsiveOverlayOpen,
-  useResponsiveOverlaySurface,
-} from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
   useTouchSafeInitialFocus,
@@ -62,6 +60,10 @@ import {
   useCommandShortcut,
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
+import type {
+  OverlaySheetSurfaceAdapter,
+  SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
 import {
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
@@ -69,7 +71,6 @@ import {
   useRequiredContext,
 } from "@/lib/react-utils"
 import {
-  getResolvedSurfaceEdge,
   normalizeSurfaceKind,
   type Breakpoint,
 } from "@/lib/responsive-engine"
@@ -440,14 +441,9 @@ export function useCommandPagesActions(): SysthemeCommandPagesActions {
   )
 }
 
-export interface SysthemeCommandDialogProps<
-  Payload = unknown,
-  TBreakpoint extends string = Breakpoint,
+interface SysthemeCommandDialogOwnProps<
   ItemValue = string,
->
-  extends
-    SysthemeDialogProps<Payload, TBreakpoint>,
-    ForwardedCommandProps<ItemValue> {
+> extends ForwardedCommandProps<ItemValue> {
   /**
    * Opt-in global keyboard shortcut (e.g. `"mod+k"` or `{ key: "mod+k", ignoreEditable: "contenteditable" }`).
    * Defaults to `undefined` (no global listener attached unless opted in).
@@ -469,6 +465,13 @@ export interface SysthemeCommandDialogProps<
   readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
 }
 
+export type SysthemeCommandDialogProps<
+  Payload = unknown,
+  TBreakpoint extends string = Breakpoint,
+  ItemValue = string,
+> = SysthemeDialogProps<Payload, TBreakpoint> &
+  SysthemeCommandDialogOwnProps<ItemValue>
+
 interface SysthemeCommandDialogBridgeProps {
   readonly shortcut: SysthemeCommandDialogProps["shortcut"]
   readonly openRef: RefObject<boolean>
@@ -482,8 +485,8 @@ function SysthemeCommandDialogBridge({
   pendingCloseResetRef,
   onFlushPendingCloseReset,
 }: SysthemeCommandDialogBridgeProps) {
-  const isOpen = useResponsiveOverlayOpen()
-  const overlayActions = useResponsiveOverlayActions()
+  const isOpen = useSysthemeDialogOpen()
+  const dialogActions = useSysthemeDialogActions()
   const wasOpenRef = useRef<boolean>(isOpen)
 
   useIsomorphicLayoutEffect(() => {
@@ -499,59 +502,77 @@ function SysthemeCommandDialogBridge({
   }, [isOpen, onFlushPendingCloseReset, openRef, pendingCloseResetRef])
 
   useCommandShortcut(shortcut, () => {
-    overlayActions.actions.setOpen(!openRef.current)
+    dialogActions.setOpen(!openRef.current)
   })
 
   return null
 }
 
 /**
- * 3-way modal command palette composing Tier 1 `SysthemeDialog`
- * (`"dialog" | "drawer" | "sheet"`), embedded `SysthemeCommandBody`,
- * deduplicated `keyboard-shortcut-store`, `useInputCapability`,
- * `ResponsivePickerFrame` 3-zone scrolling, and in-place nested sub-pages.
+ * Adaptive modal command palette composing Tier 1 `SysthemeDialog`
+ * (`"dialog" | "drawer"` with `0 B` stock `Sheet` by default; pass
+ * `sheetSurface={sheetSurface}` to opt into `"sheet"` adaptation), embedded
+ * `SysthemeCommandBody`, deduplicated `keyboard-shortcut-store`,
+ * `useInputCapability`, `ResponsivePickerFrame` 3-zone scrolling, and in-place
+ * nested sub-pages.
  */
 export function SysthemeCommandDialog<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
   ItemValue = string,
->({
-  responsive,
-  open: openProp,
-  defaultOpen,
-  modal,
-  disablePointerDismissal,
-  onOpenChange: onOpenChangeProp,
-  onOpenChangeComplete,
-  actionsRef,
-  handle,
-  triggerId,
-  defaultTriggerId,
-  drawerProps,
-  sheetProps,
-  shortcut,
-  title = DEFAULT_COMMAND_DIALOG_TITLE,
-  description = DEFAULT_COMMAND_DIALOG_DESCRIPTION,
-  pages: pagesProp,
-  defaultPages,
-  onPagesChange,
-  value: valueProp,
-  defaultValue = "",
-  onValueChange,
-  items,
-  filteredItems,
-  itemToStringValue,
-  filter,
-  shouldFilter,
-  virtualized,
-  autoHighlight,
-  highlightItemOnHover,
-  loopFocus,
-  locale,
-  disabled,
-  onItemHighlighted,
-  children,
-}: SysthemeCommandDialogProps<Payload, TBreakpoint, ItemValue>) {
+>(props: SysthemeCommandDialogProps<Payload, TBreakpoint, ItemValue>) {
+  const {
+    open: openProp,
+    defaultOpen,
+    modal,
+    disablePointerDismissal,
+    onOpenChange: onOpenChangeProp,
+    onOpenChangeComplete,
+    actionsRef,
+    handle,
+    triggerId,
+    defaultTriggerId,
+    drawerProps,
+    shortcut,
+    title = DEFAULT_COMMAND_DIALOG_TITLE,
+    description = DEFAULT_COMMAND_DIALOG_DESCRIPTION,
+    pages: pagesProp,
+    defaultPages,
+    onPagesChange,
+    value: valueProp,
+    defaultValue = "",
+    onValueChange,
+    items,
+    filteredItems,
+    itemToStringValue,
+    filter,
+    shouldFilter,
+    virtualized,
+    autoHighlight,
+    highlightItemOnHover,
+    loopFocus,
+    locale,
+    disabled,
+    onItemHighlighted,
+    children,
+  } = props
+
+  const surfaceOptInProps: SheetSurfaceOptInProps<
+    "dialog",
+    OverlaySheetSurfaceAdapter,
+    SysthemeDialogSheetProps,
+    TBreakpoint
+  > =
+    props.sheetSurface !== undefined
+      ? {
+          sheetSurface: props.sheetSurface,
+          responsive: props.responsive,
+          sheetProps: props.sheetProps,
+        }
+      : {
+          sheetSurface: undefined,
+          responsive: props.responsive,
+        }
   const {
     slice: navSlice,
     pagesState,
@@ -718,7 +739,7 @@ export function SysthemeCommandDialog<
         <SysthemeCommandPagesContext value={pagesState}>
           <SysthemeCommandPagesActionsContext value={pagesActions}>
             <SysthemeDialog
-              responsive={responsive}
+              {...surfaceOptInProps}
               open={openProp}
               defaultOpen={defaultOpen}
               modal={modal}
@@ -730,7 +751,6 @@ export function SysthemeCommandDialog<
               triggerId={triggerId}
               defaultTriggerId={defaultTriggerId}
               drawerProps={drawerProps}
-              sheetProps={sheetProps}
             >
               {dialogChildren}
             </SysthemeDialog>
@@ -775,19 +795,19 @@ function SysthemeCommandDialogBody({
     "SysthemeCommandDialogContent",
     "<SysthemeCommandDialog>",
   )
-  const overlaySurface = useResponsiveOverlaySurface<SysthemeDialogSurface>()
-  const overlayActions = useResponsiveOverlayActions()
+  const dialogSurface = useSysthemeDialogSurface()
+  const dialogActions = useSysthemeDialogActions()
 
   return (
     <SysthemeCommandBody
       {...dialogCtx.commandProps}
       nav={searchSlice}
-      surface={overlaySurface.surface}
+      surface={dialogSurface.surface}
       isCoarse={dialogCtx.isCoarse}
       pageKey={dialogCtx.pagesKey}
       hasActivePage={dialogCtx.hasActivePage}
       onPopPage={dialogCtx.popPage}
-      closeDialog={overlayActions.actions.close}
+      closeDialog={dialogActions.close}
     >
       {children}
     </SysthemeCommandBody>
@@ -811,7 +831,7 @@ export function SysthemeCommandDialogContent({
     "<SysthemeCommandDialog>",
   )
 
-  const overlaySurface = useResponsiveOverlaySurface<SysthemeDialogSurface>()
+  const dialogSurface = useSysthemeDialogSurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
 
@@ -830,13 +850,13 @@ export function SysthemeCommandDialogContent({
       showCloseButton={showCloseButton}
       initialFocus={initialFocus ?? touchSafeInitialFocus}
       innerClassName={cn(
-        overlaySurface.surface !== "dialog" && "gap-0",
+        dialogSurface.surface !== "dialog" && "gap-0",
         innerClassName,
       )}
       className={cn(
-        overlaySurface.surface === "dialog" &&
+        dialogSurface.surface === "dialog" &&
           "flex max-h-[min(32rem,85dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
-        overlaySurface.surface === "drawer" &&
+        dialogSurface.surface === "drawer" &&
           "data-[edge=bottom]:max-h-[85dvh] data-[edge=top]:max-h-[85dvh]",
         className,
       )}
@@ -853,8 +873,8 @@ export function SysthemeCommandDialogContent({
         </SysthemeDialogHeader>
       ) : null}
       <ResponsivePickerFrame
-        surface={normalizeSurfaceKind(overlaySurface.surface)}
-        edge={getResolvedSurfaceEdge(overlaySurface.resolved)}
+        surface={normalizeSurfaceKind(dialogSurface.surface)}
+        edge={dialogSurface.edge}
       >
         <SysthemeCommandDialogBody>{children}</SysthemeCommandDialogBody>
       </ResponsivePickerFrame>
@@ -938,7 +958,7 @@ export function SysthemeCommandBreadcrumb({
   className,
   ...props
 }: SysthemeCommandBreadcrumbProps) {
-  const overlaySurface = useResponsiveOverlaySurface<SysthemeDialogSurface>()
+  const dialogSurface = useSysthemeDialogSurface()
   const pagesState = useCommandPages()
   const actions = useCommandPagesActions()
 
@@ -963,7 +983,7 @@ export function SysthemeCommandBreadcrumb({
         variant="ghost"
         size="xs"
         data-slot="systheme-command-breadcrumb-back"
-        data-surface={overlaySurface.surface}
+        data-surface={dialogSurface.surface}
         onClick={() => {
           actions.popPage()
         }}
@@ -997,7 +1017,7 @@ export function SysthemeCommandBreadcrumb({
                     variant="ghost"
                     size="xs"
                     data-slot="systheme-command-breadcrumb-segment"
-                    data-surface={overlaySurface.surface}
+                    data-surface={dialogSurface.surface}
                     onClick={() => {
                       actions.goToPage(index)
                     }}

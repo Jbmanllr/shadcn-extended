@@ -22,6 +22,7 @@ import {
 
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCommandEmpty,
   SysthemeCommandFooter,
@@ -258,6 +259,7 @@ export function SysthemeCommandDialogDemo({
       <div className="flex flex-wrap items-center gap-2">
         <SysthemeCommandDialog
           shortcut={shortcut}
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
           drawerProps={COMMAND_DRAWER_PROPS}
           actionsRef={primaryActionsRef}
@@ -390,6 +392,7 @@ export function SysthemeCommandDialogDemo({
           description={null}
           pages={controlledPages}
           onPagesChange={setControlledPages}
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
           actionsRef={controlledActionsRef}
         >
