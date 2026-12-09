@@ -19,6 +19,7 @@ import {
   type UIEvent,
 } from "react"
 import { flushSync } from "react-dom"
+import { Field } from "@base-ui/react/field"
 import { cn } from "cn"
 import { ClockIcon } from "lucide-react"
 
@@ -38,6 +39,7 @@ import {
   usePickerShellChrome,
 } from "@/components/ui/picker-shell"
 import {
+  consumeActiveViewPointerDiscardTarget,
   isEditableEventTarget,
   preventPendingInputBlurOnViewMouseDown,
   shouldIgnorePickerKeyEvent,
@@ -345,7 +347,7 @@ const TimeColumnOption = memo(function TimeColumnOption({
       data-highlighted={isActive ? "" : undefined}
       data-disabled={disabled ? "" : undefined}
       data-dst-nonexistent={nonexistent ? "" : undefined}
-      data-selection-commit-discard-input={disabled ? undefined : ""}
+      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       tabIndex={isActive && !disabled ? 0 : -1}
       onMouseDown={(event) => {
         preventPendingInputBlurOnViewMouseDown(
@@ -1109,6 +1111,46 @@ function resolveSteppedWallTime(
 // Input View (`TimePickerInputBase`)
 // ---------------------------------------------------------------------------
 
+/**
+ * Engages `<PickerFieldIsolation>` only when an enclosing Base UI `<Field.Root>`
+ * is active. Outside `<Field.Root>`, two disabled probe controls receive
+ * distinct `useId()` values and render `children` directly with zero mount-time
+ * `setState` commits and exact SSR/mount `id` association. Inside any
+ * `<Field.Root>`, both probes share the enclosing `LabelableProvider`'s
+ * `controlId`, isolating the inner `<InputGroupInput>` from outer `name`,
+ * `disabled`, dirty/filled, and validation registration.
+ */
+function ConditionalPickerFieldIsolation({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  return (
+    <Field.Control
+      disabled
+      render={(firstProps, firstState) => (
+        <Field.Control
+          disabled
+          render={(secondProps) => {
+            const firstInputProps = firstProps as ComponentProps<"input">
+            const hasOuterField =
+              (firstInputProps.id !== undefined &&
+                firstInputProps.id === secondProps.id) ||
+              firstInputProps.name !== undefined ||
+              firstInputProps["aria-labelledby"] !== undefined ||
+              firstState.valid !== null
+            return hasOuterField ? (
+              <PickerFieldIsolation>{children}</PickerFieldIsolation>
+            ) : (
+              <>{children}</>
+            )
+          }}
+        />
+      )}
+    />
+  )
+}
+
 /** Props for the `Input` **Time View** supporting tolerant localized parsing and arrow stepping. */
 export interface TimePickerInputBaseProps extends Omit<
   ComponentProps<"input">,
@@ -1452,30 +1494,53 @@ export function TimePickerInputBase({
     if (inputEl === null || !isExternal) {
       return
     }
-    if (ariaLabelProp !== undefined) {
-      if (inputEl.getAttribute("aria-label") !== ariaLabelProp) {
-        inputEl.setAttribute("aria-label", ariaLabelProp)
+    const syncAriaLabel = () => {
+      const currentInput = inputElRef.current
+      if (currentInput === null) {
+        return
       }
-      return
-    }
-    if (ariaLabelledByProp !== undefined) {
-      return
-    }
-    const labels = inputEl.labels
-    const hasAssociated =
-      labels != null &&
-      Array.from(labels).some(
-        (label) => (label.textContent ?? "").trim().length > 0,
-      )
-    if (hasAssociated) {
-      if (inputEl.hasAttribute("aria-label")) {
-        inputEl.removeAttribute("aria-label")
+      if (ariaLabelProp !== undefined) {
+        if (currentInput.getAttribute("aria-label") !== ariaLabelProp) {
+          currentInput.setAttribute("aria-label", ariaLabelProp)
+        }
+        return
       }
-    } else if (
-      fallbackAriaLabel !== undefined &&
-      inputEl.getAttribute("aria-label") !== fallbackAriaLabel
+      if (ariaLabelledByProp !== undefined) {
+        return
+      }
+      const labels = currentInput.labels
+      const hasAssociated =
+        labels != null &&
+        Array.from(labels).some(
+          (label) => (label.textContent ?? "").trim().length > 0,
+        )
+      if (hasAssociated) {
+        if (currentInput.hasAttribute("aria-label")) {
+          currentInput.removeAttribute("aria-label")
+        }
+      } else if (
+        fallbackAriaLabel !== undefined &&
+        currentInput.getAttribute("aria-label") !== fallbackAriaLabel
+      ) {
+        currentInput.setAttribute("aria-label", fallbackAriaLabel)
+      }
+    }
+
+    syncAriaLabel()
+    if (
+      ariaLabelProp === undefined &&
+      ariaLabelledByProp === undefined &&
+      inputEl.id !== resolvedId
     ) {
-      inputEl.setAttribute("aria-label", fallbackAriaLabel)
+      let active = true
+      queueMicrotask(() => {
+        if (active) {
+          syncAriaLabel()
+        }
+      })
+      return () => {
+        active = false
+      }
     }
   }, [
     ariaLabelProp,
@@ -1534,8 +1599,19 @@ export function TimePickerInputBase({
       return
     }
     const related = event.relatedTarget as Element | null
-    if (related?.closest("[data-selection-commit-discard-input]") != null) {
-      return
+    const discardTarget = related?.closest(
+      "[data-selection-commit-discard-input]",
+    )
+    if (discardTarget != null) {
+      const discardMode = discardTarget.getAttribute(
+        "data-selection-commit-discard-input",
+      )
+      if (
+        discardMode !== "pointer" ||
+        consumeActiveViewPointerDiscardTarget(discardTarget)
+      ) {
+        return
+      }
     }
     flushPendingInput()
     if (isExternal) {
@@ -1704,7 +1780,7 @@ export function TimePickerInputBase({
         containerClassName,
       )}
     >
-      <PickerFieldIsolation>
+      <ConditionalPickerFieldIsolation>
         <InputGroupInput
           ref={mergedInputRef}
           id={resolvedId}
@@ -1733,7 +1809,7 @@ export function TimePickerInputBase({
           className={cn("tabular-nums any-pointer-coarse:text-base", className)}
           {...props}
         />
-      </PickerFieldIsolation>
+      </ConditionalPickerFieldIsolation>
       {showExternalTrigger ? (
         <InputGroupAddon align="inline-end" className="any-pointer-coarse:py-0">
           {trigger !== undefined ? (

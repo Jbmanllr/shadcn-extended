@@ -1,4 +1,5 @@
 import { memo, Profiler, useState } from "react"
+import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
@@ -839,6 +840,72 @@ describe("TimePicker & SysthemeTimePicker Hardening (#242)", () => {
       )
       await nextFrames(1)
       expect(input.getAttribute("aria-label")).toBeNull()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("isolates TimePickerInput inside Field.Root while removing fallback aria-label for <label htmlFor>, and flushes Tab vs discards pointer clicks on Time Views", async () => {
+    const onValueChange = vi.fn()
+    const onInvalidInput = vi.fn()
+    const view = await render(
+      <main>
+        <Field.Root name="meetingTime" data-testid="outer-field">
+          <label htmlFor="field-labeled-time">Meeting time</label>
+          <TimePicker
+            id="field-labeled-time"
+            defaultValue="09:00"
+            minuteStep={30}
+            onValueChange={onValueChange}
+            onInvalidInput={onInvalidInput}
+          >
+            <TimePickerInput data-testid="field-labeled-input" trigger={null} />
+            <TimePickerPanel aria-label="Field time panel">
+              <TimePickerColumns />
+            </TimePickerPanel>
+          </TimePicker>
+        </Field.Root>
+      </main>,
+    )
+
+    try {
+      await nextFrames(2)
+      const outerField = document.querySelector<HTMLElement>(
+        '[data-testid="outer-field"]',
+      )!
+      const input = document.querySelector<HTMLInputElement>(
+        '[data-testid="field-labeled-input"]',
+      )!
+
+      // 1. Inside Field.Root: visible input is isolated from name/dirty while keeping <label htmlFor> association
+      expect(input.id).toBe("field-labeled-time")
+      expect(input.getAttribute("name")).toBeNull()
+      expect(input.getAttribute("aria-label")).toBeNull()
+
+      // Typing uncommitted draft text must not mark enclosing Field.Root dirty
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "bad-draft")
+      await nextFrames(1)
+      expect(outerField.hasAttribute("data-dirty")).toBe(false)
+
+      // 2. Clicking a TimeColumnOption discards invalid pending text without firing onInvalidInput
+      const hour11 = document.querySelector<HTMLElement>(
+        '[data-column="hour"] [data-option-key="11"]',
+      )!
+      await userEvent.click(hour11)
+      await nextFrames(1)
+      expect(onInvalidInput).not.toHaveBeenCalled()
+      expect(onValueChange).toHaveBeenLastCalledWith("11:00")
+
+      // 3. Pressing Tab from TimePickerInput into TimePickerColumns flushes valid typed text
+      onValueChange.mockClear()
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "13:30{Tab}")
+      await nextFrames(2)
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenCalledWith("13:30")
     } finally {
       await view.unmount()
     }
