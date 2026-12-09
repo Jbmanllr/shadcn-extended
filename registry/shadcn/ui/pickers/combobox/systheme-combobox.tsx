@@ -2,9 +2,13 @@
 
 import {
   useCallback,
+  useEffect,
   useId,
+  useMemo,
+  useRef,
   useSyncExternalStore,
   type ComponentProps,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from "react"
@@ -13,6 +17,10 @@ import { cn } from "cn"
 import { ChevronDownIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import {
+  DrawerSurfaceContent,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
 import {
   InputGroup,
   InputGroupAddon,
@@ -27,6 +35,8 @@ import {
   useSysthemeComboboxCommitted,
   useSysthemeComboboxContext,
   useSysthemeComboboxHasInput,
+  useSysthemeComboboxOpen,
+  useSysthemeComboboxOverlay,
   useSysthemeComboboxStatic,
   useSysthemeComboboxTitleId,
   type SysthemeComboboxInputProps,
@@ -42,23 +52,19 @@ import {
   type PolymorphicComboboxInputProps,
 } from "@/components/ui/systheme-combobox-helpers"
 import {
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
-  ResponsiveSheetContentShell,
-  useDevPostOpenCheck,
-  useMergedRefs,
-  useResponsiveOverlay,
-  useResponsiveOverlayActions,
-  useResponsiveOverlayOpen,
-  type ResponsiveOverlayFinalFocus,
-} from "@/components/ui/responsive-overlay"
-import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
+import {
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySheetSurfaceContentProps,
+  type OverlaySheetSurfaceTriggerProps,
+  type OverlaySurfaceFinalFocus,
+} from "@/lib/overlay-surface-contract"
 import { createBlockedTriggerHandlers } from "@/lib/picker-value-utils"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import { useMergedRefs } from "@/lib/react-utils"
+import { isDevEnvironment, type EdgeDirection } from "@/lib/responsive-engine"
 
 export {
   SysthemeCombobox,
@@ -236,12 +242,13 @@ export function SysthemeComboboxTrigger({
   ...props
 }: SysthemeComboboxTriggerProps) {
   const staticState = useSysthemeComboboxStatic()
+  const overlay = useSysthemeComboboxOverlay()
   const hasPageInput = useSyncExternalStore(
     staticState.subscribeHasPageInput,
     staticState.getHasPageInput,
     RETURN_FALSE,
   )
-  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { getTriggerProps } = overlay
   const { registerTriggerElement } = staticState
   const resolvedId = idProp ?? staticState.rootId
   const resolvedDisabled = disabledProp ?? staticState.disabled
@@ -266,8 +273,12 @@ export function SysthemeComboboxTrigger({
     (node: HTMLButtonElement | null) => registerTriggerElement(node, true),
     [registerTriggerElement],
   )
+  const overlayTriggerProps = useMemo(
+    () => getTriggerProps(),
+    [getTriggerProps],
+  )
   const mergedRef = useMergedRefs<HTMLButtonElement>(
-    setTriggerElement,
+    overlayTriggerProps.ref,
     attachPageTrigger,
     ref,
   )
@@ -304,45 +315,61 @@ export function SysthemeComboboxTrigger({
       : undefined
 
   if (staticState.surface !== "combobox") {
+    const sharedAdaptedProps = {
+      edge: staticState.edge,
+      ref: mergedRef,
+      id: resolvedId,
+      "data-slot": "combobox-trigger",
+      disabled: resolvedDisabled,
+      "aria-invalid": resolvedAriaInvalid,
+      "aria-labelledby": resolvedAriaLabelledBy,
+      "aria-describedby": resolvedAriaDescribedBy,
+      "aria-required": resolvedAriaRequired,
+      "data-required": staticState.required ? "" : undefined,
+      "data-readonly": isReadOnly ? "" : undefined,
+      onClick: (
+        event: Parameters<
+          NonNullable<SysthemeComboboxTriggerProps["onClick"]>
+        >[0],
+      ) => {
+        blockedHandlers.onClick(event)
+        if (!event.defaultPrevented) {
+          overlayTriggerProps.onClick(event)
+        }
+      },
+      onKeyDown: blockedHandlers.onKeyDown,
+      ...(handleTriggerFocus !== undefined
+        ? { onFocus: handleTriggerFocus }
+        : {}),
+      ...(handleTriggerBlur !== undefined ? { onBlur: handleTriggerBlur } : {}),
+      className: sharedClassName,
+    }
+
+    if (staticState.surface === "sheet" && overlay.sheetSurface !== undefined) {
+      const SheetTriggerPart = overlay.sheetSurface.Trigger
+      return (
+        <SheetTriggerPart
+          {...(props as Omit<
+            OverlaySheetSurfaceTriggerProps,
+            keyof typeof sharedAdaptedProps
+          >)}
+          {...sharedAdaptedProps}
+        >
+          {triggerContent}
+        </SheetTriggerPart>
+      )
+    }
+
     return (
-      <ResponsiveAdaptedOverlayTrigger
-        surface={staticState.surface}
-        edge={staticState.edge}
-        ref={mergedRef}
-        id={resolvedId}
-        data-slot="combobox-trigger"
-        disabled={resolvedDisabled}
-        aria-invalid={resolvedAriaInvalid}
-        aria-labelledby={resolvedAriaLabelledBy}
-        aria-describedby={resolvedAriaDescribedBy}
-        aria-required={resolvedAriaRequired}
-        data-required={staticState.required ? "" : undefined}
-        data-readonly={isReadOnly ? "" : undefined}
-        onClick={blockedHandlers.onClick}
-        onKeyDown={blockedHandlers.onKeyDown}
-        {...(handleTriggerFocus !== undefined
-          ? { onFocus: handleTriggerFocus }
-          : {})}
-        {...(handleTriggerBlur !== undefined
-          ? { onBlur: handleTriggerBlur }
-          : {})}
-        className={sharedClassName}
+      <DrawerSurfaceTrigger
+        {...sharedAdaptedProps}
         {...(props as Omit<
-          ComponentProps<typeof ResponsiveAdaptedOverlayTrigger>,
-          | "surface"
-          | "edge"
-          | "ref"
-          | "id"
-          | "disabled"
-          | "onClick"
-          | "onKeyDown"
-          | "onFocus"
-          | "onBlur"
-          | "className"
+          ComponentProps<typeof DrawerSurfaceTrigger>,
+          keyof typeof sharedAdaptedProps
         >)}
       >
         {triggerContent}
-      </ResponsiveAdaptedOverlayTrigger>
+      </DrawerSurfaceTrigger>
     )
   }
 
@@ -366,7 +393,12 @@ export function SysthemeComboboxTrigger({
         : {})}
       data-required={staticState.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
-      onClick={blockedHandlers.onClick}
+      onClick={(event) => {
+        blockedHandlers.onClick(event)
+        if (!event.defaultPrevented) {
+          overlayTriggerProps.onClick(event)
+        }
+      }}
       onKeyDown={blockedHandlers.onKeyDown}
       {...(handleTriggerFocus !== undefined
         ? { onFocus: handleTriggerFocus }
@@ -543,6 +575,7 @@ function PatternBClearButton({
 
 interface AdaptedComboboxInputTriggerProps {
   readonly surface: "drawer" | "sheet"
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
   readonly edge: EdgeDirection | undefined
   readonly className: string | undefined
   readonly placeholder: string | undefined
@@ -562,6 +595,7 @@ interface AdaptedComboboxInputTriggerProps {
   readonly ariaLabelledBy: string | undefined
   readonly ariaDescribedBy: string | undefined
   readonly mergedAdaptedTriggerRef: Ref<HTMLButtonElement>
+  readonly trackTriggerClick: (event: MouseEvent<HTMLElement>) => void
   readonly clearCommitted: () => void
   readonly userOnClick: PolymorphicComboboxInputProps["onClick"]
   readonly userOnKeyDown: PolymorphicComboboxInputProps["onKeyDown"]
@@ -576,6 +610,7 @@ interface AdaptedComboboxInputTriggerProps {
 
 function AdaptedComboboxInputTrigger({
   surface,
+  sheetSurface,
   edge,
   className,
   placeholder,
@@ -595,6 +630,7 @@ function AdaptedComboboxInputTrigger({
   ariaLabelledBy,
   ariaDescribedBy,
   mergedAdaptedTriggerRef,
+  trackTriggerClick,
   clearCommitted,
   userOnClick,
   userOnKeyDown,
@@ -653,59 +689,98 @@ function AdaptedComboboxInputTrigger({
     userOnKeyDown,
   )
 
+  const sharedTriggerProps = {
+    edge,
+    ref: mergedAdaptedTriggerRef,
+    nativeButton: true as const,
+    id: resolvedId,
+    disabled: resolvedDisabled,
+    "aria-required": resolvedAriaRequired,
+    "aria-invalid": resolvedAriaInvalid,
+    "data-required": required ? "" : undefined,
+    "data-readonly": isReadOnly ? "" : undefined,
+    "data-invalid": isInvalid ? "" : undefined,
+    "data-placeholder": showPlaceholder ? "" : undefined,
+    ...(adaptedTriggerAriaLabel !== undefined
+      ? { "aria-label": adaptedTriggerAriaLabel }
+      : {}),
+    ...(resolvedAriaLabelledBy !== undefined
+      ? { "aria-labelledby": resolvedAriaLabelledBy }
+      : {}),
+    ...(resolvedAriaDescribedBy !== undefined
+      ? { "aria-describedby": resolvedAriaDescribedBy }
+      : {}),
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      blockedHandlers.onClick(event)
+      if (!event.defaultPrevented) {
+        trackTriggerClick(event)
+      }
+    },
+    onKeyDown: blockedHandlers.onKeyDown,
+    ...(userOnFocus !== undefined || onFieldFocus !== undefined
+      ? {
+          onFocus: (
+            event: Parameters<
+              NonNullable<ComponentProps<"button">["onFocus"]>
+            >[0],
+          ) => {
+            userOnFocus?.(event)
+            onFieldFocus?.()
+          },
+        }
+      : {}),
+    ...(userOnBlur !== undefined || onFieldBlur !== undefined
+      ? {
+          onBlur: (
+            event: Parameters<
+              NonNullable<ComponentProps<"button">["onBlur"]>
+            >[0],
+          ) => {
+            userOnBlur?.(event)
+            onFieldBlur?.(event.relatedTarget)
+          },
+        }
+      : {}),
+    render: ADAPTED_INPUT_TRIGGER_BUTTON,
+  }
+
+  const triggerInner = (
+    <>
+      <span id={valueTextId} className="min-w-0 flex-1 truncate text-start">
+        {displayText}
+      </span>
+      {showTrigger && !showAdaptedClear ? CHEVRON_DOWN_END_ICON : null}
+    </>
+  )
+
+  let adaptedTrigger: ReactNode
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetTriggerPart = sheetSurface.Trigger
+    adaptedTrigger = (
+      <SheetTriggerPart
+        {...(forwardedProps as Partial<OverlaySheetSurfaceTriggerProps>)}
+        {...sharedTriggerProps}
+      >
+        {triggerInner}
+      </SheetTriggerPart>
+    )
+  } else {
+    adaptedTrigger = (
+      <DrawerSurfaceTrigger
+        {...sharedTriggerProps}
+        {...(forwardedProps as Record<string, never>)}
+      >
+        {triggerInner}
+      </DrawerSurfaceTrigger>
+    )
+  }
+
   return (
     <InputGroup
       data-combobox-part="input-group"
       className={cn("w-auto", className)}
     >
-      <ResponsiveAdaptedOverlayTrigger
-        surface={surface}
-        edge={edge}
-        ref={mergedAdaptedTriggerRef}
-        nativeButton
-        id={resolvedId}
-        disabled={resolvedDisabled}
-        aria-required={resolvedAriaRequired}
-        aria-invalid={resolvedAriaInvalid}
-        data-required={required ? "" : undefined}
-        data-readonly={isReadOnly ? "" : undefined}
-        data-invalid={isInvalid ? "" : undefined}
-        data-placeholder={showPlaceholder ? "" : undefined}
-        {...(adaptedTriggerAriaLabel !== undefined
-          ? { "aria-label": adaptedTriggerAriaLabel }
-          : {})}
-        {...(resolvedAriaLabelledBy !== undefined
-          ? { "aria-labelledby": resolvedAriaLabelledBy }
-          : {})}
-        {...(resolvedAriaDescribedBy !== undefined
-          ? { "aria-describedby": resolvedAriaDescribedBy }
-          : {})}
-        onClick={blockedHandlers.onClick}
-        onKeyDown={blockedHandlers.onKeyDown}
-        {...(userOnFocus !== undefined || onFieldFocus !== undefined
-          ? {
-              onFocus: (event) => {
-                userOnFocus?.(event)
-                onFieldFocus?.()
-              },
-            }
-          : {})}
-        {...(userOnBlur !== undefined || onFieldBlur !== undefined
-          ? {
-              onBlur: (event) => {
-                userOnBlur?.(event)
-                onFieldBlur?.(event.relatedTarget)
-              },
-            }
-          : {})}
-        render={ADAPTED_INPUT_TRIGGER_BUTTON}
-        {...(forwardedProps as Record<string, never>)}
-      >
-        <span id={valueTextId} className="min-w-0 flex-1 truncate text-start">
-          {displayText}
-        </span>
-        {showTrigger && !showAdaptedClear ? CHEVRON_DOWN_END_ICON : null}
-      </ResponsiveAdaptedOverlayTrigger>
+      {adaptedTrigger}
       {showAdaptedClear ? (
         <InputGroupAddon align="inline-end">
           <InputGroupButton
@@ -762,9 +837,10 @@ export function SysthemeComboboxInput({
 }: SysthemeComboboxInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
   const staticState = useSysthemeComboboxStatic()
-  const isOpen = useResponsiveOverlayOpen()
+  const isOpen = useSysthemeComboboxOpen()
+  const overlay = useSysthemeComboboxOverlay()
   const { state, actions, meta } = useSysthemeComboboxContext()
-  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { getTriggerProps } = overlay
   const {
     registerInputElement,
     registerTriggerElement,
@@ -801,8 +877,12 @@ export function SysthemeComboboxInput({
     (node: HTMLElement | null) => registerTriggerElement(node, false),
     [registerTriggerElement],
   )
+  const overlayTriggerProps = useMemo(
+    () => getTriggerProps(),
+    [getTriggerProps],
+  )
   const mergedAdaptedTriggerRef = useMergedRefs<HTMLButtonElement>(
-    setTriggerElement,
+    overlayTriggerProps.ref,
     attachAdaptedTrigger,
   )
 
@@ -971,6 +1051,7 @@ export function SysthemeComboboxInput({
   return (
     <AdaptedComboboxInputTrigger
       surface={state.surface}
+      sheetSurface={overlay.sheetSurface}
       edge={state.edge}
       className={className}
       placeholder={placeholder}
@@ -990,6 +1071,7 @@ export function SysthemeComboboxInput({
       ariaLabelledBy={ariaLabelledBy}
       ariaDescribedBy={ariaDescribedBy}
       mergedAdaptedTriggerRef={mergedAdaptedTriggerRef}
+      trackTriggerClick={overlayTriggerProps.onClick}
       clearCommitted={clearCommitted}
       userOnClick={onClick}
       userOnKeyDown={onKeyDown}
@@ -1061,7 +1143,7 @@ export interface SysthemeComboboxContentProps extends Omit<
   readonly showCloseButton?: boolean | undefined
   readonly initialFocus?:
     PickerInitialFocusFn | Combobox.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
+  readonly finalFocus?: OverlaySurfaceFinalFocus
   readonly className?: string | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
@@ -1085,8 +1167,27 @@ export function SysthemeComboboxContent({
 }: SysthemeComboboxContentProps) {
   const { state, actions, meta } = useSysthemeComboboxContext()
   const activeTitleId = useSysthemeComboboxTitleId()
-  const overlay = useResponsiveOverlay()
-  const mergedPopupRef = useMergedRefs(actions.registerPopupElement, ref)
+  const overlay = useSysthemeComboboxOverlay()
+  const isOpen = useSysthemeComboboxOpen()
+  const { getContentProps, triggerRef } = overlay
+  const overlayContentRef = useMemo(
+    () => getContentProps().ref,
+    [getContentProps],
+  )
+  const {
+    ref: _overlayContentRef,
+    finalFocus: resolvedFinalFocus,
+    "data-adaptive-swapped": dataAdaptiveSwapped,
+  } = getContentProps({ finalFocus: finalFocusProp })
+  const mergedPopupRef = useMergedRefs<HTMLDivElement>(
+    overlayContentRef,
+    actions.registerPopupElement,
+    ref,
+  )
+  const getDismissTriggerElement = useCallback(
+    () => triggerRef.current,
+    [triggerRef],
+  )
   const handlePopupBlur =
     onBlurProp !== undefined || meta.onPopupFieldBlur !== undefined
       ? (
@@ -1101,71 +1202,42 @@ export function SysthemeComboboxContent({
 
   const isAdapted = state.surface !== "combobox"
   const checkHasInitialFocusTarget = meta.hasInitialFocusTarget
+  const warnedMissingInitialFocusRef = useRef(false)
 
-  useDevPostOpenCheck({
-    active: isAdapted && overlay.state.open,
-    check: () => {
-      if (checkHasInitialFocusTarget()) {
-        return false
+  useEffect(() => {
+    if (
+      !isDevEnvironment() ||
+      !isAdapted ||
+      !isOpen ||
+      warnedMissingInitialFocusRef.current
+    ) {
+      return
+    }
+    const runCheck = () => {
+      if (
+        warnedMissingInitialFocusRef.current ||
+        checkHasInitialFocusTarget()
+      ) {
+        return
       }
+      warnedMissingInitialFocusRef.current = true
       console.warn(
         "[systheme] SysthemeCombobox: Content opened on Drawer/Sheet with `initialFocusRef.current === null`. Render <SysthemeComboboxSearch /> (Pattern A) or <SysthemeComboboxInput /> (Pattern B) inside <SysthemeComboboxContent> so focus and filtering work on adapted Surfaces.",
       )
-      return true
-    },
-  })
+    }
+    if (typeof requestAnimationFrame === "function") {
+      const frameId = requestAnimationFrame(runCheck)
+      return () => {
+        cancelAnimationFrame(frameId)
+      }
+    }
+    runCheck()
+    return undefined
+  }, [checkHasInitialFocusTarget, isAdapted, isOpen])
 
-  if (state.surface === "drawer") {
-    const edge: EdgeDirection = state.edge ?? "bottom"
-    const resolvedAriaLabel =
-      ariaLabelProp ??
-      (ariaLabelledByProp === undefined && activeTitleId === null
-        ? "Combobox"
-        : undefined)
-
-    return (
-      <ResponsiveDrawerContentShell
-        ref={mergedPopupRef}
-        edge={edge}
-        data-combobox-content=""
-        innerDataSlot="systheme-combobox-inner"
-        initialFocus={
-          (initialFocusProp ?? meta.initialFocus) as ComponentProps<
-            typeof ResponsiveDrawerContentShell
-          >["initialFocus"]
-        }
-        finalFocus={finalFocusProp}
-        {...(resolvedAriaLabel !== undefined
-          ? { "aria-label": resolvedAriaLabel }
-          : {})}
-        {...(ariaLabelledByProp !== undefined
-          ? { "aria-labelledby": ariaLabelledByProp }
-          : {})}
-        componentName="SysthemeCombobox"
-        {...(handlePopupBlur !== undefined
-          ? {
-              onBlur: handlePopupBlur as ComponentProps<
-                typeof ResponsiveDrawerContentShell
-              >["onBlur"],
-            }
-          : {})}
-        className={cn("gap-0 overflow-hidden p-0", className)}
-        {...(props as Omit<
-          ComponentProps<typeof ResponsiveDrawerContentShell>,
-          "edge" | "className"
-        >)}
-      >
-        <ResponsivePickerFrame surface="drawer" edge={edge}>
-          <ComboboxContentScopeContext value={true}>
-            {children}
-          </ComboboxContentScopeContext>
-        </ResponsivePickerFrame>
-      </ResponsiveDrawerContentShell>
-    )
-  }
-
-  if (state.surface === "sheet") {
+  if (state.surface === "sheet" && overlay.sheetSurface !== undefined) {
     const edge: EdgeDirection = state.edge ?? "right"
+    const SheetContentPart = overlay.sheetSurface.Content
     const resolvedAriaLabel =
       ariaLabelProp ??
       (ariaLabelledByProp === undefined && activeTitleId === null
@@ -1173,19 +1245,20 @@ export function SysthemeComboboxContent({
         : undefined)
 
     return (
-      <ResponsiveSheetContentShell
+      <SheetContentPart
         ref={mergedPopupRef}
         edge={edge}
-        open={overlay.state.open}
-        modal={overlay.state.modal}
+        open={isOpen}
+        modal={overlay.modal}
         showCloseButton={showCloseButton}
         data-combobox-content=""
+        data-adaptive-swapped={dataAdaptiveSwapped}
+        innerDataSlot="systheme-combobox-inner"
         initialFocus={
-          (initialFocusProp ?? meta.initialFocus) as ComponentProps<
-            typeof ResponsiveSheetContentShell
-          >["initialFocus"]
+          (initialFocusProp ?? meta.initialFocus) as OverlaySurfaceFinalFocus
         }
-        finalFocus={finalFocusProp}
+        finalFocus={resolvedFinalFocus}
+        getDismissTriggerElement={getDismissTriggerElement}
         {...(resolvedAriaLabel !== undefined
           ? { "aria-label": resolvedAriaLabel }
           : {})}
@@ -1195,14 +1268,13 @@ export function SysthemeComboboxContent({
         componentName="SysthemeCombobox"
         {...(handlePopupBlur !== undefined
           ? {
-              onBlur: handlePopupBlur as ComponentProps<
-                typeof ResponsiveSheetContentShell
-              >["onBlur"],
+              onBlur:
+                handlePopupBlur as OverlaySheetSurfaceContentProps["onBlur"],
             }
           : {})}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...(props as Omit<
-          ComponentProps<typeof ResponsiveSheetContentShell>,
+          OverlaySheetSurfaceContentProps,
           "className" | "edge"
         >)}
       >
@@ -1211,7 +1283,58 @@ export function SysthemeComboboxContent({
             {children}
           </ComboboxContentScopeContext>
         </ResponsivePickerFrame>
-      </ResponsiveSheetContentShell>
+      </SheetContentPart>
+    )
+  }
+
+  if (state.surface !== "combobox") {
+    const edge: EdgeDirection = state.edge ?? "bottom"
+    const resolvedAriaLabel =
+      ariaLabelProp ??
+      (ariaLabelledByProp === undefined && activeTitleId === null
+        ? "Combobox"
+        : undefined)
+
+    return (
+      <DrawerSurfaceContent
+        ref={mergedPopupRef}
+        edge={edge}
+        open={isOpen}
+        data-combobox-content=""
+        data-adaptive-swapped={dataAdaptiveSwapped}
+        innerDataSlot="systheme-combobox-inner"
+        initialFocus={
+          (initialFocusProp ?? meta.initialFocus) as ComponentProps<
+            typeof DrawerSurfaceContent
+          >["initialFocus"]
+        }
+        finalFocus={resolvedFinalFocus}
+        {...(resolvedAriaLabel !== undefined
+          ? { "aria-label": resolvedAriaLabel }
+          : {})}
+        {...(ariaLabelledByProp !== undefined
+          ? { "aria-labelledby": ariaLabelledByProp }
+          : {})}
+        componentName="SysthemeCombobox"
+        {...(handlePopupBlur !== undefined
+          ? {
+              onBlur: handlePopupBlur as ComponentProps<
+                typeof DrawerSurfaceContent
+              >["onBlur"],
+            }
+          : {})}
+        className={cn("gap-0 overflow-hidden p-0", className)}
+        {...(props as Omit<
+          ComponentProps<typeof DrawerSurfaceContent>,
+          "edge" | "className"
+        >)}
+      >
+        <ResponsivePickerFrame surface="drawer" edge={edge}>
+          <ComboboxContentScopeContext value={true}>
+            {children}
+          </ComboboxContentScopeContext>
+        </ResponsivePickerFrame>
+      </DrawerSurfaceContent>
     )
   }
 
@@ -1239,11 +1362,12 @@ export function SysthemeComboboxContent({
           data-slot="combobox-content"
           data-combobox-content=""
           data-surface="combobox"
+          data-adaptive-swapped={dataAdaptiveSwapped}
           data-chips={anchor ? "true" : "false"}
           initialFocus={
             initialFocusProp as Combobox.Popup.Props["initialFocus"]
           }
-          finalFocus={overlay.meta.resolveFinalFocus(finalFocusProp)}
+          finalFocus={resolvedFinalFocus}
           {...(nativeAriaLabel !== undefined
             ? { "aria-label": nativeAriaLabel }
             : {})}

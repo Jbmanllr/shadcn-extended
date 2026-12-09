@@ -1,6 +1,13 @@
 "use client"
 
-import { memo, useCallback, type ComponentProps, type Ref } from "react"
+import {
+  memo,
+  useCallback,
+  useMemo,
+  type ComponentProps,
+  type MouseEvent,
+  type Ref,
+} from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
@@ -9,25 +16,25 @@ import { CheckIcon, XIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+  type DrawerSurfaceDescriptionProps,
+  type DrawerSurfaceTitleProps,
+} from "@/components/ui/drawer-surface"
 import { InputGroup } from "@/components/ui/input-group"
 import {
   guardComboboxImeKeyDown,
   useIsInsideComboboxContent,
   useSysthemeComboboxCommitted,
   useSysthemeComboboxContext,
+  useSysthemeComboboxOpen,
+  useSysthemeComboboxOverlay,
   useSysthemeComboboxStatic,
 } from "@/components/ui/systheme-combobox-core"
 import type { PolymorphicComboboxInputProps } from "@/components/ui/systheme-combobox-helpers"
-import {
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveAdaptedOverlayTrigger,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlayActions,
-  useResponsiveOverlayOpen,
-} from "@/components/ui/responsive-overlay"
 import { PICKER_SCROLL_BODY_CLASS } from "@/components/ui/responsive-picker-frame"
 import {
   SelectionCommitApply,
@@ -40,8 +47,20 @@ import {
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
 import { isEditableEventTarget } from "@/lib/dom-utils"
+import {
+  resolveEmptyStateClassName,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySheetSurfaceDescriptionProps,
+  type OverlaySheetSurfaceTitleProps,
+  type OverlaySheetSurfaceTriggerProps,
+  type OverlaySurfaceRenderProp,
+} from "@/lib/overlay-surface-contract"
 import { createBlockedTriggerHandlers } from "@/lib/picker-value-utils"
-import { useSyncedRenderElementId } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export const COMBOBOX_X_ICON = (
@@ -200,19 +219,23 @@ function isOutsideComboboxList(
   return !(currentTarget as Node).contains(target as Node | null)
 }
 
-export type SysthemeComboboxHeaderProps = ComponentProps<"div">
+export interface SysthemeComboboxHeaderProps extends ComponentProps<"div"> {
+  readonly clearCloseButton?: boolean | undefined
+}
 
 export function SysthemeComboboxHeader({
+  clearCloseButton,
   className,
   ...props
 }: SysthemeComboboxHeaderProps) {
   const staticState = useSysthemeComboboxStatic()
+  const overlay = useSysthemeComboboxOverlay()
 
   if (staticState.surface === "drawer") {
     return (
-      <ResponsiveAdaptedOverlayHeader
-        surface="drawer"
+      <DrawerSurfaceHeader
         edge={staticState.edge}
+        clearCloseButton={clearCloseButton}
         data-combobox-part="header"
         className={cn("shrink-0 pb-2", className)}
         {...props}
@@ -220,11 +243,12 @@ export function SysthemeComboboxHeader({
     )
   }
 
-  if (staticState.surface === "sheet") {
+  if (staticState.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetHeaderPart = overlay.sheetSurface.Header
     return (
-      <ResponsiveAdaptedOverlayHeader
-        surface="sheet"
+      <SheetHeaderPart
         edge={staticState.edge}
+        clearCloseButton={clearCloseButton}
         data-combobox-part="header"
         className={className}
         {...props}
@@ -248,10 +272,10 @@ export function SysthemeComboboxHeader({
 const EMPTY_COMBOBOX_TEXT_STATE: Record<string, never> = Object.freeze({})
 
 export interface SysthemeComboboxTitleProps extends Omit<
-  ComponentProps<typeof ResponsiveAdaptedOverlayTitle>,
-  "className" | "surface" | "edge"
+  DrawerSurfaceTitleProps,
+  "className" | "edge"
 > {
-  readonly className?: string | undefined
+  readonly className?: DrawerSurfaceTitleProps["className"] | undefined
 }
 
 function SysthemeComboboxNativeTitle({
@@ -264,6 +288,7 @@ function SysthemeComboboxNativeTitle({
 }: SysthemeComboboxTitleProps & { readonly id: string }) {
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_COMBOBOX_TEXT_STATE) : style
+  const resolvedClassName = resolveEmptyStateClassName(className)
 
   return useRender({
     defaultTagName: "h2",
@@ -276,7 +301,10 @@ function SysthemeComboboxNativeTitle({
       ...mergeProps<"h2">(
         {
           id,
-          className: cn("text-sm font-medium text-foreground", className),
+          className: cn(
+            "text-sm font-medium text-foreground",
+            resolvedClassName,
+          ),
           ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
@@ -293,6 +321,7 @@ export function SysthemeComboboxTitle({
   ...props
 }: SysthemeComboboxTitleProps) {
   const staticState = useSysthemeComboboxStatic()
+  const overlay = useSysthemeComboboxOverlay()
   const { registerTitle } = staticState
   const {
     fallbackId,
@@ -309,10 +338,27 @@ export function SysthemeComboboxTitle({
     [registerTitle, syncedId],
   )
 
+  if (staticState.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetTitlePart = overlay.sheetSurface.Title
+    return (
+      <SheetTitlePart
+        edge={staticState.edge}
+        ref={syncedTitleRef}
+        id={fallbackId}
+        data-combobox-part="title"
+        className={resolveEmptyStateClassName(className)}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        {...(props as Omit<
+          OverlaySheetSurfaceTitleProps,
+          "edge" | "ref" | "id" | "className" | "render"
+        >)}
+      />
+    )
+  }
+
   if (staticState.surface !== "combobox") {
     return (
-      <ResponsiveAdaptedOverlayTitle
-        surface={staticState.surface}
+      <DrawerSurfaceTitle
         edge={staticState.edge}
         ref={syncedTitleRef}
         id={fallbackId}
@@ -336,10 +382,10 @@ export function SysthemeComboboxTitle({
 }
 
 export interface SysthemeComboboxDescriptionProps extends Omit<
-  ComponentProps<typeof ResponsiveAdaptedOverlayDescription>,
-  "className" | "surface" | "edge"
+  DrawerSurfaceDescriptionProps,
+  "className" | "edge"
 > {
-  readonly className?: string | undefined
+  readonly className?: DrawerSurfaceDescriptionProps["className"] | undefined
 }
 
 function SysthemeComboboxNativeDescription({
@@ -351,6 +397,7 @@ function SysthemeComboboxNativeDescription({
 }: SysthemeComboboxDescriptionProps) {
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_COMBOBOX_TEXT_STATE) : style
+  const resolvedClassName = resolveEmptyStateClassName(className)
 
   return useRender({
     defaultTagName: "p",
@@ -362,7 +409,7 @@ function SysthemeComboboxNativeDescription({
       "data-combobox-part": "description",
       ...mergeProps<"p">(
         {
-          className: cn("text-xs text-muted-foreground", className),
+          className: cn("text-xs text-muted-foreground", resolvedClassName),
           ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
@@ -377,11 +424,27 @@ export function SysthemeComboboxDescription({
   ...props
 }: SysthemeComboboxDescriptionProps) {
   const staticState = useSysthemeComboboxStatic()
+  const overlay = useSysthemeComboboxOverlay()
+
+  if (staticState.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetDescriptionPart = overlay.sheetSurface.Description
+    return (
+      <SheetDescriptionPart
+        edge={staticState.edge}
+        data-combobox-part="description"
+        className={resolveEmptyStateClassName(className)}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        {...(props as Omit<
+          OverlaySheetSurfaceDescriptionProps,
+          "edge" | "className" | "render"
+        >)}
+      />
+    )
+  }
 
   if (staticState.surface !== "combobox") {
     return (
-      <ResponsiveAdaptedOverlayDescription
-        surface={staticState.surface}
+      <DrawerSurfaceDescription
         edge={staticState.edge}
         data-combobox-part="description"
         className={className}
@@ -698,7 +761,7 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
 }: SysthemeComboboxChipProps) {
   const isInsideContent = useIsInsideComboboxContent()
   const staticState = useSysthemeComboboxStatic()
-  const isOpen = useResponsiveOverlayOpen()
+  const isOpen = useSysthemeComboboxOpen()
   const isAdapted = staticState.surface !== "combobox"
   // In non-modal staged mode while the overlay is open, page chips render
   // committedValue while Combobox.Root selectedValue holds the divergent
@@ -773,6 +836,7 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
 
 interface AdaptedComboboxChipsTriggerProps {
   readonly surface: "drawer" | "sheet"
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
   readonly edge: EdgeDirection | undefined
   readonly className: string | undefined
   readonly placeholder: string | undefined
@@ -787,6 +851,7 @@ interface AdaptedComboboxChipsTriggerProps {
   readonly ariaLabelledBy: string | undefined
   readonly ariaDescribedBy: string | undefined
   readonly mergedAdaptedChipsTriggerRef: Ref<HTMLButtonElement>
+  readonly trackTriggerClick: (event: MouseEvent<HTMLElement>) => void
   readonly userOnClick: PolymorphicComboboxInputProps["onClick"]
   readonly userOnKeyDown: PolymorphicComboboxInputProps["onKeyDown"]
   readonly userOnFocus: PolymorphicComboboxInputProps["onFocus"]
@@ -799,6 +864,7 @@ interface AdaptedComboboxChipsTriggerProps {
 
 function AdaptedComboboxChipsTrigger({
   surface,
+  sheetSurface,
   edge,
   className,
   placeholder,
@@ -813,6 +879,7 @@ function AdaptedComboboxChipsTrigger({
   ariaLabelledBy,
   ariaDescribedBy,
   mergedAdaptedChipsTriggerRef,
+  trackTriggerClick,
   userOnClick,
   userOnKeyDown,
   userOnFocus,
@@ -852,55 +919,83 @@ function AdaptedComboboxChipsTrigger({
     resolvedChipsAriaLabel = triggerText
   }
 
+  const sharedTriggerProps = {
+    edge,
+    ref: mergedAdaptedChipsTriggerRef,
+    nativeButton: true as const,
+    id: resolvedId,
+    disabled: resolvedDisabled,
+    "aria-required": resolvedAriaRequired,
+    "aria-invalid": resolvedAriaInvalid,
+    "data-required": required ? "" : undefined,
+    "data-readonly": isReadOnly ? "" : undefined,
+    "data-invalid": isInvalid ? "" : undefined,
+    ...(resolvedChipsAriaLabel !== undefined
+      ? { "aria-label": resolvedChipsAriaLabel }
+      : {}),
+    ...(ariaLabelledBy !== undefined
+      ? { "aria-labelledby": ariaLabelledBy }
+      : {}),
+    ...(ariaDescribedBy !== undefined
+      ? { "aria-describedby": ariaDescribedBy }
+      : {}),
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      blockedHandlers.onClick(event)
+      if (!event.defaultPrevented) {
+        trackTriggerClick(event)
+      }
+    },
+    onKeyDown: blockedHandlers.onKeyDown,
+    ...(userOnFocus !== undefined || onFieldFocus !== undefined
+      ? {
+          onFocus: (
+            event: Parameters<
+              NonNullable<ComponentProps<"button">["onFocus"]>
+            >[0],
+          ) => {
+            userOnFocus?.(event)
+            onFieldFocus?.()
+          },
+        }
+      : {}),
+    ...(userOnBlur !== undefined || onFieldBlur !== undefined
+      ? {
+          onBlur: (
+            event: Parameters<
+              NonNullable<ComponentProps<"button">["onBlur"]>
+            >[0],
+          ) => {
+            userOnBlur?.(event)
+            onFieldBlur?.(event.relatedTarget)
+          },
+        }
+      : {}),
+    className: cn(
+      "min-w-16 flex-1 justify-start border-0 px-1 font-normal shadow-none focus-visible:ring-0 aria-expanded:bg-transparent",
+      className,
+    ),
+    render: ADAPTED_CHIPS_TRIGGER_BUTTON,
+  }
+
+  if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetTriggerPart = sheetSurface.Trigger
+    return (
+      <SheetTriggerPart
+        {...(forwardedProps as Partial<OverlaySheetSurfaceTriggerProps>)}
+        {...sharedTriggerProps}
+      >
+        <span className="truncate text-muted-foreground">{visibleLabel}</span>
+      </SheetTriggerPart>
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayTrigger
-      surface={surface}
-      edge={edge}
-      ref={mergedAdaptedChipsTriggerRef}
-      nativeButton
-      id={resolvedId}
-      disabled={resolvedDisabled}
-      aria-required={resolvedAriaRequired}
-      aria-invalid={resolvedAriaInvalid}
-      data-required={required ? "" : undefined}
-      data-readonly={isReadOnly ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
-      {...(resolvedChipsAriaLabel !== undefined
-        ? { "aria-label": resolvedChipsAriaLabel }
-        : {})}
-      {...(ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : {})}
-      {...(ariaDescribedBy !== undefined
-        ? { "aria-describedby": ariaDescribedBy }
-        : {})}
-      onClick={blockedHandlers.onClick}
-      onKeyDown={blockedHandlers.onKeyDown}
-      {...(userOnFocus !== undefined || onFieldFocus !== undefined
-        ? {
-            onFocus: (event) => {
-              userOnFocus?.(event)
-              onFieldFocus?.()
-            },
-          }
-        : {})}
-      {...(userOnBlur !== undefined || onFieldBlur !== undefined
-        ? {
-            onBlur: (event) => {
-              userOnBlur?.(event)
-              onFieldBlur?.(event.relatedTarget)
-            },
-          }
-        : {})}
-      className={cn(
-        "min-w-16 flex-1 justify-start border-0 px-1 font-normal shadow-none focus-visible:ring-0 aria-expanded:bg-transparent",
-        className,
-      )}
-      render={ADAPTED_CHIPS_TRIGGER_BUTTON}
+    <DrawerSurfaceTrigger
+      {...sharedTriggerProps}
       {...(forwardedProps as Record<string, never>)}
     >
       <span className="truncate text-muted-foreground">{visibleLabel}</span>
-    </ResponsiveAdaptedOverlayTrigger>
+    </DrawerSurfaceTrigger>
   )
 }
 
@@ -927,9 +1022,10 @@ export function SysthemeComboboxChipsInput({
 }: SysthemeComboboxChipsInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
   const staticState = useSysthemeComboboxStatic()
-  const isOpen = useResponsiveOverlayOpen()
+  const isOpen = useSysthemeComboboxOpen()
+  const overlay = useSysthemeComboboxOverlay()
   const { state, actions, meta } = useSysthemeComboboxContext()
-  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { getTriggerProps } = overlay
   const {
     registerInputElement,
     registerTriggerElement,
@@ -963,8 +1059,12 @@ export function SysthemeComboboxChipsInput({
     (node: HTMLElement | null) => registerTriggerElement(node, false),
     [registerTriggerElement],
   )
+  const overlayTriggerProps = useMemo(
+    () => getTriggerProps(),
+    [getTriggerProps],
+  )
   const mergedAdaptedChipsTriggerRef = useMergedRefs<HTMLButtonElement>(
-    setTriggerElement,
+    overlayTriggerProps.ref,
     attachAdaptedChipsTrigger,
   )
 
@@ -1044,6 +1144,7 @@ export function SysthemeComboboxChipsInput({
   return (
     <AdaptedComboboxChipsTrigger
       surface={state.surface}
+      sheetSurface={overlay.sheetSurface}
       edge={state.edge}
       className={className}
       placeholder={placeholder}
@@ -1058,6 +1159,7 @@ export function SysthemeComboboxChipsInput({
       ariaLabelledBy={ariaLabelledBy}
       ariaDescribedBy={ariaDescribedBy}
       mergedAdaptedChipsTriggerRef={mergedAdaptedChipsTriggerRef}
+      trackTriggerClick={overlayTriggerProps.onClick}
       userOnClick={onClick}
       userOnKeyDown={onKeyDown}
       userOnFocus={onFocus}

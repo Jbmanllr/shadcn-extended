@@ -5,6 +5,7 @@ import { Field as BaseField } from "@base-ui/react/field"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCombobox,
   SysthemeComboboxApply,
@@ -154,6 +155,7 @@ export function SysthemeComboboxDemo() {
               comboboxFilter.contains(item.category, query)
             }
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput
               placeholder="Search by name or category…"
@@ -194,6 +196,7 @@ export function SysthemeComboboxDemo() {
             resetValue={DEFAULT_SELECTED_FRAMEWORKS}
             onValueChange={setSelectedFrameworks}
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips ref={chipsAnchor}>
               <SysthemeComboboxValue>
@@ -262,6 +265,7 @@ export function SysthemeComboboxDemo() {
             inputValue={regionQuery}
             onInputValueChange={(next) => setRegionQuery(next)}
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger
               id={`${id}-deployment-region`}
@@ -300,6 +304,7 @@ export function SysthemeComboboxDemo() {
               defaultValue="next"
               readOnly
               responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxInput
                 id={`${id}-readonly-framework`}
@@ -327,6 +332,7 @@ export function SysthemeComboboxDemo() {
               defaultValue="remix"
               disabled
               responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxInput
                 id={`${id}-disabled-framework`}

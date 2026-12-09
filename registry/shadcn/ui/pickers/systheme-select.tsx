@@ -28,18 +28,13 @@ import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 
 import {
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveDrawerContentShell,
-  ResponsiveSheetContentShell,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlay,
-  useSyncedRenderElementId,
-  useTitleRegistry,
-  type ResponsiveOverlayFinalFocus,
-} from "@/components/ui/responsive-overlay"
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceTitle,
+  type DrawerSurfaceDescriptionProps,
+  type DrawerSurfaceTitleProps,
+} from "@/components/ui/drawer-surface"
 import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
@@ -66,6 +61,14 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
+import { isEditableEventTarget } from "@/lib/dom-utils"
+import {
+  resolveEmptyStateClassName,
+  type OverlaySheetSurfaceDescriptionProps,
+  type OverlaySheetSurfaceTitleProps,
+  type OverlaySurfaceFinalFocus,
+  type OverlaySurfaceRenderProp,
+} from "@/lib/overlay-surface-contract"
 import {
   DEFAULT_OPTION_SELECTOR,
   activatePreferredOption,
@@ -78,7 +81,12 @@ import {
   handleRovingKeyDown,
   type ActiveOptionStore,
 } from "@/lib/picker-roving-navigation"
-import { isEditableEventTarget } from "@/lib/dom-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+  useTitleRegistry,
+} from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   resolveSurfaceEdge,
@@ -88,6 +96,7 @@ import {
   itemsMatch,
   toSelectMapKey,
   useSysthemeSelect,
+  useSysthemeSelectOverlay,
   useSysthemeSelectStructure,
   type SysthemeSelectSurface,
 } from "@/components/ui/systheme-select-core"
@@ -156,7 +165,7 @@ export interface SysthemeSelectContentProps extends Omit<
   readonly showCloseButton?: boolean | undefined
   readonly initialFocus?:
     boolean | RefObject<HTMLElement | null> | PickerInitialFocusFn | undefined
-  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly finalFocus?: OverlaySurfaceFinalFocus | undefined
 }
 
 interface SysthemeSelectContentSlotsContextValue {
@@ -342,9 +351,9 @@ function AdaptedListbox({
  * 3-way overlay content container for `SysthemeSelect`:
  * - On `"select"` (Native Surface), delegates to unmodified host `SelectContent`
  *   with `align`, `side`, and `alignItemWithTrigger`.
- * - On `"drawer"` and `"sheet"`, mounts `ResponsiveDrawerContentShell` or
- *   `ResponsiveSheetContentShell` housing `ResponsivePickerFrame` and a
- *   dedicated WAI-ARIA listbox (`role="listbox"` / `role="option"`).
+ * - On `"drawer"` and opt-in `"sheet"`, mounts `DrawerSurfaceContent` or
+ *   `sheetSurface.Content` housing `ResponsivePickerFrame` and a dedicated
+ *   WAI-ARIA listbox (`role="listbox"` / `role="option"`).
  */
 export function SysthemeSelectContent({
   className,
@@ -365,8 +374,9 @@ export function SysthemeSelectContent({
   children,
   ...props
 }: SysthemeSelectContentProps) {
-  const overlay = useResponsiveOverlay<SysthemeSelectSurface>()
+  const overlay = useSysthemeSelectOverlay()
   const select = useSysthemeSelect()
+  const { getContentProps, triggerRef } = overlay
 
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listboxRef = useRef<HTMLDivElement | null>(null)
@@ -432,7 +442,19 @@ export function SysthemeSelectContent({
   )
 
   const resolvedInitialFocus = initialFocusProp ?? touchSafeInitialFocus
-  const resolvedFinalFocus = overlay.meta.resolveFinalFocus(finalFocusProp)
+  const overlayContentRef = useMemo(
+    () => getContentProps().ref,
+    [getContentProps],
+  )
+  const {
+    ref: _overlayContentRef,
+    finalFocus: resolvedFinalFocus,
+    "data-adaptive-swapped": dataAdaptiveSwapped,
+  } = getContentProps({ finalFocus: finalFocusProp })
+  const getDismissTriggerElement = useCallback(
+    () => triggerRef.current,
+    [triggerRef],
+  )
 
   const handleListboxFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
@@ -561,10 +583,12 @@ export function SysthemeSelectContent({
   )
 
   const mergedNativePopupRef = useMergedRefs<HTMLDivElement>(
+    overlayContentRef,
     handleNativePopupRef,
     ref,
   )
   const mergedAdaptedPopupRef = useMergedRefs<HTMLDivElement>(
+    overlayContentRef,
     handleAdaptedPopupRef,
     ref,
   )
@@ -599,6 +623,7 @@ export function SysthemeSelectContent({
             : {})}
           data-surface="select"
           data-mode={select.state.mode}
+          data-adaptive-swapped={dataAdaptiveSwapped}
           className={className}
           {...props}
         >
@@ -663,16 +688,20 @@ export function SysthemeSelectContent({
     </SysthemeSelectContentSlotsContext>
   )
 
-  if (select.state.surface === "drawer") {
-    const edge: EdgeDirection = select.state.edge ?? "bottom"
+  if (select.state.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const edge: EdgeDirection = select.state.edge ?? "right"
+    const SheetContentPart = overlay.sheetSurface.Content
     return (
-      <ResponsiveDrawerContentShell
+      <SheetContentPart
         ref={mergedAdaptedPopupRef}
-        render={render}
+        render={render as OverlaySurfaceRenderProp | undefined}
         edge={edge}
+        modal={overlay.modal}
+        showCloseButton={showCloseButton}
         open={select.state.open}
-        initialFocus={resolvedInitialFocus}
+        initialFocus={resolvedInitialFocus as OverlaySurfaceFinalFocus}
         finalFocus={resolvedFinalFocus}
+        getDismissTriggerElement={getDismissTriggerElement}
         componentName="SysthemeSelect"
         warnMissingAccessibleName={false}
         innerDataSlot="systheme-select-inner"
@@ -681,37 +710,38 @@ export function SysthemeSelectContent({
         {...adaptedAriaProps}
         data-select-content=""
         data-mode={select.state.mode}
+        data-adaptive-swapped={dataAdaptiveSwapped}
         className={cn("gap-0 overflow-hidden p-0", className)}
         {...props}
       >
         {pickerFrame}
-      </ResponsiveDrawerContentShell>
+      </SheetContentPart>
     )
   }
 
-  const edge: EdgeDirection = select.state.edge ?? "right"
+  const edge: EdgeDirection = select.state.edge ?? "bottom"
   return (
-    <ResponsiveSheetContentShell
+    <DrawerSurfaceContent
       ref={mergedAdaptedPopupRef}
       render={render}
       edge={edge}
-      modal={overlay.state.modal}
-      showCloseButton={showCloseButton}
       open={select.state.open}
       initialFocus={resolvedInitialFocus}
       finalFocus={resolvedFinalFocus}
       componentName="SysthemeSelect"
       warnMissingAccessibleName={false}
+      innerDataSlot="systheme-select-inner"
       onKeyDown={handlePopupKeyDown}
       {...(handlePopupBlur !== undefined ? { onBlur: handlePopupBlur } : {})}
       {...adaptedAriaProps}
       data-select-content=""
       data-mode={select.state.mode}
+      data-adaptive-swapped={dataAdaptiveSwapped}
       className={cn("gap-0 overflow-hidden p-0", className)}
       {...props}
     >
       {pickerFrame}
-    </ResponsiveSheetContentShell>
+    </DrawerSurfaceContent>
   )
 }
 
@@ -1240,39 +1270,45 @@ export function SysthemeSelectHeader({
   ...props
 }: SysthemeSelectHeaderProps) {
   const structure = useSysthemeSelectStructure()
+  const overlay = useSysthemeSelectOverlay()
   const slots = use(SysthemeSelectContentSlotsContext)
 
   if (structure.surface === "select" || slots?.headerSlot == null) {
     return null
   }
 
-  const header = (
-    <ResponsiveAdaptedOverlayHeader
-      surface={structure.surface}
-      edge={structure.edge}
-      className={className}
-      {...props}
-    >
-      {structure.surface === "sheet" ? (
+  let header: ReactNode
+  if (structure.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetHeaderPart = overlay.sheetSurface.Header
+    header = (
+      <SheetHeaderPart edge={structure.edge} className={className} {...props}>
         <div
           className={cn("flex flex-col gap-1", slots.showCloseButton && "pe-8")}
         >
           {children}
         </div>
-      ) : (
-        children
-      )}
-    </ResponsiveAdaptedOverlayHeader>
-  )
+      </SheetHeaderPart>
+    )
+  } else {
+    header = (
+      <DrawerSurfaceHeader
+        edge={structure.edge}
+        className={className}
+        {...props}
+      >
+        {children}
+      </DrawerSurfaceHeader>
+    )
+  }
 
   return createPortal(header, slots.headerSlot)
 }
 
 export interface SysthemeSelectTitleProps extends Omit<
-  ComponentProps<typeof ResponsiveAdaptedOverlayTitle>,
-  "className" | "surface" | "edge"
+  DrawerSurfaceTitleProps,
+  "className" | "edge"
 > {
-  readonly className?: string | undefined
+  readonly className?: DrawerSurfaceTitleProps["className"] | undefined
 }
 
 export function SysthemeSelectTitle({
@@ -1283,6 +1319,7 @@ export function SysthemeSelectTitle({
   ...props
 }: SysthemeSelectTitleProps) {
   const structure = useSysthemeSelectStructure()
+  const overlay = useSysthemeSelectOverlay()
   const slots = use(SysthemeSelectContentSlotsContext)
   const registerTitle = slots?.registerTitle
   const isAdapted = structure.surface !== "select"
@@ -1308,11 +1345,27 @@ export function SysthemeSelectTitle({
     return null
   }
 
+  if (structure.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetTitlePart = overlay.sheetSurface.Title
+    return (
+      <SheetTitlePart
+        ref={syncedTitleRef}
+        edge={resolveSurfaceEdge("sheet", structure.edge)}
+        id={fallbackId}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        className={resolveEmptyStateClassName(className)}
+        {...(props as Omit<
+          OverlaySheetSurfaceTitleProps,
+          "ref" | "edge" | "id" | "render" | "className"
+        >)}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayTitle
+    <DrawerSurfaceTitle
       ref={syncedTitleRef}
-      surface={structure.surface}
-      edge={resolveSurfaceEdge(structure.surface, structure.edge)}
+      edge={resolveSurfaceEdge("drawer", structure.edge)}
       id={fallbackId}
       render={render}
       className={className}
@@ -1322,26 +1375,43 @@ export function SysthemeSelectTitle({
 }
 
 export interface SysthemeSelectDescriptionProps extends Omit<
-  ComponentProps<typeof ResponsiveAdaptedOverlayDescription>,
-  "className" | "surface" | "edge"
+  DrawerSurfaceDescriptionProps,
+  "className" | "edge"
 > {
-  readonly className?: string | undefined
+  readonly className?: DrawerSurfaceDescriptionProps["className"] | undefined
 }
 
 export function SysthemeSelectDescription({
   className,
+  render,
   ...props
 }: SysthemeSelectDescriptionProps) {
   const structure = useSysthemeSelectStructure()
+  const overlay = useSysthemeSelectOverlay()
 
   if (structure.surface === "select") {
     return null
   }
 
+  if (structure.surface === "sheet" && overlay.sheetSurface !== undefined) {
+    const SheetDescriptionPart = overlay.sheetSurface.Description
+    return (
+      <SheetDescriptionPart
+        edge={resolveSurfaceEdge("sheet", structure.edge)}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        className={resolveEmptyStateClassName(className)}
+        {...(props as Omit<
+          OverlaySheetSurfaceDescriptionProps,
+          "edge" | "render" | "className"
+        >)}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayDescription
-      surface={structure.surface}
-      edge={resolveSurfaceEdge(structure.surface, structure.edge)}
+    <DrawerSurfaceDescription
+      edge={resolveSurfaceEdge("drawer", structure.edge)}
+      render={render}
       className={className}
       {...props}
     />

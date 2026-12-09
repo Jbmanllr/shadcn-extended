@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { renderToString } from "react-dom/server"
 import {
@@ -19,6 +21,7 @@ type PickerFormFieldModule = typeof import("@/components/ui/picker-form-field")
 type ResponsiveProviderModule =
   typeof import("@/components/ui/responsive-provider")
 type SelectionCommitModule = typeof import("@/components/ui/selection-commit")
+type SheetSurfaceModule = typeof import("@/components/ui/sheet-surface")
 type SysthemeSelectModule = typeof import("@/components/ui/systheme-select")
 type SysthemeSelectDemoModule =
   typeof import("../../../registry/shadcn/examples/pickers/systheme-select-demo")
@@ -27,6 +30,7 @@ let Field: FieldModule["Field"]
 let attachPickerFormResetListener: PickerFormFieldModule["attachPickerFormResetListener"]
 let ResponsiveProvider: ResponsiveProviderModule["ResponsiveProvider"]
 let useSelectionCommitContext: SelectionCommitModule["useSelectionCommitContext"]
+let sheetSurface: SheetSurfaceModule["sheetSurface"]
 let SysthemeSelectDemo: SysthemeSelectDemoModule["SysthemeSelectDemo"]
 let SysthemeSelect: SysthemeSelectModule["SysthemeSelect"]
 let SysthemeSelectApply: SysthemeSelectModule["SysthemeSelectApply"]
@@ -78,6 +82,7 @@ beforeAll(async () => {
     pickerFormFieldMod,
     responsiveProviderMod,
     selectionCommitMod,
+    sheetSurfaceMod,
     selectMod,
     demoMod,
   ] = await Promise.all([
@@ -85,6 +90,7 @@ beforeAll(async () => {
     import("@/components/ui/picker-form-field"),
     import("@/components/ui/responsive-provider"),
     import("@/components/ui/selection-commit"),
+    import("@/components/ui/sheet-surface"),
     import("@/components/ui/systheme-select"),
     import("../../../registry/shadcn/examples/pickers/systheme-select-demo"),
   ])
@@ -93,6 +99,7 @@ beforeAll(async () => {
   ;({ attachPickerFormResetListener } = pickerFormFieldMod)
   ;({ ResponsiveProvider } = responsiveProviderMod)
   ;({ useSelectionCommitContext } = selectionCommitMod)
+  ;({ sheetSurface } = sheetSurfaceMod)
   ;({ SysthemeSelectDemo } = demoMod)
   ;({
     SysthemeSelect,
@@ -413,6 +420,7 @@ describe("SysthemeSelect SSR", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={entry.responsive}
+            sheetSurface={sheetSurface}
             items={REGION_ITEMS}
             defaultValue="eu-west"
             name="region"
@@ -489,6 +497,7 @@ describe("SysthemeSelect SSR", () => {
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeSelect
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
           multiple
           items={REGION_ITEMS}
           defaultValue={["us-east", "ap-northeast"]}
@@ -596,6 +605,7 @@ describe("SysthemeSelect audit fixes", () => {
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeSelect
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
           items={[{ value: "eu-west", label: "EU West" }]}
           required
         >
@@ -755,6 +765,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             items={nullItems}
             defaultValue={null}
           >
@@ -780,6 +791,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: entry.surface }}
+            sheetSurface={sheetSurface}
             commitMode={entry.commitMode}
             required
             name="region"
@@ -860,6 +872,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             items={[{ value: "us-east", label: "US East" }]}
           >
             <SysthemeSelectTrigger
@@ -897,6 +910,7 @@ describe("SysthemeSelect audit fixes", () => {
           <SysthemeSelect<string | null, true>
             multiple
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             defaultValue={[]}
             items={itemsWithNull}
           >
@@ -924,6 +938,7 @@ describe("SysthemeSelect audit fixes", () => {
             <Field.Label>Deployment Region</Field.Label>
             <SysthemeSelect
               responsive={{ base: entry.surface }}
+              sheetSurface={sheetSurface}
               commitMode={entry.commitMode}
               defaultValue="eu-west"
               required
@@ -965,6 +980,7 @@ describe("SysthemeSelect audit fixes", () => {
           <Field.Root name="region" disabled>
             <SysthemeSelect
               responsive={{ base: entry.surface }}
+              sheetSurface={sheetSurface}
               commitMode={entry.commitMode}
               defaultValue="eu-west"
               items={[{ value: "eu-west", label: "EU West" }]}
@@ -1004,6 +1020,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: entry.surface }}
+            sheetSurface={sheetSurface}
             commitMode={entry.commitMode}
             value="us-east"
             required
@@ -1075,6 +1092,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             defaultValue="eu-west"
             items={[{ value: "eu-west", label: "EU West" }]}
           >
@@ -1103,6 +1121,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             items={[{ value: "eu-west", label: "EU West" }]}
           >
             <SysthemeSelectValue
@@ -1126,6 +1145,7 @@ describe("SysthemeSelect audit fixes", () => {
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeSelect
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
           value="eu-west"
           items={[{ value: "eu-west", label: "EU West" }]}
         >
@@ -1195,6 +1215,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             items={arrayItems}
             defaultValue=""
           >
@@ -1249,6 +1270,7 @@ describe("SysthemeSelect audit fixes", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeSelect
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
             defaultValue="eu-west"
             readOnly
             aria-invalid="true"
@@ -1293,6 +1315,86 @@ describe("SysthemeSelect audit fixes", () => {
       // Only the single PickerCommittedFormProxy validation input (zero inert Select hidden input)
       const inputs = html.match(/<input\b/g) ?? []
       expect(inputs).toHaveLength(1)
+    }
+  })
+
+  it("enforces compile-time sheetSurface narrowing, falls back from provider sheet to drawer when omitted, and keeps zero sheet/responsive-overlay imports", () => {
+    // Compile-time narrowing checks:
+    const _validWithoutSheet = (
+      <SysthemeSelect
+        responsive={{ base: "drawer", md: "select" }}
+        items={[{ value: "a", label: "A" }]}
+      />
+    )
+    const _validWithSheet = (
+      <SysthemeSelect
+        responsive={{ base: "drawer", sm: "sheet", md: "select" }}
+        sheetSurface={sheetSurface}
+        sheetProps={{ disablePointerDismissal: true }}
+        items={[{ value: "a", label: "A" }]}
+      />
+    )
+    const _invalidSheetWithoutOptIn = (
+      // @ts-expect-error `"sheet"` requires explicit `sheetSurface`
+      <SysthemeSelect
+        responsive={{ base: "sheet" }}
+        items={[{ value: "a", label: "A" }]}
+      />
+    )
+    const _invalidSheetPropsWithoutOptIn = (
+      // @ts-expect-error `sheetProps` requires explicit `sheetSurface`
+      <SysthemeSelect
+        responsive={{ base: "drawer" }}
+        sheetProps={{ disablePointerDismissal: true }}
+        items={[{ value: "a", label: "A" }]}
+      />
+    )
+    expect(_validWithoutSheet).toBeTruthy()
+    expect(_validWithSheet).toBeTruthy()
+    expect(_invalidSheetWithoutOptIn).toBeTruthy()
+    expect(_invalidSheetPropsWithoutOptIn).toBeTruthy()
+
+    // Runtime fallback guard: global ResponsiveProvider resolving "sheet" without sheetSurface falls back to "drawer".
+    let fallbackSurface: string | null = null
+    function SurfaceProbe() {
+      fallbackSurface = useSysthemeSelect().state.surface
+      return null
+    }
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet" }}
+      >
+        <SysthemeSelect
+          items={[{ value: "eu-west", label: "EU West" }]}
+          defaultValue="eu-west"
+        >
+          <SurfaceProbe />
+          <SysthemeSelectTrigger aria-label="Region">
+            <SysthemeSelectValue />
+          </SysthemeSelectTrigger>
+        </SysthemeSelect>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackSurface).toBe("drawer")
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+
+    // Static 0 B Sheet + zero monolithic overlay isolation
+    const selectFiles = [
+      "registry/shadcn/ui/pickers/systheme-select.tsx",
+      "registry/shadcn/ui/pickers/systheme-select-core.tsx",
+      "registry/shadcn/ui/pickers/systheme-select-helpers.ts",
+    ]
+    for (const relPath of selectFiles) {
+      const source = fs.readFileSync(
+        path.resolve(process.cwd(), relPath),
+        "utf8",
+      )
+      expect(source).not.toMatch(
+        /@\/(?:components\/ui|lib)\/responsive-overlay(?:-controller|-helpers|-focus)?["']/,
+      )
+      expect(source).not.toMatch(/@\/components\/ui\/sheet(?:-surface)?["']/)
     }
   })
 })

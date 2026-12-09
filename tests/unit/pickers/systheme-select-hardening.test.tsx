@@ -121,22 +121,20 @@ beforeAll(async () => {
     }
   })
 
-  vi.doMock("@/components/ui/responsive-overlay", async (importOriginal) => {
+  vi.doMock("@/components/ui/drawer-surface", async (importOriginal) => {
     const actual =
-      await importOriginal<
-        typeof import("@/components/ui/responsive-overlay")
-      >()
+      await importOriginal<typeof import("@/components/ui/drawer-surface")>()
     return {
       ...actual,
-      ResponsiveDrawerContentShell(
-        props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
+      DrawerSurfaceContent(
+        props: ComponentProps<typeof actual.DrawerSurfaceContent>,
       ) {
         if (selectHostCapture.inlineAdaptedDrawer) {
           return (
             <div data-test-inline-drawer="">{props.children as ReactNode}</div>
           )
         }
-        return actual.ResponsiveDrawerContentShell(props)
+        return actual.DrawerSurfaceContent(props)
       },
     }
   })
@@ -173,7 +171,7 @@ afterAll(() => {
   vi.doUnmock("@/components/ui/picker-form-field")
   vi.doUnmock("@/lib/picker-roving-navigation")
   vi.doUnmock("@/components/ui/select")
-  vi.doUnmock("@/components/ui/responsive-overlay")
+  vi.doUnmock("@/components/ui/drawer-surface")
   vi.resetModules()
 })
 

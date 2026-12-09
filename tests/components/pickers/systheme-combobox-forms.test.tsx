@@ -29,6 +29,7 @@ import {
 import { useResponsiveOverlayActions } from "@/components/ui/responsive-overlay"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 interface FrameworkOption {
   readonly id: string
@@ -89,6 +90,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
             })
           }}
           responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput
             aria-label="Framework"
@@ -227,6 +229,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
                 items={FRAMEWORK_ITEMS}
                 defaultValue="vite"
                 responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeComboboxInput
                   aria-label="Framework"
@@ -310,6 +313,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
               value={value}
               onValueChange={(next) => setValue(next)}
               responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxInput
                 aria-label="Framework"
@@ -392,6 +396,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
               items={FRAMEWORK_ITEMS}
               defaultValue="vite"
               responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxInput
                 aria-label="Framework"
@@ -480,6 +485,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
           commitMode="immediate"
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxTrigger data-testid="f09c-trigger">
             <SysthemeComboboxValue placeholder="Pick" />
@@ -551,6 +557,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
             value={val}
             onValueChange={setVal}
             responsive={{ base: "drawer", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput
               aria-label="Framework"
@@ -622,6 +629,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
             defaultValue="remix"
             items={FRAMEWORK_ITEMS}
             responsive={{ base: "drawer", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger data-testid="pattern-b-trigger">
               <SysthemeComboboxValue placeholder="Choose framework" />
@@ -713,6 +721,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
                 required
                 items={FRAMEWORK_ITEMS}
                 responsive={{ base: "drawer", lg: "combobox" }}
+                sheetSurface={sheetSurface}
               >
                 {showControl ? (
                   <SysthemeComboboxInput
@@ -840,6 +849,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
                   commitMode="staged"
                   items={FRAMEWORK_ITEMS}
                   responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+                  sheetSurface={sheetSurface}
                 >
                   <SysthemeComboboxInput
                     aria-label="Framework"
@@ -965,6 +975,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
             onCancel={onCancel}
             items={FRAMEWORK_ITEMS}
             responsive={{ base: "drawer", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput
               aria-label="Framework"
@@ -1051,6 +1062,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
             details?.cancel()
           }}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxValue>
@@ -1130,6 +1142,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
         <SysthemeCombobox
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <OverlayActionsProbe
             onRender={() => {
@@ -1166,6 +1179,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
         <SysthemeCombobox
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <OverlayActionsProbe
             onRender={() => {
@@ -1193,6 +1207,7 @@ describe("SysthemeCombobox clearCommitted, form reset, and static context isolat
           multiple
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "drawer", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxChipsInput

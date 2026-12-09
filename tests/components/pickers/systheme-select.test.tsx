@@ -40,6 +40,7 @@ import {
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -96,6 +97,7 @@ describe("SysthemeSelect in real Chromium", () => {
           responsive={THREE_WAY_MAP}
           items={REGIONS}
           defaultValue="eu-west"
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger aria-label="Hydration region">
             <SysthemeSelectValue placeholder="Choose region" />
@@ -133,6 +135,7 @@ describe("SysthemeSelect in real Chromium", () => {
           responsive={THREE_WAY_MAP}
           items={REGIONS}
           defaultValue="eu-west"
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="active-trigger"
@@ -166,6 +169,7 @@ describe("SysthemeSelect in real Chromium", () => {
           items={REGIONS}
           defaultValue="us-east"
           readOnly
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="readonly-trigger"
@@ -185,6 +189,7 @@ describe("SysthemeSelect in real Chromium", () => {
           items={REGIONS}
           defaultValue="us-east"
           disabled
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="disabled-trigger"
@@ -325,6 +330,7 @@ describe("SysthemeSelect in real Chromium", () => {
           items={MANY_ITEMS}
           defaultValue={["item-0"]}
           onValueChange={onValueChange}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger data-testid="kb-trigger" aria-label="Clusters">
             <SysthemeSelectValue placeholder="Choose clusters" />
@@ -470,6 +476,7 @@ describe("SysthemeSelect in real Chromium", () => {
         responsive={THREE_WAY_MAP}
         items={REGIONS}
         onValueChange={onSingleChange}
+        sheetSurface={sheetSurface}
       >
         <SysthemeSelectTrigger
           data-testid="single-trigger"
@@ -526,6 +533,7 @@ describe("SysthemeSelect in real Chromium", () => {
           items={REGIONS}
           defaultValue={["us-east"]}
           onValueChange={onSheetMultiChange}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="sheet-multi-trigger"
@@ -600,6 +608,7 @@ describe("SysthemeSelect in real Chromium", () => {
           items={REGIONS}
           defaultValue="us-east"
           onValueChange={onStagedNativeChange}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="staged-native-trigger"
@@ -681,7 +690,11 @@ describe("SysthemeSelect in real Chromium", () => {
     }))
 
     const view = await render(
-      <SysthemeSelect responsive={THREE_WAY_MAP} items={HUNDRED_ITEMS}>
+      <SysthemeSelect
+        responsive={THREE_WAY_MAP}
+        items={HUNDRED_ITEMS}
+        sheetSurface={sheetSurface}
+      >
         <SysthemeSelectTrigger
           data-testid="rich-trigger"
           aria-label="100 rich options"
@@ -804,6 +817,7 @@ describe("SysthemeSelect in real Chromium", () => {
                   setInvalid(false)
                 }
               }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeSelectTrigger
                 data-testid="form-single-trigger"
@@ -833,6 +847,7 @@ describe("SysthemeSelect in real Chromium", () => {
             defaultValue={["us-east"]}
             responsive={THREE_WAY_MAP}
             items={REGIONS}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid="form-multi-trigger"
@@ -986,6 +1001,7 @@ describe("SysthemeSelect in real Chromium", () => {
               "eu-west": "EU West (Dublin)",
             }}
             responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger data-testid="titled-select-trigger">
               <SysthemeSelectValue placeholder="Choose region" />
@@ -1042,6 +1058,7 @@ describe("SysthemeSelect in real Chromium", () => {
             "eu-west": "EU West (Dublin)",
           }}
           responsive={{ base: "drawer", lg: "select" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger data-testid="render-prop-trigger">
             <SysthemeSelectValue
@@ -1084,6 +1101,7 @@ describe("SysthemeSelect in real Chromium", () => {
             items={REGIONS}
             defaultValue="us-east"
             onValueChange={onValueChange}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid={`portal-input-trigger-${surface}`}
@@ -1195,6 +1213,7 @@ describe("SysthemeSelect in real Chromium", () => {
                 defaultValue="us-east"
                 responsive={THREE_WAY_MAP}
                 items={REGIONS}
+                sheetSurface={sheetSurface}
               >
                 <SysthemeSelectTrigger
                   data-testid={`reset-trigger-${surface}`}
@@ -1301,6 +1320,7 @@ describe("SysthemeSelect in real Chromium", () => {
               responsive={THREE_WAY_MAP}
               items={REGIONS}
               defaultValue="eu-west"
+              sheetSurface={sheetSurface}
             >
               <SysthemeSelectTrigger
                 data-testid={`controlled-kb-trigger-${surface}`}
@@ -1384,6 +1404,7 @@ describe("SysthemeSelect in real Chromium", () => {
             responsive={THREE_WAY_MAP}
             items={REGIONS}
             defaultValue="eu-west"
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               size="sm"
@@ -1431,6 +1452,7 @@ describe("SysthemeSelect in real Chromium", () => {
             items={REGIONS}
             defaultValue="us-east"
             disabled
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               aria-label={`Disabled custom trigger ${surface}`}
@@ -1534,6 +1556,7 @@ describe("SysthemeSelect in real Chromium", () => {
               setSelected(next)
               onValueChange(next)
             }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid={`reset-trigger-${commitMode}`}
@@ -1615,6 +1638,7 @@ describe("SysthemeSelect in real Chromium", () => {
             eclair: "Éclair",
             disabled: "Disabled Region",
           }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="f05-f06-trigger"
@@ -1746,7 +1770,11 @@ describe("SysthemeSelect in real Chromium", () => {
 
     const view = await render(
       <main className="p-4">
-        <SysthemeSelect responsive={THREE_WAY_MAP} defaultOpen>
+        <SysthemeSelect
+          responsive={THREE_WAY_MAP}
+          defaultOpen
+          sheetSurface={sheetSurface}
+        >
           <SysthemeSelectTrigger aria-label="Region">
             <SysthemeSelectValue placeholder="Choose region" />
           </SysthemeSelectTrigger>
@@ -1802,6 +1830,7 @@ describe("SysthemeSelect in real Chromium", () => {
             responsive={THREE_WAY_MAP}
             defaultValue="eu-west"
             items={[{ value: "eu-west", label: "EU West" }]}
+            sheetSurface={sheetSurface}
           >
             <SysthemeSelectTrigger
               data-testid="field-disabled-select"
@@ -1821,6 +1850,7 @@ describe("SysthemeSelect in real Chromium", () => {
             callOrder.push([itemVal.tag, selVal.tag])
             return itemVal.id === selVal.id
           }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger aria-label="Asymmetric">
             <SysthemeSelectValue />
@@ -1870,6 +1900,7 @@ describe("SysthemeSelect in real Chromium", () => {
           defaultValue="us-east"
           onValueChange={onValueChange}
           items={REGIONS}
+          sheetSurface={sheetSurface}
         >
           <SysthemeSelectTrigger
             data-testid="p0-native-trigger"

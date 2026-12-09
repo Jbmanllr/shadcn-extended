@@ -12,6 +12,7 @@ import {
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeSelect,
   SysthemeSelectApply,
@@ -159,6 +160,7 @@ export function SysthemeSelectDemo() {
             name="primary_region"
             required
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
             items={REGIONS}
             defaultValue="eu-west-1"
           >
@@ -214,6 +216,7 @@ export function SysthemeSelectDemo() {
             name="replica_regions"
             multiple
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
             items={REGIONS}
             defaultValue={["us-east-1", "ap-northeast-1"]}
           >
@@ -265,6 +268,7 @@ export function SysthemeSelectDemo() {
           </BaseField.Label>
           <SysthemeSelect
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
             items={FAILOVER_TIERS}
             defaultValue="warm"
           >
@@ -300,6 +304,7 @@ export function SysthemeSelectDemo() {
           <SysthemeSelect
             id={`${id}-custom-trigger-region`}
             responsive={THREE_WAY_RESPONSIVE}
+            sheetSurface={sheetSurface}
             items={REGION_LABELS}
             defaultValue="us-east-1"
           >
@@ -337,6 +342,7 @@ export function SysthemeSelectDemo() {
             <SysthemeSelect
               id={`${id}-readonly-region`}
               responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
               items={REGION_LABELS}
               defaultValue="eu-central-1"
               readOnly
@@ -361,6 +367,7 @@ export function SysthemeSelectDemo() {
             <SysthemeSelect
               id={`${id}-disabled-region`}
               responsive={THREE_WAY_RESPONSIVE}
+              sheetSurface={sheetSurface}
               items={REGION_LABELS}
               defaultValue="us-west-2"
               disabled

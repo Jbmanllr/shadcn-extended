@@ -1,8 +1,16 @@
+import fs from "node:fs"
+import path from "node:path"
 import { createRef } from "react"
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  useSelectionCommitContext,
+  type SelectionCommitState,
+} from "@/components/ui/selection-commit"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCombobox,
   SysthemeComboboxChip,
@@ -25,18 +33,16 @@ import {
   type SysthemeComboboxDrawerProps,
   type SysthemeComboboxSheetProps,
 } from "@/components/ui/systheme-combobox"
-import { guardComboboxImeKeyDown } from "@/components/ui/systheme-combobox-core"
 import {
-  OverlaySlotsProvider,
-  createOverlayChangeEventDetails,
-  useResponsiveOverlay,
-  type ResponsiveOverlayPrimitiveActions,
-} from "@/components/ui/responsive-overlay"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import {
-  useSelectionCommitContext,
-  type SelectionCommitState,
-} from "@/components/ui/selection-commit"
+  guardComboboxImeKeyDown,
+  useSysthemeComboboxContext,
+} from "@/components/ui/systheme-combobox-core"
+import { createComboboxChangeEventDetails } from "@/components/ui/systheme-combobox-helpers"
+import type {
+  OverlaySheetSurfaceAdapter,
+  OverlaySheetSurfaceRootProps,
+  OverlaySurfacePrimitiveActions,
+} from "@/lib/overlay-surface-contract"
 import { SysthemeComboboxDemo } from "../../../registry/shadcn/examples/pickers/systheme-combobox-demo"
 
 interface FrameworkOption {
@@ -63,6 +69,7 @@ describe("SysthemeCombobox SSR", () => {
         items={FRAMEWORK_ITEMS}
         defaultValue="vite"
         responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxInput placeholder="Select framework..." showClear />
         <SysthemeComboboxContent>
@@ -89,6 +96,7 @@ describe("SysthemeCombobox SSR", () => {
         items={FRAMEWORK_ITEMS}
         defaultValue={["next", "astro"]}
         responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxChips>
           <SysthemeComboboxValue>
@@ -127,6 +135,7 @@ describe("SysthemeCombobox SSR", () => {
         items={FRAMEWORK_ITEMS}
         defaultValue="remix"
         responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
       >
         <SysthemeComboboxTrigger>
           <SysthemeComboboxValue placeholder="Choose framework" />
@@ -197,15 +206,16 @@ describe("SysthemeCombobox audit fixes", () => {
   it("blocks onOpenChange when readOnly, disabled, or details.isCanceled vetoes transition", () => {
     const onOpenChange = vi.fn()
     const holder: {
-      onOpenChange:
-        | ReturnType<typeof useResponsiveOverlay>["actions"]["onOpenChange"]
-        | null
+      onOpenChange: OverlaySheetSurfaceRootProps["onOpenChange"] | null
     } = { onOpenChange: null }
 
-    function Probe() {
-      const overlay = useResponsiveOverlay()
-      holder.onOpenChange = overlay.actions.onOpenChange
-      return null
+    const spySheetSurface: OverlaySheetSurfaceAdapter = {
+      ...sheetSurface,
+      Root(props) {
+        holder.onOpenChange = props.onOpenChange ?? null
+        const SheetRoot = sheetSurface.Root
+        return <SheetRoot {...props} />
+      },
     }
 
     renderToString(
@@ -215,14 +225,15 @@ describe("SysthemeCombobox audit fixes", () => {
           open={false}
           readOnly
           onOpenChange={onOpenChange}
-          responsive={{ base: "drawer" }}
+          responsive={{ base: "sheet" }}
+          sheetSurface={spySheetSurface}
         >
-          <Probe />
+          <SysthemeComboboxInput placeholder="Select..." />
         </SysthemeCombobox>
       </ResponsiveProvider>,
     )
 
-    const openDetails = createOverlayChangeEventDetails({
+    const openDetails = createComboboxChangeEventDetails({
       reason: "trigger-press",
     })
     holder.onOpenChange?.(true, openDetails)
@@ -231,15 +242,16 @@ describe("SysthemeCombobox audit fixes", () => {
 
     // Already-canceled close details must never invoke controlled onOpenChange.
     const closeHolder: {
-      onOpenChange:
-        | ReturnType<typeof useResponsiveOverlay>["actions"]["onOpenChange"]
-        | null
+      onOpenChange: OverlaySheetSurfaceRootProps["onOpenChange"] | null
     } = { onOpenChange: null }
 
-    function CloseProbe() {
-      const overlay = useResponsiveOverlay()
-      closeHolder.onOpenChange = overlay.actions.onOpenChange
-      return null
+    const closeSpySheetSurface: OverlaySheetSurfaceAdapter = {
+      ...sheetSurface,
+      Root(props) {
+        closeHolder.onOpenChange = props.onOpenChange ?? null
+        const SheetRoot = sheetSurface.Root
+        return <SheetRoot {...props} />
+      },
     }
 
     onOpenChange.mockClear()
@@ -249,14 +261,15 @@ describe("SysthemeCombobox audit fixes", () => {
           items={FRAMEWORK_ITEMS}
           open={true}
           onOpenChange={onOpenChange}
-          responsive={{ base: "drawer" }}
+          responsive={{ base: "sheet" }}
+          sheetSurface={closeSpySheetSurface}
         >
-          <CloseProbe />
+          <SysthemeComboboxInput placeholder="Select..." />
         </SysthemeCombobox>
       </ResponsiveProvider>,
     )
 
-    const canceledClose = createOverlayChangeEventDetails({
+    const canceledClose = createComboboxChangeEventDetails({
       reason: "outside-press",
     })
     canceledClose.cancel()
@@ -264,8 +277,8 @@ describe("SysthemeCombobox audit fixes", () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
-  it("supports actionsRef and narrows drawerProps/sheetProps to ResponsiveDrawerOptions/ResponsiveSheetOptions", () => {
-    const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
+  it("supports actionsRef and narrows drawerProps/sheetProps to OverlayDrawerOptions/OverlaySheetOptions", () => {
+    const actionsRef = createRef<OverlaySurfacePrimitiveActions | null>()
 
     expectTypeOf<
       SysthemeComboboxDrawerProps["showSwipeHandle"]
@@ -282,6 +295,7 @@ describe("SysthemeCombobox audit fixes", () => {
           drawerProps={{ showSwipeHandle: true, disablePointerDismissal: true }}
           sheetProps={{ disablePointerDismissal: true }}
           responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput placeholder="Select..." />
         </SysthemeCombobox>
@@ -327,6 +341,7 @@ describe("SysthemeCombobox audit fixes", () => {
           items={FRAMEWORK_ITEMS}
           defaultValue="astro"
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput
             aria-labelledby="ext-label"
@@ -393,6 +408,7 @@ describe("SysthemeCombobox audit fixes", () => {
             defaultValue="vite"
             readOnly
             responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger data-testid="ro-trigger">
               <SysthemeComboboxValue placeholder="Select..." />
@@ -497,6 +513,7 @@ describe("SysthemeCombobox audit fixes", () => {
             items={FRAMEWORK_ITEMS}
             defaultValue="vite"
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput placeholder="Pick framework" />
             <SysthemeComboboxHeader>
@@ -559,6 +576,7 @@ describe("SysthemeCombobox audit fixes", () => {
             required
             name="framework"
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxInput placeholder="Pick framework" />
           </SysthemeCombobox>
@@ -580,6 +598,7 @@ describe("SysthemeCombobox audit fixes", () => {
             required
             name="framework"
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxTrigger>
               <SysthemeComboboxValue placeholder="Pick" />
@@ -607,6 +626,7 @@ describe("SysthemeCombobox audit fixes", () => {
             required
             name="frameworks"
             responsive={{ base: surface }}
+            sheetSurface={sheetSurface}
           >
             <SysthemeComboboxChips>
               <SysthemeComboboxChipsInput placeholder="Add..." />
@@ -667,6 +687,7 @@ describe("SysthemeCombobox audit fixes", () => {
           required
           name="frameworks"
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxChipsInput placeholder="Add..." role="combobox" />
@@ -694,6 +715,7 @@ describe("SysthemeCombobox audit fixes", () => {
               commitMode={entry.commitMode}
               required
               responsive={{ base: entry.surface }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxInput placeholder="Pick framework" />
             </SysthemeCombobox>
@@ -725,6 +747,7 @@ describe("SysthemeCombobox audit fixes", () => {
               defaultValue="vite"
               commitMode={entry.commitMode}
               responsive={{ base: entry.surface }}
+              sheetSurface={sheetSurface}
             >
               <SysthemeComboboxTrigger>
                 <SysthemeComboboxValue placeholder="Pick" />
@@ -875,6 +898,7 @@ describe("SysthemeCombobox audit fixes", () => {
           commitMode="staged"
           open={true}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxValue>
@@ -918,6 +942,7 @@ describe("SysthemeCombobox audit fixes", () => {
           items={FRAMEWORK_ITEMS}
           defaultValue={["next"]}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxValue>
@@ -943,21 +968,20 @@ describe("SysthemeCombobox audit fixes", () => {
     expect(disabledRemoveTag).toMatch(/\sdisabled=""/)
   })
 
-  it("derives sheet SysthemeComboboxHeader close clearance from ResponsiveAdaptedOverlayHeader instead of hardcoding pe-12", () => {
+  it("derives sheet SysthemeComboboxHeader close clearance from SheetSurfaceHeader instead of hardcoding pe-12", () => {
     const withCloseHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeCombobox
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
-          <OverlaySlotsProvider showCloseButton={true}>
-            <SysthemeComboboxHeader>
-              <SysthemeComboboxTitle>With close</SysthemeComboboxTitle>
-            </SysthemeComboboxHeader>
-            <SysthemeComboboxHeader className="pe-4">
-              <SysthemeComboboxTitle>Override</SysthemeComboboxTitle>
-            </SysthemeComboboxHeader>
-          </OverlaySlotsProvider>
+          <SysthemeComboboxHeader clearCloseButton={true}>
+            <SysthemeComboboxTitle>With close</SysthemeComboboxTitle>
+          </SysthemeComboboxHeader>
+          <SysthemeComboboxHeader clearCloseButton={true} className="pe-4">
+            <SysthemeComboboxTitle>Override</SysthemeComboboxTitle>
+          </SysthemeComboboxHeader>
         </SysthemeCombobox>
       </ResponsiveProvider>,
     )
@@ -974,12 +998,11 @@ describe("SysthemeCombobox audit fixes", () => {
         <SysthemeCombobox
           items={FRAMEWORK_ITEMS}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
-          <OverlaySlotsProvider showCloseButton={false}>
-            <SysthemeComboboxHeader>
-              <SysthemeComboboxTitle>No close</SysthemeComboboxTitle>
-            </SysthemeComboboxHeader>
-          </OverlaySlotsProvider>
+          <SysthemeComboboxHeader clearCloseButton={false}>
+            <SysthemeComboboxTitle>No close</SysthemeComboboxTitle>
+          </SysthemeComboboxHeader>
         </SysthemeCombobox>
       </ResponsiveProvider>,
     )
@@ -1000,6 +1023,7 @@ describe("SysthemeCombobox audit fixes", () => {
           items={[first]}
           value={first}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxInput placeholder="Pick framework" />
           <SysthemeComboboxList>
@@ -1013,6 +1037,7 @@ describe("SysthemeCombobox audit fixes", () => {
           multiple
           value={[first]}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetSurface}
         >
           <SysthemeComboboxChips>
             <SysthemeComboboxChip>{first.label}</SysthemeComboboxChip>
@@ -1036,15 +1061,16 @@ describe("SysthemeCombobox audit fixes", () => {
   it("cancels escape-key onOpenChange when underlying event reports isComposing or keyCode === 229", () => {
     const onOpenChange = vi.fn()
     const holder: {
-      onOpenChange:
-        | ReturnType<typeof useResponsiveOverlay>["actions"]["onOpenChange"]
-        | null
+      onOpenChange: OverlaySheetSurfaceRootProps["onOpenChange"] | null
     } = { onOpenChange: null }
 
-    function Probe() {
-      const overlay = useResponsiveOverlay()
-      holder.onOpenChange = overlay.actions.onOpenChange
-      return null
+    const spySheetSurface: OverlaySheetSurfaceAdapter = {
+      ...sheetSurface,
+      Root(props) {
+        holder.onOpenChange = props.onOpenChange ?? null
+        const SheetRoot = sheetSurface.Root
+        return <SheetRoot {...props} />
+      },
     }
 
     renderToString(
@@ -1053,15 +1079,16 @@ describe("SysthemeCombobox audit fixes", () => {
           items={FRAMEWORK_ITEMS}
           open={true}
           onOpenChange={onOpenChange}
-          responsive={{ base: "drawer" }}
+          responsive={{ base: "sheet" }}
+          sheetSurface={spySheetSurface}
         >
-          <Probe />
+          <SysthemeComboboxInput placeholder="Select..." />
         </SysthemeCombobox>
       </ResponsiveProvider>,
     )
 
     // WebKit CJK IME gap: isComposing === false, keyCode === 229
-    const webkitImeDetails = createOverlayChangeEventDetails({
+    const webkitImeDetails = createComboboxChangeEventDetails({
       reason: "escape-key",
       event: { isComposing: false, keyCode: 229 } as unknown as Event,
     })
@@ -1070,7 +1097,7 @@ describe("SysthemeCombobox audit fixes", () => {
     expect(onOpenChange).not.toHaveBeenCalled()
 
     // Standard IME: isComposing === true
-    const composingDetails = createOverlayChangeEventDetails({
+    const composingDetails = createComboboxChangeEventDetails({
       reason: "escape-key",
       event: { isComposing: true, keyCode: 27 } as unknown as Event,
     })
@@ -1079,7 +1106,7 @@ describe("SysthemeCombobox audit fixes", () => {
     expect(onOpenChange).not.toHaveBeenCalled()
 
     // Normal Escape passes through
-    const normalEscapeDetails = createOverlayChangeEventDetails({
+    const normalEscapeDetails = createComboboxChangeEventDetails({
       reason: "escape-key",
       event: { isComposing: false, keyCode: 27 } as unknown as Event,
     })
@@ -1159,5 +1186,80 @@ describe("SysthemeCombobox audit fixes", () => {
       nativeHtml.match(/<div[^>]*data-slot="combobox-chips"[^>]*>/)?.[0] ?? ""
     expect(chipsTag).toContain("has-focus-visible:ring-3")
     expect(chipsTag).not.toContain("focus-within:ring-3")
+  })
+
+  it("enforces compile-time sheetSurface narrowing, falls back from provider sheet to drawer when omitted, and keeps zero sheet/responsive-overlay imports", () => {
+    const _validWithoutSheet = (
+      <SysthemeCombobox
+        items={FRAMEWORK_ITEMS}
+        responsive={{ base: "drawer", lg: "combobox" }}
+      />
+    )
+    const _validWithSheet = (
+      <SysthemeCombobox
+        items={FRAMEWORK_ITEMS}
+        responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        sheetSurface={sheetSurface}
+        sheetProps={{ disablePointerDismissal: true }}
+      />
+    )
+    const _invalidSheetWithoutOptIn = (
+      // @ts-expect-error `"sheet"` requires explicit `sheetSurface`
+      <SysthemeCombobox
+        items={FRAMEWORK_ITEMS}
+        responsive={{ base: "sheet" }}
+      />
+    )
+    const _invalidSheetPropsWithoutOptIn = (
+      // @ts-expect-error `sheetProps` requires explicit `sheetSurface`
+      <SysthemeCombobox
+        items={FRAMEWORK_ITEMS}
+        responsive={{ base: "drawer" }}
+        sheetProps={{ disablePointerDismissal: true }}
+      />
+    )
+    expect(_validWithoutSheet).toBeTruthy()
+    expect(_validWithSheet).toBeTruthy()
+    expect(_invalidSheetWithoutOptIn).toBeTruthy()
+    expect(_invalidSheetPropsWithoutOptIn).toBeTruthy()
+
+    // Runtime fallback guard: global ResponsiveProvider resolving "sheet" without sheetSurface falls back to "drawer".
+    let fallbackSurface: string | null = null
+    function SurfaceProbe() {
+      fallbackSurface = useSysthemeComboboxContext().state.surface
+      return null
+    }
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="base"
+        defaultResponsive={{ base: "sheet" }}
+      >
+        <SysthemeCombobox items={FRAMEWORK_ITEMS} defaultValue="vite">
+          <SurfaceProbe />
+          <SysthemeComboboxInput placeholder="Select framework…" />
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackSurface).toBe("drawer")
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+
+    // Static 0 B Sheet + zero monolithic overlay isolation
+    const comboboxFiles = [
+      "registry/shadcn/ui/pickers/combobox/systheme-combobox.tsx",
+      "registry/shadcn/ui/pickers/combobox/systheme-combobox-core.tsx",
+      "registry/shadcn/ui/pickers/combobox/systheme-combobox-parts.tsx",
+      "registry/shadcn/ui/pickers/combobox/systheme-combobox-helpers.ts",
+    ]
+    for (const relPath of comboboxFiles) {
+      const source = fs.readFileSync(
+        path.resolve(process.cwd(), relPath),
+        "utf8",
+      )
+      expect(source).not.toMatch(
+        /@\/(?:components\/ui|lib)\/responsive-overlay(?:-controller|-helpers|-focus)?["']/,
+      )
+      expect(source).not.toMatch(/@\/components\/ui\/sheet(?:-surface)?["']/)
+    }
   })
 })
