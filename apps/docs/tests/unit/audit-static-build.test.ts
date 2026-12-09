@@ -1,17 +1,16 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
+import {
+  buildHtmlDocument,
+  buildRealValidPng,
+  buildValidSearchIndexJson,
+  createValidStaticClientFixture as createFixture,
+} from "./infra/audit-fixture-helpers"
 
 const tempDirs: string[] = []
-
-function makeTempDir(prefix = "docs-audit-test-"): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -22,335 +21,11 @@ afterEach(() => {
   }
 })
 
-function buildMinimalValidPng(
-  width = 1200,
-  height = 630,
-  extraBytes = 0,
-): Uint8Array {
-  const header = new Uint8Array(24 + extraBytes)
-  // PNG signature
-  header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
-  // IHDR chunk length = 13
-  const view = new DataView(header.buffer)
-  view.setUint32(8, 13, false)
-  header.set([0x49, 0x48, 0x44, 0x52], 12) // "IHDR"
-  view.setUint32(16, width, false)
-  view.setUint32(20, height, false)
-  return header
-}
-
-const VALID_HEADERS = `/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/r/*
-  Access-Control-Allow-Origin: *
-  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
-  Content-Type: application/json; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/r/registry.json
-  ! Cache-Control
-  Cache-Control: public, max-age=60, stale-while-revalidate=3600
-
-/registry.json
-  Access-Control-Allow-Origin: *
-  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
-  Content-Type: application/json; charset=utf-8
-  Cache-Control: public, max-age=60, stale-while-revalidate=3600
-
-/llms.txt
-  Access-Control-Allow-Origin: *
-  Content-Type: text/plain; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/llms-full.txt
-  Access-Control-Allow-Origin: *
-  Content-Type: text/plain; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/docs/*.md
-  Access-Control-Allow-Origin: *
-  Content-Type: text/markdown; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/api/search.json
-  Content-Type: application/json; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/og/*
-  Content-Type: image/png
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-
-/sitemap.xml
-  Content-Type: application/xml; charset=utf-8
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
-
-/robots.txt
-  Content-Type: text/plain; charset=utf-8
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
-
-/preview/*
-  X-Robots-Tag: noindex, nofollow
-  X-Frame-Options: SAMEORIGIN
-  Content-Security-Policy: frame-ancestors 'self'
-`
-
-function buildHtmlDocument(options: {
-  readonly title: string
-  readonly robots: string
-  readonly canonical?: string | undefined
-  readonly ogImage?: string | undefined
-  readonly markdownAlternate?: string | undefined
-  readonly jsonLdTypes?: readonly string[] | undefined
-  readonly htmlAttrs?: string | undefined
-  readonly modulePreloads?: readonly string[] | undefined
-  readonly scripts?: readonly string[] | undefined
-}): string {
-  const tags = [
-    `<title>${options.title}</title>`,
-    `<meta name="robots" content="${options.robots}">`,
-  ]
-  if (options.canonical) {
-    tags.push(`<link rel="canonical" href="${options.canonical}">`)
-  }
-  if (options.markdownAlternate) {
-    tags.push(
-      `<link rel="alternate" type="text/markdown" href="${options.markdownAlternate}">`,
-    )
-  }
-  if (options.ogImage) {
-    tags.push(`<meta property="og:image" content="${options.ogImage}">`)
-    tags.push(`<meta property="og:image:width" content="1200">`)
-    tags.push(`<meta property="og:image:height" content="630">`)
-  }
-  for (const href of options.modulePreloads ?? []) {
-    tags.push(`<link rel="modulepreload" href="${href}">`)
-  }
-  for (const type of options.jsonLdTypes ?? []) {
-    tags.push(
-      `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": type })}</script>`,
-    )
-  }
-  const bodyScripts = (options.scripts ?? [])
-    .map((src) => `<script type="module" src="${src}"></script>`)
-    .join("")
-  const attrs = options.htmlAttrs ? ` ${options.htmlAttrs}` : ""
-  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1></main>${bodyScripts}</body></html>`
-}
-
-const ALL_FAMILY_SLUGS = [
-  "overlays",
-  "menus",
-  "navigation",
-  "layout",
-  "pickers",
-  "forms",
-  "data-display",
-  "feedback",
-  "ai",
-] as const
-
 function createValidStaticClientFixture(
   siteUrl = "https://systheme.dev",
   siteEnv: "production" | "preview" | "development" = "production",
 ): string {
-  const clientDir = makeTempDir("audit-client-")
-  const isProd = siteEnv === "production" && !siteUrl.includes("localhost")
-  const robotsContent = isProd ? "index, follow" : "noindex, nofollow"
-
-  const write = (rel: string, content: string | Uint8Array) => {
-    const abs = path.join(clientDir, rel)
-    fs.mkdirSync(path.dirname(abs), { recursive: true })
-    fs.writeFileSync(abs, content)
-  }
-
-  write("_headers", VALID_HEADERS)
-  write(
-    "robots.txt",
-    isProd
-      ? `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`
-      : "User-agent: *\nDisallow: /\n",
-  )
-
-  const registryJson = JSON.stringify({
-    name: "systheme",
-    homepage: siteUrl,
-    items: [
-      {
-        name: "systheme-dialog",
-        type: "registry:ui",
-        registryDependencies: [
-          "dialog",
-          `${siteUrl}/r/responsive-overlay.json`,
-        ],
-      },
-    ],
-  })
-  write("registry.json", registryJson)
-  write("r/registry.json", registryJson)
-  write(
-    "r/systheme-dialog.json",
-    JSON.stringify({
-      name: "systheme-dialog",
-      registryDependencies: [`${siteUrl}/r/responsive-overlay.json`],
-    }),
-  )
-
-  write("api/search.json", JSON.stringify({ indexes: [] }))
-  write(
-    "llms.txt",
-    [
-      "# Systheme",
-      "",
-      "- [Systheme Dialog](/docs/components/systheme-dialog.md)",
-      "",
-      "## Domain Glossary & Architecture Decisions",
-      "",
-      "- [Glossary](https://github.com/Jbmanllr/systheme/blob/main/GLOSSARY.md)",
-      "- [ADR-0017](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md)",
-      "",
-    ].join("\n"),
-  )
-  write(
-    "llms-full.txt",
-    '# Systheme Dialog\n\n```tsx\n<ComponentPreview name="systheme-dialog-demo" />\n```\n',
-  )
-  write("docs.md", "# Documentation\n")
-  write(
-    "docs/components/systheme-dialog.md",
-    "# Systheme Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/systheme/blob/main/README.md).\n",
-  )
-
-  const png = buildMinimalValidPng()
-  write("og/index.png", png)
-  write("og/components.png", png)
-  write("og/families.png", png)
-  for (const slug of ALL_FAMILY_SLUGS) {
-    write(`og/families/${slug}.png`, png)
-  }
-  write("og/docs.png", png)
-  write("og/docs/components/systheme-dialog.png", png)
-  write("og/playgrounds.png", png)
-  write("og/playgrounds/navbar.png", png)
-
-  write(
-    "index.html",
-    buildHtmlDocument({
-      title: "Systheme",
-      robots: robotsContent,
-      canonical: `${siteUrl}/`,
-      ogImage: `${siteUrl}/og/index.png`,
-      jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
-    }),
-  )
-  write(
-    "components/index.html",
-    buildHtmlDocument({
-      title: "Components",
-      robots: robotsContent,
-      canonical: `${siteUrl}/components`,
-      ogImage: `${siteUrl}/og/components.png`,
-      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-    }),
-  )
-  write(
-    "families/index.html",
-    buildHtmlDocument({
-      title: "Component Families",
-      robots: robotsContent,
-      canonical: `${siteUrl}/families`,
-      ogImage: `${siteUrl}/og/families.png`,
-      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-    }),
-  )
-  for (const slug of ALL_FAMILY_SLUGS) {
-    write(
-      `families/${slug}/index.html`,
-      buildHtmlDocument({
-        title: `${slug} — Component Families`,
-        robots: robotsContent,
-        canonical: `${siteUrl}/families/${slug}`,
-        ogImage: `${siteUrl}/og/families/${slug}.png`,
-        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-      }),
-    )
-  }
-  write(
-    "docs/index.html",
-    buildHtmlDocument({
-      title: "Documentation",
-      robots: robotsContent,
-      canonical: `${siteUrl}/docs`,
-      markdownAlternate: `${siteUrl}/docs.md`,
-      ogImage: `${siteUrl}/og/docs.png`,
-      jsonLdTypes: ["TechArticle", "BreadcrumbList"],
-    }),
-  )
-  write(
-    "docs/components/systheme-dialog/index.html",
-    buildHtmlDocument({
-      title: "Systheme Dialog",
-      robots: robotsContent,
-      canonical: `${siteUrl}/docs/components/systheme-dialog`,
-      markdownAlternate: `${siteUrl}/docs/components/systheme-dialog.md`,
-      ogImage: `${siteUrl}/og/docs/components/systheme-dialog.png`,
-      jsonLdTypes: ["TechArticle", "BreadcrumbList"],
-    }),
-  )
-  write(
-    "playgrounds/index.html",
-    buildHtmlDocument({
-      title: "Playgrounds",
-      robots: robotsContent,
-      canonical: `${siteUrl}/playgrounds`,
-      ogImage: `${siteUrl}/og/playgrounds.png`,
-      jsonLdTypes: ["WebApplication", "BreadcrumbList"],
-    }),
-  )
-  write(
-    "playgrounds/navbar/index.html",
-    buildHtmlDocument({
-      title: "Navbar Playground",
-      robots: robotsContent,
-      canonical: `${siteUrl}/playgrounds/navbar`,
-      ogImage: `${siteUrl}/og/playgrounds/navbar.png`,
-      jsonLdTypes: ["WebApplication", "BreadcrumbList"],
-    }),
-  )
-  write(
-    "preview/systheme-dialog-demo/index.html",
-    buildHtmlDocument({
-      title: "Systheme Dialog Preview",
-      robots: "noindex, nofollow",
-    }),
-  )
-  write(
-    "404.html",
-    buildHtmlDocument({
-      title: "404 — Page not found",
-      robots: "noindex, nofollow",
-      htmlAttrs: 'data-static-404="true"',
-    }),
-  )
-
-  const sitemapUrls = [
-    `${siteUrl}/`,
-    `${siteUrl}/components`,
-    `${siteUrl}/families`,
-    ...ALL_FAMILY_SLUGS.map((slug) => `${siteUrl}/families/${slug}`),
-    `${siteUrl}/docs`,
-    `${siteUrl}/docs/components/systheme-dialog`,
-    `${siteUrl}/playgrounds`,
-    `${siteUrl}/playgrounds/navbar`,
-  ]
-  write(
-    "sitemap.xml",
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls
-      .map((u) => `  <url>\n    <loc>${u}</loc>\n  </url>`)
-      .join("\n")}\n</urlset>\n`,
-  )
-
-  return clientDir
+  return createFixture(tempDirs, siteUrl, siteEnv)
 }
 
 describe("audit-static-build", () => {
@@ -588,15 +263,14 @@ describe("audit-static-build", () => {
     const validClientDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(validClientDir, "api", "search.json"),
-      JSON.stringify({
-        indexes: [
-          {
-            id: "docs/systheme-dialog",
-            content:
-              "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
-          },
-        ],
-      }),
+      buildValidSearchIndexJson([
+        {
+          id: "docs/systheme-dialog",
+          url: "/docs/components/systheme-dialog",
+          content:
+            "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
+        },
+      ]),
     )
 
     const validResult = auditStaticBuild({
@@ -612,15 +286,14 @@ describe("audit-static-build", () => {
     const legacyLeakDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(legacyLeakDir, "api", "search.json"),
-      JSON.stringify({
-        indexes: [
-          {
-            id: "docs/legacy",
-            content:
-              "See https://github.com/Jbmanllr/systheme/blob/main/README.md and https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md",
-          },
-        ],
-      }),
+      buildValidSearchIndexJson([
+        {
+          id: "docs/legacy",
+          url: "/docs/legacy",
+          content:
+            "See https://github.com/Jbmanllr/systheme/blob/main/README.md and https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md",
+        },
+      ]),
     )
 
     const legacyLeakResult = auditStaticBuild({
@@ -648,15 +321,14 @@ describe("audit-static-build", () => {
     const cliLeakDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(cliLeakDir, "api", "search.json"),
-      JSON.stringify({
-        indexes: [
-          {
-            id: "docs/cli-leak",
-            content:
-              "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog",
-          },
-        ],
-      }),
+      buildValidSearchIndexJson([
+        {
+          id: "docs/cli-leak",
+          url: "/docs/cli-leak",
+          content:
+            "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog",
+        },
+      ]),
     )
 
     const cliLeakResult = auditStaticBuild({
@@ -725,7 +397,7 @@ describe("audit-static-build", () => {
     // Oversize OG image (> 100 KiB)
     fs.writeFileSync(
       path.join(clientDir, "og", "index.png"),
-      buildMinimalValidPng(1200, 630, 110 * 1024),
+      buildRealValidPng(1200, 630, 110 * 1024),
     )
     // Preview canonical leak
     fs.writeFileSync(

@@ -1,0 +1,499 @@
+import fs from "node:fs"
+import path from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { auditStaticBuild } from "../../../scripts/audit-static-build.mjs"
+import {
+  buildHtmlDocument,
+  buildRealValidPng,
+  createValidStaticClientFixture,
+  VALID_HEADERS,
+} from "./audit-fixture-helpers"
+
+const tempDirs: string[] = []
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+const PROD_ENV = {
+  SITE_ENV: "production",
+  SITE_URL: "https://systheme.dev",
+} as const
+
+describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () => {
+  it("F11: rejects empty registry indexes, malformed /r/*.json items, missing required fields, and missing same-registry dependencies", () => {
+    // 1. Empty items array
+    const emptyIndexDir = createValidStaticClientFixture(tempDirs)
+    const emptyIndex = JSON.stringify({ name: "systheme", items: [] })
+    fs.writeFileSync(path.join(emptyIndexDir, "registry.json"), emptyIndex)
+    fs.writeFileSync(path.join(emptyIndexDir, "r", "registry.json"), emptyIndex)
+    const emptyRes = auditStaticBuild({
+      clientDir: emptyIndexDir,
+      env: PROD_ENV,
+    })
+    expect(emptyRes.ok).toBe(false)
+    expect(
+      emptyRes.errors.some((e) => /registry\.json.*empty|non-empty/i.test(e)),
+    ).toBe(true)
+
+    // 2. Truncated / malformed /r/<item>.json
+    const truncatedDir = createValidStaticClientFixture(tempDirs)
+    fs.writeFileSync(
+      path.join(truncatedDir, "r", "systheme-dialog.json"),
+      '{"name":"systheme-dialog","files":[',
+    )
+    const truncatedRes = auditStaticBuild({
+      clientDir: truncatedDir,
+      env: PROD_ENV,
+    })
+    expect(truncatedRes.ok).toBe(false)
+    expect(
+      truncatedRes.errors.some(
+        (e) => e.includes("r/systheme-dialog.json") && /Invalid JSON/i.test(e),
+      ),
+    ).toBe(true)
+
+    // 3. Schema-invalid item missing files/type
+    const schemaBadDir = createValidStaticClientFixture(tempDirs)
+    fs.writeFileSync(
+      path.join(schemaBadDir, "r", "systheme-dialog.json"),
+      JSON.stringify({ name: "systheme-dialog" }),
+    )
+    const schemaBadRes = auditStaticBuild({
+      clientDir: schemaBadDir,
+      env: PROD_ENV,
+    })
+    expect(schemaBadRes.ok).toBe(false)
+    expect(
+      schemaBadRes.errors.some(
+        (e) =>
+          e.includes("r/systheme-dialog.json") && /type|files|invalid/i.test(e),
+      ),
+    ).toBe(true)
+
+    // 4. Missing same-registry URL dependency (/r/responsive-overlay.json deleted)
+    const missingDepDir = createValidStaticClientFixture(tempDirs)
+    fs.rmSync(path.join(missingDepDir, "r", "responsive-overlay.json"))
+    const singleItemRegistry = JSON.stringify({
+      name: "systheme",
+      homepage: "https://systheme.dev",
+      items: [
+        {
+          name: "systheme-dialog",
+          type: "registry:ui",
+          registryDependencies: [
+            "dialog",
+            "https://systheme.dev/r/responsive-overlay.json",
+          ],
+        },
+      ],
+    })
+    fs.writeFileSync(
+      path.join(missingDepDir, "registry.json"),
+      singleItemRegistry,
+    )
+    fs.writeFileSync(
+      path.join(missingDepDir, "r", "registry.json"),
+      singleItemRegistry,
+    )
+    const missingDepRes = auditStaticBuild({
+      clientDir: missingDepDir,
+      env: PROD_ENV,
+    })
+    expect(missingDepRes.ok).toBe(false)
+    expect(
+      missingDepRes.errors.some(
+        (e) =>
+          e.includes("responsive-overlay") && /missing|unresolved/i.test(e),
+      ),
+    ).toBe(true)
+
+    // 5. Missing same-registry @namespace dependency
+    const missingNsDir = createValidStaticClientFixture(tempDirs)
+    fs.rmSync(path.join(missingNsDir, "r", "responsive-overlay.json"))
+    const nsRegistry = JSON.stringify({
+      name: "systheme",
+      homepage: "https://systheme.dev",
+      items: [
+        {
+          name: "systheme-dialog",
+          type: "registry:ui",
+          registryDependencies: ["@custom/missing-dep"],
+        },
+      ],
+    })
+    fs.writeFileSync(path.join(missingNsDir, "registry.json"), nsRegistry)
+    fs.writeFileSync(path.join(missingNsDir, "r", "registry.json"), nsRegistry)
+    fs.writeFileSync(
+      path.join(missingNsDir, "r", "systheme-dialog.json"),
+      JSON.stringify({
+        name: "systheme-dialog",
+        type: "registry:ui",
+        registryDependencies: ["@custom/missing-dep"],
+        files: [
+          {
+            path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+            type: "registry:ui",
+            content: "",
+          },
+        ],
+      }),
+    )
+    const missingNsRes = auditStaticBuild({
+      clientDir: missingNsDir,
+      env: {
+        ...PROD_ENV,
+        REGISTRY_CLI_ADDRESSING: "namespace",
+        REGISTRY_DEP_PREFIX: "@custom",
+      },
+    })
+    expect(missingNsRes.ok).toBe(false)
+    expect(missingNsRes.errors.some((e) => e.includes("missing-dep"))).toBe(
+      true,
+    )
+  })
+
+  it("F12: enforces independent expected routes, non-zero/expected previews, and non-empty per-page Markdown companions", () => {
+    // 1. Missing core route (/playgrounds) and missing custom expected route
+    const missingRouteDir = createValidStaticClientFixture(tempDirs)
+    fs.rmSync(path.join(missingRouteDir, "playgrounds", "index.html"))
+    const routeRes = auditStaticBuild({
+      clientDir: missingRouteDir,
+      env: PROD_ENV,
+      expectedRoutes: [
+        "/",
+        "/components",
+        "/docs",
+        "/docs/guides/getting-started",
+        "/playgrounds",
+      ],
+      expectedPreviewRoutes: [
+        "/preview/systheme-dialog-demo",
+        "/preview/landing-hero",
+      ],
+    })
+    expect(routeRes.ok).toBe(false)
+    expect(routeRes.errors.some((e) => e.includes("/playgrounds"))).toBe(true)
+    expect(
+      routeRes.errors.some((e) => e.includes("/docs/guides/getting-started")),
+    ).toBe(true)
+    expect(
+      routeRes.errors.some((e) => e.includes("/preview/landing-hero")),
+    ).toBe(true)
+
+    // 2. Zero preview HTML files emitted
+    const noPreviewsDir = createValidStaticClientFixture(tempDirs)
+    fs.rmSync(path.join(noPreviewsDir, "preview"), {
+      recursive: true,
+      force: true,
+    })
+    const noPreviewsRes = auditStaticBuild({
+      clientDir: noPreviewsDir,
+      env: PROD_ENV,
+    })
+    expect(noPreviewsRes.ok).toBe(false)
+    expect(noPreviewsRes.errors.some((e) => /preview/i.test(e))).toBe(true)
+
+    // 3. Empty per-page Markdown companion
+    const emptyMdDir = createValidStaticClientFixture(tempDirs)
+    fs.writeFileSync(
+      path.join(emptyMdDir, "docs", "components", "systheme-dialog.md"),
+      "   \n\t\n",
+    )
+    const emptyMdRes = auditStaticBuild({
+      clientDir: emptyMdDir,
+      env: PROD_ENV,
+    })
+    expect(emptyMdRes.ok).toBe(false)
+    expect(
+      emptyMdRes.errors.some(
+        (e) =>
+          e.includes("docs/components/systheme-dialog.md") && /Empty/i.test(e),
+      ),
+    ).toBe(true)
+  })
+
+  it("F13: rejects null, empty object, legacy stub, or zero-doc /api/search.json payloads", () => {
+    for (const payload of [
+      "null",
+      "{}",
+      JSON.stringify({ indexes: [] }),
+      JSON.stringify({
+        type: "advanced",
+        index: { indexes: {} },
+        docs: { docs: {}, count: 0 },
+      }),
+      JSON.stringify({
+        type: "unknown-engine",
+        index: { indexes: {} },
+        docs: { docs: { "1": { id: "a" } }, count: 1 },
+      }),
+    ]) {
+      const clientDir = createValidStaticClientFixture(tempDirs)
+      fs.writeFileSync(path.join(clientDir, "api", "search.json"), payload)
+      const res = auditStaticBuild({ clientDir, env: PROD_ENV })
+      expect(res.ok, `expected rejection for search.json=${payload}`).toBe(
+        false,
+      )
+      expect(res.errors.some((e) => e.includes("/api/search.json"))).toBe(true)
+    }
+  })
+
+  it("F14: rejects truncated 24-byte PNG headers, bad CRCs, missing IDAT, and missing IEND", () => {
+    // 1. 24-byte truncated header stub
+    const stubDir = createValidStaticClientFixture(tempDirs)
+    const truncated = new Uint8Array(24)
+    truncated.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
+    const view = new DataView(truncated.buffer)
+    view.setUint32(8, 13, false)
+    truncated.set([0x49, 0x48, 0x44, 0x52], 12)
+    view.setUint32(16, 1200, false)
+    view.setUint32(20, 630, false)
+    fs.writeFileSync(path.join(stubDir, "og", "index.png"), truncated)
+    const stubRes = auditStaticBuild({ clientDir: stubDir, env: PROD_ENV })
+    expect(stubRes.ok).toBe(false)
+    expect(stubRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
+
+    // 2. Corrupted CRC32 inside an otherwise complete PNG
+    const badCrcDir = createValidStaticClientFixture(tempDirs)
+    const corrupted = new Uint8Array(buildRealValidPng())
+    corrupted[29] = (corrupted[29]! ^ 0xff) & 0xff // flip IHDR CRC byte
+    fs.writeFileSync(path.join(badCrcDir, "og", "index.png"), corrupted)
+    const badCrcRes = auditStaticBuild({ clientDir: badCrcDir, env: PROD_ENV })
+    expect(badCrcRes.ok).toBe(false)
+    expect(badCrcRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
+
+    // 3. Truncated before IEND
+    const noIendDir = createValidStaticClientFixture(tempDirs)
+    const fullPng = buildRealValidPng()
+    fs.writeFileSync(
+      path.join(noIendDir, "og", "index.png"),
+      fullPng.subarray(0, fullPng.length - 12),
+    )
+    const noIendRes = auditStaticBuild({ clientDir: noIendDir, env: PROD_ENV })
+    expect(noIendRes.ok).toBe(false)
+    expect(noIendRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
+  })
+
+  it("F15: enforces Access-Control-Allow-Origin and required CORS/Content-Type directives in _headers", () => {
+    const clientDir = createValidStaticClientFixture(tempDirs)
+    const headersWithoutCors = VALID_HEADERS.replaceAll(
+      "  Access-Control-Allow-Origin: *\n",
+      "",
+    )
+    fs.writeFileSync(path.join(clientDir, "_headers"), headersWithoutCors)
+    const res = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(res.ok).toBe(false)
+    for (const rulePath of [
+      "/r/*",
+      "/registry.json",
+      "/llms.txt",
+      "/llms-full.txt",
+      "/docs/*.md",
+    ]) {
+      expect(
+        res.errors.some(
+          (e) =>
+            e.includes(rulePath) && e.includes("Access-Control-Allow-Origin"),
+        ),
+        `expected CORS error for ${rulePath}, got: ${res.errors.join("; ")}`,
+      ).toBe(true)
+    }
+  })
+
+  it("F16 & neon:F7: catches root-relative /assets/*.js imports, missing static chunks, missing isolation routes, and flat *.html routes", () => {
+    // 1. Root-relative /assets/*.js import & flat components.html / families.html
+    const flatDir = createValidStaticClientFixture(tempDirs)
+    const assetsDir = path.join(flatDir, "assets")
+    fs.mkdirSync(assetsDir, { recursive: true })
+    fs.rmSync(path.join(flatDir, "components"), {
+      recursive: true,
+      force: true,
+    })
+    fs.rmSync(path.join(flatDir, "families", "index.html"))
+
+    fs.writeFileSync(
+      path.join(assetsDir, "entry-root.js"),
+      'import "/assets/charts-root.js"; export const ok = 1;',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "charts-root.js"),
+      'export const cls = "recharts-wrapper";',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "families-root.js"),
+      'import { hl } from "/assets/missing-transitive.js"; export const x = hl;',
+    )
+
+    fs.writeFileSync(
+      path.join(flatDir, "components.html"),
+      buildHtmlDocument({
+        title: "Components",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/components",
+        ogImage: "https://systheme.dev/og/components.png",
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+        scripts: ["/assets/entry-root.js"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(flatDir, "families.html"),
+      buildHtmlDocument({
+        title: "Component Families",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/families",
+        ogImage: "https://systheme.dev/og/families.png",
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+        scripts: ["/assets/families-root.js"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(flatDir, "index.html"),
+      buildHtmlDocument({
+        title: "Systheme",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
+        jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+        scripts: ["/assets/missing-entry.js"],
+      }),
+    )
+
+    const flatRes = auditStaticBuild({ clientDir: flatDir, env: PROD_ENV })
+    expect(flatRes.ok).toBe(false)
+    expect(
+      flatRes.errors.some(
+        (e) => e.includes("/components") && e.includes("recharts"),
+      ),
+    ).toBe(true)
+    expect(
+      flatRes.errors.some(
+        (e) => e.includes("/families") && e.includes("missing-transitive.js"),
+      ),
+    ).toBe(true)
+    expect(
+      flatRes.errors.some(
+        (e) => e.includes("Route /") && e.includes("missing-entry.js"),
+      ),
+    ).toBe(true)
+
+    // 2. Missing isolation route (/components deleted) reports an explicit error
+    const missingIsoDir = createValidStaticClientFixture(tempDirs)
+    fs.rmSync(path.join(missingIsoDir, "components"), {
+      recursive: true,
+      force: true,
+    })
+    const missingIsoRes = auditStaticBuild({
+      clientDir: missingIsoDir,
+      env: PROD_ENV,
+    })
+    expect(missingIsoRes.ok).toBe(false)
+    expect(missingIsoRes.errors.some((e) => e.includes("/components"))).toBe(
+      true,
+    )
+  })
+
+  it("F17: scopes CSS theme-token declarations so unrelated selectors and unlinked lazy CSS chunks cannot mask missing tokens", () => {
+    const clientDir = createValidStaticClientFixture(tempDirs)
+    const assetsDir = path.join(clientDir, "assets")
+    fs.mkdirSync(assetsDir, { recursive: true })
+
+    fs.writeFileSync(
+      path.join(clientDir, "index.html"),
+      buildHtmlDocument({
+        title: "Systheme",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
+        jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+        stylesheets: ["/assets/app-main.css"],
+      }),
+    )
+
+    // Linked app stylesheet references --radius-secret and --color-lazy-only
+    fs.writeFileSync(
+      path.join(assetsDir, "app-main.css"),
+      [
+        ":root { --radius-md: 0.5rem; }",
+        ".unrelated-widget { --radius-secret: 0.25rem; }",
+        ".btn { border-radius: var(--radius-md); box-shadow: 0 0 0 var(--radius-secret); color: var(--color-lazy-only); }",
+      ].join("\n"),
+    )
+
+    // Separate UNLINKED lazy CSS file declares :root { --color-lazy-only }
+    fs.writeFileSync(
+      path.join(assetsDir, "lazy-route.css"),
+      ":root { --color-lazy-only: #123456; }\n.lazy { color: var(--color-lazy-only); }\n",
+    )
+
+    const res = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(res.ok).toBe(false)
+    expect(
+      res.errors.some(
+        (e) => e.includes("app-main.css") && e.includes("--radius-secret"),
+      ),
+    ).toBe(true)
+    expect(
+      res.errors.some(
+        (e) => e.includes("app-main.css") && e.includes("--color-lazy-only"),
+      ),
+    ).toBe(true)
+    // lazy-route.css itself uses its own :root declaration, so it should NOT fail.
+    expect(res.errors.some((e) => e.includes("lazy-route.css"))).toBe(false)
+  })
+
+  it("F23: requires blocking synchronous anti-FOUC inline <script> inside <head> before stylesheets", () => {
+    const deferredDir = createValidStaticClientFixture(tempDirs)
+    fs.writeFileSync(
+      path.join(deferredDir, "index.html"),
+      buildHtmlDocument({
+        title: "Systheme",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
+        jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+        stylesheets: ["/assets/app.css"],
+        antiFoucScriptTag:
+          '<script defer>(function(){document.documentElement.setAttribute("data-style","nova")})();</script>',
+      }),
+    )
+    const deferredRes = auditStaticBuild({
+      clientDir: deferredDir,
+      env: PROD_ENV,
+    })
+    expect(deferredRes.ok).toBe(false)
+    expect(
+      deferredRes.errors.some((e) =>
+        /anti-FOUC|blocking inline <script>/i.test(e),
+      ),
+    ).toBe(true)
+
+    const afterStyleDir = createValidStaticClientFixture(tempDirs)
+    fs.writeFileSync(
+      path.join(afterStyleDir, "index.html"),
+      buildHtmlDocument({
+        title: "Systheme",
+        robots: "index, follow",
+        canonical: "https://systheme.dev/",
+        ogImage: "https://systheme.dev/og/index.png",
+        jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
+        stylesheets: ["/assets/app.css"],
+        antiFoucAfterStylesheets: true,
+      }),
+    )
+    const afterStyleRes = auditStaticBuild({
+      clientDir: afterStyleDir,
+      env: PROD_ENV,
+    })
+    expect(afterStyleRes.ok).toBe(false)
+    expect(
+      afterStyleRes.errors.some((e) => /anti-FOUC|before.*stylesheet/i.test(e)),
+    ).toBe(true)
+  })
+})

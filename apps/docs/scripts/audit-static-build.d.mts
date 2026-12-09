@@ -1,6 +1,9 @@
 export interface AuditStaticBuildOptions {
   readonly clientDir?: string | undefined
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  readonly expectedRoutes?: readonly string[] | undefined
+  readonly expectedPreviewRoutes?: readonly string[] | undefined
+  readonly expectedRegistryItems?: readonly string[] | undefined
 }
 
 export interface AuditStaticBuildStats {

@@ -1,14 +1,17 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import ts from "typescript"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   CATALOG_COMPONENTS,
   CATALOG_HOOKS,
   CATALOG_ITEMS,
+  CATALOG_ITEMS_BY_NAME,
   CATALOG_STATS,
 } from "../../src/.generated/catalog"
+import { REGISTRY_SOURCES } from "../../src/.generated/sources"
 import {
   finalizeStatic404,
   stampStatic404Html,
@@ -69,6 +72,69 @@ describe("site-config and CLI addressing guards", () => {
     })
     expect(nsCfg.registryCliAddressing).toBe("namespace")
     expect(nsCfg.registryDepPrefix).toBe("@systheme")
+
+    const customNsCfg = resolveSiteConfig({
+      SITE_ENV: "production",
+      SITE_URL: "https://systheme.dev",
+      REGISTRY_CLI_ADDRESSING: "namespace",
+      REGISTRY_DEP_PREFIX: "@custom",
+    })
+    expect(customNsCfg.registryCliAddressing).toBe("namespace")
+    expect(customNsCfg.registryDepPrefix).toBe("@custom")
+    expect(
+      formatRegistryAddCommand("systheme-dialog", "pnpm", {}, customNsCfg),
+    ).toBe("pnpm dlx shadcn@latest add @custom/systheme-dialog")
+    expect(
+      formatRegistryAddCommand("systheme-dialog", "npm", {}, customNsCfg),
+    ).toBe("npx shadcn@latest add @custom/systheme-dialog")
+  })
+
+  it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", () => {
+    const viteConfigPath = path.resolve(__dirname, "../../vite.config.ts")
+    const viteConfigSource = fs.readFileSync(viteConfigPath, "utf8")
+    const sourceFile = ts.createSourceFile(
+      viteConfigPath,
+      viteConfigSource,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    )
+
+    const definedKeys = new Set<string>()
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isPropertyAssignment(node) &&
+        ((ts.isIdentifier(node.name) && node.name.text === "define") ||
+          (ts.isStringLiteral(node.name) && node.name.text === "define")) &&
+        ts.isObjectLiteralExpression(node.initializer)
+      ) {
+        for (const prop of node.initializer.properties) {
+          if (ts.isPropertyAssignment(prop)) {
+            if (ts.isStringLiteral(prop.name)) {
+              definedKeys.add(prop.name.text)
+            } else if (ts.isIdentifier(prop.name)) {
+              definedKeys.add(prop.name.text)
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sourceFile)
+
+    const requiredDefineKeys = [
+      "import.meta.env.SITE_ENV",
+      "import.meta.env.SITE_URL",
+      "import.meta.env.REGISTRY_ORIGIN",
+      "import.meta.env.REGISTRY_CLI_ADDRESSING",
+      "import.meta.env.REGISTRY_DEP_PREFIX",
+    ]
+    for (const key of requiredDefineKeys) {
+      expect(
+        definedKeys.has(key),
+        `apps/docs/vite.config.ts define must expose ${key} for SSR/client SiteConfig parity`,
+      ).toBe(true)
+    }
   })
 
   it("normalizes query/hash/path inputs to pure origin and rejects invalid schemes", () => {
@@ -267,6 +333,11 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: ["Jbmanllr/systheme/input-capability-context"],
           files: [
             {
+              path: "registry/core/lib/runtime/responsive-config-context.ts",
+              type: "registry:lib",
+              content: "export const ResponsiveConfigContext = null\n",
+            },
+            {
               path: "registry/core/hooks/use-responsive-surface.ts",
               type: "registry:hook",
               content: "export function useResponsiveSurface() {}\n",
@@ -307,6 +378,11 @@ describe("prepare-registry single-pass orchestrator", () => {
               content: "export const InputCapabilityContext = null\n",
             },
           ],
+          css: {
+            '[data-slot="dialog-overlay"]': {
+              display: "none",
+            },
+          },
           meta: { base: "base", tier: 1 },
         },
         // files[0] is a lib module; /navbar.tsx is later in files[]
@@ -556,12 +632,54 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(true)
     expect(fs.existsSync(path.join(generatedDir, "demos.ts"))).toBe(true)
     expect(fs.existsSync(path.join(generatedDir, "sources.ts"))).toBe(true)
-    expect(
-      fs.readFileSync(path.join(generatedDir, "catalog.ts"), "utf8"),
-    ).not.toContain("React.lazy")
+    const generatedCatalogTs = fs.readFileSync(
+      path.join(generatedDir, "catalog.ts"),
+      "utf8",
+    )
+    expect(generatedCatalogTs).not.toContain("React.lazy")
+    expect(generatedCatalogTs).toContain("export const CATALOG_ITEMS_BY_NAME")
+
+    const hookEntry = result.catalogHooks.find(
+      (h) => h.name === "use-responsive-surface",
+    )
+    expect(hookEntry?.entryFilePath).toBe(
+      "registry/core/hooks/use-responsive-surface.ts",
+    )
+
+    const hookItemSummary = result.catalogItems.find(
+      (i) => i.name === "use-responsive-surface",
+    )
+    expect(hookItemSummary?.internalDependencies).toEqual([
+      "input-capability-context",
+    ])
+    expect(hookItemSummary?.hostDependencies).toEqual([])
+    expect(hookItemSummary?.npmDependencies).toEqual([])
+
+    const demoItemSummary = result.catalogItems.find(
+      (i) => i.name === "navbar-demo",
+    )
+    expect(demoItemSummary?.internalDependencies).toEqual([
+      "input-capability-context",
+      "use-responsive-surface",
+      "navbar",
+    ])
+    expect(demoItemSummary?.hostDependencies).toEqual(["button"])
+    expect(demoItemSummary?.npmDependencies).toEqual(["@base-ui/react"])
+
+    const cssItemSummary = result.catalogItems.find(
+      (i) => i.name === "input-capability-context",
+    )
+    expect(cssItemSummary?.css).toEqual({
+      '[data-slot="dialog-overlay"]': { display: "none" },
+    })
+    const generatedSourcesTs = fs.readFileSync(
+      path.join(generatedDir, "sources.ts"),
+      "utf8",
+    )
+    expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (23 Breakpoint-adaptive, 30 extended, 7 hooks, 98 total items)", () => {
+  it("confirms live prepared catalog invariants (23 Breakpoint-adaptive, 30 extended, 7 hooks, 98 total items, transitive item deps & manifest CSS)", () => {
     expect(CATALOG_STATS.publicComponents).toBe(30)
     expect(CATALOG_STATS.hooks).toBe(7)
     expect(CATALOG_STATS.totalItems).toBe(98)
@@ -577,6 +695,413 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(
       CATALOG_COMPONENTS.some((c) => c.name.startsWith("responsive-")),
     ).toBe(false)
+
+    // F35: Every hook points to its registry/core/hooks/<name>.ts entrypoint, never a helper lib.
+    for (const hook of CATALOG_HOOKS) {
+      expect(hook.entryFilePath).toBe(`registry/core/hooks/${hook.name}.ts`)
+    }
+
+    // F8: Non-component items (standalone hooks, demos) expose transitive dependencies and manifest CSS.
+    const surfaceHookItem = CATALOG_ITEMS_BY_NAME["use-responsive-surface"]
+    expect(surfaceHookItem?.internalDependencies.length).toBeGreaterThanOrEqual(
+      4,
+    )
+    expect(surfaceHookItem?.internalDependencies).toContain("responsive-engine")
+
+    const dialogDemoItem = CATALOG_ITEMS_BY_NAME["systheme-dialog-demo"]
+    expect(dialogDemoItem?.internalDependencies).toContain("systheme-dialog")
+    expect(dialogDemoItem?.internalDependencies).toContain("responsive-overlay")
+    expect(dialogDemoItem?.hostDependencies).toContain("dialog")
+    expect(dialogDemoItem?.hostDependencies).toContain("drawer")
+    expect(dialogDemoItem?.hostDependencies).toContain("sheet")
+
+    const overlayItem = CATALOG_ITEMS_BY_NAME["responsive-overlay"]
+    expect(overlayItem?.css).toBeDefined()
+    expect(Object.keys(overlayItem?.css ?? {}).length).toBeGreaterThan(0)
+    expect(REGISTRY_SOURCES["responsive-overlay"]?.css).toEqual(
+      overlayItem?.css,
+    )
+    expect(REGISTRY_SOURCES["navbar"]?.css).toBeDefined()
+    expect(REGISTRY_SOURCES["use-responsive-surface"]?.css).toBeUndefined()
+  })
+
+  it("rewrites registry dependencies with a custom REGISTRY_DEP_PREFIX namespace in prepareRegistry", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const { rewriteBuiltOutput } =
+      await import("../../../../scripts/build-registry.mjs")
+
+    const rootDir = makeTempDir("docs-custom-ns-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const result = prepareRegistry({
+      rootDir,
+      docsDir,
+      componentDocsDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+        REGISTRY_CLI_ADDRESSING: "namespace",
+        REGISTRY_DEP_PREFIX: "@custom",
+      },
+      previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
+      assembleRegistry: () => ({
+        $schema: "https://ui.shadcn.com/schema/registry.json",
+        name: "systheme",
+        homepage: "https://systheme.dev",
+        items: [
+          {
+            name: "runtime-primitives",
+            type: "registry:lib",
+            title: "Runtime Primitives",
+            description: "Runtime helpers",
+            categories: ["foundation"],
+            dependencies: [],
+            registryDependencies: [],
+            files: [
+              {
+                path: "registry/core/lib/runtime-primitives.ts",
+                type: "registry:lib",
+                content: "export const ok = true\n",
+              },
+            ],
+            meta: { base: "base", tier: 1 },
+          },
+          {
+            name: "use-custom-hook",
+            type: "registry:hook",
+            title: "useCustomHook",
+            description: "Custom hook",
+            categories: ["foundation"],
+            dependencies: [],
+            registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
+            files: [
+              {
+                path: "registry/core/hooks/use-custom-hook.ts",
+                type: "registry:hook",
+                content: "export function useCustomHook() {}\n",
+              },
+            ],
+            meta: { base: "base", tier: 1 },
+          },
+        ],
+      }),
+      runBuild: ({ outputDir, serialized }) => {
+        fs.mkdirSync(outputDir, { recursive: true })
+        const parsed = JSON.parse(serialized)
+        fs.writeFileSync(
+          path.join(outputDir, "registry.json"),
+          `${JSON.stringify(parsed, null, 2)}\n`,
+          "utf8",
+        )
+        for (const item of parsed.items) {
+          fs.writeFileSync(
+            path.join(outputDir, `${item.name}.json`),
+            `${JSON.stringify(
+              {
+                $schema: "https://ui.shadcn.com/schema/registry-item.json",
+                ...item,
+              },
+              null,
+              2,
+            )}\n`,
+            "utf8",
+          )
+        }
+        return 0
+      },
+      rewriteOutput: (outputDir, prefix) =>
+        rewriteBuiltOutput(outputDir, prefix),
+    })
+
+    expect(result.config.registryCliAddressing).toBe("namespace")
+    expect(result.config.registryDepPrefix).toBe("@custom")
+    const hookJson = JSON.parse(
+      fs.readFileSync(
+        path.join(docsDir, "public", "r", "use-custom-hook.json"),
+        "utf8",
+      ),
+    ) as { readonly registryDependencies?: readonly string[] }
+    expect(hookJson.registryDependencies).toEqual([
+      "@custom/runtime-primitives",
+    ])
+  })
+
+  it("rejects malformed http(s) URLs, query/fragment strings, and invalid @ namespaces in REGISTRY_DEP_PREFIX", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-bad-prefix-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const invalidCases: Array<{
+      readonly label: string
+      readonly env: Record<string, string>
+    }> = [
+      {
+        label: "malformed host with space",
+        env: { REGISTRY_DEP_PREFIX: "https://bad host/r" },
+      },
+      {
+        label: "query string in URL prefix",
+        env: { REGISTRY_DEP_PREFIX: "https://example.com/r?build=one" },
+      },
+      {
+        label: "empty trailing query marker",
+        env: { REGISTRY_DEP_PREFIX: "https://example.com/r?" },
+      },
+      {
+        label: "hash fragment in URL prefix",
+        env: { REGISTRY_DEP_PREFIX: "https://example.com/r#frag" },
+      },
+      {
+        label: "bare @ namespace",
+        env: {
+          REGISTRY_CLI_ADDRESSING: "namespace",
+          REGISTRY_DEP_PREFIX: "@",
+        },
+      },
+      {
+        label: "hyphen-leading @ namespace",
+        env: {
+          REGISTRY_CLI_ADDRESSING: "namespace",
+          REGISTRY_DEP_PREFIX: "@-invalid",
+        },
+      },
+      {
+        label: "slash-bearing @ namespace",
+        env: {
+          REGISTRY_CLI_ADDRESSING: "namespace",
+          REGISTRY_DEP_PREFIX: "@team/sub",
+        },
+      },
+      {
+        label: "whitespace-bearing @ namespace",
+        env: {
+          REGISTRY_CLI_ADDRESSING: "namespace",
+          REGISTRY_DEP_PREFIX: "@team bad",
+        },
+      },
+    ]
+
+    for (const testCase of invalidCases) {
+      expect(
+        () =>
+          prepareRegistry({
+            rootDir,
+            docsDir,
+            componentDocsDir,
+            env: testCase.env,
+            previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
+            assembleRegistry: () => ({
+              $schema: "https://ui.shadcn.com/schema/registry.json",
+              name: "systheme",
+              homepage: "http://localhost:5173",
+              items: [],
+            }),
+            runBuild: ({ outputDir }) => {
+              fs.mkdirSync(outputDir, { recursive: true })
+              fs.writeFileSync(
+                path.join(outputDir, "registry.json"),
+                '{"items":[]}\n',
+                "utf8",
+              )
+              return 0
+            },
+            rewriteOutput: () => new Map(),
+          }),
+        `expected prepareRegistry to reject ${testCase.label}`,
+      ).toThrow(/REGISTRY_DEP_PREFIX/i)
+    }
+  })
+
+  it("throws if a GitHub prefix leaks inside hosted item file contents or serialized /r/<item>.json", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-content-leak-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    for (const leakedPrefix of [
+      "Jbmanllr/systheme/",
+      "Jbmanllr/shadcn-extended/",
+    ]) {
+      const leakedItems = new Map([
+        [
+          "runtime-primitives",
+          {
+            name: "runtime-primitives",
+            type: "registry:lib",
+            title: "Runtime Primitives",
+            description: "Clean description",
+            categories: ["foundation"],
+            registryDependencies: [],
+            files: [
+              {
+                path: "registry/core/lib/runtime-primitives.ts",
+                type: "registry:lib",
+                content: `// Install via ${leakedPrefix}runtime-primitives\nexport const x = 1\n`,
+              },
+            ],
+            meta: { base: "base", tier: 1 },
+          },
+        ],
+      ])
+
+      expect(() =>
+        prepareRegistry({
+          rootDir,
+          docsDir,
+          componentDocsDir,
+          env: { SITE_URL: "https://docs.example.test" },
+          previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
+          assembleRegistry: () => ({
+            $schema: "https://ui.shadcn.com/schema/registry.json",
+            name: "systheme",
+            homepage: "https://docs.example.test",
+            items: [],
+          }),
+          runBuild: ({ outputDir }) => {
+            fs.mkdirSync(outputDir, { recursive: true })
+            fs.writeFileSync(
+              path.join(outputDir, "registry.json"),
+              '{"items":[]}\n',
+              "utf8",
+            )
+            return 0
+          },
+          rewriteOutput: () => leakedItems,
+        }),
+      ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
+    }
+  })
+
+  it("throws when a registry:hook item is missing or has ambiguous /<name>.ts entry files", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-hook-entry-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const runWithHookFiles = (
+      files: ReadonlyArray<{
+        readonly path: string
+        readonly type: string
+        readonly content: string
+      }>,
+    ) =>
+      prepareRegistry({
+        rootDir,
+        docsDir,
+        componentDocsDir,
+        env: { SITE_URL: "https://docs.example.test" },
+        previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
+        assembleRegistry: () => ({
+          $schema: "https://ui.shadcn.com/schema/registry.json",
+          name: "systheme",
+          homepage: "https://docs.example.test",
+          items: [],
+        }),
+        runBuild: ({ outputDir }) => {
+          fs.mkdirSync(outputDir, { recursive: true })
+          fs.writeFileSync(
+            path.join(outputDir, "registry.json"),
+            '{"items":[]}\n',
+            "utf8",
+          )
+          return 0
+        },
+        rewriteOutput: () =>
+          new Map([
+            [
+              "use-sample",
+              {
+                name: "use-sample",
+                type: "registry:hook",
+                title: "useSample",
+                description: "Hook",
+                categories: ["foundation"],
+                registryDependencies: [],
+                files,
+                meta: { base: "base", tier: 1 },
+              },
+            ],
+          ]),
+      })
+
+    expect(() =>
+      runWithHookFiles([
+        {
+          path: "registry/core/lib/sample-helper.ts",
+          type: "registry:lib",
+          content: "export const helper = 1\n",
+        },
+      ]),
+    ).toThrow(/use-sample.*\/use-sample\.ts/i)
+
+    expect(() =>
+      runWithHookFiles([
+        {
+          path: "registry/core/hooks/use-sample.ts",
+          type: "registry:hook",
+          content: "export function useSample() {}\n",
+        },
+        {
+          path: "registry/core/hooks/alt/use-sample.ts",
+          type: "registry:hook",
+          content: "export function useSample() {}\n",
+        },
+      ]),
+    ).toThrow(/ambiguous.*use-sample/i)
+  })
+
+  it("classifies default-exported demos as 'default' instead of misreporting their local function name", async () => {
+    const { extractDemoExportName } =
+      await import("../../scripts/prepare-registry.mjs")
+
+    expect(
+      extractDemoExportName(
+        "export default function SampleDemo() { return null }\n",
+        "sample-demo.tsx",
+      ),
+    ).toBe("default")
+
+    expect(
+      extractDemoExportName(
+        "export default function () { return null }\n",
+        "anon-demo.tsx",
+      ),
+    ).toBe("default")
+
+    expect(
+      extractDemoExportName(
+        "const SampleDemo = () => null\nexport default SampleDemo\n",
+        "assign-demo.tsx",
+      ),
+    ).toBe("default")
+
+    expect(
+      extractDemoExportName(
+        "export function SampleDemo() { return null }\nexport default SampleDemo\n",
+        "both-demo.tsx",
+      ),
+    ).toBe("SampleDemo")
+
+    expect(() =>
+      extractDemoExportName(
+        "function InternalHelper() { return null }\n",
+        "no-export-demo.tsx",
+      ),
+    ).toThrow(/Could not extract exported demo symbol/)
   })
 
   it("throws if any Jbmanllr/systheme/ or legacy Jbmanllr/shadcn-extended/ leak survives rewriting", async () => {

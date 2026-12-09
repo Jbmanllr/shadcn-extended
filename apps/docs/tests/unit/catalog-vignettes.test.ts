@@ -362,6 +362,31 @@ function scanVignetteAst(
     }
 
     if (
+      ts.isExportDeclaration(node) &&
+      !node.isTypeOnly &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const isAllTypeOnlySpecifiers =
+        node.exportClause !== undefined &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((spec) => spec.isTypeOnly)
+      if (!isAllTypeOnlySpecifiers) {
+        const specifier = node.moduleSpecifier.text
+        for (const [pattern, label] of FORBIDDEN_IMPORT_PATTERNS) {
+          if (pattern.test(specifier)) {
+            violations.push({
+              file: fileName,
+              kind: "forbidden-import",
+              detail: `${label} (${specifier})`,
+            })
+          }
+        }
+      }
+    }
+
+    if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments.length > 0
@@ -1447,6 +1472,10 @@ describe("static AST vignette isolation guard", () => {
       import { ResponsiveContainer } from "recharts"
       import { codeToHtml } from "shiki"
       import { Button } from "@/components/ui/button"
+      export { Button as ReExportedButton } from "@/components/ui/button"
+      export * from "recharts"
+      export type { ComponentProps } from "@/components/ui/button"
+      export { type ReactNode } from "recharts"
       const roleVal = ("navigation" as const) satisfies string
       const hoistedHeading = <h3>Forbidden Heading</h3>
       function SafeShadowedHelper(roleVal: string) {
@@ -1483,7 +1512,7 @@ describe("static AST vignette isolation guard", () => {
     const importViolations = violations.filter(
       (v) => v.kind === "forbidden-import",
     )
-    expect(importViolations).toHaveLength(3)
+    expect(importViolations).toHaveLength(5)
 
     const roleViolations = violations.filter((v) => v.kind === "landmark-role")
     expect(roleViolations).toHaveLength(2)

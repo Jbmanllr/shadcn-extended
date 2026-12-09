@@ -1,5 +1,5 @@
 import { createRequire } from "node:module"
-import type { Browser, BrowserContext, Locator, Page } from "playwright"
+import type { Browser, BrowserContext, Frame, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
 const require = createRequire(import.meta.url)
@@ -93,20 +93,17 @@ interface AxeViolationSummary {
   readonly nodes: readonly string[]
 }
 
-export async function runAxeAudit(
-  page: Page,
-  options: {
-    readonly label?: string
-    readonly includeRules?: readonly string[]
-  } = {},
-): Promise<void> {
-  const hasAxe = await page.evaluate(() =>
+async function runAxeInFrame(
+  frame: Frame,
+  includeRules: readonly string[] | undefined,
+): Promise<AxeViolationSummary[]> {
+  const hasAxe = await frame.evaluate(() =>
     Boolean((window as unknown as { axe?: unknown }).axe),
   )
   if (!hasAxe) {
-    await page.addScriptTag({ path: AXE_SCRIPT_PATH })
+    await frame.addScriptTag({ path: AXE_SCRIPT_PATH })
   }
-  const violations = await page.evaluate(async (ruleIds) => {
+  return frame.evaluate(async (ruleIds) => {
     const axe = (
       window as unknown as {
         axe: {
@@ -125,10 +122,12 @@ export async function runAxeAudit(
       }
     ).axe
 
-    const runOptions =
-      Array.isArray(ruleIds) && ruleIds.length > 0
+    const runOptions: Record<string, unknown> = {
+      iframes: false,
+      ...(Array.isArray(ruleIds) && ruleIds.length > 0
         ? { runOnly: { type: "rule", values: ruleIds } }
-        : {}
+        : {}),
+    }
 
     const results = await axe.run(document, runOptions)
     return results.violations.map((v) => ({
@@ -137,12 +136,58 @@ export async function runAxeAudit(
       description: v.description,
       nodes: v.nodes.map((n) => n.target.join(" > ")),
     }))
-  }, options.includeRules ?? null)
+  }, includeRules ?? null)
+}
 
-  expect(
-    violations as AxeViolationSummary[],
-    `axe-core violations on ${options.label ?? page.url()}`,
-  ).toEqual([])
+export async function runAxeAudit(
+  page: Page,
+  options: {
+    readonly label?: string
+    readonly includeRules?: readonly string[]
+  } = {},
+): Promise<void> {
+  const baseLabel = options.label ?? page.url()
+  const mainViolations = await runAxeInFrame(
+    page.mainFrame(),
+    options.includeRules,
+  )
+  expect(mainViolations, `axe-core violations on ${baseLabel}`).toEqual([])
+
+  let pageOrigin: string
+  try {
+    pageOrigin = new URL(page.url()).origin
+  } catch {
+    return
+  }
+
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame() || frame.isDetached()) {
+      continue
+    }
+    const frameUrl = frame.url()
+    if (!frameUrl || frameUrl === "about:blank") {
+      continue
+    }
+    let parsedFrameUrl: URL
+    try {
+      parsedFrameUrl = new URL(frameUrl)
+    } catch {
+      continue
+    }
+    if (parsedFrameUrl.origin !== pageOrigin) {
+      continue
+    }
+
+    await frame.waitForLoadState("domcontentloaded").catch(() => {})
+    if (frame.isDetached()) {
+      continue
+    }
+    const frameViolations = await runAxeInFrame(frame, options.includeRules)
+    expect(
+      frameViolations,
+      `axe-core violations on ${baseLabel} [iframe ${parsedFrameUrl.pathname}]`,
+    ).toEqual([])
+  }
 }
 
 export async function getModShortcutKey(page: Page): Promise<string> {
@@ -168,8 +213,10 @@ export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
 export async function measureClsDuringAction(
   page: Page,
   action: () => Promise<void>,
+  options: { readonly includeRecentInput?: boolean } = {},
 ): Promise<number> {
-  await page.evaluate(() => {
+  const includeRecentInput = Boolean(options.includeRecentInput)
+  await page.evaluate((countRecentInput) => {
     const w = window as unknown as {
       __e2eClsTotal?: number
       __e2eClsObserver?: PerformanceObserver
@@ -182,14 +229,17 @@ export async function measureClsDuringAction(
           value?: number
           hadRecentInput?: boolean
         }
-        if (!shift.hadRecentInput && typeof shift.value === "number") {
+        if (
+          (countRecentInput || !shift.hadRecentInput) &&
+          typeof shift.value === "number"
+        ) {
           w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
         }
       }
     })
     observer.observe({ type: "layout-shift", buffered: false })
     w.__e2eClsObserver = observer
-  })
+  }, includeRecentInput)
 
   await action()
 
@@ -390,6 +440,22 @@ export async function assertNavbarGeometry(
         `${label} rightmost link "${lastLink.text}" must not clip past navbar-nav`,
       ).toBeLessThanOrEqual(metrics.navRight + 1)
     }
+  } else {
+    const mobileTrigger = metrics.controls.find(
+      (ctrl) => ctrl.name === "mobile-nav-trigger",
+    )
+    expect(
+      mobileTrigger,
+      `${label} must render visible [data-slot="mobile-nav-trigger"] on non-desktop viewports`,
+    ).toBeDefined()
+    expect(
+      mobileTrigger?.width ?? 0,
+      `${label} [data-slot="mobile-nav-trigger"] width`,
+    ).toBeGreaterThanOrEqual(24)
+    expect(
+      mobileTrigger?.height ?? 0,
+      `${label} [data-slot="mobile-nav-trigger"] height`,
+    ).toBeGreaterThanOrEqual(24)
   }
 }
 
@@ -413,9 +479,9 @@ export async function assertDocsLayoutGeometry(
     const badgesRect = document
       .querySelector<HTMLElement>('[data-slot="docs-component-badges"]')
       ?.getBoundingClientRect()
-    const handoffBtn =
-      document.querySelector<HTMLElement>('[data-slot="ai-handoff-trigger"]') ??
-      document.querySelector<HTMLElement>('[data-slot="ai-handoff-menu"]')
+    const handoffBtn = document.querySelector<HTMLElement>(
+      '[data-slot="ai-handoff-control"]',
+    )
     const handoffRect = handoffBtn?.getBoundingClientRect()
 
     const tocText = ndToc?.textContent ?? ""
@@ -455,6 +521,8 @@ export async function assertDocsLayoutGeometry(
       tocHasObjectObject: tocText.includes("[object Object]"),
       bodyHasObjectObject,
       sidebarPaddingStart,
+      handoffWidth: handoffRect?.width ?? 0,
+      handoffHeight: handoffRect?.height ?? 0,
       overlapTitleBadges: rectsOverlap(h1Rect, badgesRect),
       overlapTitleHandoff: rectsOverlap(h1Rect, handoffRect),
       overlapBadgesHandoff: rectsOverlap(badgesRect, handoffRect),
@@ -464,6 +532,14 @@ export async function assertDocsLayoutGeometry(
   })
 
   expect(metrics.overflowX, `${label} horizontal overflow`).toBe(false)
+  expect(
+    metrics.handoffWidth,
+    `${label} [data-slot="ai-handoff-control"] rendered width`,
+  ).toBeGreaterThan(0)
+  expect(
+    metrics.handoffHeight,
+    `${label} [data-slot="ai-handoff-control"] rendered height`,
+  ).toBeGreaterThan(0)
   expect(
     metrics.tocHasObjectObject,
     `${label} TOC contains [object Object]`,
