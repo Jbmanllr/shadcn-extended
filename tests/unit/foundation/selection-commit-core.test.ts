@@ -62,6 +62,13 @@ describe("selection-commit-core", () => {
     expect(areSetValuesEqual([1, 1, 2], [1, 2, 2], Object.is)).toBe(false)
     expect(areSetValuesEqual([1, 2, 1], [1, 1, 2])).toBe(true)
     expect(areSetValuesEqual([1, 2, 1], [1, 1, 2], Object.is)).toBe(true)
+    // SameValueZero consistency across length-1 and length>=2 default paths
+    expect(areSetValuesEqual([-0], [0])).toBe(true)
+    expect(areSetValuesEqual([0], [-0])).toBe(true)
+    expect(areSetValuesEqual([-0, 1], [0, 1])).toBe(true)
+    expect(areSetValuesEqual([NaN], [NaN])).toBe(true)
+    expect(areSetValuesEqual([NaN, 1], [1, NaN])).toBe(true)
+    expect(areSetValuesEqual([-0], [0], Object.is)).toBe(false)
     expect(
       areSetValuesEqual(
         [{ id: 1 }, { id: 2 }],

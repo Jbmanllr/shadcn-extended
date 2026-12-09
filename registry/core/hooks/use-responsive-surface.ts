@@ -83,7 +83,9 @@ export function useCompiledBreakpointValue<TValue>(
     for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
       const entry = transitionQueries[i]
       if (entry !== undefined && getMediaQuerySnapshot(entry.query, false)) {
-        const matched = compiled.table[entry.tier]
+        const matched = Object.hasOwn(compiled.table, entry.tier)
+          ? compiled.table[entry.tier]
+          : undefined
         if (matched !== undefined) {
           return matched
         }
@@ -96,7 +98,13 @@ export function useCompiledBreakpointValue<TValue>(
     if (isDisabled) {
       return disabledValue as TValue
     }
-    return compiled.table[breakpointConfig.ssrBreakpoint] ?? compiled.table.base
+    const matched = Object.hasOwn(
+      compiled.table,
+      breakpointConfig.ssrBreakpoint,
+    )
+      ? compiled.table[breakpointConfig.ssrBreakpoint]
+      : undefined
+    return matched ?? compiled.table.base
   }, [breakpointConfig.ssrBreakpoint, compiled, disabledValue, isDisabled])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)

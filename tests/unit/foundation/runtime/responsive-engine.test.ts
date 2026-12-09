@@ -1346,6 +1346,44 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
     expect(warnSpy).toHaveBeenCalled()
   })
 
+  it("handles prototype-named Breakpoints (__proto__ and Object.prototype keys) safely without corrupting dictionaries", () => {
+    const protoInput = Object.defineProperty({ base: "drawer" }, "__proto__", {
+      value: "dialog",
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    }) as unknown as ResponsiveInput<"dialog", string>
+
+    const frozen = cloneAndFreezeResponsiveInput(protoInput)
+    expect(Object.hasOwn(frozen as object, "__proto__")).toBe(true)
+    expect((frozen as Record<string, string>)["__proto__"]).toBe("dialog")
+    expect(Object.getPrototypeOf(frozen)).toBeNull()
+    expect((frozen as Record<string, unknown>)["toString"]).toBeUndefined()
+
+    const customBreakpoints = Object.defineProperty(
+      { sm: "40rem" },
+      "__proto__",
+      { value: "60rem", enumerable: true, configurable: true, writable: true },
+    ) as Readonly<Record<string, string>>
+
+    const compiled = compileResponsiveTable(protoInput, "dialog", {
+      breakpoints: customBreakpoints,
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+    })
+
+    expect(Object.getPrototypeOf(compiled.table)).toBeNull()
+    expect(Object.hasOwn(compiled.table, "__proto__")).toBe(true)
+    expect(compiled.table["__proto__"]).toEqual({ surface: "dialog" })
+    expect(
+      (compiled.table as Record<string, unknown>)["toString"],
+    ).toBeUndefined()
+    expect(compiled.transitions).toEqual(["__proto__"])
+
+    // Prototype keys must not leak from plain breakpoints objects into buildTransitionQueries
+    const queries = buildTransitionQueries(["toString"], { sm: "40rem" })
+    expect(queries).toEqual([{ tier: "toString", query: "(min-width: 0px)" }])
+  })
+
   it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {
     const configSource = fs.readFileSync(
       path.resolve("registry/core/lib/runtime/responsive-config.ts"),

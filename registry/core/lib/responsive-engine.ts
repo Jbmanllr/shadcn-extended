@@ -394,7 +394,7 @@ export function compileBreakpointCascade<TValue>({
   }
 
   let current = fallbackValue
-  const table: Record<string, TValue> = {}
+  const table = Object.create(null) as Record<string, TValue>
   const transitions: string[] = []
 
   for (const tier of allTiers) {
@@ -708,7 +708,7 @@ export function cloneAndFreezeResponsiveInput<
   if (value == null || typeof value !== "object") {
     return value as Readonly<TInput>
   }
-  const result: Record<string, string> = {}
+  const result = Object.create(null) as Record<string, string>
   const record: Readonly<Record<string, unknown>> = value
   for (const tier of Object.keys(record)) {
     const entry = record[tier]
@@ -1040,7 +1040,9 @@ export function buildTransitionQueries(
 
   const cacheEntry = getRootBreakpointCacheEntry(breakpoints)
   return transitions.map((tier) => {
-    const fallbackValue = breakpoints[tier] ?? "0px"
+    const fallbackValue =
+      (Object.hasOwn(breakpoints, tier) ? breakpoints[tier] : undefined) ??
+      "0px"
     const minWidth = resolveBreakpointValue(tier, fallbackValue, cacheEntry)
     return {
       tier,
