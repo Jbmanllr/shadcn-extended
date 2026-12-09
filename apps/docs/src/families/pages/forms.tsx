@@ -227,7 +227,7 @@ function CheckboxShowcase() {
 function FieldShowcase() {
   const workspaceId = useId()
   const emailId = useId()
-  const [workspace, setWorkspace] = useState("shadcn-extended")
+  const [workspace, setWorkspace] = useState("systheme")
   const [email, setEmail] = useState("invalid-email")
   const emailInvalid = !email.includes("@") || !email.includes(".")
 
@@ -288,7 +288,7 @@ function InputShowcase() {
 
       <Field data-disabled={true}>
         <FieldLabel htmlFor={registryId}>Registry namespace</FieldLabel>
-        <Input id={registryId} value="@shadcn-extended" disabled readOnly />
+        <Input id={registryId} value="@systheme" disabled readOnly />
       </Field>
     </FieldGroup>
   )

@@ -63,7 +63,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
         </div>
       </div>
       <div className="h-5 rounded-sm border border-input bg-background px-2 text-[8.5px] leading-5 text-muted-foreground">
-        shadcn-extended
+        systheme
       </div>
       <div className="flex justify-between pt-0.5">
         <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[8.5px]">
@@ -90,7 +90,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
         @base-ui/react
       </div>
       <div className="rounded-md border border-border bg-background/85 px-2 py-1 font-mono text-[8.5px] text-muted-foreground">
-        shadcn-extended
+        systheme
       </div>
     </div>
   ),

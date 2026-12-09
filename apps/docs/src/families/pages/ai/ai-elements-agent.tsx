@@ -380,9 +380,7 @@ function ToolAndConfirmationCard() {
             <ItemContent>
               <ItemTitle>Approve command execution</ItemTitle>
               <ItemDescription>
-                <code>
-                  pnpm --filter @shadcn-extended/docs sync:styles --check
-                </code>
+                <code>pnpm --filter @systheme/docs sync:styles --check</code>
               </ItemDescription>
             </ItemContent>
             <ItemActions>

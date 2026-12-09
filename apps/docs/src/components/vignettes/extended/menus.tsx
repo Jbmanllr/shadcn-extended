@@ -1,15 +1,15 @@
 import type { ReactNode } from "react"
 
 export const MENU_VIGNETTE_SLUGS = [
-  "responsive-context-menu",
-  "responsive-dropdown-menu",
-  "responsive-menubar",
+  "systheme-context-menu",
+  "systheme-dropdown-menu",
+  "systheme-menubar",
 ] as const
 
 export type MenuVignetteSlug = (typeof MENU_VIGNETTE_SLUGS)[number]
 
 const MENU_VIGNETTES: Readonly<Record<MenuVignetteSlug, () => ReactNode>> = {
-  "responsive-context-menu": () => (
+  "systheme-context-menu": () => (
     <div className="relative flex h-[88%] w-[90%] items-center justify-center rounded-lg border border-dashed border-border bg-background/50">
       <span className="text-[9px] text-muted-foreground">
         Right-click canvas
@@ -32,7 +32,7 @@ const MENU_VIGNETTES: Readonly<Record<MenuVignetteSlug, () => ReactNode>> = {
     </div>
   ),
 
-  "responsive-dropdown-menu": () => (
+  "systheme-dropdown-menu": () => (
     <div className="flex w-[74%] flex-col items-start gap-1.5">
       <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center gap-1 px-2 text-[9.5px]">
         Actions <span className="text-[8px] opacity-60">▾</span>
@@ -53,7 +53,7 @@ const MENU_VIGNETTES: Readonly<Record<MenuVignetteSlug, () => ReactNode>> = {
     </div>
   ),
 
-  "responsive-menubar": () => (
+  "systheme-menubar": () => (
     <div className="flex w-[86%] flex-col items-start gap-1">
       <div className="inline-flex items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-2xs">
         <span className="rounded-sm bg-accent px-2 py-0.5 text-[9.5px] font-medium text-accent-foreground">

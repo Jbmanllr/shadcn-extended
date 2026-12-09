@@ -40,7 +40,7 @@ beforeAll(async () => {
       "/families/data-display",
       "/families/feedback",
       "/families/ai",
-      "/docs/components/responsive-dialog",
+      "/docs/components/systheme-dialog",
       "/playgrounds",
     ]) {
       await warmupPage.goto(`${baseUrl}${routePath}`, {
@@ -133,7 +133,7 @@ async function verifyDevFamilyRoutes(
 }
 
 describe("Live react-router dev regression suite", () => {
-  it("serves /, /components, /docs, /docs/guides/getting-started, /docs/components/responsive-dialog, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
+  it("serves /, /components, /docs, /docs/guides/getting-started, /docs/components/systheme-dialog, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
     })
@@ -146,7 +146,7 @@ describe("Live react-router dev regression suite", () => {
         "/components",
         "/docs",
         "/docs/guides/getting-started",
-        "/docs/components/responsive-dialog",
+        "/docs/components/systheme-dialog",
         "/playgrounds",
         "/playgrounds/faceted-filter",
       ]) {
@@ -191,7 +191,7 @@ describe("Live react-router dev regression suite", () => {
         }
       }
 
-      // 2. Real client-side navigation: /components -> /docs/components/responsive-dialog
+      // 2. Real client-side navigation: /components -> /docs/components/systheme-dialog
       const componentsRes = await page.goto(`${baseUrl}/components`, {
         waitUntil: "networkidle",
       })
@@ -214,19 +214,19 @@ describe("Live react-router dev regression suite", () => {
         .toBe(UNIFIED_COUNTS.total)
       await page
         .locator(
-          '[data-component-card="responsive-dialog"] a[href="/docs/components/responsive-dialog"]',
+          '[data-component-card="systheme-dialog"] a[href="/docs/components/systheme-dialog"]',
         )
         .click()
-      await page.waitForURL("**/docs/components/responsive-dialog")
+      await page.waitForURL("**/docs/components/systheme-dialog")
       await page.locator("#nd-page h1").waitFor({ state: "visible" })
       await expect
         .poll(
           async () => (await page.locator("#nd-page h1").textContent()) ?? "",
         )
-        .toContain("Responsive Dialog")
+        .toContain("Systheme Dialog")
       await assertDocsLayoutGeometry(page, {
         desktop: true,
-        label: "dev desktop client-nav /docs/components/responsive-dialog",
+        label: "dev desktop client-nav /docs/components/systheme-dialog",
       })
 
       // 2b. Switch shadcn sidebar layout variants (floating -> inset -> sidebar) with persistence
@@ -241,25 +241,23 @@ describe("Live react-router dev regression suite", () => {
               layout: document
                 .querySelector("#nd-docs-layout")
                 ?.getAttribute("data-sidebar-variant"),
-              stored: window.localStorage.getItem(
-                "shadcn-extended:sidebar-variant",
-              ),
+              stored: window.localStorage.getItem("systheme:sidebar-variant"),
             })),
           )
           .toEqual({ html: variant, layout: variant, stored: variant })
         await assertDocsLayoutGeometry(page, {
           desktop: true,
-          label: `dev desktop /docs/components/responsive-dialog (${variant})`,
+          label: `dev desktop /docs/components/systheme-dialog (${variant})`,
         })
         await runAxeAudit(page, {
-          label: `dev desktop /docs/components/responsive-dialog (${variant})`,
+          label: `dev desktop /docs/components/systheme-dialog (${variant})`,
         })
       }
 
       // 2c. Dark-mode axe-core audit on docs layout (sidebar + Shiki + badges)
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
-        label: "dev desktop /docs/components/responsive-dialog (dark)",
+        label: "dev desktop /docs/components/systheme-dialog (dark)",
       })
       await setColorTheme(page, "light")
 
@@ -277,13 +275,13 @@ describe("Live react-router dev regression suite", () => {
       }
 
       const mobileDocsRes = await page.goto(
-        `${baseUrl}/docs/components/responsive-dialog`,
+        `${baseUrl}/docs/components/systheme-dialog`,
         { waitUntil: "networkidle" },
       )
       expect(mobileDocsRes?.status()).toBe(200)
       await assertDocsLayoutGeometry(page, {
         desktop: false,
-        label: "dev mobile /docs/components/responsive-dialog",
+        label: "dev mobile /docs/components/systheme-dialog",
       })
 
       session.assertZeroErrors("react-router dev regression suite")

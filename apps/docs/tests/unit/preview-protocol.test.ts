@@ -28,12 +28,12 @@ import {
 
 describe("preview protocol origin & schema validation", () => {
   it("accepts strictly matching window.location.origin and rejects null or cross-origin senders", () => {
-    const expected = "https://docs.shadcn-extended.dev"
+    const expected = "https://docs.systheme.dev"
     expect(isAllowedPreviewOrigin(expected, expected)).toBe(true)
     expect(isAllowedPreviewOrigin("https://evil.example", expected)).toBe(false)
-    expect(
-      isAllowedPreviewOrigin("http://docs.shadcn-extended.dev", expected),
-    ).toBe(false)
+    expect(isAllowedPreviewOrigin("http://docs.systheme.dev", expected)).toBe(
+      false,
+    )
     expect(isAllowedPreviewOrigin("null", expected)).toBe(false)
     expect(isAllowedPreviewOrigin("", expected)).toBe(false)
     expect(isAllowedPreviewOrigin(expected, "")).toBe(false)
@@ -42,7 +42,7 @@ describe("preview protocol origin & schema validation", () => {
   it("validates PreviewSyncMessage payloads and rejects malformed fields", () => {
     expect(
       parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
+        type: "systheme:preview-sync",
         style: "lyra",
         theme: "dark",
         dir: "rtl",
@@ -50,7 +50,7 @@ describe("preview protocol origin & schema validation", () => {
         resetNonce: 2,
       }),
     ).toEqual({
-      type: "shadcn-extended:preview-sync",
+      type: "systheme:preview-sync",
       style: "lyra",
       theme: "dark",
       dir: "rtl",
@@ -62,42 +62,42 @@ describe("preview protocol origin & schema validation", () => {
     expect(parsePreviewSyncMessage({ type: "other:event" })).toBeNull()
     expect(
       parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
+        type: "systheme:preview-sync",
         style: "invalid-style",
       }),
     ).toBeNull()
     expect(
       parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
+        type: "systheme:preview-sync",
         theme: "system",
       }),
     ).toBeNull()
     expect(
       parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
+        type: "systheme:preview-sync",
         dir: "ttb",
       }),
     ).toBeNull()
     expect(
       parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
+        type: "systheme:preview-sync",
         resetNonce: -1,
       }),
     ).toBeNull()
   })
 
   it("validates PreviewHostMessage payloads and filters events by origin", () => {
-    const origin = "https://docs.shadcn-extended.dev"
+    const origin = "https://docs.systheme.dev"
 
-    expect(
-      parsePreviewHostMessage({ type: "shadcn-extended:preview-ready" }),
-    ).toEqual({
-      type: "shadcn-extended:preview-ready",
-    })
+    expect(parsePreviewHostMessage({ type: "systheme:preview-ready" })).toEqual(
+      {
+        type: "systheme:preview-ready",
+      },
+    )
 
     expect(
       parsePreviewHostMessage({
-        type: "shadcn-extended:preview-state",
+        type: "systheme:preview-state",
         width: 375,
         breakpoint: "base",
         inputCapability: "coarse",
@@ -105,7 +105,7 @@ describe("preview protocol origin & schema validation", () => {
         edge: "bottom",
       }),
     ).toEqual({
-      type: "shadcn-extended:preview-state",
+      type: "systheme:preview-state",
       width: 375,
       breakpoint: "base",
       inputCapability: "coarse",
@@ -115,7 +115,7 @@ describe("preview protocol origin & schema validation", () => {
 
     expect(
       parsePreviewHostMessage({
-        type: "shadcn-extended:preview-state",
+        type: "systheme:preview-state",
         width: -10,
         breakpoint: "base",
         inputCapability: "fine",
@@ -126,7 +126,7 @@ describe("preview protocol origin & schema validation", () => {
       readPreviewSyncEvent(
         {
           origin: "https://attacker.example",
-          data: { type: "shadcn-extended:preview-sync", style: "nova" },
+          data: { type: "systheme:preview-sync", style: "nova" },
         },
         origin,
       ),
@@ -137,7 +137,7 @@ describe("preview protocol origin & schema validation", () => {
         {
           origin,
           data: {
-            type: "shadcn-extended:preview-state",
+            type: "systheme:preview-state",
             width: 768,
             breakpoint: "md",
             inputCapability: "fine",
@@ -148,7 +148,7 @@ describe("preview protocol origin & schema validation", () => {
         origin,
       ),
     ).toEqual({
-      type: "shadcn-extended:preview-state",
+      type: "systheme:preview-state",
       width: 768,
       breakpoint: "md",
       inputCapability: "fine",
@@ -160,14 +160,14 @@ describe("preview protocol origin & schema validation", () => {
 
 describe("preview URL query serialization & parsing", () => {
   it("serializes frozen /preview/<demo> URLs and parses query overrides cleanly", () => {
-    const url = buildPreviewUrl("responsive-dialog-demo", {
+    const url = buildPreviewUrl("systheme-dialog-demo", {
       style: "maia",
       theme: "dark",
       dir: "rtl",
       input: "coarse",
     })
     expect(url).toBe(
-      "/preview/responsive-dialog-demo?style=maia&theme=dark&dir=rtl&input=coarse",
+      "/preview/systheme-dialog-demo?style=maia&theme=dark&dir=rtl&input=coarse",
     )
 
     expect(
@@ -348,7 +348,7 @@ describe("Reset preview state isolation and override indicators", () => {
 
 describe("iframe postMessage handshake & pending override sync", () => {
   it("syncs pending local overrides on PREVIEW_READY_MESSAGE_TYPE even when already ready, and rejects untrusted senders", () => {
-    const origin = "https://docs.shadcn-extended.dev"
+    const origin = "https://docs.systheme.dev"
     const iframeWindow = { name: "preview-frame" }
     const otherWindow = { name: "other-frame" }
 

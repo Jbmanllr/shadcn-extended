@@ -241,10 +241,10 @@ describe("93-item unified catalog partition", () => {
     }
 
     // Command components remain in pickers (1:1 embedding with zero registry/shadcn churn).
-    expect(UNIFIED_COMPONENT_MAP.get("responsive-command")?.family).toBe(
+    expect(UNIFIED_COMPONENT_MAP.get("systheme-command")?.family).toBe(
       "pickers",
     )
-    expect(UNIFIED_COMPONENT_MAP.get("responsive-command-dialog")?.family).toBe(
+    expect(UNIFIED_COMPONENT_MAP.get("systheme-command-dialog")?.family).toBe(
       "pickers",
     )
 
@@ -496,8 +496,8 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
           },
           createElement(
             FamilyShowcaseCard,
-            { slug: "responsive-dialog", fullWidth: true },
-            createElement(ExtendedDemoCanvas, { name: "responsive-dialog" }),
+            { slug: "systheme-dialog", fullWidth: true },
+            createElement(ExtendedDemoCanvas, { name: "systheme-dialog" }),
           ),
         ),
       ),
@@ -505,10 +505,10 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
 
     expect(html).toContain("<h2")
     expect(html).toContain("<h3")
-    expect(html).toContain('id="responsive-dialog"')
+    expect(html).toContain('id="systheme-dialog"')
     expect(html).toContain('data-action="copy-cli"')
-    expect(html).toContain('href="/docs/components/responsive-dialog"')
-    expect(html).toContain('data-extended-demo="responsive-dialog-demo"')
+    expect(html).toContain('href="/docs/components/systheme-dialog"')
+    expect(html).toContain('data-extended-demo="systheme-dialog-demo"')
     expect(html).toContain("docs-preview-surface")
   })
 })

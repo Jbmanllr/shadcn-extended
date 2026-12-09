@@ -6,6 +6,7 @@ import {
   getFamilySummary,
   UNIFIED_COUNTS,
 } from "../../src/families/unified-catalog"
+import { resolveSiteConfigFromEnv } from "../../src/lib/site-config-core.mjs"
 import {
   assertDocsLayoutGeometry,
   assertFamilyAnchorsPresent,
@@ -192,12 +193,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         { inspectBodies: true },
       )
 
-      // Default view shows all 93 items with responsive-dialog visible
+      // Default view shows all 93 items with systheme-dialog visible
       await expect
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(UNIFIED_COUNTS.total)
       await expect(
-        page.locator('[data-component-card="responsive-dialog"]').isVisible(),
+        page.locator('[data-component-card="systheme-dialog"]').isVisible(),
       ).resolves.toBe(true)
 
       await runAxeAudit(page, {
@@ -249,10 +250,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "visible" })
       const searchInput = searchDialog.getByRole("combobox")
       await expect.poll(async () => searchInput.inputValue()).toBe("")
-      await searchInput.fill("dialog")
+      await searchInput.fill("responsive dialog")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
-        .toContain("Responsive Dialog")
+        .toContain("Systheme Dialog")
       await page.keyboard.press("Escape")
       await searchDialog.waitFor({ state: "hidden" })
 
@@ -277,13 +278,16 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
       expect(cls).toBe(0)
 
-      // PM-aware Copy CLI: Extended card copies hosted registry URL
+      // PM-aware Copy CLI: Extended card adapts cleanly to both URL and namespace addressing modes
+      const siteConfig = resolveSiteConfigFromEnv(process.env)
+      const expectedCliTarget =
+        siteConfig.registryCliAddressing === "namespace"
+          ? `${siteConfig.registryDepPrefix}/systheme-dialog`
+          : "/r/systheme-dialog.json"
       await page.evaluate(() => {
-        window.localStorage.setItem("shadcn-extended:pm", "npm")
+        window.localStorage.setItem("systheme:pm", "npm")
       })
-      const dialogCard = page.locator(
-        '[data-component-card="responsive-dialog"]',
-      )
+      const dialogCard = page.locator('[data-component-card="systheme-dialog"]')
       const copyBtn = dialogCard.locator('[data-action="copy-cli"]')
       await copyBtn.click()
       await expect
@@ -293,7 +297,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         navigator.clipboard.readText(),
       )
       expect(copiedText).toContain("npx shadcn@latest add")
-      expect(copiedText).toContain("/r/responsive-dialog.json")
+      expect(copiedText).toContain(expectedCliTarget)
 
       // Stock card CLI copy (`shadcn@latest add <slug>`) + upstream ui.shadcn.com link + family link
       const badgeCard = page.locator(
@@ -328,9 +332,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => bookmarkBtn.getAttribute("aria-pressed"))
         .toBe("true")
       const savedRaw = await page.evaluate(() =>
-        window.localStorage.getItem("shadcn-extended:bookmarks"),
+        window.localStorage.getItem("systheme:bookmarks"),
       )
-      expect(savedRaw).toBe('["responsive-dialog"]')
+      expect(savedRaw).toBe('["systheme-dialog"]')
 
       await page.reload({ waitUntil: "networkidle" })
       const savedToggle = page.getByRole("button", { name: /Saved \(1\)/ })
@@ -348,14 +352,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 3 (/docs/components/responsive-dialog & staged draft): Breakpoint Drawer↔Sheet↔Dialog, narrow-column scaling, postMessage overlay/draft preservation, Reset preview, and /preview/* HTTP headers", async () => {
+  it("Journey 3 (/docs/components/systheme-dialog & staged draft): Breakpoint Drawer↔Sheet↔Dialog, narrow-column scaling, postMessage overlay/draft preservation, Reset preview, and /preview/* HTTP headers", async () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
 
       // Verify /preview/* HTTP headers directly from wrangler dev
       const previewRes = await page.request.get(
-        `${baseUrl}/preview/responsive-dialog-demo`,
+        `${baseUrl}/preview/systheme-dialog-demo`,
       )
       expect(previewRes.status()).toBe(200)
       const previewHeaders = previewRes.headers()
@@ -366,27 +370,27 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
 
       const response = await page.goto(
-        `${baseUrl}/docs/components/responsive-dialog`,
+        `${baseUrl}/docs/components/systheme-dialog`,
         { waitUntil: "networkidle" },
       )
       expect(response?.status()).toBe(200)
       await runAxeAudit(page, {
-        label: "Docs (/docs/components/responsive-dialog)",
+        label: "Docs (/docs/components/systheme-dialog)",
       })
 
       // Dark-mode axe-core audit on docs layout before switching back to light
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
-        label: "Docs (/docs/components/responsive-dialog) dark",
+        label: "Docs (/docs/components/systheme-dialog) dark",
       })
       await setColorTheme(page, "light")
 
       const preview = page.locator(
-        '[data-slot="component-preview"][data-demo="responsive-dialog-demo"]',
+        '[data-slot="component-preview"][data-demo="systheme-dialog-demo"]',
       )
       await waitForPreviewReady(preview)
       const frame = page.frameLocator(
-        '[data-slot="component-preview"][data-demo="responsive-dialog-demo"] iframe',
+        '[data-slot="component-preview"][data-demo="systheme-dialog-demo"] iframe',
       )
 
       // Breakpoint resize: base -> Drawer, sm -> Sheet, lg -> Native Surface
@@ -476,20 +480,20 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(overflow).toBeLessThanOrEqual(0)
 
-      // Also verify Staged Draft preservation across postMessage sync on /docs/components/responsive-select
+      // Also verify Staged Draft preservation across postMessage sync on /docs/components/systheme-select
       await page.setViewportSize({ width: 1440, height: 900 })
       const selectRes = await page.goto(
-        `${baseUrl}/docs/components/responsive-select`,
+        `${baseUrl}/docs/components/systheme-select`,
         { waitUntil: "networkidle" },
       )
       expect(selectRes?.status()).toBe(200)
       const selectPreview = page.locator(
-        '[data-slot="component-preview"][data-demo="responsive-select-demo"]',
+        '[data-slot="component-preview"][data-demo="systheme-select-demo"]',
       )
       await waitForPreviewReady(selectPreview)
       await selectPreview.locator('[data-breakpoint-preset="lg"]').click()
       const selectFrame = page.frameLocator(
-        '[data-slot="component-preview"][data-demo="responsive-select-demo"] iframe',
+        '[data-slot="component-preview"][data-demo="systheme-select-demo"] iframe',
       )
 
       await selectFrame.getByLabel("Read replica regions").click()
@@ -526,7 +530,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       ).toBe("true")
 
       session.assertZeroErrors(
-        "Docs (/docs/components/responsive-dialog & staged draft)",
+        "Docs (/docs/components/systheme-dialog & staged draft)",
       )
     } finally {
       await session.close()
@@ -724,28 +728,28 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
       }
 
-      // Client-side navigation /components -> /docs/components/responsive-dialog
+      // Client-side navigation /components -> /docs/components/systheme-dialog
       await page
         .locator(
-          '[data-component-card="responsive-dialog"] a[href="/docs/components/responsive-dialog"]',
+          '[data-component-card="systheme-dialog"] a[href="/docs/components/systheme-dialog"]',
         )
         .click()
-      await page.waitForURL("**/docs/components/responsive-dialog")
+      await page.waitForURL("**/docs/components/systheme-dialog")
       await page.locator("#nd-page h1").waitFor({ state: "visible" })
       await assertDocsLayoutGeometry(page, {
         desktop: true,
-        label: "wrangler desktop client-nav /docs/components/responsive-dialog",
+        label: "wrangler desktop client-nav /docs/components/systheme-dialog",
       })
 
-      // Direct load on /docs/components/responsive-dialog at 1280x900
+      // Direct load on /docs/components/systheme-dialog at 1280x900
       const docsDesktopRes = await page.goto(
-        `${baseUrl}/docs/components/responsive-dialog`,
+        `${baseUrl}/docs/components/systheme-dialog`,
         { waitUntil: "networkidle" },
       )
       expect(docsDesktopRes?.status()).toBe(200)
       await assertDocsLayoutGeometry(page, {
         desktop: true,
-        label: "wrangler desktop direct /docs/components/responsive-dialog",
+        label: "wrangler desktop direct /docs/components/systheme-dialog",
       })
 
       // Intermediate tight-desktop (1024x900) and tablet (854x900) navbar checks
@@ -787,13 +791,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       }
 
       const docsMobileRes = await page.goto(
-        `${baseUrl}/docs/components/responsive-dialog`,
+        `${baseUrl}/docs/components/systheme-dialog`,
         { waitUntil: "networkidle" },
       )
       expect(docsMobileRes?.status()).toBe(200)
       await assertDocsLayoutGeometry(page, {
         desktop: false,
-        label: "wrangler mobile /docs/components/responsive-dialog",
+        label: "wrangler mobile /docs/components/systheme-dialog",
       })
 
       session.assertZeroErrors("Wrangler geometry & client-side navigation")

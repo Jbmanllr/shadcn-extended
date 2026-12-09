@@ -57,7 +57,7 @@ const TERMINAL_PRESETS: Readonly<
     command: "pnpm docs:check:t1",
     duration: "exit 0 · 4.2s",
     output: [
-      "$ pnpm --filter @shadcn-extended/docs check:t1",
+      "$ pnpm --filter @systheme/docs check:t1",
       "✓ prettier --check (0 issues)",
       "✓ eslint --cache . (0 warnings, 0 errors)",
       "✓ deslop-please: ok",
@@ -68,7 +68,7 @@ const TERMINAL_PRESETS: Readonly<
   },
   sync: {
     label: "Style sync",
-    command: "pnpm --filter @shadcn-extended/docs sync:styles --check",
+    command: "pnpm --filter @systheme/docs sync:styles --check",
     duration: "exit 0 · 0.6s",
     output: [
       "$ node scripts/sync-styles.mjs --check",

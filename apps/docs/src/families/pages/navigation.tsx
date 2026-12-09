@@ -732,7 +732,7 @@ export default function NavigationFamilyPage() {
         title="Extended Components"
         count={6}
         layout="stack"
-        description="Adaptive shadcn-extended navigation bars, rails, breadcrumbs, inspectors, action bars, and scroll progress indicators."
+        description="Adaptive Systheme navigation bars, rails, breadcrumbs, inspectors, action bars, and scroll progress indicators."
       >
         <FamilyShowcaseCard slug="navbar" fullWidth>
           <div
@@ -745,30 +745,30 @@ export default function NavigationFamilyPage() {
           </div>
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-action-bar" fullWidth>
+        <FamilyShowcaseCard slug="systheme-action-bar" fullWidth>
           <ExtendedDemoCanvas
-            name="responsive-action-bar"
+            name="systheme-action-bar"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-breadcrumb" fullWidth>
+        <FamilyShowcaseCard slug="systheme-breadcrumb" fullWidth>
           <ExtendedDemoCanvas
-            name="responsive-breadcrumb"
+            name="systheme-breadcrumb"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-inspector" fullWidth>
+        <FamilyShowcaseCard slug="systheme-inspector" fullWidth>
           <ExtendedDemoCanvas
-            name="responsive-inspector"
+            name="systheme-inspector"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>
 
-        <FamilyShowcaseCard slug="responsive-navigation-menu" fullWidth>
+        <FamilyShowcaseCard slug="systheme-navigation-menu" fullWidth>
           <ExtendedDemoCanvas
-            name="responsive-navigation-menu"
+            name="systheme-navigation-menu"
             className="flex-col items-stretch"
           />
         </FamilyShowcaseCard>

@@ -176,7 +176,7 @@ const ACCESSORY_OPTIONS: readonly OptionGroupItem<AccessoryChoice>[] = [
 ]
 const NAVIGATION_OPTIONS: readonly OptionGroupItem<NavigationChoice>[] = [
   { value: "links", label: "NavbarNav Links" },
-  { value: "responsive-menu", label: "ResponsiveMenu" },
+  { value: "responsive-menu", label: "SysthemeMenu" },
   { value: "stock-menu", label: "Stock Menu" },
   { value: "tooltips", label: "HybridActionTooltip" },
 ]

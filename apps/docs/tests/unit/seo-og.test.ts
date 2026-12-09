@@ -23,6 +23,7 @@ import {
   createOgGenerator,
   OG_HEIGHT,
   OG_MAX_BYTES_PER_IMAGE,
+  OG_TEMPLATE_VERSION,
   OG_WIDTH,
   type OgCardSpec,
   resolveOgSpecForPathname,
@@ -87,36 +88,43 @@ function readPngDimensions(buffer: Uint8Array): {
 
 describe("seo helpers", () => {
   it("normalizes canonical URLs identically by stripping queries, hashes, and non-root trailing slashes", () => {
-    const origin = "https://shadcn-extended.dev/"
-    expect(canonicalUrl("/", origin)).toBe("https://shadcn-extended.dev/")
+    const origin = "https://systheme.dev/"
+    expect(canonicalUrl("/", origin)).toBe("https://systheme.dev/")
     expect(canonicalUrl("/?style=lyra#hero", origin)).toBe(
-      "https://shadcn-extended.dev/",
+      "https://systheme.dev/",
     )
     expect(canonicalUrl("/components/", origin)).toBe(
-      "https://shadcn-extended.dev/components",
+      "https://systheme.dev/components",
     )
     expect(
       canonicalUrl(
-        "/docs/components/responsive-dialog///?theme=dark#api",
+        "/docs/components/systheme-dialog///?theme=dark#api",
         origin,
       ),
-    ).toBe("https://shadcn-extended.dev/docs/components/responsive-dialog")
+    ).toBe("https://systheme.dev/docs/components/systheme-dialog")
     expect(
       canonicalUrl("https://other.example.com/playgrounds/navbar/", origin),
-    ).toBe("https://shadcn-extended.dev/playgrounds/navbar")
-    expect(
-      canonicalUrl("/docs", "https://shadcn-extended.dev/docs?utm=1#top"),
-    ).toBe("https://shadcn-extended.dev/docs")
+    ).toBe("https://systheme.dev/playgrounds/navbar")
+    expect(canonicalUrl("/docs", "https://systheme.dev/docs?utm=1#top")).toBe(
+      "https://systheme.dev/docs",
+    )
     expect(() => canonicalUrl("/docs", "ftp://bad.example")).toThrow(
       /http: or https:/,
     )
   })
 
-  it("maps route pathnames to deterministic /og/*.png paths", () => {
+  it("maps route pathnames to deterministic /og/*.png paths and exports OG_TEMPLATE_VERSION === 2", () => {
+    expect(OG_TEMPLATE_VERSION).toBe(2)
+    expect(resolveOgSpecForPathname("/").title).toBe("Systheme")
+    expect(resolveOgSpecForPathname("/docs").description).toContain("Systheme")
+    expect(resolveOgSpecForPathname("/unknown-route")).toMatchObject({
+      eyebrow: "SYSTHEME",
+      title: "Systheme",
+    })
     expect(ogImagePath("/")).toBe("/og/index.png")
     expect(ogImagePath("/components/")).toBe("/og/components.png")
-    expect(ogImagePath("/components/responsive-dialog")).toBe(
-      "/og/components/responsive-dialog.png",
+    expect(ogImagePath("/components/systheme-dialog")).toBe(
+      "/og/components/systheme-dialog.png",
     )
     expect(ogImagePath("/docs/components/navbar?style=nova#top")).toBe(
       "/og/docs/components/navbar.png",
@@ -183,22 +191,22 @@ describe("seo helpers", () => {
   it("strips markdown syntax cleanly into single-line plain text", () => {
     const md = [
       "---",
-      "title: Responsive Dialog",
+      "title: Systheme Dialog",
       "---",
       "",
-      "# Responsive Dialog",
+      "# Systheme Dialog",
       "",
       "Adapts **Native Surface** into a [Drawer](/docs/drawer) or `Sheet` across `Breakpoints`.",
       "",
       "```tsx",
-      "<ResponsiveDialog />",
+      "<SysthemeDialog />",
       "```",
       "",
       "> Accessible _by default_ with ![icon](https://example.com/a.png) support.",
     ].join("\n")
 
     expect(stripMarkdown(md)).toBe(
-      "Responsive Dialog Adapts Native Surface into a Drawer or Sheet across Breakpoints. Accessible by default with icon support.",
+      "Systheme Dialog Adapts Native Surface into a Drawer or Sheet across Breakpoints. Accessible by default with icon support.",
     )
   })
 
@@ -206,20 +214,20 @@ describe("seo helpers", () => {
     expect(
       isIndexable({
         siteEnv: "production",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       }),
     ).toBe(true)
     expect(
       isIndexable({
         siteEnv: "production",
-        siteUrl: "https://shadcn-extended-docs.team.workers.dev",
+        siteUrl: "https://systheme-docs.team.workers.dev",
       }),
     ).toBe(true)
 
     expect(
       isIndexable({
         siteEnv: "production",
-        siteUrl: "https://pr-42-shadcn-extended-docs.team.workers.dev",
+        siteUrl: "https://pr-42-systheme-docs.team.workers.dev",
       }),
     ).toBe(false)
     expect(
@@ -243,43 +251,43 @@ describe("seo helpers", () => {
     expect(
       isIndexable({
         siteEnv: "preview",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       }),
     ).toBe(false)
     expect(
       isIndexable({
         siteEnv: "development",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       }),
     ).toBe(false)
   })
 
   it("builds JSON-LD schemas for WebSite, SoftwareSourceCode, CollectionPage, TechArticle, WebApplication, and BreadcrumbList", () => {
-    const siteUrl = "https://shadcn-extended.dev"
+    const siteUrl = "https://systheme.dev"
 
     expect(
       buildWebSiteJsonLd({
         siteUrl,
-        name: "shadcn-extended",
+        name: "Systheme",
         description: "Adaptive Base UI components.",
       }),
     ).toMatchObject({
       "@context": "https://schema.org",
       "@type": "WebSite",
-      url: "https://shadcn-extended.dev/",
+      url: "https://systheme.dev/",
     })
 
     expect(
       buildSoftwareSourceCodeJsonLd({
         siteUrl,
-        name: "shadcn-extended",
+        name: "Systheme",
         description: "Adaptive Base UI components.",
       }),
     ).toMatchObject({
       "@context": "https://schema.org",
       "@type": "SoftwareSourceCode",
-      url: "https://shadcn-extended.dev/",
-      codeRepository: "https://github.com/Jbmanllr/shadcn-extended",
+      url: "https://systheme.dev/",
+      codeRepository: "https://github.com/Jbmanllr/systheme",
     })
 
     expect(
@@ -293,7 +301,7 @@ describe("seo helpers", () => {
     ).toMatchObject({
       "@context": "https://schema.org",
       "@type": "CollectionPage",
-      url: "https://shadcn-extended.dev/components",
+      url: "https://systheme.dev/components",
     })
 
     expect(
@@ -306,8 +314,8 @@ describe("seo helpers", () => {
     ).toMatchObject({
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      url: "https://shadcn-extended.dev/docs/components/navbar",
-      image: "https://shadcn-extended.dev/og/docs/components/navbar.png",
+      url: "https://systheme.dev/docs/components/navbar",
+      image: "https://systheme.dev/og/docs/components/navbar.png",
     })
 
     expect(
@@ -320,7 +328,7 @@ describe("seo helpers", () => {
     ).toMatchObject({
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      url: "https://shadcn-extended.dev/playgrounds/navbar",
+      url: "https://systheme.dev/playgrounds/navbar",
     })
 
     expect(
@@ -340,19 +348,19 @@ describe("seo helpers", () => {
           "@type": "ListItem",
           position: 1,
           name: "Home",
-          item: "https://shadcn-extended.dev/",
+          item: "https://systheme.dev/",
         },
         {
           "@type": "ListItem",
           position: 2,
           name: "Docs",
-          item: "https://shadcn-extended.dev/docs",
+          item: "https://systheme.dev/docs",
         },
         {
           "@type": "ListItem",
           position: 3,
           name: "Navbar",
-          item: "https://shadcn-extended.dev/docs/components/navbar",
+          item: "https://systheme.dev/docs/components/navbar",
         },
       ],
     })
@@ -361,11 +369,11 @@ describe("seo helpers", () => {
   it("synthesizes page meta with canonical, OG 1200x630 PNG, Twitter card, markdown alternate, JSON-LD, and preview/404 noindex rules", () => {
     const prodConfig = {
       siteEnv: "production" as const,
-      siteUrl: "https://shadcn-extended.dev",
+      siteUrl: "https://systheme.dev",
     }
 
     const homeMeta = buildPageMeta({
-      title: "shadcn-extended",
+      title: "Systheme",
       description: "**Responsive** Base UI registry.",
       pathname: "/",
       pageType: "home",
@@ -378,11 +386,11 @@ describe("seo helpers", () => {
     expect(homeMeta).toContainEqual({
       tagName: "link",
       rel: "canonical",
-      href: "https://shadcn-extended.dev/",
+      href: "https://systheme.dev/",
     })
     expect(homeMeta).toContainEqual({
       property: "og:image",
-      content: "https://shadcn-extended.dev/og/index.png",
+      content: "https://systheme.dev/og/index.png",
     })
     expect(homeMeta).toContainEqual({
       property: "og:image:width",
@@ -414,7 +422,7 @@ describe("seo helpers", () => {
       tagName: "link",
       rel: "alternate",
       type: "text/markdown",
-      href: "https://shadcn-extended.dev/docs/components/navbar.md",
+      href: "https://systheme.dev/docs/components/navbar.md",
     })
     const docsLd = extractJsonLd(docsMeta)
     expect(docsLd.map((s) => (s as { "@type": string })["@type"])).toEqual([
@@ -459,7 +467,7 @@ describe("seo helpers", () => {
       pageType: "home",
       siteConfig: {
         siteEnv: "production",
-        siteUrl: "https://pr-123-shadcn-extended-docs.team.workers.dev",
+        siteUrl: "https://pr-123-systheme-docs.team.workers.dev",
       },
     })
     expect(prPreviewMeta).toContainEqual({
@@ -498,7 +506,7 @@ describe("takumi-js static OG image pipeline (system-qualities)", () => {
       {
         pathname: "/",
         eyebrow: "REGISTRY",
-        title: "shadcn-extended",
+        title: "Systheme",
         description:
           "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
         pills: [
@@ -611,7 +619,7 @@ describe("sitemap.xml and robots.txt generation", () => {
         "/docs",
       ],
       {
-        siteUrl: "https://shadcn-extended.dev/",
+        siteUrl: "https://systheme.dev/",
         lastmodByRoute: new Map([
           ["/", "2026-12-08T01:00:00Z"],
           ["/docs/components/navbar", "2026-12-07T12:00:00Z"],
@@ -620,12 +628,12 @@ describe("sitemap.xml and robots.txt generation", () => {
     )
 
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
-    expect(xml).toContain("<loc>https://shadcn-extended.dev/</loc>")
+    expect(xml).toContain("<loc>https://systheme.dev/</loc>")
     expect(xml).toContain("<lastmod>2026-12-08T01:00:00Z</lastmod>")
-    expect(xml).toContain("<loc>https://shadcn-extended.dev/components</loc>")
-    expect(xml).toContain("<loc>https://shadcn-extended.dev/docs</loc>")
+    expect(xml).toContain("<loc>https://systheme.dev/components</loc>")
+    expect(xml).toContain("<loc>https://systheme.dev/docs</loc>")
     expect(xml).toContain(
-      "<loc>https://shadcn-extended.dev/docs/components/navbar</loc>",
+      "<loc>https://systheme.dev/docs/components/navbar</loc>",
     )
     expect(xml).not.toContain("/preview/")
     expect(xml).not.toContain("/404")
@@ -677,7 +685,7 @@ describe("sitemap.xml and robots.txt generation", () => {
     expect(shallowDates.size).toBe(0)
 
     const shallowXml = buildSitemapXml(["/", "/docs"], {
-      siteUrl: "https://shadcn-extended.dev",
+      siteUrl: "https://systheme.dev",
       cwd: "/repo",
       execGit: shallowExec,
     })
@@ -707,17 +715,17 @@ describe("sitemap.xml and robots.txt generation", () => {
     })
 
     const xml = buildSitemapXml(["/families/ai", "/families/overlays"], {
-      siteUrl: "https://shadcn-extended.dev",
+      siteUrl: "https://systheme.dev",
       cwd: "/repo",
       execGit: multiCandidateExec,
     })
 
     expect(multiCandidateExec).toHaveBeenCalledTimes(2)
     expect(xml).toContain(
-      "<loc>https://shadcn-extended.dev/families/ai</loc>\n    <lastmod>2026-12-09T09:00:00+01:00</lastmod>",
+      "<loc>https://systheme.dev/families/ai</loc>\n    <lastmod>2026-12-09T09:00:00+01:00</lastmod>",
     )
     expect(xml).toContain(
-      "<loc>https://shadcn-extended.dev/families/overlays</loc>\n    <lastmod>2026-12-08T18:00:00+01:00</lastmod>",
+      "<loc>https://systheme.dev/families/overlays</loc>\n    <lastmod>2026-12-08T18:00:00+01:00</lastmod>",
     )
   })
 
@@ -725,16 +733,16 @@ describe("sitemap.xml and robots.txt generation", () => {
     expect(
       buildRobotsTxt({
         siteEnv: "production",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       }),
     ).toBe(
-      "User-agent: *\nAllow: /\n\nSitemap: https://shadcn-extended.dev/sitemap.xml\n",
+      "User-agent: *\nAllow: /\n\nSitemap: https://systheme.dev/sitemap.xml\n",
     )
 
     expect(
       buildRobotsTxt({
         siteEnv: "production",
-        siteUrl: "https://pr-77-shadcn-extended-docs.team.workers.dev",
+        siteUrl: "https://pr-77-systheme-docs.team.workers.dev",
       }),
     ).toBe("User-agent: *\nDisallow: /\n")
 
@@ -748,7 +756,7 @@ describe("sitemap.xml and robots.txt generation", () => {
     expect(
       buildRobotsTxt({
         siteEnv: "preview",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       }),
     ).toBe("User-agent: *\nDisallow: /\n")
   })
@@ -801,7 +809,7 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
       buildDirectory: buildDir,
       siteConfig: {
         siteEnv: "production",
-        siteUrl: "https://shadcn-extended.dev",
+        siteUrl: "https://systheme.dev",
       },
       ogGenerator,
     })
@@ -822,16 +830,16 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     ).toBe(false)
 
     const sitemap = fs.readFileSync(path.join(clientDir, "sitemap.xml"), "utf8")
-    expect(sitemap).toContain("<loc>https://shadcn-extended.dev/</loc>")
+    expect(sitemap).toContain("<loc>https://systheme.dev/</loc>")
     expect(sitemap).toContain(
-      "<loc>https://shadcn-extended.dev/docs/components/navbar</loc>",
+      "<loc>https://systheme.dev/docs/components/navbar</loc>",
     )
     expect(sitemap).not.toContain("/preview/")
     expect(sitemap).not.toContain("/404")
 
     const robots = fs.readFileSync(path.join(clientDir, "robots.txt"), "utf8")
     expect(robots).toBe(
-      "User-agent: *\nAllow: /\n\nSitemap: https://shadcn-extended.dev/sitemap.xml\n",
+      "User-agent: *\nAllow: /\n\nSitemap: https://systheme.dev/sitemap.xml\n",
     )
   })
 

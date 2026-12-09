@@ -50,11 +50,11 @@ import {
   type NavbarProviderProps,
 } from "@/components/ui/navbar"
 import {
-  ResponsiveNavigationMenuContent,
-  ResponsiveNavigationMenuItem,
-  ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuTrigger,
-} from "@/components/ui/responsive-navigation-menu"
+  SysthemeNavigationMenuContent,
+  SysthemeNavigationMenuItem,
+  SysthemeNavigationMenuLink,
+  SysthemeNavigationMenuTrigger,
+} from "@/components/ui/systheme-navigation-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -101,9 +101,9 @@ export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
   {
     id: "2",
     badge: "top · retractable",
-    title: "2 · SaaS / Docs top bar + ResponsiveNavigationMenu",
+    title: "2 · SaaS / Docs top bar + SysthemeNavigationMenu",
     summary:
-      "Retractable top banner composing ResponsiveNavigationMenu with automatic Retraction Lock and fixed popups.",
+      "Retractable top banner composing SysthemeNavigationMenu with automatic Retraction Lock and fixed popups.",
   },
   {
     id: "3",
@@ -252,7 +252,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       density: "md",
       itemDisplay: { base: "icon", sm: "icon-label" },
     },
-    brandLabel: "shadcn-extended",
+    brandLabel: "Systheme",
     actionLabel: "Get Started",
   },
   "3": {
@@ -323,7 +323,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       landmark: "navigation",
     },
     ariaLabel: "Adaptive site",
-    brandLabel: "shadcn-extended",
+    brandLabel: "Systheme",
     actionLabel: "Dashboard",
   },
 }
@@ -341,7 +341,7 @@ function AppStockSidebar({
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1.5 text-sm font-semibold">
             <CompassIcon aria-hidden="true" className="size-4 text-primary" />
-            <span>shadcn-extended</span>
+            <span>Systheme</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
@@ -787,26 +787,26 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
             <NavbarLabel>Docs</NavbarLabel>
           </NavbarBrand>
           <PlaygroundResponsiveNavMenu ariaLabel="Primary" indicator>
-            <ResponsiveNavigationMenuItem value="guides">
-              <ResponsiveNavigationMenuTrigger>
+            <SysthemeNavigationMenuItem value="guides">
+              <SysthemeNavigationMenuTrigger>
                 <NavbarLabel>Guides</NavbarLabel>
-              </ResponsiveNavigationMenuTrigger>
-              <ResponsiveNavigationMenuContent>
+              </SysthemeNavigationMenuTrigger>
+              <SysthemeNavigationMenuContent>
                 <div className="grid w-64 gap-1 p-2">
-                  <ResponsiveNavigationMenuLink href="#hero">
+                  <SysthemeNavigationMenuLink href="#hero">
                     Quickstart
-                  </ResponsiveNavigationMenuLink>
-                  <ResponsiveNavigationMenuLink href="#features">
+                  </SysthemeNavigationMenuLink>
+                  <SysthemeNavigationMenuLink href="#features">
                     4-Edge Architecture
-                  </ResponsiveNavigationMenuLink>
+                  </SysthemeNavigationMenuLink>
                 </div>
-              </ResponsiveNavigationMenuContent>
-            </ResponsiveNavigationMenuItem>
-            <ResponsiveNavigationMenuItem>
-              <ResponsiveNavigationMenuLink href="#pricing">
+              </SysthemeNavigationMenuContent>
+            </SysthemeNavigationMenuItem>
+            <SysthemeNavigationMenuItem>
+              <SysthemeNavigationMenuLink href="#pricing">
                 <NavbarLabel>Pricing</NavbarLabel>
-              </ResponsiveNavigationMenuLink>
-            </ResponsiveNavigationMenuItem>
+              </SysthemeNavigationMenuLink>
+            </SysthemeNavigationMenuItem>
           </PlaygroundResponsiveNavMenu>
         </>
       ),
@@ -846,7 +846,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
           <NavbarContent>
             <NavbarBrand>
               <CompassIcon aria-hidden="true" />
-              <NavbarLabel>shadcn-extended</NavbarLabel>
+              <NavbarLabel>Systheme</NavbarLabel>
             </NavbarBrand>
             <NavbarTrigger
               handle={dualBottomHandle}

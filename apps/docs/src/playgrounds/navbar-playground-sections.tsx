@@ -527,7 +527,7 @@ const PRICING_TIERS = [
     cadence: "verified",
     summary: "Direct composition with menus, tooltips, and stock Sidebar.",
     highlights: [
-      "ResponsiveNavigationMenu Retraction Lock",
+      "SysthemeNavigationMenu Retraction Lock",
       "HybridActionTooltip along layout.popupSide",
       "3 zero-coupling stock Sidebar patterns",
     ],
@@ -811,7 +811,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
       </div>
       <Separator />
       <p className="text-xs text-muted-foreground">
-        shadcn-extended · Base UI Unified 4-Edge Navbar Playground
+        Systheme · Base UI Unified 4-Edge Navbar Playground
       </p>
     </div>
   )

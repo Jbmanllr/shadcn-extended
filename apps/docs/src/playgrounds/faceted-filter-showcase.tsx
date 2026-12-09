@@ -38,18 +38,18 @@ import {
   type FacetedFilterSelectionLimitEvent,
 } from "@/components/ui/faceted-filter"
 import {
-  ResponsiveFacetedFilter,
-  ResponsiveFacetedFilterApply,
-  ResponsiveFacetedFilterCancel,
-  ResponsiveFacetedFilterContent,
-  ResponsiveFacetedFilterDescription,
-  ResponsiveFacetedFilterEmpty,
-  ResponsiveFacetedFilterFooter,
-  ResponsiveFacetedFilterHeader,
-  ResponsiveFacetedFilterInput,
-  ResponsiveFacetedFilterTitle,
-  ResponsiveFacetedFilterTrigger,
-} from "@/components/ui/responsive-faceted-filter"
+  SysthemeFacetedFilter,
+  SysthemeFacetedFilterApply,
+  SysthemeFacetedFilterCancel,
+  SysthemeFacetedFilterContent,
+  SysthemeFacetedFilterDescription,
+  SysthemeFacetedFilterEmpty,
+  SysthemeFacetedFilterFooter,
+  SysthemeFacetedFilterHeader,
+  SysthemeFacetedFilterInput,
+  SysthemeFacetedFilterTitle,
+  SysthemeFacetedFilterTrigger,
+} from "@/components/ui/systheme-faceted-filter"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import {
@@ -87,7 +87,7 @@ const VIRTUAL_DATASET_OPTIONS: readonly OptionGroupItem<VirtualDatasetMode>[] =
 
 const BOUNDS_SURFACE_OPTIONS: readonly OptionGroupItem<BoundsSurfaceMode>[] = [
   { value: "immediate", label: "Immediate (FacetedFilter)" },
-  { value: "staged", label: "Staged (ResponsiveFacetedFilter)" },
+  { value: "staged", label: "Staged (SysthemeFacetedFilter)" },
 ]
 
 const BOUNDS_PRESET_OPTIONS: readonly OptionGroupItem<BoundsPreset>[] = [
@@ -664,7 +664,7 @@ function VirtualizationShowcase() {
           </FacetedFilterContent>
         </FacetedFilter>
 
-        <ResponsiveFacetedFilter
+        <SysthemeFacetedFilter
           key={`virtual-responsive-${dataset}`}
           title="Virtual (Responsive)"
           items={activeItems}
@@ -673,24 +673,24 @@ function VirtualizationShowcase() {
           virtualized
           responsive={THREE_WAY_RESPONSIVE}
         >
-          <ResponsiveFacetedFilterTrigger maxBadges={2} />
-          <ResponsiveFacetedFilterContent className="lg:w-72">
-            <ResponsiveFacetedFilterHeader>
-              <ResponsiveFacetedFilterTitle>
+          <SysthemeFacetedFilterTrigger maxBadges={2} />
+          <SysthemeFacetedFilterContent className="lg:w-72">
+            <SysthemeFacetedFilterHeader>
+              <SysthemeFacetedFilterTitle>
                 Responsive Virtualized List
-              </ResponsiveFacetedFilterTitle>
-              <ResponsiveFacetedFilterDescription>
+              </SysthemeFacetedFilterTitle>
+              <SysthemeFacetedFilterDescription>
                 Single-scroll Drawer body with sticky SelectionCommitFooter.
-              </ResponsiveFacetedFilterDescription>
-            </ResponsiveFacetedFilterHeader>
-            <ResponsiveFacetedFilterInput placeholder="Filter 1,000+ items…" />
+              </SysthemeFacetedFilterDescription>
+            </SysthemeFacetedFilterHeader>
+            <SysthemeFacetedFilterInput placeholder="Filter 1,000+ items…" />
             <VirtualFacetBody />
-            <ResponsiveFacetedFilterEmpty>
+            <SysthemeFacetedFilterEmpty>
               No matching items.
-            </ResponsiveFacetedFilterEmpty>
-            <ResponsiveFacetedFilterFooter />
-          </ResponsiveFacetedFilterContent>
-        </ResponsiveFacetedFilter>
+            </SysthemeFacetedFilterEmpty>
+            <SysthemeFacetedFilterFooter />
+          </SysthemeFacetedFilterContent>
+        </SysthemeFacetedFilter>
       </div>
     </div>
   )
@@ -805,7 +805,7 @@ function SelectionBoundsShowcase() {
             </FacetedFilterContent>
           </FacetedFilter>
         ) : (
-          <ResponsiveFacetedFilter
+          <SysthemeFacetedFilter
             title="Regions (Staged)"
             icon={<SparklesIcon aria-hidden="true" data-icon="inline-start" />}
             items={BOUNDS_ITEMS}
@@ -818,17 +818,17 @@ function SelectionBoundsShowcase() {
             onSelectionLimit={handleLimit}
             responsive={THREE_WAY_RESPONSIVE}
           >
-            <ResponsiveFacetedFilterTrigger maxBadges={2} />
-            <ResponsiveFacetedFilterContent className="lg:w-72">
-              <ResponsiveFacetedFilterHeader>
-                <ResponsiveFacetedFilterTitle>
+            <SysthemeFacetedFilterTrigger maxBadges={2} />
+            <SysthemeFacetedFilterContent className="lg:w-72">
+              <SysthemeFacetedFilterHeader>
+                <SysthemeFacetedFilterTitle>
                   Select Regions (Staged)
-                </ResponsiveFacetedFilterTitle>
-                <ResponsiveFacetedFilterDescription>
+                </SysthemeFacetedFilterTitle>
+                <SysthemeFacetedFilterDescription>
                   Staged Draft gates Apply until min={minSelection}
                   {maxSelection !== undefined ? `, max=${maxSelection}` : ""}.
-                </ResponsiveFacetedFilterDescription>
-              </ResponsiveFacetedFilterHeader>
+                </SysthemeFacetedFilterDescription>
+              </SysthemeFacetedFilterHeader>
               <FacetedFilterList>
                 {(item) => (
                   <FacetedFilterItem
@@ -840,14 +840,14 @@ function SelectionBoundsShowcase() {
                   </FacetedFilterItem>
                 )}
               </FacetedFilterList>
-              <ResponsiveFacetedFilterFooter>
+              <SysthemeFacetedFilterFooter>
                 <FacetedFilterClear />
                 <FacetedFilterReset>Reset</FacetedFilterReset>
-                <ResponsiveFacetedFilterCancel />
-                <ResponsiveFacetedFilterApply />
-              </ResponsiveFacetedFilterFooter>
-            </ResponsiveFacetedFilterContent>
-          </ResponsiveFacetedFilter>
+                <SysthemeFacetedFilterCancel />
+                <SysthemeFacetedFilterApply />
+              </SysthemeFacetedFilterFooter>
+            </SysthemeFacetedFilterContent>
+          </SysthemeFacetedFilter>
         )}
       </div>
     </div>

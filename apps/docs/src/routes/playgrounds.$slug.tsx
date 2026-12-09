@@ -45,7 +45,7 @@ export function meta({ params }: Route.MetaArgs) {
   const rawSlug = params.slug
   if (!isPlaygroundSlug(rawSlug)) {
     return buildPageMeta({
-      title: "Playground not found — shadcn-extended",
+      title: "Playground not found — Systheme",
       description: "The requested playground route does not exist.",
       pathname: `/playgrounds/${rawSlug ?? ""}`,
       pageType: "notFound",

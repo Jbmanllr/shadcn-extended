@@ -2,10 +2,10 @@ import type { ReactNode } from "react"
 
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
-  "responsive-action-bar",
-  "responsive-breadcrumb",
-  "responsive-inspector",
-  "responsive-navigation-menu",
+  "systheme-action-bar",
+  "systheme-breadcrumb",
+  "systheme-inspector",
+  "systheme-navigation-menu",
   "scroll-progress",
 ] as const
 
@@ -41,7 +41,7 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-action-bar": () => (
+  "systheme-action-bar": () => (
     <div className="flex w-[92%] items-center justify-between gap-2 rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-sm">
       <div className="flex items-center gap-1.5">
         <span className="cn-badge cn-badge-variant-default text-[8.5px]">
@@ -61,7 +61,7 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-breadcrumb": () => (
+  "systheme-breadcrumb": () => (
     <div className="flex w-[92%] flex-col items-start gap-1.5">
       <div className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-[9.5px] shadow-2xs">
         <span className="text-muted-foreground">Home</span>
@@ -85,7 +85,7 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-inspector": () => (
+  "systheme-inspector": () => (
     <div className="flex h-[88%] w-[92%] overflow-hidden rounded-lg border border-border bg-background shadow-sm">
       <div className="flex flex-1 flex-col justify-between bg-muted/35 p-2.5">
         <div className="h-2 w-14 rounded-full bg-muted-foreground/30" />
@@ -111,7 +111,7 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "responsive-navigation-menu": () => (
+  "systheme-navigation-menu": () => (
     <div className="flex w-[90%] flex-col items-start gap-1.5">
       <div className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-0.5 shadow-2xs">
         <span className="rounded-sm bg-accent px-2 py-0.5 text-[9.5px] font-medium text-accent-foreground">

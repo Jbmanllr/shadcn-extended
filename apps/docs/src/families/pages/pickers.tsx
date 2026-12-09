@@ -45,11 +45,11 @@ import { getFamilySummary } from "../unified-catalog"
 const FULL_WIDTH_EXTENDED_PICKERS = new Set<string>([
   "date-time-picker",
   "faceted-filter",
-  "responsive-command",
-  "responsive-date-time-picker",
-  "responsive-filters",
-  "responsive-time-picker",
-  "responsive-time-range-picker",
+  "systheme-command",
+  "systheme-date-time-picker",
+  "systheme-filters",
+  "systheme-time-picker",
+  "systheme-time-range-picker",
   "time-picker",
   "time-range-picker",
 ])
@@ -290,7 +290,7 @@ export default function PickersFamilyPage() {
         id="extended"
         title="Extended Components"
         count={summary.extendedCount}
-        description="Adaptive shadcn-extended Base UI pickers, commands, and filter hubs adapting across Popover, Drawer, and Sheet."
+        description="Adaptive Systheme Base UI pickers, commands, and filter hubs adapting across Popover, Drawer, and Sheet."
       >
         {summary.extended.map((item) => {
           const isFullWidth = FULL_WIDTH_EXTENDED_PICKERS.has(item.name)

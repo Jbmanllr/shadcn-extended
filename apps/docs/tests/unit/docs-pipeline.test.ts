@@ -154,7 +154,7 @@ function createSyntheticDocEntries() {
   const baseUiPath =
     "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
   const authoredPath =
-    "/workspace/registry/shadcn/ui/overlays/responsive-dialog.tsx"
+    "/workspace/registry/shadcn/ui/overlays/systheme-dialog.tsx"
 
   const domNoiseNames = Array.from({ length: 260 }, (_, idx) => {
     if (idx < 60) {
@@ -227,11 +227,9 @@ function createSyntheticDocEntries() {
   return {
     domNoiseNames,
     entriesByName: {
-      ResponsiveDialogContentProps: [
-        buildEntry("ResponsiveDialogContentProps"),
-      ],
+      SysthemeDialogContentProps: [buildEntry("SysthemeDialogContentProps")],
       NavbarProps: [buildEntry("NavbarProps")],
-      ResponsiveComboboxProps: [buildEntry("ResponsiveComboboxProps")],
+      SysthemeComboboxProps: [buildEntry("SysthemeComboboxProps")],
     } as Record<string, ReturnType<typeof buildEntry>[]>,
   }
 }
@@ -279,9 +277,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
       ),
     ).toBe(false)
     expect(
-      isDomNoiseOrigin(
-        "/repo/registry/shadcn/ui/overlays/responsive-dialog.tsx",
-      ),
+      isDomNoiseOrigin("/repo/registry/shadcn/ui/overlays/systheme-dialog.tsx"),
     ).toBe(false)
 
     for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
@@ -343,7 +339,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
         return {
           generateDocumentation: vi.fn(async (_file, name, opts) => {
             const rawDocs =
-              entriesByName[name ?? "ResponsiveDialogContentProps"] ?? []
+              entriesByName[name ?? "SysthemeDialogContentProps"] ?? []
             const transform = opts?.transform
             if (transform) {
               for (const doc of rawDocs) {
@@ -361,7 +357,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
             return rawDocs as never
           }),
           generateTypeTable: vi.fn(async (props, opts) => {
-            const key = props.name ?? "ResponsiveDialogContentProps"
+            const key = props.name ?? "SysthemeDialogContentProps"
             const rawDocs = entriesByName[key] ?? []
             const transform = opts?.transform
             if (transform) {
@@ -406,16 +402,16 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 
     const targets = [
       {
-        path: "registry/shadcn/ui/overlays/responsive-dialog.tsx",
-        name: "ResponsiveDialogContentProps",
+        path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+        name: "SysthemeDialogContentProps",
       },
       {
         path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         name: "NavbarProps",
       },
       {
-        path: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
-        name: "ResponsiveComboboxProps",
+        path: "registry/shadcn/ui/pickers/systheme-combobox.tsx",
+        name: "SysthemeComboboxProps",
       },
     ]
 
@@ -495,7 +491,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 })
 
 describe("Multi-source pageTree programmatic ordering", () => {
-  it("orders Getting Started, Guides, Packages (@shadcn-extended/time), and 4 component categories with exact counts", () => {
+  it("orders Getting Started, Guides, Packages (@systheme/time), and 4 component categories with exact counts", () => {
     const rawChildren: PageTree.Node[] = [
       { type: "page", name: "Overview", url: "/docs" },
       { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
@@ -558,7 +554,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
     )
     const timeFolder = packagesFolder?.children.find(
       (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "@shadcn-extended/time",
+        node.type === "folder" && node.name === "@systheme/time",
     )
     expect(timeFolder?.index?.url).toBe("/docs/packages/time")
     expect(
@@ -594,7 +590,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "responsive-dialog-demo",
+              value: "systheme-dialog-demo",
             },
           ],
           children: [],
@@ -606,7 +602,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "responsive-dialog",
+              value: "systheme-dialog",
             },
           ],
           children: [],
@@ -620,7 +616,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "package",
-              value: "@shadcn-extended/time",
+              value: "@systheme/time",
             },
           ],
           children: [],
@@ -644,7 +640,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
               name: "names",
               value: {
                 type: "mdxJsxAttributeValueExpression",
-                value: '["responsive-dialog", "navbar"]',
+                value: '["systheme-dialog", "navbar"]',
                 data: {
                   estree: {
                     body: [
@@ -653,7 +649,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                         expression: {
                           type: "ArrayExpression",
                           elements: [
-                            { type: "Literal", value: "responsive-dialog" },
+                            { type: "Literal", value: "systheme-dialog" },
                             { type: "Literal", value: "navbar" },
                           ],
                         },
@@ -671,7 +667,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
     for (const tree of syntheticPages) {
       await (plugin as (tree: unknown, file: unknown) => Promise<void>)(tree, {
-        path: "docs/components/responsive-dialog.mdx",
+        path: "docs/components/systheme-dialog.mdx",
       })
     }
 
@@ -770,14 +766,14 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
           {
             type: "mdxJsxAttribute",
             name: "name",
-            value: "responsive-dialog",
+            value: "systheme-dialog",
           },
         ],
         children: [],
       },
     ])
     await plugin(shortSlugTree, {
-      path: "docs/components/responsive-dialog.mdx",
+      path: "docs/components/systheme-dialog.mdx",
     })
     const shortSlugPreviewNode = (
       shortSlugTree.children as Array<Record<string, unknown>>
@@ -788,9 +784,9 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       (attr) => attr.name === "code",
     )?.value
     const expectedDemoCode =
-      REGISTRY_SOURCES["responsive-dialog-demo"]?.files[0]?.content
+      REGISTRY_SOURCES["systheme-dialog-demo"]?.files[0]?.content
     const componentUiCode =
-      REGISTRY_SOURCES["responsive-dialog"]?.files[0]?.content
+      REGISTRY_SOURCES["systheme-dialog"]?.files[0]?.content
     expect(expectedDemoCode).toBeTruthy()
     expect(injectedCode).toBe(expectedDemoCode)
     expect(injectedCode).not.toBe(componentUiCode)
@@ -903,7 +899,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                 name: "names",
                 value: {
                   type: "mdxJsxAttributeValueExpression",
-                  value: '["responsive-dialog", "use-responsive-surface"]',
+                  value: '["systheme-dialog", "use-responsive-surface"]',
                   data: {
                     estree: {
                       body: [
@@ -912,7 +908,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                           expression: {
                             type: "ArrayExpression",
                             elements: [
-                              { type: "Literal", value: "responsive-dialog" },
+                              { type: "Literal", value: "systheme-dialog" },
                               {
                                 type: "Literal",
                                 value: "use-responsive-surface",
@@ -962,7 +958,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       "Reference `<ComponentPreview />` inline.",
       "",
       "```mdx",
-      '<InstallTabs name="responsive-dialog" />',
+      '<InstallTabs name="systheme-dialog" />',
       "```",
     ].join("\n")
     expect(findUnexpandedCustomTags(clean)).toEqual([])
@@ -1011,14 +1007,14 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
           title: "Installation",
           description: "Install guide.",
           getText: async () =>
-            "```bash\npnpm dlx shadcn@latest add responsive-dialog\n```",
+            "```bash\npnpm dlx shadcn@latest add systheme-dialog\n```",
         },
       },
       {
-        url: "/docs/components/responsive-dialog",
-        slugs: ["components", "responsive-dialog"],
+        url: "/docs/components/systheme-dialog",
+        slugs: ["components", "systheme-dialog"],
         data: {
-          title: "Responsive Dialog",
+          title: "Systheme Dialog",
           description: "Adaptive dialog/drawer/sheet.",
           getText: async () =>
             "```tsx\nexport function Demo() { return null }\n```",
@@ -1060,7 +1056,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       source: fakeSource,
       siteConfig: {
         siteEnv: "production",
-        siteUrl: "https://ui.shadcn-extended.dev",
+        siteUrl: "https://ui.systheme.dev",
       },
       assembleRegistry: assembleSpy as never,
       collectCatalogInputs: collectSpy as never,
@@ -1071,47 +1067,47 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(emitResult.pageCount).toBe(3)
 
     const llmsTxt = await fsPromises.readFile(emitResult.llmsTxtPath, "utf8")
-    expect(llmsTxt).toContain("https://ui.shadcn-extended.dev/llms.txt")
+    expect(llmsTxt).toContain("https://ui.systheme.dev/llms.txt")
     expect(llmsTxt).toContain("## Hosted Documentation & Registry Index")
-    expect(llmsTxt).toContain("/docs/components/responsive-dialog")
+    expect(llmsTxt).toContain("/docs/components/systheme-dialog")
 
     const llmsFullTxt = await fsPromises.readFile(
       emitResult.llmsFullTxtPath,
       "utf8",
     )
-    expect(llmsFullTxt).toContain("# Responsive Dialog")
+    expect(llmsFullTxt).toContain("# Systheme Dialog")
     expect(llmsFullTxt).toContain("export function Demo()")
 
     const nestedMd = await fsPromises.readFile(
-      path.join(clientDir, "docs/components/responsive-dialog.md"),
+      path.join(clientDir, "docs/components/systheme-dialog.md"),
       "utf8",
     )
-    expect(nestedMd).toContain("# Responsive Dialog")
+    expect(nestedMd).toContain("# Systheme Dialog")
     await expect(
       fsPromises.access(path.join(clientDir, "docs/stale.md.data")),
     ).rejects.toThrow()
 
     // Dev middleware serves the exact same bundle parity.
     const { req, res, getBody, getHeaders } = createMockHttpPair(
-      "/docs/components/responsive-dialog.md",
+      "/docs/components/systheme-dialog.md",
     )
     const next = vi.fn()
     await handleDevLlmsRequest(req, res, next, {
-      siteConfig: { siteUrl: "https://ui.shadcn-extended.dev" },
+      siteConfig: { siteUrl: "https://ui.systheme.dev" },
       getSource: async () => fakeSource,
     })
     expect(res.statusCode).toBe(200)
     expect(getHeaders().get("content-type")).toBe(
       "text/markdown; charset=utf-8",
     )
-    expect(getBody()).toContain("# Responsive Dialog")
+    expect(getBody()).toContain("# Systheme Dialog")
     expect(next).not.toHaveBeenCalled()
 
     const { req: missingReq, res: missingRes } = createMockHttpPair(
       "/docs/does-not-exist.md",
     )
     await handleDevLlmsRequest(missingReq, missingRes, next, {
-      siteConfig: { siteUrl: "https://ui.shadcn-extended.dev" },
+      siteConfig: { siteUrl: "https://ui.systheme.dev" },
       getSource: async () => fakeSource,
     })
     expect(missingRes.statusCode).toBe(404)
@@ -1145,7 +1141,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         '<ComponentSource name="navbar" />',
         "",
-        '<RelatedComponents names={["responsive-dialog"]} />',
+        '<RelatedComponents names={["systheme-dialog"]} />',
         "",
       ].join("\n"),
       "utf8",
@@ -1162,7 +1158,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         "const componentDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
-        '  docs: { files: ["responsive-dialog.mdx"], postprocess },',
+        '  docs: { files: ["systheme-dialog.mdx"], postprocess },',
         "})",
         "const guideDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
@@ -1228,17 +1224,17 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
       const dialogPage = mod.testSource
         .getPages()
-        .find((page) => page.url === "/docs/components/responsive-dialog")
+        .find((page) => page.url === "/docs/components/systheme-dialog")
       expect(dialogPage).toBeDefined()
       const dialogMarkdown = await renderDocPageMarkdown(dialogPage!)
       expect(findUnexpandedCustomTags(dialogMarkdown)).toEqual([])
-      expect(dialogMarkdown).toContain("export function ResponsiveDialogDemo")
+      expect(dialogMarkdown).toContain("export function SysthemeDialogDemo")
       expect(dialogMarkdown).toContain("pnpm dlx shadcn@latest add")
       expect(dialogMarkdown).toContain(
-        "[Responsive Alert Dialog](/docs/components/responsive-alert-dialog)",
+        "[Systheme Alert Dialog](/docs/components/systheme-alert-dialog)",
       )
       expect(dialogMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
-      expect(dialogMarkdown).toContain("### ResponsiveDialogProps")
+      expect(dialogMarkdown).toContain("### SysthemeDialogProps")
       expect(dialogMarkdown).toContain("`modal?`")
       expect(dialogMarkdown).toContain("`initialFocus?`")
       expect(dialogMarkdown).not.toContain("`aria-activedescendant?`")
@@ -1253,7 +1249,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
       expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
       expect(gettingStartedMarkdown).toContain(
-        "export function ResponsiveDialogDemo",
+        "export function SysthemeDialogDemo",
       )
 
       const fixturePage = mod.testSource
@@ -1265,7 +1261,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
       expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
       expect(fixtureMarkdown).toContain(
-        "[Responsive Dialog](/docs/components/responsive-dialog)",
+        "[Systheme Dialog](/docs/components/systheme-dialog)",
       )
     } finally {
       await server.close()
@@ -1276,54 +1272,49 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs", () => {
   it("builds Claude/ChatGPT/Cursor/v0 URLs pointing to CORS-enabled /r/<slug>.json and renders AIHandoffMenu", () => {
     expect(getMarkdownPath("/docs")).toBe("/docs.md")
-    expect(getMarkdownPath("/docs/components/responsive-dialog/")).toBe(
-      "/docs/components/responsive-dialog.md",
+    expect(getMarkdownPath("/docs/components/systheme-dialog/")).toBe(
+      "/docs/components/systheme-dialog.md",
     )
     expect(
-      getRegistryItemJsonUrl(
-        "responsive-dialog",
-        "https://ui.shadcn-extended.dev/",
-      ),
-    ).toBe("https://ui.shadcn-extended.dev/r/responsive-dialog.json")
+      getRegistryItemJsonUrl("systheme-dialog", "https://ui.systheme.dev/"),
+    ).toBe("https://ui.systheme.dev/r/systheme-dialog.json")
 
     const links = buildAiHandoffLinks({
-      title: "Responsive Dialog",
-      pathname: "/docs/components/responsive-dialog",
-      componentSlug: "responsive-dialog",
+      title: "Systheme Dialog",
+      pathname: "/docs/components/systheme-dialog",
+      componentSlug: "systheme-dialog",
       siteConfig: {
-        siteUrl: "https://ui.shadcn-extended.dev",
-        registryOrigin: "https://ui.shadcn-extended.dev",
+        siteUrl: "https://ui.systheme.dev",
+        registryOrigin: "https://ui.systheme.dev",
       },
     })
-    expect(links.markdownPath).toBe("/docs/components/responsive-dialog.md")
+    expect(links.markdownPath).toBe("/docs/components/systheme-dialog.md")
     expect(links.claudeUrl).toContain("https://claude.ai/new?q=")
     expect(links.chatgptUrl).toContain("https://chatgpt.com/?prompt=")
     expect(links.chatgptUrl).toContain("hints=search")
     expect(links.cursorUrl).toContain("https://cursor.com/link/prompt?text=")
     expect(links.v0Url).toContain(
-      encodeURIComponent(
-        "https://ui.shadcn-extended.dev/r/responsive-dialog.json",
-      ),
+      encodeURIComponent("https://ui.systheme.dev/r/systheme-dialog.json"),
     )
 
     const mcpSnippet = JSON.parse(
       buildMcpConfigSnippet({
-        registryOrigin: "https://ui.shadcn-extended.dev",
+        registryOrigin: "https://ui.systheme.dev",
       }),
     ) as {
       registries: Record<string, string>
       mcpServers: { shadcn: { command: string; args: string[] } }
     }
-    expect(mcpSnippet.registries["@shadcn-extended"]).toBe(
-      "https://ui.shadcn-extended.dev/r/{name}.json",
+    expect(mcpSnippet.registries["@systheme"]).toBe(
+      "https://ui.systheme.dev/r/{name}.json",
     )
     expect(mcpSnippet.mcpServers.shadcn.args).toContain("mcp")
 
     const html = renderToStaticMarkup(
       createElement(AIHandoffMenu, {
-        title: "Responsive Dialog",
-        pathname: "/docs/components/responsive-dialog",
-        componentSlug: "responsive-dialog",
+        title: "Systheme Dialog",
+        pathname: "/docs/components/systheme-dialog",
+        componentSlug: "systheme-dialog",
       }),
     )
     expect(html).toContain('data-slot="ai-handoff-control"')
@@ -1333,14 +1324,14 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain("Open AI handoff options")
   })
 
-  it("synchronizes package manager preference via shadcn-extended:pm and enforces InstallTabs name XOR package", () => {
+  it("synchronizes package manager preference via systheme:pm and enforces InstallTabs name XOR package", () => {
     const storage = createMemoryStorage()
     const listener = vi.fn()
     const unsubscribe = subscribePackageManager(listener)
 
     expect(readStoredPackageManager(storage)).toBe("pnpm")
     setPackageManagerPreference("bun", storage)
-    expect(storage.dump()["shadcn-extended:pm"]).toBe("bun")
+    expect(storage.dump()["systheme:pm"]).toBe("bun")
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
 
@@ -1351,23 +1342,23 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
             Record<string, unknown>
           >,
           {
-            name: "responsive-dialog",
-            package: "@shadcn-extended/time",
+            name: "systheme-dialog",
+            package: "@systheme/time",
           },
         ),
       ),
     ).toThrow(/accepts "name" XOR "package"/i)
 
     const cliHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { name: "responsive-dialog" }),
+      createElement(InstallTabs, { name: "systheme-dialog" }),
     )
     expect(cliHtml).toContain("shadcn@latest add")
-    expect(cliHtml).toContain("responsive-dialog")
+    expect(cliHtml).toContain("systheme-dialog")
 
     const pkgHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { package: "@shadcn-extended/time" }),
+      createElement(InstallTabs, { package: "@systheme/time" }),
     )
-    expect(pkgHtml).toContain("pnpm add @shadcn-extended/time")
+    expect(pkgHtml).toContain("pnpm add @systheme/time")
   })
 
   it("renders RelatedComponents from page context and styles backticked keys inside Keyboard Interactions tables as <kbd>", () => {
@@ -1377,13 +1368,13 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         null,
         createElement(
           MdxPageContext,
-          { value: { related: ["navbar", "responsive-combobox"] } },
+          { value: { related: ["navbar", "systheme-combobox"] } },
           createElement(RelatedComponents),
         ),
       ),
     )
     expect(relatedHtml).toContain("Navbar")
-    expect(relatedHtml).toContain("Responsive Combobox")
+    expect(relatedHtml).toContain("Systheme Combobox")
 
     const mdxComponents = getMdxComponents()
     const TableComp = mdxComponents.table!
@@ -1430,19 +1421,19 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     // Without a matching MDX page in source, even a known catalog slug returns 404 (no legacy fallback).
     await expect(
       docsLoader({
-        params: { "*": "components/responsive-dialog" },
+        params: { "*": "components/systheme-dialog" },
       } as never),
     ).rejects.toMatchObject({ init: { status: 404 } })
 
     const stubPage = {
-      url: "/docs/components/responsive-dialog",
-      slugs: ["components", "responsive-dialog"],
+      url: "/docs/components/systheme-dialog",
+      slugs: ["components", "systheme-dialog"],
       data: {
-        title: "Responsive Dialog",
+        title: "Systheme Dialog",
         description: "Adaptive dialog, drawer, and sheet.",
-        component: "responsive-dialog",
-        related: ["responsive-alert-dialog", "responsive-sheet"],
-        info: { fullPath: "docs/components/responsive-dialog.mdx" },
+        component: "systheme-dialog",
+        related: ["systheme-alert-dialog", "systheme-sheet"],
+        info: { fullPath: "docs/components/systheme-dialog.mdx" },
         preload: async () => {},
         load: async () => ({
           toc: [{ title: "Usage", url: "#usage", depth: 2 }],
@@ -1455,7 +1446,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         Array.isArray(slugs) &&
         slugs.length === 2 &&
         slugs[0] === "components" &&
-        slugs[1] === "responsive-dialog"
+        slugs[1] === "systheme-dialog"
       ) {
         return stubPage as never
       }
@@ -1463,11 +1454,11 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     }) as typeof source.getPage)
 
     const loaderData = await docsLoader({
-      params: { "*": "components/responsive-dialog" },
+      params: { "*": "components/systheme-dialog" },
     } as never)
 
     expect(loaderData.kind).toBe("mdx")
-    expect(loaderData.pathname).toBe("/docs/components/responsive-dialog")
+    expect(loaderData.pathname).toBe("/docs/components/systheme-dialog")
     const metaTags = docsMeta({ loaderData } as never)
     expect(
       metaTags.some(
@@ -1477,7 +1468,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
           tag.rel === "alternate" &&
           tag.type === "text/markdown" &&
           typeof tag.href === "string" &&
-          tag.href.endsWith("/docs/components/responsive-dialog.md"),
+          tag.href.endsWith("/docs/components/systheme-dialog.md"),
       ),
     ).toBe(true)
 
@@ -1517,7 +1508,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain('data-sidebar-variant-option="inset"')
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
-    expect(html).toContain("Responsive Dialog")
+    expect(html).toContain("Systheme Dialog")
   })
 
   it("extracts plain text from ReactNode TOC headings and preloads MDX without calling serializePageTree in clientLoader", async () => {
@@ -1549,12 +1540,12 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       data: { preload },
     } as never)
 
-    const sentinel = { kind: "mdx", title: "Responsive Dialog" }
+    const sentinel = { kind: "mdx", title: "Systheme Dialog" }
     const serverLoader = vi.fn(async () => sentinel)
 
     expect(docsClientLoader.hydrate).toBe(true)
     const result = await docsClientLoader({
-      params: { "*": "components/responsive-dialog" },
+      params: { "*": "components/systheme-dialog" },
       serverLoader,
     } as never)
 
@@ -1567,9 +1558,10 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
   it("guards decodeURIComponent for malformed /docs/%ZZ paths in entry.client preload helpers", async () => {
     expect(parseDocsPathnameSlugs("/components")).toBeNull()
     expect(parseDocsPathnameSlugs("/docs")).toEqual([])
-    expect(
-      parseDocsPathnameSlugs("/docs/components/responsive-dialog"),
-    ).toEqual(["components", "responsive-dialog"])
+    expect(parseDocsPathnameSlugs("/docs/components/systheme-dialog")).toEqual([
+      "components",
+      "systheme-dialog",
+    ])
     expect(parseDocsPathnameSlugs("/docs/%ZZ")).toBeNull()
 
     await expect(preloadInitialDocsChunk("/docs/%ZZ")).resolves.toBeUndefined()

@@ -18,7 +18,7 @@ export function meta({
   loaderData: _loaderData,
 }: Partial<Route.MetaArgs> = {}) {
   return buildPageMeta({
-    title: "Component Families — shadcn-extended",
+    title: "Component Families — Systheme",
     description: `Browse all ${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock shadcn/ui) across ${FAMILY_ORDER.length} unified interactive showcase families.`,
     pathname: "/families",
     pageType: "components",
@@ -56,7 +56,7 @@ export default function FamiliesIndexPage() {
               All {UNIFIED_COUNTS.total} Base UI components—
               {UNIFIED_COUNTS.extended} adaptive{" "}
               <code className="font-mono text-xs text-foreground">
-                shadcn-extended
+                shadcn-systheme
               </code>{" "}
               components and {UNIFIED_COUNTS.stock} stock{" "}
               <code className="font-mono text-xs text-foreground">
