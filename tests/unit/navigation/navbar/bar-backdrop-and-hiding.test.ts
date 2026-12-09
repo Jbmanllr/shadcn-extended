@@ -380,6 +380,134 @@ describe("bar-backdrop horizontal pill grid track morphing", () => {
       "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right))]",
     )
   })
+
+  it("mirrors lateral inline and overlay track grid/justify classes in RTL so edge='left' and edge='right' stay on their physical edges", async () => {
+    const safeArea = { top: false, bottom: false, left: false, right: false }
+
+    const leftInline = getNavbarTrackLayoutClasses(
+      {
+        edge: "left",
+        behavior: "pinned",
+        flow: "inline",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "full",
+      false,
+      true,
+    )
+    const rightInline = getNavbarTrackLayoutClasses(
+      {
+        edge: "right",
+        behavior: "pinned",
+        flow: "inline",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "full",
+      false,
+      true,
+    )
+
+    expect(leftInline).toContain("col-start-1 row-start-1 rtl:col-start-2")
+    expect(rightInline).toContain("col-start-2 row-start-1 rtl:col-start-1")
+
+    const leftCustomOverlay = getNavbarTrackLayoutClasses(
+      {
+        edge: "left",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: true,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      true,
+    )
+    const rightCustomOverlay = getNavbarTrackLayoutClasses(
+      {
+        edge: "right",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: true,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      true,
+    )
+
+    expect(leftCustomOverlay).toContain("justify-self-start")
+    expect(leftCustomOverlay).toContain("rtl:justify-self-end")
+    expect(leftCustomOverlay).toContain("justify-start")
+    expect(leftCustomOverlay).toContain("rtl:justify-end")
+
+    expect(rightCustomOverlay).toContain("justify-self-end")
+    expect(rightCustomOverlay).toContain("rtl:justify-self-start")
+    expect(rightCustomOverlay).toContain("justify-end")
+    expect(rightCustomOverlay).toContain("rtl:justify-start")
+
+    const leftFixedOverlay = getNavbarTrackLayoutClasses(
+      {
+        edge: "left",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      false,
+    )
+    const rightFixedOverlay = getNavbarTrackLayoutClasses(
+      {
+        edge: "right",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      false,
+    )
+
+    expect(leftFixedOverlay).toContain("justify-start")
+    expect(leftFixedOverlay).toContain("rtl:justify-end")
+    expect(rightFixedOverlay).toContain("justify-end")
+    expect(rightFixedOverlay).toContain("rtl:justify-start")
+
+    // Verify Tailwind v4 emits rtl:* override rules after their LTR counterparts
+    const compiler = await compile("@tailwind utilities;")
+    const css = compiler.build([
+      "grid-cols-[auto_minmax(0,1fr)]",
+      "rtl:grid-cols-[minmax(0,1fr)_auto]",
+      "col-start-1",
+      "rtl:col-start-2",
+      "justify-start",
+      "rtl:justify-end",
+      "justify-self-start",
+      "rtl:justify-self-end",
+    ])
+    expect(css.indexOf("rtl\\:grid-cols-")).toBeGreaterThan(
+      css.indexOf(".grid-cols-"),
+    )
+    expect(css.indexOf("rtl\\:col-start-2")).toBeGreaterThan(
+      css.indexOf(".col-start-1"),
+    )
+    expect(css.indexOf("rtl\\:justify-end")).toBeGreaterThan(
+      css.indexOf(".justify-start"),
+    )
+    expect(css.indexOf("rtl\\:justify-self-end")).toBeGreaterThan(
+      css.indexOf(".justify-self-start"),
+    )
+  })
 })
 
 describe("bar-hiding exit transition watcher (F31)", () => {

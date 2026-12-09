@@ -285,6 +285,7 @@ export function SysthemeActionBarOverflow<
       onOpenChange: controllerOnOpenChange,
       isOpenControlled: open !== undefined,
       open: effectiveOpen,
+      closeParentOnEsc,
     })
 
   return (
@@ -300,6 +301,7 @@ export function SysthemeActionBarOverflow<
           surface === "drawer" ? resolved.swipeDirection : undefined
         }
         loopFocus={loopFocus}
+        closeParentOnEsc={closeParentOnEsc}
         disabled={effectiveDisabled}
         closeAll={closeOverflow}
         drilldownController={drilldownController}

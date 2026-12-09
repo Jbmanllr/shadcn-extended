@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { createRef, isValidElement, type Ref } from "react"
+import {
+  act,
+  createRef,
+  isValidElement,
+  type ReactElement,
+  type Ref,
+} from "react"
+import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -9,7 +16,10 @@ import { SysthemeNavigationMenuDemo } from "../../../registry/shadcn/examples/na
 import { Accordion } from "@/components/ui/accordion"
 import {
   createDrilldownStore,
+  DrilldownProvider,
   DrilldownStoreContext,
+  useOptionalDrilldownStore,
+  type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
 import { OverlaySlotsProvider } from "@/components/ui/responsive-overlay"
 
@@ -37,6 +47,201 @@ const THREE_WAY_RESPONSIVE = {
   sm: "sheet",
   md: "navigation-menu",
 } as const
+
+class FakeNavElement {
+  readonly nodeType: number
+  readonly tagName: string
+  readonly namespaceURI = "http://www.w3.org/1999/xhtml"
+  readonly ownerDocument: unknown
+  readonly style: Record<string, string> = {}
+  readonly attributes = new Map<string, string>()
+  parentNode: FakeNavElement | null = null
+  readonly childNodes: FakeNavElement[] = []
+  nodeValue: string | null = null
+
+  constructor(tagName: string, ownerDocument: unknown, nodeType = 1) {
+    this.tagName = tagName.toUpperCase()
+    this.ownerDocument = ownerDocument
+    this.nodeType = nodeType
+  }
+
+  get firstChild(): FakeNavElement | null {
+    return this.childNodes[0] ?? null
+  }
+
+  get isConnected(): boolean {
+    return true
+  }
+
+  get textContent(): string {
+    if (this.nodeType === 3) {
+      return this.nodeValue ?? ""
+    }
+    return this.childNodes.map((child) => child.textContent).join("")
+  }
+
+  set textContent(value: string) {
+    this.childNodes.length = 0
+    if (value.length > 0) {
+      const textNode = new FakeNavElement("#text", this.ownerDocument, 3)
+      textNode.nodeValue = value
+      textNode.parentNode = this
+      this.childNodes.push(textNode)
+    }
+  }
+
+  appendChild(child: FakeNavElement): FakeNavElement {
+    child.parentNode = this
+    this.childNodes.push(child)
+    return child
+  }
+
+  insertBefore(
+    child: FakeNavElement,
+    refNode: FakeNavElement | null,
+  ): FakeNavElement {
+    child.parentNode = this
+    const idx = refNode ? this.childNodes.indexOf(refNode) : -1
+    if (idx >= 0) {
+      this.childNodes.splice(idx, 0, child)
+    } else {
+      this.childNodes.push(child)
+    }
+    return child
+  }
+
+  removeChild(child: FakeNavElement): FakeNavElement {
+    const idx = this.childNodes.indexOf(child)
+    if (idx >= 0) {
+      this.childNodes.splice(idx, 1)
+    }
+    child.parentNode = null
+    return child
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, String(value))
+  }
+
+  setAttributeNS(_ns: string | null, name: string, value: string): void {
+    this.attributes.set(name, String(value))
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name)
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name)
+  }
+
+  closest(): null {
+    return null
+  }
+
+  querySelector(): null {
+    return null
+  }
+
+  querySelectorAll(): FakeNavElement[] {
+    return []
+  }
+
+  contains(other: unknown): boolean {
+    if (other === this) {
+      return true
+    }
+    return this.childNodes.some((child) => child.contains(other))
+  }
+
+  focus(): void {}
+  addEventListener(): void {}
+  removeEventListener(): void {}
+}
+
+function installFakeNavDom() {
+  ;(
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true
+
+  const fakeDoc = {
+    nodeType: 9,
+    activeElement: null,
+    createElement(tag: string) {
+      return new FakeNavElement(tag, fakeDoc, 1)
+    },
+    createElementNS(_ns: string, tag: string) {
+      return new FakeNavElement(tag, fakeDoc, 1)
+    },
+    createTextNode(text: string) {
+      const node = new FakeNavElement("#text", fakeDoc, 3)
+      node.nodeValue = text
+      return node
+    },
+    createComment(text: string) {
+      const node = new FakeNavElement("#comment", fakeDoc, 8)
+      node.nodeValue = text
+      return node
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const fakeWin = {
+    document: fakeDoc,
+    Node: FakeNavElement,
+    Element: FakeNavElement,
+    HTMLElement: FakeNavElement,
+    HTMLButtonElement: FakeNavElement,
+    HTMLIFrameElement: class {},
+    matchMedia: () => ({
+      matches: false,
+      media: "",
+      addEventListener() {},
+      removeEventListener() {},
+      removeListener() {},
+    }),
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
+
+  vi.stubGlobal("window", fakeWin)
+  vi.stubGlobal("document", fakeDoc)
+  vi.stubGlobal("Node", FakeNavElement)
+  vi.stubGlobal("Element", FakeNavElement)
+  vi.stubGlobal("HTMLElement", FakeNavElement)
+
+  const rootEl = new FakeNavElement("div", fakeDoc, 1)
+  return {
+    rootEl,
+    cleanup() {
+      vi.unstubAllGlobals()
+      ;(
+        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      ).IS_REACT_ACT_ENVIRONMENT = undefined
+    },
+  }
+}
+
+function findFakeBySlot(
+  node: FakeNavElement,
+  slot: string,
+): FakeNavElement | null {
+  if (node.getAttribute("data-slot") === slot) {
+    return node
+  }
+  for (const child of node.childNodes) {
+    const found = findFakeBySlot(child, slot)
+    if (found !== null) {
+      return found
+    }
+  }
+  return null
+}
 
 describe("systheme-navigation-menu SSR (Node renderToString)", () => {
   it("renders Native Surface NavigationMenu cleanly at ssrBreakpoint md (hiding MobileTrigger and Panel helpers)", () => {
@@ -879,5 +1084,580 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     expect(topListTag).not.toContain("justify-start")
     expect(nestedListTag).toContain("justify-start")
     expect(nestedListTag).not.toContain("justify-center")
+  })
+
+  it("applies rtl:starting:-translate-x-2 alongside starting:translate-x-2 on Sheet Drilldown sub-panel (Neon F8)", async () => {
+    const env = installFakeNavDom()
+    const root = createRoot(env.rootEl as unknown as HTMLElement)
+    try {
+      await act(async () => {
+        root.render(
+          <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+            <SysthemeNavigationMenuDrilldown
+              open
+              responsive={{ base: "sheet" }}
+            >
+              <DrilldownProvider initialSectionId="docs">
+                <SysthemeNavigationMenuItem value="docs">
+                  <SysthemeNavigationMenuTrigger>
+                    Docs
+                  </SysthemeNavigationMenuTrigger>
+                  <SysthemeNavigationMenuContent>
+                    <SysthemeNavigationMenuLink href="#guide">
+                      Guide
+                    </SysthemeNavigationMenuLink>
+                  </SysthemeNavigationMenuContent>
+                </SysthemeNavigationMenuItem>
+              </DrilldownProvider>
+            </SysthemeNavigationMenuDrilldown>
+          </ResponsiveProvider>,
+        )
+      })
+
+      const panel = findFakeBySlot(
+        env.rootEl,
+        "systheme-navigation-menu-drilldown-panel",
+      )
+      expect(panel).not.toBeNull()
+      const panelClass = panel!.getAttribute("class") ?? ""
+      expect(panelClass).toContain("starting:translate-x-2")
+      expect(panelClass).toContain("rtl:starting:-translate-x-2")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      env.cleanup()
+    }
+  })
+
+  it("resolves showCloseButton consistently across OverlaySlotsProvider, ResponsiveDrawerContentShell, ResponsiveSheetContentShell, and body clearance (Neon F3)", () => {
+    const inspectPanel = (
+      surface: "drawer" | "sheet",
+      showCloseButton?:
+        boolean | { readonly drawer?: boolean; readonly sheet?: boolean },
+    ) => {
+      let providerShowClose: boolean | undefined
+      let shellShowClose: boolean | undefined
+      let bodyClassName: string | undefined
+
+      function InspectPanel() {
+        const panelEl = SysthemeNavigationMenuPanel({
+          showCloseButton,
+          children: (
+            <SysthemeNavigationMenuList>
+              <SysthemeNavigationMenuItem>
+                <SysthemeNavigationMenuLink href="#docs">
+                  Docs
+                </SysthemeNavigationMenuLink>
+              </SysthemeNavigationMenuItem>
+            </SysthemeNavigationMenuList>
+          ),
+        }) as ReactElement<{
+          readonly children?: ReactElement
+        }>
+        // SysthemeNavigationMenuPanel delegates to NavigationOverlayShell (a function component)
+        const shellOuter = (
+          panelEl.type as (props: Record<string, unknown>) => ReactElement<{
+            readonly children: ReactElement<{
+              readonly showCloseButton?: boolean
+              readonly children: ReactElement<{
+                readonly showCloseButton?: boolean
+                readonly children: readonly ReactElement<{
+                  readonly className?: string
+                  readonly children?: readonly ReactElement<{
+                    readonly className?: string
+                  }>[]
+                }>[]
+              }>
+            }>
+          }>
+        )(panelEl.props as Record<string, unknown>)
+        // SysthemeNavigationMenuPanelPresenceContext -> OverlaySlotsProvider -> Shell -> [leading, body, trailing]
+        const slotsProvider = shellOuter.props.children
+        providerShowClose = slotsProvider.props.showCloseButton
+        const contentShell = slotsProvider.props.children
+        shellShowClose = contentShell.props.showCloseButton
+        const shellChildren = contentShell.props.children
+        if (Array.isArray(shellChildren)) {
+          bodyClassName = shellChildren[1]?.props.className
+        } else {
+          const fragmentChildren = (
+            shellChildren as unknown as ReactElement<{
+              readonly children: readonly ReactElement<{
+                readonly className?: string
+              }>[]
+            }>
+          ).props.children
+          bodyClassName = fragmentChildren[1]?.props.className
+        }
+        return null
+      }
+
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <SysthemeNavigationMenu open responsive={{ base: surface }}>
+            <InspectPanel />
+          </SysthemeNavigationMenu>
+        </ResponsiveProvider>,
+      )
+
+      return { providerShowClose, shellShowClose, bodyClassName }
+    }
+
+    // Drawer default: false on both provider & shell, no top clearance
+    const drawerDefault = inspectPanel("drawer")
+    expect(drawerDefault.providerShowClose).toBe(false)
+    expect(drawerDefault.shellShowClose).toBe(false)
+    expect(drawerDefault.bodyClassName ?? "").not.toContain("pt-12")
+
+    // Drawer explicit true: true on both provider & shell, top clearance applied
+    const drawerExplicitTrue = inspectPanel("drawer", true)
+    expect(drawerExplicitTrue.providerShowClose).toBe(true)
+    expect(drawerExplicitTrue.shellShowClose).toBe(true)
+    expect(drawerExplicitTrue.bodyClassName).toContain("pt-12")
+
+    // Sheet default: true on both provider & shell, top clearance applied
+    const sheetDefault = inspectPanel("sheet")
+    expect(sheetDefault.providerShowClose).toBe(true)
+    expect(sheetDefault.shellShowClose).toBe(true)
+    expect(sheetDefault.bodyClassName).toContain("pt-12")
+
+    // Sheet explicit false: false on both provider & shell, no top clearance
+    const sheetExplicitFalse = inspectPanel("sheet", false)
+    expect(sheetExplicitFalse.providerShowClose).toBe(false)
+    expect(sheetExplicitFalse.shellShowClose).toBe(false)
+    expect(sheetExplicitFalse.bodyClassName ?? "").not.toContain("pt-12")
+
+    // Per-surface map override
+    const mapDrawer = inspectPanel("drawer", { drawer: true, sheet: false })
+    expect(mapDrawer.providerShowClose).toBe(true)
+    expect(mapDrawer.shellShowClose).toBe(true)
+    expect(mapDrawer.bodyClassName).toContain("pt-12")
+
+    const mapSheet = inspectPanel("sheet", { drawer: true, sheet: false })
+    expect(mapSheet.providerShowClose).toBe(false)
+    expect(mapSheet.shellShowClose).toBe(false)
+    expect(mapSheet.bodyClassName ?? "").not.toContain("pt-12")
+  })
+
+  it("merges root className onto adapted navBody and preserves aria-label/aria-labelledby on function-rendered landmarks while omitting them on roleless divs (F20)", () => {
+    const inspectAdaptedNavBody = (options: {
+      readonly surface: "drawer" | "sheet"
+      readonly className?: string
+      readonly ariaLabel?: string
+      readonly ariaLabelledBy?: string
+      readonly render?: React.ComponentProps<
+        typeof SysthemeNavigationMenu
+      >["render"]
+    }) => {
+      let capturedNavBody:
+        | ReactElement<{
+            readonly className?: string
+            readonly "aria-label"?: string
+            readonly "aria-labelledby"?: string
+            readonly role?: string
+          }>
+        | undefined
+
+      function InspectNavBody() {
+        const panelEl = SysthemeNavigationMenuPanel({
+          children: (
+            <SysthemeNavigationMenuList>
+              <SysthemeNavigationMenuItem>
+                <SysthemeNavigationMenuLink href="#docs">
+                  Docs
+                </SysthemeNavigationMenuLink>
+              </SysthemeNavigationMenuItem>
+            </SysthemeNavigationMenuList>
+          ),
+        }) as ReactElement
+        const shellOuter = (
+          panelEl.type as (props: Record<string, unknown>) => ReactElement<{
+            readonly children: ReactElement<{
+              readonly children: ReactElement<{
+                readonly children:
+                  | readonly ReactElement<{
+                      readonly children?: ReactElement
+                    }>[]
+                  | ReactElement<{
+                      readonly children: readonly ReactElement<{
+                        readonly children?: ReactElement
+                      }>[]
+                    }>
+              }>
+            }>
+          }>
+        )(panelEl.props as Record<string, unknown>)
+        const contentShell = shellOuter.props.children.props.children
+        const shellChildren = contentShell.props.children
+        const bodyEl = Array.isArray(shellChildren)
+          ? shellChildren[1]
+          : (
+              shellChildren as ReactElement<{
+                readonly children: readonly ReactElement<{
+                  readonly children?: ReactElement
+                }>[]
+              }>
+            ).props.children[1]
+        capturedNavBody = bodyEl?.props.children as typeof capturedNavBody
+        return null
+      }
+
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <SysthemeNavigationMenu
+            open
+            responsive={{ base: options.surface }}
+            className={options.className}
+            aria-label={options.ariaLabel}
+            aria-labelledby={options.ariaLabelledBy}
+            render={options.render}
+          >
+            <InspectNavBody />
+          </SysthemeNavigationMenu>
+        </ResponsiveProvider>,
+      )
+
+      return capturedNavBody
+    }
+
+    // 1. Root className + function-rendered <nav> across both Drawer and Sheet
+    for (const surface of ["drawer", "sheet"] as const) {
+      let renderCallCount = 0
+      const renderFn = (props: React.HTMLAttributes<HTMLElement>) => {
+        renderCallCount += 1
+        return <nav {...props} />
+      }
+      const navBody = inspectAdaptedNavBody({
+        surface,
+        className: "custom-root-nav gap-4",
+        ariaLabel: "Products",
+        render: renderFn,
+      })
+      expect(navBody?.type).toBe("nav")
+      expect(navBody?.props.className).toContain("flex w-full flex-col")
+      expect(navBody?.props.className).toContain("custom-root-nav")
+      expect(navBody?.props.className).toContain("gap-4")
+      expect(navBody?.props["aria-label"]).toBe("Products")
+      expect(renderCallCount).toBe(1)
+    }
+
+    // 2. Function-rendered roleless <div> merges root className and strips aria-label (no aria-prohibited-attr)
+    const fnDivBody = inspectAdaptedNavBody({
+      surface: "drawer",
+      className: "custom-div-nav",
+      ariaLabel: "Products",
+      render: (props) => <div {...props} />,
+    })
+    expect(fnDivBody?.type).toBe("div")
+    expect(fnDivBody?.props.className).toContain("custom-div-nav")
+    expect(fnDivBody?.props["aria-label"]).toBeUndefined()
+
+    // 3. Function-rendered <div role="region"> preserves aria-labelledby
+    const fnRegionBody = inspectAdaptedNavBody({
+      surface: "sheet",
+      ariaLabelledBy: "nav-heading",
+      render: (props) => <div role="region" {...props} />,
+    })
+    expect(fnRegionBody?.type).toBe("div")
+    expect(fnRegionBody?.props.role).toBe("region")
+    expect(fnRegionBody?.props["aria-labelledby"]).toBe("nav-heading")
+
+    // 4. Element-form roleless <div /> still omits aria-label while merging root className
+    const elDivBody = inspectAdaptedNavBody({
+      surface: "drawer",
+      className: "el-div-nav",
+      ariaLabel: "Products",
+      render: <div />,
+    })
+    expect(elDivBody?.type).toBe("div")
+    expect(elDivBody?.props.className).toContain("el-div-nav")
+    expect(elDivBody?.props["aria-label"]).toBeUndefined()
+  })
+
+  it("preserves nested Accordion expanded section when a controlled parent declines closure and resets once parent open transitions true -> false (F5)", async () => {
+    const env = installFakeNavDom()
+
+    let nestedHasOpenSection: boolean | undefined
+    let capturedLinkClick:
+      | ((event: {
+          readonly defaultPrevented: boolean
+          readonly button: number
+          readonly metaKey: boolean
+          readonly ctrlKey: boolean
+          readonly shiftKey: boolean
+          readonly altKey: boolean
+          readonly nativeEvent: Event
+        }) => void)
+      | undefined
+    const parentOpenChanges: boolean[] = []
+
+    function Harness({
+      parentOpen,
+    }: {
+      readonly parentOpen?: boolean | undefined
+    }) {
+      return (
+        <ResponsiveProvider ssrBreakpoint="base">
+          <SysthemeNavigationMenu
+            open={parentOpen}
+            defaultOpen={parentOpen === undefined ? true : undefined}
+            onOpenChange={(next) => {
+              parentOpenChanges.push(next)
+            }}
+            responsive={{ base: "drawer" }}
+          >
+            <SysthemeNavigationMenu
+              defaultValue="sdks"
+              render={(props, state) => {
+                nestedHasOpenSection = state.open
+                return <div {...props} />
+              }}
+            >
+              <SysthemeNavigationMenuLink
+                href="#react-sdk"
+                render={(props) => {
+                  capturedLinkClick = props.onClick as typeof capturedLinkClick
+                  return <a {...props} />
+                }}
+              >
+                React SDK
+              </SysthemeNavigationMenuLink>
+            </SysthemeNavigationMenu>
+          </SysthemeNavigationMenu>
+        </ResponsiveProvider>
+      )
+    }
+
+    const root = createRoot(env.rootEl as unknown as HTMLElement)
+    try {
+      // 1. Controlled parent open={true} declines closure without calling cancel()
+      await act(async () => {
+        root.render(<Harness parentOpen={true} />)
+      })
+      expect(nestedHasOpenSection).toBe(true)
+      expect(typeof capturedLinkClick).toBe("function")
+
+      await act(async () => {
+        capturedLinkClick!({
+          defaultPrevented: false,
+          button: 0,
+          metaKey: false,
+          ctrlKey: false,
+          shiftKey: false,
+          altKey: false,
+          nativeEvent: {} as Event,
+        })
+      })
+      expect(parentOpenChanges).toEqual([false])
+      // Parent stayed open={true} -> nested Accordion section MUST remain expanded
+      expect(nestedHasOpenSection).toBe(true)
+
+      // 2. Parent actually transitions open: true -> false -> nested section resets cleanly
+      await act(async () => {
+        root.render(<Harness parentOpen={false} />)
+      })
+      expect(nestedHasOpenSection).toBe(false)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      env.cleanup()
+    }
+  })
+
+  it("reconciles nested Sheet drill-down stack against controlled section value across ignored clicks, ignored Back, programmatic open/switch/close, and parent close (F4)", async () => {
+    const env = installFakeNavDom()
+    let capturedStore: DrilldownStore | null = null
+    let capturedComponentsClick:
+      | ((event: {
+          readonly defaultPrevented: boolean
+          readonly currentTarget: { readonly textContent: string }
+          readonly nativeEvent: Event
+          readonly preventDefault: () => void
+          readonly stopPropagation: () => void
+        }) => void)
+      | undefined
+    const nestedRequests: Array<{
+      readonly value: string | null
+      readonly reason: string
+    }> = []
+
+    function StoreProbe() {
+      capturedStore = useOptionalDrilldownStore()
+      return null
+    }
+
+    function ControlledNestedHarness({
+      parentOpen = true,
+      nestedValue,
+      componentsDisabled = false,
+    }: {
+      readonly parentOpen?: boolean
+      readonly nestedValue: string | null
+      readonly componentsDisabled?: boolean
+    }) {
+      return (
+        <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+          <SysthemeNavigationMenuDrilldown
+            open={parentOpen}
+            responsive={{ base: "sheet" }}
+          >
+            <DrilldownProvider initialSectionId="resources">
+              <StoreProbe />
+              <SysthemeNavigationMenuItem value="resources">
+                <SysthemeNavigationMenuTrigger>
+                  Resources
+                </SysthemeNavigationMenuTrigger>
+                <SysthemeNavigationMenuContent>
+                  <SysthemeNavigationMenuDrilldown
+                    aria-label="Nested guides"
+                    value={nestedValue}
+                    onValueChange={(next, details) => {
+                      nestedRequests.push({
+                        value: next,
+                        reason: details.reason,
+                      })
+                    }}
+                  >
+                    <SysthemeNavigationMenuList>
+                      {/* Intentionally place "patterns" before "components" to test reverse-order sibling switches */}
+                      <SysthemeNavigationMenuItem value="patterns">
+                        <SysthemeNavigationMenuTrigger>
+                          Patterns
+                        </SysthemeNavigationMenuTrigger>
+                        <SysthemeNavigationMenuContent>
+                          <SysthemeNavigationMenuLink href="#cards">
+                            Cards
+                          </SysthemeNavigationMenuLink>
+                        </SysthemeNavigationMenuContent>
+                      </SysthemeNavigationMenuItem>
+                      <SysthemeNavigationMenuItem
+                        value="components"
+                        disabled={componentsDisabled}
+                      >
+                        <SysthemeNavigationMenuTrigger
+                          render={(props) => {
+                            capturedComponentsClick =
+                              props.onClick as typeof capturedComponentsClick
+                            return <button type="button" {...props} />
+                          }}
+                        >
+                          Components
+                        </SysthemeNavigationMenuTrigger>
+                        <SysthemeNavigationMenuContent>
+                          <SysthemeNavigationMenuLink href="#overlays">
+                            Overlays
+                          </SysthemeNavigationMenuLink>
+                        </SysthemeNavigationMenuContent>
+                      </SysthemeNavigationMenuItem>
+                    </SysthemeNavigationMenuList>
+                  </SysthemeNavigationMenuDrilldown>
+                </SysthemeNavigationMenuContent>
+              </SysthemeNavigationMenuItem>
+            </DrilldownProvider>
+          </SysthemeNavigationMenuDrilldown>
+        </ResponsiveProvider>
+      )
+    }
+
+    const root = createRoot(env.rootEl as unknown as HTMLElement)
+    try {
+      // 1. Controlled value={null}: clicking "Components" notifies owner without pushing if ignored
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue={null} />)
+      })
+      expect(capturedStore).not.toBeNull()
+      expect(capturedStore!.getSnapshot().depth).toBe(1)
+      expect(typeof capturedComponentsClick).toBe("function")
+
+      await act(async () => {
+        capturedComponentsClick!({
+          defaultPrevented: false,
+          currentTarget: { textContent: "Components" },
+          nativeEvent: {} as Event,
+          preventDefault: () => {},
+          stopPropagation: () => {},
+        })
+      })
+      expect(nestedRequests).toEqual([
+        { value: "components", reason: "trigger-press" },
+      ])
+      expect(capturedStore!.getSnapshot().depth).toBe(1)
+      expect(env.rootEl.textContent).not.toContain("Overlays")
+
+      // 2. Programmatic controlled value="components" pushes the nested panel
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue="components" />)
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(2)
+      expect(capturedStore!.getSnapshot().activeId).toMatch(/::components$/)
+      expect(env.rootEl.textContent).toContain("Overlays")
+
+      // 3. Ignored Back request (owner keeps value="components" without calling cancel())
+      // MUST NOT remove the active panel from drilldownStore
+      await act(async () => {
+        capturedStore!.actions.pop()
+      })
+      expect(nestedRequests).toEqual([
+        { value: "components", reason: "trigger-press" },
+        { value: null, reason: "close-press" },
+      ])
+      expect(capturedStore!.getSnapshot().depth).toBe(2)
+      expect(capturedStore!.getSnapshot().activeId).toMatch(/::components$/)
+      expect(env.rootEl.textContent).toContain("Overlays")
+
+      // 4. Programmatic sibling switch "components" -> "patterns" (earlier sibling in JSX)
+      // removes "components" cleanly BEFORE pushing "patterns"
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue="patterns" />)
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(2)
+      expect(capturedStore!.getSnapshot().activeId).toMatch(/::patterns$/)
+      expect(env.rootEl.textContent).toContain("Cards")
+      expect(env.rootEl.textContent).not.toContain("Overlays")
+
+      // 5. Controlled close (value -> null) removes the nested entry cleanly
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue={null} />)
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(1)
+      expect(capturedStore!.getSnapshot().activeId).toBe("resources")
+      expect(env.rootEl.textContent).not.toContain("Cards")
+
+      // 6. Disabling or closing parent while controlled value="components" removes nested entry
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue="components" />)
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(2)
+      await act(async () => {
+        root.render(
+          <ControlledNestedHarness
+            nestedValue="components"
+            componentsDisabled={true}
+          />,
+        )
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(1)
+
+      await act(async () => {
+        root.render(<ControlledNestedHarness nestedValue="components" />)
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(2)
+      await act(async () => {
+        root.render(
+          <ControlledNestedHarness
+            parentOpen={false}
+            nestedValue="components"
+          />,
+        )
+      })
+      expect(capturedStore!.getSnapshot().depth).toBe(1)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      env.cleanup()
+    }
   })
 })

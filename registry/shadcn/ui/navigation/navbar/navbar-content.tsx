@@ -444,7 +444,9 @@ function getSiblingAccessoryPlacementClass(
         : "order-first w-full justify-center px-2 pt-3 pb-1"
     }
     const lateralAlign =
-      edge === "left" ? "justify-self-start" : "justify-self-end"
+      edge === "left"
+        ? "justify-self-start rtl:justify-self-end"
+        : "justify-self-end rtl:justify-self-start"
     if (placement === "above") {
       return `row-start-1 col-start-2 mb-2 ${lateralAlign}`
     }

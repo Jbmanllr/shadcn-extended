@@ -61,6 +61,7 @@ import {
 import {
   createOverlayChangeEventDetails,
   OverlaySlotsProvider,
+  resolveOverlayShowCloseButton,
   ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
@@ -75,6 +76,7 @@ import {
   useOverlaySlotElements,
   useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import {
   useNavIndicator,
@@ -184,15 +186,27 @@ export interface SysthemeNavigationMenuPanelProps extends Omit<
 > {
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly className?: string | undefined
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
 }
 
+const ADAPTED_NAV_LANDMARK_TAGS = new Set<string>([
+  "nav",
+  "section",
+  "aside",
+  "main",
+  "header",
+  "footer",
+  "form",
+  "search",
+])
+
 function NavigationOverlayShell({
   ref,
   className,
-  showCloseButton = true,
+  showCloseButton,
   initialFocus,
   finalFocus,
   "aria-label": ariaLabel,
@@ -239,13 +253,15 @@ function NavigationOverlayShell({
     resolvedAriaLabel = explicitRootAriaLabel ?? "Navigation"
   }
 
+  const isFunctionRender = typeof landmark.render === "function"
   const isNavBodyLandmark =
     landmark.render === undefined ||
     landmark.navProps.role !== undefined ||
-    (isValidElement(landmark.render) &&
-      (landmark.render.type === "nav" ||
-        landmark.render.type === "section" ||
-        landmark.render.type === "aside"))
+    isFunctionRender ||
+    (isValidElement<{ readonly role?: unknown }>(landmark.render) &&
+      (landmark.render.props.role !== undefined ||
+        (typeof landmark.render.type === "string" &&
+          ADAPTED_NAV_LANDMARK_TAGS.has(landmark.render.type))))
 
   let navLandmarkAriaProps: {
     readonly "aria-labelledby"?: string | undefined
@@ -263,24 +279,83 @@ function NavigationOverlayShell({
     }
   }
 
+  const effectiveNavRender =
+    isFunctionRender &&
+    landmark.navProps.role === undefined &&
+    (navLandmarkAriaProps["aria-label"] !== undefined ||
+      navLandmarkAriaProps["aria-labelledby"] !== undefined)
+      ? (
+          renderProps: HTMLAttributes<HTMLElement>,
+          renderState: SysthemeNavigationMenuRootState,
+        ) => {
+          const rendered = (
+            landmark.render as (
+              props: HTMLAttributes<HTMLElement>,
+              state: SysthemeNavigationMenuRootState,
+            ) => ReactElement
+          )(renderProps, renderState)
+          if (
+            isValidElement<{
+              readonly role?: unknown
+              readonly "aria-label"?: string | undefined
+              readonly "aria-labelledby"?: string | undefined
+            }>(rendered) &&
+            typeof rendered.type === "string" &&
+            !ADAPTED_NAV_LANDMARK_TAGS.has(rendered.type) &&
+            rendered.props.role === undefined
+          ) {
+            const strippedProps: {
+              "aria-label"?: undefined
+              "aria-labelledby"?: undefined
+            } = {}
+            let shouldClone = false
+            if (
+              navLandmarkAriaProps["aria-label"] !== undefined &&
+              rendered.props["aria-label"] ===
+                navLandmarkAriaProps["aria-label"]
+            ) {
+              strippedProps["aria-label"] = undefined
+              shouldClone = true
+            }
+            if (
+              navLandmarkAriaProps["aria-labelledby"] !== undefined &&
+              rendered.props["aria-labelledby"] ===
+                navLandmarkAriaProps["aria-labelledby"]
+            ) {
+              strippedProps["aria-labelledby"] = undefined
+              shouldClone = true
+            }
+            return shouldClone
+              ? cloneElement(rendered, strippedProps)
+              : rendered
+          }
+          return rendered
+        }
+      : landmark.render
+
   const navBody = useRender<SysthemeNavigationMenuRootState, HTMLElement>({
     defaultTagName: "nav",
-    render: landmark.render,
+    render: effectiveNavRender,
     ref: landmark.ref,
     state: { open: stateCtx.open, nested: false },
     props: {
       ...landmark.navProps,
       ...navLandmarkAriaProps,
-      className: "flex w-full flex-col",
+      className: cn("flex w-full flex-col", landmark.className),
       children,
     },
   })
 
   const { surface, edge } = useAdaptedSurfaceEdge(staticCtx.resolved)
+  const resolvedShowCloseButton = resolveOverlayShowCloseButton(
+    showCloseButton,
+    surface,
+  )
   const commonShellProps = {
     ref,
     edge,
     open: stateCtx.open,
+    showCloseButton: resolvedShowCloseButton,
     componentName: "SysthemeNavigationMenu" as const,
     warnMissingAccessibleName: false,
     innerDataSlot: "systheme-navigation-menu-inner" as const,
@@ -296,8 +371,8 @@ function NavigationOverlayShell({
     ...props,
   }
 
-  const needsSheetCloseClearance =
-    leadingSlotCounter.count === 0 && showCloseButton
+  const needsCloseClearance =
+    leadingSlotCounter.count === 0 && resolvedShowCloseButton
 
   const leadingSlotNode = (
     <div
@@ -320,14 +395,17 @@ function NavigationOverlayShell({
       <OverlaySlotsProvider
         leadingSlot={leadingSlot}
         trailingSlot={trailingSlot}
-        showCloseButton={showCloseButton}
+        showCloseButton={resolvedShowCloseButton}
         registerTitle={titleRegistry.registerTitle}
         registerLeading={leadingSlotCounter.register}
       >
         {surface === "drawer" ? (
           <ResponsiveDrawerContentShell {...commonShellProps}>
             {leadingSlotNode}
-            <ResponsiveOverlayBody dataSlot="systheme-navigation-menu-body">
+            <ResponsiveOverlayBody
+              dataSlot="systheme-navigation-menu-body"
+              className={cn(needsCloseClearance && "pt-12")}
+            >
               {navBody}
             </ResponsiveOverlayBody>
             {trailingSlotNode}
@@ -335,7 +413,6 @@ function NavigationOverlayShell({
         ) : (
           <ResponsiveSheetContentShell
             modal={staticCtx.modal}
-            showCloseButton={showCloseButton}
             {...commonShellProps}
           >
             {staticCtx.drilldown !== null ? (
@@ -344,14 +421,14 @@ function NavigationOverlayShell({
                 leadingSlot={leadingSlotNode}
                 body={navBody}
                 trailingSlot={trailingSlotNode}
-                needsSheetCloseClearance={needsSheetCloseClearance}
+                needsSheetCloseClearance={needsCloseClearance}
               />
             ) : (
               <>
                 {leadingSlotNode}
                 <ResponsiveOverlayBody
                   dataSlot="systheme-navigation-menu-body"
-                  className={cn(needsSheetCloseClearance && "pt-12")}
+                  className={cn(needsCloseClearance && "pt-12")}
                 >
                   {navBody}
                 </ResponsiveOverlayBody>

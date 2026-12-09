@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["responsive", "navigation", "scroll-progress"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ScrollProgress`, `ScrollProgressBar` (`top`, `bottom`, `left`, `right` with `sticky`, `fixed`, or `static` positioning), `ScrollProgressRing` (clockwise `pathLength={100}` SVG ring with composable centered slot and `useRender` Back-to-Top support), `ScrollProgressSegments` (multi-segment stepped reading track), and `ScrollProgressValue` (imperative `tabular-nums` percentage readout) on top of `use-scroll-state` with zero React re-renders per scroll pixel.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ScrollProgress`, `ScrollProgressBar` (`top`, `bottom`, `left`, `right` with `sticky`, `fixed`, or `static` positioning), `ScrollProgressRing` (clockwise `pathLength={100}` SVG ring with composable centered slot, stock `Button` interactive default, and `useRender` Back-to-Top support), `ScrollProgressSegments` (multi-segment stepped reading track), and `ScrollProgressValue` (imperative `tabular-nums` percentage readout) on top of stock `button` and `use-scroll-state` with zero React re-renders per scroll pixel.",
   "meta": {
     "base": "base",
     "tier": 3
