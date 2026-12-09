@@ -43,12 +43,14 @@ export const ZERO_DEP_BAR_HOOK_SPECS =
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
+  tier,
   authoredBasenames = [],
   registryObj = DEFAULT_REGISTRY_OBJ,
 }) {
   return buildIsolatedCapabilityFixturesWithRegistry({
     targets,
     mode,
+    tier,
     authoredBasenames,
     registryObj,
   })
@@ -1153,6 +1155,7 @@ async function runCliVerification({ mode, tier }) {
     const isolationFixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode,
+      tier,
       authoredBasenames: [...authoredBasenames],
       registryObj,
     })

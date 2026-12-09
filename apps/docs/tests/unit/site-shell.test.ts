@@ -18,6 +18,10 @@ import {
   SiteSearchProvider,
   SiteSearchTrigger,
 } from "../../src/components/site-search"
+import {
+  UNIFIED_COMPONENT_MAP,
+  type UnifiedCatalogItem,
+} from "../../src/families/unified-catalog"
 import ComponentsCatalogPage from "../../src/routes/components"
 import HomePage, {
   CURATED_LANDING_SLUGS,
@@ -158,6 +162,61 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
       "/families/feedback",
     )
     expect(filterFamilyQuickMatches("")).toEqual([])
+  })
+
+  it("matches space-separated multi-token queries across intervening words and fields in quick-match site search", () => {
+    const dialogTemplate = UNIFIED_COMPONENT_MAP.get("responsive-dialog")!
+    const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
+    if (dialogTemplate.source !== "extended") {
+      throw new Error(
+        "Expected responsive-dialog to be an extended catalog item",
+      )
+    }
+
+    const rebrandedDialog: UnifiedCatalogItem = {
+      ...dialogTemplate,
+      name: "systheme-dialog",
+      title: "Systheme Dialog",
+      description:
+        "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
+      docsHref: "/docs/components/systheme-dialog",
+      familyHref: "/families/overlays#systheme-dialog",
+      entry: {
+        ...dialogTemplate.entry,
+        name: "systheme-dialog",
+        title: "Systheme Dialog",
+        description:
+          "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
+      },
+    }
+    const items: readonly UnifiedCatalogItem[] = [rebrandedDialog, stockDialog]
+
+    // Space-separated tokens match descriptions with intervening words ("Responsive adaptive dialog").
+    expect(
+      filterCatalogQuickMatches("responsive dialog", items).map((i) => i.name),
+    ).toEqual(["systheme-dialog"])
+    expect(
+      filterCatalogQuickMatches("  adaptive   dialog  ", items).map(
+        (i) => i.name,
+      ),
+    ).toEqual(["systheme-dialog"])
+    // Tokens spanning title/name + description match cleanly.
+    expect(
+      filterCatalogQuickMatches("systheme drawer", items).map((i) => i.name),
+    ).toEqual(["systheme-dialog"])
+    // All tokens must match (no partial OR matches) and whitespace-only queries return empty.
+    expect(filterCatalogQuickMatches("responsive nonexistent", items)).toEqual(
+      [],
+    )
+    expect(filterCatalogQuickMatches("   ", items)).toEqual([])
+
+    // Live multi-token family quick matches work cleanly as well.
+    expect(filterFamilyQuickMatches("ai chat").map((d) => d.url)).toContain(
+      "/families/ai",
+    )
+    expect(filterFamilyQuickMatches("data display").map((d) => d.url)).toEqual([
+      "/families/data-display",
+    ])
   })
 
   it("renders SiteSearchTrigger and NotFoundApp cleanly without router context", () => {

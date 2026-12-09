@@ -12,6 +12,12 @@ import type { SiteConfig, SiteConfigEnvInput } from "../src/lib/site-config"
 
 export const DOCS_DIR: string
 
+export interface PreviewTierOverrides {
+  readonly topAligned?: Iterable<string> | undefined
+  readonly smallHeight?: Iterable<string> | undefined
+  readonly largeHeight?: Iterable<string> | undefined
+}
+
 export interface PrepareRegistryOptions {
   readonly rootDir?: string | undefined
   readonly docsDir?: string | undefined
@@ -19,6 +25,7 @@ export interface PrepareRegistryOptions {
   readonly componentDocsDir?: string | undefined
   readonly publicDir?: string | undefined
   readonly generatedDir?: string | undefined
+  readonly previewTiers?: PreviewTierOverrides | undefined
   readonly assembleRegistry?:
     | ((options?: { readonly homepage?: string | undefined }) => {
         readonly $schema: string
@@ -47,6 +54,11 @@ export interface PrepareRegistryResult {
   readonly catalogHooks: readonly CatalogHookEntry[]
   readonly catalogItems: readonly CatalogItemSummary[]
 }
+
+export function assertValidPreviewTiers(
+  publicComponentNames: ReadonlySet<string>,
+  previewTiers?: PreviewTierOverrides,
+): void
 
 export function extractDemoExportName(source: string, fileName: string): string
 

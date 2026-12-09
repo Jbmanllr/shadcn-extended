@@ -254,6 +254,20 @@ function renderFilesMarkdown(item: RegistryItemSource): string {
     .join("\n\n")
 }
 
+function getOwnRecordValue<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function getFileLabel(file: VFileLike): string {
+  const candidate = (file as { readonly path?: unknown } | undefined)?.path
+  return typeof candidate === "string" && candidate.length > 0
+    ? candidate
+    : "<unknown MDX file>"
+}
+
 export function remarkExpandMdx(
   options: RemarkExpandMdxOptions = {},
 ): RemarkTransformer {
@@ -267,6 +281,7 @@ export function remarkExpandMdx(
   const itemsByName = new Map(catalogItems.map((item) => [item.name, item]))
 
   return async (tree, file) => {
+    const fileLabel = getFileLabel(file)
     const jsxNodes = collectNodes(tree as unknown as MdastNode)
     const tasks: Promise<void>[] = []
 
@@ -277,23 +292,26 @@ export function remarkExpandMdx(
           (async () => {
             const rawName = getStringAttribute(node, "name")
             if (!rawName) {
-              return
-            }
-            const item =
-              sources[rawName] ??
-              sources[rawName.endsWith("-demo") ? rawName : `${rawName}-demo`]
-            if (!item) {
-              replaceSource(
-                file,
-                node as unknown as MdastNode,
-                `<!-- Missing demo source: ${rawName} -->`,
+              throw new Error(
+                `[remark-expand-mdx] <ComponentPreview> is missing a required "name" attribute in ${fileLabel}.`,
               )
-              return
+            }
+            const demoSlug = rawName.endsWith("-demo")
+              ? rawName
+              : `${rawName}-demo`
+            const item =
+              getOwnRecordValue(sources, rawName) ??
+              getOwnRecordValue(sources, demoSlug)
+            if (!item) {
+              throw new Error(
+                `[remark-expand-mdx] Missing preview demo "${rawName}" (resolved "${demoSlug}") in ${fileLabel}.`,
+              )
             }
             const primaryFile = resolvePrimarySourceFile(item)
             if (!primaryFile) {
-              replaceSource(file, node as unknown as MdastNode, "")
-              return
+              throw new Error(
+                `[remark-expand-mdx] Preview demo "${item.name}" has no source files in ${fileLabel}.`,
+              )
             }
             const lang = inferCodeLang(primaryFile.path)
             if (getStringAttribute(node, "code") === undefined) {
@@ -318,16 +336,20 @@ export function remarkExpandMdx(
           (async () => {
             const itemName = getStringAttribute(node, "name")
             if (!itemName) {
-              return
-            }
-            const item = sources[itemName]
-            if (!item) {
-              replaceSource(
-                file,
-                node as unknown as MdastNode,
-                `<!-- Missing source item: ${itemName} -->`,
+              throw new Error(
+                `[remark-expand-mdx] <ComponentSource> is missing a required "name" attribute in ${fileLabel}.`,
               )
-              return
+            }
+            const item = getOwnRecordValue(sources, itemName)
+            if (!item) {
+              throw new Error(
+                `[remark-expand-mdx] Missing component source "${itemName}" in ${fileLabel}.`,
+              )
+            }
+            if (item.files.length === 0) {
+              throw new Error(
+                `[remark-expand-mdx] Component source "${itemName}" has no source files in ${fileLabel}.`,
+              )
             }
             if (getStringAttribute(node, "filesJson") === undefined) {
               const highlighted = await highlightItemFiles(item, highlightCode)
@@ -366,11 +388,19 @@ export function remarkExpandMdx(
             }
 
             if (!itemName) {
-              return
+              throw new Error(
+                `[remark-expand-mdx] <InstallTabs> requires either a "name" or "package" attribute in ${fileLabel}.`,
+              )
             }
-            const item = sources[itemName]
-            const catalogEntry = componentsByName[itemName]
+            const item = getOwnRecordValue(sources, itemName)
+            const catalogEntry = getOwnRecordValue(componentsByName, itemName)
             const catalogSummary = itemsByName.get(itemName)
+
+            if (!item && !catalogSummary) {
+              throw new Error(
+                `[remark-expand-mdx] Invalid InstallTabs target "${itemName}" in ${fileLabel}: not found in registry sources or catalog items.`,
+              )
+            }
 
             if (
               item &&
@@ -428,31 +458,39 @@ export function remarkExpandMdx(
       }
 
       if (tagName === "RelatedComponents") {
-        const explicitNames = getStringArrayAttribute(node, "names")
-        const resolvedNames =
-          explicitNames && explicitNames.length > 0
-            ? explicitNames
-            : readFrontmatterRelated(file)
+        tasks.push(
+          (async () => {
+            const explicitNames = getStringArrayAttribute(node, "names")
+            const resolvedNames =
+              explicitNames && explicitNames.length > 0
+                ? explicitNames
+                : readFrontmatterRelated(file)
 
-        if (
-          resolvedNames.length > 0 &&
-          getStringAttribute(node, "namesJson") === undefined
-        ) {
-          upsertStringAttribute(
-            node,
-            "namesJson",
-            JSON.stringify(resolvedNames),
-          )
-        }
+            const lines = resolvedNames.map((slug) => {
+              const entry = getOwnRecordValue(componentsByName, slug)
+              if (!entry) {
+                throw new Error(
+                  `[remark-expand-mdx] Invalid RelatedComponents slug "${slug}" in ${fileLabel}: not found in extended UI catalog.`,
+                )
+              }
+              const desc = entry.description ? ` — ${entry.description}` : ""
+              return `- [${entry.title}](/docs/components/${slug})${desc}`
+            })
 
-        const lines = resolvedNames.map((slug) => {
-          const entry = componentsByName[slug]
-          const title = entry?.title ?? slug
-          const desc = entry?.description ? ` — ${entry.description}` : ""
-          return `- [${title}](/docs/components/${slug})${desc}`
-        })
+            if (
+              resolvedNames.length > 0 &&
+              getStringAttribute(node, "namesJson") === undefined
+            ) {
+              upsertStringAttribute(
+                node,
+                "namesJson",
+                JSON.stringify(resolvedNames),
+              )
+            }
 
-        replaceSource(file, node as unknown as MdastNode, lines.join("\n"))
+            replaceSource(file, node as unknown as MdastNode, lines.join("\n"))
+          })(),
+        )
       }
     }
 

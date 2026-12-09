@@ -324,6 +324,7 @@ describe("verify-cli-install helpers", () => {
     const t2Fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
+      tier: 3,
     })
 
     // Zero-dep bar hooks: standard & tilde for use-scroll-state, use-nav-indicator, and use-virtual-keyboard
@@ -447,12 +448,17 @@ describe("verify-cli-install helpers", () => {
       allTargetNames: [],
     }
     expect(
-      buildIsolatedCapabilityFixtures({ targets: emptyTargets, mode: "t2" }),
+      buildIsolatedCapabilityFixtures({
+        targets: emptyTargets,
+        mode: "t2",
+        tier: 1,
+      }),
     ).toEqual([])
 
     const multiStyleFixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "multi-style",
+      tier: 3,
     })
     expect(multiStyleFixtures.map((f) => f.style)).toEqual([
       "base-nova",
@@ -548,6 +554,7 @@ describe("verify-cli-install helpers", () => {
     const t2Fixtures = buildIsolatedCapabilityFixtures({
       targets: pickerTargets,
       mode: "t2",
+      tier: 2,
     })
 
     // Spec 1: time-picker (base-nova @/ and ~/)
@@ -647,6 +654,7 @@ describe("verify-cli-install helpers", () => {
     const t3Fixtures = buildIsolatedCapabilityFixtures({
       targets: pickerTargets,
       mode: "multi-style",
+      tier: 2,
     })
     const rtp = t3Fixtures.find(
       (f) => f.name === "responsive-time-picker-multi-style-base-vega",
@@ -796,12 +804,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("plans isolated CLI capability fixtures for responsive-combobox and responsive-hover-card", () => {
-    const targets = {
-      overlays: ["responsive-combobox", "responsive-hover-card"],
-      hooks: [],
-      demos: [],
-      allTargetNames: ["responsive-combobox", "responsive-hover-card"],
-    }
+    const targets = collectTargetRegistryItems(assembleRegistryObject())
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
@@ -854,6 +857,115 @@ describe("verify-cli-install helpers", () => {
       expect.arrayContaining(["lucide-react", "vaul"]),
     )
     expect(hoverCardFixture?.installHostIconLibraryForTypecheck).toBe(true)
+  })
+
+  it("enforces non-tiered isolated target completeness and filters fixtures by tier when tier is specified", () => {
+    const registryObj = assembleRegistryObject()
+    const allTargets = collectTargetRegistryItems(registryObj)
+
+    // Non-tiered runs succeed on the complete assembled registry in both modes.
+    const fullT2 = buildIsolatedCapabilityFixtures({
+      targets: allTargets,
+      mode: "t2",
+      registryObj,
+    })
+    expect(fullT2.length).toBeGreaterThan(0)
+
+    const fullMultiStyle = buildIsolatedCapabilityFixtures({
+      targets: allTargets,
+      mode: "multi-style",
+      registryObj,
+    })
+    expect(fullMultiStyle.length).toBeGreaterThan(0)
+
+    // Non-tiered runs throw loudly if any isolated fixture overlay or hook target is missing.
+    expect(() =>
+      buildIsolatedCapabilityFixtures({
+        targets: {
+          ...allTargets,
+          overlays: allTargets.overlays.filter(
+            (name) => name !== "responsive-combobox",
+          ),
+        },
+        mode: "t2",
+        registryObj,
+      }),
+    ).toThrow(/responsive-combobox/)
+
+    expect(() =>
+      buildIsolatedCapabilityFixtures({
+        targets: {
+          ...allTargets,
+          hooks: allTargets.hooks.filter(
+            (name) => name !== "use-nav-indicator",
+          ),
+        },
+        mode: "t2",
+        registryObj,
+      }),
+    ).toThrow(/use-nav-indicator/)
+
+    expect(() =>
+      buildIsolatedCapabilityFixtures({
+        targets: {
+          ...allTargets,
+          overlays: allTargets.overlays.filter(
+            (name) => name !== "responsive-time-picker",
+          ),
+        },
+        mode: "multi-style",
+        registryObj,
+      }),
+    ).toThrow(/responsive-time-picker/)
+
+    // Tiered selection scopes fixtures cleanly without throwing on other-tier items.
+    expect(
+      buildIsolatedCapabilityFixtures({
+        targets: allTargets,
+        mode: "t2",
+        tier: 1,
+        registryObj,
+      }),
+    ).toEqual([])
+    expect(
+      buildIsolatedCapabilityFixtures({
+        targets: allTargets,
+        mode: "multi-style",
+        tier: 1,
+        registryObj,
+      }),
+    ).toEqual([])
+
+    const tier2T2FromAll = buildIsolatedCapabilityFixtures({
+      targets: allTargets,
+      mode: "t2",
+      tier: 2,
+      registryObj,
+    })
+    const tier2T2FromFiltered = buildIsolatedCapabilityFixtures({
+      targets: collectTargetRegistryItems(registryObj, { tier: 2 }),
+      mode: "t2",
+      tier: 2,
+      registryObj,
+    })
+    expect(tier2T2FromAll.map((f) => f.name)).toEqual(
+      tier2T2FromFiltered.map((f) => f.name),
+    )
+    expect(tier2T2FromAll.some((f) => f.name === "responsive-combobox")).toBe(
+      true,
+    )
+    expect(tier2T2FromAll.some((f) => f.name === "navbar-standard")).toBe(false)
+
+    const tier3MultiStyleFromAll = buildIsolatedCapabilityFixtures({
+      targets: allTargets,
+      mode: "multi-style",
+      tier: 3,
+      registryObj,
+    })
+    expect(tier3MultiStyleFromAll.map((f) => f.name)).toEqual([
+      "navbar-nav-menu-multi-style-base-nova",
+      "navbar-nav-menu-multi-style-base-vega",
+    ])
   })
 
   it("packs @shadcn-extended/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {

@@ -40,7 +40,10 @@ import {
   isFamilySlug,
 } from "../families/taxonomy"
 import {
+  buildCatalogSearchText,
   getFamilySummary,
+  matchesSearchTokens,
+  tokenizeSearchQuery,
   UNIFIED_COMPONENTS,
   UNIFIED_COUNTS,
   type UnifiedCatalogItem,
@@ -218,7 +221,7 @@ export function filterCatalogComponents(
   filter: CatalogFilterState,
   bookmarkSet: ReadonlySet<string>,
 ): readonly UnifiedCatalogItem[] {
-  const query = filter.query.trim().toLowerCase()
+  const queryTokens = tokenizeSearchQuery(filter.query)
 
   return components.filter((component) => {
     if (filter.source !== "all" && component.source !== filter.source) {
@@ -246,25 +249,10 @@ export function filterCatalogComponents(
     if (filter.bookmarkedOnly && !bookmarkSet.has(component.name)) {
       return false
     }
-    if (query.length > 0) {
-      const familyMeta = FAMILY_META[component.family]
-      const extraTokens =
-        component.source === "extended"
-          ? [component.entry.adaptation, ...component.entry.categories]
-          : ["shadcn"]
-      const searchable = [
-        component.title,
-        component.name,
-        component.description,
-        component.family,
-        familyMeta.label,
-        familyMeta.shortLabel,
-        component.source,
-        ...extraTokens,
-      ]
-        .join(" ")
-        .toLowerCase()
-      if (!searchable.includes(query)) {
+    if (queryTokens.length > 0) {
+      if (
+        !matchesSearchTokens(buildCatalogSearchText(component), queryTokens)
+      ) {
         return false
       }
     }

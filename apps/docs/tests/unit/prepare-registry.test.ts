@@ -485,6 +485,11 @@ describe("prepare-registry single-pass orchestrator", () => {
         SITE_ENV: "production",
         SITE_URL: "https://docs.example.test",
       },
+      previewTiers: {
+        topAligned: ["navbar"],
+        smallHeight: ["hybrid-tooltip"],
+        largeHeight: ["navbar"],
+      },
       assembleRegistry,
       runBuild,
       rewriteOutput,
@@ -644,6 +649,11 @@ describe("prepare-registry single-pass orchestrator", () => {
         SITE_ENV: "production",
         SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
       },
+      previewTiers: {
+        topAligned: [],
+        smallHeight: [],
+        largeHeight: [],
+      },
       assembleRegistry: (options) => {
         const homepage = options?.homepage ?? ""
         capturedHomepages.push(homepage)
@@ -675,5 +685,81 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(capturedHomepages).toEqual(["https://shadcn-extended.dev"])
     expect(capturedPrefixes).toEqual(["https://shadcn-extended.dev/r"])
+  })
+
+  it("throws before emitting generated files if any preview-tier entry references a stale or unmapped component slug", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-preview-tiers-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    const generatedDir = path.join(docsDir, "src", ".generated")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const baseOptions = {
+      rootDir,
+      docsDir,
+      componentDocsDir,
+      generatedDir,
+      env: { SITE_URL: "https://docs.example.test" },
+      assembleRegistry: () => ({
+        $schema: "https://ui.shadcn.com/schema/registry.json",
+        name: "shadcn-extended",
+        homepage: "https://docs.example.test",
+        items: [],
+      }),
+      runBuild: ({ outputDir }: { readonly outputDir: string }) => {
+        fs.mkdirSync(outputDir, { recursive: true })
+        fs.writeFileSync(
+          path.join(outputDir, "registry.json"),
+          '{"items":[]}\n',
+          "utf8",
+        )
+        return 0
+      },
+      rewriteOutput: () => new Map(),
+    }
+
+    // Default preview-tier sets reject when expected public components are absent.
+    expect(() => prepareRegistry(baseOptions)).toThrow(
+      /Stale or unmapped preview-tier.*TOP_ALIGNED_COMPONENTS/i,
+    )
+    expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(false)
+
+    // Explicit stale slugs in each preview-tier set fail loudly with set + slug context.
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: ["stale-top-slug"],
+          smallHeight: [],
+          largeHeight: [],
+        },
+      }),
+    ).toThrow(/TOP_ALIGNED_COMPONENTS.*stale-top-slug/)
+
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: [],
+          smallHeight: ["stale-small-slug"],
+          largeHeight: [],
+        },
+      }),
+    ).toThrow(/SMALL_HEIGHT_COMPONENTS.*stale-small-slug/)
+
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: [],
+          smallHeight: [],
+          largeHeight: ["stale-large-slug"],
+        },
+      }),
+    ).toThrow(/LARGE_HEIGHT_COMPONENTS.*stale-large-slug/)
+    expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(false)
   })
 })

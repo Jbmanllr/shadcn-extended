@@ -36,6 +36,38 @@ const ZERO_DEP_BAR_HOOK_NAMES = [
   "use-virtual-keyboard",
 ]
 
+const OPT_IN_FACET_HOOK_NAMES = [
+  "use-async-facet-items",
+  "use-virtual-facet-list",
+]
+
+const T2_ISOLATED_OVERLAY_TARGETS = [
+  "faceted-filter",
+  "responsive-faceted-filter",
+  "responsive-combobox",
+  "hybrid-tooltip",
+  "responsive-alert-dialog",
+  "responsive-hover-card",
+  "navbar",
+  "scroll-progress",
+  "responsive-navigation-menu",
+  "time-picker",
+  "time-range-picker",
+  "date-time-picker",
+]
+
+const T2_ISOLATED_HOOK_TARGETS = [
+  ...OPT_IN_FACET_HOOK_NAMES,
+  ...ZERO_DEP_BAR_HOOK_NAMES,
+]
+
+const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
+  "navbar",
+  "responsive-navigation-menu",
+  "responsive-time-picker",
+  "responsive-date-time-picker",
+]
+
 const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
   "drawer",
   "sheet",
@@ -605,6 +637,7 @@ export function createZeroDepBarHookSpecs(registryObj) {
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
+  tier,
   authoredBasenames = [],
   registryObj,
 }) {
@@ -616,6 +649,37 @@ export function buildIsolatedCapabilityFixtures({
   const itemsByName = buildRegistryItemsMap(registryObj)
   const targetOverlaySet = new Set(targets.overlays)
   const targetHookSet = new Set(targets.hooks)
+
+  if (tier === undefined) {
+    const expectedOverlays =
+      mode === "t2"
+        ? T2_ISOLATED_OVERLAY_TARGETS
+        : mode === "multi-style"
+          ? MULTI_STYLE_ISOLATED_OVERLAY_TARGETS
+          : []
+    const expectedHooks = mode === "t2" ? T2_ISOLATED_HOOK_TARGETS : []
+    const missing = [
+      ...expectedOverlays.filter((name) => !targetOverlaySet.has(name)),
+      ...expectedHooks.filter((name) => !targetHookSet.has(name)),
+    ]
+    if (missing.length > 0) {
+      throw new Error(
+        `Missing isolated CLI capability fixture target(s) for mode "${mode}" (non-tiered run): ${missing.join(", ")}.`,
+      )
+    }
+  }
+
+  const matchesTier = (itemName) => {
+    if (tier === undefined) {
+      return true
+    }
+    const item = itemsByName.get(itemName)
+    return item?.meta?.tier === undefined || item.meta.tier === tier
+  }
+  const hasTargetOverlay = (name) =>
+    targetOverlaySet.has(name) && matchesTier(name)
+  const hasTargetHook = (name) => targetHookSet.has(name) && matchesTier(name)
+
   const fixtures = []
 
   const navbarCombinedBase = {
@@ -634,7 +698,7 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
-    if (targetOverlaySet.has("faceted-filter")) {
+    if (hasTargetOverlay("faceted-filter")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["faceted-filter"],
         itemsByName,
@@ -671,11 +735,8 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    for (const facetHook of [
-      "use-async-facet-items",
-      "use-virtual-facet-list",
-    ]) {
-      if (!targetHookSet.has(facetHook)) {
+    for (const facetHook of OPT_IN_FACET_HOOK_NAMES) {
+      if (!hasTargetHook(facetHook)) {
         continue
       }
       const requiredBasenames = deriveRequiredBasenames(
@@ -701,7 +762,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("responsive-faceted-filter")) {
+    if (hasTargetOverlay("responsive-faceted-filter")) {
       fixtures.push({
         name: "responsive-faceted-filter",
         itemName: "responsive-faceted-filter",
@@ -720,7 +781,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("responsive-combobox")) {
+    if (hasTargetOverlay("responsive-combobox")) {
       fixtures.push({
         name: "responsive-combobox",
         itemName: "responsive-combobox",
@@ -739,7 +800,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("hybrid-tooltip")) {
+    if (hasTargetOverlay("hybrid-tooltip")) {
       fixtures.push({
         name: "hybrid-tooltip",
         itemName: "hybrid-tooltip",
@@ -757,7 +818,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("responsive-alert-dialog")) {
+    if (hasTargetOverlay("responsive-alert-dialog")) {
       fixtures.push({
         name: "responsive-alert-dialog",
         itemName: "responsive-alert-dialog",
@@ -778,7 +839,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("responsive-hover-card")) {
+    if (hasTargetOverlay("responsive-hover-card")) {
       fixtures.push({
         name: "responsive-hover-card",
         itemName: "responsive-hover-card",
@@ -803,7 +864,7 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     for (const spec of createZeroDepBarHookSpecs(registryObj)) {
-      if (!targetHookSet.has(spec.itemName)) {
+      if (!hasTargetHook(spec.itemName)) {
         continue
       }
       const forbiddenBasenames = deriveForbiddenBasenames(
@@ -827,7 +888,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("navbar")) {
+    if (hasTargetOverlay("navbar")) {
       const requiredBasenames = deriveRequiredBasenames(["navbar"], itemsByName)
       const forbiddenBasenames = deriveForbiddenBasenames(
         ["navbar"],
@@ -852,7 +913,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("scroll-progress")) {
+    if (hasTargetOverlay("scroll-progress")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["scroll-progress"],
         itemsByName,
@@ -880,8 +941,8 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (
-      targetOverlaySet.has("navbar") &&
-      targetOverlaySet.has("responsive-navigation-menu")
+      hasTargetOverlay("navbar") &&
+      hasTargetOverlay("responsive-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -907,7 +968,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("time-picker")) {
+    if (hasTargetOverlay("time-picker")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["time-picker"],
         itemsByName,
@@ -931,7 +992,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("time-range-picker")) {
+    if (hasTargetOverlay("time-range-picker")) {
       fixtures.push({
         name: "time-range-picker-tilde",
         itemName: "time-range-picker",
@@ -951,7 +1012,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("date-time-picker")) {
+    if (hasTargetOverlay("date-time-picker")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["date-time-picker"],
         itemsByName,
@@ -976,8 +1037,8 @@ export function buildIsolatedCapabilityFixtures({
     }
   } else if (mode === "multi-style") {
     if (
-      targetOverlaySet.has("navbar") &&
-      targetOverlaySet.has("responsive-navigation-menu")
+      hasTargetOverlay("navbar") &&
+      hasTargetOverlay("responsive-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -998,7 +1059,7 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("responsive-time-picker")) {
+    if (hasTargetOverlay("responsive-time-picker")) {
       fixtures.push({
         name: "responsive-time-picker-multi-style-base-vega",
         itemName: "responsive-time-picker",
@@ -1018,7 +1079,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetOverlaySet.has("responsive-date-time-picker")) {
+    if (hasTargetOverlay("responsive-date-time-picker")) {
       fixtures.push({
         name: "responsive-date-time-picker-multi-style-base-vega",
         itemName: "responsive-date-time-picker",
