@@ -1,0 +1,28 @@
+{
+  "name": "adaptive-filters-demo",
+  "type": "registry:component",
+  "title": "Adaptive Filters Demo",
+  "description": "Runnable multi-facet SaaS filter toolbar demo composing AdaptiveFacetedFilter and a custom AdaptiveFiltersItem slice adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "field",
+    "toggle-group",
+    "Jbmanllr/systheme/sheet-filters-surface",
+    "Jbmanllr/systheme/adaptive-faceted-filter",
+    "Jbmanllr/systheme/adaptive-filters"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/adaptive-filters-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveFilters` combining two `AdaptiveFacetedFilter` facets and a custom `AdaptiveFiltersItem` facet with atomic Staged Draft commits across Drawer, Sheet, and bar.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -2,7 +2,7 @@
   "name": "picker-value-utils",
   "type": "registry:lib",
   "title": "Picker Value Utilities",
-  "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded SysthemeCommand.",
+  "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded CommandPanel.",
   "dependencies": [],
   "registryDependencies": [],
   "files": [
@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["picker", "select", "combobox", "command"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `systheme-select`, `systheme-combobox`, and `systheme-command`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `adaptive-select`, `adaptive-combobox`, and `command-panel`.",
   "meta": {
     "base": "base",
     "tier": 2

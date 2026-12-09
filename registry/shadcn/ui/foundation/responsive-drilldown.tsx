@@ -1038,7 +1038,7 @@ export interface DrilldownStoreProviderProps {
  * Provides an isolated `DrilldownStore` with store-tagged controlled-section
  * and root-heading contexts without rendering DOM shell elements. Allows root
  * overlay shells (such as `ActionSheetSheetRoot`) to expose drill-down state to
- * sibling subtrees (such as `SysthemeMenubar`) without a passive bridge.
+ * sibling subtrees (such as `AdaptiveMenubar`) without a passive bridge.
  */
 export function DrilldownStoreProvider({
   store,

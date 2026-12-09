@@ -1,0 +1,41 @@
+{
+  "name": "adaptive-action-bar",
+  "type": "registry:ui",
+  "title": "Adaptive Action Bar",
+  "description": "Responsive adaptive action bar across bar and non-modal Drawer by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={sheetSurface} and Overflow menu composing AdaptiveDropdownMenu with opt-in sheetSurface={actionSheetSheetSurface}, encapsulating @base-ui/react/toolbar with a hoisted zero-listener default.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "badge",
+    "input",
+    "Jbmanllr/systheme/action-sheet-core",
+    "Jbmanllr/systheme/drawer-surface",
+    "Jbmanllr/systheme/keyboard-shortcut-store",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/adaptive-dropdown-menu",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-responsive-surface",
+    "Jbmanllr/systheme/use-virtual-keyboard"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/adaptive-action-bar-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-action-bar-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/adaptive-action-bar.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-action-bar.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "toolbar", "action-bar"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners) with `0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default, composes Overflow (`\"dropdown\" | \"drawer\"` by default, opt-in `sheetSurface={actionSheetSheetSurface}` for `\"sheet\"`) directly onto `AdaptiveDropdownMenu` with strict portal `CompositeList` isolation and flat-literal Drawer edge inheritance, supports opt-in `sheetSurface={sheetSurface}` on `AdaptiveActionBar` for zero-backdrop non-modal Sheet, and delegates fixed bottom `bar` virtual-keyboard inset tracking (`--action-bar-keyboard-inset`) to standalone `use-virtual-keyboard` with zero React re-renders. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

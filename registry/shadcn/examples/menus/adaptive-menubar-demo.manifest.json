@@ -1,0 +1,24 @@
+{
+  "name": "adaptive-menubar-demo",
+  "type": "registry:component",
+  "title": "Adaptive Menubar Demo",
+  "description": "Runnable 3-way AdaptiveMenubar demo showcasing File, Edit, and View application menus with CheckboxItem, RadioGroup/RadioItem, nested Sub menus, shortcuts, and disabled items.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/action-sheet-sheet-surface",
+    "Jbmanllr/systheme/adaptive-menubar"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/menus/adaptive-menubar-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "menubar", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveMenubar` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

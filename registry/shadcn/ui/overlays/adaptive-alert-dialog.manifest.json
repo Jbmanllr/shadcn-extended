@@ -1,0 +1,31 @@
+{
+  "name": "adaptive-alert-dialog",
+  "type": "registry:ui",
+  "title": "Adaptive Alert Dialog",
+  "description": "Responsive adaptive alert dialog across AlertDialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) with strict-lock confirmation, blocked pointer/swipe dismissal with zero drag flash, role=\"alertdialog\", WAI-ARIA Cancel initialFocus, alert-dialog-overlay reduced-motion CSS, and automatic 0 B detached handles.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "alert-dialog",
+    "button",
+    "Jbmanllr/systheme/alert-drawer-surface",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/adaptive-alert-dialog.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-alert-dialog.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "alert-dialog"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`AdaptiveAlertDialog`, `AdaptiveAlertDialogTrigger`, `AdaptiveAlertDialogContent`, `AdaptiveAlertDialogHeader`, `AdaptiveAlertDialogFooter`, `AdaptiveAlertDialogMedia`, `AdaptiveAlertDialogTitle`, `AdaptiveAlertDialogDescription`, `AdaptiveAlertDialogAction`, `AdaptiveAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, and `Button` primitives with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

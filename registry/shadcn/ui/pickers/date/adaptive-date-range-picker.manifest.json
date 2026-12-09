@@ -1,0 +1,33 @@
+{
+  "name": "adaptive-date-range-picker",
+  "type": "registry:ui",
+  "title": "Adaptive Date Range Picker",
+  "description": "Responsive adaptive date range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 AdaptivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+  "dependencies": ["@systheme/time@^0.1.0", "cn", "react-day-picker@^10.0.0"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/calendar-adapter",
+    "Jbmanllr/systheme/date-picker-base",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/picker-overlay-helpers",
+    "Jbmanllr/systheme/picker-shell",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/responsive-picker-frame",
+    "Jbmanllr/systheme/selection-commit",
+    "Jbmanllr/systheme/adaptive-popover",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/date/adaptive-date-range-picker.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-date-range-picker.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "picker", "date", "date-range"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -158,7 +158,7 @@ export function useDatePickerBaseMeta(
   const meta = use(DatePickerBaseMetaContext)
   if (meta === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   if (expectedMode !== undefined && meta.mode !== expectedMode) {
@@ -180,7 +180,7 @@ export function useDatePickerBaseActions(
   const actions = use(DatePickerBaseActionsContext)
   if (actions === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return actions
@@ -190,7 +190,7 @@ export function useDatePickerCalendarState(): DatePickerCalendarContextValue {
   const calendarState = use(DatePickerCalendarContext)
   if (calendarState === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return calendarState
@@ -200,7 +200,7 @@ export function useDatePickerSurface(): DatePickerSurface {
   const surface = use(DatePickerSurfaceContext)
   if (surface === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return surface
@@ -229,7 +229,7 @@ export function useDatePickerBase(
   const context = use(DatePickerBaseContext)
   if (context === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   if (expectedMode !== undefined && context.meta.mode !== expectedMode) {

@@ -2,7 +2,7 @@
   "name": "use-async-facet-items",
   "type": "registry:hook",
   "title": "useAsyncFacetItems Hook",
-  "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter, FacetedFilterInline, and SysthemeFacetedFilter featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
+  "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter, FacetedFilterInline, and AdaptiveFacetedFilter featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
   "dependencies": [],
   "registryDependencies": [
     "Jbmanllr/systheme/facet-items",

@@ -262,7 +262,7 @@ function SheetHubFacetPanel({
         }
       />
       <div
-        data-slot="systheme-filters-facet-body"
+        data-slot="adaptive-filters-facet-body"
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         {children}
@@ -276,7 +276,7 @@ function SheetHubFacetPanel({
     ref: contentRef,
     state: SHEET_FACET_PANEL_RENDER_STATE,
     props: {
-      "data-slot": "systheme-filters-facet-content",
+      "data-slot": "adaptive-filters-facet-content",
       "data-filters-part": "facet-content",
       "data-facet": name,
       "data-surface": "sheet",
@@ -524,7 +524,7 @@ export function SheetHubFacetShell({
         type="button"
         variant="ghost"
         disabled={disabled}
-        data-slot="systheme-filters-facet-trigger"
+        data-slot="adaptive-filters-facet-trigger"
         data-facet={name}
         data-surface="sheet"
         data-active={activeCount > 0 ? "" : undefined}
@@ -546,7 +546,7 @@ export function SheetHubFacetShell({
           <span className="truncate font-medium text-foreground">{title}</span>
           {summary ? (
             <span
-              data-slot="systheme-filters-facet-summary"
+              data-slot="adaptive-filters-facet-summary"
               className="truncate text-xs text-muted-foreground"
             >
               {summary}
@@ -754,9 +754,9 @@ export function SheetFiltersContent({
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         getDismissTriggerElement={getDismissTriggerElement}
-        componentName="SysthemeFilters"
+        componentName="AdaptiveFilters"
         warnMissingAccessibleName={false}
-        innerDataSlot="systheme-filters-inner"
+        innerDataSlot="adaptive-filters-inner"
         innerClassName={innerClassName}
         data-filters-content=""
         data-mode={mode}
@@ -772,8 +772,8 @@ export function SheetFiltersContent({
           <ResponsivePickerFrame
             surface="sheet"
             edge={edge}
-            data-slot="systheme-filters-frame"
-            // overflow-y-auto: fallback scroll when no SysthemeFiltersList mounts; child sections supply px-2/p-4
+            data-slot="adaptive-filters-frame"
+            // overflow-y-auto: fallback scroll when no AdaptiveFiltersList mounts; child sections supply px-2/p-4
             className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
           >
             {children}
@@ -785,9 +785,9 @@ export function SheetFiltersContent({
 }
 
 /**
- * Opt-in `sheetSurface` adapter passed to `<SysthemeFilters sheetSurface={sheetFiltersSurface}>`
+ * Opt-in `sheetSurface` adapter passed to `<AdaptiveFilters sheetSurface={sheetFiltersSurface}>`
  * to unlock `"sheet"` / `"sheet-*"` adaptation, `sheetProps`, and single-portal
- * Sheet drill-down filter hub navigation while keeping default `SysthemeFilters`
+ * Sheet drill-down filter hub navigation while keeping default `AdaptiveFilters`
  * installs literal `0 B` stock `Sheet` and `0 B` `responsive-drilldown`.
  */
 export const sheetFiltersSurface = Object.freeze({

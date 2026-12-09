@@ -149,7 +149,7 @@ export function DatePickerTriggerBase({
   )
 }
 
-/** Shared value-readout props for `<SysthemeDatePickerValue>` and `<SysthemeDateRangePickerValue>`. */
+/** Shared value-readout props for `<AdaptiveDatePickerValue>` and `<AdaptiveDateRangePickerValue>`. */
 export interface DatePickerValueSharedProps<
   TValue,
   TFormatted = NonNullable<TValue>,

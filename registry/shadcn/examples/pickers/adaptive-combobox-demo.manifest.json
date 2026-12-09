@@ -1,0 +1,25 @@
+{
+  "name": "adaptive-combobox-demo",
+  "type": "registry:component",
+  "title": "Adaptive Combobox Demo",
+  "description": "Runnable AdaptiveCombobox demo showcasing Pattern A single-select with custom filter and Field.Root form integration, multi-select chips with Staged Draft resetValue/Reset footer, Pattern B trigger with filteredItems and virtualized region list, plus readOnly and disabled states across Drawer, Sheet, and Combobox.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/adaptive-combobox"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/adaptive-combobox-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "combobox", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveCombobox` showcasing Pattern A single and multi-select with Staged Draft commits and Pattern B async/status ergonomics.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

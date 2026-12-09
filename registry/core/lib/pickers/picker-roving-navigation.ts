@@ -979,7 +979,7 @@ export function scheduleCenteredScrollBatch(
 
 /**
  * Focus strategy calling `item.focus()` followed by
- * `item.scrollIntoView(scrollOptions)` (used by `SysthemeSelect`).
+ * `item.scrollIntoView(scrollOptions)` (used by `AdaptiveSelect`).
  */
 export function createScrollIntoViewFocusStrategy<
   TItem extends RovingItemElementLike = RovingItemElementLike,

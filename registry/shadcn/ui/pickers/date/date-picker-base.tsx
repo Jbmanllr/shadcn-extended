@@ -383,8 +383,8 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     if (mode === "range" && Boolean(startName) !== Boolean(endName)) {
       warnDevOnce(
         warnedDateRangeMisuse,
-        "SysthemeDateRangePicker:partial-form-names",
-        "[systheme] SysthemeDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
+        "AdaptiveDateRangePicker:partial-form-names",
+        "[systheme] AdaptiveDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
       )
     }
   }, [endName, mode, startName])
@@ -962,7 +962,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 }
 
-/** Shared root props inherited by `<SysthemeDatePicker>` and `<SysthemeDateRangePicker>`. */
+/** Shared root props inherited by `<AdaptiveDatePicker>` and `<AdaptiveDateRangePicker>`. */
 export interface DatePickerRootSharedProps<
   TValue,
   TDetails extends SelectionCommitOpenChangeDetails =

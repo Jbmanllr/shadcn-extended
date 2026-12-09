@@ -39,7 +39,7 @@
     }
   ],
   "categories": ["overlay", "picker", "date"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `SysthemeDatePicker` and `SysthemeDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, and `PickerShell` overlay injection with zero `responsive-picker-shell`, `responsive-overlay`, or direct `date-fns` imports.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `AdaptiveDatePicker` and `AdaptiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, and `PickerShell` overlay injection with zero `responsive-picker-shell`, `responsive-overlay`, or direct `date-fns` imports.",
   "meta": {
     "base": "base",
     "tier": 2

@@ -195,7 +195,7 @@ export interface UseAsyncFacetItemsResult<
   readonly retryLoadMore: () => void
   /** Evicts all entries from this hook instance's per-instance LRU cache. */
   readonly clearCache: () => void
-  /** Memoized prop bag ready to spread onto `FacetedFilter`, `FacetedFilterInline`, or `SysthemeFacetedFilter`. */
+  /** Memoized prop bag ready to spread onto `FacetedFilter`, `FacetedFilterInline`, or `AdaptiveFacetedFilter`. */
   readonly filterProps: AsyncFacetFilterProps<TItem>
 }
 

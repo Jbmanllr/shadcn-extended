@@ -1,0 +1,31 @@
+{
+  "name": "adaptive-dropdown-menu",
+  "type": "registry:ui",
+  "title": "Adaptive Dropdown Menu",
+  "description": "Responsive adaptive dropdown menu across DropdownMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface} for single-portal Sheet drill-down, full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, CSS-gated shortcuts, and detached handle support.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "dropdown-menu",
+    "Jbmanllr/systheme/action-sheet-core",
+    "Jbmanllr/systheme/action-sheet-drawer-surface",
+    "Jbmanllr/systheme/action-sheet-items",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-adaptive-overlay"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/menus/adaptive-dropdown-menu.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-dropdown-menu.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "dropdown-menu"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu` and `Drawer` primitives with split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` and single-portal Sheet drill-down by passing `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Action Sheet Content (superseded whenever `AdaptiveDropdownMenuTitle` mounts), hides `AdaptiveDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

@@ -335,7 +335,7 @@ export function DrawerHubFacetShell({
       <DrawerTrigger
         ref={rowButtonRef}
         disabled={disabled}
-        data-slot="systheme-filters-facet-trigger"
+        data-slot="adaptive-filters-facet-trigger"
         data-facet={name}
         data-surface="drawer"
         data-active={activeCount > 0 ? "" : undefined}
@@ -353,7 +353,7 @@ export function DrawerHubFacetShell({
           <span className="truncate font-medium text-foreground">{title}</span>
           {summary ? (
             <span
-              data-slot="systheme-filters-facet-summary"
+              data-slot="adaptive-filters-facet-summary"
               className="truncate text-xs text-muted-foreground"
             >
               {summary}
@@ -385,8 +385,8 @@ export function DrawerHubFacetShell({
             : nestedInitialFocus
         }
         finalFocus={nestedFinalFocus}
-        componentName="SysthemeFiltersFacet"
-        innerDataSlot="systheme-filters-facet-inner"
+        componentName="AdaptiveFiltersFacet"
+        innerDataSlot="adaptive-filters-facet-inner"
         innerClassName={contentInnerClassName}
         {...drawerAriaProps}
         data-filters-part="facet-content"
@@ -443,7 +443,7 @@ export function DrawerHubFacetShell({
           </DrawerClose>
         </DrawerSurfaceHeader>
         <div
-          data-slot="systheme-filters-facet-body"
+          data-slot="adaptive-filters-facet-body"
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           {children}
@@ -582,9 +582,9 @@ export function DrawerFiltersContent({
       open={open}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
-      componentName="SysthemeFilters"
+      componentName="AdaptiveFilters"
       warnMissingAccessibleName={false}
-      innerDataSlot="systheme-filters-inner"
+      innerDataSlot="adaptive-filters-inner"
       innerClassName={innerClassName}
       data-filters-content=""
       data-mode={mode}
@@ -594,8 +594,8 @@ export function DrawerFiltersContent({
       <ResponsivePickerFrame
         surface="drawer"
         edge={edge}
-        data-slot="systheme-filters-frame"
-        // overflow-y-auto: fallback scroll when no SysthemeFiltersList mounts; child sections supply px-2/p-4
+        data-slot="adaptive-filters-frame"
+        // overflow-y-auto: fallback scroll when no AdaptiveFiltersList mounts; child sections supply px-2/p-4
         className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
       >
         {children}

@@ -1,6 +1,6 @@
 /**
  * Shared Tailwind v4 `::before` pseudo-element classes for native CSS/DOM
- * Nav Indicator rendering on `NavbarList` and `SysthemeNavigationMenuList`.
+ * Nav Indicator rendering on `NavbarList` and `AdaptiveNavigationMenuList`.
  *
  * Uses physical `left-0 top-0`, `translate3d`, and explicit `width`/`height`
  * (never `scaleX`/`scaleY`) for uniform LTR/RTL geometry and crisp border radius.

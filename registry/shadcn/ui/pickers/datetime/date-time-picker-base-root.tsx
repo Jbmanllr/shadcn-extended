@@ -95,7 +95,7 @@ import type { TimeDisabledPredicate } from "@systheme/time/grid"
 
 export type DateTimePickerActionsHandle = PickerShellActionsHandle
 
-/** Shared root props inherited by `<DateTimePicker>` and `<SysthemeDateTimePicker>`. */
+/** Shared root props inherited by `<DateTimePicker>` and `<AdaptiveDateTimePicker>`. */
 export interface DateTimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,

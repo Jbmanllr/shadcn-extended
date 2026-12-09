@@ -1,0 +1,29 @@
+{
+  "name": "adaptive-inspector-demo",
+  "type": "registry:component",
+  "title": "Adaptive Inspector Demo",
+  "description": "Runnable canvas workspace demo of AdaptiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
+  "dependencies": ["cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "field",
+    "slider",
+    "toggle-group",
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/adaptive-inspector",
+    "Jbmanllr/systheme/adaptive-handle"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/adaptive-inspector-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "inspector", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable canvas/map workspace showcasing AdaptiveInspector with selectable nodes, peek summary + keyboard cycleSnapPoint() toggle, inner `<Slider data-base-ui-swipe-ignore=\"\" />`, dismissible vs peek-locked modes, and detached handle switching.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "adaptive-dropdown-menu-demo",
+  "type": "registry:component",
+  "title": "Adaptive Dropdown Menu Demo",
+  "description": "Runnable 3-way AdaptiveDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/action-sheet-sheet-surface",
+    "Jbmanllr/systheme/adaptive-dropdown-menu"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/menus/adaptive-dropdown-menu-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu", "dropdown-menu", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

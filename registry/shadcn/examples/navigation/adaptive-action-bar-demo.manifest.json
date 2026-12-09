@@ -1,0 +1,28 @@
+{
+  "name": "adaptive-action-bar-demo",
+  "type": "registry:component",
+  "title": "Adaptive Action Bar Demo",
+  "description": "Runnable AdaptiveActionBar demo featuring a selectable data table driving a bulk-selection bar with primary actions, disabled action, responsive Overflow with nested Sub, and opt-in non-modal Drawer and Sheet presets.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "toggle-group",
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/adaptive-action-bar",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/adaptive-action-bar-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "toolbar", "action-bar", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveActionBar` demonstrating selectable table rows, primary and disabled toolbar actions, responsive Overflow menus with nested submenus, and non-modal Drawer/Sheet presets.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

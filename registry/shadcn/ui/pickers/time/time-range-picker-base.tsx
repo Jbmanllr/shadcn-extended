@@ -507,7 +507,7 @@ export interface TimeRangePickerTabsBaseProps extends Omit<
   "value" | "defaultValue" | "onValueChange" | "surface"
 > {
   /**
-   * Optional input capability override lifted by `SysthemeTimeRangePicker`
+   * Optional input capability override lifted by `AdaptiveTimeRangePicker`
    * from `InputCapabilityContext` so non-responsive `TimeRangePicker` stays
    * decoupled from `input-capability-context` and `responsive-config`.
    */
