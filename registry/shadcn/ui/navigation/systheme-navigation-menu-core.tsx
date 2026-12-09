@@ -24,6 +24,7 @@ import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/naviga
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
+import { DrawerSurfaceRoot } from "@/components/ui/drawer-surface"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
@@ -36,23 +37,40 @@ import {
 } from "@/components/ui/navigation-menu"
 import type { DrilldownController } from "@/components/ui/responsive-drilldown"
 import {
-  createOverlayChangeEventDetails,
-  ResponsiveAdaptedOverlayRoot,
-  useIsomorphicLayoutEffect,
-  useResponsiveOverlayController,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
+  useAdaptiveOverlay,
+  type AdaptiveOverlayActions,
+  type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayContentPropOverrides,
+  type AdaptiveOverlayContentProps,
+  type AdaptiveOverlayTriggerPropOverrides,
+  type AdaptiveOverlayTriggerProps,
+} from "@/hooks/use-adaptive-overlay"
 import {
   useBarRetractionLock,
   useBarRetractionLockContext,
   type BarOrientation,
 } from "@/lib/bar-retraction-lock-context"
-import { useRequiredContext } from "@/lib/react-utils"
-import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
+  isVerticalEdge,
+  type OverlayDrawerOptions,
+  type OverlayDrawerSnapPointsConfig,
+  type OverlaySheetOptions,
+  type OverlaySheetSurfaceAdapter,
+  type OverlaySurfaceChangeEventDetails,
+  type SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import {
+  useIsomorphicLayoutEffect,
+  useRequiredContext,
+} from "@/lib/react-utils"
+import {
+  ResponsiveDefaultResponsiveContext,
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+} from "@/lib/responsive-config-context"
+import {
+  compileResponsiveTable,
+  getResolvedSurfaceEdge,
   isDevEnvironment,
   resolveSurfaceEdge,
   warnDevOnce,
@@ -60,15 +78,50 @@ import {
   type EdgeDirection,
   type OverlayModalMode,
   type ResolvedSurfaceVariant,
-  type ResponsiveInput,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
 const warnedRedundantNavLabels = new Set<string>()
+const EMPTY_SNAP_POINTS_PROPS: OverlayDrawerSnapPointsConfig = Object.freeze({})
 
 function normalizeAriaLabel(value: string | undefined): string | undefined {
   return value !== undefined && value.trim().length > 0 ? value : undefined
+}
+
+export function createNavigationChangeEventDetails<
+  TReason extends string = "none",
+>(options?: {
+  readonly reason?: TReason | undefined
+  readonly event?: Event | undefined
+  readonly trigger?: Element | undefined
+}): OverlaySurfaceChangeEventDetails & {
+  readonly reason: TReason
+  readonly preventUnmountOnClose: () => void
+} {
+  let canceled = false
+  let propagationAllowed = false
+  const reason = (options?.reason ?? "none") as TReason
+  const event = options?.event ?? new Event("close")
+  const trigger = options?.trigger
+  return {
+    reason,
+    event,
+    trigger,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
 }
 
 export { navigationMenuTriggerStyle }
@@ -83,7 +136,8 @@ export type SysthemeNavigationMenuChangeEventDetails =
   | AccordionPrimitive.Root.ChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
-  | ResponsiveOverlayChangeEventDetails
+  | AdaptiveOverlayChangeEventDetails
+  | OverlaySurfaceChangeEventDetails
 
 interface SysthemeNavigationMenuActions {
   setOpen(
@@ -169,6 +223,94 @@ export interface SysthemeNavigationMenuContentProps extends Omit<
   readonly keepMounted?: boolean | undefined
   readonly className?: string | undefined
   readonly render?: NavigationRenderProp
+}
+
+export interface NavigationOverlaySlotElements {
+  readonly leadingSlot: HTMLDivElement | null
+  readonly trailingSlot: HTMLDivElement | null
+}
+
+export interface NavigationOverlaySlotActions {
+  readonly registerTitle?: ((id?: string) => () => void) | undefined
+  readonly registerLeading?: (() => () => void) | undefined
+}
+
+const NavigationOverlaySlotElementsContext =
+  createContext<NavigationOverlaySlotElements | null>(null)
+const NavigationOverlaySlotActionsContext =
+  createContext<NavigationOverlaySlotActions | null>(null)
+const NavigationOverlayShowCloseContext = createContext<boolean | undefined>(
+  undefined,
+)
+
+export interface NavigationOverlaySlotsProviderProps {
+  readonly leadingSlot?: HTMLDivElement | null | undefined
+  readonly trailingSlot?: HTMLDivElement | null | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly registerTitle?: ((id?: string) => () => void) | undefined
+  readonly registerLeading?: (() => () => void) | undefined
+  readonly children: ReactNode
+}
+
+export function NavigationOverlaySlotsProvider({
+  leadingSlot = null,
+  trailingSlot = null,
+  showCloseButton,
+  registerTitle,
+  registerLeading,
+  children,
+}: NavigationOverlaySlotsProviderProps) {
+  const elementsValue = useMemo<NavigationOverlaySlotElements>(
+    () => ({ leadingSlot, trailingSlot }),
+    [leadingSlot, trailingSlot],
+  )
+  const actionsValue = useMemo<NavigationOverlaySlotActions>(
+    () => ({ registerTitle, registerLeading }),
+    [registerLeading, registerTitle],
+  )
+
+  return (
+    <NavigationOverlayShowCloseContext value={showCloseButton}>
+      <NavigationOverlaySlotActionsContext value={actionsValue}>
+        <NavigationOverlaySlotElementsContext value={elementsValue}>
+          {children}
+        </NavigationOverlaySlotElementsContext>
+      </NavigationOverlaySlotActionsContext>
+    </NavigationOverlayShowCloseContext>
+  )
+}
+
+export function useNavigationOverlaySlotActions(): NavigationOverlaySlotActions | null {
+  return use(NavigationOverlaySlotActionsContext)
+}
+
+export function useNavigationOverlaySlotElements(
+  subscribe = true,
+): NavigationOverlaySlotElements | null {
+  return subscribe ? use(NavigationOverlaySlotElementsContext) : null
+}
+
+export function useNavigationOverlayShowCloseButton(): boolean | undefined {
+  return use(NavigationOverlayShowCloseContext)
+}
+
+export function NavigationScrollBody({
+  dataSlot,
+  className,
+  ...props
+}: ComponentProps<"div"> & { readonly dataSlot: string }) {
+  return (
+    <div
+      data-slot={dataSlot}
+      data-responsive-overlay-body=""
+      // overflow-y-auto: navigation menu scrollable body wrapper; list and drilldown content supply horizontal padding
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 const EMPTY_NAV_PROPS: NavigationLandmarkProps = Object.freeze({})
@@ -270,10 +412,24 @@ export interface SysthemeNavigationMenuStaticContextValue {
   readonly navAriaLabel: string | undefined
   readonly navAriaLabelledBy: string | undefined
   readonly modal: OverlayModalMode
-  readonly setTriggerElement: (element: HTMLElement | null) => void
-  readonly resolveFinalFocus: (
-    userFinalFocus?: ResponsiveOverlayFinalFocus,
-  ) => ResponsiveOverlayFinalFocus
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
+  readonly getTriggerProps: <
+    TProps extends AdaptiveOverlayTriggerPropOverrides<unknown> = Record<
+      string,
+      never
+    >,
+  >(
+    overrides?: TProps,
+  ) => Omit<TProps, "ref" | "onClick" | "payload"> & AdaptiveOverlayTriggerProps
+  readonly getContentProps: <
+    TProps extends AdaptiveOverlayContentPropOverrides = Record<string, never>,
+  >(
+    overrides?: TProps,
+  ) => Omit<
+    TProps,
+    "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
+  > &
+    AdaptiveOverlayContentProps
   readonly closingAllRef: RefObject<boolean>
   readonly warnDrilldownInAccordion: () => void
   readonly drilldown: NavigationDrilldownStrategy | null
@@ -322,13 +478,16 @@ export function useAdaptedSurfaceEdge(
 export function useAdaptedChromeSurface(componentName: string): {
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection
+  readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
 } | null {
   const staticCtx = useRequiredContext(
     SysthemeNavigationMenuStaticContext,
     componentName,
   )
   const adapted = useAdaptedSurfaceEdge(staticCtx.resolved)
-  return staticCtx.resolved.surface === "navigation-menu" ? null : adapted
+  return staticCtx.resolved.surface === "navigation-menu"
+    ? null
+    : { ...adapted, sheetSurface: staticCtx.sheetSurface }
 }
 
 function useNavigationSectionValue({
@@ -408,19 +567,15 @@ function useNavigationSectionValue({
   }
 }
 
-export type SysthemeNavigationMenuDrawerProps = ResponsiveDrawerOptions
-export type SysthemeNavigationMenuSheetProps = ResponsiveSheetOptions
+export type SysthemeNavigationMenuDrawerProps = OverlayDrawerOptions
+export type SysthemeNavigationMenuSheetProps = OverlaySheetOptions
 
-export interface SysthemeNavigationMenuProps<
-  TBreakpoint extends string = Breakpoint,
-> extends Omit<
+interface SysthemeNavigationMenuBaseProps extends Omit<
   ComponentProps<"nav">,
   "defaultValue" | "children" | "onChange" | "ref"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
   readonly render?: NavigationRootRenderProp
-  readonly responsive?:
-    ResponsiveInput<SysthemeNavigationMenuSurface, TBreakpoint> | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -448,45 +603,67 @@ export interface SysthemeNavigationMenuProps<
     RefObject<NavigationMenuPrimitive.Root.Actions | null> | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly drawerProps?: SysthemeNavigationMenuDrawerProps | undefined
-  readonly sheetProps?: SysthemeNavigationMenuSheetProps | undefined
   readonly children?: ReactNode | undefined
 }
 
+export type SysthemeNavigationMenuProps<
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeNavigationMenuBaseProps &
+  SheetSurfaceOptInProps<
+    "navigation-menu",
+    OverlaySheetSurfaceAdapter,
+    SysthemeNavigationMenuSheetProps,
+    TBreakpoint
+  >
+
 export function TopLevelNavigationMenuRoot<
   TBreakpoint extends string = Breakpoint,
->({
-  presentation,
-  drilldown,
-  ref,
-  render,
-  responsive,
-  open: openProp,
-  defaultOpen = false,
-  onOpenChange,
-  value: valueProp,
-  defaultValue = null,
-  onValueChange,
-  modal: modalProp,
-  align = "start",
-  orientation,
-  delay,
-  closeDelay,
-  actionsRef,
-  onOpenChangeComplete,
-  drawerProps,
-  sheetProps,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  className,
-  children,
-  ...navProps
-}: SysthemeNavigationMenuProps<TBreakpoint> & {
-  readonly presentation: NavigationPresentation
-  readonly drilldown: NavigationDrilldownStrategy | null
-}) {
+>(
+  props: SysthemeNavigationMenuProps<TBreakpoint> & {
+    readonly presentation: NavigationPresentation
+    readonly drilldown: NavigationDrilldownStrategy | null
+  },
+) {
+  const {
+    presentation,
+    drilldown,
+    ref,
+    render,
+    responsive,
+    sheetSurface,
+    open: openProp,
+    defaultOpen = false,
+    onOpenChange,
+    value: valueProp,
+    defaultValue = null,
+    onValueChange,
+    modal: modalProp,
+    align = "start",
+    orientation,
+    delay,
+    closeDelay,
+    actionsRef,
+    onOpenChangeComplete,
+    drawerProps,
+    sheetProps,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    className,
+    children,
+    ...navProps
+  } = props
+
   const isOpenControlled = openProp !== undefined
+  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(defaultOpen)
   const closingAllRef = useRef<boolean>(false)
   const inSheetOpenChangeRef = useRef<boolean>(false)
+  const breakpointConfig = useResponsiveBreakpointConfig()
+  const defaultEdge = useResponsiveDefaultEdge()
+  const defaultResponsive =
+    responsive === undefined
+      ? use(ResponsiveDefaultResponsiveContext)
+      : undefined
+
   const warnDrilldownInAccordion = useCallback(() => {
     warnDevOnce(
       warnedDrilldownMismatch,
@@ -528,10 +705,13 @@ export function TopLevelNavigationMenuRoot<
       if (nextOpen) {
         closingAllRef.current = false
       }
+      if (!isOpenControlled) {
+        setUncontrolledOpen(nextOpen)
+      }
       if (!nextOpen && presentation === "drilldown" && !isOpenControlled) {
         if (!inSheetOpenChangeRef.current) {
           drilldown?.controller.reset(
-            createOverlayChangeEventDetails({
+            createNavigationChangeEventDetails({
               reason: eventDetails.reason,
               event: eventDetails.event,
               trigger: eventDetails.trigger,
@@ -541,7 +721,7 @@ export function TopLevelNavigationMenuRoot<
         if (latestRootRef.current.getEffectiveValue() !== null) {
           latestRootRef.current.setValue(
             null,
-            createOverlayChangeEventDetails({
+            createNavigationChangeEventDetails({
               reason: eventDetails.reason,
               event: eventDetails.event,
             }),
@@ -552,34 +732,130 @@ export function TopLevelNavigationMenuRoot<
     [drilldown, isOpenControlled, presentation],
   )
 
-  const controller = useResponsiveOverlayController<
-    SysthemeNavigationMenuSurface,
-    SysthemeNavigationMenuChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
+  const componentName =
+    presentation === "drilldown"
+      ? "SysthemeNavigationMenuDrilldown"
+      : "SysthemeNavigationMenu"
+
+  const overlay = useAdaptiveOverlay<"navigation-menu", unknown, TBreakpoint>({
     responsive,
     nativeSurface: "navigation-menu",
-    open: openProp,
-    defaultOpen,
+    allowSheet: sheetSurface !== undefined,
+    open: isOpenControlled ? openProp : uncontrolledOpen,
     onOpenChange: handleControllerOpenChange,
-    resetUncontrolledOpenOnNative: true,
+    onOpenChangeComplete,
     modal: modalProp,
     defaultModal: true,
-    drawerSnapPoints: drawerProps,
-    componentName:
-      presentation === "drilldown"
-        ? "SysthemeNavigationMenuDrilldown"
-        : "SysthemeNavigationMenu",
-    actionsRef,
+    componentName,
   })
 
+  const { resolved, surface, edge } = overlay
+
+  // Reset uncontrolled adapted overlay open state silently whenever entering
+  // the `"navigation-menu"` Native Surface (matching resetUncontrolledOpenOnNative).
+  if (!isOpenControlled && surface === "navigation-menu" && uncontrolledOpen) {
+    setUncontrolledOpen(false)
+  }
+
+  const effectiveOpen =
+    !isOpenControlled && surface === "navigation-menu" ? false : overlay.open
+
+  const adaptedRootProps = overlay.getRootProps()
+  const overlayOnOpenChange = adaptedRootProps.onOpenChange
+
+  // Forward `actionsRef` to adapted overlay actions when on Drawer/Sheet;
+  // on `"navigation-menu"`, `NavigationMenuPrimitive.Root` owns `actionsRef`.
+  useIsomorphicLayoutEffect(() => {
+    if (surface === "navigation-menu" || actionsRef === undefined) {
+      return
+    }
+    const adaptedActions: AdaptiveOverlayActions = overlay.actionsRef.current
+    actionsRef.current = adaptedActions
+    return () => {
+      if (actionsRef.current === adaptedActions) {
+        actionsRef.current = null
+      }
+    }
+  }, [actionsRef, overlay.actionsRef, surface])
+
+  const compiledTable = compileResponsiveTable<
+    SysthemeNavigationMenuSurface,
+    Readonly<Record<string, string>>
+  >(responsive, "navigation-menu", {
+    breakpoints: breakpointConfig.breakpoints,
+    defaultEdge,
+    defaultResponsive,
+    ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+  })
+  const hasConfiguredSnapPoints =
+    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
+  const hasVerticalDrawer = Object.values(compiledTable.table).some(
+    (variant) => {
+      const resolvedEdge = getResolvedSurfaceEdge(variant)
+      return (
+        variant.surface === "drawer" &&
+        resolvedEdge !== undefined &&
+        isVerticalEdge(resolvedEdge)
+      )
+    },
+  )
+  const warnedNoVerticalDrawerRef = useRef(false)
+  useEffect(() => {
+    if (
+      !isDevEnvironment() ||
+      !hasConfiguredSnapPoints ||
+      hasVerticalDrawer ||
+      warnedNoVerticalDrawerRef.current
+    ) {
+      return
+    }
+    warnedNoVerticalDrawerRef.current = true
+    console.warn(
+      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
+    )
+  }, [componentName, hasConfiguredSnapPoints, hasVerticalDrawer])
+
   const {
-    open: effectiveOpen,
-    resolved,
-    actionsRef: overlayActionsRef,
-  } = controller
-  const surface = resolved.surface
+    snapPoints: drawerSnapPoints,
+    snapPoint: drawerSnapPoint,
+    defaultSnapPoint: drawerDefaultSnapPoint,
+    onSnapPointChange: drawerOnSnapPointChange,
+    snapToSequentialPoints: drawerSnapToSequentialPoints,
+  } = drawerProps ?? {}
+
+  const drawerSnapPointsProps: OverlayDrawerSnapPointsConfig = useMemo(() => {
+    if (!hasConfiguredSnapPoints || surface !== "drawer") {
+      return EMPTY_SNAP_POINTS_PROPS
+    }
+    const resolvedEdge = resolveSurfaceEdge("drawer", edge, defaultEdge)
+    if (isVerticalEdge(resolvedEdge)) {
+      return {
+        snapPoints: drawerSnapPoints,
+        snapPoint: drawerSnapPoint,
+        defaultSnapPoint: drawerDefaultSnapPoint,
+        onSnapPointChange: drawerOnSnapPointChange,
+        snapToSequentialPoints: drawerSnapToSequentialPoints,
+      }
+    }
+    if (hasVerticalDrawer && drawerSnapPoint === undefined) {
+      return {
+        ...EMPTY_SNAP_POINTS_PROPS,
+        defaultSnapPoint: drawerDefaultSnapPoint ?? drawerSnapPoints?.[0],
+      }
+    }
+    return EMPTY_SNAP_POINTS_PROPS
+  }, [
+    defaultEdge,
+    drawerDefaultSnapPoint,
+    drawerOnSnapPointChange,
+    drawerSnapPoint,
+    drawerSnapPoints,
+    drawerSnapToSequentialPoints,
+    edge,
+    hasConfiguredSnapPoints,
+    hasVerticalDrawer,
+    surface,
+  ])
 
   const {
     effectiveValue,
@@ -624,15 +900,11 @@ export function TopLevelNavigationMenuRoot<
     surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen,
   )
 
-  const controllerOnOpenChange = controller.onOpenChange
-  const setTriggerElement = controller.contextValue.actions.setTriggerElement
-  const resolveFinalFocus = controller.contextValue.meta.resolveFinalFocus
-
   const closeAll = useCallback(
     (details?: SysthemeNavigationMenuChangeEventDetails) => {
       const eventDetails =
         details ??
-        createOverlayChangeEventDetails({ reason: "imperative-action" })
+        createNavigationChangeEventDetails({ reason: "imperative-action" })
       if (surface === "navigation-menu") {
         if (getEffectiveValue() === null) {
           return
@@ -641,7 +913,7 @@ export function TopLevelNavigationMenuRoot<
         return
       }
       closingAllRef.current = true
-      controllerOnOpenChange(false, eventDetails)
+      overlayOnOpenChange(false, eventDetails)
       if (isOpenControlled) {
         queueMicrotask(() => {
           if (latestRootRef.current.effectiveOpen) {
@@ -651,26 +923,23 @@ export function TopLevelNavigationMenuRoot<
       }
     },
     [
-      controllerOnOpenChange,
       getEffectiveValue,
       isOpenControlled,
+      overlayOnOpenChange,
       setValue,
       surface,
     ],
   )
 
   const handleSheetOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-    ) => {
+    (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
       if (drilldown !== null) {
         inSheetOpenChangeRef.current = true
         try {
           drilldown.controller.handleSheetOpenChange(
             nextOpen,
             eventDetails,
-            controllerOnOpenChange,
+            overlayOnOpenChange,
             { isOpenControlled },
           )
         } finally {
@@ -678,9 +947,9 @@ export function TopLevelNavigationMenuRoot<
         }
         return
       }
-      controllerOnOpenChange(nextOpen, eventDetails)
+      overlayOnOpenChange(nextOpen, eventDetails)
     },
-    [controllerOnOpenChange, drilldown, isOpenControlled],
+    [drilldown, isOpenControlled, overlayOnOpenChange],
   )
 
   const [positionerState, setPositionerState] = useState<{
@@ -705,8 +974,8 @@ export function TopLevelNavigationMenuRoot<
   }, [])
 
   const actions = useMemo<SysthemeNavigationMenuActions>(
-    () => ({ setOpen: controllerOnOpenChange, setValue, closeAll }),
-    [closeAll, controllerOnOpenChange, setValue],
+    () => ({ setOpen: overlayOnOpenChange, setValue, closeAll }),
+    [closeAll, overlayOnOpenChange, setValue],
   )
 
   const normalizedAriaLabel = normalizeAriaLabel(ariaLabel)
@@ -722,9 +991,10 @@ export function TopLevelNavigationMenuRoot<
       actions,
       navAriaLabel: normalizedAriaLabel,
       navAriaLabelledBy: ariaLabelledBy,
-      modal: controller.modal,
-      setTriggerElement,
-      resolveFinalFocus,
+      modal: overlay.modal,
+      sheetSurface,
+      getTriggerProps: overlay.getTriggerProps,
+      getContentProps: overlay.getContentProps,
       closingAllRef,
       warnDrilldownInAccordion,
       drilldown,
@@ -733,16 +1003,17 @@ export function TopLevelNavigationMenuRoot<
     [
       actions,
       ariaLabelledBy,
-      controller.modal,
       drilldown,
       isValueControlled,
       normalizedAriaLabel,
+      overlay.getContentProps,
+      overlay.getTriggerProps,
+      overlay.modal,
       presentation,
       registerCustomPositioner,
-      resolveFinalFocus,
       resolved,
       resolvedOrientation,
-      setTriggerElement,
+      sheetSurface,
       warnDrilldownInAccordion,
     ],
   )
@@ -808,7 +1079,7 @@ export function TopLevelNavigationMenuRoot<
       orientation: resolvedOrientation,
       delay,
       closeDelay,
-      actionsRef: overlayActionsRef,
+      actionsRef,
       onOpenChangeComplete,
       ...navProps,
     }
@@ -841,24 +1112,29 @@ export function TopLevelNavigationMenuRoot<
         ) : null}
       </NavigationMenuPrimitive.Root>
     )
-  } else {
+  } else if (surface === "sheet" && sheetSurface !== undefined) {
+    const SheetRootPart = sheetSurface.Root
     rootContent = (
-      <ResponsiveAdaptedOverlayRoot
-        surface={surface}
-        open={effectiveOpen}
-        modal={controller.modal}
-        swipeDirection={surface === "drawer" ? resolved.swipeDirection : "down"}
-        showSwipeHandle={drawerProps?.showSwipeHandle}
-        drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
-        sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-        onDrawerOpenChange={controllerOnOpenChange}
-        onSheetOpenChange={handleSheetOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={overlayActionsRef}
-        snapPointsProps={controller.snapPointsProps}
+      <SheetRootPart
+        {...adaptedRootProps}
+        onOpenChange={handleSheetOpenChange}
+        disablePointerDismissal={sheetProps?.disablePointerDismissal}
       >
         {children}
-      </ResponsiveAdaptedOverlayRoot>
+      </SheetRootPart>
+    )
+  } else {
+    rootContent = (
+      <DrawerSurfaceRoot
+        {...adaptedRootProps}
+        edge={edge}
+        swipeDirection={overlay.drawerSwipeDirection}
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        disablePointerDismissal={drawerProps?.disablePointerDismissal}
+        {...drawerSnapPointsProps}
+      >
+        {children}
+      </DrawerSurfaceRoot>
     )
   }
 
@@ -938,36 +1214,41 @@ function AdaptedNestedNavigationWrapper({
 
 export function NestedNavigationMenuRoot<
   TBreakpoint extends string = Breakpoint,
->({
-  parentStatic,
-  parentState,
-  ref,
-  render,
-  responsive: _responsive,
-  open: _open,
-  defaultOpen: _defaultOpen,
-  onOpenChange: _onOpenChange,
-  modal: _modal,
-  align: _align,
-  drawerProps: _drawerProps,
-  sheetProps: _sheetProps,
-  value: valueProp,
-  defaultValue = null,
-  onValueChange,
-  orientation,
-  delay,
-  closeDelay,
-  actionsRef,
-  onOpenChangeComplete,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  className,
-  children,
-  ...navProps
-}: SysthemeNavigationMenuProps<TBreakpoint> & {
-  readonly parentStatic: SysthemeNavigationMenuStaticContextValue
-  readonly parentState: SysthemeNavigationMenuStateContextValue
-}) {
+>(
+  props: SysthemeNavigationMenuProps<TBreakpoint> & {
+    readonly parentStatic: SysthemeNavigationMenuStaticContextValue
+    readonly parentState: SysthemeNavigationMenuStateContextValue
+  },
+) {
+  const {
+    parentStatic,
+    parentState,
+    ref,
+    render,
+    responsive: _responsive,
+    sheetSurface: _sheetSurface,
+    open: _open,
+    defaultOpen: _defaultOpen,
+    onOpenChange: _onOpenChange,
+    modal: _modal,
+    align: _align,
+    drawerProps: _drawerProps,
+    sheetProps: _sheetProps,
+    value: valueProp,
+    defaultValue = null,
+    onValueChange,
+    orientation,
+    delay,
+    closeDelay,
+    actionsRef,
+    onOpenChangeComplete,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    className,
+    children,
+    ...navProps
+  } = props
+
   const resolved = parentStatic.resolved
   const surface = resolved.surface
   const inheritedDrilldown = parentStatic.drilldown
@@ -1013,7 +1294,7 @@ export function NestedNavigationMenuRoot<
     (details?: SysthemeNavigationMenuChangeEventDetails) => {
       const eventDetails =
         details ??
-        createOverlayChangeEventDetails({ reason: "imperative-action" })
+        createNavigationChangeEventDetails({ reason: "imperative-action" })
       parentCloseAll(eventDetails)
       if (eventDetails.isCanceled) {
         return

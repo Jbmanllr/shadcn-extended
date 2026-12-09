@@ -9,6 +9,7 @@ import {
 import { MenuIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeNavigationMenu,
   SysthemeNavigationMenuContent,
@@ -86,6 +87,7 @@ export function SysthemeNavigationMenuDemo() {
         </p>
         <SysthemeNavigationMenu
           aria-label="Workspace"
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
         >
           <SysthemeNavigationMenuMobileTrigger
@@ -180,6 +182,7 @@ export function SysthemeNavigationMenuDemo() {
         </p>
         <SysthemeNavigationMenuDrilldown
           aria-label="Catalog"
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
         >
           <SysthemeNavigationMenuMobileTrigger
@@ -268,6 +271,7 @@ export function SysthemeNavigationMenuDemo() {
         <SysthemeNavigationMenu
           aria-label="Vertical sections"
           orientation="vertical"
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
           className="md:max-w-56"
         >

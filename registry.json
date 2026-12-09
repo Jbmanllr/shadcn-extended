@@ -2626,11 +2626,15 @@
         "cn"
       ],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-overlay",
-        "Jbmanllr/systheme/responsive-engine",
+        "button",
+        "Jbmanllr/systheme/adaptive-handle",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/adaptive-handle"
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
         {
@@ -2709,7 +2713,9 @@
         "accordion",
         "button",
         "drawer",
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/systheme/drawer-surface",
+        "Jbmanllr/systheme/overlay-surface-contract",
+        "Jbmanllr/systheme/use-adaptive-overlay",
         "Jbmanllr/systheme/responsive-drilldown",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
@@ -3876,6 +3882,7 @@
         "field",
         "slider",
         "toggle-group",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-inspector",
         "Jbmanllr/systheme/adaptive-handle"
       ],
@@ -3936,6 +3943,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-navigation-menu"
       ],
       "files": [

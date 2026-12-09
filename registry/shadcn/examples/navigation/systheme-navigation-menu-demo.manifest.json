@@ -6,6 +6,7 @@
   "dependencies": ["lucide-react"],
   "registryDependencies": [
     "button",
+    "Jbmanllr/systheme/sheet-surface",
     "Jbmanllr/systheme/systheme-navigation-menu"
   ],
   "files": [

@@ -21,7 +21,8 @@ import {
   useOptionalDrilldownStore,
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
-import { OverlaySlotsProvider } from "@/components/ui/responsive-overlay"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+import { NavigationOverlaySlotsProvider } from "@/components/ui/systheme-navigation-menu-core"
 
 import {
   SysthemeNavigationMenu,
@@ -39,6 +40,8 @@ import {
   SysthemeNavigationMenuPositioner,
   SysthemeNavigationMenuTitle,
   SysthemeNavigationMenuTrigger,
+  type SysthemeNavigationMenuDrilldownProps,
+  type SysthemeNavigationMenuProps,
 } from "@/components/ui/systheme-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
@@ -247,7 +250,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
   it("renders Native Surface NavigationMenu cleanly at ssrBreakpoint md (hiding MobileTrigger and Panel helpers)", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuMobileTrigger>
             Open Menu
           </SysthemeNavigationMenuMobileTrigger>
@@ -303,6 +309,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <SysthemeNavigationMenu
           id="primary-nav"
           data-testid="root-nav"
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
         >
           <SysthemeNavigationMenuList>
@@ -319,6 +326,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
             <SysthemeNavigationMenuItem value="nested-host">
               <SysthemeNavigationMenu
                 aria-label="Nested tools"
+                sheetSurface={sheetSurface}
                 responsive={THREE_WAY_RESPONSIVE}
               >
                 <SysthemeNavigationMenuList>
@@ -344,7 +352,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
     const drawerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuMobileTrigger>
             Open Drawer
           </SysthemeNavigationMenuMobileTrigger>
@@ -359,7 +370,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuMobileTrigger>
             Open Sheet
           </SysthemeNavigationMenuMobileTrigger>
@@ -381,7 +395,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
             ssrBreakpoint={ssrBreakpoint}
             ssrInputCapability="fine"
           >
-            <Root responsive={THREE_WAY_RESPONSIVE}>
+            <Root sheetSurface={sheetSurface} responsive={THREE_WAY_RESPONSIVE}>
               <SysthemeNavigationMenuMobileTrigger>
                 Open Nav
               </SysthemeNavigationMenuMobileTrigger>
@@ -425,13 +439,17 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
   it("strips root-only props on nested NavigationMenu in Native Surface SSR while forwarding DOM props", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuList>
             <SysthemeNavigationMenuItem value="host">
               <SysthemeNavigationMenu
                 id="nested-nav-ssr"
                 data-testid="nested-nav-ssr"
                 aria-label="Nested tools"
+                sheetSurface={sheetSurface}
                 responsive={THREE_WAY_RESPONSIVE}
                 open={true}
                 defaultOpen={true}
@@ -472,7 +490,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     // Whitespace aria-label omits aria-label & role="group"; custom render={<nav />} omits role="group"
     const edgeNestedHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuList>
             <SysthemeNavigationMenuItem value="host">
               <SysthemeNavigationMenu id="ws-nested" aria-label="   ">
@@ -518,6 +539,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
           responsive={THREE_WAY_RESPONSIVE}
           render={<section data-custom-root="ssr" />}
         >
@@ -578,7 +600,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
     const nativeHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuPanel>
             <CustomNavHeader />
             <SysthemeNavigationMenuList
@@ -610,7 +635,11 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     // Adapted SSR with wrapped Header & Footer renders without error
     const adaptedHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE} open>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+          open
+        >
           <SysthemeNavigationMenuMobileTrigger>
             Open Wrapped
           </SysthemeNavigationMenuMobileTrigger>
@@ -636,7 +665,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     try {
       const unlabelledHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-          <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <SysthemeNavigationMenu
+            sheetSurface={sheetSurface}
+            responsive={THREE_WAY_RESPONSIVE}
+          >
             <SysthemeNavigationMenuList>
               <SysthemeNavigationMenuItem>
                 <SysthemeNavigationMenuLink href="#home">
@@ -654,6 +686,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <SysthemeNavigationMenu
             aria-label="   "
+            sheetSurface={sheetSurface}
             responsive={THREE_WAY_RESPONSIVE}
           >
             <SysthemeNavigationMenuList>
@@ -673,6 +706,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <SysthemeNavigationMenu
             aria-label="Primary"
+            sheetSurface={sheetSurface}
             responsive={THREE_WAY_RESPONSIVE}
           >
             <SysthemeNavigationMenuList>
@@ -693,6 +727,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <SysthemeNavigationMenu
             aria-label="Site navigation"
+            sheetSurface={sheetSurface}
             responsive={THREE_WAY_RESPONSIVE}
           >
             <SysthemeNavigationMenuList>
@@ -712,7 +747,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     }
   })
 
-  it("decouples manifest and source files completely from responsive-action-sheet and separator", () => {
+  it("decouples manifest and source files completely from responsive-overlay, sheet, responsive-action-sheet, and separator", () => {
     const navDir = resolve(process.cwd(), "registry/shadcn/ui/navigation")
     const manifest = JSON.parse(
       readFileSync(
@@ -722,10 +757,26 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     ) as { readonly registryDependencies: readonly string[] }
 
     expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/drawer-surface",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/use-adaptive-overlay",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/overlay-surface-contract",
+    )
+    expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/responsive-drilldown",
     )
     expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/react-utils",
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-overlay",
+    )
+    expect(manifest.registryDependencies).not.toContain("sheet")
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
     )
     expect(manifest.registryDependencies).not.toContain(
       "Jbmanllr/systheme/responsive-action-sheet",
@@ -745,6 +796,9 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
       expect(
         specifiers.filter(
           (spec) =>
+            spec.includes("responsive-overlay") ||
+            spec.includes("sheet-surface") ||
+            spec.endsWith("/sheet") ||
             spec.includes("responsive-action-sheet") ||
             spec.endsWith("/separator"),
         ),
@@ -753,15 +807,71 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     }
   })
 
-  it("derives Sheet Header close clearance from shared OverlaySlotsProvider", () => {
+  it("enforces compile-time sheetSurface narrowing and runtime fallback to drawer when sheetSurface is omitted", () => {
+    const validDefaultProps: SysthemeNavigationMenuProps = {
+      responsive: { base: "drawer", md: "navigation-menu" },
+    }
+    const validOptInProps: SysthemeNavigationMenuProps = {
+      sheetSurface,
+      responsive: THREE_WAY_RESPONSIVE,
+      sheetProps: { disablePointerDismissal: true },
+    }
+    const validDrilldownOptInProps: SysthemeNavigationMenuDrilldownProps = {
+      sheetSurface,
+      responsive: THREE_WAY_RESPONSIVE,
+      sheetProps: { disablePointerDismissal: true },
+    }
+    // @ts-expect-error "sheet" in responsive requires opt-in sheetSurface
+    const invalidSheetResponsive: SysthemeNavigationMenuProps = {
+      responsive: { base: "drawer", sm: "sheet", md: "navigation-menu" },
+    }
+    // @ts-expect-error sheetProps requires opt-in sheetSurface
+    const invalidSheetProps: SysthemeNavigationMenuProps = {
+      responsive: { base: "drawer", md: "navigation-menu" },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    // @ts-expect-error "sheet-left" in Drilldown responsive requires opt-in sheetSurface
+    const invalidDrilldownSheet: SysthemeNavigationMenuDrilldownProps = {
+      responsive: { base: "sheet-left", md: "navigation-menu" },
+    }
+    expect([
+      validDefaultProps,
+      validOptInProps,
+      validDrilldownOptInProps,
+      invalidSheetResponsive,
+      invalidSheetProps,
+      invalidDrilldownSheet,
+    ]).toBeDefined()
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="sm"
+        defaultResponsive={{ base: "sheet", sm: "sheet", md: "sheet" }}
+      >
+        <SysthemeNavigationMenu>
+          <SysthemeNavigationMenuMobileTrigger>
+            Fallback Trigger
+          </SysthemeNavigationMenuMobileTrigger>
+        </SysthemeNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+  })
+
+  it("derives Sheet Header close clearance from NavigationOverlaySlotsProvider", () => {
     const withCloseHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-          <OverlaySlotsProvider showCloseButton={true}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
+          <NavigationOverlaySlotsProvider showCloseButton={true}>
             <SysthemeNavigationMenuHeader data-testid="nav-hdr">
               <SysthemeNavigationMenuTitle>Menu</SysthemeNavigationMenuTitle>
             </SysthemeNavigationMenuHeader>
-          </OverlaySlotsProvider>
+          </NavigationOverlaySlotsProvider>
         </SysthemeNavigationMenu>
       </ResponsiveProvider>,
     )
@@ -770,12 +880,15 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
     const withoutCloseHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-          <OverlaySlotsProvider showCloseButton={false}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
+          <NavigationOverlaySlotsProvider showCloseButton={false}>
             <SysthemeNavigationMenuHeader data-testid="nav-hdr">
               <SysthemeNavigationMenuTitle>Menu</SysthemeNavigationMenuTitle>
             </SysthemeNavigationMenuHeader>
-          </OverlaySlotsProvider>
+          </NavigationOverlaySlotsProvider>
         </SysthemeNavigationMenu>
       </ResponsiveProvider>,
     )
@@ -787,7 +900,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     const store = createDrilldownStore({ initialSectionId: "docs" })
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenuDrilldown responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenuDrilldown
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <DrilldownStoreContext value={store}>
             <SysthemeNavigationMenuItem value="docs">
               <SysthemeNavigationMenuTrigger>
@@ -835,8 +951,11 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
     const sheetTitlesHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-          <OverlaySlotsProvider showCloseButton={true}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
+          <NavigationOverlaySlotsProvider showCloseButton={true}>
             <SysthemeNavigationMenuHeader>
               <SysthemeNavigationMenuTitle id="explicit-nav-title">
                 Explicit
@@ -850,7 +969,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
                 Function
               </SysthemeNavigationMenuTitle>
             </SysthemeNavigationMenuHeader>
-          </OverlaySlotsProvider>
+          </NavigationOverlaySlotsProvider>
         </SysthemeNavigationMenu>
       </ResponsiveProvider>,
     )
@@ -862,7 +981,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
   it("inherits stock ghost buttonVariants horizontal padding on adapted links without p-2 or px-3 overrides while keeping multi-line vertical breathing room and font-normal inside content", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuLink id="top-link" href="#pricing">
             Pricing
           </SysthemeNavigationMenuLink>
@@ -904,7 +1026,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
     }
     const indicatorHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuList>
             <SysthemeNavigationMenuItem value="products">
               <SysthemeNavigationMenuTrigger>
@@ -989,7 +1114,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
       const positionerElementRef = createRef<HTMLElement>()
       renderToString(
         <IsolatedProvider ssrBreakpoint="md" ssrInputCapability="fine">
-          <IsolatedNav responsive={THREE_WAY_RESPONSIVE}>
+          <IsolatedNav
+            sheetSurface={sheetSurface}
+            responsive={THREE_WAY_RESPONSIVE}
+          >
             <IsolatedPositioner
               className={(state) =>
                 state.open && state.side === "bottom" ? "pos-fn-open" : ""
@@ -1052,7 +1180,10 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
   it("aligns nested NativeNavigationMenuList start-aligned (justify-start) while keeping top-level NavigationMenuList centered", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <SysthemeNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+        <SysthemeNavigationMenu
+          sheetSurface={sheetSurface}
+          responsive={THREE_WAY_RESPONSIVE}
+        >
           <SysthemeNavigationMenuList data-testid="top-native-list">
             <SysthemeNavigationMenuItem value="products">
               <SysthemeNavigationMenuTrigger>
@@ -1095,6 +1226,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
           <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
             <SysthemeNavigationMenuDrilldown
               open
+              sheetSurface={sheetSurface}
               responsive={{ base: "sheet" }}
             >
               <DrilldownProvider initialSectionId="docs">
@@ -1201,7 +1333,11 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
 
       renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
-          <SysthemeNavigationMenu open responsive={{ base: surface }}>
+          <SysthemeNavigationMenu
+            open
+            sheetSurface={sheetSurface}
+            responsive={{ base: surface }}
+          >
             <InspectPanel />
           </SysthemeNavigationMenu>
         </ResponsiveProvider>,
@@ -1313,6 +1449,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <SysthemeNavigationMenu
             open
+            sheetSurface={sheetSurface}
             responsive={{ base: options.surface }}
             className={options.className}
             aria-label={options.ariaLabel}
@@ -1507,6 +1644,7 @@ describe("systheme-navigation-menu SSR (Node renderToString)", () => {
         <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
           <SysthemeNavigationMenuDrilldown
             open={parentOpen}
+            sheetSurface={sheetSurface}
             responsive={{ base: "sheet" }}
           >
             <DrilldownProvider initialSectionId="resources">

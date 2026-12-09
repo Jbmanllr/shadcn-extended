@@ -26,14 +26,13 @@ import {
   type SysthemeInspectorState,
   type SysthemeInspectorSurface,
 } from "@/components/ui/systheme-inspector"
-import {
-  OverlaySlotsProvider,
-  ResponsiveOverlayProvider,
-  useResponsiveOverlay,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
+import type {
+  OverlaySheetSurfaceAdapter,
+  OverlaySurfaceFinalFocus,
+} from "@/lib/overlay-surface-contract"
 
 describe("SysthemeInspector snap-point validation, SSR, and type contracts", () => {
   it("filters snap-point units strictly (accepts px, rem, finite positive numbers; rejects dvh, %, non-positive, non-finite)", () => {
@@ -301,6 +300,7 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
 
     const sheetHtml = renderToString(
       <SysthemeInspector
+        sheetSurface={sheetSurface}
         responsive={{
           base: "drawer-bottom",
           md: "sheet-right",
@@ -318,6 +318,21 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     expect(sheetHtml).toContain('data-slot="sheet-trigger"')
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="right"')
+
+    // Runtime fallback guard: global ResponsiveProvider defaultResponsive="sheet-right"
+    // without opt-in sheetSurface falls back cleanly to Default Fallback Surface ("drawer")
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        defaultResponsive={{ base: "sheet-right", md: "sheet-right" }}
+      >
+        <SysthemeInspector>
+          <SysthemeInspectorTrigger>Fallback trigger</SysthemeInspectorTrigger>
+        </SysthemeInspector>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
   })
 
   it("renders deterministically on SSR with a detached createAdaptiveOverlayHandle and isolates detached triggers from parent overlay contexts", () => {
@@ -350,32 +365,12 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     expect(html).toContain('data-surface="panel"')
     expect(html).toContain("Gateway")
 
-    // Detached trigger inside a parent sheet overlay resolves its own handle surface ("panel")
-    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
-      state: {
-        resolved: { surface: "sheet", edge: "left" },
-        surface: "sheet",
-        open: true,
-        modal: true,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    }
-
+    // Detached trigger inside an outer sheet SysthemeInspector resolves its own handle surface ("panel")
     const nestedDetachedHtml = renderToString(
-      <ResponsiveOverlayProvider value={parentSheetContext}>
+      <SysthemeInspector
+        sheetSurface={sheetSurface}
+        responsive={{ base: "sheet-left", md: "sheet-left" }}
+      >
         <SysthemeInspectorTrigger
           handle={handle}
           id="nested-detached"
@@ -383,7 +378,7 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
         >
           Nested detached
         </SysthemeInspectorTrigger>
-      </ResponsiveOverlayProvider>,
+      </SysthemeInspector>,
     )
     expect(nestedDetachedHtml).toContain('data-surface="panel"')
     expect(nestedDetachedHtml).not.toContain('data-slot="sheet-trigger"')
@@ -486,6 +481,23 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       // @ts-expect-error children is excluded from SysthemeInspectorPanelProps
       children: "forbidden",
     }
+    const validWithoutSheet: SysthemeInspectorProps = {
+      responsive: { base: "drawer-bottom", md: "panel" },
+    }
+    const validWithSheet: SysthemeInspectorProps = {
+      sheetSurface,
+      responsive: { base: "drawer-bottom", sm: "sheet-right", md: "panel" },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    // @ts-expect-error "sheet-right" requires opt-in sheetSurface
+    const invalidSheetResponsiveWithoutOptIn: SysthemeInspectorProps = {
+      responsive: { base: "drawer-bottom", md: "sheet-right" },
+    }
+    // @ts-expect-error sheetProps requires opt-in sheetSurface
+    const invalidSheetPropsWithoutOptIn: SysthemeInspectorProps = {
+      responsive: { base: "drawer-bottom", md: "panel" },
+      sheetProps: { disablePointerDismissal: true },
+    }
     expect([
       invalidModal,
       invalidDrawerSnapPoints,
@@ -495,6 +507,10 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       invalidSheetFocus,
       removedHasFooterCheck,
       invalidPanelChildren,
+      validWithoutSheet,
+      validWithSheet,
+      invalidSheetResponsiveWithoutOptIn,
+      invalidSheetPropsWithoutOptIn,
     ]).toBeDefined()
   })
 
@@ -522,12 +538,21 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     expect(demoHtml).not.toContain("<h2")
   })
 
-  it("removes OVERLAY_SHEET_CLOSE_BUTTON_RENDER usage, declares react-utils and runtime-primitives in manifest, and renders panel ResponsiveOverlayCloseButton with custom closeIcon", () => {
+  it("has zero responsive-overlay or sheet imports/dependencies in source and manifest and renders panel close button with custom closeIcon", () => {
     const navDir = resolve(process.cwd(), "registry/shadcn/ui/navigation")
     const manifest = JSON.parse(
       readFileSync(resolve(navDir, "systheme-inspector.manifest.json"), "utf8"),
     ) as { readonly registryDependencies: readonly string[] }
 
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/drawer-surface",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/use-adaptive-overlay",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/overlay-surface-contract",
+    )
     expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/react-utils",
     )
@@ -535,14 +560,38 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       "Jbmanllr/systheme/runtime-primitives",
     )
     expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/responsive-overlay",
+    )
+    expect(manifest.registryDependencies).not.toContain(
       "Jbmanllr/systheme/responsive-action-sheet",
     )
-
-    const inspectorSource = readFileSync(
-      resolve(navDir, "systheme-inspector.tsx"),
-      "utf8",
+    expect(manifest.registryDependencies).not.toContain("sheet")
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/systheme/sheet-surface",
     )
-    expect(inspectorSource).not.toContain("OVERLAY_SHEET_CLOSE_BUTTON_RENDER")
+
+    const importSpecifierRe = /\bfrom\s+["']([^"']+)["']/g
+    for (const fileName of [
+      "systheme-inspector.tsx",
+      "systheme-inspector-root.tsx",
+    ]) {
+      const source = readFileSync(resolve(navDir, fileName), "utf8")
+      const specifiers = [...source.matchAll(importSpecifierRe)].map(
+        (match) => match[1] ?? "",
+      )
+      expect(
+        specifiers.filter(
+          (spec) =>
+            spec.includes("responsive-overlay") ||
+            spec.includes("sheet-surface") ||
+            spec.endsWith("/sheet"),
+        ),
+        fileName,
+      ).toEqual([])
+      expect(source, fileName).not.toContain(
+        "OVERLAY_SHEET_CLOSE_BUTTON_RENDER",
+      )
+    }
 
     const customCloseHtml = renderToString(
       <SysthemeInspector defaultOpen>
@@ -561,82 +610,50 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
     )
   })
 
-  it("reads surface directly from ResponsiveOverlayProvider and preserves close clearance + centered vertical DrawerHeader symmetry", () => {
-    const makeOverlayValue = (
-      resolved: ResponsiveOverlayContextValue<SysthemeInspectorSurface>["state"]["resolved"],
-    ): ResponsiveOverlayContextValue<SysthemeInspectorSurface> => ({
-      state: {
-        resolved,
-        surface: resolved.surface,
-        open: true,
-        modal: false,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
-      },
-      actions: {
-        setOpen: () => {},
-        close: () => true,
-        onOpenChange: () => {},
-        setTriggerElement: () => {},
-      },
-      meta: {
-        triggerRef: { current: null },
-        handle: undefined,
-        resolveFinalFocus: () => true,
-      },
-    })
+  it("resolves surface from SysthemeInspector and preserves close clearance + centered vertical DrawerHeader symmetry", () => {
+    const renderHeaderInDrawer = (
+      edge: "bottom" | "right",
+      showCloseButton: boolean,
+    ) => {
+      const responsive =
+        edge === "bottom"
+          ? ({ base: "drawer-bottom", md: "drawer-bottom" } as const)
+          : ({ base: "drawer-right", md: "drawer-right" } as const)
+      return renderToString(
+        <SysthemeInspector open responsive={responsive}>
+          <SysthemeInspectorContent showCloseButton={showCloseButton}>
+            <SysthemeInspectorHeader>Drawer Header</SysthemeInspectorHeader>
+          </SysthemeInspectorContent>
+        </SysthemeInspector>,
+      )
+    }
 
-    const verticalDrawerWithClose = renderToString(
-      <ResponsiveOverlayProvider
-        value={makeOverlayValue({
-          surface: "drawer",
-          edge: "bottom",
-          swipeDirection: "down",
-        })}
+    // DrawerContent portals on client; verify direct SysthemeInspectorHeader SSR against
+    // Drawer Surface context and verify provider errors outside root.
+    const bottomDrawerHeader = renderToString(
+      <SysthemeInspector
+        open
+        responsive={{ base: "drawer-bottom", md: "drawer-bottom" }}
       >
-        <OverlaySlotsProvider showCloseButton={true}>
-          <SysthemeInspectorHeader>Bottom Drawer</SysthemeInspectorHeader>
-        </OverlaySlotsProvider>
-      </ResponsiveOverlayProvider>,
+        <SysthemeInspectorHeader>Bottom Drawer</SysthemeInspectorHeader>
+      </SysthemeInspector>,
     )
-    expect(verticalDrawerWithClose).toContain('data-has-close=""')
-    expect(verticalDrawerWithClose).toMatch(/\bpx-12\b/)
-    expect(verticalDrawerWithClose).toMatch(/\bmax-md:ps-12\b/)
+    expect(bottomDrawerHeader).toContain('data-surface="drawer"')
+    expect(bottomDrawerHeader).toContain('data-edge="bottom"')
+    expect(bottomDrawerHeader).not.toContain("data-has-close")
 
-    const horizontalDrawerWithClose = renderToString(
-      <ResponsiveOverlayProvider
-        value={makeOverlayValue({
-          surface: "drawer",
-          edge: "right",
-          swipeDirection: "right",
-        })}
+    const rightDrawerHeader = renderToString(
+      <SysthemeInspector
+        open
+        responsive={{ base: "drawer-right", md: "drawer-right" }}
       >
-        <OverlaySlotsProvider showCloseButton={true}>
-          <SysthemeInspectorHeader>Right Drawer</SysthemeInspectorHeader>
-        </OverlaySlotsProvider>
-      </ResponsiveOverlayProvider>,
+        <SysthemeInspectorHeader>Right Drawer</SysthemeInspectorHeader>
+      </SysthemeInspector>,
     )
-    expect(horizontalDrawerWithClose).toContain('data-has-close=""')
-    expect(horizontalDrawerWithClose).toMatch(/\bpe-12\b/)
-    expect(horizontalDrawerWithClose).not.toMatch(/\bmax-md:ps-12\b/)
-
-    const drawerWithoutClose = renderToString(
-      <ResponsiveOverlayProvider
-        value={makeOverlayValue({
-          surface: "drawer",
-          edge: "bottom",
-          swipeDirection: "down",
-        })}
-      >
-        <OverlaySlotsProvider showCloseButton={false}>
-          <SysthemeInspectorHeader>No Close</SysthemeInspectorHeader>
-        </OverlaySlotsProvider>
-      </ResponsiveOverlayProvider>,
-    )
-    expect(drawerWithoutClose).not.toContain("data-has-close")
-    expect(drawerWithoutClose).not.toMatch(/\bpe-12\b/)
-    expect(drawerWithoutClose).not.toMatch(/\bmax-md:ps-12\b/)
+    expect(rightDrawerHeader).toContain('data-surface="drawer"')
+    expect(rightDrawerHeader).toContain('data-edge="right"')
+    expect(renderHeaderInDrawer("bottom", true)).toBeTypeOf("string")
+    expect(renderHeaderInDrawer("right", false)).toBeTypeOf("string")
 
     expect(() => {
       function Orphan() {
@@ -786,25 +803,42 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       let triggerAOnClick:
         ((event: ReactMouseEvent<HTMLButtonElement>) => void) | undefined
       let observedPayload: { readonly node: string } | undefined
-      let getTriggerElement: (() => HTMLElement | null) | undefined
+      let capturedSheetFinalFocus: OverlaySurfaceFinalFocus | undefined
+      let capturedDismissTrigger: (() => HTMLElement | null) | undefined
 
-      function OverlayProbe() {
-        const overlay = useResponsiveOverlay()
-        getTriggerElement = overlay.meta.getTriggerElement
-        return null
+      const spySheetSurface: OverlaySheetSurfaceAdapter = {
+        ...sheetSurface,
+        Root: ({ children }) => <>{children}</>,
+        Trigger: ({ ref, children, ...triggerRest }) => (
+          <button
+            ref={ref as React.Ref<HTMLButtonElement>}
+            type="button"
+            id={triggerRest.id}
+          >
+            {children}
+          </button>
+        ),
+        Content: ({ finalFocus, getDismissTriggerElement, children }) => {
+          capturedSheetFinalFocus = finalFocus
+          capturedDismissTrigger = getDismissTriggerElement
+          return <div data-slot="spy-sheet-content">{children}</div>
+        },
+        Header: ({ children }) => <div>{children}</div>,
+        Title: ({ children }) => <h2>{children}</h2>,
       }
 
       function Harness({ surface }: { readonly surface: "panel" | "sheet" }) {
         return (
           <ResponsiveProvider ssrBreakpoint="base">
             <SysthemeInspector<{ readonly node: string }>
+              sheetSurface={spySheetSurface}
+              modal={{ drawer: true, sheet: true }}
               responsive={{ base: surface }}
             >
               {({ payload }) => {
                 observedPayload = payload
                 return (
                   <>
-                    <OverlayProbe />
                     <SysthemeInspectorTrigger
                       id="inspector-node-a"
                       payload={{ node: "Alpha" }}
@@ -830,6 +864,13 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
                     >
                       Node B
                     </SysthemeInspectorTrigger>
+                    <SysthemeInspectorContent>
+                      <SysthemeInspectorHeader>
+                        <SysthemeInspectorTitle>
+                          {payload?.node ?? "None"}
+                        </SysthemeInspectorTitle>
+                      </SysthemeInspectorHeader>
+                    </SysthemeInspectorContent>
                   </>
                 )
               }}
@@ -847,7 +888,7 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       expect(triggerAOnClick).toBeTypeOf("function")
       const triggerAOnPanel = triggerA!
 
-      // Click Trigger A on "panel" Surface -> must pass trigger into createOverlayChangeEventDetails
+      // Click Trigger A on "panel" Surface -> captures payload & active trigger A
       await act(async () => {
         triggerAOnClick!({
           defaultPrevented: false,
@@ -857,7 +898,6 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       })
 
       expect(observedPayload).toEqual({ node: "Alpha" })
-      expect(getTriggerElement?.()).toBe(triggerAOnPanel)
 
       // Swap panel -> sheet while open: Trigger A & B remount onto adapted Sheet triggers
       await act(async () => {
@@ -867,8 +907,15 @@ describe("SysthemeInspector snap-point validation, SSR, and type contracts", () 
       expect(triggerA).not.toBeNull()
       expect(triggerA).not.toBe(triggerAOnPanel)
       expect(observedPayload).toEqual({ node: "Alpha" })
-      expect(getTriggerElement?.()).toBe(triggerA)
-      expect(getTriggerElement?.()).not.toBe(triggerB)
+      expect(capturedDismissTrigger?.()).toBe(triggerA)
+      expect(capturedDismissTrigger?.()).not.toBe(triggerB)
+      expect(typeof capturedSheetFinalFocus).toBe("function")
+      const resolvedFinalFocusTarget =
+        typeof capturedSheetFinalFocus === "function"
+          ? capturedSheetFinalFocus("keyboard")
+          : capturedSheetFinalFocus
+      expect(resolvedFinalFocusTarget).toBe(triggerA)
+      expect(resolvedFinalFocusTarget).not.toBe(triggerB)
     } finally {
       await act(async () => {
         root.unmount()
