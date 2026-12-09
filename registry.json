@@ -2391,7 +2391,7 @@
       "name": "systheme-command-dialog",
       "type": "registry:ui",
       "title": "Systheme Command Dialog",
-      "description": "Responsive adaptive command dialog across Dialog, Drawer, and Sheet composing systheme-command and Tier 1 systheme-dialog with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (SysthemeCommandPage*, SysthemeCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
+      "description": "Responsive adaptive command dialog across Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing systheme-command and Tier 1 systheme-dialog with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (SysthemeCommandPage*, SysthemeCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
       "dependencies": [
         "cn",
         "lucide-react"
@@ -2400,11 +2400,11 @@
         "breadcrumb",
         "button",
         "Jbmanllr/systheme/keyboard-shortcut-store",
+        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/systheme-command",
         "Jbmanllr/systheme/systheme-dialog",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-overlay",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/use-input-capability"
       ],
@@ -2421,7 +2421,7 @@
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `systheme-command` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with Tier 1 `SysthemeDialog`, `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages across Dialog, Drawer, and Sheet Surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `systheme-command` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with Tier 1 `SysthemeDialog` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3792,6 +3792,7 @@
       "registryDependencies": [
         "button",
         "kbd",
+        "Jbmanllr/systheme/sheet-surface",
         "Jbmanllr/systheme/systheme-command",
         "Jbmanllr/systheme/systheme-command-dialog"
       ],

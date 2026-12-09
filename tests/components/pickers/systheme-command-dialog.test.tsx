@@ -6,6 +6,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCommandEmpty,
   SysthemeCommandFooter,
@@ -87,6 +88,7 @@ function PaletteHarness({
         open={open}
         onOpenChange={setOpen}
         shortcut={shortcut}
+        sheetSurface={sheetSurface}
         responsive={responsive}
         drawerProps={drawerProps}
         sheetProps={sheetProps}
@@ -809,6 +811,7 @@ describe("SysthemeCommandDialog", () => {
               changes.push(next)
               setQuery(next)
             }}
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
           >
             <SysthemeCommandTrigger
@@ -959,6 +962,7 @@ describe("SysthemeCommandDialog", () => {
             onValueChange={(nextValue) => {
               valueCalls.push({ tag: callbackTag, value: nextValue })
             }}
+            sheetSurface={sheetSurface}
             responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
           >
             <SysthemeCommandTrigger
@@ -1805,6 +1809,7 @@ describe("SysthemeCommandDialog", () => {
         <SysthemeCommandDialog
           defaultOpen
           defaultPages={["theme", "accent"]}
+          sheetSurface={sheetSurface}
           responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
         >
           <SysthemeCommandDialogContent>

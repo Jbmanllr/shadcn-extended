@@ -7,6 +7,7 @@
   "registryDependencies": [
     "button",
     "kbd",
+    "Jbmanllr/systheme/sheet-surface",
     "Jbmanllr/systheme/systheme-command",
     "Jbmanllr/systheme/systheme-command-dialog"
   ],

@@ -3,6 +3,7 @@ import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   SysthemeCommand,
   SysthemeCommandEmpty,
@@ -22,6 +23,7 @@ import {
   useCommandNavigation,
   useCommandPagesActions,
   type CommandNavigationSlice,
+  type SysthemeCommandDialogProps,
 } from "@/components/ui/systheme-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { SysthemeCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/systheme-command-dialog-demo"
@@ -52,21 +54,35 @@ describe("SysthemeCommandDialog SSR, navigation, sub-pages, and manifest", () =>
     )
     expect(deps).toContain("systheme-command")
     expect(deps).toContain("systheme-dialog")
-    expect(deps).toContain("responsive-overlay")
+    expect(deps).toContain("overlay-surface-contract")
     expect(deps).toContain("responsive-picker-frame")
     expect(deps).toContain("use-input-capability")
     expect(deps).toContain("keyboard-shortcut-store")
     expect(deps).toContain("breadcrumb")
     expect(deps).toContain("button")
+    expect(deps).not.toContain("responsive-overlay")
+    expect(deps).not.toContain("overlay-controller")
+    expect(deps).not.toContain("sheet")
+    expect(deps).not.toContain("sheet-surface")
     expect(deps).not.toContain("command")
     expect(deps).not.toContain("selection-commit")
     expect(deps).not.toContain("selection-commit-core")
+
+    const sourcePath = path.resolve(
+      process.cwd(),
+      "registry/shadcn/ui/pickers/systheme-command-dialog.tsx",
+    )
+    const source = fs.readFileSync(sourcePath, "utf8")
+    expect(source).not.toMatch(/from\s+["']@\/components\/ui\/responsive-overlay["']/)
+    expect(source).not.toMatch(/from\s+["']@\/lib\/overlay-controller["']/)
+    expect(source).not.toMatch(/from\s+["']@\/components\/ui\/sheet(?:-surface)?["']/)
   })
 
-  it("renders SysthemeCommandDialog with trigger cascade across Surfaces and runnable demo via renderToString", () => {
+  it("renders SysthemeCommandDialog with opt-in sheetSurface cascade across Surfaces and runnable demo via renderToString", () => {
     const html = renderToString(
       <SysthemeCommandDialog
         shortcut="mod+k"
+        sheetSurface={sheetSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
         <SysthemeCommandTrigger>Open Command</SysthemeCommandTrigger>
@@ -121,9 +137,57 @@ describe("SysthemeCommandDialog SSR, navigation, sub-pages, and manifest", () =>
 
     const demoHtml = renderToString(<SysthemeCommandDialogDemo />)
     expect(demoHtml).toContain("Open Command Palette")
+    expect(demoHtml).toContain('data-slot="sheet-trigger"')
+    expect(demoHtml).toContain('data-surface="sheet"')
     const kbdTag = demoHtml.match(/<kbd[^>]*data-slot="kbd"[^>]*>/)?.[0] ?? ""
     expect(kbdTag).toContain('dir="ltr"')
     expect(kbdTag).toContain("[unicode-bidi:isolate]")
+  })
+
+  it("enforces compile-time SheetSurfaceOptInProps narrowing and runtime fallback to drawer when sheetSurface is omitted", () => {
+    // @ts-expect-error "sheet" requires opting into sheetSurface
+    const invalidResponsiveProps: SysthemeCommandDialogProps = {
+      responsive: { base: "drawer", sm: "sheet", lg: "dialog" },
+    }
+    // @ts-expect-error sheetProps requires opting into sheetSurface
+    const invalidSheetProps: SysthemeCommandDialogProps = {
+      sheetProps: { disablePointerDismissal: true },
+    }
+    const validDefaultProps: SysthemeCommandDialogProps = {
+      shortcut: "mod+k",
+      responsive: { base: "drawer", md: "dialog" },
+    }
+    const validOptInProps: SysthemeCommandDialogProps = {
+      shortcut: "mod+k",
+      sheetSurface,
+      responsive: { base: "drawer", sm: "sheet-left", lg: "dialog" },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect(invalidResponsiveProps).toBeDefined()
+    expect(invalidSheetProps).toBeDefined()
+    expect(validDefaultProps.shortcut).toBe("mod+k")
+    expect(validOptInProps.sheetSurface).toBe(sheetSurface)
+
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="md"
+        defaultResponsive={{ base: "drawer", md: "sheet-left" }}
+      >
+        <SysthemeCommandDialog shortcut="mod+k">
+          <SysthemeCommandTrigger>Open Fallback</SysthemeCommandTrigger>
+          <SysthemeCommandDialogContent>
+            <SysthemeCommandInput placeholder="Search..." />
+            <SysthemeCommandList>
+              <SysthemeCommandItem value="home">Home</SysthemeCommandItem>
+            </SysthemeCommandList>
+          </SysthemeCommandDialogContent>
+        </SysthemeCommandDialog>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-slot="drawer-trigger"')
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).toContain('data-edge="bottom"')
+    expect(fallbackHtml).not.toContain('data-slot="sheet-trigger"')
   })
 
   it("renders SysthemeCommandBreadcrumb with host Breadcrumb primitives and stock Button controls and filters active SysthemeCommandPage", () => {
