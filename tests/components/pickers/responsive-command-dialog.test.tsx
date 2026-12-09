@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/responsive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { ResponsiveCommandDialogDemo } from "../../../registry/base/examples/pickers/responsive-command-dialog-demo"
+import { ResponsiveCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,

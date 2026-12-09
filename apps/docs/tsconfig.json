@@ -21,26 +21,27 @@
       "@/components/ui/*": [
         "./src/styled-ui/*",
         "../../src/components/ui/*",
-        "../../registry/base/ui/foundation/*",
-        "../../registry/base/ui/overlays/*",
-        "../../registry/base/ui/menus/*",
-        "../../registry/base/ui/pickers/*",
-        "../../registry/base/ui/pickers/date/*",
-        "../../registry/base/ui/pickers/facets/*",
-        "../../registry/base/ui/pickers/shared/*",
-        "../../registry/base/ui/pickers/time/*",
-        "../../registry/base/ui/pickers/datetime/*",
-        "../../registry/base/ui/navigation/*",
-        "../../registry/base/ui/navigation/navbar/*"
+        "../../registry/core/providers/*",
+        "../../registry/shadcn/ui/foundation/*",
+        "../../registry/shadcn/ui/overlays/*",
+        "../../registry/shadcn/ui/menus/*",
+        "../../registry/shadcn/ui/pickers/*",
+        "../../registry/shadcn/ui/pickers/date/*",
+        "../../registry/shadcn/ui/pickers/facets/*",
+        "../../registry/shadcn/ui/pickers/shared/*",
+        "../../registry/shadcn/ui/pickers/time/*",
+        "../../registry/shadcn/ui/pickers/datetime/*",
+        "../../registry/shadcn/ui/navigation/*",
+        "../../registry/shadcn/ui/navigation/navbar/*"
       ],
       "@/lib/*": [
         "../../src/lib/*",
-        "../../registry/base/lib/*",
-        "../../registry/base/lib/navigation/*",
-        "../../registry/base/lib/pickers/*",
-        "../../registry/base/lib/runtime/*"
+        "../../registry/core/lib/*",
+        "../../registry/core/lib/navigation/*",
+        "../../registry/core/lib/pickers/*",
+        "../../registry/core/lib/runtime/*"
       ],
-      "@/hooks/*": ["../../src/hooks/*", "../../registry/base/hooks/*"],
+      "@/hooks/*": ["../../src/hooks/*", "../../registry/core/hooks/*"],
       "@/*": ["../../src/*"]
     }
   },

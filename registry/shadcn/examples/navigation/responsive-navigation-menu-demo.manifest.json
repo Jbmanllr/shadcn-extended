@@ -1,0 +1,23 @@
+{
+  "name": "responsive-navigation-menu-demo",
+  "type": "registry:component",
+  "title": "Responsive Navigation Menu Demo",
+  "description": "Runnable ResponsiveNavigationMenu and ResponsiveNavigationMenuDrilldown demo showcasing Accordion and Drilldown roots, top-level links, multi-level nested mega-menus, and opt-in Panel, Header, Title, Description, and Footer shells.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-navigation-menu"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/responsive-navigation-menu-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "navigation", "navigation-menu", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveNavigationMenu` (Accordion) and `ResponsiveNavigationMenuDrilldown` across Drawer, Sheet, and NavigationMenu Surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

@@ -10,7 +10,7 @@ import {
   NavbarDemo,
   type NavbarDemoScenario,
   type NavbarDemoView,
-} from "../../../../registry/base/examples/navigation/navbar-demo"
+} from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 
 const rootDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -21,7 +21,7 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
   it("declares minimal dependencies in navbar-demo.manifest.json with zero sidebar dependency", () => {
     const manifestPath = path.join(
       rootDir,
-      "registry/base/examples/navigation/navbar-demo.manifest.json",
+      "registry/shadcn/examples/navigation/navbar-demo.manifest.json",
     )
     expect(fs.existsSync(manifestPath)).toBe(true)
 
@@ -49,7 +49,7 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     }
 
     const demoSource = fs.readFileSync(
-      path.join(rootDir, "registry/base/examples/navigation/navbar-demo.tsx"),
+      path.join(rootDir, "registry/shadcn/examples/navigation/navbar-demo.tsx"),
       "utf8",
     )
     expect(demoSource).not.toContain("@/components/ui/sidebar")

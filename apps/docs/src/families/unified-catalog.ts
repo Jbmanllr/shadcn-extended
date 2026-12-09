@@ -143,3 +143,44 @@ export function getFamilyItems(
 ): readonly UnifiedCatalogItem[] {
   return getFamilySummary(slug).items
 }
+
+export function tokenizeSearchQuery(query: string): readonly string[] {
+  const normalized = query.trim().toLowerCase()
+  return normalized.length === 0 ? [] : normalized.split(/\s+/)
+}
+
+export function matchesSearchTokens(
+  haystack: string,
+  tokens: readonly string[],
+): boolean {
+  for (const token of tokens) {
+    if (!haystack.includes(token)) {
+      return false
+    }
+  }
+  return true
+}
+
+export function buildCatalogSearchText(component: UnifiedCatalogItem): string {
+  const familyMeta = FAMILY_META[component.family]
+  const extraTokens =
+    component.source === "extended"
+      ? [
+          component.entry.primaryCategory,
+          component.entry.adaptation,
+          ...component.entry.categories,
+        ]
+      : ["shadcn"]
+  return [
+    component.title,
+    component.name,
+    component.description,
+    component.family,
+    familyMeta.label,
+    familyMeta.shortLabel,
+    component.source,
+    ...extraTokens,
+  ]
+    .join(" ")
+    .toLowerCase()
+}

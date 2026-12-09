@@ -1,0 +1,31 @@
+{
+  "name": "responsive-inspector",
+  "type": "registry:ui",
+  "title": "Responsive Inspector",
+  "description": "9-part persistent companion workspace with useResponsiveInspector() and useResponsiveInspectorActions() hooks adapting across inline docked aside panel (Native Surface), non-modal snap-point Drawer, and zero-backdrop non-modal or modal Sheet, with dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/responsive-inspector-root.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-inspector-root.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/responsive-inspector.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-inspector.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "inspector"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`), `useResponsiveInspector()`, and `useResponsiveInspectorActions()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[0.3, 0.6, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

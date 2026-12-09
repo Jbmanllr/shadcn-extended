@@ -100,10 +100,16 @@ describe("build-registry stale output cleanup", () => {
     })
   })
 
-  it("refuses to clean repository root, registry/base, or any directory containing project files", () => {
+  it("refuses to clean repository root, registry/, or any directory containing project files", () => {
     expect(() => cleanStaleRegistryOutputs(ROOT_DIR)).toThrow(/unsafe/i)
     expect(() =>
-      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "base")),
+      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry")),
+    ).toThrow(/unsafe/i)
+    expect(() =>
+      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "core")),
+    ).toThrow(/unsafe/i)
+    expect(() =>
+      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "shadcn")),
     ).toThrow(/unsafe/i)
 
     withTempDir("shadcn-extended-build-unsafe-", (tmpBase) => {

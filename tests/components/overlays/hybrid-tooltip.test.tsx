@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
-import { HybridTooltipDemo } from "../../../registry/base/examples/overlays/hybrid-tooltip-demo"
+import { HybridTooltipDemo } from "../../../registry/shadcn/examples/overlays/hybrid-tooltip-demo"
 import { Button } from "@/components/ui/button"
 import {
   HybridActionTooltip,

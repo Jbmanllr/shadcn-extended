@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveContextMenuDemo } from "../../../registry/base/examples/menus/responsive-context-menu-demo"
+import { ResponsiveContextMenuDemo } from "../../../registry/shadcn/examples/menus/responsive-context-menu-demo"
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {

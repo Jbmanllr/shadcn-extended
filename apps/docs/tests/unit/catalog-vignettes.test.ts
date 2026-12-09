@@ -887,6 +887,68 @@ describe("catalog multi-axis filtering across 93 unified items", () => {
       hasActiveCatalogFilters({ ...DEFAULT_CATALOG_FILTER, query: "dst" }),
     ).toBe(true)
   })
+
+  it("matches space-separated multi-token search queries across intervening words in catalog filtering", () => {
+    const dialogTemplate = UNIFIED_COMPONENT_MAP.get("responsive-dialog")!
+    const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
+    if (dialogTemplate.source !== "extended") {
+      throw new Error(
+        "Expected responsive-dialog to be an extended catalog item",
+      )
+    }
+
+    const rebrandedDialog: UnifiedCatalogItem = {
+      ...dialogTemplate,
+      name: "systheme-dialog",
+      title: "Systheme Dialog",
+      description:
+        "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
+      docsHref: "/docs/components/systheme-dialog",
+      familyHref: "/families/overlays#systheme-dialog",
+      entry: {
+        ...dialogTemplate.entry,
+        name: "systheme-dialog",
+        title: "Systheme Dialog",
+        description:
+          "Responsive adaptive dialog that renders a Dialog on desktop and a Drawer on mobile.",
+      },
+    }
+    const syntheticItems: readonly UnifiedCatalogItem[] = [
+      rebrandedDialog,
+      stockDialog,
+    ]
+
+    expect(
+      filterCatalogComponents(
+        syntheticItems,
+        { ...DEFAULT_CATALOG_FILTER, query: "responsive dialog" },
+        new Set(),
+      ).map((c) => c.name),
+    ).toEqual(["systheme-dialog"])
+
+    expect(
+      filterCatalogComponents(
+        syntheticItems,
+        { ...DEFAULT_CATALOG_FILTER, query: "  systheme   drawer " },
+        new Set(),
+      ).map((c) => c.name),
+    ).toEqual(["systheme-dialog"])
+
+    expect(
+      filterCatalogComponents(
+        syntheticItems,
+        { ...DEFAULT_CATALOG_FILTER, query: "responsive nonexistent" },
+        new Set(),
+      ),
+    ).toEqual([])
+
+    const liveMultiToken = filterCatalogComponents(
+      ordered,
+      { ...DEFAULT_CATALOG_FILTER, query: "shiki code" },
+      new Set(),
+    )
+    expect(liveMultiToken.map((c) => c.name)).toEqual(["code-block"])
+  })
 })
 
 describe("localStorage bookmarks store and PM-aware CLI copy", () => {

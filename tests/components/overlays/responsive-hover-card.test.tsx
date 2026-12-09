@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveHoverCardDemo } from "../../../registry/base/examples/overlays/responsive-hover-card-demo"
+import { ResponsiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/responsive-hover-card-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveHoverCard,

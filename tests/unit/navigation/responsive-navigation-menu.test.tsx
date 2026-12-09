@@ -4,7 +4,7 @@ import { createRef, isValidElement, type Ref } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
+import { ResponsiveNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/responsive-navigation-menu-demo"
 
 import { Accordion } from "@/components/ui/accordion"
 import {
@@ -508,7 +508,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
   })
 
   it("decouples manifest and source files completely from responsive-action-sheet and separator", () => {
-    const navDir = resolve(process.cwd(), "registry/base/ui/navigation")
+    const navDir = resolve(process.cwd(), "registry/shadcn/ui/navigation")
     const manifest = JSON.parse(
       readFileSync(
         resolve(navDir, "responsive-navigation-menu.manifest.json"),
@@ -628,7 +628,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     const partsSource = readFileSync(
       resolve(
         process.cwd(),
-        "registry/base/ui/navigation/responsive-navigation-menu-parts.tsx",
+        "registry/shadcn/ui/navigation/responsive-navigation-menu-parts.tsx",
       ),
       "utf8",
     )

@@ -1,0 +1,21 @@
+{
+  "name": "runtime-primitives",
+  "type": "registry:lib",
+  "title": "Runtime Primitives",
+  "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/core/lib/runtime/runtime-primitives.ts",
+      "type": "registry:lib",
+      "target": "@lib/runtime-primitives.ts"
+    }
+  ],
+  "categories": ["responsive", "foundation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe runtime leaf shared across responsive engine, selection commit, and shortcut stores.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

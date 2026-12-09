@@ -46,6 +46,9 @@ import {
 import { FAMILY_META, FAMILY_ORDER, isFamilySlug } from "../families/taxonomy"
 import {
   ALL_FAMILY_SUMMARIES,
+  buildCatalogSearchText,
+  matchesSearchTokens,
+  tokenizeSearchQuery,
   UNIFIED_COMPONENTS,
   UNIFIED_COUNTS,
   type UnifiedCatalogItem,
@@ -215,10 +218,11 @@ export function filterFamilyQuickMatches(
   query: string,
   families: readonly SearchDestinationItem[] = FAMILY_SEARCH_DESTINATIONS,
 ): readonly SearchDestinationItem[] {
-  const normalized = query.trim().toLowerCase()
-  if (normalized.length === 0) {
+  const queryTokens = tokenizeSearchQuery(query)
+  if (queryTokens.length === 0) {
     return []
   }
+  const normalized = queryTokens.join(" ")
 
   const primary: SearchDestinationItem[] = []
   const secondary: SearchDestinationItem[] = []
@@ -230,17 +234,33 @@ export function filterFamilyQuickMatches(
       .join(" ")
       .toLowerCase()
 
-    if (
-      slug === normalized ||
-      hasWordPrefixMatch(labelText, normalized) ||
-      (normalized.length >= 3 && labelText.includes(normalized))
-    ) {
+    const matchesPrimary =
+      queryTokens.length === 1
+        ? slug === normalized ||
+          hasWordPrefixMatch(labelText, normalized) ||
+          (normalized.length >= 3 && labelText.includes(normalized))
+        : queryTokens.every(
+            (token) =>
+              hasWordPrefixMatch(labelText, token) ||
+              (token.length >= 3 && labelText.includes(token)),
+          )
+
+    if (matchesPrimary) {
       primary.push(family)
       continue
     }
 
-    if (meta && hasWordPrefixMatch(meta.description, normalized)) {
-      secondary.push(family)
+    if (meta) {
+      const descriptionText = `${labelText} ${meta.description.toLowerCase()}`
+      const matchesSecondary =
+        queryTokens.length === 1
+          ? hasWordPrefixMatch(meta.description, normalized)
+          : queryTokens.every((token) =>
+              hasWordPrefixMatch(descriptionText, token),
+            )
+      if (matchesSecondary) {
+        secondary.push(family)
+      }
     }
   }
 
@@ -252,10 +272,11 @@ export function filterCatalogQuickMatches(
   components: readonly UnifiedCatalogItem[] = UNIFIED_COMPONENTS,
   limit = 8,
 ): readonly UnifiedCatalogItem[] {
-  const normalized = query.trim().toLowerCase()
-  if (normalized.length === 0) {
+  const queryTokens = tokenizeSearchQuery(query)
+  if (queryTokens.length === 0) {
     return []
   }
+  const normalized = queryTokens.join(" ")
 
   const exactOrPrefix: UnifiedCatalogItem[] = []
   const titleOrNameSubstring: UnifiedCatalogItem[] = []
@@ -275,32 +296,17 @@ export function filterCatalogQuickMatches(
       continue
     }
 
-    if (lowerName.includes(normalized) || lowerTitle.includes(normalized)) {
+    if (
+      lowerName.includes(normalized) ||
+      lowerTitle.includes(normalized) ||
+      (queryTokens.length > 1 &&
+        matchesSearchTokens(`${lowerName} ${lowerTitle}`, queryTokens))
+    ) {
       titleOrNameSubstring.push(component)
       continue
     }
 
-    const familyMeta = FAMILY_META[component.family]
-    const extraTokens =
-      component.source === "extended"
-        ? [
-            component.entry.primaryCategory,
-            component.entry.adaptation,
-            ...component.entry.categories,
-          ]
-        : ["shadcn"]
-    const haystack = [
-      component.family,
-      familyMeta.label,
-      familyMeta.shortLabel,
-      component.source,
-      component.description,
-      ...extraTokens,
-    ]
-      .join(" ")
-      .toLowerCase()
-
-    if (haystack.includes(normalized)) {
+    if (matchesSearchTokens(buildCatalogSearchText(component), queryTokens)) {
       metadataMatches.push(component)
     }
   }
@@ -456,16 +462,17 @@ export function SiteSearchDialog({
   }, [links])
 
   const matchingDestinations = useMemo(() => {
-    if (!hasQuery) {
+    const queryTokens = tokenizeSearchQuery(search)
+    if (queryTokens.length === 0) {
       return destinationItems
     }
-    const q = search.trim().toLowerCase()
-    return destinationItems.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q),
+    return destinationItems.filter((item) =>
+      matchesSearchTokens(
+        `${item.title} ${item.subtitle}`.toLowerCase(),
+        queryTokens,
+      ),
     )
-  }, [destinationItems, hasQuery, search])
+  }, [destinationItems, search])
 
   return (
     <>

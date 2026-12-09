@@ -1,8 +1,8 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import responsiveDateTimePickerManifest from "../../../../registry/base/ui/pickers/datetime/responsive-date-time-picker.manifest.json"
-import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
+import responsiveDateTimePickerManifest from "../../../../registry/shadcn/ui/pickers/datetime/responsive-date-time-picker.manifest.json"
+import { ResponsiveDateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo"
 import {
   ResponsiveDateTimePicker,
   type ResponsiveDateTimePickerProps,

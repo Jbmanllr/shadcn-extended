@@ -267,7 +267,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/hooks/use-responsive-surface.ts",
+              path: "registry/core/hooks/use-responsive-surface.ts",
               type: "registry:hook",
               content: "export function useResponsiveSurface() {}\n",
             },
@@ -286,7 +286,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/hooks/use-input-capability.ts",
+              path: "registry/core/hooks/use-input-capability.ts",
               type: "registry:hook",
               content: "export function useInputCapability() {}\n",
             },
@@ -303,7 +303,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: [],
           files: [
             {
-              path: "registry/base/lib/runtime/input-capability-context.ts",
+              path: "registry/core/lib/runtime/input-capability-context.ts",
               type: "registry:lib",
               target: "@lib/input-capability-context.ts",
               content: "export const InputCapabilityContext = null\n",
@@ -325,13 +325,13 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/lib/navigation/bar-axis-engine.ts",
+              path: "registry/core/lib/navigation/bar-axis-engine.ts",
               type: "registry:lib",
               target: "@lib/bar-axis-engine.ts",
               content: "export const axis = 1\n",
             },
             {
-              path: "registry/base/ui/navigation/navbar/navbar.tsx",
+              path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
               target: "@ui/navbar.tsx",
               content: "export function Navbar() { return null }\n",
@@ -353,7 +353,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/ui/overlays/hybrid-tooltip.tsx",
+              path: "registry/shadcn/ui/overlays/hybrid-tooltip.tsx",
               type: "registry:ui",
               target: "@ui/hybrid-tooltip.tsx",
               content: "export function HybridTooltip() { return null }\n",
@@ -375,13 +375,13 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/ui/pickers/responsive-combobox-core.tsx",
+              path: "registry/shadcn/ui/pickers/responsive-combobox-core.tsx",
               type: "registry:ui",
               target: "@ui/responsive-combobox-core.tsx",
               content: "export const core = 1\n",
             },
             {
-              path: "registry/base/ui/pickers/responsive-combobox.tsx",
+              path: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
               type: "registry:ui",
               target: "@ui/responsive-combobox.tsx",
               content: "export function ResponsiveCombobox() { return null }\n",
@@ -399,7 +399,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: ["Jbmanllr/shadcn-extended/navbar"],
           files: [
             {
-              path: "registry/base/examples/navigation/navbar-demo.tsx",
+              path: "registry/shadcn/examples/navigation/navbar-demo.tsx",
               type: "registry:component",
               content: "export function NavbarDemo() { return null }\n",
             },
@@ -416,7 +416,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: ["Jbmanllr/shadcn-extended/hybrid-tooltip"],
           files: [
             {
-              path: "registry/base/examples/overlays/hybrid-tooltip-demo.tsx",
+              path: "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
               type: "registry:component",
               content: "export const HybridTooltipDemo = () => null\n",
             },
@@ -435,7 +435,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/base/examples/pickers/responsive-combobox-demo.tsx",
+              path: "registry/shadcn/examples/pickers/responsive-combobox-demo.tsx",
               type: "registry:component",
               content:
                 "export function ResponsiveComboboxDemo() { return null }\n",
@@ -485,6 +485,11 @@ describe("prepare-registry single-pass orchestrator", () => {
         SITE_ENV: "production",
         SITE_URL: "https://docs.example.test",
       },
+      previewTiers: {
+        topAligned: ["navbar"],
+        smallHeight: ["hybrid-tooltip"],
+        largeHeight: ["navbar"],
+      },
       assembleRegistry,
       runBuild,
       rewriteOutput,
@@ -519,7 +524,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(navbarEntry).toMatchObject({
       name: "navbar",
       primaryCategory: "navigation",
-      entryFilePath: "registry/base/ui/navigation/navbar/navbar.tsx",
+      entryFilePath: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       adaptation: "breakpoint",
       usesInputCapability: false,
       demoName: "navbar-demo",
@@ -544,7 +549,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(comboboxEntry).toMatchObject({
       primaryCategory: "pickers",
-      entryFilePath: "registry/base/ui/pickers/responsive-combobox.tsx",
+      entryFilePath: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
       adaptation: "breakpoint",
       usesInputCapability: true,
       demoExportName: "ResponsiveComboboxDemo",
@@ -580,7 +585,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
           files: [
             {
-              path: "registry/base/ui/navigation/navbar/navbar.tsx",
+              path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
               content: "export function Navbar() { return null }\n",
             },
@@ -644,6 +649,11 @@ describe("prepare-registry single-pass orchestrator", () => {
         SITE_ENV: "production",
         SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
       },
+      previewTiers: {
+        topAligned: [],
+        smallHeight: [],
+        largeHeight: [],
+      },
       assembleRegistry: (options) => {
         const homepage = options?.homepage ?? ""
         capturedHomepages.push(homepage)
@@ -675,5 +685,81 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(capturedHomepages).toEqual(["https://shadcn-extended.dev"])
     expect(capturedPrefixes).toEqual(["https://shadcn-extended.dev/r"])
+  })
+
+  it("throws before emitting generated files if any preview-tier entry references a stale or unmapped component slug", async () => {
+    const { prepareRegistry } =
+      await import("../../scripts/prepare-registry.mjs")
+    const rootDir = makeTempDir("docs-preview-tiers-root-")
+    const docsDir = path.join(rootDir, "apps", "docs")
+    const componentDocsDir = path.join(rootDir, "docs", "components")
+    const generatedDir = path.join(docsDir, "src", ".generated")
+    fs.mkdirSync(componentDocsDir, { recursive: true })
+    fs.mkdirSync(docsDir, { recursive: true })
+
+    const baseOptions = {
+      rootDir,
+      docsDir,
+      componentDocsDir,
+      generatedDir,
+      env: { SITE_URL: "https://docs.example.test" },
+      assembleRegistry: () => ({
+        $schema: "https://ui.shadcn.com/schema/registry.json",
+        name: "shadcn-extended",
+        homepage: "https://docs.example.test",
+        items: [],
+      }),
+      runBuild: ({ outputDir }: { readonly outputDir: string }) => {
+        fs.mkdirSync(outputDir, { recursive: true })
+        fs.writeFileSync(
+          path.join(outputDir, "registry.json"),
+          '{"items":[]}\n',
+          "utf8",
+        )
+        return 0
+      },
+      rewriteOutput: () => new Map(),
+    }
+
+    // Default preview-tier sets reject when expected public components are absent.
+    expect(() => prepareRegistry(baseOptions)).toThrow(
+      /Stale or unmapped preview-tier.*TOP_ALIGNED_COMPONENTS/i,
+    )
+    expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(false)
+
+    // Explicit stale slugs in each preview-tier set fail loudly with set + slug context.
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: ["stale-top-slug"],
+          smallHeight: [],
+          largeHeight: [],
+        },
+      }),
+    ).toThrow(/TOP_ALIGNED_COMPONENTS.*stale-top-slug/)
+
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: [],
+          smallHeight: ["stale-small-slug"],
+          largeHeight: [],
+        },
+      }),
+    ).toThrow(/SMALL_HEIGHT_COMPONENTS.*stale-small-slug/)
+
+    expect(() =>
+      prepareRegistry({
+        ...baseOptions,
+        previewTiers: {
+          topAligned: [],
+          smallHeight: [],
+          largeHeight: ["stale-large-slug"],
+        },
+      }),
+    ).toThrow(/LARGE_HEIGHT_COMPONENTS.*stale-large-slug/)
+    expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(false)
   })
 })

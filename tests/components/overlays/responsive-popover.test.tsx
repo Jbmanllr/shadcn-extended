@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsivePopoverDemo } from "../../../registry/base/examples/overlays/responsive-popover-demo"
+import { ResponsivePopoverDemo } from "../../../registry/shadcn/examples/overlays/responsive-popover-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsivePopover,

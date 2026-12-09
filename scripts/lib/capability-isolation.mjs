@@ -10,15 +10,18 @@ import {
   toPosixPath,
 } from "./registry-scan.mjs"
 
-export const ICON_LIBRARY_PACKAGES = [
+export const ICON_LIBRARY_PACKAGES = Object.freeze([
   "lucide-react",
   "@tabler/icons-react",
   "hugeicons-react",
   "@hugeicons/react",
+  "@hugeicons/core-free-icons",
   "@phosphor-icons/react",
   "react-icons",
   "remixicon",
-]
+  "@remixicon/react",
+  "@heroicons/react",
+])
 
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",

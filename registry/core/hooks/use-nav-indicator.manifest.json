@@ -1,0 +1,25 @@
+{
+  "name": "use-nav-indicator",
+  "type": "registry:hook",
+  "title": "useNavIndicator Hook",
+  "description": "Standalone, zero-dependency native CSS/DOM Nav Indicator hook and measurement engine with subpixel padding-box geometry, LTR/RTL parity, first-appear fade-in-place, active-item policies, zero React re-renders in default ::before mode, and useSyncExternalStore primitives for custom renderers.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/core/lib/navigation/nav-indicator-engine.ts",
+      "type": "registry:lib",
+      "target": "@lib/nav-indicator-engine.ts"
+    },
+    {
+      "path": "registry/core/hooks/use-nav-indicator.ts",
+      "type": "registry:hook"
+    }
+  ],
+  "categories": ["responsive", "hooks", "navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useNavIndicator`, `IDLE_NAV_INDICATOR_STATE`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, and public indicator types with zero npm or registry dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

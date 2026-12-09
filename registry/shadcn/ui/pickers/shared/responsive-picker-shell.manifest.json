@@ -1,0 +1,28 @@
+{
+  "name": "responsive-picker-shell",
+  "type": "registry:ui",
+  "title": "Responsive Picker Shell Foundation",
+  "description": "Internal 3-Surface responsive picker shell composing PickerShell inside ResponsivePopover, ResponsivePickerFrame, and useTouchSafeInitialFocus with zero extra wrapper DOM elements inside ResponsivePickerFrame.",
+  "dependencies": ["cn"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-picker-shell.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared 3-Surface responsive picker shell composing `PickerShell`, `ResponsivePopover`, and `ResponsivePickerFrame`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

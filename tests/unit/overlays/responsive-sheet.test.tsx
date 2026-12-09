@@ -2,7 +2,7 @@ import { isValidElement, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveSheetDemo } from "../../../registry/base/examples/overlays/responsive-sheet-demo"
+import { ResponsiveSheetDemo } from "../../../registry/shadcn/examples/overlays/responsive-sheet-demo"
 import {
   ResponsiveSheet,
   ResponsiveSheetBody,

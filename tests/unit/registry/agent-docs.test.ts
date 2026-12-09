@@ -244,6 +244,10 @@ const RETIRED_PATH_PATTERNS: ReadonlyArray<{
     label: "retired root vite.config.ts path",
     regex: /(?<![A-Za-z0-9._/-])(?:\.\/)?vite\.config\.ts\b/g,
   },
+  {
+    label: "retired registry/base/ path",
+    regex: /(?<![A-Za-z0-9._/-])(?:\.\/)?registry\/base\b\/?/g,
+  },
 ]
 
 function validateAgentDocRetiredPaths(content: string): string[] {
@@ -333,17 +337,18 @@ describe("agent-facing documentation invariants", () => {
       "pnpm --filter @shadcn-extended/docs bogus:docs",
     ])
 
-    // Retired paths: dev/ and root vite.config.ts rejected; apps/docs/vite.config.ts, vitest.config.ts, .dev URLs accepted
+    // Retired paths: dev/, root vite.config.ts, and registry/base/ rejected; apps/docs/vite.config.ts, vitest.config.ts, .dev URLs, registry/core/, registry/shadcn/ accepted
     expect(
       validateAgentDocRetiredPaths(
         [
-          "Keep https://shadcn-extended.dev/docs, `apps/docs/vite.config.ts`, `vitest.config.ts`, `pnpm dev:clean`, and `wrangler dev`.",
-          "Retired: `dev/App.tsx` and `./dev/` and `vite.config.ts`.",
+          "Keep https://shadcn-extended.dev/docs, `apps/docs/vite.config.ts`, `vitest.config.ts`, `registry/core/lib/`, `registry/shadcn/ui/`, `pnpm dev:clean`, and `wrangler dev`.",
+          "Retired: `dev/App.tsx` and `./dev/` and `vite.config.ts` and `registry/base/ui/`.",
         ].join("\n"),
       ),
     ).toEqual([
       "line 2: retired dev/ path (dev/)",
       "line 2: retired root vite.config.ts path (vite.config.ts)",
+      "line 2: retired registry/base/ path (registry/base/)",
     ])
   })
 
@@ -367,7 +372,7 @@ describe("agent-facing documentation invariants", () => {
 
       expect(
         validateAgentDocRetiredPaths(content),
-        `${rel} references retired dev/ or root vite.config.ts paths`,
+        `${rel} references retired dev/, root vite.config.ts, or registry/base/ paths`,
       ).toEqual([])
     }
   })

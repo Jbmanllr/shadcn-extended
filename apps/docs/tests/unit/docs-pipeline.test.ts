@@ -21,6 +21,7 @@ vi.mock("fumadocs-mdx/macro", () => ({
 import {
   CATALOG_COMPONENTS,
   CATALOG_COMPONENTS_BY_NAME,
+  CATALOG_ITEMS,
 } from "../../src/.generated/catalog"
 import { REGISTRY_SOURCES } from "../../src/.generated/sources"
 import { handleDevLlmsRequest } from "../../src/build/dev-llms-middleware"
@@ -153,7 +154,7 @@ function createSyntheticDocEntries() {
   const baseUiPath =
     "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
   const authoredPath =
-    "/workspace/registry/base/responsive-dialog/responsive-dialog.tsx"
+    "/workspace/registry/shadcn/ui/overlays/responsive-dialog.tsx"
 
   const domNoiseNames = Array.from({ length: 260 }, (_, idx) => {
     if (idx < 60) {
@@ -279,7 +280,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     ).toBe(false)
     expect(
       isDomNoiseOrigin(
-        "/repo/registry/base/responsive-dialog/responsive-dialog.tsx",
+        "/repo/registry/shadcn/ui/overlays/responsive-dialog.tsx",
       ),
     ).toBe(false)
 
@@ -319,7 +320,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     expect(
       shouldKeepTypeProperty(
         "responsiveBreakpoint",
-        makeFakeSymbol("/repo/registry/base/navbar/navbar.tsx"),
+        makeFakeSymbol("/repo/registry/shadcn/ui/navigation/navbar/navbar.tsx"),
         {},
       ),
     ).toBe(true)
@@ -405,15 +406,15 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 
     const targets = [
       {
-        path: "registry/base/responsive-dialog/responsive-dialog.tsx",
+        path: "registry/shadcn/ui/overlays/responsive-dialog.tsx",
         name: "ResponsiveDialogContentProps",
       },
       {
-        path: "registry/base/navbar/navbar.tsx",
+        path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         name: "NavbarProps",
       },
       {
-        path: "registry/base/responsive-combobox/responsive-combobox.tsx",
+        path: "registry/shadcn/ui/pickers/responsive-combobox.tsx",
         name: "ResponsiveComboboxProps",
       },
     ]
@@ -473,7 +474,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     }
     const wrappedGen = wrapGeneratorWithDomFilter(spyBase)
     const table = await wrappedGen.generateTypeTable({
-      path: "registry/base/navbar/navbar.tsx",
+      path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       name: "NavbarProps",
     })
     expect(table[0]!.entries.length).toBe(2 + 2 + CORE_HTML_PROP_ALLOWLIST.size)
@@ -695,6 +696,263 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(
       sourceNode.attributes.some((attr) => attr.name === "filesJson"),
     ).toBe(true)
+  })
+
+  it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
+    expect(CATALOG_ITEMS).toHaveLength(98)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(30)
+
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: CATALOG_ITEMS,
+      siteConfig: resolveSiteConfig({
+        SITE_ENV: "preview",
+        SITE_URL: "https://example.test",
+      }),
+      highlightCode: async (code) => `<pre><code>${code.length}</code></pre>`,
+    }) as (tree: unknown, file: unknown) => Promise<void>
+
+    // (1) Missing preview demo throws instead of emitting a silent HTML comment
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "ComponentPreview",
+            attributes: [
+              {
+                type: "mdxJsxAttribute",
+                name: "name",
+                value: "missing-preview-demo",
+              },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/components/missing-preview.mdx" },
+      ),
+    ).rejects.toThrow(/missing-preview-demo/)
+
+    // Non-demo registry items (hooks, internal UI, libs) must fail fast instead of falling back to non-demo source
+    for (const nonDemoName of [
+      "use-responsive-surface",
+      "responsive-overlay",
+      "responsive-engine",
+    ]) {
+      await expect(
+        plugin(
+          makeFakeMdxTree([
+            {
+              type: "mdxJsxFlowElement",
+              name: "ComponentPreview",
+              attributes: [
+                {
+                  type: "mdxJsxAttribute",
+                  name: "name",
+                  value: nonDemoName,
+                },
+              ],
+              children: [],
+            },
+          ]),
+          { path: `docs/components/${nonDemoName}.mdx` },
+        ),
+      ).rejects.toThrow(new RegExp(nonDemoName))
+    }
+
+    // Short component slug resolves its "-demo" registry:component source, not the component UI source
+    const shortSlugTree = makeFakeMdxTree([
+      {
+        type: "mdxJsxFlowElement",
+        name: "ComponentPreview",
+        attributes: [
+          {
+            type: "mdxJsxAttribute",
+            name: "name",
+            value: "responsive-dialog",
+          },
+        ],
+        children: [],
+      },
+    ])
+    await plugin(shortSlugTree, {
+      path: "docs/components/responsive-dialog.mdx",
+    })
+    const shortSlugPreviewNode = (
+      shortSlugTree.children as Array<Record<string, unknown>>
+    )[1] as {
+      attributes: Array<{ name: string; value?: string }>
+    }
+    const injectedCode = shortSlugPreviewNode.attributes.find(
+      (attr) => attr.name === "code",
+    )?.value
+    const expectedDemoCode =
+      REGISTRY_SOURCES["responsive-dialog-demo"]?.files[0]?.content
+    const componentUiCode =
+      REGISTRY_SOURCES["responsive-dialog"]?.files[0]?.content
+    expect(expectedDemoCode).toBeTruthy()
+    expect(injectedCode).toBe(expectedDemoCode)
+    expect(injectedCode).not.toBe(componentUiCode)
+
+    // Preview demo with zero files also fails fast
+    const emptyFilesPlugin = remarkExpandMdx({
+      sources: {
+        "empty-demo": {
+          name: "empty-demo",
+          type: "registry:component",
+          title: "Empty Demo",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      },
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: CATALOG_ITEMS,
+      highlightCode: async (code) => `<pre><code>${code.length}</code></pre>`,
+    }) as (tree: unknown, file: unknown) => Promise<void>
+
+    await expect(
+      emptyFilesPlugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "ComponentPreview",
+            attributes: [
+              { type: "mdxJsxAttribute", name: "name", value: "empty-demo" },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/components/empty-demo.mdx" },
+      ),
+    ).rejects.toThrow(/empty-demo/)
+
+    // (2) Missing component source throws instead of emitting a silent HTML comment
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "ComponentSource",
+            attributes: [
+              {
+                type: "mdxJsxAttribute",
+                name: "name",
+                value: "missing-source-item",
+              },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/components/missing-source.mdx" },
+      ),
+    ).rejects.toThrow(/missing-source-item/)
+
+    // (3) InstallTabs allows standalone hooks (all 98 registry items) and rejects invalid slugs
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "InstallTabs",
+            attributes: [
+              {
+                type: "mdxJsxAttribute",
+                name: "name",
+                value: "use-responsive-surface",
+              },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/guides/hooks.mdx" },
+      ),
+    ).resolves.toBeUndefined()
+
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "InstallTabs",
+            attributes: [
+              {
+                type: "mdxJsxAttribute",
+                name: "name",
+                value: "invalid-install-target",
+              },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/components/invalid-install.mdx" },
+      ),
+    ).rejects.toThrow(/invalid-install-target/)
+
+    // (4) RelatedComponents validates against the 30 extended UI catalog items (both inline and frontmatter)
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "RelatedComponents",
+            attributes: [
+              {
+                type: "mdxJsxAttribute",
+                name: "names",
+                value: {
+                  type: "mdxJsxAttributeValueExpression",
+                  value: '["responsive-dialog", "use-responsive-surface"]',
+                  data: {
+                    estree: {
+                      body: [
+                        {
+                          type: "ExpressionStatement",
+                          expression: {
+                            type: "ArrayExpression",
+                            elements: [
+                              { type: "Literal", value: "responsive-dialog" },
+                              {
+                                type: "Literal",
+                                value: "use-responsive-surface",
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+            children: [],
+          },
+        ]),
+        { path: "docs/components/invalid-related-inline.mdx" },
+      ),
+    ).rejects.toThrow(/use-responsive-surface/)
+
+    await expect(
+      plugin(
+        makeFakeMdxTree([
+          {
+            type: "mdxJsxFlowElement",
+            name: "RelatedComponents",
+            attributes: [],
+            children: [],
+          },
+        ]),
+        {
+          path: "docs/components/invalid-related-frontmatter.mdx",
+          data: {
+            frontmatter: {
+              related: ["stale-related-slug"],
+            },
+          },
+        },
+      ),
+    ).rejects.toThrow(/stale-related-slug/)
   })
 
   it("detects unexpanded custom tags outside code fences while ignoring fenced and inline code", () => {

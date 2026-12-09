@@ -5,6 +5,39 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+import {
+  CORE_ALWAYS_FORBIDDEN_PACKAGES,
+  CORE_FORBIDDEN_ROOT_BARRELS,
+  CORE_FORBIDDEN_STYLE_ALIASES,
+} from "./scripts/lib/core-purity-invariants.mjs"
+
+const CORE_RESTRICTED_PATHS = [
+  ...[...CORE_FORBIDDEN_ROOT_BARRELS].map((name) => ({
+    name,
+    message: `[core-purity-c1] Root '${name}' barrel imports are forbidden in registry/core/. Use subpath imports instead.`,
+  })),
+  ...CORE_ALWAYS_FORBIDDEN_PACKAGES.filter((pkg) => !pkg.endsWith("/")).map(
+    (name) => ({
+      name,
+      message: `[core-purity-c1] Style/UI/icon package '${name}' is forbidden in style-agnostic registry/core/.`,
+    }),
+  ),
+  ...CORE_FORBIDDEN_STYLE_ALIASES.map((name) => ({
+    name,
+    message: `[core-purity-c1] Host style-helper alias '${name}' is forbidden in style-agnostic registry/core/.`,
+  })),
+]
+
+const CORE_RESTRICTED_SUBPATH_GROUPS = [
+  ...CORE_ALWAYS_FORBIDDEN_PACKAGES.map((pkg) =>
+    pkg.endsWith("/") ? `${pkg}*` : `${pkg}/*`,
+  ),
+  ...CORE_FORBIDDEN_STYLE_ALIASES.flatMap((alias) => [
+    `${alias}/*`,
+    `${alias}/**`,
+  ]),
+]
+
 export default defineConfig(
   {
     ignores: [
@@ -92,11 +125,11 @@ export default defineConfig(
   },
   {
     // Registry component definitions style their own internals while enforcing theme tokens and valid classes.
-    // Wave 3 audit recorded 278 legitimate wrapper spacing/motion/typography hits across 32 `registry/base/ui/**`
-    // files; stock-first / zero-restyle enforcement for `registry/base/ui/**` is carried by
+    // Wave 3 audit recorded 278 legitimate wrapper spacing/motion/typography hits across 32 `registry/shadcn/ui/**`
+    // files; stock-first / zero-restyle enforcement for `registry/shadcn/ui/**` is carried by
     // `[stock-first-zero-restyle]` in `pnpm registry:check`.
     // Allow Base UI runtime drawer CSS variables and mobile safe-area env() padding expressions (ADR-0002, ADR-0005).
-    files: ["registry/base/ui/**/*.{ts,tsx}"],
+    files: ["registry/shadcn/ui/**/*.{ts,tsx}"],
     rules: {
       "shadcn/no-restyle": "off",
       "shadcn/no-arbitrary-values": [
@@ -113,10 +146,73 @@ export default defineConfig(
     },
   },
   {
+    // Core Purity Rule C1 (Spec #308 / ADR-0017): style-agnostic core modules
+    // (`registry/core/**`) must never import styling helpers, consumer UI, icons,
+    // stylesheets, forbidden UI/motion packages, root barrels, or runtime `@base-ui/react/*`
+    // (type-only `@base-ui/react/*` subpath imports are explicitly allowed).
+    files: ["registry/core/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": "off",
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: CORE_RESTRICTED_PATHS,
+          patterns: [
+            {
+              group: ["@base-ui/react/*"],
+              allowTypeImports: true,
+              message:
+                "[core-purity-c1] Runtime '@base-ui/react/*' imports are forbidden in registry/core/. Use `import type` only.",
+            },
+            {
+              group: [
+                "@/components/ui/*",
+                "@/components/ui/**",
+                "@/components/*",
+                "@/components/**",
+              ],
+              message:
+                "[core-purity-c1] Consumer UI/component imports are forbidden in style-agnostic registry/core/.",
+            },
+            {
+              group: CORE_RESTRICTED_SUBPATH_GROUPS,
+              message:
+                "[core-purity-c1] Style, UI, icon, and forbidden packages are disallowed in style-agnostic registry/core/.",
+            },
+            {
+              regex: "\\.(?:css|scss|sass|less|styl)(?:\\?.*)?$",
+              message:
+                "[core-purity-c1] Stylesheet imports are forbidden in style-agnostic registry/core/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Core Purity Rule C2: headless core providers must not render intrinsic DOM/SVG JSX or className/style attributes.
+    files: ["registry/core/providers/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXOpeningElement[name.name=/^[a-z]/]",
+          message:
+            "[core-purity-c2] Intrinsic DOM/SVG JSX elements are forbidden in headless registry/core/providers/.",
+        },
+        {
+          selector: "JSXAttribute[name.name=/^(?:className|style)$/]",
+          message:
+            "[core-purity-c2] JSX 'className' and 'style' attributes are forbidden in headless registry/core/providers/.",
+        },
+      ],
+    },
+  },
+  {
     // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
     // `calendar-adapter` must merge with `getDefaultClassNames()` and `buttonVariants()`
     // at runtime without forking host `Calendar`.
-    files: ["registry/base/ui/pickers/shared/calendar-adapter.tsx"],
+    files: ["registry/shadcn/ui/pickers/shared/calendar-adapter.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",
@@ -130,7 +226,9 @@ export default defineConfig(
     // `ResponsiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
     // class constants imported from `@/components/ui/nav-indicator-classes` onto host
     // `NavigationMenuList` when `indicator` is enabled.
-    files: ["registry/base/ui/navigation/responsive-navigation-menu-core.tsx"],
+    files: [
+      "registry/shadcn/ui/navigation/responsive-navigation-menu-core.tsx",
+    ],
     rules: {
       "shadcn/require-static-classes": [
         "error",
@@ -142,7 +240,7 @@ export default defineConfig(
   },
   {
     // `ResponsiveSheetContentShell` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
-    files: ["registry/base/ui/foundation/responsive-overlay.tsx"],
+    files: ["registry/shadcn/ui/foundation/responsive-overlay.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -160,7 +258,7 @@ export default defineConfig(
   },
   {
     // `ActionSheetSubContent` narrows Sheet drill-down transitions explicitly to `translate,opacity`.
-    files: ["registry/base/ui/foundation/responsive-action-sheet.tsx"],
+    files: ["registry/shadcn/ui/foundation/responsive-action-sheet.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -173,7 +271,7 @@ export default defineConfig(
   {
     // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
-    files: ["registry/base/ui/navigation/navbar/navbar-content.tsx"],
+    files: ["registry/shadcn/ui/navigation/navbar/navbar-content.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -193,7 +291,7 @@ export default defineConfig(
     // `Navbar` structural parts preserve safe-area padding expressions,
     // `forced-colors` system active-link highlights, and orientation-scoped
     // transition lists (ADR-0012).
-    files: ["registry/base/ui/navigation/navbar/navbar-parts.tsx"],
+    files: ["registry/shadcn/ui/navigation/navbar/navbar-parts.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -215,7 +313,7 @@ export default defineConfig(
   },
   {
     // `ScrollProgress` preserves `forced-colors` system highlights and safe-area corner placement tokens.
-    files: ["registry/base/ui/navigation/scroll-progress.tsx"],
+    files: ["registry/shadcn/ui/navigation/scroll-progress.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -237,7 +335,7 @@ export default defineConfig(
   {
     // `TimePickerBase` Columns scroller exposes CSS opt-in `--time-picker-scroll-snap`
     // and zero-re-render overflow `mask-image` fades.
-    files: ["registry/base/ui/pickers/time/time-picker-base-views.tsx"],
+    files: ["registry/shadcn/ui/pickers/time/time-picker-base-views.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -254,7 +352,7 @@ export default defineConfig(
   {
     // `TimePickerBase` List view exposes the cascade-safe private `--_tp-row-h`
     // surface token and zero-re-render overflow `mask-image` fades.
-    files: ["registry/base/ui/pickers/time/time-picker-base-items.tsx"],
+    files: ["registry/shadcn/ui/pickers/time/time-picker-base-items.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -296,7 +394,7 @@ export default defineConfig(
   {
     // Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} and forbids button `type`.
     files: [
-      "registry/base/**/*.{ts,tsx}",
+      "registry/shadcn/**/*.{ts,tsx}",
       "apps/docs/src/playgrounds/**/*.{ts,tsx}",
     ],
     rules: {

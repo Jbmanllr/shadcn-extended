@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
-import { ResponsiveInspectorDemo } from "../../../registry/base/examples/navigation/responsive-inspector-demo"
+import { ResponsiveInspectorDemo } from "../../../registry/shadcn/examples/navigation/responsive-inspector-demo"
 import { Button } from "@/components/ui/button"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {

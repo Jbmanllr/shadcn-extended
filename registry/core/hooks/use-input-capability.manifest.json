@@ -1,0 +1,23 @@
+{
+  "name": "use-input-capability",
+  "type": "registry:hook",
+  "title": "useInputCapability Hooks",
+  "description": "Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/media-query-store",
+    "Jbmanllr/shadcn-extended/input-capability-context"
+  ],
+  "files": [
+    {
+      "path": "registry/core/hooks/use-input-capability.ts",
+      "type": "registry:hook"
+    }
+  ],
+  "categories": ["responsive", "hooks"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useInputCapability`, `useHasCoarsePointer`, and `useHasAnyHover` with zero dependency on `responsive-engine`, `use-responsive-surface`, or `drawer`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

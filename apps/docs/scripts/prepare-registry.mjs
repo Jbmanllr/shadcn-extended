@@ -93,7 +93,7 @@ function deriveEntryFileAndCategory(item) {
   }
 
   const entryFilePath = toPosixPath(entryFile.path)
-  const match = /^registry\/base\/ui\/([^/]+)\//.exec(entryFilePath)
+  const match = /^registry\/shadcn\/ui\/([^/]+)\//.exec(entryFilePath)
   const category = match?.[1]
   if (!category || !VALID_PRIMARY_CATEGORIES.has(category)) {
     throw new Error(
@@ -240,13 +240,62 @@ function scanComponentMdxFrontmatter(componentDocsDir, readFile) {
   return metaBySlug
 }
 
-function derivePreviewMeta(name, adaptation, usesInputCapability) {
-  const heightTier = LARGE_HEIGHT_COMPONENTS.has(name)
+function normalizePreviewTierSet(entries, fallback) {
+  const source = entries ?? fallback
+  return source instanceof Set ? source : new Set(source)
+}
+
+function resolvePreviewTiers(overrides) {
+  return {
+    topAligned: normalizePreviewTierSet(
+      overrides?.topAligned,
+      TOP_ALIGNED_COMPONENTS,
+    ),
+    smallHeight: normalizePreviewTierSet(
+      overrides?.smallHeight,
+      SMALL_HEIGHT_COMPONENTS,
+    ),
+    largeHeight: normalizePreviewTierSet(
+      overrides?.largeHeight,
+      LARGE_HEIGHT_COMPONENTS,
+    ),
+  }
+}
+
+export function assertValidPreviewTiers(publicComponentNames, previewTiers) {
+  const resolved = resolvePreviewTiers(previewTiers)
+  const tierEntries = [
+    ["TOP_ALIGNED_COMPONENTS", resolved.topAligned],
+    ["SMALL_HEIGHT_COMPONENTS", resolved.smallHeight],
+    ["LARGE_HEIGHT_COMPONENTS", resolved.largeHeight],
+  ]
+  const missing = []
+  for (const [tierName, slugs] of tierEntries) {
+    for (const slug of slugs) {
+      if (!publicComponentNames.has(slug)) {
+        missing.push(`${tierName}: "${slug}"`)
+      }
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Stale or unmapped preview-tier component slug(s) in prepare-registry: ${missing.join(", ")}.`,
+    )
+  }
+}
+
+function derivePreviewMeta(
+  name,
+  adaptation,
+  usesInputCapability,
+  previewTiers,
+) {
+  const heightTier = previewTiers.largeHeight.has(name)
     ? "lg"
-    : SMALL_HEIGHT_COMPONENTS.has(name)
+    : previewTiers.smallHeight.has(name)
       ? "sm"
       : "md"
-  const align = TOP_ALIGNED_COMPONENTS.has(name) ? "top" : "center"
+  const align = previewTiers.topAligned.has(name) ? "top" : "center"
   return {
     heightTier,
     align,
@@ -460,6 +509,7 @@ export function prepareRegistry(options = {}) {
   const readFile = options.readFile ?? fs.readFileSync
   const writeFile = options.writeFile ?? fs.writeFileSync
   const copyFile = options.copyFile ?? fs.copyFileSync
+  const previewTiers = resolvePreviewTiers(options.previewTiers)
 
   const config = resolveSiteConfigFromEnv(env)
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
@@ -628,9 +678,19 @@ export function prepareRegistry(options = {}) {
       related: mdxMeta?.related ?? [],
       ...(mdxMeta?.playground ? { playground: mdxMeta.playground } : {}),
       ...(mdxMeta?.status ? { status: mdxMeta.status } : {}),
-      preview: derivePreviewMeta(item.name, adaptation, usesInputCapability),
+      preview: derivePreviewMeta(
+        item.name,
+        adaptation,
+        usesInputCapability,
+        previewTiers,
+      ),
     })
   }
+
+  const publicComponentNames = new Set(
+    catalogComponents.map((entry) => entry.name),
+  )
+  assertValidPreviewTiers(publicComponentNames, previewTiers)
 
   const stats = {
     totalItems: catalogItems.length,

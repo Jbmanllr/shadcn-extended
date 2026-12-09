@@ -12,7 +12,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/navigation/bar-retraction-lock-context.ts",
+          "path": "registry/core/lib/navigation/bar-retraction-lock-context.ts",
           "type": "registry:lib",
           "target": "@lib/bar-retraction-lock-context.ts"
         }
@@ -41,7 +41,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/pickers/calendar-date-helpers.ts",
+          "path": "registry/core/lib/pickers/calendar-date-helpers.ts",
           "type": "registry:lib",
           "target": "@lib/calendar-date-helpers.ts"
         }
@@ -66,7 +66,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/dom-utils.ts",
+          "path": "registry/core/lib/runtime/dom-utils.ts",
           "type": "registry:lib",
           "target": "@lib/dom-utils.ts"
         }
@@ -90,7 +90,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/facet-items.ts",
+          "path": "registry/core/lib/facet-items.ts",
           "type": "registry:lib"
         }
       ],
@@ -116,7 +116,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/runtime/input-capability-context.ts",
+          "path": "registry/core/lib/runtime/input-capability-context.ts",
           "type": "registry:lib",
           "target": "@lib/input-capability-context.ts"
         }
@@ -143,7 +143,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/runtime/keyboard-shortcut-store.ts",
+          "path": "registry/core/lib/runtime/keyboard-shortcut-store.ts",
           "type": "registry:lib",
           "target": "@lib/keyboard-shortcut-store.ts"
         }
@@ -168,7 +168,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/media-query-store.ts",
+          "path": "registry/core/lib/runtime/media-query-store.ts",
           "type": "registry:lib",
           "target": "@lib/media-query-store.ts"
         }
@@ -194,7 +194,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/pickers/picker-roving-navigation.ts",
+          "path": "registry/core/lib/pickers/picker-roving-navigation.ts",
           "type": "registry:lib",
           "target": "@lib/picker-roving-navigation.ts"
         }
@@ -218,7 +218,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/pickers/picker-value-utils.ts",
+          "path": "registry/core/lib/pickers/picker-value-utils.ts",
           "type": "registry:lib",
           "target": "@lib/picker-value-utils.ts"
         }
@@ -244,7 +244,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/react-utils.ts",
+          "path": "registry/core/lib/runtime/react-utils.ts",
           "type": "registry:lib",
           "target": "@lib/react-utils.ts"
         }
@@ -268,7 +268,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/responsive-config.ts",
+          "path": "registry/core/lib/runtime/responsive-config.ts",
           "type": "registry:lib",
           "target": "@lib/responsive-config.ts"
         }
@@ -295,7 +295,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/responsive-engine.ts",
+          "path": "registry/core/lib/responsive-engine.ts",
           "type": "registry:lib"
         }
       ],
@@ -323,7 +323,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/responsive-filters-context.ts",
+          "path": "registry/core/lib/responsive-filters-context.ts",
           "type": "registry:lib"
         }
       ],
@@ -347,7 +347,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/roving-core.ts",
+          "path": "registry/core/lib/runtime/roving-core.ts",
           "type": "registry:lib",
           "target": "@lib/roving-core.ts"
         }
@@ -371,7 +371,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/runtime/runtime-primitives.ts",
+          "path": "registry/core/lib/runtime/runtime-primitives.ts",
           "type": "registry:lib",
           "target": "@lib/runtime-primitives.ts"
         }
@@ -397,7 +397,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/selection-commit-core.ts",
+          "path": "registry/core/lib/selection-commit-core.ts",
           "type": "registry:lib"
         }
       ],
@@ -425,7 +425,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/hooks/use-async-facet-items.ts",
+          "path": "registry/core/hooks/use-async-facet-items.ts",
           "type": "registry:hook"
         }
       ],
@@ -452,7 +452,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/hooks/use-input-capability.ts",
+          "path": "registry/core/hooks/use-input-capability.ts",
           "type": "registry:hook"
         }
       ],
@@ -475,12 +475,12 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/navigation/nav-indicator-engine.ts",
+          "path": "registry/core/lib/navigation/nav-indicator-engine.ts",
           "type": "registry:lib",
           "target": "@lib/nav-indicator-engine.ts"
         },
         {
-          "path": "registry/base/hooks/use-nav-indicator.ts",
+          "path": "registry/core/hooks/use-nav-indicator.ts",
           "type": "registry:hook"
         }
       ],
@@ -509,16 +509,16 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/runtime/responsive-config-context.ts",
+          "path": "registry/core/lib/runtime/responsive-config-context.ts",
           "type": "registry:lib",
           "target": "@lib/responsive-config-context.ts"
         },
         {
-          "path": "registry/base/hooks/use-responsive-surface.ts",
+          "path": "registry/core/hooks/use-responsive-surface.ts",
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-provider.tsx",
+          "path": "registry/core/providers/responsive-provider.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-provider.tsx"
         }
@@ -542,17 +542,17 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/navigation/scroll-state-runtime.ts",
+          "path": "registry/core/lib/navigation/scroll-state-runtime.ts",
           "type": "registry:lib",
           "target": "@lib/scroll-state-runtime.ts"
         },
         {
-          "path": "registry/base/lib/navigation/scroll-state-store.ts",
+          "path": "registry/core/lib/navigation/scroll-state-store.ts",
           "type": "registry:lib",
           "target": "@lib/scroll-state-store.ts"
         },
         {
-          "path": "registry/base/hooks/use-scroll-state.ts",
+          "path": "registry/core/hooks/use-scroll-state.ts",
           "type": "registry:hook"
         }
       ],
@@ -579,7 +579,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/hooks/use-virtual-facet-list.ts",
+          "path": "registry/core/hooks/use-virtual-facet-list.ts",
           "type": "registry:hook"
         }
       ],
@@ -605,12 +605,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/navigation/virtual-keyboard.ts",
+          "path": "registry/core/lib/navigation/virtual-keyboard.ts",
           "type": "registry:lib",
           "target": "@lib/virtual-keyboard.ts"
         },
         {
-          "path": "registry/base/hooks/use-virtual-keyboard.ts",
+          "path": "registry/core/hooks/use-virtual-keyboard.ts",
           "type": "registry:hook"
         }
       ],
@@ -644,7 +644,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
           "type": "registry:ui",
           "target": "@ui/calendar-adapter.tsx"
         }
@@ -683,21 +683,21 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/date-picker-helpers.ts",
+          "path": "registry/core/lib/date-picker-helpers.ts",
           "type": "registry:lib"
         },
         {
-          "path": "registry/base/ui/pickers/date/date-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/date/date-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/date-picker-base-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/date/date-picker-base-parts.tsx",
+          "path": "registry/shadcn/ui/pickers/date/date-picker-base-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/date-picker-base-parts.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/date/date-picker-base.tsx",
+          "path": "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/date-picker-base.tsx"
         }
@@ -736,32 +736,32 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-content.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-content.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-controls.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-controls.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-controls.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-root.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-root.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-parts.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base-parts.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker-base.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker-base.tsx"
         }
@@ -789,7 +789,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/datetime/date-time-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/date-time-picker.tsx"
         }
@@ -830,21 +830,21 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/faceted-filter-helpers.ts",
+          "path": "registry/core/lib/faceted-filter-helpers.ts",
           "type": "registry:lib"
         },
         {
-          "path": "registry/base/ui/pickers/facets/faceted-filter-core.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/facets/faceted-filter-parts.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter-parts.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/facets/faceted-filter.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter.tsx"
         }
@@ -878,7 +878,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/hybrid-tooltip.tsx",
+          "path": "registry/shadcn/ui/overlays/hybrid-tooltip.tsx",
           "type": "registry:ui",
           "target": "@ui/hybrid-tooltip.tsx"
         }
@@ -903,7 +903,7 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/ui/navigation/nav-indicator-classes.ts",
+          "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
           "type": "registry:ui",
           "target": "@ui/nav-indicator-classes.ts"
         }
@@ -964,59 +964,59 @@
       },
       "files": [
         {
-          "path": "registry/base/lib/navigation/bar-axis-engine.ts",
+          "path": "registry/core/lib/navigation/bar-axis-engine.ts",
           "type": "registry:lib",
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/base/lib/navigation/bar-hiding.ts",
+          "path": "registry/core/lib/navigation/bar-hiding.ts",
           "type": "registry:lib",
           "target": "@lib/bar-hiding.ts"
         },
         {
-          "path": "registry/base/lib/navigation/bar-scroll-padding.ts",
+          "path": "registry/core/lib/navigation/bar-scroll-padding.ts",
           "type": "registry:lib",
           "target": "@lib/bar-scroll-padding.ts"
         },
         {
-          "path": "registry/base/lib/navigation/navbar-handle.ts",
+          "path": "registry/core/lib/navigation/navbar-handle.ts",
           "type": "registry:lib",
           "target": "@lib/navbar-handle.ts"
         },
         {
-          "path": "registry/base/hooks/use-bar-focus-guard.ts",
+          "path": "registry/core/hooks/use-bar-focus-guard.ts",
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/hooks/use-bar-keyboard-behavior.ts",
+          "path": "registry/core/hooks/use-bar-keyboard-behavior.ts",
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/hooks/use-navbar-toggleable.ts",
+          "path": "registry/core/hooks/use-navbar-toggleable.ts",
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
           "type": "registry:ui",
           "target": "@ui/navbar-backdrop.ts"
         },
         {
-          "path": "registry/base/ui/navigation/navbar/navbar-core.tsx",
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-core.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar/navbar-content.tsx",
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-content.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar/navbar-parts.tsx",
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar-parts.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/navbar/navbar.tsx",
+          "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
           "type": "registry:ui",
           "target": "@ui/navbar.tsx"
         }
@@ -1046,7 +1046,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-form-field.tsx"
         }
@@ -1080,12 +1080,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/shared/picker-shell-core.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/picker-shell-core.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-shell-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-shell.tsx"
         }
@@ -1114,7 +1114,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/shared/picker-tabs.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-tabs.tsx"
         }
@@ -1156,12 +1156,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-action-bar-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-bar-core.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/responsive-action-bar.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-action-bar.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-bar.tsx"
         }
@@ -1204,27 +1204,27 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-action-sheet-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-sheet-core.tsx"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-action-sheet-items.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-sheet-items.tsx"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-action-sheet-content.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-action-sheet-content.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-sheet-content.tsx"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-sheet.tsx"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-menu-parts.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-menu-parts.tsx"
         }
@@ -1257,7 +1257,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/responsive-alert-dialog.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-alert-dialog.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-alert-dialog.tsx"
         }
@@ -1292,12 +1292,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/responsive-breadcrumb.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-breadcrumb.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-breadcrumb.tsx"
         },
         {
-          "path": "registry/base/hooks/use-responsive-breadcrumb-collapse.ts",
+          "path": "registry/core/hooks/use-responsive-breadcrumb-collapse.ts",
           "type": "registry:hook"
         }
       ],
@@ -1338,17 +1338,17 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-combobox-core.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-combobox-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-combobox-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/responsive-combobox-parts.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-combobox-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-combobox-parts.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/responsive-combobox.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-combobox.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-combobox.tsx"
         }
@@ -1388,7 +1388,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-command-dialog.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-command-dialog.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-command-dialog.tsx"
         }
@@ -1425,12 +1425,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-command-core.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-command-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-command-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/responsive-command.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-command.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-command.tsx"
         }
@@ -1467,12 +1467,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/menus/responsive-context-menu-core.tsx",
+          "path": "registry/shadcn/ui/menus/responsive-context-menu-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-context-menu-core.tsx"
         },
         {
-          "path": "registry/base/ui/menus/responsive-context-menu.tsx",
+          "path": "registry/shadcn/ui/menus/responsive-context-menu.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-context-menu.tsx"
         }
@@ -1506,7 +1506,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/date/responsive-date-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/date/responsive-date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-date-picker.tsx"
         }
@@ -1540,7 +1540,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/date/responsive-date-range-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/date/responsive-date-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-date-range-picker.tsx"
         }
@@ -1582,7 +1582,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/datetime/responsive-date-time-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/responsive-date-time-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-date-time-picker.tsx"
         }
@@ -1615,7 +1615,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/responsive-dialog.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-dialog.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-dialog.tsx"
         }
@@ -1650,7 +1650,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/foundation/responsive-drilldown.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-drilldown.tsx"
         }
@@ -1683,7 +1683,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/menus/responsive-dropdown-menu.tsx",
+          "path": "registry/shadcn/ui/menus/responsive-dropdown-menu.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-dropdown-menu.tsx"
         }
@@ -1722,7 +1722,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/facets/responsive-faceted-filter.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/responsive-faceted-filter.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-faceted-filter.tsx"
         }
@@ -1764,12 +1764,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/facets/responsive-filters-root.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/responsive-filters-root.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-filters-root.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/facets/responsive-filters.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/responsive-filters.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-filters.tsx"
         }
@@ -1806,12 +1806,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/responsive-hover-card-trigger.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-hover-card-trigger.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-hover-card-trigger.tsx"
         },
         {
-          "path": "registry/base/ui/overlays/responsive-hover-card.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-hover-card.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-hover-card.tsx"
         }
@@ -1844,12 +1844,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/responsive-inspector-root.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-inspector-root.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-inspector-root.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/responsive-inspector.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-inspector.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-inspector.tsx"
         }
@@ -1887,7 +1887,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/menus/responsive-menubar.tsx",
+          "path": "registry/shadcn/ui/menus/responsive-menubar.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-menubar.tsx"
         }
@@ -1930,17 +1930,17 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/responsive-navigation-menu-core.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-navigation-menu-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-navigation-menu-core.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/responsive-navigation-menu-parts.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-navigation-menu-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-navigation-menu-parts.tsx"
         },
         {
-          "path": "registry/base/ui/navigation/responsive-navigation-menu.tsx",
+          "path": "registry/shadcn/ui/navigation/responsive-navigation-menu.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-navigation-menu.tsx"
         }
@@ -2016,21 +2016,21 @@
       },
       "files": [
         {
-          "path": "registry/base/lib/responsive-overlay-helpers.ts",
+          "path": "registry/core/lib/responsive-overlay-helpers.ts",
           "type": "registry:lib"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-overlay-controller.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-overlay-controller.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-overlay-controller.tsx"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-overlay.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-overlay.tsx"
         },
         {
-          "path": "registry/base/lib/runtime/responsive-overlay-handle.ts",
+          "path": "registry/core/lib/runtime/responsive-overlay-handle.ts",
           "type": "registry:lib",
           "target": "@lib/responsive-overlay-handle.ts"
         }
@@ -2058,12 +2058,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/responsive-picker-focus.ts",
+          "path": "registry/core/lib/responsive-picker-focus.ts",
           "type": "registry:lib",
           "target": "@lib/responsive-picker-focus.ts"
         },
         {
-          "path": "registry/base/ui/foundation/responsive-picker-frame.tsx",
+          "path": "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-picker-frame.tsx"
         }
@@ -2097,7 +2097,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/shared/responsive-picker-shell.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-picker-shell.tsx"
         }
@@ -2129,7 +2129,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/responsive-popover.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-popover.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-popover.tsx"
         }
@@ -2170,12 +2170,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-select-core.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-select-core.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-select-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/responsive-select.tsx",
+          "path": "registry/shadcn/ui/pickers/responsive-select.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-select.tsx"
         }
@@ -2205,7 +2205,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/overlays/responsive-sheet.tsx",
+          "path": "registry/shadcn/ui/overlays/responsive-sheet.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-sheet.tsx"
         }
@@ -2237,7 +2237,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/responsive-time-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/time/responsive-time-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-time-picker.tsx"
         }
@@ -2274,7 +2274,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/responsive-time-range-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/time/responsive-time-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-time-range-picker.tsx"
         }
@@ -2306,7 +2306,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/scroll-progress.tsx",
+          "path": "registry/shadcn/ui/navigation/scroll-progress.tsx",
           "type": "registry:ui",
           "target": "@ui/scroll-progress.tsx"
         }
@@ -2338,7 +2338,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/foundation/selection-commit.tsx",
+          "path": "registry/shadcn/ui/foundation/selection-commit.tsx",
           "type": "registry:ui",
           "target": "@ui/selection-commit.tsx"
         }
@@ -2377,22 +2377,22 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/time-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/time-picker-base-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/time/time-picker-base-views.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-picker-base-views.tsx",
           "type": "registry:ui",
           "target": "@ui/time-picker-base-views.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/time/time-picker-base-items.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-picker-base-items.tsx",
           "type": "registry:ui",
           "target": "@ui/time-picker-base-items.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/time/time-picker-base.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/time-picker-base.tsx"
         }
@@ -2420,7 +2420,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/time-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/time-picker.tsx"
         }
@@ -2456,12 +2456,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/time-range-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
           "type": "registry:ui",
           "target": "@ui/time-range-picker-base-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/time/time-range-picker-base.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/time-range-picker-base.tsx"
         }
@@ -2489,7 +2489,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/time/time-range-picker.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/time-range-picker.tsx"
         }
@@ -2522,7 +2522,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/datetime/date-time-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/date-time-picker-demo.tsx"
         }
@@ -2553,7 +2553,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/faceted-filter-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2587,7 +2587,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/hybrid-tooltip-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2620,7 +2620,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/navbar-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2654,7 +2654,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/responsive-action-bar-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/responsive-action-bar-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2689,7 +2689,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/responsive-alert-dialog-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/responsive-alert-dialog-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2717,7 +2717,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/responsive-breadcrumb-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/responsive-breadcrumb-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2748,7 +2748,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-combobox-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-combobox-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2779,7 +2779,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-command-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-command-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2810,7 +2810,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-command-dialog-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-command-dialog-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2843,7 +2843,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/menus/responsive-context-menu-demo.tsx",
+          "path": "registry/shadcn/examples/menus/responsive-context-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2875,7 +2875,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-date-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-date-picker-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2908,7 +2908,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-date-range-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-date-range-picker-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -2941,7 +2941,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/datetime/responsive-date-time-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/datetime/responsive-date-time-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/responsive-date-time-picker-demo.tsx"
         }
@@ -2973,7 +2973,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/responsive-dialog-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/responsive-dialog-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3003,7 +3003,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/menus/responsive-dropdown-menu-demo.tsx",
+          "path": "registry/shadcn/examples/menus/responsive-dropdown-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3035,7 +3035,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-faceted-filter-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-faceted-filter-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3070,7 +3070,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-filters-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-filters-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3103,7 +3103,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/responsive-hover-card-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/responsive-hover-card-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3139,7 +3139,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/responsive-inspector-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/responsive-inspector-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3167,7 +3167,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/menus/responsive-menubar-demo.tsx",
+          "path": "registry/shadcn/examples/menus/responsive-menubar-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3198,7 +3198,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/responsive-navigation-menu-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/responsive-navigation-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3228,7 +3228,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/responsive-popover-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/responsive-popover-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3260,7 +3260,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/responsive-select-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/responsive-select-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3290,7 +3290,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/overlays/responsive-sheet-demo.tsx",
+          "path": "registry/shadcn/examples/overlays/responsive-sheet-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3320,7 +3320,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/time/responsive-time-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/time/responsive-time-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/responsive-time-picker-demo.tsx"
         }
@@ -3352,7 +3352,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/responsive-time-range-picker-demo.tsx"
         }
@@ -3385,7 +3385,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/navigation/scroll-progress-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/scroll-progress-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -3418,7 +3418,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/time/time-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/time-picker-demo.tsx"
         }
@@ -3451,7 +3451,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
+          "path": "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
           "type": "registry:component",
           "target": "@components/time-range-picker-demo.tsx"
         }

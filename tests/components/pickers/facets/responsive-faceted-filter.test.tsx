@@ -62,7 +62,7 @@ import {
 } from "@/lib/responsive-filters-context"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
-import { ResponsiveFacetedFilterDemo } from "../../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
+import { ResponsiveFacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/responsive-faceted-filter-demo"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,

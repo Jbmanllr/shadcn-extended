@@ -24,7 +24,7 @@ import {
   createCommandVisibilityStore,
   useCommandActions,
 } from "@/components/ui/responsive-command-core"
-import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
+import { ResponsiveCommandDemo } from "../../../registry/shadcn/examples/pickers/responsive-command-demo"
 
 describe("createCommandVisibilityStore", () => {
   it("reports non-empty prior to commit (SSR/hydration safe) and tracks group, list, and loading visibility in O(1)", async () => {
@@ -128,7 +128,7 @@ describe("ResponsiveCommand embedded core SSR, isolation, and virtualization", (
   it("keeps embedded responsive-command free of overlay, dialog, engine, shortcut, and breadcrumb dependencies and exports", () => {
     const manifestPath = path.resolve(
       process.cwd(),
-      "registry/base/ui/pickers/responsive-command.manifest.json",
+      "registry/shadcn/ui/pickers/responsive-command.manifest.json",
     )
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       readonly registryDependencies: readonly string[]

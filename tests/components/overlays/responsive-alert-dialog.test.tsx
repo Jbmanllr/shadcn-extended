@@ -24,7 +24,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
+import { ResponsiveAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/responsive-alert-dialog-demo"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchPointerDragFromPoint,

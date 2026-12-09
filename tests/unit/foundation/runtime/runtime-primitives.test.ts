@@ -111,7 +111,7 @@ describe("runtime-primitives", () => {
   describe("RSC-safe pure module contract", () => {
     it("contains no 'use client' directive and zero React imports", () => {
       const source = fs.readFileSync(
-        path.resolve("registry/base/lib/runtime/runtime-primitives.ts"),
+        path.resolve("registry/core/lib/runtime/runtime-primitives.ts"),
         "utf8",
       )
       expect(source).not.toMatch(/^\s*["']use client["']/m)

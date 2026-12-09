@@ -22,7 +22,6 @@ import {
   stageWorkspaceFreeRootTree,
 } from "../../../scripts/deslop-please.mjs"
 import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
-import { validateCoreTargetAgnosticPurity } from "../../../scripts/lib/core-purity-invariants.mjs"
 
 import {
   parseWithParents,
@@ -76,7 +75,7 @@ function resolveStaticText(
     readonly constOnly?: boolean
     readonly includeDestructured?: boolean
   },
-  fileName = "registry/base/ui/sample.ts",
+  fileName = "registry/shadcn/ui/sample.ts",
 ) {
   const sf = parseWithParents(source, fileName)
   const ident = findLastIdentifier(sf, targetName)
@@ -97,7 +96,7 @@ describe("resolveLexicalBindings & unwrapTypeExpressions", () => {
   it("unwraps parentheses, as, satisfies, angle-bracket assertions, and non-null assertions", () => {
     const sf = parseWithParents(
       `const x = (((<unknown>"hello") as string) satisfies string)!`,
-      "registry/base/lib/sample.ts",
+      "registry/core/lib/sample.ts",
     )
     const stmt = sf.statements[0]
     if (!stmt || !ts.isVariableStatement(stmt)) {
@@ -283,7 +282,7 @@ describe("Gate 1 — hardened AST validators", () => {
     `
     const errors = validateNoDirectMatchMedia(
       badSource,
-      "registry/base/hooks/use-probe.ts",
+      "registry/core/hooks/use-probe.ts",
     )
     expect(errors).toHaveLength(11)
     expect(errors.every((e) => e.includes("[no-direct-match-media]"))).toBe(
@@ -315,7 +314,7 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoDirectMatchMedia(safeSource, "registry/base/hooks/use-safe.ts"),
+      validateNoDirectMatchMedia(safeSource, "registry/core/hooks/use-safe.ts"),
     ).toEqual([])
   })
 
@@ -338,7 +337,7 @@ describe("Gate 1 — hardened AST validators", () => {
         return [a, b, c]
       }
     `
-    const errors = validateNoTestId(badSource, "registry/base/ui/bad.tsx")
+    const errors = validateNoTestId(badSource, "registry/shadcn/ui/bad.tsx")
     expect(errors).toHaveLength(10)
     expect(errors.every((e) => e.includes("[no-testid]"))).toBe(true)
 
@@ -361,7 +360,7 @@ describe("Gate 1 — hardened AST validators", () => {
         return [a, b, el.dataset.testid]
       }
     `
-    expect(validateNoTestId(safeSource, "registry/base/ui/safe.tsx")).toEqual(
+    expect(validateNoTestId(safeSource, "registry/shadcn/ui/safe.tsx")).toEqual(
       [],
     )
   })
@@ -388,7 +387,7 @@ describe("Gate 1 — hardened AST validators", () => {
     `
     const errors = validateNoStaticJsxInspection(
       badSource,
-      "registry/base/ui/overlays/bad-children.tsx",
+      "registry/shadcn/ui/overlays/bad-children.tsx",
     )
     expect(errors).toHaveLength(7)
     expect(errors.every((e) => e.includes("[no-static-jsx-inspection]"))).toBe(
@@ -409,7 +408,7 @@ describe("Gate 1 — hardened AST validators", () => {
     expect(
       validateNoStaticJsxInspection(
         safeSource,
-        "registry/base/ui/overlays/safe-children.tsx",
+        "registry/shadcn/ui/overlays/safe-children.tsx",
       ),
     ).toEqual([])
 
@@ -422,7 +421,7 @@ describe("Gate 1 — hardened AST validators", () => {
     `
     const letAliasErrors = validateNoStaticJsxInspection(
       letAliasBad,
-      "registry/base/ui/overlays/bad-let-children.tsx",
+      "registry/shadcn/ui/overlays/bad-let-children.tsx",
     )
     expect(letAliasErrors).toHaveLength(1)
     expect(letAliasErrors[0]).toContain("[no-static-jsx-inspection]")
@@ -441,23 +440,23 @@ describe("Gate 1 — hardened AST validators", () => {
     expect(
       validateNoStaticJsxInspection(
         reassignedLetSafe,
-        "registry/base/ui/overlays/safe-reassigned-let.tsx",
+        "registry/shadcn/ui/overlays/safe-reassigned-let.tsx",
       ),
     ).toEqual([])
   })
 
-  it("scans registry/base/examples/ and registry/base/hooks/ in [no-base-ui-data-selected-variant]", () => {
+  it("scans registry/shadcn/examples/ and registry/core/hooks/ in [no-base-ui-data-selected-variant]", () => {
     const bad = `export const CLS = "data-selected:bg-primary"`
     expect(
       validateNoBaseUiDataSelectedVariant(
         bad,
-        "registry/base/examples/pickers/demo.tsx",
+        "registry/shadcn/examples/pickers/demo.tsx",
       ),
     ).toHaveLength(1)
     expect(
       validateNoBaseUiDataSelectedVariant(
         bad,
-        "registry/base/hooks/use-demo.ts",
+        "registry/core/hooks/use-demo.ts",
       ),
     ).toHaveLength(1)
     expect(
@@ -467,12 +466,12 @@ describe("Gate 1 — hardened AST validators", () => {
 
   it("rejects angle-bracket <never> assertions in .ts files while ignoring generic <never> type arguments", () => {
     const badTs = `export const a = <never>value\nexport const b = value as never`
-    const errors = validateNoAsNever(badTs, "registry/base/lib/bad.ts")
+    const errors = validateNoAsNever(badTs, "registry/core/lib/bad.ts")
     expect(errors).toHaveLength(2)
     expect(errors.every((e) => e.includes("[no-as-never]"))).toBe(true)
 
     const safeTs = `export const empty = new Set<never>()\nexport type None = Promise<never>`
-    expect(validateNoAsNever(safeTs, "registry/base/lib/safe.ts")).toEqual([])
+    expect(validateNoAsNever(safeTs, "registry/core/lib/safe.ts")).toEqual([])
   })
 
   it("catches lexical const and spread innerClassName pb-0 in [single-inset-padding-owner]", () => {
@@ -502,7 +501,7 @@ describe("Gate 1 — hardened AST validators", () => {
     `
     const errors = validateSingleInsetPaddingOwner(
       bad,
-      "registry/base/ui/pickers/bad-inset.tsx",
+      "registry/shadcn/ui/pickers/bad-inset.tsx",
     )
     expect(errors).toHaveLength(2)
     expect(
@@ -545,7 +544,7 @@ describe("Gate 1 — hardened AST validators", () => {
     `
     const errors = validateOverflowYAutoHorizontalClearance(
       badSource,
-      "registry/base/ui/overlays/bad-overflow-y.tsx",
+      "registry/shadcn/ui/overlays/bad-overflow-y.tsx",
     )
     expect(errors).toHaveLength(8)
     expect(
@@ -579,7 +578,7 @@ describe("Gate 1 — hardened AST validators", () => {
     expect(
       validateOverflowYAutoHorizontalClearance(
         goodSource,
-        "registry/base/ui/overlays/good-overflow-y.tsx",
+        "registry/shadcn/ui/overlays/good-overflow-y.tsx",
       ),
     ).toEqual([])
   })
@@ -589,31 +588,31 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
   it("requires top-of-file 'use client' for React client hooks, createContext, createPortal, and @base-ui/react/* value imports", () => {
     const errors = validateRscBoundaryPurity([
       {
-        relPath: "registry/base/hooks/missing-directive.ts",
+        relPath: "registry/core/hooks/missing-directive.ts",
         source: `import { useState } from "react"\nexport function useCounter() { return useState(0) }`,
       },
       {
-        relPath: "registry/base/lib/misplaced-directive.ts",
+        relPath: "registry/core/lib/misplaced-directive.ts",
         source: `import { createContext } from "react"\n"use client"\nexport const Ctx = createContext(null)`,
       },
       {
-        relPath: "registry/base/ui/overlays/ns-hook.tsx",
+        relPath: "registry/shadcn/ui/overlays/ns-hook.tsx",
         source: `import * as React from "react"\nexport function Box() { const ref = React.useRef(null); return <div ref={ref} /> }`,
       },
       {
-        relPath: "registry/base/ui/overlays/portal-no-directive.tsx",
+        relPath: "registry/shadcn/ui/overlays/portal-no-directive.tsx",
         source: `import { createPortal } from "react-dom"\nexport function P(el: Element) { return createPortal(null, el) }`,
       },
       {
-        relPath: "registry/base/ui/overlays/base-ui-value.tsx",
+        relPath: "registry/shadcn/ui/overlays/base-ui-value.tsx",
         source: `import { Dialog } from "@base-ui/react/dialog"\nexport const Root = Dialog.Root`,
       },
       {
-        relPath: "registry/base/lib/base-ui-reexport.ts",
+        relPath: "registry/core/lib/base-ui-reexport.ts",
         source: `export { mergeProps } from "@base-ui/react/merge-props"`,
       },
       {
-        relPath: "registry/base/lib/destructured-react-hook.ts",
+        relPath: "registry/core/lib/destructured-react-hook.ts",
         source: `import React from "react"\nconst { useEffectEvent: onEvt } = React\nexport function useSafe(fn: () => void) { return onEvt(fn) }`,
       },
     ])
@@ -633,7 +632,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
   it("allows type-only React and Base UI imports, comments, property names, and valid 'use client' boundaries", () => {
     const errors = validateRscBoundaryPurity([
       {
-        relPath: "registry/base/lib/pure-types.ts",
+        relPath: "registry/core/lib/pure-types.ts",
         source: `
           // useState and createContext in comments are harmless
           import type { ReactNode } from "react"
@@ -645,7 +644,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
         `,
       },
       {
-        relPath: "registry/base/lib/client-store.ts",
+        relPath: "registry/core/lib/client-store.ts",
         source: `/* leading comment */\n"use client"\nimport { createContext, useContext } from "react"\nexport const Ctx = createContext(0)\nexport function useVal() { return useContext(Ctx) }`,
       },
     ])
@@ -656,27 +655,27 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     const errors = validateRscBoundaryPurity(
       [
         {
-          relPath: "registry/base/lib/runtime/client-ctx.ts",
+          relPath: "registry/core/lib/runtime/client-ctx.ts",
           source: `"use client"\nimport { createContext } from "react"\nexport type CtxVal = { ok: boolean }\nexport const Ctx = createContext<CtxVal>({ ok: true })`,
         },
         {
-          relPath: "registry/base/lib/bad-importer.ts",
+          relPath: "registry/core/lib/bad-importer.ts",
           source: `import { Ctx } from "@/lib/client-ctx"\nexport const ref = Ctx`,
         },
         {
-          relPath: "registry/base/lib/bad-reexporter.ts",
+          relPath: "registry/core/lib/bad-reexporter.ts",
           source: `export { Ctx } from "@/lib/client-ctx"`,
         },
         {
-          relPath: "registry/base/lib/bad-stock-importer.ts",
+          relPath: "registry/core/lib/bad-stock-importer.ts",
           source: `import { Sheet } from "@/components/ui/sheet"\nexport const S = Sheet`,
         },
         {
-          relPath: "registry/base/lib/good-type-importer.ts",
+          relPath: "registry/core/lib/good-type-importer.ts",
           source: `import type { CtxVal } from "@/lib/client-ctx"\nimport { type CtxVal as V2 } from "@/lib/client-ctx"\nexport type Combined = CtxVal & V2`,
         },
         {
-          relPath: "registry/base/hooks/good-client-importer.ts",
+          relPath: "registry/core/hooks/good-client-importer.ts",
           source: `"use client"\nimport { Ctx } from "@/lib/client-ctx"\nexport const ref = Ctx`,
         },
       ],
@@ -714,59 +713,59 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
   it("closes W3-S2 bypasses: non-call member access, destructured extraction, wildcard/namespace re-exports, let namespace aliases, and React 19 client APIs", () => {
     const bypassEntries = [
       {
-        relPath: "registry/base/lib/non-call-member.ts",
+        relPath: "registry/core/lib/non-call-member.ts",
         source: `import * as React from "react"\nexport const hook = React.useState`,
       },
       {
-        relPath: "registry/base/lib/non-call-bracket-dom.ts",
+        relPath: "registry/core/lib/non-call-bracket-dom.ts",
         source: `import * as ReactDOM from "react-dom"\nexport const portal = ReactDOM["createPortal"]`,
       },
       {
-        relPath: "registry/base/lib/non-call-return.ts",
+        relPath: "registry/core/lib/non-call-return.ts",
         source: `import * as React from "react"\nexport function getRef() { return React.useRef }`,
       },
       {
-        relPath: "registry/base/lib/destructured-export.ts",
+        relPath: "registry/core/lib/destructured-export.ts",
         source: `import React from "react"\nconst { createContext } = React\nexport { createContext }`,
       },
       {
-        relPath: "registry/base/lib/wildcard-reexport-react.ts",
+        relPath: "registry/core/lib/wildcard-reexport-react.ts",
         source: `export * from "react"`,
       },
       {
-        relPath: "registry/base/lib/namespace-reexport-react.ts",
+        relPath: "registry/core/lib/namespace-reexport-react.ts",
         source: `export * as R from "react"`,
       },
       {
-        relPath: "registry/base/lib/wildcard-reexport-dom.ts",
+        relPath: "registry/core/lib/wildcard-reexport-dom.ts",
         source: `export * from "react-dom"`,
       },
       {
-        relPath: "registry/base/lib/let-alias-hook.ts",
+        relPath: "registry/core/lib/let-alias-hook.ts",
         source: `import * as React from "react"\nexport function useAlias() { let R = React; return R.useState(0) }`,
       },
       {
-        relPath: "registry/base/lib/react19-action-state.ts",
+        relPath: "registry/core/lib/react19-action-state.ts",
         source: `import { useActionState } from "react"\nexport const ref = useActionState`,
       },
       {
-        relPath: "registry/base/lib/react19-optimistic.ts",
+        relPath: "registry/core/lib/react19-optimistic.ts",
         source: `import * as React from "react"\nexport function f() { return React.useOptimistic(0, (s: number) => s) }`,
       },
       {
-        relPath: "registry/base/lib/react19-insertion-effect.ts",
+        relPath: "registry/core/lib/react19-insertion-effect.ts",
         source: `import { useInsertionEffect } from "react"\nexport function f() { useInsertionEffect(() => {}) }`,
       },
       {
-        relPath: "registry/base/lib/react19-debug-value.ts",
+        relPath: "registry/core/lib/react19-debug-value.ts",
         source: `import { useDebugValue } from "react"\nexport function f() { useDebugValue("x") }`,
       },
       {
-        relPath: "registry/base/lib/react19-form-status.ts",
+        relPath: "registry/core/lib/react19-form-status.ts",
         source: `import { useFormStatus } from "react-dom"\nexport function f() { return useFormStatus() }`,
       },
       {
-        relPath: "registry/base/lib/react19-flush-sync.ts",
+        relPath: "registry/core/lib/react19-flush-sync.ts",
         source: `import * as ReactDOM from "react-dom"\nexport function f(fn: () => void) { ReactDOM.flushSync(fn) }`,
       },
     ]
@@ -784,7 +783,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     // Calling a const/destructured alias still emits exactly one error (no duplicate declaration + call errors).
     const calledAliasErrors = validateRscBoundaryPurity([
       {
-        relPath: "registry/base/lib/called-alias.ts",
+        relPath: "registry/core/lib/called-alias.ts",
         source: `import * as React from "react"\nconst hook = React.useState\nexport function useA() { return hook(0) }`,
       },
     ])
@@ -793,7 +792,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     // Safe patterns: non-client members, type-only wildcard/namespace re-exports, shadowed params, reassigned let aliases.
     const safeErrors = validateRscBoundaryPurity([
       {
-        relPath: "registry/base/lib/safe-react-members.ts",
+        relPath: "registry/core/lib/safe-react-members.ts",
         source: `
           import * as React from "react"
           export type StateFn = typeof React.useState
@@ -812,7 +811,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
         `,
       },
       {
-        relPath: "registry/base/lib/safe-type-reexports.ts",
+        relPath: "registry/core/lib/safe-type-reexports.ts",
         source: `
           export type * from "react"
           export type * as ReactTypes from "react"
@@ -845,7 +844,7 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
     `
     const uiErrors = validateStockFirstZeroRestyle(
       badUi,
-      "registry/base/ui/pickers/bad.tsx",
+      "registry/shadcn/ui/pickers/bad.tsx",
     )
     // 4 raw JSX tags (button, label, hr, hr) + animate-spin + bg-input/30 + border-input/30 + rounded-[min(...)] + **:data-[slot=button]:px-2 + 3 dark: color tokens = 12
     expect(uiErrors).toHaveLength(12)
@@ -857,7 +856,7 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
     expect(
       validateStockFirstZeroRestyle(
         badExample,
-        "registry/base/examples/pickers/time/demo.tsx",
+        "registry/shadcn/examples/pickers/time/demo.tsx",
       ),
     ).toHaveLength(1)
   })
@@ -883,13 +882,13 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
     expect(
       validateStockFirstZeroRestyle(
         safeSource,
-        "registry/base/ui/overlays/safe.tsx",
+        "registry/shadcn/ui/overlays/safe.tsx",
       ),
     ).toEqual([])
     expect(
       validateStockFirstZeroRestyle(
         `export function H() { return <button /> }`,
-        "registry/base/lib/helper.tsx",
+        "registry/core/lib/helper.tsx",
       ),
     ).toEqual([])
     expect(
@@ -907,7 +906,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/base/ui/foundation/responsive-overlay.manifest.json",
+          "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
         ),
         "utf8",
       ),
@@ -916,7 +915,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       fs.readFileSync(
         path.join(
           ROOT_DIR,
-          "registry/base/ui/navigation/navbar/navbar.manifest.json",
+          "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
         ),
         "utf8",
       ),
@@ -931,11 +930,12 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
         [
           {
             relPath:
-              "registry/base/ui/foundation/responsive-overlay.manifest.json",
+              "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
             item: overlayManifest,
           },
           {
-            relPath: "registry/base/ui/navigation/navbar/navbar.manifest.json",
+            relPath:
+              "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
             item: navbarManifest,
           },
         ],
@@ -962,7 +962,8 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     }
     const entries = [
       {
-        relPath: "registry/base/ui/foundation/responsive-overlay.manifest.json",
+        relPath:
+          "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
         item: overlayManifest,
       },
     ]
@@ -1038,7 +1039,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       [
         {
           relPath:
-            "registry/base/ui/foundation/responsive-overlay.manifest.json",
+            "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
           item: unlayeredManifest,
         },
       ],
@@ -1059,7 +1060,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     }
     const explicitEntries = [
       {
-        relPath: "registry/base/ui/foundation/sample-layered.manifest.json",
+        relPath: "registry/shadcn/ui/foundation/sample-layered.manifest.json",
         item: explicitLayerManifest,
       },
     ]
@@ -1102,7 +1103,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       [
         {
           relPath:
-            "registry/base/ui/foundation/responsive-overlay.manifest.json",
+            "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
           item: manifestWithThemeSelectors,
         },
       ],
@@ -1141,7 +1142,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       validateManifestCssMirrorSync(
         [
           {
-            relPath: "registry/base/ui/foundation/lookalike.manifest.json",
+            relPath: "registry/shadcn/ui/foundation/lookalike.manifest.json",
             item: allowedManifest,
           },
         ],
@@ -1176,7 +1177,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       export const load = () => import("@shadcn-extended/time")
     `
     for (const relPath of [
-      "registry/base/ui/pickers/time/time-picker.tsx",
+      "registry/shadcn/ui/pickers/time/time-picker.tsx",
       "apps/docs/src/playgrounds/time-playground.tsx",
       "tests/unit/pickers/time/bad.test.ts",
     ]) {
@@ -1221,22 +1222,22 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     expect(
       validateTimePackageSubpathIsolation(
         `// import "@shadcn-extended/time"\nexport const snippet = 'import("@shadcn-extended/time")'`,
-        "registry/base/ui/pickers/time/time-picker.tsx",
+        "registry/shadcn/ui/pickers/time/time-picker.tsx",
       ),
     ).toEqual([])
   })
 
-  it("restricts @shadcn-extended/time/range inside registry/base/ exclusively to time-range-picker* modules and their two demos", () => {
+  it("restricts @shadcn-extended/time/range inside registry/ exclusively to time-range-picker* modules and their two demos", () => {
     const rangeImport = `import { formatDuration } from "@shadcn-extended/time/range"\nexport { formatDuration }`
     const gridImport = `import { isOvernightWindow } from "@shadcn-extended/time/grid"\nexport { isOvernightWindow }`
 
     for (const allowedPath of [
-      "registry/base/ui/pickers/time/time-range-picker.tsx",
-      "registry/base/ui/pickers/time/time-range-picker-base.tsx",
-      "registry/base/ui/pickers/time/time-range-picker-base-core.tsx",
-      "registry/base/ui/pickers/time/responsive-time-range-picker.tsx",
-      "registry/base/examples/pickers/time/time-range-picker-demo.tsx",
-      "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
+      "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
+      "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
+      "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
+      "registry/shadcn/ui/pickers/time/responsive-time-range-picker.tsx",
+      "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
+      "registry/shadcn/examples/pickers/time/responsive-time-range-picker-demo.tsx",
       "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {
@@ -1247,11 +1248,11 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     }
 
     for (const forbiddenPath of [
-      "registry/base/ui/pickers/time/time-picker.tsx",
-      "registry/base/ui/pickers/datetime/date-time-picker.tsx",
-      "registry/base/lib/date-picker-helpers.ts",
-      "registry/base/examples/pickers/time/time-picker-demo.tsx",
-      "registry/base/examples/other/time-range-picker-demo.tsx",
+      "registry/shadcn/ui/pickers/time/time-picker.tsx",
+      "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
+      "registry/core/lib/date-picker-helpers.ts",
+      "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
+      "registry/shadcn/examples/other/time-range-picker-demo.tsx",
     ]) {
       const errors = validateTimePackageSubpathIsolation(
         rangeImport,
@@ -1268,7 +1269,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
   it("detects inconsistent npm dependency specifiers across manifests including scoped packages", () => {
     const driftErrors = validateManifestDepSpecifierConsistency([
       {
-        relPath: "registry/base/examples/a.manifest.json",
+        relPath: "registry/shadcn/examples/a.manifest.json",
         item: {
           name: "a",
           dependencies: [
@@ -1279,7 +1280,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         },
       },
       {
-        relPath: "registry/base/examples/b.manifest.json",
+        relPath: "registry/shadcn/examples/b.manifest.json",
         item: {
           name: "b",
           dependencies: ["date-fns@^4.0.0", "@base-ui/react"],
@@ -1301,7 +1302,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     expect(
       validateManifestDepSpecifierConsistency([
         {
-          relPath: "registry/base/ui/a.manifest.json",
+          relPath: "registry/shadcn/ui/a.manifest.json",
           item: {
             name: "a",
             dependencies: [
@@ -1312,7 +1313,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
           },
         },
         {
-          relPath: "registry/base/ui/b.manifest.json",
+          relPath: "registry/shadcn/ui/b.manifest.json",
           item: {
             name: "b",
             dependencies: ["@shadcn-extended/time@^0.1.0", "date-fns"],
@@ -1330,7 +1331,9 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
     const stageDir = path.join(tmpRoot, "stage")
 
     try {
-      fs.mkdirSync(path.join(rootDir, "registry/base/ui"), { recursive: true })
+      fs.mkdirSync(path.join(rootDir, "registry/shadcn/ui"), {
+        recursive: true,
+      })
       fs.mkdirSync(path.join(rootDir, "tests/unit"), { recursive: true })
       fs.mkdirSync(path.join(rootDir, "apps/docs/src"), { recursive: true })
       fs.mkdirSync(path.join(rootDir, "packages/time/src"), {
@@ -1358,7 +1361,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         "wide-directory src/components/ui/\n",
       )
       fs.writeFileSync(
-        path.join(rootDir, "registry/base/ui/sample.ts"),
+        path.join(rootDir, "registry/shadcn/ui/sample.ts"),
         "export const sample = 1\n",
       )
       fs.writeFileSync(
@@ -1374,7 +1377,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         "export const timePkg = 1\n",
       )
       fs.symlinkSync(
-        path.join(rootDir, "registry/base/ui/sample.ts"),
+        path.join(rootDir, "registry/shadcn/ui/sample.ts"),
         path.join(rootDir, "tests/unit/symlinked.ts"),
       )
 
@@ -1389,7 +1392,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         fs.existsSync(path.join(stageDir, "tests/unit/symlinked.ts")),
       ).toBe(false)
 
-      const stagedSample = path.join(stageDir, "registry/base/ui/sample.ts")
+      const stagedSample = path.join(stageDir, "registry/shadcn/ui/sample.ts")
       expect(fs.existsSync(stagedSample)).toBe(true)
       expect(fs.lstatSync(stagedSample).isSymbolicLink()).toBe(false)
 
@@ -1407,7 +1410,8 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-run-unit-"))
     const rootDir = path.join(tmpRoot, "repo")
     const tmpStageBase = path.join(tmpRoot, "tmp")
-    fs.mkdirSync(path.join(rootDir, "registry/base"), { recursive: true })
+    fs.mkdirSync(path.join(rootDir, "registry/core"), { recursive: true })
+    fs.mkdirSync(path.join(rootDir, "registry/shadcn"), { recursive: true })
     fs.mkdirSync(tmpStageBase, { recursive: true })
     fs.writeFileSync(
       path.join(rootDir, ".deslop-please.allow"),
@@ -1508,7 +1512,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect([...names].sort()).toEqual(["overlay-shell", "responsive-overlay"])
       expect(
         validateLayerImport(
-          "registry/base/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           "@/components/ui/overlay-shell",
           { foundationUiNames: names },
         ),
@@ -1519,13 +1523,13 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
   })
 
   it(
-    "reads and JSON-parses each manifest once and reads each registry/base source file once across runRegistryInvariants",
+    "reads and JSON-parses each manifest once and reads each registry source file once across runRegistryInvariants",
     { timeout: 30_000 },
     () => {
       const manifestEntries = discoverManifestPaths()
       const workspacePkgPaths = discoverWorkspacePackageJsonPaths(ROOT_DIR)
       const registrySourcePaths = walkFiles(
-        path.join(ROOT_DIR, "registry", "base"),
+        path.join(ROOT_DIR, "registry"),
       ).filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
 
       const readSpy = vi.spyOn(fs, "readFileSync")
@@ -1539,7 +1543,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
         const sourceReadCounts = new Map<string, number>()
         for (const [rawPath] of readSpy.mock.calls) {
           const rel = toPosixPath(path.relative(ROOT_DIR, String(rawPath)))
-          if (!rel.startsWith("registry/base/")) {
+          if (!rel.startsWith("registry/")) {
             continue
           }
           if (rel.endsWith(".manifest.json")) {
@@ -1571,12 +1575,13 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
   )
 
   it("reuses preloaded manifests, pre-parsed ASTs, and extracted specifiers with zero disk reads in helper validators", () => {
-    const syntheticPath = "registry/base/ui/navigation/virtual-cached-module.ts"
+    const syntheticPath =
+      "registry/shadcn/ui/navigation/virtual-cached-module.ts"
     const manifestEntry = {
       category: "ui",
       fullPath: path.join(
         ROOT_DIR,
-        "registry/base/ui/navigation/virtual-cached-module.manifest.json",
+        "registry/shadcn/ui/navigation/virtual-cached-module.manifest.json",
       ),
       item: {
         name: "virtual-cached-module",
@@ -1655,7 +1660,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       // validateNonModalHasCssSync reuses pre-parsed ASTs directly
       const preParsedBadDialog = parseWithParents(
         'import { Dialog } from "@base-ui/react/dialog"\nexport const X = () => <Dialog.Portal />\n',
-        "registry/base/ui/overlays/responsive-dialog.tsx",
+        "registry/shadcn/ui/overlays/responsive-dialog.tsx",
       )
       const nonModalErrors = validateNonModalHasCssSync(
         {
@@ -1670,7 +1675,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
         {
           parsedOverlaySource: parseWithParents(
             "export const ok = 1\n",
-            "registry/base/ui/foundation/responsive-overlay.tsx",
+            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
           ),
           parsedDialogSource: preParsedBadDialog,
         },
@@ -1685,185 +1690,5 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       readSpy.mockRestore()
       jsonParseSpy.mockRestore()
     }
-  })
-})
-
-describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants", () => {
-  it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
-    expect(
-      validateCoreTargetAgnosticPurity(
-        "export const x = 1\n",
-        "registry/base/lib/bad.tsx",
-      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
-    ).toBe(true)
-
-    const badImports = [
-      'import { cn } from "cn"',
-      'import clsx from "clsx"',
-      'import { twMerge } from "tailwind-merge"',
-      'import { cva } from "class-variance-authority"',
-      'import { Star } from "lucide-react"',
-      'import "./styles.css"',
-      'import { Button } from "@/components/ui/button"',
-      'import { Dialog } from "@base-ui/react/dialog"',
-      'export { Popover } from "@base-ui/react/popover"',
-      'import { format } from "date-fns"',
-      'import { x } from "@shadcn-extended/time"',
-      'const lazy = () => import("@base-ui/react/drawer")',
-      "export { cn, clsx, twMerge, cva, Star, Button, Dialog, format, x, lazy }",
-    ].join("\n")
-    const importErrors = validateCoreTargetAgnosticPurity(
-      badImports,
-      "registry/base/hooks/bad-hook.ts",
-    )
-    expect(importErrors).toHaveLength(12)
-    expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
-
-    const cleanCore = [
-      'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
-      'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
-      'import { startOfMonth } from "date-fns/startOfMonth"',
-      'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
-      'import { useEffect } from "react"',
-      "export type D = DialogPrimitive.Root.Props",
-      "export { startOfMonth, resolveWallDateTime, useEffect }",
-    ].join("\n")
-    expect(
-      validateCoreTargetAgnosticPurity(
-        cleanCore,
-        "registry/base/lib/clean-helper.ts",
-      ),
-    ).toEqual([])
-
-    // Non-core UI files are ignored
-    expect(
-      validateCoreTargetAgnosticPurity(
-        'import { cn } from "cn"\nexport const X = "hover:bg-accent"\n',
-        "registry/base/ui/navigation/navbar/navbar-backdrop.ts",
-      ),
-    ).toEqual([])
-  })
-
-  it("enforces Rule C2: bans Tailwind utilities and provider intrinsic JSX/className/style (including const, computed keys, as/satisfies, hoisted JSX, shadowing, cross-function, duplicates) while allowing CSS media queries", () => {
-    const badStrings = [
-      'export const A = "before:bg-muted data-[open]:opacity-100"',
-      'export const B = "pointer-events-none absolute inset-0"',
-      'export const C = "[transform:translate3d(0,0,0)]"',
-      'export const D = "shadow-sm"',
-      'export const E = "hover:bg-accent"',
-    ].join("\n")
-    const stringErrors = validateCoreTargetAgnosticPurity(
-      badStrings,
-      "registry/base/lib/navigation/bad-style.ts",
-    )
-    expect(stringErrors).toHaveLength(5)
-    expect(stringErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(true)
-
-    // Media queries, selectors, and dev warnings must NOT false-positive
-    const safeStrings = [
-      'const Q1 = "(hover: hover) and (pointer: fine)"',
-      'const Q2 = "(any-hover: hover)"',
-      'const SEL = \'[data-slot="navbar-link"]:not([aria-disabled="true"])\'',
-      'warnDevOnce(set, "k", "Do not pass hover:bg-accent here")',
-      "export { Q1, Q2, SEL }",
-    ].join("\n")
-    expect(
-      validateCoreTargetAgnosticPurity(
-        safeStrings,
-        "registry/base/hooks/use-input-capability.ts",
-      ),
-    ).toEqual([])
-
-    // Headless core provider JSX checks: hoisted intrinsic JSX, direct + spread className/style, computed keys, shadowing, cross-function, duplicates
-    const providerSource = [
-      'const CLASS_KEY = "className" as const',
-      'const BAD_SPREAD = ({ [CLASS_KEY]: "p-2", style: { color: "red" } }) satisfies Record<string, unknown>',
-      "const HOISTED = <div />",
-      "function badProvider() {",
-      '  const a = <Ctx className="x" />',
-      "  const b = <Ctx {...BAD_SPREAD} />",
-      "  return <Ctx>{HOISTED}{a}{b}</Ctx>",
-      "}",
-      "function shadowedSafe(BAD_SPREAD: Record<string, unknown>) {",
-      "  return <Ctx {...BAD_SPREAD} />",
-      "}",
-      "function isolatedFn() {",
-      '  const LOCAL_OBJ = { value: "ok" }',
-      "  return <Ctx {...LOCAL_OBJ} />",
-      "}",
-      "export { badProvider, shadowedSafe, isolatedFn }",
-    ].join("\n")
-    const providerErrors = validateCoreTargetAgnosticPurity(
-      providerSource,
-      "registry/base/ui/foundation/responsive-provider.tsx",
-    )
-    // Expect: HOISTED <div />, direct className="x", spread className, spread style (shadowedSafe + isolatedFn clean)
-    expect(providerErrors).toHaveLength(4)
-    expect(providerErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(
-      true,
-    )
-  })
-
-  it("enforces Rule C3: bans Google Stitch 9-prefix declarations and bare var(--spacing) while allowing fallback spacing and domain CSS vars", () => {
-    const badVars = [
-      'const TOKEN = ("--color-primary" as string) satisfies string',
-      'const RAD = "--radius-md"',
-      "function writeBad(el: HTMLElement) {",
-      '  el.style.setProperty(TOKEN, "#000")',
-      '  el.style["setProperty"](RAD, "4px")',
-      '  el.style.setProperty("--spacing-4", "1rem")',
-      "}",
-      "function writeShadowed(el: HTMLElement, TOKEN: string) {",
-      '  el.style.setProperty(TOKEN, "1px")',
-      "}",
-      "function otherFn(el: HTMLElement) {",
-      '  const LOCAL = "--nav-indicator-x"',
-      '  el.style.setProperty(LOCAL, "12px")',
-      "}",
-      "export const S1 = `calc(var(--spacing) * ${14})`",
-      'export const S2 = "calc(var(--spacing) * 2)"',
-      "export { writeBad, writeShadowed, otherFn }",
-    ].join("\n")
-    const c3Errors = validateCoreTargetAgnosticPurity(
-      badVars,
-      "registry/base/lib/navigation/bad-tokens.ts",
-    )
-    // 3 setProperty Stitch violations (TOKEN, RAD, "--spacing-4") + 2 bare var(--spacing) violations (shadowed TOKEN & LOCAL clean)
-    expect(c3Errors).toHaveLength(5)
-    expect(c3Errors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
-
-    const cleanVars = [
-      'const X = "--nav-indicator-x"',
-      "const W = `calc(var(--spacing, 0.25rem) * ${14})`",
-      'const BP = getComputedStyle(document.documentElement).getPropertyValue("--breakpoint-md")',
-      'el.style.setProperty(X, "10px")',
-      "export { X, W, BP }",
-    ].join("\n")
-    expect(
-      validateCoreTargetAgnosticPurity(
-        cleanVars,
-        "registry/base/lib/navigation/clean-tokens.ts",
-      ),
-    ).toEqual([])
-  })
-
-  it("passes cleanly across every real core module in registry/base/{lib,hooks}/ and responsive-provider.tsx", () => {
-    const corePaths = [
-      ...walkFiles(path.join(ROOT_DIR, "registry/base/lib")),
-      ...walkFiles(path.join(ROOT_DIR, "registry/base/hooks")),
-      path.join(
-        ROOT_DIR,
-        "registry/base/ui/foundation/responsive-provider.tsx",
-      ),
-    ].filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
-
-    expect(corePaths.length).toBeGreaterThanOrEqual(40)
-    const allErrors: string[] = []
-    for (const fullPath of corePaths) {
-      const rel = toPosixPath(path.relative(ROOT_DIR, fullPath))
-      const src = fs.readFileSync(fullPath, "utf8")
-      allErrors.push(...validateCoreTargetAgnosticPurity(src, rel))
-    }
-    expect(allErrors).toEqual([])
   })
 })

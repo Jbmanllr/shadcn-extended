@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
+import { ResponsiveNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/responsive-navigation-menu-demo"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveNavigationMenu,
