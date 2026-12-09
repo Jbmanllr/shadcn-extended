@@ -19,6 +19,11 @@
   ],
   "files": [
     {
+      "path": "registry/shadcn/ui/pickers/systheme-select-helpers.ts",
+      "type": "registry:ui",
+      "target": "@ui/systheme-select-helpers.ts"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/systheme-select-core.tsx",
       "type": "registry:ui",
       "target": "@ui/systheme-select-core.tsx"

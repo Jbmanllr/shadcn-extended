@@ -288,4 +288,41 @@ describe("SysthemeCommandDialog SSR, navigation, sub-pages, and manifest", () =>
     )
     expect(captured).toHaveLength(1)
   })
+
+  it("handles Object.prototype key names (__proto__, constructor, toString) safely in SysthemeCommandBreadcrumb and pageLabels (astra:F19)", () => {
+    const html = renderToString(
+      <SysthemeCommandDialog pages={["__proto__", "constructor", "toString"]}>
+        <SysthemeCommand>
+          <SysthemeCommandBreadcrumb />
+          <SysthemeCommandList>
+            <SysthemeCommandPage page="toString">
+              <SysthemeCommandItem value="ok">OK</SysthemeCommandItem>
+            </SysthemeCommandPage>
+          </SysthemeCommandList>
+        </SysthemeCommand>
+      </SysthemeCommandDialog>,
+    )
+
+    expect(html).toContain(">__proto__<")
+    expect(html).toContain(">constructor<")
+    expect(html).toContain(">toString<")
+  })
+
+  it("produces distinct serialized page keys for NUL-containing page IDs vs multi-segment page stacks (astra:F23)", () => {
+    const capturePagesKey = (pages: readonly string[]) => {
+      let capturedKey = ""
+      function Probe() {
+        capturedKey = useCommandNavigation({ pages }).pagesKey
+        return null
+      }
+      renderToString(<Probe />)
+      return capturedKey
+    }
+
+    const nulKey = capturePagesKey(["a\0b"])
+    const splitKey = capturePagesKey(["a", "b"])
+    expect(nulKey).not.toBe(splitKey)
+    expect(nulKey).toBe('["a\\u0000b"]')
+    expect(splitKey).toBe('["a","b"]')
+  })
 })
