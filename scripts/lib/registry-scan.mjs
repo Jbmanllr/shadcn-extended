@@ -38,6 +38,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "time-range-picker-base",
   "date-picker-base",
   "date-time-picker-base",
+  "sheet-filters-surface",
   "nav-indicator-classes",
 ])
 

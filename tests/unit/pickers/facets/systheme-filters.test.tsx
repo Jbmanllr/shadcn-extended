@@ -1,7 +1,11 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterContent,
@@ -31,8 +35,8 @@ import {
   useResponsiveFilters,
   type ResponsiveFiltersContextValue,
   type SysthemeFiltersProps,
+  type SysthemeFiltersSheetSurfaceAdapter,
 } from "@/components/ui/systheme-filters"
-import { resolveForcedNativeNonModal } from "@/components/ui/responsive-overlay"
 import type { ResponsiveModalProp } from "@/lib/responsive-engine"
 import {
   FILTER_HUB_BOUNDARY,
@@ -352,26 +356,19 @@ describe("SysthemeFilters SSR", () => {
       ResponsiveModalProp<"drawer" | "sheet"> | undefined
     >()
 
-    expect(resolveForcedNativeNonModal(true, "bar")).toEqual({
-      bar: false,
-      drawer: true,
-      sheet: true,
-    })
-    expect(resolveForcedNativeNonModal("trap-focus", "bar")).toEqual({
-      bar: false,
-      drawer: "trap-focus",
-      sheet: "trap-focus",
-    })
-    expect(
-      resolveForcedNativeNonModal(
-        { drawer: false, sheet: "trap-focus" },
-        "bar",
-      ),
-    ).toEqual({
-      bar: false,
-      drawer: false,
-      sheet: "trap-focus",
-    })
+    const barWithTrueModalHtml = renderToString(
+      <SysthemeFilters<DemoFilters>
+        defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        modal={true}
+        responsive={{ base: "bar" }}
+      >
+        <SysthemeFiltersContent>
+          <SysthemeFiltersList />
+        </SysthemeFiltersContent>
+      </SysthemeFilters>,
+    )
+    expect(barWithTrueModalHtml).toContain('data-surface="bar"')
+    expect(barWithTrueModalHtml).not.toContain("data-non-modal")
   })
 
   it("renders SysthemeFiltersTrigger custom render, nativeButton=false, disabled, and data-filters-part=trigger (#211)", () => {
@@ -430,6 +427,7 @@ describe("SysthemeFilters SSR", () => {
         open
         defaultValue={{ status: ["todo"], priority: "high", minScore: null }}
         responsive={{ base: "sheet" }}
+        sheetSurface={sheetFiltersSurface}
       >
         <DrilldownProvider controlledSectionId="status">
           <SysthemeFiltersHeader className="pe-4">
@@ -512,6 +510,7 @@ describe("SysthemeFilters SSR", () => {
       <SysthemeFilters
         open
         responsive={{ base: "sheet" }}
+        sheetSurface={sheetFiltersSurface}
         defaultValue={{ status: ["todo"], priority: [] }}
       >
         <DrilldownProvider>
@@ -597,5 +596,70 @@ describe("SysthemeFilters SSR", () => {
 
     expect(extracted.constraints.has("outerStatus")).toBe(true)
     expect(extracted.constraints.has("innerStatus")).toBe(false)
+  })
+
+  it("narrows sheetSurface at compile time, falls back to Drawer at runtime without sheetSurface, and isolates default manifest from Sheet and drill-down (#358)", () => {
+    expectTypeOf(sheetFiltersSurface).toExtend<SysthemeFiltersSheetSurfaceAdapter>()
+
+    const validDefaultProps: SysthemeFiltersProps<DemoFilters> = {
+      responsive: { base: "drawer", lg: "bar" },
+    }
+    const validOptInSheetProps: SysthemeFiltersProps<DemoFilters> = {
+      sheetSurface: sheetFiltersSurface,
+      responsive: { base: "drawer", sm: "sheet", lg: "bar" },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    // @ts-expect-error `"sheet"` requires opt-in `sheetSurface={sheetFiltersSurface}`
+    const invalidSheetWithoutAdapter: SysthemeFiltersProps<DemoFilters> = {
+      responsive: { base: "sheet" },
+    }
+    // @ts-expect-error `sheetProps` requires opt-in `sheetSurface={sheetFiltersSurface}`
+    const invalidSheetPropsWithoutAdapter: SysthemeFiltersProps<DemoFilters> = {
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect([
+      validDefaultProps,
+      validOptInSheetProps,
+      invalidSheetWithoutAdapter,
+      invalidSheetPropsWithoutAdapter,
+    ]).toHaveLength(4)
+
+    // Runtime fallback guard: global ResponsiveProvider resolving `"sheet"` without
+    // `sheetSurface` downgrades cleanly to the Default Fallback Surface ("drawer").
+    const fallbackHtml = renderToString(
+      <ResponsiveProvider defaultResponsive={{ base: "sheet" }}>
+        <SysthemeFilters<DemoFilters>
+          defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        >
+          <SysthemeFiltersTrigger />
+        </SysthemeFilters>
+      </ResponsiveProvider>,
+    )
+    expect(fallbackHtml).toContain('data-surface="drawer"')
+    expect(fallbackHtml).not.toContain('data-surface="sheet"')
+
+    // Default systheme-filters manifest carries zero Sheet, drill-down, or monolithic overlay deps.
+    const manifestPath = path.resolve(
+      process.cwd(),
+      "registry/shadcn/ui/pickers/facets/systheme-filters.manifest.json",
+    )
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      readonly registryDependencies: readonly string[]
+      readonly files: ReadonlyArray<{ readonly path: string }>
+    }
+    const deps = new Set(manifest.registryDependencies)
+    expect(deps.has("sheet")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/sheet-surface")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/sheet-filters-surface")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/responsive-drilldown")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/responsive-overlay")).toBe(false)
+    expect(deps.has("Jbmanllr/systheme/use-adaptive-overlay")).toBe(true)
+    expect(deps.has("Jbmanllr/systheme/drawer-surface")).toBe(true)
+    expect(
+      manifest.files.some((f) => f.path.endsWith("drawer-filters-surface.tsx")),
+    ).toBe(true)
+    expect(
+      manifest.files.some((f) => f.path.endsWith("sheet-filters-surface.tsx")),
+    ).toBe(false)
   })
 })

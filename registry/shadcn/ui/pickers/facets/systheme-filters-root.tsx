@@ -4,57 +4,22 @@ import {
   createContext,
   use,
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
+  type ComponentProps,
+  type ComponentType,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
-import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { mergeProps } from "@base-ui/react/merge-props"
-import { useRender } from "@base-ui/react/use-render"
-import { cn } from "cn"
-import { ChevronRightIcon } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Drawer, DrawerClose, DrawerTrigger } from "@/components/ui/drawer"
 import {
-  DrilldownSubHeader,
-  useDrilldownController,
-  useDrilldownSelector,
-  useNestedDrawerFinalFocus,
-  useOptionalDrilldownStore,
-  type DrilldownController,
-  type DrilldownSnapshot,
-} from "@/components/ui/responsive-drilldown"
-import {
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayProvider,
-  resolveForcedNativeNonModal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlayController,
-  useTitleRegistry,
-  type ResponsiveDrawerOptions,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayPrimitiveActions,
-  type ResponsiveSheetOptions,
-} from "@/components/ui/responsive-overlay"
-import {
-  createTouchSafeInitialFocus,
-  useTouchSafeInitialFocus,
-  type PickerInitialFocusTarget,
-  type PickerInteractionType,
-} from "@/components/ui/responsive-picker-frame"
+  DrawerFiltersRoot,
+  DrawerHubFacetShell,
+} from "@/components/ui/drawer-filters-surface"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitProvider,
@@ -65,12 +30,33 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import {
-  toDrawerSwipeDirection,
-  type Breakpoint,
-  type EdgeDirection,
-  type OverlayModalMode,
-  type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
+  useAdaptiveOverlay,
+  type AdaptiveOverlayActions,
+  type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayContentPropOverrides,
+  type AdaptiveOverlayContentProps,
+  type AdaptiveOverlayTriggerPropOverrides,
+  type AdaptiveOverlayTriggerProps,
+} from "@/hooks/use-adaptive-overlay"
+import type {
+  OverlayDrawerOptions,
+  OverlaySheetOptions,
+  OverlaySheetSurfaceCloseProps,
+  OverlaySheetSurfaceDescriptionProps,
+  OverlaySheetSurfaceHeaderProps,
+  OverlaySheetSurfaceTitleProps,
+  OverlaySheetSurfaceTriggerProps,
+  OverlaySurfaceChangeEventDetails,
+  OverlaySurfaceFinalFocus,
+  OverlaySurfacePrimitiveActions,
+  SheetSurfaceOptInProps,
+} from "@/lib/overlay-surface-contract"
+import { useIsomorphicLayoutEffect, useTitleRegistry } from "@/lib/react-utils"
+import type {
+  Breakpoint,
+  EdgeDirection,
+  OverlayModalMode,
+  ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
   FILTER_HUB_BOUNDARY,
@@ -82,12 +68,9 @@ import {
   extractDeclarativeSliceConstraints,
   reconcileDerivedEmptyFilters,
   resolveSliceEmptyValue,
-  useResponsiveFiltersActions,
-  useResponsiveFiltersSelector,
   type CountActiveFiltersOptions,
   type FilterRecord,
   type FilterSliceConstraint,
-  type HubFacetContentRenderState,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersMeta,
@@ -100,13 +83,75 @@ import { isUpdater } from "@/lib/selection-commit-core"
 export type SysthemeFiltersChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
-  | ResponsiveOverlayChangeEventDetails
+  | AdaptiveOverlayChangeEventDetails
 
-export type SysthemeFiltersActions = ResponsiveOverlayPrimitiveActions
+export type SysthemeFiltersActions = AdaptiveOverlayActions
 
-export type SysthemeFiltersDrawerProps = ResponsiveDrawerOptions
+export type SysthemeFiltersDrawerProps = OverlayDrawerOptions
 
-export type SysthemeFiltersSheetProps = ResponsiveSheetOptions
+export type SysthemeFiltersSheetProps = OverlaySheetOptions
+
+export interface SysthemeFiltersSheetSurfaceRootProps {
+  readonly open: boolean
+  readonly modal: OverlayModalMode
+  readonly disablePointerDismissal?: boolean | undefined
+  readonly isOpenControlled: boolean
+  readonly onOpenChange: (
+    open: boolean,
+    eventDetails: OverlaySurfaceChangeEventDetails,
+  ) => void
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<OverlaySurfacePrimitiveActions | null> | undefined
+  readonly activeFacet: string | null
+  readonly onSheetRootSectionChange: (sectionId: string | null) => void
+  readonly resetDrilldownRef: RefObject<
+    ((options?: { readonly notify?: boolean }) => void) | null
+  >
+  readonly backLabel: string
+  readonly doneLabel: string
+  readonly clearFacetLabel: string
+  readonly registerMountedFacet: (facetId: string) => () => void
+  readonly children?: ReactNode | undefined
+}
+
+export interface SysthemeFiltersSheetSurfaceContentProps extends Omit<
+  ComponentProps<"div">,
+  "className"
+> {
+  readonly edge: EdgeDirection
+  readonly modal: OverlayModalMode
+  readonly open: boolean
+  readonly mode: "immediate" | "staged"
+  readonly showCloseButton: boolean
+  readonly closeIcon?: ReactNode | undefined
+  readonly initialFocus?: OverlaySurfaceFinalFocus | undefined
+  readonly finalFocus?: OverlaySurfaceFinalFocus | undefined
+  readonly getDismissTriggerElement?: (() => HTMLElement | null) | undefined
+  readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
+  readonly ref?: Ref<HTMLDivElement> | undefined
+}
+
+/**
+ * Structural opt-in adapter interface satisfied by `sheetFiltersSurface`
+ * exported from `@/components/ui/sheet-filters-surface`. Declared with zero
+ * `sheet.tsx` or `responsive-drilldown.tsx` imports so default `SysthemeFilters`
+ * installs bundle literal `0 B` Sheet and `0 B` drill-down.
+ */
+export interface SysthemeFiltersSheetSurfaceAdapter {
+  readonly kind: "sheet"
+  readonly Root: (props: SysthemeFiltersSheetSurfaceRootProps) => ReactNode
+  readonly Trigger: (props: OverlaySheetSurfaceTriggerProps) => ReactNode
+  readonly Content: (props: SysthemeFiltersSheetSurfaceContentProps) => ReactNode
+  readonly Header: (props: OverlaySheetSurfaceHeaderProps) => ReactNode
+  readonly Title: (props: OverlaySheetSurfaceTitleProps) => ReactNode
+  readonly Description: (
+    props: OverlaySheetSurfaceDescriptionProps,
+  ) => ReactNode
+  readonly Close: (props: OverlaySheetSurfaceCloseProps) => ReactNode
+  readonly HubFacetShell: ComponentType<HubFacetShellProps>
+}
 
 const DEFAULT_FILTERS_MODAL: Readonly<
   Record<ResponsiveFiltersSurface, OverlayModalMode>
@@ -116,35 +161,24 @@ const DEFAULT_FILTERS_MODAL: Readonly<
   sheet: true,
 })
 
-const CHEVRON_RIGHT_ICON = (
-  <ChevronRightIcon
-    aria-hidden="true"
-    className="shrink-0 text-muted-foreground rtl:rotate-180"
-  />
-)
-
-const HUB_FACET_TRIGGER_ROW_CLASS =
-  "h-auto min-h-11 w-full justify-start gap-2.5 px-3 py-2 text-start font-normal"
-
-const HUB_FACET_TRIGGER_ROW_BUTTON = (
-  <Button
-    type="button"
-    variant="ghost"
-    className={HUB_FACET_TRIGGER_ROW_CLASS}
-  />
-)
-
-const HUB_FACET_HEADER_ACTION_CLASS =
-  "relative shrink-0 px-2.5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
-
-const HUB_FACET_DONE_BUTTON = (
-  <Button
-    type="button"
-    variant="ghost"
-    size="lg"
-    className={HUB_FACET_HEADER_ACTION_CLASS}
-  />
-)
+function resolveBarNonModal(
+  modal: ResponsiveModalProp<"drawer" | "sheet"> | undefined,
+): ResponsiveModalProp<ResponsiveFiltersSurface> | undefined {
+  if (modal === undefined) {
+    return undefined
+  }
+  if (typeof modal === "boolean" || modal === "trap-focus") {
+    return {
+      bar: false,
+      drawer: modal,
+      sheet: modal,
+    }
+  }
+  return {
+    ...modal,
+    bar: false,
+  }
+}
 
 function isImeDismissEvent(event: unknown): boolean {
   if (event === null || typeof event !== "object") {
@@ -156,17 +190,52 @@ function isImeDismissEvent(event: unknown): boolean {
   )
 }
 
+function createFiltersChangeEventDetails(
+  reason = "none",
+): OverlaySurfaceChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  return {
+    reason,
+    event: new Event("close"),
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
 export interface SysthemeFiltersInternalContextValue {
-  readonly backLabel: string
-  readonly doneLabel: string
-  readonly clearFacetLabel: string
-  readonly showSwipeHandle: boolean | undefined
-  readonly drawerModal: OverlayModalMode
-  readonly drawerDisablePointerDismissal: boolean | undefined
-  readonly drilldownController: DrilldownController
-  readonly handleSheetRootSectionChange: (sectionId: string | null) => void
+  readonly modal: OverlayModalMode
+  readonly sheetSurface: SysthemeFiltersSheetSurfaceAdapter | undefined
+  readonly getTriggerProps: <
+    TProps extends AdaptiveOverlayTriggerPropOverrides<unknown> = Record<
+      string,
+      never
+    >,
+  >(
+    overrides?: TProps,
+  ) => Omit<TProps, "ref" | "onClick" | "payload"> & AdaptiveOverlayTriggerProps
+  readonly getContentProps: <
+    TProps extends AdaptiveOverlayContentPropOverrides = Record<string, never>,
+  >(
+    overrides?: TProps,
+  ) => Omit<
+    TProps,
+    "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
+  > &
+    AdaptiveOverlayContentProps
+  readonly getDismissTriggerElement: () => HTMLElement | null
   readonly registerTitle: (id?: string) => () => void
-  readonly registerMountedFacet: (facetId: string) => () => void
 }
 
 const SysthemeFiltersInternalContext =
@@ -193,847 +262,6 @@ export function useSysthemeFiltersInternal(): SysthemeFiltersInternalContextValu
     )
   }
   return ctx
-}
-
-function resolveTargetElement(
-  target: PickerInitialFocusTarget | undefined,
-): HTMLElement | null {
-  if (target === undefined) {
-    return null
-  }
-  return typeof target === "function" ? target() : target.current
-}
-
-interface FacetTriggerRowContentProps {
-  readonly icon?: ReactNode | undefined
-  readonly title: ReactNode
-  readonly summary?: ReactNode | undefined
-  readonly activeCount: number
-}
-
-function FacetTriggerRowContent({
-  icon,
-  title,
-  summary,
-  activeCount,
-}: FacetTriggerRowContentProps) {
-  return (
-    <>
-      {icon ? (
-        <span
-          aria-hidden="true"
-          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
-        >
-          {icon}
-        </span>
-      ) : null}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium text-foreground">{title}</span>
-        {summary ? (
-          <span
-            data-slot="systheme-filters-facet-summary"
-            className="truncate text-xs text-muted-foreground"
-          >
-            {summary}
-          </span>
-        ) : null}
-      </span>
-      {activeCount > 0 ? (
-        <Badge
-          variant="secondary"
-          data-filters-part="facet-count"
-          className="ms-auto shrink-0 tabular-nums"
-        >
-          {activeCount}
-          <span className="sr-only"> selected</span>
-        </Badge>
-      ) : null}
-      {CHEVRON_RIGHT_ICON}
-    </>
-  )
-}
-
-interface HubFacetTriggerRowProps {
-  readonly surface: "drawer" | "sheet"
-  readonly name: string
-  readonly icon?: ReactNode | undefined
-  readonly title: ReactNode
-  readonly summary?: ReactNode | undefined
-  readonly activeCount: number
-  readonly disabled?: boolean | undefined
-  readonly isActive?: boolean | undefined
-  readonly buttonRef: Ref<HTMLButtonElement>
-  readonly onPointerDown?:
-    ((event: PointerEvent<HTMLButtonElement>) => void) | undefined
-  readonly onKeyDown?:
-    ((event: KeyboardEvent<HTMLButtonElement>) => void) | undefined
-  readonly onClick?:
-    ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-}
-
-function HubFacetTriggerRow({
-  surface,
-  name,
-  icon,
-  title,
-  summary,
-  activeCount,
-  disabled = false,
-  isActive = false,
-  buttonRef,
-  onPointerDown,
-  onKeyDown,
-  onClick,
-}: HubFacetTriggerRowProps) {
-  const content = (
-    <FacetTriggerRowContent
-      icon={icon}
-      title={title}
-      summary={summary}
-      activeCount={activeCount}
-    />
-  )
-
-  if (surface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={buttonRef}
-        disabled={disabled}
-        data-slot="systheme-filters-facet-trigger"
-        data-facet={name}
-        data-surface="drawer"
-        data-active={activeCount > 0 ? "" : undefined}
-        render={HUB_FACET_TRIGGER_ROW_BUTTON}
-      >
-        {content}
-      </DrawerTrigger>
-    )
-  }
-
-  return (
-    <Button
-      ref={buttonRef}
-      type="button"
-      variant="ghost"
-      disabled={disabled}
-      data-slot="systheme-filters-facet-trigger"
-      data-facet={name}
-      data-surface="sheet"
-      data-active={activeCount > 0 ? "" : undefined}
-      aria-expanded={isActive}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-      onClick={onClick}
-      className={HUB_FACET_TRIGGER_ROW_CLASS}
-    >
-      {content}
-    </Button>
-  )
-}
-
-interface HubFacetTrailingActionsProps {
-  readonly surface: "drawer" | "sheet"
-  readonly canClear: boolean
-  readonly onClear?: (() => void) | undefined
-  readonly onClearFocusFallback: () => HTMLElement | null
-  readonly clearFacetLabel: string
-  readonly doneLabel: string
-  readonly onDone?: (() => void) | undefined
-}
-
-function HubFacetTrailingActions({
-  surface,
-  canClear,
-  onClear,
-  onClearFocusFallback,
-  clearFacetLabel,
-  doneLabel,
-  onDone,
-}: HubFacetTrailingActionsProps) {
-  const handleClearClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (!canClear || onClear === undefined) {
-      return
-    }
-    const wasFocused = document.activeElement === event.currentTarget
-    onClear()
-    if (wasFocused) {
-      const fallbackTarget = onClearFocusFallback()
-      if (fallbackTarget !== null && fallbackTarget.isConnected) {
-        fallbackTarget.focus()
-      }
-    }
-  }
-
-  return (
-    <>
-      {onClear !== undefined ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          disabled={!canClear}
-          data-filters-part="facet-clear"
-          onClick={handleClearClick}
-          className={HUB_FACET_HEADER_ACTION_CLASS}
-        >
-          {clearFacetLabel}
-        </Button>
-      ) : null}
-      {surface === "drawer" ? (
-        <DrawerClose
-          data-filters-part="facet-done"
-          render={HUB_FACET_DONE_BUTTON}
-        >
-          {doneLabel}
-        </DrawerClose>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          data-filters-part="facet-done"
-          onClick={onDone}
-          className={HUB_FACET_HEADER_ACTION_CLASS}
-        >
-          {doneLabel}
-        </Button>
-      )}
-    </>
-  )
-}
-
-interface DrawerFacetShellSnapshot {
-  readonly isOpen: boolean
-  readonly hubOpen: boolean
-  readonly edge: EdgeDirection
-}
-
-function areDrawerFacetSnapshotsEqual(
-  a: DrawerFacetShellSnapshot,
-  b: DrawerFacetShellSnapshot,
-): boolean {
-  return a.isOpen === b.isOpen && a.hubOpen === b.hubOpen && a.edge === b.edge
-}
-
-/**
- * Mobile Drawer facet shell mounting a React-tree-nested host `<Drawer>`
- * inheriting the parent hub's Edge Direction (`--nested-drawers`,
- * `--stack-scale`, `isTopmost` isolation, per-facet `VirtualKeyboardProvider`,
- * and shared `DrilldownSubHeader` with persistent Clear / Done controls).
- */
-function DrawerHubFacetShell({
-  name,
-  title,
-  icon,
-  activeCount,
-  summary,
-  disabled = false,
-  canClear = false,
-  onClear,
-  initialFocusTargetRef,
-  initialFocus,
-  contentRef,
-  contentClassName,
-  contentInnerClassName,
-  contentAriaLabel,
-  contentAriaLabelledBy,
-  contentRender,
-  contentProps,
-  children,
-}: HubFacetShellProps) {
-  const selectDrawerState = useCallback(
-    (state: ResponsiveFiltersState): DrawerFacetShellSnapshot => ({
-      isOpen:
-        state.surface === "drawer" && state.open && state.activeFacet === name,
-      hubOpen: state.open,
-      edge: state.edge ?? "bottom",
-    }),
-    [name],
-  )
-  const {
-    isOpen: rawIsOpen,
-    hubOpen,
-    edge,
-  } = useResponsiveFiltersSelector(
-    selectDrawerState,
-    areDrawerFacetSnapshotsEqual,
-  )
-  const isOpen = !disabled && rawIsOpen
-  const { openFacet, closeFacet } = useResponsiveFiltersActions()
-  const internal = useSysthemeFiltersInternal()
-  const { registerMountedFacet } = internal
-
-  useIsomorphicLayoutEffect(
-    () => registerMountedFacet(name),
-    [name, registerMountedFacet],
-  )
-
-  useIsomorphicLayoutEffect(() => {
-    if (disabled && rawIsOpen) {
-      closeFacet()
-    }
-  }, [closeFacet, disabled, rawIsOpen])
-
-  const rowButtonRef = useRef<HTMLButtonElement | null>(null)
-  const backButtonRef = useRef<HTMLButtonElement | null>(null)
-  const nestedPopupRef = useRef<HTMLDivElement | null>(null)
-  const mergedNestedPopupRef = useMergedRefs(nestedPopupRef, contentRef)
-  const isOpenRef = useRef(isOpen)
-  const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
-
-  useIsomorphicLayoutEffect(() => {
-    isOpenRef.current = isOpen
-    initialFocusTargetHolderRef.current = initialFocusTargetRef
-  }, [initialFocusTargetRef, isOpen])
-
-  const getTriggerElement = useCallback(() => rowButtonRef.current, [])
-  const resolveNestedFocusTarget = useCallback(
-    () => resolveTargetElement(initialFocusTargetHolderRef.current),
-    [],
-  )
-  const resolveClearFocusFallback = useCallback(
-    () =>
-      resolveTargetElement(initialFocusTargetHolderRef.current) ??
-      backButtonRef.current,
-    [],
-  )
-
-  const nestedInitialFocus = useTouchSafeInitialFocus(
-    resolveNestedFocusTarget,
-    nestedPopupRef,
-  )
-  const nestedFinalFocus = useNestedDrawerFinalFocus({
-    parentOpen: hubOpen,
-    getTriggerElement,
-  })
-
-  const handleNestedOpenChange = useCallback(
-    (nextOpen: boolean, details: DrawerPrimitive.Root.ChangeEventDetails) => {
-      if (
-        !nextOpen &&
-        details.reason === "escape-key" &&
-        isImeDismissEvent(details.event)
-      ) {
-        details.cancel()
-        return
-      }
-      if (nextOpen) {
-        if (disabled) {
-          details.cancel()
-          return
-        }
-        openFacet(name)
-      } else if (isOpenRef.current) {
-        closeFacet()
-      }
-    },
-    [closeFacet, disabled, name, openFacet],
-  )
-
-  const drawerAriaProps = {
-    ...(contentAriaLabel !== undefined
-      ? {
-          "aria-label": contentAriaLabel,
-          ...(contentAriaLabelledBy === undefined
-            ? { "aria-labelledby": undefined }
-            : {}),
-        }
-      : {}),
-    ...(contentAriaLabelledBy !== undefined
-      ? { "aria-labelledby": contentAriaLabelledBy }
-      : {}),
-  }
-
-  const drawerRender = useMemo<DrawerPrimitive.Popup.Props["render"]>(() => {
-    if (typeof contentRender !== "function") {
-      return contentRender
-    }
-    return (renderProps, drawerState) =>
-      contentRender(renderProps, {
-        open: drawerState.open,
-        transitionStatus:
-          drawerState.transitionStatus === "starting" ||
-          drawerState.transitionStatus === "ending"
-            ? drawerState.transitionStatus
-            : undefined,
-      })
-  }, [contentRender])
-
-  return (
-    <Drawer
-      open={isOpen}
-      onOpenChange={handleNestedOpenChange}
-      modal={internal.drawerModal}
-      disablePointerDismissal={internal.drawerDisablePointerDismissal}
-      swipeDirection={toDrawerSwipeDirection(edge)}
-      showSwipeHandle={internal.showSwipeHandle}
-    >
-      <HubFacetTriggerRow
-        surface="drawer"
-        name={name}
-        icon={icon}
-        title={title}
-        summary={summary}
-        activeCount={activeCount}
-        disabled={disabled}
-        buttonRef={rowButtonRef}
-      />
-
-      <ResponsiveDrawerContentShell
-        {...contentProps}
-        ref={mergedNestedPopupRef}
-        edge={edge}
-        open={isOpen}
-        render={drawerRender}
-        initialFocus={
-          initialFocus !== undefined
-            ? (initialFocus as DrawerPrimitive.Popup.Props["initialFocus"])
-            : nestedInitialFocus
-        }
-        finalFocus={nestedFinalFocus}
-        componentName="SysthemeFiltersFacet"
-        innerDataSlot="systheme-filters-facet-inner"
-        innerClassName={contentInnerClassName}
-        {...drawerAriaProps}
-        data-filters-part="facet-content"
-        data-facet={name}
-        className={cn("gap-0 overflow-hidden p-0", contentClassName)}
-      >
-        <DrilldownSubHeader
-          surface="drawer"
-          edge={edge}
-          title={title}
-          backLabel={internal.backLabel}
-          backButtonRef={backButtonRef}
-          clearSheetCloseButton={false}
-          data-filters-part="facet-header"
-          trailingActions={
-            <HubFacetTrailingActions
-              surface="drawer"
-              canClear={canClear}
-              onClear={onClear}
-              onClearFocusFallback={resolveClearFocusFallback}
-              clearFacetLabel={internal.clearFacetLabel}
-              doneLabel={internal.doneLabel}
-            />
-          }
-        />
-        <div
-          data-slot="systheme-filters-facet-body"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          {children}
-        </div>
-      </ResponsiveDrawerContentShell>
-    </Drawer>
-  )
-}
-
-interface SheetFacetShellSnapshot {
-  readonly isSheetOpen: boolean
-  readonly isStoreActive: boolean
-}
-
-function areSheetFacetSnapshotsEqual(
-  a: SheetFacetShellSnapshot,
-  b: SheetFacetShellSnapshot,
-): boolean {
-  return a.isSheetOpen === b.isSheetOpen && a.isStoreActive === b.isStoreActive
-}
-
-interface SheetDrilldownSnapshot {
-  readonly isDrilldownActive: boolean
-  readonly slotElement: HTMLDivElement | null
-}
-
-function areSheetDrilldownSnapshotsEqual(
-  a: SheetDrilldownSnapshot,
-  b: SheetDrilldownSnapshot,
-): boolean {
-  return (
-    a.isDrilldownActive === b.isDrilldownActive &&
-    a.slotElement === b.slotElement
-  )
-}
-
-/**
- * Single-portal Sheet facet shell consuming Tier 1 `DrilldownProvider`
- * (zero nested Sheets, zero double backdrops, zero `motion/react`):
- * - Subscribes per facet via `useDrilldownSelector` so drilling into one facet
- *   never re-renders sibling facets.
- * - Portals active facet content (`role="region"` + `aria-labelledby` bound to
- *   `DrilldownSubHeader`'s `<h3>`) into the internal drill-down slot.
- * - Gates initial focus activation on `isPanelMounted = isActive && slotElement !== null`
- *   so opening a closed Sheet directly to a facet focuses cleanly without racing.
- * - Coordinates Back button & trigger elements with `DrilldownProvider`.
- */
-const SHEET_FACET_PANEL_RENDER_STATE: HubFacetContentRenderState =
-  Object.freeze({
-    open: true,
-    transitionStatus: undefined,
-  })
-
-interface SheetHubFacetPanelProps {
-  readonly name: string
-  readonly title: ReactNode
-  readonly headingId: string
-  readonly backLabel: string
-  readonly clearFacetLabel: string
-  readonly doneLabel: string
-  readonly clearSheetCloseButton: boolean
-  readonly canClear: boolean
-  readonly onClear?: (() => void) | undefined
-  readonly onBack: () => void
-  readonly backButtonRef: RefObject<HTMLButtonElement | null>
-  readonly resolveClearFocusFallback: () => HTMLElement | null
-  readonly contentRef?: Ref<HTMLDivElement> | undefined
-  readonly contentClassName?: string | undefined
-  readonly contentAriaLabel?: string | undefined
-  readonly contentAriaLabelledBy?: string | undefined
-  readonly contentRender?: HubFacetShellProps["contentRender"]
-  readonly contentProps?: HubFacetShellProps["contentProps"]
-  readonly children: ReactNode
-}
-
-function SheetHubFacetPanel({
-  name,
-  title,
-  headingId,
-  backLabel,
-  clearFacetLabel,
-  doneLabel,
-  clearSheetCloseButton,
-  canClear,
-  onClear,
-  onBack,
-  backButtonRef,
-  resolveClearFocusFallback,
-  contentRef,
-  contentClassName,
-  contentAriaLabel,
-  contentAriaLabelledBy,
-  contentRender,
-  contentProps,
-  children,
-}: SheetHubFacetPanelProps) {
-  const resolvedAriaLabelledBy =
-    contentAriaLabelledBy ??
-    (contentAriaLabel === undefined ? headingId : undefined)
-  const panelChildren = (
-    <>
-      <DrilldownSubHeader
-        surface="sheet"
-        title={title}
-        titleId={headingId}
-        backLabel={backLabel}
-        onBack={onBack}
-        // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus.
-        backButtonRef={backButtonRef}
-        clearSheetCloseButton={clearSheetCloseButton}
-        data-filters-part="facet-header"
-        trailingActions={
-          <HubFacetTrailingActions
-            surface="sheet"
-            canClear={canClear}
-            onClear={onClear}
-            onClearFocusFallback={resolveClearFocusFallback}
-            clearFacetLabel={clearFacetLabel}
-            doneLabel={doneLabel}
-            onDone={onBack}
-          />
-        }
-      />
-      <div
-        data-slot="systheme-filters-facet-body"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        {children}
-      </div>
-    </>
-  )
-
-  return useRender({
-    defaultTagName: "div",
-    render: contentRender,
-    ref: contentRef,
-    state: SHEET_FACET_PANEL_RENDER_STATE,
-    props: {
-      "data-slot": "systheme-filters-facet-content",
-      "data-filters-part": "facet-content",
-      "data-facet": name,
-      "data-surface": "sheet",
-      ...mergeProps<"div">(contentProps, {
-        role: "region",
-        ...(contentAriaLabel !== undefined
-          ? { "aria-label": contentAriaLabel }
-          : {}),
-        ...(resolvedAriaLabelledBy !== undefined
-          ? { "aria-labelledby": resolvedAriaLabelledBy }
-          : {}),
-        className: cn(
-          "flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0",
-          contentClassName,
-        ),
-        children: panelChildren,
-      }),
-    },
-  })
-}
-
-function SheetHubFacetShell({
-  name,
-  title,
-  icon,
-  activeCount,
-  summary,
-  disabled = false,
-  canClear = false,
-  onClear,
-  initialFocusTargetRef,
-  initialFocus,
-  contentRef,
-  contentClassName,
-  contentAriaLabel,
-  contentAriaLabelledBy,
-  contentRender,
-  contentProps,
-  children,
-}: HubFacetShellProps) {
-  const drilldownStore = useOptionalDrilldownStore()
-  const selectSheetState = useCallback(
-    (state: ResponsiveFiltersState): SheetFacetShellSnapshot => ({
-      isSheetOpen: state.surface === "sheet" && state.open,
-      isStoreActive:
-        drilldownStore === null &&
-        state.surface === "sheet" &&
-        state.open &&
-        state.activeFacet === name,
-    }),
-    [drilldownStore, name],
-  )
-  const { isSheetOpen, isStoreActive } = useResponsiveFiltersSelector(
-    selectSheetState,
-    areSheetFacetSnapshotsEqual,
-  )
-  const selectDrilldownSlice = useCallback(
-    (snapshot: DrilldownSnapshot): SheetDrilldownSnapshot => {
-      const isDrilldownActive = snapshot.activeId === name
-      return {
-        isDrilldownActive,
-        slotElement: isDrilldownActive ? snapshot.slotElement : null,
-      }
-    },
-    [name],
-  )
-  const { isDrilldownActive, slotElement } = useDrilldownSelector(
-    selectDrilldownSlice,
-    areSheetDrilldownSnapshotsEqual,
-  )
-  const { openFacet, closeFacet } = useResponsiveFiltersActions()
-  const internal = useSysthemeFiltersInternal()
-  const { registerMountedFacet } = internal
-  const contentMeta = use(SysthemeFiltersContentMetaContext)
-  const headingId = useId()
-
-  useIsomorphicLayoutEffect(
-    () => registerMountedFacet(name),
-    [name, registerMountedFacet],
-  )
-
-  const isRawActive =
-    isSheetOpen && (drilldownStore !== null ? isDrilldownActive : isStoreActive)
-  const isActive = !disabled && isRawActive
-  const isPanelMounted = isActive && slotElement !== null
-
-  useIsomorphicLayoutEffect(() => {
-    if (!disabled || !isRawActive) {
-      return
-    }
-    if (
-      drilldownStore !== null &&
-      drilldownStore.getSnapshot().activeId === name
-    ) {
-      drilldownStore.actions.pop()
-      return
-    }
-    closeFacet()
-  }, [closeFacet, disabled, drilldownStore, isRawActive, name])
-
-  const rowButtonRef = useRef<HTMLButtonElement | null>(null)
-  const backButtonRef = useRef<HTMLButtonElement | null>(null)
-  const prevPanelMountedRef = useRef<boolean>(false)
-  const rowInteractionTypeRef = useRef<PickerInteractionType>("")
-  const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
-  const initialFocusHolderRef = useRef(initialFocus)
-
-  const setDrilldownTrigger = drilldownStore?.meta.setTriggerElement
-
-  const attachDrilldownTrigger = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setDrilldownTrigger?.(name, node)
-    },
-    [name, setDrilldownTrigger],
-  )
-
-  const mergedRowButtonRef = useMergedRefs(rowButtonRef, attachDrilldownTrigger)
-
-  useIsomorphicLayoutEffect(() => {
-    initialFocusTargetHolderRef.current = initialFocusTargetRef
-    initialFocusHolderRef.current = initialFocus
-  }, [initialFocus, initialFocusTargetRef])
-
-  useIsomorphicLayoutEffect(() => {
-    const wasPanelMounted = prevPanelMountedRef.current
-    prevPanelMountedRef.current = isPanelMounted
-
-    if (isPanelMounted && !wasPanelMounted) {
-      const interactionType = rowInteractionTypeRef.current
-      rowInteractionTypeRef.current = ""
-      const explicitInitialFocus = initialFocusHolderRef.current
-      const resolveDefaultFocus = createTouchSafeInitialFocus(
-        () => resolveTargetElement(initialFocusTargetHolderRef.current),
-        backButtonRef,
-      )
-      let target: HTMLElement | null = null
-      if (explicitInitialFocus === false) {
-        target = null
-      } else if (typeof explicitInitialFocus === "function") {
-        const result = explicitInitialFocus(interactionType)
-        if (result instanceof HTMLElement) {
-          target = result
-        } else if (result === true || result === undefined) {
-          const fallback = resolveDefaultFocus(interactionType)
-          target = fallback instanceof HTMLElement ? fallback : null
-        }
-      } else if (
-        explicitInitialFocus !== undefined &&
-        explicitInitialFocus !== true
-      ) {
-        target = explicitInitialFocus.current
-      } else {
-        const fallback = resolveDefaultFocus(interactionType)
-        target = fallback instanceof HTMLElement ? fallback : null
-      }
-      if (target !== null && target.isConnected) {
-        target.focus()
-      }
-      return
-    }
-
-    if (
-      wasPanelMounted &&
-      !isPanelMounted &&
-      isSheetOpen &&
-      (drilldownStore === null || drilldownStore.getSnapshot().depth === 0)
-    ) {
-      const triggerEl = rowButtonRef.current
-      if (
-        triggerEl !== null &&
-        triggerEl.isConnected &&
-        document.activeElement !== triggerEl
-      ) {
-        triggerEl.focus()
-      }
-    }
-  }, [drilldownStore, isPanelMounted, isSheetOpen])
-
-  const resolveClearFocusFallback = useCallback(
-    () =>
-      resolveTargetElement(initialFocusTargetHolderRef.current) ??
-      backButtonRef.current,
-    [],
-  )
-
-  const handleRowPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType === "touch") {
-      rowInteractionTypeRef.current = "touch"
-    } else if (event.pointerType === "pen") {
-      rowInteractionTypeRef.current = "pen"
-    } else {
-      rowInteractionTypeRef.current = "mouse"
-    }
-  }
-
-  const handleRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      rowInteractionTypeRef.current = "keyboard"
-    }
-  }
-
-  const handleRowClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (disabled) {
-      return
-    }
-    const label =
-      typeof title === "string" && title.length > 0
-        ? title
-        : (event.currentTarget.textContent?.trim() ?? name)
-
-    if (drilldownStore !== null) {
-      drilldownStore.actions.push({
-        id: name,
-        title: label,
-        triggerElement: event.currentTarget,
-      })
-      return
-    }
-    openFacet(name)
-  }
-
-  const handleBack = () => {
-    if (drilldownStore !== null && drilldownStore.getSnapshot().depth > 0) {
-      drilldownStore.actions.pop()
-      return
-    }
-    closeFacet()
-  }
-
-  return (
-    <>
-      <HubFacetTriggerRow
-        surface="sheet"
-        name={name}
-        icon={icon}
-        title={title}
-        summary={summary}
-        activeCount={activeCount}
-        disabled={disabled}
-        isActive={isActive}
-        buttonRef={mergedRowButtonRef}
-        onPointerDown={handleRowPointerDown}
-        onKeyDown={handleRowKeyDown}
-        onClick={handleRowClick}
-      />
-
-      {isPanelMounted
-        ? createPortal(
-            <SheetHubFacetPanel
-              name={name}
-              title={title}
-              headingId={headingId}
-              backLabel={internal.backLabel}
-              clearFacetLabel={internal.clearFacetLabel}
-              doneLabel={internal.doneLabel}
-              clearSheetCloseButton={contentMeta.showCloseButton}
-              canClear={canClear}
-              onClear={onClear}
-              onBack={handleBack}
-              backButtonRef={backButtonRef}
-              resolveClearFocusFallback={resolveClearFocusFallback}
-              contentRef={contentRef}
-              contentClassName={contentClassName}
-              contentAriaLabel={contentAriaLabel}
-              contentAriaLabelledBy={contentAriaLabelledBy}
-              contentRender={contentRender}
-              contentProps={contentProps}
-            >
-              {children}
-            </SheetHubFacetPanel>,
-            slotElement,
-          )
-        : null}
-    </>
-  )
 }
 
 function readExplicitHubEmpty<TFilters extends FilterRecord>(
@@ -1162,16 +390,14 @@ function useActiveFacetState(
   return { activeFacet, setActiveFacet, registerMountedFacet }
 }
 
-export interface SysthemeFiltersProps<
+interface SysthemeFiltersBaseProps<
   TFilters extends FilterRecord = FilterRecord,
-  TBreakpoint extends string = Breakpoint,
 > {
   readonly value?: TFilters | undefined
   readonly defaultValue?: TFilters | undefined
   readonly resetValue?: TFilters | undefined
   readonly emptyValue?: TFilters | undefined
   readonly onValueChange?: ((value: TFilters) => void) | undefined
-  readonly responsive?: ResponsiveOverlayInput<"bar", TBreakpoint> | undefined
   readonly commitMode?: SelectionCommitInput | undefined
   readonly dismissPolicy?: StagedDismissPolicy | undefined
   readonly countMode?: CountActiveFiltersOptions["mode"] | undefined
@@ -1184,7 +410,6 @@ export interface SysthemeFiltersProps<
   readonly actionsRef?: RefObject<SysthemeFiltersActions | null> | undefined
   readonly modal?: ResponsiveModalProp<"drawer" | "sheet"> | undefined
   readonly drawerProps?: SysthemeFiltersDrawerProps | undefined
-  readonly sheetProps?: SysthemeFiltersSheetProps | undefined
   readonly onActiveFacetChange?: ((facetId: string | null) => void) | undefined
   readonly isDraftValid?: ((value: TFilters) => boolean) | undefined
   readonly onCancel?:
@@ -1198,6 +423,17 @@ export interface SysthemeFiltersProps<
   readonly children?: ReactNode | undefined
 }
 
+export type SysthemeFiltersProps<
+  TFilters extends FilterRecord = FilterRecord,
+  TBreakpoint extends string = Breakpoint,
+> = SysthemeFiltersBaseProps<TFilters> &
+  SheetSurfaceOptInProps<
+    "bar",
+    SysthemeFiltersSheetSurfaceAdapter,
+    SysthemeFiltersSheetProps,
+    TBreakpoint
+  >
+
 /**
  * State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`):
  * - Lifts combined `TFilters` state into one root `useSelectionCommit<TFilters>`
@@ -1205,9 +441,9 @@ export interface SysthemeFiltersProps<
  * - Mounts `ResponsiveFiltersProvider` backed by `createResponsiveFiltersStore`
  *   so toggling Filter A re-renders ONLY Filter A's slice (zero O(N) sibling
  *   re-renders).
- * - Adapts seamlessly between inline `"bar"` popovers, React-tree-nested Base UI
- *   `<Drawer>` sub-panels, and single-portal `<Sheet>` drill-down via Tier 1
- *   `DrilldownProvider` (zero `motion/react`).
+ * - Defaults to inline `"bar"` + React-tree-nested `<Drawer>` sub-panels
+ *   (`0 B` stock `Sheet`, `0 B` `responsive-drilldown`), and unlocks
+ *   single-portal `<Sheet>` drill-down via opt-in `sheetSurface={sheetFiltersSurface}`.
  */
 export function SysthemeFilters<
   TFilters extends FilterRecord = FilterRecord,
@@ -1219,6 +455,7 @@ export function SysthemeFilters<
   emptyValue: emptyValueProp,
   onValueChange,
   responsive,
+  sheetSurface,
   commitMode,
   dismissPolicy = "discard",
   countMode = "values",
@@ -1239,50 +476,48 @@ export function SysthemeFilters<
   clearFacetLabel = "Clear",
   children,
 }: SysthemeFiltersProps<TFilters, TBreakpoint>) {
-  const drilldownController = useDrilldownController()
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<SysthemeFiltersChangeEventDetails>({
       onOpenChange,
     })
 
-  const effectiveModal = useMemo(
-    () => resolveForcedNativeNonModal(modal, "bar"),
-    [modal],
-  )
+  const effectiveModal = useMemo(() => resolveBarNonModal(modal), [modal])
   const isOpenControlled = open !== undefined
 
-  const controller = useResponsiveOverlayController<
-    ResponsiveFiltersSurface,
-    SysthemeFiltersChangeEventDetails,
-    unknown,
-    TBreakpoint
-  >({
+  const overlay = useAdaptiveOverlay<"bar", unknown, TBreakpoint>({
     responsive,
     nativeSurface: "bar",
+    allowSheet: sheetSurface !== undefined,
     open,
     defaultOpen,
     onOpenChange: onOverlayOpenChange,
+    onOpenChangeComplete,
     modal: effectiveModal,
     defaultModal: DEFAULT_FILTERS_MODAL,
-    drawerSnapPoints: drawerProps,
-    componentName: "SysthemeFilters",
     actionsRef,
+    componentName: "SysthemeFilters",
   })
 
   const {
-    resolved,
+    surface,
+    edge,
     open: controllerOpen,
-    onOpenChange: handleControllerOpenChange,
-  } = controller
-  const { close: closeOverlay, setOpen: setOverlayOpen } =
-    controller.contextValue.actions
-  const surface: ResponsiveFiltersSurface = resolved.surface
-  const edge: EdgeDirection | undefined =
-    "edge" in resolved ? resolved.edge : undefined
+    modal: resolvedModal,
+    triggerRef,
+    getRootProps,
+    getTriggerProps,
+    getContentProps,
+  } = overlay
+
+  const rootProps = getRootProps()
+  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
+  const resetDrilldownRef = useRef<
+    ((options?: { readonly notify?: boolean }) => void) | null
+  >(null)
 
   const resetDrilldownOnFacetUnmount = useCallback(() => {
-    drilldownController.reset(undefined, { notify: false })
-  }, [drilldownController])
+    resetDrilldownRef.current?.({ notify: false })
+  }, [])
 
   const {
     activeFacet,
@@ -1335,12 +570,18 @@ export function SysthemeFilters<
     [resolvedEmptyValue],
   )
 
+  const requestOverlayOpen = useCallback((nextOpen: boolean): boolean => {
+    const details = createFiltersChangeEventDetails("none")
+    rootOnOpenChangeRef.current(nextOpen, details)
+    return !details.isCanceled
+  }, [])
+
   const requestClose = useCallback(() => {
-    if (closeOverlay() !== false && !isOpenControlled) {
+    if (requestOverlayOpen(false) && !isOpenControlled) {
       applyActiveFacet(null)
-      drilldownController.reset()
+      resetDrilldownRef.current?.()
     }
-  }, [applyActiveFacet, closeOverlay, drilldownController, isOpenControlled])
+  }, [applyActiveFacet, isOpenControlled, requestOverlayOpen])
 
   const extractedDeclarativeConstraints = useMemo(
     () => extractDeclarativeSliceConstraints(children),
@@ -1466,7 +707,7 @@ export function SysthemeFilters<
   }, [bindCommitOpenChange, handleCommitOpenChange])
 
   const handleRootOpenChange = useCallback(
-    (nextOpen: boolean, details: SysthemeFiltersChangeEventDetails) => {
+    (nextOpen: boolean, details: OverlaySurfaceChangeEventDetails) => {
       if (
         !nextOpen &&
         details.reason === "escape-key" &&
@@ -1475,32 +716,12 @@ export function SysthemeFilters<
         details.cancel()
         return
       }
-      handleControllerOpenChange(nextOpen, details)
+      rootOnOpenChangeRef.current(nextOpen, details)
       if (!isOpenControlled && !details.isCanceled && !nextOpen) {
         applyActiveFacet(null)
       }
     },
-    [applyActiveFacet, handleControllerOpenChange, isOpenControlled],
-  )
-
-  const handleSheetOpenChange = useCallback(
-    (nextOpen: boolean, details: DialogPrimitive.Root.ChangeEventDetails) => {
-      if (
-        !nextOpen &&
-        details.reason === "escape-key" &&
-        isImeDismissEvent(details.event)
-      ) {
-        details.cancel()
-        return
-      }
-      drilldownController.handleSheetOpenChange(
-        nextOpen,
-        details,
-        handleRootOpenChange,
-        { isOpenControlled },
-      )
-    },
-    [drilldownController, handleRootOpenChange, isOpenControlled],
+    [applyActiveFacet, isOpenControlled],
   )
 
   const openFacet = useCallback(
@@ -1508,12 +729,12 @@ export function SysthemeFilters<
       if (surface === "bar") {
         return
       }
-      if (!controllerOpenRef.current && setOverlayOpen(true) === false) {
+      if (!controllerOpenRef.current && !requestOverlayOpen(true)) {
         return
       }
       applyActiveFacet({ surface, facetId: name })
     },
-    [applyActiveFacet, setOverlayOpen, surface],
+    [applyActiveFacet, requestOverlayOpen, surface],
   )
 
   const closeFacet = useCallback(() => {
@@ -1557,6 +778,7 @@ export function SysthemeFilters<
   const combinedIsDraftValidRef = useRef(combinedIsDraftValid)
   const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
   useIsomorphicLayoutEffect(() => {
+    rootOnOpenChangeRef.current = rootProps.onOpenChange
     controllerOpenRef.current = controllerOpen
     resolvedEmptyValueRef.current = resolvedEmptyValue
     declarativeConstraintsRef.current = declarativeConstraints
@@ -1577,6 +799,7 @@ export function SysthemeFilters<
     onValueChange,
     resolvedEmptyValue,
     resolvedResetFilters,
+    rootProps.onOpenChange,
     selectionCommitMode,
   ])
 
@@ -1768,7 +991,9 @@ export function SysthemeFilters<
     onValueChange !== undefined
 
   const HubFacetShell =
-    surface === "sheet" ? SheetHubFacetShell : DrawerHubFacetShell
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.HubFacetShell
+      : DrawerHubFacetShell
 
   const hubState = useMemo<ResponsiveFiltersState<TFilters>>(
     () => ({
@@ -1870,76 +1095,84 @@ export function SysthemeFilters<
     [hubActions, hubMeta, hubState],
   )
 
+  const getDismissTriggerElement = useCallback(
+    () => triggerRef.current,
+    [triggerRef],
+  )
+
   const internalContextValue = useMemo<SysthemeFiltersInternalContextValue>(
     () => ({
-      backLabel,
-      doneLabel,
-      clearFacetLabel,
-      showSwipeHandle: drawerProps?.showSwipeHandle,
-      drawerModal: controller.modal,
-      drawerDisablePointerDismissal: drawerProps?.disablePointerDismissal,
-      drilldownController,
-      handleSheetRootSectionChange: onSheetRootSectionChange,
+      modal: resolvedModal,
+      sheetSurface,
+      getTriggerProps,
+      getContentProps,
+      getDismissTriggerElement,
       registerTitle,
-      registerMountedFacet,
     }),
     [
-      backLabel,
-      clearFacetLabel,
-      controller.modal,
-      doneLabel,
-      drawerProps?.disablePointerDismissal,
-      drawerProps?.showSwipeHandle,
-      drilldownController,
-      onSheetRootSectionChange,
-      registerMountedFacet,
+      getContentProps,
+      getDismissTriggerElement,
+      getTriggerProps,
       registerTitle,
+      resolvedModal,
+      sheetSurface,
     ],
   )
 
+  const SheetRoot =
+    surface === "sheet" && sheetSurface !== undefined ? sheetSurface.Root : null
+
   return (
-    <ResponsiveOverlayProvider value={controller.contextValue}>
-      <SelectionCommitProvider value={selectionCommit.contextValue}>
-        <ResponsiveFiltersProvider
-          value={hubContextValue}
-          store={filtersStore}
-          sliceConstraints={sliceConstraints}
-        >
-          <SysthemeFiltersInternalContext value={internalContextValue}>
-            <SysthemeFiltersTitlePresenceContext value={hasTitle}>
-              {resolved.surface === "bar" ? (
-                children
-              ) : (
-                <ResponsiveAdaptedOverlayRoot
-                  surface={resolved.surface}
-                  open={controllerOpen}
-                  modal={controller.modal}
-                  swipeDirection={
-                    resolved.surface === "drawer"
-                      ? resolved.swipeDirection
-                      : "down"
-                  }
-                  showSwipeHandle={drawerProps?.showSwipeHandle}
-                  drawerDisablePointerDismissal={
-                    drawerProps?.disablePointerDismissal
-                  }
-                  sheetDisablePointerDismissal={
-                    sheetProps?.disablePointerDismissal
-                  }
-                  onDrawerOpenChange={handleRootOpenChange}
-                  onSheetOpenChange={handleSheetOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
-                  snapPointsProps={controller.snapPointsProps}
-                >
-                  {children}
-                </ResponsiveAdaptedOverlayRoot>
-              )}
-            </SysthemeFiltersTitlePresenceContext>
-          </SysthemeFiltersInternalContext>
-        </ResponsiveFiltersProvider>
-      </SelectionCommitProvider>
-    </ResponsiveOverlayProvider>
+    <SelectionCommitProvider value={selectionCommit.contextValue}>
+      <ResponsiveFiltersProvider
+        value={hubContextValue}
+        store={filtersStore}
+        sliceConstraints={sliceConstraints}
+      >
+        <SysthemeFiltersInternalContext value={internalContextValue}>
+          <SysthemeFiltersTitlePresenceContext value={hasTitle}>
+            {surface === "bar" ? (
+              children
+            ) : SheetRoot !== null ? (
+              <SheetRoot
+                open={rootProps.open}
+                modal={rootProps.modal}
+                disablePointerDismissal={sheetProps?.disablePointerDismissal}
+                isOpenControlled={isOpenControlled}
+                onOpenChange={handleRootOpenChange}
+                onOpenChangeComplete={rootProps.onOpenChangeComplete}
+                actionsRef={rootProps.actionsRef}
+                activeFacet={activeFacet}
+                onSheetRootSectionChange={onSheetRootSectionChange}
+                resetDrilldownRef={resetDrilldownRef}
+                backLabel={backLabel}
+                doneLabel={doneLabel}
+                clearFacetLabel={clearFacetLabel}
+                registerMountedFacet={registerMountedFacet}
+              >
+                {children}
+              </SheetRoot>
+            ) : (
+              <DrawerFiltersRoot
+                open={rootProps.open}
+                edge={edge ?? "bottom"}
+                modal={rootProps.modal}
+                drawerProps={drawerProps}
+                onOpenChange={handleRootOpenChange}
+                onOpenChangeComplete={rootProps.onOpenChangeComplete}
+                actionsRef={rootProps.actionsRef}
+                backLabel={backLabel}
+                doneLabel={doneLabel}
+                clearFacetLabel={clearFacetLabel}
+                registerMountedFacet={registerMountedFacet}
+              >
+                {children}
+              </DrawerFiltersRoot>
+            )}
+          </SysthemeFiltersTitlePresenceContext>
+        </SysthemeFiltersInternalContext>
+      </ResponsiveFiltersProvider>
+    </SelectionCommitProvider>
   )
 }
 

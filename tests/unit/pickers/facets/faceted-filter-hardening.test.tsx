@@ -27,6 +27,7 @@ import {
   useFacetedFilterBridge,
   type FacetedFilterCoreProps,
 } from "@/components/ui/faceted-filter-core"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterContent,
@@ -1481,6 +1482,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
           <SysthemeFilters
             defaultValue={{ status: ["a"] }}
             responsive={{ base: "sheet" }}
+            sheetSurface={sheetFiltersSurface}
             open
           >
             <HubProbe />
@@ -1696,6 +1698,7 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
         <SysthemeFilters
           defaultValue={{ status: ["a"] }}
           responsive={{ base: "sheet" }}
+          sheetSurface={sheetFiltersSurface}
           open
           onActiveFacetChange={onActiveFacetChange}
         >

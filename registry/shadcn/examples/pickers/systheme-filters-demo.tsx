@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldTitle } from "@/components/ui/field"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
   SysthemeFacetedFilter,
   SysthemeFacetedFilterContent,
@@ -208,6 +209,7 @@ export function SysthemeFiltersDemo() {
           onActiveFacetChange={setActiveFacet}
           onValueChange={setFilters}
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetFiltersSurface}
         >
           <SysthemeFiltersTrigger />
           <HubFacetJumpControls />
@@ -308,6 +310,7 @@ export function SysthemeFiltersDemo() {
           emptyValue={EMPTY_RELEASE_FILTERS}
           onValueChange={setReleaseFilters}
           responsive={THREE_WAY_RESPONSIVE}
+          sheetSurface={sheetFiltersSurface}
         >
           <SysthemeFiltersTrigger render={CUSTOM_RELEASE_TRIGGER}>
             <SlidersHorizontalIcon

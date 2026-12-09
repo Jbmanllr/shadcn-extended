@@ -5,6 +5,8 @@ import {
   useCallback,
   useMemo,
   type ComponentProps,
+  type CSSProperties,
+  type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -13,32 +15,17 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 import { ListFilterIcon } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DrilldownProvider } from "@/components/ui/responsive-drilldown"
+import { DrawerFiltersContent } from "@/components/ui/drawer-filters-surface"
 import {
-  SysthemeFiltersContentMetaContext,
-  SysthemeFiltersTitlePresenceContext,
-  useSysthemeFiltersInternal,
-  type SysthemeFiltersContentMetaValue,
-} from "@/components/ui/systheme-filters-root"
-import {
-  ResponsiveAdaptedOverlayClose,
-  ResponsiveAdaptedOverlayDescription,
-  ResponsiveAdaptedOverlayHeader,
-  ResponsiveAdaptedOverlayTitle,
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
-  ResponsiveSheetContentShell,
-  resolveOverlayShowCloseButton,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useResponsiveOverlay,
-  useResponsiveOverlayActions,
-  useSyncedRenderElementId,
-  type ResponsiveOverlayFinalFocus,
-  type ResponsiveShowCloseButton,
-} from "@/components/ui/responsive-overlay"
+  DrawerSurfaceClose,
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
 import {
   ResponsivePickerFrame,
   ResponsivePickerScrollBody,
@@ -54,6 +41,24 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
+import {
+  SysthemeFiltersContentMetaContext,
+  SysthemeFiltersTitlePresenceContext,
+  useSysthemeFiltersInternal,
+  type SysthemeFiltersContentMetaValue,
+} from "@/components/ui/systheme-filters-root"
+import {
+  resolveEmptyStateClassName,
+  resolveOverlayShowCloseButton,
+  type OverlayShowCloseButton,
+  type OverlaySurfaceFinalFocus,
+  type OverlaySurfaceRenderProp,
+} from "@/lib/overlay-surface-contract"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   ResponsiveFilterSliceItemProvider,
@@ -85,6 +90,17 @@ const DEFAULT_FILTERS_TRIGGER_BUTTON: ReactElement = (
 const FILTERS_TRIGGER_BUTTON_CACHE = new Map<string, ReactElement>([
   ["outline:lg", DEFAULT_FILTERS_TRIGGER_BUTTON],
 ])
+
+function resolveEmptyStateStyle<
+  TState extends object = Record<string, never>,
+>(
+  style:
+    | CSSProperties
+    | ((state: TState) => CSSProperties | undefined)
+    | undefined,
+): CSSProperties | undefined {
+  return typeof style === "function" ? style({} as TState) : style
+}
 
 function getFiltersTriggerButton(
   variant: FiltersTriggerButtonVariant,
@@ -122,6 +138,9 @@ export {
   type SysthemeFiltersActions,
   type SysthemeFiltersDrawerProps,
   type SysthemeFiltersSheetProps,
+  type SysthemeFiltersSheetSurfaceAdapter,
+  type SysthemeFiltersSheetSurfaceContentProps,
+  type SysthemeFiltersSheetSurfaceRootProps,
   type SysthemeFiltersProps,
   SysthemeFilters,
 } from "@/components/ui/systheme-filters-root"
@@ -239,7 +258,9 @@ export function SysthemeFiltersTrigger({
   nativeButton,
   disabled,
   className,
+  style,
   children,
+  onClick,
   ref,
   ...props
 }: SysthemeFiltersTriggerProps) {
@@ -247,16 +268,34 @@ export function SysthemeFiltersTrigger({
     selectTriggerSnapshot,
     areTriggerSnapshotsEqual,
   )
-  const { actions: overlayActions } = useResponsiveOverlayActions()
-  const { setTriggerElement } = overlayActions
-
+  const internal = useSysthemeFiltersInternal()
+  const { ref: overlayTriggerRef, onClick: overlayOnClick } =
+    internal.getTriggerProps()
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
-    setTriggerElement,
+    overlayTriggerRef,
     ref,
   )
 
   if (surface === "bar") {
     return null
+  }
+
+  type TriggerClickEvent = Parameters<
+    NonNullable<SysthemeFiltersTriggerProps["onClick"]>
+  >[0]
+
+  const handleDrawerClick = (event: TriggerClickEvent) => {
+    onClick?.(event)
+    if (!event.defaultPrevented) {
+      overlayOnClick(event)
+    }
+  }
+
+  const handleSheetClick = (event: MouseEvent<HTMLButtonElement>) => {
+    onClick?.(event as TriggerClickEvent)
+    if (!event.defaultPrevented) {
+      overlayOnClick(event)
+    }
   }
 
   const content = children ?? (
@@ -267,46 +306,59 @@ export function SysthemeFiltersTrigger({
     </>
   )
 
-  const sharedDataAttrs = {
+  const isCustomRender = render !== undefined
+  const buttonRenderElement = isCustomRender
+    ? render
+    : getFiltersTriggerButton(variant, size)
+  const triggerClassName = isCustomRender
+    ? className
+    : cn(FILTERS_TRIGGER_COARSE_CLASS, className)
+  const triggerDataAttrs = {
+    ...(!isCustomRender ? { "data-slot": "systheme-filters-trigger" } : {}),
     "data-filters-part": "trigger",
     "data-active": committedActiveCount > 0 ? "" : undefined,
   } as const
 
-  if (render !== undefined) {
+  const SheetTrigger =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Trigger
+      : null
+
+  if (SheetTrigger !== null) {
+    const resolvedStyle = resolveEmptyStateStyle(style)
     return (
-      <ResponsiveAdaptedOverlayTrigger
+      <SheetTrigger
         ref={mergedTriggerRef}
-        surface={surface}
         edge={edge}
-        render={render}
+        render={buttonRenderElement as OverlaySurfaceRenderProp}
         nativeButton={nativeButton}
         disabled={disabled}
-        {...sharedDataAttrs}
-        className={className}
+        onClick={handleSheetClick}
+        {...triggerDataAttrs}
+        className={triggerClassName}
         {...props}
+        {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
       >
         {content}
-      </ResponsiveAdaptedOverlayTrigger>
+      </SheetTrigger>
     )
   }
 
-  const buttonRenderElement = getFiltersTriggerButton(variant, size)
-
   return (
-    <ResponsiveAdaptedOverlayTrigger
+    <DrawerSurfaceTrigger
       ref={mergedTriggerRef}
-      surface={surface}
       edge={edge}
-      disabled={disabled}
-      nativeButton={nativeButton}
-      data-slot="systheme-filters-trigger"
-      {...sharedDataAttrs}
-      className={cn(FILTERS_TRIGGER_COARSE_CLASS, className)}
       render={buttonRenderElement}
+      nativeButton={nativeButton}
+      disabled={disabled}
+      onClick={handleDrawerClick}
+      style={style}
+      {...triggerDataAttrs}
+      className={triggerClassName}
       {...props}
     >
       {content}
-    </ResponsiveAdaptedOverlayTrigger>
+    </DrawerSurfaceTrigger>
   )
 }
 
@@ -315,10 +367,10 @@ export interface SysthemeFiltersContentProps extends Omit<
   "className"
 > {
   readonly showCloseButton?:
-    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    OverlayShowCloseButton<"drawer" | "sheet"> | undefined
   readonly closeIcon?: ReactNode | undefined
   readonly initialFocus?: DialogPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly finalFocus?: OverlaySurfaceFinalFocus | undefined
   readonly className?: string | undefined
   readonly innerClassName?: string | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
@@ -329,7 +381,6 @@ interface ContentSnapshot {
   readonly edge: EdgeDirection | undefined
   readonly open: boolean
   readonly mode: ResponsiveFiltersState["mode"]
-  readonly activeFacet: string | null
 }
 
 function areContentSnapshotsEqual(
@@ -340,8 +391,7 @@ function areContentSnapshotsEqual(
     a.surface === b.surface &&
     a.edge === b.edge &&
     a.open === b.open &&
-    a.mode === b.mode &&
-    a.activeFacet === b.activeFacet
+    a.mode === b.mode
   )
 }
 
@@ -351,7 +401,6 @@ function selectContentSnapshot(state: ResponsiveFiltersState): ContentSnapshot {
     edge: state.edge,
     open: state.open,
     mode: state.mode,
-    activeFacet: state.activeFacet,
   }
 }
 
@@ -373,14 +422,12 @@ export function SysthemeFiltersContent({
     edge: stateEdge,
     open,
     mode,
-    activeFacet,
   } = useResponsiveFiltersSelector(
     selectContentSnapshot,
     areContentSnapshotsEqual,
   )
   const internal = useSysthemeFiltersInternal()
   const hasTitle = use(SysthemeFiltersTitlePresenceContext)
-  const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
 
   const resolvedShowCloseButton =
     surface === "bar"
@@ -391,6 +438,10 @@ export function SysthemeFiltersContent({
     () => ({ showCloseButton: resolvedShowCloseButton }),
     [resolvedShowCloseButton],
   )
+
+  const { ref: overlayContentRef, ...contentOverlayProps } =
+    internal.getContentProps({ finalFocus })
+  const mergedContentRef = useMergedRefs<HTMLDivElement>(overlayContentRef, ref)
 
   const fallbackAriaLabel =
     ariaLabelProp ??
@@ -426,81 +477,56 @@ export function SysthemeFiltersContent({
     )
   }
 
-  if (surface === "drawer") {
-    const edge: EdgeDirection = stateEdge ?? "bottom"
+  const SheetContent =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Content
+      : null
+
+  if (SheetContent !== null) {
+    const edge: EdgeDirection = stateEdge ?? "right"
     return (
       <SysthemeFiltersContentMetaContext value={contentMeta}>
-        <ResponsiveDrawerContentShell
-          ref={ref}
+        <SheetContent
+          ref={mergedContentRef}
           edge={edge}
+          modal={internal.modal}
+          open={open}
+          mode={mode}
           showCloseButton={resolvedShowCloseButton}
           closeIcon={closeIcon}
-          open={open}
-          initialFocus={initialFocus}
-          finalFocus={finalFocus}
-          componentName="SysthemeFilters"
-          warnMissingAccessibleName={false}
-          innerDataSlot="systheme-filters-inner"
+          initialFocus={initialFocus as OverlaySurfaceFinalFocus | undefined}
+          getDismissTriggerElement={internal.getDismissTriggerElement}
           innerClassName={innerClassName}
+          {...contentOverlayProps}
           {...contentAriaProps}
-          data-filters-content=""
-          data-mode={mode}
-          className={cn("gap-0 overflow-hidden p-0", className)}
+          className={className}
           {...props}
         >
-          <ResponsivePickerFrame
-            surface="drawer"
-            edge={edge}
-            data-slot="systheme-filters-frame"
-            // overflow-y-auto: fallback scroll when no SysthemeFiltersList mounts; child sections supply px-2/p-4
-            className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
-          >
-            {children}
-          </ResponsivePickerFrame>
-        </ResponsiveDrawerContentShell>
+          {children}
+        </SheetContent>
       </SysthemeFiltersContentMetaContext>
     )
   }
 
-  const edge: EdgeDirection = stateEdge ?? "right"
+  const edge: EdgeDirection = stateEdge ?? "bottom"
   return (
     <SysthemeFiltersContentMetaContext value={contentMeta}>
-      <ResponsiveSheetContentShell
-        ref={ref}
+      <DrawerFiltersContent
+        ref={mergedContentRef}
         edge={edge}
-        modal={overlayContext.state.modal}
+        open={open}
+        mode={mode}
         showCloseButton={resolvedShowCloseButton}
         closeIcon={closeIcon}
-        open={open}
         initialFocus={initialFocus}
-        finalFocus={finalFocus}
-        componentName="SysthemeFilters"
-        warnMissingAccessibleName={false}
-        innerDataSlot="systheme-filters-inner"
         innerClassName={innerClassName}
+        {...contentOverlayProps}
         {...contentAriaProps}
-        data-filters-content=""
-        data-mode={mode}
-        className={cn("gap-0 overflow-hidden p-0", className)}
+        className={className}
         {...props}
       >
-        <DrilldownProvider
-          controlledSectionId={activeFacet}
-          onRootSectionChange={internal.handleSheetRootSectionChange}
-          controller={internal.drilldownController}
-          className="min-h-0 flex-1"
-        >
-          <ResponsivePickerFrame
-            surface="sheet"
-            edge={edge}
-            data-slot="systheme-filters-frame"
-            // overflow-y-auto: fallback scroll when no SysthemeFiltersList mounts; child sections supply px-2/p-4
-            className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
-          >
-            {children}
-          </ResponsivePickerFrame>
-        </DrilldownProvider>
-      </ResponsiveSheetContentShell>
+        {children}
+      </DrawerFiltersContent>
     </SysthemeFiltersContentMetaContext>
   )
 }
@@ -540,22 +566,37 @@ export function SysthemeFiltersHeader({
     selectSurfaceEdge,
     areSurfaceEdgeSnapshotsEqual,
   )
+  const internal = useSysthemeFiltersInternal()
   const contentMeta = use(SysthemeFiltersContentMetaContext)
 
   if (surface === "bar") {
     return null
   }
 
+  const SheetHeader =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Header
+      : null
+
+  if (SheetHeader !== null) {
+    return (
+      <SheetHeader
+        edge={edge}
+        clearCloseButton={contentMeta.showCloseButton}
+        data-filters-part="header"
+        className={cn("border-b border-border", className)}
+        {...props}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayHeader
-      surface={surface}
+    <DrawerSurfaceHeader
       edge={edge}
       clearCloseButton={contentMeta.showCloseButton}
       data-filters-part="header"
       className={cn(
-        "border-b border-border",
-        surface === "drawer" &&
-          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-start",
+        "border-b border-border pb-3 group-data-[swipe-axis=y]/drawer-popup:text-start",
         className,
       )}
       {...props}
@@ -570,13 +611,15 @@ export function SysthemeFiltersTitle({
   render,
   ref,
   className,
+  style,
   ...props
 }: SysthemeFiltersTitleProps) {
   const { surface, edge } = useResponsiveFiltersSelector(
     selectSurfaceEdge,
     areSurfaceEdgeSnapshotsEqual,
   )
-  const { registerTitle } = useSysthemeFiltersInternal()
+  const internal = useSysthemeFiltersInternal()
+  const { registerTitle } = internal
   const isBar = surface === "bar"
   const {
     fallbackId,
@@ -600,15 +643,39 @@ export function SysthemeFiltersTitle({
     return null
   }
 
+  const SheetTitle =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Title
+      : null
+
+  if (SheetTitle !== null) {
+    const resolvedClassName = resolveEmptyStateClassName(className)
+    const resolvedStyle = resolveEmptyStateStyle(style)
+    return (
+      <SheetTitle
+        edge={edge}
+        ref={mergedRef}
+        id={fallbackId}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        data-filters-part="title"
+        {...props}
+        {...(resolvedClassName !== undefined
+          ? { className: resolvedClassName }
+          : {})}
+        {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayTitle
-      surface={surface}
+    <DrawerSurfaceTitle
       edge={edge}
       ref={mergedRef}
       id={fallbackId}
       render={render}
       data-filters-part="title"
       className={className}
+      style={style}
       {...props}
     />
   )
@@ -618,23 +685,49 @@ export type SysthemeFiltersDescriptionProps = DialogPrimitive.Description.Props
 
 export function SysthemeFiltersDescription({
   className,
+  style,
+  render,
   ...props
 }: SysthemeFiltersDescriptionProps) {
   const { surface, edge } = useResponsiveFiltersSelector(
     selectSurfaceEdge,
     areSurfaceEdgeSnapshotsEqual,
   )
+  const internal = useSysthemeFiltersInternal()
 
   if (surface === "bar") {
     return null
   }
 
+  const SheetDescription =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Description
+      : null
+
+  if (SheetDescription !== null) {
+    const resolvedClassName = resolveEmptyStateClassName(className)
+    const resolvedStyle = resolveEmptyStateStyle(style)
+    return (
+      <SheetDescription
+        edge={edge}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        data-filters-part="description"
+        {...props}
+        {...(resolvedClassName !== undefined
+          ? { className: resolvedClassName }
+          : {})}
+        {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayDescription
-      surface={surface}
+    <DrawerSurfaceDescription
       edge={edge}
+      render={render}
       data-filters-part="description"
       className={className}
+      style={style}
       {...props}
     />
   )
@@ -642,21 +735,51 @@ export function SysthemeFiltersDescription({
 
 export type SysthemeFiltersCloseProps = DialogPrimitive.Close.Props
 
-export function SysthemeFiltersClose(props: SysthemeFiltersCloseProps) {
+export function SysthemeFiltersClose({
+  className,
+  style,
+  render,
+  ...props
+}: SysthemeFiltersCloseProps) {
   const { surface, edge } = useResponsiveFiltersSelector(
     selectSurfaceEdge,
     areSurfaceEdgeSnapshotsEqual,
   )
+  const internal = useSysthemeFiltersInternal()
 
   if (surface === "bar") {
     return null
   }
 
+  const SheetClose =
+    surface === "sheet" && internal.sheetSurface !== undefined
+      ? internal.sheetSurface.Close
+      : null
+
+  if (SheetClose !== null) {
+    const resolvedClassName = resolveEmptyStateClassName(className)
+    const resolvedStyle = resolveEmptyStateStyle(style)
+    return (
+      <SheetClose
+        edge={edge}
+        render={render as OverlaySurfaceRenderProp | undefined}
+        data-filters-part="close"
+        {...props}
+        {...(resolvedClassName !== undefined
+          ? { className: resolvedClassName }
+          : {})}
+        {...(resolvedStyle !== undefined ? { style: resolvedStyle } : {})}
+      />
+    )
+  }
+
   return (
-    <ResponsiveAdaptedOverlayClose
-      surface={surface}
+    <DrawerSurfaceClose
       edge={edge}
+      render={render}
       data-filters-part="close"
+      className={className}
+      style={style}
       {...props}
     />
   )
