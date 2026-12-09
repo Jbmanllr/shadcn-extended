@@ -586,8 +586,10 @@ export function auditStaticBuild(options = {}) {
   if (!fs.existsSync(searchJsonPath)) {
     errors.push("Missing /api/search.json")
   } else {
+    const searchJsonContent = fs.readFileSync(searchJsonPath, "utf8")
+    auditMarkdownGithubPrefixes(searchJsonContent, "api/search.json", errors)
     try {
-      JSON.parse(fs.readFileSync(searchJsonPath, "utf8"))
+      JSON.parse(searchJsonContent)
     } catch {
       errors.push("Invalid JSON in /api/search.json")
     }

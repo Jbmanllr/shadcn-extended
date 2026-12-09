@@ -584,6 +584,104 @@ describe("audit-static-build", () => {
     ).toBe(true)
   })
 
+  it("audits /api/search.json for legacy GitHub prefixes and bare CLI leaks while allowing github.com repo links", () => {
+    const validClientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(validClientDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/systheme-dialog",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
+          },
+        ],
+      }),
+    )
+
+    const validResult = auditStaticBuild({
+      clientDir: validClientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(validResult.errors).toEqual([])
+    expect(validResult.ok).toBe(true)
+
+    const legacyLeakDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(legacyLeakDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/legacy",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md and https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md",
+          },
+        ],
+      }),
+    )
+
+    const legacyLeakResult = auditStaticBuild({
+      clientDir: legacyLeakDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(legacyLeakResult.ok).toBe(false)
+    expect(
+      legacyLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
+    expect(
+      legacyLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(false)
+
+    const cliLeakDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(cliLeakDir, "api", "search.json"),
+      JSON.stringify({
+        indexes: [
+          {
+            id: "docs/cli-leak",
+            content:
+              "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog",
+          },
+        ],
+      }),
+    )
+
+    const cliLeakResult = auditStaticBuild({
+      clientDir: cliLeakDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(cliLeakResult.ok).toBe(false)
+    expect(
+      cliLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+      ),
+    ).toBe(true)
+    expect(
+      cliLeakResult.errors.some(
+        (e) =>
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(false)
+  })
+
   it("rejects unexpanded MDX tags outside fenced/inline code in .md and /llms-full.txt", () => {
     const clientDir = createValidStaticClientFixture()
     fs.writeFileSync(

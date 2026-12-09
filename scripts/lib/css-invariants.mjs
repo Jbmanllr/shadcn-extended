@@ -85,7 +85,7 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:(?:(?:Systheme|Responsive)(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
+  /^(?:(?:Systheme(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
