@@ -3,6 +3,7 @@
 import {
   useCallback,
   useId,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type Ref,
@@ -36,7 +37,10 @@ import {
   filterAdaptedTriggerProps,
   resolveButtonTriggerAriaRequired,
 } from "@/components/ui/systheme-combobox-parts"
-import type { PolymorphicComboboxInputProps } from "@/components/ui/systheme-combobox-helpers"
+import {
+  RETURN_FALSE,
+  type PolymorphicComboboxInputProps,
+} from "@/components/ui/systheme-combobox-helpers"
 import {
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
@@ -232,6 +236,11 @@ export function SysthemeComboboxTrigger({
   ...props
 }: SysthemeComboboxTriggerProps) {
   const staticState = useSysthemeComboboxStatic()
+  const hasPageInput = useSyncExternalStore(
+    staticState.subscribeHasPageInput,
+    staticState.getHasPageInput,
+    RETURN_FALSE,
+  )
   const { setTriggerElement } = useResponsiveOverlayActions().actions
   const { registerTriggerElement } = staticState
   const resolvedId = idProp ?? staticState.rootId
@@ -243,7 +252,7 @@ export function SysthemeComboboxTrigger({
     ariaDescribedByProp ?? staticState.fieldAriaDescribedBy
   const effectiveTriggerRole =
     staticState.surface === "combobox"
-      ? (props.role ?? (staticState.hasPageInput ? undefined : "combobox"))
+      ? (props.role ?? (hasPageInput ? undefined : "combobox"))
       : props.role
   const resolvedAriaRequired = resolveButtonTriggerAriaRequired(
     staticState.required,
@@ -597,12 +606,8 @@ function AdaptedComboboxInputTrigger({
   children,
 }: AdaptedComboboxInputTriggerProps) {
   const valueTextId = useId()
-  const staticState = useSysthemeComboboxStatic()
-  const isOpen = useResponsiveOverlayOpen()
   const { committedLabel, isCommittedEmpty } = useSysthemeComboboxCommitted()
 
-  const isPageStagedLocked = staticState.commitMode === "staged" && isOpen
-  const isClearLocked = isReadOnly || isPageStagedLocked
   const showPlaceholder = isCommittedEmpty && (multiple || !hasNullItemLabel)
   const showAdaptedClear = showClear && !isCommittedEmpty
   const displayText = showPlaceholder ? (placeholder ?? "") : committedLabel
@@ -709,9 +714,9 @@ function AdaptedComboboxInputTrigger({
             size="icon-xs"
             aria-label={clearLabel}
             disabled={resolvedDisabled}
-            aria-disabled={isClearLocked || undefined}
-            tabIndex={isClearLocked ? -1 : undefined}
-            onClick={isClearLocked ? undefined : clearCommitted}
+            aria-disabled={isReadOnly || undefined}
+            tabIndex={isReadOnly ? -1 : undefined}
+            onClick={isReadOnly ? undefined : clearCommitted}
             className="relative after:absolute after:-inset-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {COMBOBOX_X_ICON}
@@ -881,12 +886,13 @@ export function SysthemeComboboxInput({
                 data-slot="combobox-clear"
                 aria-label={clearLabel}
                 disabled={resolvedDisabled}
-                aria-disabled={isPatternAClearLocked || undefined}
-                tabIndex={isPatternAClearLocked ? -1 : undefined}
-                onClick={isPageStagedLocked ? blockLockedChipEvent : undefined}
-                onKeyDown={
-                  isPageStagedLocked ? blockLockedChipEvent : undefined
-                }
+                {...(isPatternAClearLocked ? { "aria-disabled": true } : {})}
+                {...(isPageStagedLocked
+                  ? {
+                      onClick: blockLockedChipEvent,
+                      onKeyDown: blockLockedChipEvent,
+                    }
+                  : {})}
                 className={cn(
                   COARSE_ICON_HIT_PAD_CLASS,
                   "aria-disabled:pointer-events-none aria-disabled:opacity-50",

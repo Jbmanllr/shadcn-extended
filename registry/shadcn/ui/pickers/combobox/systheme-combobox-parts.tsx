@@ -737,11 +737,19 @@ export const SysthemeComboboxChip = memo(function SysthemeComboboxChip({
       {showRemove ? (
         <Combobox.ChipRemove
           disabled={staticState.disabled || undefined}
-          aria-disabled={isPageChipLocked ? "true" : undefined}
-          tabIndex={isPageChipLocked ? -1 : isAdapted ? 0 : undefined}
+          {...(isPageChipLocked ? { "aria-disabled": "true" as const } : {})}
+          {...(isPageChipLocked
+            ? { tabIndex: -1 }
+            : isAdapted
+              ? { tabIndex: 0 }
+              : {})}
           aria-label={resolvedRemoveLabel}
-          onClick={isPageChipLocked ? blockLockedChipEvent : undefined}
-          onKeyDown={isPageChipLocked ? blockLockedChipEvent : undefined}
+          {...(isPageChipLocked
+            ? {
+                onClick: blockLockedChipEvent,
+                onKeyDown: blockLockedChipEvent,
+              }
+            : {})}
           render={
             staticState.disabled
               ? CHIP_REMOVE_DISABLED_BUTTON_ELEMENT

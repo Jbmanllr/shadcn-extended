@@ -750,7 +750,8 @@ export interface SysthemeComboboxStaticValue {
   readonly edge: EdgeDirection | undefined
   readonly multiple: boolean
   readonly commitMode: SelectionCommitMode
-  readonly hasPageInput: boolean
+  readonly subscribeHasPageInput: (listener: () => void) => () => void
+  readonly getHasPageInput: () => boolean
   readonly disabled: boolean
   readonly readOnly: boolean
   readonly required: boolean

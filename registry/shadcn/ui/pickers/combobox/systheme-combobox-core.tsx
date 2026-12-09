@@ -304,7 +304,20 @@ export function SysthemeCombobox<
         : INACTIVE_INPUT_EDIT,
     )
 
-  const [hasPageInput, setHasPageInput] = useState(false)
+  const hasPageInputRef = useRef(false)
+  const hasPageInputListenersRef = useRef<Set<() => void> | null>(null)
+  const subscribeHasPageInput = useCallback((listener: () => void) => {
+    let listeners = hasPageInputListenersRef.current
+    if (listeners === null) {
+      listeners = new Set()
+      hasPageInputListenersRef.current = listeners
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+  const getHasPageInput = useCallback(() => hasPageInputRef.current, [])
   const currentInputValueRef = useRef("")
   const surfaceRef = useRef<SysthemeComboboxSurface>("combobox")
   const isInputInsideContentRef = useRef(false)
@@ -672,7 +685,15 @@ export function SysthemeCombobox<
     pageInputRef.current = lastPageInput
     isInputInsideContentRef.current =
       !hasPage && (hasContent || mountedPageTriggersRef.current.size > 0)
-    setHasPageInput(hasPage)
+    if (hasPageInputRef.current !== hasPage) {
+      hasPageInputRef.current = hasPage
+      const listeners = hasPageInputListenersRef.current
+      if (listeners !== null) {
+        for (const listener of listeners) {
+          listener()
+        }
+      }
+    }
     refreshFormTargetRef.current()
   }, [])
 
@@ -758,12 +779,7 @@ export function SysthemeCombobox<
   }, [])
 
   const clearCommitted = useCallback(() => {
-    if (
-      disabled ||
-      fieldDisabledRef.current ||
-      readOnly ||
-      (selectionCommitModeRef.current === "staged" && controllerOpenRef.current)
-    ) {
+    if (disabled || fieldDisabledRef.current || readOnly) {
       return
     }
     const clearDetails = createOverlayChangeEventDetails({
@@ -1118,7 +1134,8 @@ export function SysthemeCombobox<
           required={required}
           virtualized={virtualized}
           hasInputValue={hasInputValue}
-          hasPageInput={hasPageInput}
+          subscribeHasPageInput={subscribeHasPageInput}
+          getHasPageInput={getHasPageInput}
           committedValue={committedValue}
           committedLabel={committedLabel}
           isCommittedEmpty={isCommittedEmpty}
@@ -1198,7 +1215,8 @@ interface SysthemeComboboxSurfaceTreeProps<
   readonly required: boolean
   readonly virtualized: boolean
   readonly hasInputValue: boolean
-  readonly hasPageInput: boolean
+  readonly subscribeHasPageInput: (listener: () => void) => () => void
+  readonly getHasPageInput: () => boolean
   readonly committedValue: unknown
   readonly committedLabel: string
   readonly isCommittedEmpty: boolean
@@ -1342,7 +1360,8 @@ function SysthemeComboboxSurfaceTree<
   required,
   virtualized,
   hasInputValue,
-  hasPageInput,
+  subscribeHasPageInput,
+  getHasPageInput,
   committedValue,
   committedLabel,
   isCommittedEmpty,
@@ -1582,7 +1601,8 @@ function SysthemeComboboxSurfaceTree<
       edge,
       multiple: isMultiple,
       commitMode: selectionCommit.state.mode,
-      hasPageInput,
+      subscribeHasPageInput,
+      getHasPageInput,
       disabled: effectiveDisabled,
       readOnly,
       required,
@@ -1605,7 +1625,7 @@ function SysthemeComboboxSurfaceTree<
       fieldContext.ariaInvalid,
       fieldContext.ariaLabelledBy,
       fieldBridgeOnFocus,
-      hasPageInput,
+      getHasPageInput,
       isMultiple,
       onFieldBlur,
       pickerSurface,
@@ -1615,6 +1635,7 @@ function SysthemeComboboxSurfaceTree<
       registerTriggerElement,
       required,
       selectionCommit.state.mode,
+      subscribeHasPageInput,
       surface,
       virtualized,
     ],

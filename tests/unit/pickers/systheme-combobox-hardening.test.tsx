@@ -328,13 +328,14 @@ describe("SysthemeCombobox hardening regressions", () => {
     }
   })
 
-  it("locks open non-modal staged page Chip Backspace/Delete, page ChipsInput empty Backspace, and adapted page clearCommitted (astra:F4 / neon:F7)", () => {
+  it("locks open non-modal staged page Chip Backspace/Delete, page ChipsInput empty Backspace, and native Combobox.Clear while keeping adapted page clearCommitted enabled (astra:F4 / neon:F7 / F-10a)", () => {
     let capturedChipKeyDown:
       ((event: Record<string, unknown>) => void) | undefined
     let capturedChipsInputKeyDown:
       ((event: Record<string, unknown>) => void) | undefined
     const onValueChange = vi.fn()
     let adaptedCtx: SysthemeComboboxContextValue | null = null
+    let adaptedCommitCtx: SelectionCommitContextValue | null = null
 
     renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
@@ -394,15 +395,81 @@ describe("SysthemeCombobox hardening regressions", () => {
     expect(inputEmptyBackspace.preventDefault).toHaveBeenCalledTimes(1)
     expect(inputEmptyBackspace.baseUIHandlerPrevented).toBe(true)
 
+    // Native "combobox" Pattern A Combobox.Clear stays locked while open in staged mode
+    // AND preserves Base UI's default tabindex="-1" in both locked and unlocked states
+    // so Base UI's open popup aria-hidden="true" addon never trips axe aria-hidden-focus.
+    const nativeStagedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeCombobox
+          responsive={{ base: "combobox" }}
+          modal={false}
+          commitMode="staged"
+          open={true}
+          defaultValue="next"
+        >
+          <SysthemeComboboxInput showClear placeholder="Pick" />
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+    const nativeStagedClearTag =
+      nativeStagedHtml.match(
+        /<button[^>]*data-slot="combobox-clear"[^>]*>/,
+      )?.[0] ?? ""
+    expect(nativeStagedClearTag).toContain('aria-disabled="true"')
+    expect(nativeStagedClearTag).toContain('tabindex="-1"')
+
+    const nativeImmediateHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeCombobox
+          responsive={{ base: "combobox" }}
+          open={true}
+          defaultValue="next"
+        >
+          <SysthemeComboboxInput showClear placeholder="Pick" />
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+    const nativeImmediateClearTag =
+      nativeImmediateHtml.match(
+        /<button[^>]*data-slot="combobox-clear"[^>]*>/,
+      )?.[0] ?? ""
+    expect(nativeImmediateClearTag).not.toContain('aria-disabled="true"')
+    expect(nativeImmediateClearTag).toContain('tabindex="-1"')
+
+    // Unlocked native multi-select ChipRemove also preserves Base UI's default tabindex="-1".
+    const nativeChipsHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeCombobox
+          multiple
+          responsive={{ base: "combobox" }}
+          defaultValue={["next"]}
+        >
+          <SysthemeComboboxChips>
+            <SysthemeComboboxChip>Next.js</SysthemeComboboxChip>
+            <SysthemeComboboxChipsInput />
+          </SysthemeComboboxChips>
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+    const nativeChipRemoveTag =
+      nativeChipsHtml.match(
+        /<button[^>]*data-slot="combobox-chip-remove"[^>]*>/,
+      )?.[0] ?? ""
+    expect(nativeChipRemoveTag).toContain('tabindex="-1"')
+
+    // Adapted Drawer/Sheet page clearCommitted stays enabled in open non-modal staged mode
+    // (F-10a): it routes clear-press through onValueChange and discards the active Staged Draft,
+    // while readOnly still locks it.
     function AdaptedProbe() {
       adaptedCtx = useSysthemeComboboxContext()
+      adaptedCommitCtx = useSelectionCommitContext()
       return null
     }
 
     const adaptedHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
         <SysthemeCombobox
-          responsive={{ base: "drawer" }}
+          responsive={{ base: "sheet" }}
           modal={false}
           commitMode="staged"
           open={true}
@@ -418,9 +485,41 @@ describe("SysthemeCombobox hardening regressions", () => {
     const clearBtnTag =
       adaptedHtml.match(/<button[^>]*data-slot="combobox-clear"[^>]*>/)?.[0] ??
       ""
-    expect(clearBtnTag).toContain('aria-disabled="true"')
-    expect(clearBtnTag).toContain('tabindex="-1"')
+    expect(clearBtnTag).not.toContain('aria-disabled="true"')
+    expect(clearBtnTag).not.toContain('tabindex="-1"')
 
+    const discardSpy = vi.spyOn(adaptedCommitCtx!.actions, "discard")
+    adaptedCtx!.actions.clearCommitted()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      null,
+      expect.objectContaining({ reason: "clear-press" }),
+    )
+    expect(discardSpy).toHaveBeenCalledTimes(1)
+
+    const readOnlyAdaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeCombobox
+          responsive={{ base: "sheet" }}
+          modal={false}
+          commitMode="staged"
+          open={true}
+          readOnly
+          defaultValue="next"
+          onValueChange={onValueChange}
+        >
+          <AdaptedProbe />
+          <SysthemeComboboxInput showClear placeholder="Pick" />
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+    const readOnlyClearTag =
+      readOnlyAdaptedHtml.match(
+        /<button[^>]*data-slot="combobox-clear"[^>]*>/,
+      )?.[0] ?? ""
+    expect(readOnlyClearTag).toContain('aria-disabled="true"')
+    expect(readOnlyClearTag).toContain('tabindex="-1"')
+    onValueChange.mockClear()
     adaptedCtx!.actions.clearCommitted()
     expect(onValueChange).not.toHaveBeenCalled()
   })
