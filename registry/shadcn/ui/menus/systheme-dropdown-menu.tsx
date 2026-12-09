@@ -70,12 +70,9 @@ import {
 } from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveAdaptedOverlayTrigger,
-  resolveOverlayTriggerSurface,
   toBooleanModal,
   useAnchoredOverlayController,
-  useDetachedOverlayTrigger,
-  useOptionalResponsiveOverlayActions,
-  useOptionalResponsiveOverlaySurface,
+  useResolvedOverlayTrigger,
   useResponsiveOverlayActions,
   useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
@@ -89,10 +86,9 @@ import type {
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import {
-  useResponsiveOverlayHandleSurface,
-  type ResponsiveOverlayHandle,
-  type ResponsiveOverlayPayloadRenderFn,
+import type {
+  ResponsiveOverlayHandle,
+  ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
 export type SysthemeDropdownMenuSurface = "dropdown" | "drawer" | "sheet"
@@ -254,7 +250,6 @@ export function SysthemeDropdownMenu<
       onOpenChange: controllerOnOpenChange,
       isOpenControlled: open !== undefined,
       open: controller.open,
-      closeParentOnEsc,
     })
 
   return (
@@ -350,36 +345,27 @@ export function SysthemeDropdownMenuTrigger<Payload = unknown>({
   ref,
   ...props
 }: SysthemeDropdownMenuTriggerProps<Payload>) {
-  const overlaySurface = useOptionalResponsiveOverlaySurface()
-  const overlayActions = useOptionalResponsiveOverlayActions()
   const parentDisabled = useResponsiveMenuDisabled()
-  const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
   const {
+    surface: activeSurface,
+    edge: activeEdge,
     triggerId: effectiveId,
     triggerRef: mergedRef,
     isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+  } = useResolvedOverlayTrigger<
+    SysthemeDropdownMenuSurface,
+    Payload,
+    HTMLButtonElement
+  >({
     handle: handleProp,
     id: idProp,
     payload,
-    overlayActions,
-    userRef: ref,
-  })
-
-  if (overlaySurface === null && handleProp === undefined) {
-    throw new Error(
+    ref,
+    isSurface: isResponsiveDropdownMenuSurface,
+    fallbackSurface: "dropdown",
+    missingRootMessage:
       "SysthemeDropdownMenuTrigger must be used within SysthemeDropdownMenu or provided with a handle.",
-    )
-  }
-
-  const { surface: activeSurface, edge: activeEdge } =
-    resolveOverlayTriggerSurface({
-      isDetached,
-      overlaySurface,
-      handleSnapshot: detachedSnapshot,
-      isSurface: isResponsiveDropdownMenuSurface,
-      fallbackSurface: "dropdown",
-    })
+  })
 
   const effectiveDisabled = Boolean(
     disabledProp || (!isDetached && parentDisabled),

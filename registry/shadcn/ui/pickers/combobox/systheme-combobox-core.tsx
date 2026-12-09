@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type ComponentType,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -18,7 +17,6 @@ import {
   PickerFieldBoundary,
   computeCommittedProxyValue,
   usePickerFormField,
-  type PickerCommittedFormProxyProps,
   type PickerFieldContextValue,
 } from "@/components/ui/picker-form-field"
 import {
@@ -115,21 +113,6 @@ export {
   type SysthemeComboboxSheetProps,
   type SysthemeComboboxSurface,
 } from "@/components/ui/systheme-combobox-helpers"
-
-type ComboboxPickerFieldBridge = PickerFieldContextValue & {
-  readonly onFocus?: (() => void) | undefined
-  readonly onBlur?: (() => void) | undefined
-}
-
-type ComboboxCommittedFormProxyWithAutofillProps =
-  PickerCommittedFormProxyProps & {
-    readonly onAutofill?:
-      | ((nextText: string, event: ChangeEvent<HTMLInputElement>) => void)
-      | undefined
-  }
-
-const ComboboxCommittedFormProxy =
-  PickerCommittedFormProxy as ComponentType<ComboboxCommittedFormProxyWithAutofillProps>
 
 type ComboboxOutputValue<
   Value,
@@ -471,6 +454,7 @@ export function SysthemeCombobox<
   })
 
   const committedValue = selectionCommit.state.committedValue
+  const committedValueRef = useRef(committedValue)
   const selectionCommitModeRef = useRef(selectionCommit.state.mode)
   const committedLabel = useMemo(
     () =>
@@ -1037,6 +1021,73 @@ export function SysthemeCombobox<
     }
   }
 
+  useIsomorphicLayoutEffect(() => {
+    committedValueRef.current = committedValue
+  }, [committedValue])
+
+  const handleProxyAutofill = useCallback(
+    (nextText: string, event: ChangeEvent<HTMLInputElement>) => {
+      if (disabled || fieldDisabledRef.current || readOnly || isMultiple) {
+        return
+      }
+      const match = matchComboboxAutofillValue(
+        nextText,
+        items,
+        filteredItems,
+        itemsIndex,
+        filteredItemsIndex,
+        committedValueRef.current,
+        erasedItemToStringValue,
+        erasedItemToStringLabel,
+      )
+      if (!match.matched) {
+        return
+      }
+      if (isEqual(match.value, committedValueRef.current)) {
+        return
+      }
+      const details = createOverlayChangeEventDetails({
+        reason: "none",
+        event: event.nativeEvent,
+      }) as unknown as Combobox.Root.ChangeEventDetails
+      latestChangeDetailsRef.current = details
+      let allowed: boolean
+      try {
+        allowed = notifyCommittedValueChange(match.value)
+      } finally {
+        latestChangeDetailsRef.current = undefined
+      }
+      if (!allowed) {
+        return
+      }
+      selectionCommitActions.discard()
+      if (!isValueControlled) {
+        committedValueRef.current = match.value
+      }
+      setCommittedValue(match.value)
+      if (!isInputControlled) {
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+      }
+    },
+    [
+      disabled,
+      erasedItemToStringLabel,
+      erasedItemToStringValue,
+      filteredItems,
+      filteredItemsIndex,
+      isEqual,
+      isInputControlled,
+      isMultiple,
+      isValueControlled,
+      items,
+      itemsIndex,
+      notifyCommittedValueChange,
+      readOnly,
+      selectionCommitActions,
+      setCommittedValue,
+    ],
+  )
+
   const comboboxModal = toBooleanModal(controller.modal)
   const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
 
@@ -1105,48 +1156,7 @@ export function SysthemeCombobox<
           registerTriggerElement={registerTriggerElement}
           registerPopupElement={registerPopupElement}
           handleComboboxValueChange={handleComboboxValueChange}
-          handleProxyAutofill={(nextText, event) => {
-            if (
-              disabled ||
-              fieldDisabledRef.current ||
-              readOnly ||
-              isMultiple
-            ) {
-              return
-            }
-            const match = matchComboboxAutofillValue(
-              nextText,
-              items,
-              filteredItems,
-              itemsIndex,
-              filteredItemsIndex,
-              committedValue,
-              erasedItemToStringValue,
-              erasedItemToStringLabel,
-            )
-            if (!match.matched) {
-              return
-            }
-            const details = createOverlayChangeEventDetails({
-              reason: "none",
-              event: event.nativeEvent,
-            }) as unknown as Combobox.Root.ChangeEventDetails
-            latestChangeDetailsRef.current = details
-            let allowed: boolean
-            try {
-              allowed = notifyCommittedValueChange(match.value)
-            } finally {
-              latestChangeDetailsRef.current = undefined
-            }
-            if (!allowed) {
-              return
-            }
-            selectionCommitActions.discard()
-            setCommittedValue(match.value)
-            if (!isInputControlled) {
-              setUncontrolledEdit(INACTIVE_INPUT_EDIT)
-            }
-          }}
+          handleProxyAutofill={handleProxyAutofill}
           popupRef={popupRef}
           handleInputValueChange={handleInputValueChange}
           handleOpenChangeComplete={handleOpenChangeComplete}
@@ -1383,9 +1393,8 @@ function SysthemeComboboxSurfaceTree<
   const effectiveDisabled = disabled || fieldContext.disabled
   const isSelectionLocked = effectiveDisabled || readOnly
   const effectiveId = rootId ?? fieldContext.controlId
-  const fieldBridge = fieldContext as ComboboxPickerFieldBridge
-  const fieldBridgeOnFocus = fieldBridge.onFocus
-  const fieldBridgeOnBlur = fieldBridge.onBlur
+  const fieldBridgeOnFocus = fieldContext.onFocus
+  const fieldBridgeOnBlur = fieldContext.onBlur
 
   const onFieldBlur = useMemo(
     () =>
@@ -1696,7 +1705,7 @@ function SysthemeComboboxSurfaceTree<
                     )}
                   </Combobox.Root>
                   {ownsCommittedFormProxy ? (
-                    <ComboboxCommittedFormProxy
+                    <PickerCommittedFormProxy
                       controller={formField}
                       name={name}
                       form={form}

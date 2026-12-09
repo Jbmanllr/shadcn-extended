@@ -8,9 +8,7 @@ import {
   useId,
   useMemo,
   useRef,
-  type ChangeEvent,
   type ComponentProps,
-  type ComponentType,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
@@ -31,7 +29,6 @@ import {
   PickerFieldBoundary,
   computeCommittedProxyValue,
   usePickerFormField,
-  type PickerCommittedFormProxyProps,
   type PickerFieldContextValue,
 } from "@/components/ui/picker-form-field"
 import {
@@ -119,25 +116,6 @@ export {
  * - For searchable lists or collections exceeding ~30–50 items, use
  *   `SysthemeCombobox` instead.
  */
-
-type SelectPickerFieldBridge = PickerFieldContextValue & {
-  readonly touched?: boolean | undefined
-  readonly dirty?: boolean | undefined
-  readonly focused?: boolean | undefined
-  readonly valid?: boolean | null | undefined
-  readonly onFocus?: (() => void) | undefined
-  readonly onBlur?: (() => void) | undefined
-}
-
-type SelectCommittedFormProxyWithAutofillProps =
-  PickerCommittedFormProxyProps & {
-    readonly onAutofill?:
-      | ((nextText: string, event: ChangeEvent<HTMLInputElement>) => void)
-      | undefined
-  }
-
-const SelectCommittedFormProxy =
-  PickerCommittedFormProxy as ComponentType<SelectCommittedFormProxyWithAutofillProps>
 
 export type SysthemeSelectChangeEventDetails =
   | SelectPrimitive.Root.OpenChangeEventDetails
@@ -824,13 +802,12 @@ function SysthemeSelectSurfaceTree<Value>({
   const effectiveId = id ?? fieldContext.controlId
   const effectiveAriaInvalid = rootAriaInvalid ?? fieldContext.ariaInvalid
   const closeOverlay = overlayContextValue.actions.close
-  const fieldBridge = fieldContext as SelectPickerFieldBridge
-  const fieldTouched = fieldBridge.touched ?? false
-  const fieldDirty = fieldBridge.dirty ?? false
-  const fieldFocused = fieldBridge.focused ?? false
-  const fieldValid = fieldBridge.valid ?? null
-  const fieldBridgeOnFocus = fieldBridge.onFocus
-  const fieldBridgeOnBlur = fieldBridge.onBlur
+  const fieldTouched = fieldContext.touched
+  const fieldDirty = fieldContext.dirty
+  const fieldFocused = fieldContext.focused
+  const fieldValid = fieldContext.valid
+  const fieldBridgeOnFocus = fieldContext.onFocus
+  const fieldBridgeOnBlur = fieldContext.onBlur
   const popupElementRef = useRef<HTMLDivElement | null>(null)
 
   const registerPopupElement = useCallback((node: HTMLDivElement | null) => {
@@ -886,8 +863,8 @@ function SysthemeSelectSurfaceTree<Value>({
       if (matched === undefined || matched === null) {
         return
       }
-      rawCommitActions.discard()
       if (!isEqual(matched, committedValueRef.current)) {
+        rawCommitActions.discard()
         handleCommitValueChange(matched)
         if (!isControlled) {
           committedValueRef.current = matched
@@ -1164,7 +1141,7 @@ function SysthemeSelectSurfaceTree<Value>({
               >
                 {surfaceRoot}
                 {ownsCommittedFormProxy ? (
-                  <SelectCommittedFormProxy
+                  <PickerCommittedFormProxy
                     controller={formField}
                     name={name}
                     form={form}

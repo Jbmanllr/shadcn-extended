@@ -1,32 +1,43 @@
-import { Field } from "@base-ui/react/field"
 import { mergeProps } from "@base-ui/react/merge-props"
 import type { ComponentProps, ReactNode } from "react"
 import { renderToString } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
-
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
-  useSelectionCommitContext,
-  type SelectionCommitContextValue,
-} from "@/components/ui/selection-commit"
-import {
-  SysthemeSelect,
-  SysthemeSelectApply,
-  SysthemeSelectCancel,
-  SysthemeSelectClear,
-  SysthemeSelectContent,
-  SysthemeSelectFooter,
-  SysthemeSelectItem,
-  SysthemeSelectReset,
-  SysthemeSelectTrigger,
-  SysthemeSelectValue,
-  buildSelectItemsIndex,
-  resolveSelectValueLabel,
-  useSysthemeSelect,
-  type SysthemeSelectContextValue,
-} from "@/components/ui/systheme-select"
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest"
 
-const selectHostCapture = vi.hoisted(() => ({
+import type { SelectionCommitContextValue } from "@/components/ui/selection-commit"
+import type { SysthemeSelectContextValue } from "@/components/ui/systheme-select"
+
+type FieldModule = typeof import("@base-ui/react/field")
+type ResponsiveProviderModule =
+  typeof import("@/components/ui/responsive-provider")
+type SelectionCommitModule = typeof import("@/components/ui/selection-commit")
+type SysthemeSelectModule = typeof import("@/components/ui/systheme-select")
+
+let Field: FieldModule["Field"]
+let ResponsiveProvider: ResponsiveProviderModule["ResponsiveProvider"]
+let useSelectionCommitContext: SelectionCommitModule["useSelectionCommitContext"]
+let SysthemeSelect: SysthemeSelectModule["SysthemeSelect"]
+let SysthemeSelectApply: SysthemeSelectModule["SysthemeSelectApply"]
+let SysthemeSelectCancel: SysthemeSelectModule["SysthemeSelectCancel"]
+let SysthemeSelectClear: SysthemeSelectModule["SysthemeSelectClear"]
+let SysthemeSelectContent: SysthemeSelectModule["SysthemeSelectContent"]
+let SysthemeSelectFooter: SysthemeSelectModule["SysthemeSelectFooter"]
+let SysthemeSelectItem: SysthemeSelectModule["SysthemeSelectItem"]
+let SysthemeSelectReset: SysthemeSelectModule["SysthemeSelectReset"]
+let SysthemeSelectTrigger: SysthemeSelectModule["SysthemeSelectTrigger"]
+let SysthemeSelectValue: SysthemeSelectModule["SysthemeSelectValue"]
+let buildSelectItemsIndex: SysthemeSelectModule["buildSelectItemsIndex"]
+let resolveSelectValueLabel: SysthemeSelectModule["resolveSelectValueLabel"]
+let useSysthemeSelect: SysthemeSelectModule["useSysthemeSelect"]
+
+const selectHostCapture = {
   onValueChange: null as
     ((value: unknown, details?: { cancel?: () => void }) => void) | null,
   lastTriggerProps: null as Record<string, unknown> | null,
@@ -37,91 +48,133 @@ const selectHostCapture = vi.hoisted(() => ({
   } | null,
   fieldBridgeOverride: null as Record<string, unknown> | null,
   lastCommittedProxyProps: null as Record<string, unknown> | null,
-}))
+}
 
-vi.mock("@/components/ui/picker-form-field", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/ui/picker-form-field")>()
-  return {
-    ...actual,
-    PickerFieldBoundary(
-      props: ComponentProps<typeof actual.PickerFieldBoundary>,
-    ) {
-      const override = selectHostCapture.fieldBridgeOverride
-      if (
-        override !== null &&
-        props.active &&
-        typeof props.children === "function"
+beforeAll(async () => {
+  vi.resetModules()
+
+  vi.doMock("@/components/ui/picker-form-field", async (importOriginal) => {
+    const actual =
+      await importOriginal<typeof import("@/components/ui/picker-form-field")>()
+    return {
+      ...actual,
+      PickerFieldBoundary(
+        props: ComponentProps<typeof actual.PickerFieldBoundary>,
       ) {
-        const renderChild = props.children
-        return actual.PickerFieldBoundary({
-          ...props,
-          children: (ctx) =>
-            renderChild({
-              ...ctx,
-              ...override,
-            } as typeof ctx),
-        })
-      }
-      return actual.PickerFieldBoundary(props)
-    },
-    PickerCommittedFormProxy(
-      props: ComponentProps<typeof actual.PickerCommittedFormProxy>,
-    ) {
-      selectHostCapture.lastCommittedProxyProps = props as unknown as Record<
-        string,
-        unknown
-      >
-      return actual.PickerCommittedFormProxy(props)
-    },
-  }
+        const override = selectHostCapture.fieldBridgeOverride
+        if (
+          override !== null &&
+          props.active &&
+          typeof props.children === "function"
+        ) {
+          const renderChild = props.children
+          return actual.PickerFieldBoundary({
+            ...props,
+            children: (ctx) =>
+              renderChild({
+                ...ctx,
+                ...override,
+              } as typeof ctx),
+          })
+        }
+        return actual.PickerFieldBoundary(props)
+      },
+      PickerCommittedFormProxy(
+        props: ComponentProps<typeof actual.PickerCommittedFormProxy>,
+      ) {
+        selectHostCapture.lastCommittedProxyProps = props as unknown as Record<
+          string,
+          unknown
+        >
+        return actual.PickerCommittedFormProxy(props)
+      },
+    }
+  })
+
+  vi.doMock("@/lib/picker-roving-navigation", async (importOriginal) => {
+    const actual =
+      await importOriginal<typeof import("@/lib/picker-roving-navigation")>()
+    return {
+      ...actual,
+      createActiveOptionStore() {
+        const store = actual.createActiveOptionStore()
+        selectHostCapture.lastActiveOptionStore = store
+        return store
+      },
+    }
+  })
+
+  vi.doMock("@/components/ui/select", async (importOriginal) => {
+    const actual =
+      await importOriginal<typeof import("@/components/ui/select")>()
+    return {
+      ...actual,
+      Select(props: ComponentProps<typeof actual.Select>) {
+        selectHostCapture.onValueChange = (props.onValueChange ?? null) as
+          ((value: unknown, details?: { cancel?: () => void }) => void) | null
+        return actual.Select(props)
+      },
+      SelectTrigger(props: ComponentProps<typeof actual.SelectTrigger>) {
+        selectHostCapture.lastTriggerProps = props as Record<string, unknown>
+        return actual.SelectTrigger(props)
+      },
+    }
+  })
+
+  vi.doMock("@/components/ui/responsive-overlay", async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/components/ui/responsive-overlay")
+      >()
+    return {
+      ...actual,
+      ResponsiveDrawerContentShell(
+        props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
+      ) {
+        if (selectHostCapture.inlineAdaptedDrawer) {
+          return (
+            <div data-test-inline-drawer="">{props.children as ReactNode}</div>
+          )
+        }
+        return actual.ResponsiveDrawerContentShell(props)
+      },
+    }
+  })
+
+  const [fieldMod, responsiveProviderMod, selectionCommitMod, selectMod] =
+    await Promise.all([
+      import("@base-ui/react/field"),
+      import("@/components/ui/responsive-provider"),
+      import("@/components/ui/selection-commit"),
+      import("@/components/ui/systheme-select"),
+    ])
+
+  ;({ Field } = fieldMod)
+  ;({ ResponsiveProvider } = responsiveProviderMod)
+  ;({ useSelectionCommitContext } = selectionCommitMod)
+  ;({
+    SysthemeSelect,
+    SysthemeSelectApply,
+    SysthemeSelectCancel,
+    SysthemeSelectClear,
+    SysthemeSelectContent,
+    SysthemeSelectFooter,
+    SysthemeSelectItem,
+    SysthemeSelectReset,
+    SysthemeSelectTrigger,
+    SysthemeSelectValue,
+    buildSelectItemsIndex,
+    resolveSelectValueLabel,
+    useSysthemeSelect,
+  } = selectMod)
 })
 
-vi.mock("@/lib/picker-roving-navigation", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/picker-roving-navigation")>()
-  return {
-    ...actual,
-    createActiveOptionStore() {
-      const store = actual.createActiveOptionStore()
-      selectHostCapture.lastActiveOptionStore = store
-      return store
-    },
-  }
-})
-
-vi.mock("@/components/ui/select", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/components/ui/select")>()
-  return {
-    ...actual,
-    Select(props: ComponentProps<typeof actual.Select>) {
-      selectHostCapture.onValueChange = (props.onValueChange ?? null) as
-        ((value: unknown, details?: { cancel?: () => void }) => void) | null
-      return actual.Select(props)
-    },
-    SelectTrigger(props: ComponentProps<typeof actual.SelectTrigger>) {
-      selectHostCapture.lastTriggerProps = props as Record<string, unknown>
-      return actual.SelectTrigger(props)
-    },
-  }
-})
-
-vi.mock("@/components/ui/responsive-overlay", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/ui/responsive-overlay")>()
-  return {
-    ...actual,
-    ResponsiveDrawerContentShell(
-      props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
-    ) {
-      if (selectHostCapture.inlineAdaptedDrawer) {
-        return (
-          <div data-test-inline-drawer="">{props.children as ReactNode}</div>
-        )
-      }
-      return actual.ResponsiveDrawerContentShell(props)
-    },
-  }
+afterAll(() => {
+  vi.doUnmock("@/components/ui/picker-form-field")
+  vi.doUnmock("@/lib/picker-roving-navigation")
+  vi.doUnmock("@/components/ui/select")
+  vi.doUnmock("@/components/ui/responsive-overlay")
+  vi.resetModules()
 })
 
 describe("SysthemeSelect hardening regressions", () => {
@@ -540,5 +593,54 @@ describe("SysthemeSelect hardening regressions", () => {
     // Unmatched string is ignored
     onAutofill!("Atlantis", { nativeEvent: new Event("change") })
     expect(onValueChange).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not discard Staged Draft on no-op browser autofill matching committed value (#5)", () => {
+    const onValueChange = vi.fn()
+    let capturedCommit: SelectionCommitContextValue<unknown> | null = null
+
+    function CommitProbe() {
+      capturedCommit = useSelectionCommitContext()
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeSelect
+          responsive={{ base: "drawer" }}
+          commitMode="staged"
+          name="country"
+          autoComplete="country-name"
+          defaultValue="US"
+          items={[
+            { value: "US", label: "United States" },
+            { value: "FR", label: "France" },
+          ]}
+          onValueChange={onValueChange}
+        >
+          <CommitProbe />
+          <SysthemeSelectTrigger aria-label="Country">
+            <SysthemeSelectValue />
+          </SysthemeSelectTrigger>
+        </SysthemeSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(capturedCommit).not.toBeNull()
+    const discardSpy = vi.spyOn(capturedCommit!.actions, "discard")
+    const onAutofill = selectHostCapture.lastCommittedProxyProps?.onAutofill as
+      ((nextText: string, event: { nativeEvent: Event }) => void) | undefined
+    expect(onAutofill).toBeTypeOf("function")
+
+    // No-op autofill matching current committed value must NOT discard Staged Draft or fire onValueChange
+    onAutofill!("united states", { nativeEvent: new Event("change") })
+    expect(discardSpy).not.toHaveBeenCalled()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Autofill matching a different value discards Staged Draft and commits the change
+    onAutofill!("france", { nativeEvent: new Event("change") })
+    expect(discardSpy).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("FR")
   })
 })

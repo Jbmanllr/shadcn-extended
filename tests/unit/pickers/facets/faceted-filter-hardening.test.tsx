@@ -1830,4 +1830,165 @@ describe("SysthemeFacetedFilter & SysthemeFilters hardening (Step 5)", () => {
       })
     }
   })
+
+  it("clears committed slice and hides closed FacetedFilterTriggerClear in staged hub desktop bar (#6)", async () => {
+    interface HubBarFilters {
+      readonly status: string[]
+      readonly priority: string | null
+    }
+    const { container } = createFakeDomEnv()
+    const onValueChange = vi.fn()
+    let hubCtx: ResponsiveFiltersContextValue<HubBarFilters> | null = null
+    let facetCtx: FacetedFilterContextValue | null = null
+
+    function Probes() {
+      hubCtx = useResponsiveFilters<HubBarFilters>()
+      facetCtx = useFacetedFilter()
+      return null
+    }
+
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <SysthemeFilters<HubBarFilters>
+            commitMode="staged"
+            responsive={{ base: "bar" }}
+            defaultValue={{ status: ["a", "b"], priority: "high" }}
+            onValueChange={onValueChange}
+          >
+            <SysthemeFacetedFilter name="status" title="Status" items={ITEMS}>
+              <Probes />
+              <SysthemeFacetedFilterTriggerGroup>
+                <SysthemeFacetedFilterTrigger />
+                <SysthemeFacetedFilterTriggerClear />
+              </SysthemeFacetedFilterTriggerGroup>
+            </SysthemeFacetedFilter>
+          </SysthemeFilters>,
+        )
+      })
+
+      expect(hubCtx!.state.committedValue).toEqual({
+        status: ["a", "b"],
+        priority: "high",
+      })
+      expect(facetCtx!.state.committedValues).toEqual(["a", "b"])
+      const clearBtn = container.querySelector(
+        '[data-slot="faceted-filter-trigger-clear"]',
+      )
+      expect(clearBtn).not.toBeNull()
+      const propsKey = Object.keys(clearBtn!).find((k) =>
+        k.startsWith("__reactProps$"),
+      )
+      const btnProps = (
+        clearBtn as unknown as Record<
+          string,
+          { readonly onClick?: (e: Record<string, unknown>) => void }
+        >
+      )[propsKey!]!
+
+      await act(async () => {
+        btnProps.onClick?.({
+          defaultPrevented: false,
+          currentTarget: clearBtn,
+          stopPropagation() {},
+          preventDefault() {},
+        })
+      })
+
+      expect(onValueChange).toHaveBeenCalledTimes(1)
+      expect(onValueChange).toHaveBeenLastCalledWith({
+        status: [],
+        priority: "high",
+      })
+      expect(hubCtx!.state.committedValue).toEqual({
+        status: [],
+        priority: "high",
+      })
+      expect(facetCtx!.state.committedValues).toEqual([])
+      expect(
+        container.querySelector('[data-slot="faceted-filter-trigger-clear"]'),
+      ).toBeNull()
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("composes same-tick toggle/clear/reset on uncontrolled immediate-mode SysthemeFacetedFilter while preserving controlled-ignore guard (#12)", async () => {
+    const { container } = createFakeDomEnv()
+    const onValueChange = vi.fn()
+    let facetCtx: FacetedFilterContextValue | null = null
+
+    function Probe() {
+      facetCtx = useFacetedFilter()
+      return null
+    }
+
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <SysthemeFacetedFilter
+            commitMode="immediate"
+            responsive={{ base: "popover" }}
+            open
+            defaultValue={[]}
+            items={ITEMS}
+            onValueChange={onValueChange}
+          >
+            <Probe />
+          </SysthemeFacetedFilter>,
+        )
+      })
+
+      // Same-tick toggle("a"); toggle("b") must compose to ["a", "b"]
+      await act(async () => {
+        facetCtx!.actions.toggle("a")
+        facetCtx!.actions.toggle("b")
+      })
+      expect(facetCtx!.state.values).toEqual(["a", "b"])
+      expect(onValueChange).toHaveBeenLastCalledWith(["a", "b"])
+
+      // Same-tick clear(); toggle("a") must compose to ["a"]
+      onValueChange.mockClear()
+      await act(async () => {
+        facetCtx!.actions.clear()
+        facetCtx!.actions.toggle("a")
+      })
+      expect(facetCtx!.state.values).toEqual(["a"])
+      expect(onValueChange).toHaveBeenLastCalledWith(["a"])
+
+      // Controlled immediate-mode where parent ignores onValueChange must NOT drift local draft snapshot
+      const controlledOnChange = vi.fn()
+      await act(async () => {
+        root.render(
+          <SysthemeFacetedFilter
+            key="controlled"
+            commitMode="immediate"
+            responsive={{ base: "popover" }}
+            open
+            value={["a"]}
+            items={ITEMS}
+            onValueChange={controlledOnChange}
+          >
+            <Probe />
+          </SysthemeFacetedFilter>,
+        )
+      })
+
+      await act(async () => {
+        facetCtx!.actions.toggle("b")
+        facetCtx!.actions.toggle("c")
+      })
+      expect(controlledOnChange).toHaveBeenNthCalledWith(1, ["a", "b"])
+      expect(controlledOnChange).toHaveBeenNthCalledWith(2, ["a", "c"])
+      expect(facetCtx!.state.values).toEqual(["a"])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+    }
+  })
 })

@@ -782,7 +782,7 @@ function NavigationDrilldownContent({
       data-surface="sheet"
       data-state={itemState.isActive ? "active" : "inactive"}
       hidden={!itemState.isActive}
-      className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+      className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out motion-safe:starting:translate-x-2 motion-safe:rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none"
     >
       <DrilldownSubHeader
         surface="sheet"

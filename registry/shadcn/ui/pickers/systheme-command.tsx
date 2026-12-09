@@ -52,6 +52,7 @@ import {
   type UseCommandSearchOptions,
 } from "@/components/ui/systheme-command-core"
 import { Separator } from "@/components/ui/separator"
+import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 
@@ -72,93 +73,6 @@ function getFalseServerSnapshot(): boolean {
 }
 
 const EMPTY_COMMAND_LOADING_STATE = Object.freeze({})
-
-const EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-  "spinbutton",
-])
-
-interface CommandEventElementLike {
-  readonly tagName?: unknown
-  readonly isContentEditable?: unknown
-  readonly parentElement?: unknown
-  readonly getAttribute?: unknown
-  readonly closest?: unknown
-}
-
-function isCommandElementLike(
-  value: unknown,
-): value is CommandEventElementLike {
-  return typeof value === "object" && value !== null
-}
-
-function isEditableCommandListTarget(
-  target: EventTarget | null | undefined,
-): boolean {
-  if (!isCommandElementLike(target)) {
-    return false
-  }
-  let current: unknown = target
-  let contentEditableBlocked = false
-  let walkedParent = false
-  while (isCommandElementLike(current)) {
-    if (!contentEditableBlocked) {
-      if (current.isContentEditable === true) {
-        return true
-      }
-      const ceAttr =
-        typeof current.getAttribute === "function"
-          ? current.getAttribute("contenteditable")
-          : null
-      const ceLower = typeof ceAttr === "string" ? ceAttr.toLowerCase() : null
-      if (ceLower === "false" || current.isContentEditable === false) {
-        contentEditableBlocked = true
-      } else if (
-        ceLower === "" ||
-        ceLower === "true" ||
-        ceLower === "plaintext-only"
-      ) {
-        return true
-      }
-    }
-
-    const tag =
-      typeof current.tagName === "string" ? current.tagName.toUpperCase() : ""
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-      return true
-    }
-
-    if (typeof current.getAttribute === "function") {
-      const rawRole: unknown = current.getAttribute("role")
-      if (
-        typeof rawRole === "string" &&
-        EDITABLE_ARIA_ROLES.has(rawRole.trim().toLowerCase())
-      ) {
-        return true
-      }
-    }
-
-    if (current.parentElement !== undefined) {
-      walkedParent = true
-    }
-    current = current.parentElement
-  }
-
-  if (
-    !walkedParent &&
-    !contentEditableBlocked &&
-    typeof target.closest === "function"
-  ) {
-    return (
-      target.closest('[contenteditable]:not([contenteditable="false"])') !==
-      null
-    )
-  }
-
-  return false
-}
 
 function isOutsideCommandList(
   currentTarget: EventTarget | null,
@@ -435,7 +349,7 @@ export function SysthemeCommandList({
         if (
           isComposing ||
           isOutsideCommandList(event.currentTarget, event.target) ||
-          isEditableCommandListTarget(event.target)
+          isEditableEventTarget(event.target)
         ) {
           event.preventBaseUIHandler()
         }

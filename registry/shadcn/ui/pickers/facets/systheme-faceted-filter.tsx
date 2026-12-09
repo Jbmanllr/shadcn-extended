@@ -1174,6 +1174,62 @@ function HubResponsiveFacetedFilter<
     [commitOpenState, onOpenChange],
   )
 
+  const clearHubCommittedFilter = hubActions?.clearCommittedFilter
+  const clearHubFilter = hubActions?.clearFilter
+  const latestHubClearRef = useRef({
+    disabled: Boolean(disabled),
+    minSelection: bounds.min,
+    mode: hubSliceCommit.state.mode,
+    isOpen: isHubAdapted ? hubSnapshot.isFacetActive : isOpen,
+    committedValue: hubSliceCommit.state.committedValue,
+    name,
+    emptyValue,
+    clearCommittedFilter: clearHubCommittedFilter,
+    clearFilter: clearHubFilter,
+  })
+  useIsomorphicLayoutEffect(() => {
+    latestHubClearRef.current = {
+      disabled: Boolean(disabled),
+      minSelection: bounds.min,
+      mode: hubSliceCommit.state.mode,
+      isOpen: isHubAdapted ? hubSnapshot.isFacetActive : isOpen,
+      committedValue: hubSliceCommit.state.committedValue,
+      name,
+      emptyValue,
+      clearCommittedFilter: clearHubCommittedFilter,
+      clearFilter: clearHubFilter,
+    }
+  }, [
+    bounds.min,
+    clearHubCommittedFilter,
+    clearHubFilter,
+    disabled,
+    emptyValue,
+    hubSliceCommit.state.committedValue,
+    hubSliceCommit.state.mode,
+    hubSnapshot.isFacetActive,
+    isHubAdapted,
+    isOpen,
+    name,
+  ])
+
+  const handleHubClearCommitted = useCallback(() => {
+    const live = latestHubClearRef.current
+    if (
+      live.disabled ||
+      live.minSelection > 0 ||
+      isUnknownFacetValueEmpty(live.committedValue) ||
+      (live.mode === "staged" && live.isOpen)
+    ) {
+      return
+    }
+    if (live.clearCommittedFilter !== undefined) {
+      live.clearCommittedFilter(live.name, live.emptyValue)
+      return
+    }
+    live.clearFilter?.(live.name, live.emptyValue)
+  }, [])
+
   const shellMode: SysthemeFacetedFilterShellMode<TBreakpoint> = isHubAdapted
     ? {
         kind: "hub-adapted",
@@ -1195,6 +1251,7 @@ function HubResponsiveFacetedFilter<
       edge={hubSnapshot.edge}
       isOpen={isOpen}
       internalPopoverActionsRef={internalPopoverActionsRef}
+      onClearCommitted={handleHubClearCommitted}
       requestOpenHub={requestOpenHub}
       requestClose={requestClose}
       handlePopoverOpenChange={handlePopoverOpenChange}

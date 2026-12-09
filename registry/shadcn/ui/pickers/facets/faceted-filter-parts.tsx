@@ -6,6 +6,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useRef,
   type ComponentProps,
   type ReactNode,
@@ -272,26 +273,23 @@ export function FacetedFilterList({
   })
 
   const handleKeyDown = (event: ComboboxListKeyDownEvent) => {
-    onKeyDown?.(event)
-    if (event.defaultPrevented || state.disabled) {
-      return
-    }
-    if (
+    const isComposing =
       event.nativeEvent.isComposing ||
       event.keyCode === 229 ||
       event.nativeEvent.keyCode === 229
-    ) {
-      event.preventBaseUIHandler()
-      return
-    }
-
     const target = event.target
-    if (
+    const isOutsideOrEditable =
       !(target instanceof Node) ||
       !event.currentTarget.contains(target) ||
       (target !== event.currentTarget && isEditableEventTarget(target))
-    ) {
+    if (isComposing || isOutsideOrEditable) {
       event.preventBaseUIHandler()
+      onKeyDown?.(event)
+      return
+    }
+
+    onKeyDown?.(event)
+    if (event.defaultPrevented || state.disabled) {
       return
     }
 
@@ -1026,6 +1024,7 @@ export function FacetedFilterSelectAll({
   const selection = useFacetedFilterSelection()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
+  const labelId = useId()
   const rawFiltered = Combobox.useFilteredItems<
     FacetOption<string> | FacetGroup<FacetOption<string>>
   >()
@@ -1103,6 +1102,10 @@ export function FacetedFilterSelectAll({
       >
         <CheckboxPrimitive.Root
           {...props}
+          aria-labelledby={
+            props["aria-labelledby"] ??
+            (props["aria-label"] === undefined ? labelId : undefined)
+          }
           checked={allSelected}
           indeterminate={someSelected}
           disabled={resolvedDisabled}
@@ -1117,7 +1120,7 @@ export function FacetedFilterSelectAll({
             {someSelected ? MULTIPLE_MINUS_ICON : MULTIPLE_CHECK_ICON}
           </CheckboxPrimitive.Indicator>
         </CheckboxPrimitive.Root>
-        <span className="min-w-0 flex-1 truncate">
+        <span id={labelId} className="min-w-0 flex-1 truncate">
           {children ?? (allSelected ? deselectAllLabel : selectAllLabel)}
         </span>
       </Label>

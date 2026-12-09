@@ -285,7 +285,10 @@ function SysthemeHoverCardRoot<
   const isMountedRef = useRef(true)
   const restoreSeqRef = useRef(0)
   const commitGenRef = useRef(0)
-  const pendingFocusRestoreRef = useRef<{ cancel: () => void } | null>(null)
+  const pendingFocusRestoreRef = useRef<{
+    cancel: () => void
+    readonly fallbackTrigger: HTMLElement | null
+  } | null>(null)
   const suppressedTriggerFocusRef = useRef<{
     readonly target: HTMLElement
     readonly cleanup: () => void
@@ -306,22 +309,6 @@ function SysthemeHoverCardRoot<
       pendingFocusRestoreRef.current = null
     }
   }, [])
-
-  const armPendingFocusRestore = useCallback(() => {
-    clearPendingFocusRestore()
-    const scheduledAtCommitGen = commitGenRef.current
-    const record = { cancel: () => {} }
-    pendingFocusRestoreRef.current = record
-    record.cancel = scheduleDoubleAnimationFrame(
-      () => {
-        if (pendingFocusRestoreRef.current === record) {
-          pendingFocusRestoreRef.current = null
-        }
-      },
-      () => commitGenRef.current > scheduledAtCommitGen,
-    )
-    return record
-  }, [clearPendingFocusRestore])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -425,59 +412,80 @@ function SysthemeHoverCardRoot<
   const prevAnchoredOpenRef = useRef(anchoredOpen)
   const prevHoverCardSurfaceRef = useRef(isHoverCardSurface)
 
-  const restoreHoverCardFocus = useCallback(() => {
-    if (typeof document === "undefined") {
-      return
-    }
-    const resolvedFinalFocus = controllerResolveFinalFocus(
-      contentFinalFocusRef.current,
-    )
+  const armPendingFocusRestore = useCallback(() => {
+    clearPendingFocusRestore()
+    const scheduledAtCommitGen = commitGenRef.current
     const fallbackTrigger = controllerGetTriggerElement?.() ?? null
-    const seq = ++restoreSeqRef.current
-    const restore = () => {
-      if (
-        !isMountedRef.current ||
-        anchoredOpenRef.current ||
-        restoreSeqRef.current !== seq
-      ) {
+    const record = { cancel: () => {}, fallbackTrigger }
+    pendingFocusRestoreRef.current = record
+    record.cancel = scheduleDoubleAnimationFrame(
+      () => {
+        if (pendingFocusRestoreRef.current === record) {
+          pendingFocusRestoreRef.current = null
+        }
+      },
+      () => commitGenRef.current > scheduledAtCommitGen,
+    )
+    return record
+  }, [clearPendingFocusRestore, controllerGetTriggerElement])
+
+  const restoreHoverCardFocus = useCallback(
+    (capturedFallbackTrigger: HTMLElement | null = null) => {
+      if (typeof document === "undefined") {
         return
       }
-      const target = resolveFinalFocusTarget(
-        resolvedFinalFocus,
-        fallbackTrigger,
-        "keyboard",
+      const resolvedFinalFocus = controllerResolveFinalFocus(
+        contentFinalFocusRef.current,
       )
-      if (typeof target === "boolean" || !target.isConnected) {
-        return
-      }
-      if (document.activeElement !== target) {
-        clearSuppressedTriggerFocus()
-        const onBlur = () => {
-          if (suppressedTriggerFocusRef.current?.target === target) {
-            suppressedTriggerFocusRef.current = null
+      const fallbackTrigger =
+        capturedFallbackTrigger ?? controllerGetTriggerElement?.() ?? null
+      const seq = ++restoreSeqRef.current
+      const restore = () => {
+        if (
+          !isMountedRef.current ||
+          anchoredOpenRef.current ||
+          restoreSeqRef.current !== seq
+        ) {
+          return
+        }
+        const target = resolveFinalFocusTarget(
+          resolvedFinalFocus,
+          fallbackTrigger,
+          "keyboard",
+        )
+        if (typeof target === "boolean" || !target.isConnected) {
+          return
+        }
+        if (document.activeElement !== target) {
+          clearSuppressedTriggerFocus()
+          const onBlur = () => {
+            if (suppressedTriggerFocusRef.current?.target === target) {
+              suppressedTriggerFocusRef.current = null
+            }
+          }
+          target.addEventListener("blur", onBlur, { once: true })
+          suppressedTriggerFocusRef.current = {
+            target,
+            cleanup: () => {
+              target.removeEventListener("blur", onBlur)
+            },
           }
         }
-        target.addEventListener("blur", onBlur, { once: true })
-        suppressedTriggerFocusRef.current = {
-          target,
-          cleanup: () => {
-            target.removeEventListener("blur", onBlur)
-          },
-        }
+        target.focus()
       }
-      target.focus()
-    }
-    // Base UI PreviewCard.Popup has no `finalFocus` prop; defer restoration until after close commit.
-    if (typeof queueMicrotask === "function") {
-      queueMicrotask(restore)
-    } else {
-      restore()
-    }
-  }, [
-    clearSuppressedTriggerFocus,
-    controllerGetTriggerElement,
-    controllerResolveFinalFocus,
-  ])
+      // Base UI PreviewCard.Popup has no `finalFocus` prop; defer restoration until after close commit.
+      if (typeof queueMicrotask === "function") {
+        queueMicrotask(restore)
+      } else {
+        restore()
+      }
+    },
+    [
+      clearSuppressedTriggerFocus,
+      controllerGetTriggerElement,
+      controllerResolveFinalFocus,
+    ],
+  )
 
   useIsomorphicLayoutEffect(() => {
     commitGenRef.current += 1
@@ -491,7 +499,9 @@ function SysthemeHoverCardRoot<
       const pending = pendingFocusRestoreRef.current
       clearPendingFocusRestore()
       if (pending !== null && wasHoverCardSurface && isHoverCardSurface) {
-        restoreHoverCardFocus()
+        restoreHoverCardFocus(
+          pending.fallbackTrigger ?? controllerGetTriggerElement?.() ?? null,
+        )
       }
     } else if (anchoredOpen) {
       restoreSeqRef.current += 1
@@ -500,6 +510,7 @@ function SysthemeHoverCardRoot<
   }, [
     anchoredOpen,
     clearPendingFocusRestore,
+    controllerGetTriggerElement,
     isHoverCardSurface,
     restoreHoverCardFocus,
   ])

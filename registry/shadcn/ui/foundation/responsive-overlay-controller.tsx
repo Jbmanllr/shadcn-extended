@@ -288,6 +288,55 @@ interface InlineTriggerOpenState {
   readonly payload: unknown
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function areInlinePayloadsEquivalent(
+  a: unknown,
+  b: unknown,
+  depth = 0,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (depth >= 6) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!areInlinePayloadsEquivalent(a[i], b[i], depth + 1)) {
+        return false
+      }
+    }
+    return true
+  }
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
+    return false
+  }
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) {
+    return false
+  }
+  for (const key of keysA) {
+    if (
+      !Object.hasOwn(b, key) ||
+      !areInlinePayloadsEquivalent(a[key], b[key], depth + 1)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 const EMPTY_INLINE_OPEN_STATE: InlineTriggerOpenState = Object.freeze({
   activeTriggerId: null,
   payload: undefined,
@@ -743,7 +792,6 @@ export function useResponsiveOverlayController({
     triggerIdProp ?? inlineOpenState.activeTriggerId,
   )
   const handleRef = useRef(handle)
-  const inlineOpenStateRef = useRef(inlineOpenState)
   const clearLastOpenTriggerTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null)
@@ -813,14 +861,12 @@ export function useResponsiveOverlayController({
     effectiveOpenRef.current = effectiveOpen
     disabledRef.current = disabled
     handleRef.current = handle
-    inlineOpenStateRef.current = inlineOpenState
   }, [
     closePrimitive,
     disabled,
     effectiveActionsRef,
     effectiveOpen,
     handle,
-    inlineOpenState,
     onOpenChangeProp,
     primitiveHandleAdapter,
   ])
@@ -1358,15 +1404,20 @@ export function useResponsiveOverlayController({
       inlineTriggerEntriesRef.current.set(triggerId, slot)
       const syncActivePayload = (nextPayload: unknown) => {
         if (
-          handleRef.current === undefined &&
-          activeInlineTriggerIdRef.current === triggerId &&
-          !Object.is(inlineOpenStateRef.current.payload, nextPayload)
+          handleRef.current !== undefined ||
+          activeInlineTriggerIdRef.current !== triggerId
         ) {
-          setInlineOpenState({
-            activeTriggerId: triggerId,
-            payload: nextPayload,
-          })
+          return
         }
+        setInlineOpenState((current) =>
+          current.activeTriggerId === triggerId &&
+          areInlinePayloadsEquivalent(current.payload, nextPayload)
+            ? current
+            : {
+                activeTriggerId: triggerId,
+                payload: nextPayload,
+              },
+        )
       }
       syncActivePayload(initialEntry.payload)
       return {
@@ -1374,8 +1425,14 @@ export function useResponsiveOverlayController({
           if (inlineTriggerEntriesRef.current.get(triggerId) !== slot) {
             return
           }
+          const payloadChanged = !Object.is(
+            slot.entry.payload,
+            nextEntry.payload,
+          )
           slot.entry = nextEntry
-          syncActivePayload(nextEntry.payload)
+          if (payloadChanged) {
+            syncActivePayload(nextEntry.payload)
+          }
         },
         unregister() {
           if (inlineTriggerEntriesRef.current.get(triggerId) === slot) {

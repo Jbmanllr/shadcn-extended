@@ -522,10 +522,19 @@ describe("SysthemeCommand embedded core SSR, isolation, and virtualization", () 
     expect(capturedOnKeyDown).toBeDefined()
 
     const listEl = {
-      contains: (node: unknown) => node === insideOption || node === innerInput,
+      contains: (node: unknown) =>
+        node === insideOption ||
+        node === innerInput ||
+        node === detachedContentEditable,
     }
     const insideOption = { tagName: "DIV", getAttribute: () => "option" }
     const innerInput = { tagName: "INPUT", getAttribute: () => null }
+    const detachedContentEditable = {
+      tagName: "DIV",
+      isContentEditable: false,
+      getAttribute: (attr: string) =>
+        attr === "contenteditable" ? "true" : null,
+    }
     const portaledBtn = { tagName: "BUTTON", getAttribute: () => null }
 
     const runKey = (
@@ -574,6 +583,11 @@ describe("SysthemeCommand embedded core SSR, isolation, and virtualization", () 
     expect(editableResult.reachedBaseUiHandler).toBe(false)
     expect(editableResult.preventDefault).not.toHaveBeenCalled()
 
+    const detachedContentEditableResult = runKey(detachedContentEditable)
+    expect(detachedContentEditableResult.baseUIHandlerPrevented).toBe(true)
+    expect(detachedContentEditableResult.reachedBaseUiHandler).toBe(false)
+    expect(detachedContentEditableResult.preventDefault).not.toHaveBeenCalled()
+
     const imeResult = runKey(insideOption, { isComposing: true })
     expect(imeResult.baseUIHandlerPrevented).toBe(true)
     expect(imeResult.reachedBaseUiHandler).toBe(false)
@@ -582,7 +596,7 @@ describe("SysthemeCommand embedded core SSR, isolation, and virtualization", () 
     const normalResult = runKey(insideOption)
     expect(normalResult.baseUIHandlerPrevented).toBe(false)
     expect(normalResult.reachedBaseUiHandler).toBe(true)
-    expect(callerKeyDown).toHaveBeenCalledTimes(4)
+    expect(callerKeyDown).toHaveBeenCalledTimes(5)
   })
 
   it("does not double-filter keyword matches in implicit function-form list children or useCommandFilteredItems consumers (astra:F9)", () => {

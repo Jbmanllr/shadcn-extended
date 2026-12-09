@@ -201,30 +201,45 @@ export function isHTMLElementInRealm(
 function isHiddenByCssWithinMenu(
   candidate: HTMLElement,
   container: HTMLElement,
+  cssHiddenCache: Map<HTMLElement, boolean>,
 ): boolean {
   const ownerWindow =
     candidate.ownerDocument?.defaultView ?? container.ownerDocument?.defaultView
   if (typeof ownerWindow?.getComputedStyle !== "function") {
     return false
   }
+  const visited: HTMLElement[] = []
   let current: HTMLElement | null = candidate
+  let hidden = false
   while (current !== null && current !== container) {
+    const cached = cssHiddenCache.get(current)
+    if (cached !== undefined) {
+      hidden = cached
+      break
+    }
     const computed = ownerWindow.getComputedStyle(current)
     if (
       computed.display === "none" ||
       computed.visibility === "hidden" ||
       computed.visibility === "collapse"
     ) {
-      return true
+      cssHiddenCache.set(current, true)
+      hidden = true
+      break
     }
+    visited.push(current)
     current = current.parentElement
   }
-  return false
+  for (const node of visited) {
+    cssHiddenCache.set(node, hidden)
+  }
+  return hidden
 }
 
 export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
   const candidates = container.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)
   const items: HTMLElement[] = []
+  const cssHiddenCache = new Map<HTMLElement, boolean>()
 
   for (const candidate of candidates) {
     if (candidate.closest('[role="menu"]') !== container) {
@@ -249,7 +264,7 @@ export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
     ) {
       continue
     }
-    if (isHiddenByCssWithinMenu(candidate, container)) {
+    if (isHiddenByCssWithinMenu(candidate, container, cssHiddenCache)) {
       continue
     }
     items.push(candidate)
@@ -311,16 +326,15 @@ export interface UseMenuAdaptedOpenChangeHandlersOptions<
   ) => void
   readonly isOpenControlled?: boolean | undefined
   readonly open?: boolean | undefined
-  readonly closeParentOnEsc?: boolean | undefined
 }
 
 /**
  * Shared Drawer & Sheet `onOpenChange` guards for menu overlays:
  * - Blocks opens when `disabled` is true via `eventDetails.cancel()`.
- * - Intercepts `Escape` / `close-watcher` on Sheet to pop one Action Sheet
- *   drill-down level before allowing the root Sheet to dismiss (unless
- *   `closeParentOnEsc` is `true`, in which case `Escape` dismisses the entire
- *   menu stack cleanly).
+ * - Delegates `Escape` / `close-watcher` on Sheet to `drilldownController`
+ *   so the active Action Sheet submenu entry enforces its effective
+ *   `closeParentOnEsc` policy and atomic parent/child vetoes before allowing
+ *   the root Sheet to dismiss.
  * - Preserves Sheet drill-down depth on ignored controlled dismissal requests
  *   and silently resets drill-down once when controlled `open` transitions
  *   `true -> false` or `disabled` transitions `false -> true`.

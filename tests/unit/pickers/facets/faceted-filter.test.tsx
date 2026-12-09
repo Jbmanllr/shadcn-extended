@@ -1,6 +1,6 @@
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   FacetedFilter,
@@ -1202,5 +1202,130 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     )
     expect(triggerHtml).toContain("any-pointer-coarse:after:start-0")
     expect(triggerHtml).not.toContain("any-pointer-coarse:after:-inset-2.5")
+  })
+
+  it("calls preventBaseUIHandler for editable descendants, portaled targets, and IME even when event.defaultPrevented is already true (#11)", () => {
+    class FakeNode {
+      readonly tagName: string
+      readonly children = new Set<FakeNode>()
+      constructor(tagName: string) {
+        this.tagName = tagName
+      }
+      contains(other: unknown): boolean {
+        return other === this || this.children.has(other as FakeNode)
+      }
+      getAttribute(): string | null {
+        return null
+      }
+    }
+
+    vi.stubGlobal("Node", FakeNode)
+    try {
+      let capturedOnKeyDown:
+        ((event: Record<string, unknown>) => void) | undefined
+      const callerKeyDown = vi.fn()
+
+      renderToString(
+        <FacetedFilterInline items={STATUS_ITEMS} selectionMode="multiple">
+          <FacetedFilterList
+            onKeyDown={callerKeyDown}
+            render={(props) => {
+              capturedOnKeyDown = props.onKeyDown as
+                ((event: Record<string, unknown>) => void) | undefined
+              return <div {...props} />
+            }}
+          >
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>,
+      )
+
+      expect(capturedOnKeyDown).toBeTypeOf("function")
+
+      const listEl = new FakeNode("DIV")
+      const innerInput = new FakeNode("INPUT")
+      listEl.children.add(innerInput)
+      const outsideButton = new FakeNode("BUTTON")
+
+      const dispatchKey = (
+        target: unknown,
+        opts?: { defaultPrevented?: boolean; isComposing?: boolean },
+      ) => {
+        const event: Record<string, unknown> = {
+          key: "Enter",
+          keyCode: opts?.isComposing ? 229 : 13,
+          defaultPrevented: opts?.defaultPrevented ?? false,
+          nativeEvent: {
+            isComposing: opts?.isComposing ?? false,
+            keyCode: opts?.isComposing ? 229 : 13,
+          },
+          currentTarget: listEl,
+          target,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn(),
+        }
+        capturedOnKeyDown!(event)
+        return Boolean(event.baseUIHandlerPrevented)
+      }
+
+      // Editable descendant already called preventDefault() on Enter -> must still prevent Base UI handler!
+      expect(dispatchKey(innerInput, { defaultPrevented: true })).toBe(true)
+      // Portaled target outside list with defaultPrevented -> must still prevent Base UI handler!
+      expect(dispatchKey(outsideButton, { defaultPrevented: true })).toBe(true)
+      // Active IME composition with defaultPrevented -> must still prevent Base UI handler!
+      expect(
+        dispatchKey(listEl, { defaultPrevented: true, isComposing: true }),
+      ).toBe(true)
+      expect(callerKeyDown).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("links FacetedFilterSelectAll checkbox to its label span via aria-labelledby during SSR before hydration (#17a)", () => {
+    const defaultHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterSelectAll />
+      </FacetedFilterInline>,
+    )
+
+    const checkboxTag =
+      defaultHtml.match(
+        /<span[^>]*data-slot="faceted-filter-select-all"[^>]*>/,
+      )?.[0] ?? ""
+    const labelledBy = checkboxTag.match(/aria-labelledby="([^"]+)"/)?.[1]
+    expect(labelledBy).toBeTruthy()
+    expect(defaultHtml).toContain(
+      `<span id="${labelledBy}" class="min-w-0 flex-1 truncate">Select all</span>`,
+    )
+
+    // Explicit aria-label omits auto aria-labelledby
+    const ariaLabelHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterSelectAll aria-label="Choose all items" />
+      </FacetedFilterInline>,
+    )
+    const ariaLabelCheckboxTag =
+      ariaLabelHtml.match(
+        /<span[^>]*data-slot="faceted-filter-select-all"[^>]*>/,
+      )?.[0] ?? ""
+    expect(ariaLabelCheckboxTag).toContain('aria-label="Choose all items"')
+    expect(ariaLabelCheckboxTag).not.toContain("aria-labelledby=")
+
+    // Explicit aria-labelledby wins over generated labelId
+    const explicitLabelledByHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterSelectAll aria-labelledby="custom-label-id" />
+      </FacetedFilterInline>,
+    )
+    const explicitCheckboxTag =
+      explicitLabelledByHtml.match(
+        /<span[^>]*data-slot="faceted-filter-select-all"[^>]*>/,
+      )?.[0] ?? ""
+    expect(explicitCheckboxTag).toContain('aria-labelledby="custom-label-id"')
   })
 })

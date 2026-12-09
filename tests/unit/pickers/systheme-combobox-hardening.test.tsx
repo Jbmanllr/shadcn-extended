@@ -1,5 +1,3 @@
-import { Combobox } from "@base-ui/react/combobox"
-import { Field } from "@base-ui/react/field"
 import { mergeProps } from "@base-ui/react/merge-props"
 import type {
   ComponentProps,
@@ -7,40 +5,56 @@ import type {
   ReactNode,
 } from "react"
 import { renderToString } from "react-dom/server"
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest"
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from "vitest"
 
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import {
-  useSelectionCommitContext,
-  type SelectionCommitContextValue,
-} from "@/components/ui/selection-commit"
-import {
-  SysthemeCombobox,
-  SysthemeComboboxApply,
-  SysthemeComboboxCancel,
-  SysthemeComboboxChip,
-  SysthemeComboboxChips,
-  SysthemeComboboxChipsInput,
-  SysthemeComboboxClear,
-  SysthemeComboboxContent,
-  SysthemeComboboxInput,
-  SysthemeComboboxItem,
-  SysthemeComboboxList,
-  SysthemeComboboxReset,
-  SysthemeComboboxSearch,
-  SysthemeComboboxTrigger,
-  SysthemeComboboxValue,
-  type SysthemeComboboxChipsInputProps,
-  type SysthemeComboboxInputProps,
+import type { SelectionCommitContextValue } from "@/components/ui/selection-commit"
+import type {
+  SysthemeComboboxChipsInputProps,
+  SysthemeComboboxInputProps,
 } from "@/components/ui/systheme-combobox"
-import {
-  guardComboboxImeKeyDown,
-  useSysthemeComboboxContext,
-  type ComboboxContentScopeContext as _Scope,
-} from "@/components/ui/systheme-combobox-core"
 import type { SysthemeComboboxContextValue } from "@/components/ui/systheme-combobox-helpers"
 
-const comboboxHostCapture = vi.hoisted(() => ({
+type ComboboxPrimitiveModule = typeof import("@base-ui/react/combobox")
+type FieldModule = typeof import("@base-ui/react/field")
+type ResponsiveProviderModule =
+  typeof import("@/components/ui/responsive-provider")
+type SelectionCommitModule = typeof import("@/components/ui/selection-commit")
+type SysthemeComboboxModule = typeof import("@/components/ui/systheme-combobox")
+type SysthemeComboboxCoreModule =
+  typeof import("@/components/ui/systheme-combobox-core")
+
+let Combobox: ComboboxPrimitiveModule["Combobox"]
+let Field: FieldModule["Field"]
+let ResponsiveProvider: ResponsiveProviderModule["ResponsiveProvider"]
+let useSelectionCommitContext: SelectionCommitModule["useSelectionCommitContext"]
+let SysthemeCombobox: SysthemeComboboxModule["SysthemeCombobox"]
+let SysthemeComboboxApply: SysthemeComboboxModule["SysthemeComboboxApply"]
+let SysthemeComboboxCancel: SysthemeComboboxModule["SysthemeComboboxCancel"]
+let SysthemeComboboxChip: SysthemeComboboxModule["SysthemeComboboxChip"]
+let SysthemeComboboxChips: SysthemeComboboxModule["SysthemeComboboxChips"]
+let SysthemeComboboxChipsInput: SysthemeComboboxModule["SysthemeComboboxChipsInput"]
+let SysthemeComboboxClear: SysthemeComboboxModule["SysthemeComboboxClear"]
+let SysthemeComboboxContent: SysthemeComboboxModule["SysthemeComboboxContent"]
+let SysthemeComboboxInput: SysthemeComboboxModule["SysthemeComboboxInput"]
+let SysthemeComboboxItem: SysthemeComboboxModule["SysthemeComboboxItem"]
+let SysthemeComboboxList: SysthemeComboboxModule["SysthemeComboboxList"]
+let SysthemeComboboxReset: SysthemeComboboxModule["SysthemeComboboxReset"]
+let SysthemeComboboxSearch: SysthemeComboboxModule["SysthemeComboboxSearch"]
+let SysthemeComboboxTrigger: SysthemeComboboxModule["SysthemeComboboxTrigger"]
+let SysthemeComboboxValue: SysthemeComboboxModule["SysthemeComboboxValue"]
+let guardComboboxImeKeyDown: SysthemeComboboxCoreModule["guardComboboxImeKeyDown"]
+let useSysthemeComboboxContext: SysthemeComboboxCoreModule["useSysthemeComboboxContext"]
+
+const comboboxHostCapture = {
   onValueChange: null as
     ((value: unknown, details: Record<string, unknown>) => void) | null,
   onInputValueChange: null as
@@ -50,95 +64,146 @@ const comboboxHostCapture = vi.hoisted(() => ({
   inlineAdaptedDrawer: false,
   fieldBridgeOverride: null as Record<string, unknown> | null,
   lastCommittedProxyProps: null as Record<string, unknown> | null,
-}))
+}
 
-vi.mock("@/components/ui/picker-form-field", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/ui/picker-form-field")>()
-  return {
-    ...actual,
-    PickerFieldBoundary(
-      props: ComponentProps<typeof actual.PickerFieldBoundary>,
-    ) {
-      const override = comboboxHostCapture.fieldBridgeOverride
-      if (
-        override !== null &&
-        props.active &&
-        typeof props.children === "function"
+beforeAll(async () => {
+  vi.resetModules()
+
+  vi.doMock("@/components/ui/picker-form-field", async (importOriginal) => {
+    const actual =
+      await importOriginal<typeof import("@/components/ui/picker-form-field")>()
+    return {
+      ...actual,
+      PickerFieldBoundary(
+        props: ComponentProps<typeof actual.PickerFieldBoundary>,
       ) {
-        const renderChild = props.children
-        return actual.PickerFieldBoundary({
-          ...props,
-          children: (ctx) =>
-            renderChild({
-              ...ctx,
-              ...override,
-            } as typeof ctx),
-        })
-      }
-      return actual.PickerFieldBoundary(props)
-    },
-    PickerCommittedFormProxy(
-      props: ComponentProps<typeof actual.PickerCommittedFormProxy>,
-    ) {
-      comboboxHostCapture.lastCommittedProxyProps = props as unknown as Record<
-        string,
-        unknown
-      >
-      return actual.PickerCommittedFormProxy(props)
-    },
-  }
+        const override = comboboxHostCapture.fieldBridgeOverride
+        if (
+          override !== null &&
+          props.active &&
+          typeof props.children === "function"
+        ) {
+          const renderChild = props.children
+          return actual.PickerFieldBoundary({
+            ...props,
+            children: (ctx) =>
+              renderChild({
+                ...ctx,
+                ...override,
+              } as typeof ctx),
+          })
+        }
+        return actual.PickerFieldBoundary(props)
+      },
+      PickerCommittedFormProxy(
+        props: ComponentProps<typeof actual.PickerCommittedFormProxy>,
+      ) {
+        comboboxHostCapture.lastCommittedProxyProps =
+          props as unknown as Record<string, unknown>
+        return actual.PickerCommittedFormProxy(props)
+      },
+    }
+  })
+
+  vi.doMock("@base-ui/react/combobox", async (importOriginal) => {
+    const actual = await importOriginal<ComboboxPrimitiveModule>()
+    const RootProxy = (props: ComponentProps<typeof actual.Combobox.Root>) => {
+      comboboxHostCapture.onValueChange = (props.onValueChange ?? null) as
+        ((value: unknown, details: Record<string, unknown>) => void) | null
+      comboboxHostCapture.onInputValueChange = (props.onInputValueChange ??
+        null) as
+        ((query: string, details: Record<string, unknown>) => void) | null
+      return actual.Combobox.Root(props)
+    }
+    const TriggerProxy = (
+      props: ComponentProps<typeof actual.Combobox.Trigger>,
+    ) => {
+      comboboxHostCapture.lastTriggerProps = props as Record<string, unknown>
+      const ActualTrigger = actual.Combobox.Trigger
+      return <ActualTrigger {...props} />
+    }
+    const InputProxy = (
+      props: ComponentProps<typeof actual.Combobox.Input>,
+    ) => {
+      comboboxHostCapture.lastInputProps = props as Record<string, unknown>
+      const ActualInput = actual.Combobox.Input
+      return <ActualInput {...props} />
+    }
+    return {
+      ...actual,
+      Combobox: Object.assign({}, actual.Combobox, {
+        Root: RootProxy,
+        Trigger: TriggerProxy,
+        Input: InputProxy,
+      }),
+    }
+  })
+
+  vi.doMock("@/components/ui/responsive-overlay", async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/components/ui/responsive-overlay")
+      >()
+    return {
+      ...actual,
+      ResponsiveDrawerContentShell(
+        props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
+      ) {
+        if (comboboxHostCapture.inlineAdaptedDrawer) {
+          return (
+            <div data-test-inline-drawer="">{props.children as ReactNode}</div>
+          )
+        }
+        return actual.ResponsiveDrawerContentShell(props)
+      },
+    }
+  })
+
+  const [
+    comboboxPrimitiveMod,
+    fieldMod,
+    responsiveProviderMod,
+    selectionCommitMod,
+    comboboxMod,
+    comboboxCoreMod,
+  ] = await Promise.all([
+    import("@base-ui/react/combobox"),
+    import("@base-ui/react/field"),
+    import("@/components/ui/responsive-provider"),
+    import("@/components/ui/selection-commit"),
+    import("@/components/ui/systheme-combobox"),
+    import("@/components/ui/systheme-combobox-core"),
+  ])
+
+  ;({ Combobox } = comboboxPrimitiveMod)
+  ;({ Field } = fieldMod)
+  ;({ ResponsiveProvider } = responsiveProviderMod)
+  ;({ useSelectionCommitContext } = selectionCommitMod)
+  ;({
+    SysthemeCombobox,
+    SysthemeComboboxApply,
+    SysthemeComboboxCancel,
+    SysthemeComboboxChip,
+    SysthemeComboboxChips,
+    SysthemeComboboxChipsInput,
+    SysthemeComboboxClear,
+    SysthemeComboboxContent,
+    SysthemeComboboxInput,
+    SysthemeComboboxItem,
+    SysthemeComboboxList,
+    SysthemeComboboxReset,
+    SysthemeComboboxSearch,
+    SysthemeComboboxTrigger,
+    SysthemeComboboxValue,
+  } = comboboxMod)
+  ;({ guardComboboxImeKeyDown, useSysthemeComboboxContext } = comboboxCoreMod)
 })
 
-vi.mock("@base-ui/react/combobox", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@base-ui/react/combobox")>()
-  const RootProxy = (props: ComponentProps<typeof actual.Combobox.Root>) => {
-    comboboxHostCapture.onValueChange = (props.onValueChange ?? null) as
-      ((value: unknown, details: Record<string, unknown>) => void) | null
-    comboboxHostCapture.onInputValueChange = (props.onInputValueChange ??
-      null) as
-      ((query: string, details: Record<string, unknown>) => void) | null
-    return actual.Combobox.Root(props)
-  }
-  const TriggerProxy = (
-    props: ComponentProps<typeof actual.Combobox.Trigger>,
-  ) => {
-    comboboxHostCapture.lastTriggerProps = props as Record<string, unknown>
-    const ActualTrigger = actual.Combobox.Trigger
-    return <ActualTrigger {...props} />
-  }
-  const InputProxy = (props: ComponentProps<typeof actual.Combobox.Input>) => {
-    comboboxHostCapture.lastInputProps = props as Record<string, unknown>
-    const ActualInput = actual.Combobox.Input
-    return <ActualInput {...props} />
-  }
-  return {
-    ...actual,
-    Combobox: Object.assign({}, actual.Combobox, {
-      Root: RootProxy,
-      Trigger: TriggerProxy,
-      Input: InputProxy,
-    }),
-  }
-})
-
-vi.mock("@/components/ui/responsive-overlay", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/components/ui/responsive-overlay")>()
-  return {
-    ...actual,
-    ResponsiveDrawerContentShell(
-      props: ComponentProps<typeof actual.ResponsiveDrawerContentShell>,
-    ) {
-      if (comboboxHostCapture.inlineAdaptedDrawer) {
-        return (
-          <div data-test-inline-drawer="">{props.children as ReactNode}</div>
-        )
-      }
-      return actual.ResponsiveDrawerContentShell(props)
-    },
-  }
+afterAll(() => {
+  vi.doUnmock("@/components/ui/picker-form-field")
+  vi.doUnmock("@base-ui/react/combobox")
+  vi.doUnmock("@/components/ui/responsive-overlay")
+  vi.resetModules()
 })
 
 function makeDetails(reason: string, extra?: Record<string, unknown>) {
@@ -851,5 +916,65 @@ describe("SysthemeCombobox hardening regressions", () => {
 
     onAutofill!("Mars", { nativeEvent: new Event("change") })
     expect(onValueChange).toHaveBeenCalledTimes(2)
+  })
+
+  it("ignores no-op browser autofill matching committed value without firing redundant onValueChange or discarding Staged Draft (#5)", () => {
+    const onValueChange = vi.fn()
+    let capturedCommit: SelectionCommitContextValue<unknown> | null = null
+    const collection = Combobox.createItems(
+      [
+        { code: "US", name: "United States" },
+        { code: "JP", name: "Japan" },
+      ],
+      {
+        getValue: (c) => c.code,
+        getLabel: (c) => c.name,
+      },
+    )
+
+    function CommitProbe() {
+      capturedCommit = useSelectionCommitContext()
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <SysthemeCombobox
+          responsive={{ base: "drawer" }}
+          commitMode="staged"
+          name="country"
+          autoComplete="country-name"
+          defaultValue="US"
+          items={collection}
+          onValueChange={onValueChange}
+        >
+          <CommitProbe />
+          <SysthemeComboboxInput placeholder="Country" />
+        </SysthemeCombobox>
+      </ResponsiveProvider>,
+    )
+
+    expect(capturedCommit).not.toBeNull()
+    const discardSpy = vi.spyOn(capturedCommit!.actions, "discard")
+    const onAutofill = comboboxHostCapture.lastCommittedProxyProps
+      ?.onAutofill as
+      ((nextText: string, event: { nativeEvent: Event }) => void) | undefined
+    expect(onAutofill).toBeTypeOf("function")
+
+    // No-op autofill matching current committed value must NOT fire onValueChange or discard Staged Draft
+    onAutofill!("united states", { nativeEvent: new Event("change") })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(discardSpy).not.toHaveBeenCalled()
+
+    // Autofill matching a different option fires onValueChange and discards Staged Draft
+    onAutofill!("japan", { nativeEvent: new Event("change") })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("JP", expect.anything())
+    expect(discardSpy).toHaveBeenCalledTimes(1)
+
+    // Repeat autofill for the newly committed value is also a no-op
+    onAutofill!("jp", { nativeEvent: new Event("change") })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(discardSpy).toHaveBeenCalledTimes(1)
   })
 })
