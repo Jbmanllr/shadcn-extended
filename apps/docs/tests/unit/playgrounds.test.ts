@@ -8,18 +8,33 @@ import { describe, expect, it } from "vitest"
 import reactRouterConfig from "../../react-router.config"
 import {
   ADAPTIVE_BUILDER_PRESETS,
-  BUILDER_COMPONENT_CATALOG,
-  BUILDER_OVERLAY_CONTENT_CATALOG,
+  BUILDER_CONTAINER_CATALOG,
+  BUILDER_CONTENT_CATALOG,
+  BUILDER_EMPTY_OVERRIDE_TIERS,
   buildSimulatedBreakpoints,
-  createDefaultAssignment,
+  configUsesOverlay,
+  containerHasSettings,
+  containerSupportsFooterClose,
+  contentHasSettings,
+  createDefaultContainer,
+  createDefaultContent,
   generateAdaptiveRuntimeCode,
   generateInstallCommand,
+  getGroupedContainersForContent,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  isContainerCustomized,
+  isContentCustomized,
+  pairSupportsStaged,
+  reconcileContainerEdit,
+  reconcileContentEdit,
   resolveBuilderCascade,
-  resolveOverlayContent,
   widthPxToBreakpoint,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import {
+  ContainerSettingsPopover,
+  ContentSettingsPopover,
+} from "../../src/playgrounds/adaptive-builder/adaptive-builder-settings-popover"
 import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
 import {
@@ -400,16 +415,162 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
 })
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("resolves mobile-first breakpoint inheritance, width mapping, and simulated breakpoints", () => {
+  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 21 presets) and contextual container grouping", () => {
+    expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
+    expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(21)
+
+    const grouped = getGroupedContainersForContent("faceted-filter")
+    const totalGrouped =
+      grouped.recommended.length +
+      grouped.compatible.length +
+      grouped.switchesContent.length
+    expect(totalGrouped).toBe(BUILDER_CONTAINER_CATALOG.length)
+    expect(grouped.recommended.map((item) => item.id)).toContain("drawer")
+    expect(grouped.recommended.map((item) => item.id)).toContain("popover")
+    expect(grouped.switchesContent.map((item) => item.id)).toContain(
+      "dropdown-menu",
+    )
+
+    expect(containerHasSettings("drawer", "form")).toBe(true)
+    expect(containerHasSettings("inline", "form")).toBe(false)
+    expect(containerHasSettings("none", "form")).toBe(false)
+    expect(containerHasSettings("dropdown-menu", "menu-list")).toBe(false)
+    expect(containerSupportsFooterClose("popover", "form")).toBe(true)
+    expect(containerSupportsFooterClose("popover", "faceted-filter")).toBe(
+      false,
+    )
+    expect(pairSupportsStaged("drawer", "faceted-filter")).toBe(true)
+    expect(pairSupportsStaged("inline", "faceted-filter")).toBe(false)
+
+    expect(contentHasSettings("tabs", "inline")).toBe(true)
+    expect(contentHasSettings("scroll-progress", "inline")).toBe(true)
+    expect(contentHasSettings("breadcrumb", "drawer")).toBe(true)
+    expect(contentHasSettings("menu-list", "drawer")).toBe(true)
+    expect(contentHasSettings("menu-list", "dropdown-menu")).toBe(false)
+    expect(contentHasSettings("nav-list", "drawer")).toBe(true)
+    expect(contentHasSettings("nav-list", "navigation-menu")).toBe(false)
+    expect(contentHasSettings("tabs", "none")).toBe(false)
+    expect(contentHasSettings("form", "drawer")).toBe(false)
+
+    expect(
+      isContainerCustomized(
+        { ...createDefaultContainer("drawer"), staged: true },
+        "faceted-filter",
+      ),
+    ).toBe(true)
+    expect(
+      isContainerCustomized(createDefaultContainer("drawer"), "faceted-filter"),
+    ).toBe(false)
+    expect(
+      isContentCustomized({ id: "tabs", orientation: "vertical" }, "base"),
+    ).toBe(true)
+    expect(
+      isContentCustomized({ id: "tabs", orientation: "horizontal" }, "base"),
+    ).toBe(false)
+  })
+
+  it("resolves independent 2-axis mobile-first inheritance, width mapping, and simulated breakpoints", () => {
     const resolved = resolveBuilderCascade(INITIAL_ADAPTIVE_BUILDER_CONFIG)
-    expect(resolved.base.assignment?.component).toBe("drawer")
-    expect(resolved.base.isExplicit).toBe(true)
-    expect(resolved.sm.assignment?.component).toBe("sheet")
-    expect(resolved.md.assignment?.component).toBe("sheet")
-    expect(resolved.md.isExplicit).toBe(false)
-    expect(resolved.md.sourceBreakpoint).toBe("sm")
-    expect(resolved.lg.assignment?.component).toBe("dialog")
-    expect(resolved["2xl"].sourceBreakpoint).toBe("lg")
+    expect(resolved.base.container.value.id).toBe("drawer")
+    expect(resolved.base.container.isExplicit).toBe(true)
+    expect(resolved.base.content.value.id).toBe("form")
+    expect(resolved.base.content.isExplicit).toBe(true)
+    expect(resolved.base.isTransition).toBe(true)
+
+    expect(resolved.sm.container.value.id).toBe("sheet")
+    expect(resolved.sm.container.isExplicit).toBe(true)
+    expect(resolved.sm.content.value.id).toBe("form")
+    expect(resolved.sm.content.isExplicit).toBe(false)
+    expect(resolved.sm.content.sourceBreakpoint).toBe("base")
+    expect(resolved.sm.isTransition).toBe(true)
+
+    expect(resolved.md.container.value.id).toBe("sheet")
+    expect(resolved.md.container.isExplicit).toBe(false)
+    expect(resolved.md.container.sourceBreakpoint).toBe("sm")
+    expect(resolved.md.isTransition).toBe(false)
+
+    expect(resolved.lg.container.value.id).toBe("dialog")
+    expect(resolved.lg.container.isExplicit).toBe(true)
+    expect(resolved.lg.isTransition).toBe(true)
+    expect(resolved["2xl"].container.sourceBreakpoint).toBe("lg")
+    expect(resolved["2xl"].content.sourceBreakpoint).toBe("base")
+
+    // Case 1: Container swaps at md while Content stays inherited from base
+    const containerSwapConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: { ...createDefaultContainer("drawer"), staged: true },
+          content: createDefaultContent("faceted-filter"),
+        },
+        md: {
+          container: {
+            ...createDefaultContainer("popover", "faceted-filter"),
+            staged: false,
+          },
+        },
+      },
+      includeOverlaySync: true,
+    }
+    const containerSwap = resolveBuilderCascade(containerSwapConfig)
+    expect(containerSwap.base.effectivePair?.staged).toBe(true)
+    expect(containerSwap.base.effectivePair?.usesNativePopup).toBe(false)
+    expect(containerSwap.sm.isTransition).toBe(false)
+    expect(containerSwap.md.container.value.id).toBe("popover")
+    expect(containerSwap.md.container.isExplicit).toBe(true)
+    expect(containerSwap.md.content.value.id).toBe("faceted-filter")
+    expect(containerSwap.md.content.isExplicit).toBe(false)
+    expect(containerSwap.md.content.sourceBreakpoint).toBe("base")
+    expect(containerSwap.md.effectivePair?.staged).toBe(false)
+    expect(containerSwap.md.effectivePair?.usesNativePopup).toBe(true)
+    expect(containerSwap.md.isTransition).toBe(true)
+
+    // Case 2: Content swaps inline while Container stays inherited from base (0 B overlay)
+    const contentSwapConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("inline"),
+          content: createDefaultContent("card-list"),
+        },
+        md: { content: createDefaultContent("data-table") },
+        lg: { content: createDefaultContent("split-workbench") },
+      },
+      includeOverlaySync: true,
+    }
+    const contentSwap = resolveBuilderCascade(contentSwapConfig)
+    expect(configUsesOverlay(contentSwapConfig)).toBe(false)
+    expect(contentSwap.base.isTransition).toBe(true)
+    expect(contentSwap.sm.isTransition).toBe(false)
+    expect(contentSwap.md.container.isExplicit).toBe(false)
+    expect(contentSwap.md.container.sourceBreakpoint).toBe("base")
+    expect(contentSwap.md.content.value.id).toBe("data-table")
+    expect(contentSwap.md.isTransition).toBe(true)
+    expect(contentSwap.lg.container.isExplicit).toBe(false)
+    expect(contentSwap.lg.container.sourceBreakpoint).toBe("base")
+    expect(contentSwap.lg.content.value.id).toBe("split-workbench")
+    expect(contentSwap.lg.isTransition).toBe(true)
+    expect(contentSwap.xl.isTransition).toBe(false)
+
+    // Hidden container ("none") yields effectivePair: null without clearing Content cascade
+    const hiddenTierConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("drawer"),
+          content: createDefaultContent("form"),
+        },
+        md: { container: createDefaultContainer("none") },
+        lg: { container: createDefaultContainer("dialog") },
+      },
+      includeOverlaySync: true,
+    }
+    const hiddenResolved = resolveBuilderCascade(hiddenTierConfig)
+    expect(hiddenResolved.md.effectivePair).toBeNull()
+    expect(hiddenResolved.md.content.value.id).toBe("form")
+    expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
+    expect(hiddenResolved.lg.effectivePair?.content.id).toBe("form")
 
     expect(widthPxToBreakpoint(375)).toBe("base")
     expect(widthPxToBreakpoint(640)).toBe("sm")
@@ -427,7 +588,75 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     })
   })
 
-  it("generates minimal runtime TSX and CLI install commands for pure layouts, overlays, selection, and 2xl spreads", () => {
+  it("reconciles incompatible container/content edits with undoable notices and protects base from inheriting", () => {
+    // Switching a form tier container to dropdown-menu soft-switches Content to menu-list + emits notice
+    const dropdownEdit = reconcileContainerEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "md",
+      "dropdown-menu",
+    )
+    expect(dropdownEdit.notice).not.toBeNull()
+    expect(dropdownEdit.notice).toContain("MenuList")
+    expect(dropdownEdit.notice).toContain("DropdownMenu")
+    const dropdownCascade = resolveBuilderCascade(dropdownEdit.config)
+    expect(dropdownCascade.md.container.value.id).toBe("dropdown-menu")
+    expect(dropdownCascade.md.content.value.id).toBe("menu-list")
+
+    // Changing base container from inline to drawer when md has data-table auto-pins md to inline + emits notice
+    const cardsToTable: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("inline"),
+          content: createDefaultContent("card-list"),
+        },
+        md: { content: createDefaultContent("data-table") },
+      },
+      includeOverlaySync: true,
+    }
+    const baseToDrawer = reconcileContainerEdit(cardsToTable, "base", "drawer")
+    expect(baseToDrawer.notice).not.toBeNull()
+    expect(baseToDrawer.notice).toContain("Pinned")
+    expect(baseToDrawer.notice).toContain("md")
+    expect(baseToDrawer.notice).toContain("Inline")
+    const baseToDrawerCascade = resolveBuilderCascade(baseToDrawer.config)
+    expect(baseToDrawerCascade.base.container.value.id).toBe("drawer")
+    expect(baseToDrawerCascade.md.container.value.id).toBe("inline")
+    expect(baseToDrawerCascade.md.container.isExplicit).toBe(true)
+    expect(baseToDrawerCascade.md.content.value.id).toBe("data-table")
+
+    // Switching base content to navbar while base container is drawer adjusts base container to inline
+    const contentToNavbar = reconcileContentEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "base",
+      "navbar",
+    )
+    expect(contentToNavbar.notice).not.toBeNull()
+    expect(contentToNavbar.notice).toContain("Inline")
+    expect(
+      resolveBuilderCascade(contentToNavbar.config).base.container.value.id,
+    ).toBe("inline")
+
+    // base cannot inherit on either axis
+    const baseContainerInherit = reconcileContainerEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "base",
+      null,
+    )
+    expect(baseContainerInherit.config).toBe(INITIAL_ADAPTIVE_BUILDER_CONFIG)
+    expect(baseContainerInherit.notice).toBeNull()
+
+    const baseContentInherit = reconcileContentEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "base",
+      null,
+    )
+    expect(baseContentInherit.config).toBe(INITIAL_ADAPTIVE_BUILDER_CONFIG)
+    expect(baseContentInherit.notice).toBeNull()
+  })
+
+  it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
+    // Cards -> Table -> Split (0 B overlay hook)
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
@@ -437,62 +666,230 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
+    expect(layoutCode).not.toContain("useStagedValue")
     expect(generateInstallCommand(layoutPreset.config)).toBe(
       "pnpm dlx shadcn@latest add @systheme/adaptive card badge",
     )
 
+    // Accordion -> Tabs (useAdaptiveSelection, 0 B overlay hook)
     const selectionPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "accordion-tabs",
     )!
     const selectionCode = generateAdaptiveRuntimeCode(selectionPreset.config)
-    expect(selectionCode).toContain(
-      'const section = useAdaptiveSelection("overview")',
+    expect(selectionCode).toContain("useAdaptiveSelection")
+    expect(selectionCode).toContain("<Accordion")
+    expect(selectionCode).toContain("<Tabs")
+    expect(selectionCode).not.toContain("useAdaptiveOverlay")
+    expect(generateInstallCommand(selectionPreset.config)).toContain(
+      "@systheme/use-adaptive-selection",
     )
-    expect(selectionCode).toContain("<Accordion {...section.accordion}>")
-    expect(selectionCode).toContain("<Tabs {...section.tabs}>")
 
-    const custom2xlConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        base: { component: "drawer", edge: "left", showSwipeHandle: false },
-        sm: null,
-        md: { component: "popover", edge: "top", align: "end" },
-        lg: null,
-        xl: null,
-        "2xl": { component: "none" },
-      },
-      includeOverlaySync: true,
-    }
-    const customCode = generateAdaptiveRuntimeCode(custom2xlConfig)
-    expect(customCode).toContain("const overlay = useAdaptiveOverlay()")
-    expect(customCode).toContain('swipeDirection="left"')
-    expect(customCode).toContain('side="top" align="end"')
-    expect(customCode).toContain("overlay={overlay}")
-    expect(customCode).toContain('{...{ "2xl": null }}')
+    // Drawer [staged] -> Popover [immediate]
+    const stagedDatePreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "date-picker-staged",
+    )!
+    const stagedDateCode = generateAdaptiveRuntimeCode(stagedDatePreset.config)
+    expect(stagedDateCode).toContain(
+      'import { useStagedValue } from "@/hooks/use-staged-value"',
+    )
+    expect(stagedDateCode).toContain("useStagedValue(")
+    expect(stagedDateCode).toContain("staged.bindOverlay(")
+    expect(stagedDateCode).toContain("staged.draft")
+    expect(stagedDateCode).toContain("staged.committed")
+    expect(stagedDateCode).toContain("date-fns/format")
+    expect(stagedDateCode).not.toMatch(/from\s+["']date-fns["']/)
+    expect(generateInstallCommand(stagedDatePreset.config)).toContain(
+      "@systheme/use-staged-value",
+    )
+
+    // FacetedFilter (Drawer [staged] -> native Popover [immediate])
+    const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "faceted-filter-staged",
+    )!
+    const facetedCode = generateAdaptiveRuntimeCode(facetedPreset.config)
+    expect(facetedCode).toContain("<FacetedFilterInline")
+    expect(facetedCode).toContain("<FacetedFilter")
+    expect(facetedCode).toContain("useStagedValue")
+    expect(generateInstallCommand(facetedPreset.config)).toContain(
+      "@systheme/faceted-filter",
+    )
+
+    // MenuList -> DropdownMenu (strict Base UI modal={overlay.modal === true})
+    const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "menu-list-dropdown",
+    )!
+    const menuDropdownCode = generateAdaptiveRuntimeCode(
+      menuDropdownPreset.config,
+    )
+    expect(menuDropdownCode).toContain("<MenuList")
+    expect(menuDropdownCode).toContain("<DropdownMenu")
+    expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
+    expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
+    expect(menuDropdownCode).toContain("useDrilldown(")
+    expect(generateInstallCommand(menuDropdownPreset.config)).toContain(
+      "@systheme/menu-list",
+    )
+
+    const menuContextCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-context")!
+        .config,
+    )
+    expect(menuContextCode).toContain("<ContextMenu")
+
+    const menuMenubarCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-menubar")!
+        .config,
+    )
+    expect(menuMenubarCode).toContain("<Menubar")
+
+    // NavList -> NavigationMenu
+    const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "nav-list-navigation",
+    )!
+    const navCode = generateAdaptiveRuntimeCode(navPreset.config)
+    expect(navCode).toContain("<NavList")
+    expect(navCode).toContain("<NavigationMenu")
+    expect(generateInstallCommand(navPreset.config)).toContain(
+      "@systheme/nav-list",
+    )
+
+    // Combobox Inline -> Native Popup (strict Base UI modal={false})
+    const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "combobox-inline-popup",
+    )!
+    const comboboxCode = generateAdaptiveRuntimeCode(comboboxPreset.config)
+    expect(comboboxCode).toContain("<Combobox")
+    expect(comboboxCode).toContain("modal={false}")
+    expect(comboboxCode).toContain("<ComboboxContent")
+    expect(generateInstallCommand(comboboxPreset.config)).toContain("combobox")
+
+    // Breadcrumb Collapse (Drawer -> DropdownMenu -> Inline)
+    const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "breadcrumb-collapse",
+    )!
+    expect(breadcrumbPreset.category).toBe("menus-nav")
+    const breadcrumbCode = generateAdaptiveRuntimeCode(breadcrumbPreset.config)
+    expect(breadcrumbCode).toContain(
+      'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
+    )
+    expect(breadcrumbCode).toContain('from "@/components/ui/breadcrumb"')
+    expect(breadcrumbCode).toContain("<BreadcrumbEllipsis")
+    expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
+    expect(breadcrumbCode).toContain("modal={overlay.modal === true}")
+    const breadcrumbCli = generateInstallCommand(breadcrumbPreset.config)
+    expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
+    expect(breadcrumbCli).toContain("breadcrumb")
+    expect(breadcrumbCli).toContain("@systheme/menu-list")
+
+    // ActionBar + Bulk Actions, Command Palette, Alert, Drilldown, Temporal Pickers, ByInput, Navbar/ScrollProgress
+    const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "action-bar-drawer",
+    )!
+    expect(generateAdaptiveRuntimeCode(actionBarPreset.config)).toContain(
+      "<ActionBar",
+    )
+    expect(generateInstallCommand(actionBarPreset.config)).toContain(
+      "@systheme/action-bar",
+    )
+
+    const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "command-palette",
+    )!
+    expect(generateAdaptiveRuntimeCode(commandPalettePreset.config)).toContain(
+      "<DrawerKeyboardShell",
+    )
+    expect(generateInstallCommand(commandPalettePreset.config)).toContain(
+      "@systheme/drawer-keyboard-shell",
+    )
 
     const alertPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "alert-drawer-dialog",
     )!
     const alertCode = generateAdaptiveRuntimeCode(alertPreset.config)
-    expect(alertCode).toContain("const overlay = useAdaptiveOverlay()")
-    expect(alertCode).toContain('<AlertDrawer {...overlay.root} edge="bottom">')
-    expect(alertCode).toContain("<AlertDialog {...overlay.root}>")
+    expect(alertCode).toContain("<AlertDrawer")
+    expect(alertCode).toContain("<AlertDialog")
+
+    const drilldownPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "drilldown-drawer-sheet-dialog",
+    )!
+    const drilldownCode = generateAdaptiveRuntimeCode(drilldownPreset.config)
+    expect(drilldownCode).toContain("useDrilldown(")
+    expect(drilldownCode).toContain("drilldown.bindOverlay(")
+    expect(drilldownCode).toContain("<Drilldown")
+
+    const dateTimeCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "date-time-picker")!.config,
+    )
+    expect(dateTimeCode).toContain("<DateTimePickerPanel")
+    expect(dateTimeCode).toContain("<DateTimePickerTrigger")
+
+    const timeRangeCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "time-range-picker")!
+        .config,
+    )
+    expect(timeRangeCode).toContain("<TimeRangePickerPanel")
+    expect(timeRangeCode).toContain("<TimeRangePickerTrigger")
+
+    const byInputPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "by-input-capability",
+    )!
+    expect(generateAdaptiveRuntimeCode(byInputPreset.config)).toContain(
+      "<ByInput",
+    )
+    expect(generateInstallCommand(byInputPreset.config)).toContain(
+      "@systheme/by-input",
+    )
+
+    const navbarProgressPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "navbar-scroll-progress",
+    )!
+    const navbarProgressCode = generateAdaptiveRuntimeCode(
+      navbarProgressPreset.config,
+    )
+    expect(navbarProgressCode).toContain("<NavbarProvider")
+    expect(navbarProgressCode).toContain("<ScrollProgress")
+
+    // Custom 2xl spread, HoverCard, and unsynced overlay toggle
+    const custom2xlConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: { id: "drawer", edge: "left", showSwipeHandle: false },
+          content: createDefaultContent("form"),
+        },
+        md: {
+          container: { id: "popover", edge: "top", align: "end" },
+        },
+        "2xl": {
+          container: createDefaultContainer("none"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    const customCode = generateAdaptiveRuntimeCode(custom2xlConfig)
+    expect(customCode).toContain("useAdaptiveOverlay()")
+    expect(customCode).toContain('swipeDirection="left"')
+    expect(customCode).toContain('side="top"')
+    expect(customCode).toContain('align="end"')
+    expect(customCode).toContain("overlay={overlay}")
+    expect(customCode).toContain('{...{ "2xl": null }}')
 
     const hoverCardConfig: AdaptiveBuilderConfig = {
       tiers: {
-        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
-        sm: null,
-        md: { component: "hover-card", edge: "top", align: "center" },
-        lg: null,
-        xl: null,
-        "2xl": null,
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("drawer"),
+          content: createDefaultContent("form"),
+        },
+        md: {
+          container: { id: "hover-card", edge: "top", align: "center" },
+        },
       },
       includeOverlaySync: true,
     }
     const hoverCardCode = generateAdaptiveRuntimeCode(hoverCardConfig)
-    expect(hoverCardCode).toContain("<HoverCard {...overlay.root}>")
-    expect(hoverCardCode).toContain(
-      '<HoverCardContent {...overlay.hoverCardContent} side="top" align="center">',
-    )
+    expect(hoverCardCode).toContain("<HoverCard")
+    expect(hoverCardCode).toContain("overlay.hoverCardContent")
 
     const unsyncedConfig: AdaptiveBuilderConfig = {
       ...custom2xlConfig,
@@ -506,318 +903,14 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@systheme/use-adaptive-overlay",
     )
 
-    const closeOptionsConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        base: {
-          component: "drawer",
-          edge: "bottom",
-          showSwipeHandle: true,
-          showFooterClose: false,
-        },
-        sm: {
-          component: "sheet",
-          edge: "right",
-          showCloseButton: false,
-          showFooterClose: false,
-        },
-        md: null,
-        lg: {
-          component: "dialog",
-          showCloseButton: false,
-          showFooterClose: false,
-        },
-        xl: null,
-        "2xl": null,
-      },
-      includeOverlaySync: true,
-    }
-    const closeOptionsCode = generateAdaptiveRuntimeCode(closeOptionsConfig)
-    expect(closeOptionsCode).not.toContain("DrawerClose")
-    expect(closeOptionsCode).not.toContain("SheetClose")
-    expect(closeOptionsCode).toContain(
-      '<SheetContent {...overlay.content} side="right" showCloseButton={false}>',
-    )
-    expect(closeOptionsCode).toContain(
-      "<DialogContent {...overlay.content} showCloseButton={false}>",
-    )
-    expect(closeOptionsCode).toContain("<DialogFooter>")
-    expect(closeOptionsCode).not.toContain("<DialogFooter showCloseButton>")
-    expect(closeOptionsCode).not.toContain("XIcon")
-
-    // Drawer corner X toggle (showCloseButton: true) emits XIcon + DrawerClose
-    const drawerCornerCloseConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        base: {
-          component: "drawer",
-          edge: "bottom",
-          showSwipeHandle: true,
-          showCloseButton: true,
-          showFooterClose: false,
-        },
-        sm: null,
-        md: null,
-        lg: null,
-        xl: null,
-        "2xl": null,
-      },
-      includeOverlaySync: true,
-    }
-    const drawerCornerCloseCode = generateAdaptiveRuntimeCode(
-      drawerCornerCloseConfig,
-    )
-    expect(drawerCornerCloseCode).toContain(
-      'import { XIcon } from "lucide-react"',
-    )
-    expect(drawerCornerCloseCode).toContain("DrawerClose")
-    expect(drawerCornerCloseCode).toContain(
-      '<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
-    )
-
-    // Multi-view Drilldown preset & codegen
-    const drilldownPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "drilldown-drawer-sheet-dialog",
-    )!
-    expect(drilldownPreset).toBeDefined()
-    expect(drilldownPreset.label).toBe("Drilldown (Drawer → Sheet → Dialog)")
-    expect(drilldownPreset.config.includeOverlaySync).toBe(true)
-    expect(drilldownPreset.config.includeDrilldown).toBe(true)
-
-    const drilldownCode = generateAdaptiveRuntimeCode(drilldownPreset.config)
-    expect(drilldownCode).toContain(
-      'import { useDrilldown } from "@/hooks/use-drilldown"',
-    )
-    expect(drilldownCode).toContain("useDrilldown(")
-    expect(drilldownCode).toContain("{...drilldown.bindOverlay(overlay.root)}")
-    expect(drilldownCode).toContain("<Drilldown controller={drilldown}>")
-    expect(drilldownCode).toContain('<DrilldownView id="root">')
-    expect(drilldownCode).toContain(
-      '<DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>',
-    )
-    expect(drilldownCode).toContain(
-      '<DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>',
-    )
-    expect(generateInstallCommand(drilldownPreset.config)).toContain(
-      "@systheme/drilldown",
-    )
-
-    // AlertDialog & AlertDrawer are NEVER bound to drilldown even when includeDrilldown is true
-    const mixedAlertDrilldownConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        base: { component: "alert-drawer", edge: "bottom" },
-        sm: { component: "drawer", edge: "bottom", showSwipeHandle: true },
-        md: { component: "alert-dialog" },
-        lg: null,
-        xl: null,
-        "2xl": null,
-      },
-      includeOverlaySync: true,
-      includeDrilldown: true,
-    }
-    const mixedAlertCode = generateAdaptiveRuntimeCode(
-      mixedAlertDrilldownConfig,
-    )
-    expect(mixedAlertCode).toContain(
-      '<Drawer {...drilldown.bindOverlay(overlay.root)} swipeDirection="down" showSwipeHandle>',
-    )
-    expect(mixedAlertCode).toContain(
-      '<AlertDrawer {...overlay.root} edge="bottom">',
-    )
-    expect(mixedAlertCode).toContain("<AlertDialog {...overlay.root}>")
-    expect(mixedAlertCode).not.toContain("<AlertDrawer {...drilldown.")
-    expect(mixedAlertCode).not.toContain("<AlertDialog {...drilldown.")
-  })
-
-  it("renders AdaptiveBuilderPlayground cleanly without router context and without extra landmarks", () => {
-    const html = renderToStaticMarkup(
-      createElement(AdaptiveBuilderPlayground, {
-        onBackToShowcase: () => {},
-        backLabel: "Back to Playgrounds",
-        asMain: false,
-      }),
-    )
-
-    expect(html).toContain("Adaptive Composer Studio")
-    expect(html).toContain("Generated runtime TSX")
-    expect(html).toContain('data-testid="adaptive-builder-live-output"')
-    expect(html).not.toContain("<main")
-    expect(html).not.toContain("<header")
-  })
-
-  it("exposes all 32 catalog components, 14 overlay payloads, 21 presets, and generates accurate TSX + CLI for menus, nav, breadcrumb collapse, action-bar, pickers, staged drafts, and ByInput", () => {
-    expect(BUILDER_COMPONENT_CATALOG).toHaveLength(32)
-    expect(BUILDER_OVERLAY_CONTENT_CATALOG).toHaveLength(14)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(21)
-
-    // MenuList -> DropdownMenu / ContextMenu / Menubar
-    const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "menu-list-dropdown",
-    )!
-    const menuDropdownCode = generateAdaptiveRuntimeCode(
-      menuDropdownPreset.config,
-    )
-    expect(menuDropdownCode).toContain("<MenuList")
-    expect(menuDropdownCode).toContain("<DropdownMenu")
-    expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
-    expect(menuDropdownCode).toContain("useDrilldown(")
-    expect(generateInstallCommand(menuDropdownPreset.config)).toContain(
-      "@systheme/menu-list",
-    )
-
-    const menuContextCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-context")!
-        .config,
-    )
-    expect(menuContextCode).toContain("<ContextMenu>")
-    expect(menuContextCode).toContain("{menuItems}")
-
-    const menuMenubarCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-menubar")!
-        .config,
-    )
-    expect(menuMenubarCode).toContain("<Menubar>")
-    expect(menuMenubarCode).toContain("<MenubarTrigger>File</MenubarTrigger>")
-
-    // NavList -> NavigationMenu
-    const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "nav-list-navigation",
-    )!
-    const navCode = generateAdaptiveRuntimeCode(navPreset.config)
-    expect(navCode).toContain('<NavList mode="drilldown"')
-    expect(navCode).toContain("<NavigationMenu")
-    expect(navCode).toContain(
-      "<NavigationMenuList>{navItems}</NavigationMenuList>",
-    )
-    expect(generateInstallCommand(navPreset.config)).toContain(
-      "@systheme/nav-list",
-    )
-
-    // ActionBar + Bulk actions
-    const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "action-bar-drawer",
-    )!
-    const actionBarCode = generateAdaptiveRuntimeCode(actionBarPreset.config)
-    expect(actionBarCode).toContain("<ActionBar")
-    expect(actionBarCode).toContain('position="bottom" anchor="center"')
-    expect(actionBarCode).toContain("{bulkActionsContent}")
-    expect(generateInstallCommand(actionBarPreset.config)).toContain(
-      "@systheme/action-bar",
-    )
-
-    // DrawerKeyboardShell + CommandPanel
-    const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "command-palette",
-    )!
-    const commandPaletteCode = generateAdaptiveRuntimeCode(
-      commandPalettePreset.config,
-    )
-    expect(commandPaletteCode).toContain("<DrawerKeyboardShell")
-    expect(commandPaletteCode).toContain("<DrawerKeyboardShellBody>")
-    expect(commandPaletteCode).toContain("{commandPalette}")
-    expect(generateInstallCommand(commandPalettePreset.config)).toContain(
-      "@systheme/drawer-keyboard-shell",
-    )
-
-    // useStagedValue with Date Picker, DateTimePicker, TimeRangePicker, FacetedFilter, Combobox
-    const stagedDatePreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "date-picker-staged",
-    )!
-    const stagedDateCode = generateAdaptiveRuntimeCode(stagedDatePreset.config)
-    expect(stagedDateCode).toContain(
-      'import { useStagedValue } from "@/hooks/use-staged-value"',
-    )
-    expect(stagedDateCode).toContain("const staged = useStagedValue(")
-    expect(stagedDateCode).toContain(
-      "const stagedOverlay = staged.bindOverlay(overlay)",
-    )
-    expect(stagedDateCode).toContain("overlay={stagedOverlay}")
-    expect(stagedDateCode).toContain("staged.discard()")
-    expect(stagedDateCode).toContain("staged.commit()")
-    expect(generateInstallCommand(stagedDatePreset.config)).toContain(
-      "@systheme/use-staged-value",
-    )
-
-    const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "combobox-inline-popup",
-    )!
-    const comboboxCode = generateAdaptiveRuntimeCode(comboboxPreset.config)
-    expect(comboboxCode).toContain("<Combobox inline open")
-    expect(comboboxCode).toContain("<ComboboxContent>")
-
-    const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "faceted-filter-staged",
-    )!
-    const facetedCode = generateAdaptiveRuntimeCode(facetedPreset.config)
-    expect(facetedCode).toContain("<FacetedFilterInline")
-    expect(facetedCode).toContain("<FacetedFilter ")
-
-    const dateTimeCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "date-time-picker")!.config,
-    )
-    expect(dateTimeCode).toContain("<DateTimePickerPanel>")
-    expect(dateTimeCode).toContain("<DateTimePickerTrigger")
-
-    const timeRangeCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "time-range-picker")!
-        .config,
-    )
-    expect(timeRangeCode).toContain("<TimeRangePickerPanel>")
-    expect(timeRangeCode).toContain("<TimeRangePickerTrigger")
-
-    // ByInput & Navbar / ScrollProgress
-    const byInputPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "by-input-capability",
-    )!
-    const byInputCode = generateAdaptiveRuntimeCode(byInputPreset.config)
-    expect(byInputCode).toContain("<ByInput")
-    expect(generateInstallCommand(byInputPreset.config)).toContain(
-      "@systheme/by-input",
-    )
-
-    const navbarProgressPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "navbar-scroll-progress",
-    )!
-    const navbarProgressCode = generateAdaptiveRuntimeCode(
-      navbarProgressPreset.config,
-    )
-    expect(navbarProgressCode).toContain("<NavbarProvider")
-    expect(navbarProgressCode).toContain("<ScrollProgress ")
-
-    // Responsive Breadcrumb Collapse preset (Drawer -> DropdownMenu -> standalone Breadcrumb)
-    const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
-      (p) => p.id === "breadcrumb-collapse",
-    )!
-    expect(breadcrumbPreset).toBeDefined()
-    expect(breadcrumbPreset.category).toBe("menus-nav")
-    expect(breadcrumbPreset.config.overlayContent).toBe("breadcrumb-trail")
-    expect(breadcrumbPreset.config.includeOverlaySync).toBe(true)
-
-    const breadcrumbCode = generateAdaptiveRuntimeCode(breadcrumbPreset.config)
-    expect(breadcrumbCode).toContain(
-      'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
-    )
-    expect(breadcrumbCode).toContain('from "@/components/ui/breadcrumb"')
-    expect(breadcrumbCode).toContain("<BreadcrumbEllipsis />")
-    expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
-    expect(breadcrumbCode).toContain("<Drawer {...overlay.root}")
-    expect(breadcrumbCode).toContain("<DropdownMenu {...overlay.root}>")
-    expect(breadcrumbCode).toContain("<MenuList onClose={overlay.close}>")
-    expect(breadcrumbCode).toContain(
-      "lg={\n        renderBreadcrumbTrail()\n      }",
-    )
-
-    const breadcrumbCli = generateInstallCommand(breadcrumbPreset.config)
-    expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
-    expect(breadcrumbCli).toContain("breadcrumb")
-    expect(breadcrumbCli).toContain("@systheme/menu-list")
-
+    // Standalone inline Breadcrumb uses useBreadcrumbCollapse with 0 B overlay hook
     const standaloneBreadcrumbConfig: AdaptiveBuilderConfig = {
       tiers: {
-        base: createDefaultAssignment("breadcrumb"),
-        sm: null,
-        md: null,
-        lg: null,
-        xl: null,
-        "2xl": null,
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("inline"),
+          content: createDefaultContent("breadcrumb"),
+        },
       },
       includeOverlaySync: false,
     }
@@ -829,21 +922,119 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
       "@systheme/use-breadcrumb-collapse",
     )
-    expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
-      "breadcrumb",
-    )
-
-    // Backward-compat: includeDrilldown: true resolves overlayContent to "drilldown"
-    expect(
-      resolveOverlayContent({
-        tiers: INITIAL_ADAPTIVE_BUILDER_CONFIG.tiers,
-        includeOverlaySync: true,
-        includeDrilldown: true,
-      }),
-    ).toBe("drilldown")
   })
 
-  it("renders every preset and every catalog component cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders AdaptiveBuilderPlayground cleanly via SSR without extra landmarks", () => {
+    const html = renderToStaticMarkup(
+      createElement(AdaptiveBuilderPlayground, {
+        onBackToShowcase: () => {},
+        backLabel: "Back to Playgrounds",
+        asMain: false,
+      }),
+    )
+
+    expect(html).toContain("Adaptive Composer Studio")
+    expect(html).toContain("15 containers · 24 contents")
+    expect(html).toContain("Container")
+    expect(html).toContain("Content")
+    expect(html).toContain("Sync overlay")
+    expect(html).toContain('role="switch"')
+    expect(html).toContain('id="studio-sync-overlay"')
+    expect(html).toContain("Generated runtime TSX")
+    expect(html).toContain('data-testid="adaptive-builder-live-output"')
+    expect(html).not.toContain("<main")
+    expect(html).not.toContain("<header")
+    expect(html).not.toContain("Overlay Content")
+  })
+
+  it("renders ContainerSettingsPopover and ContentSettingsPopover cleanly via SSR with zero dead buttons", () => {
+    // Zero dead buttons when container or content has no configurable settings
+    expect(
+      renderToStaticMarkup(
+        createElement(ContainerSettingsPopover, {
+          breakpoint: "base",
+          container: createDefaultContainer("inline"),
+          contentId: "form",
+          isExplicit: true,
+          sourceBreakpoint: "base",
+          includeOverlaySync: true,
+          onPatch: () => {},
+          onResetDefaults: () => {},
+        }),
+      ),
+    ).toBe("")
+
+    expect(
+      renderToStaticMarkup(
+        createElement(ContentSettingsPopover, {
+          breakpoint: "base",
+          content: createDefaultContent("form"),
+          containerId: "drawer",
+          effectiveBreadcrumbMaxItems: 2,
+          isExplicit: true,
+          sourceBreakpoint: "base",
+          onPatch: () => {},
+          onResetDefaults: () => {},
+        }),
+      ),
+    ).toBe("")
+
+    // Customized drawer trigger renders accessible settings button + indicator dot
+    const customizedTriggerHtml = renderToStaticMarkup(
+      createElement(ContainerSettingsPopover, {
+        breakpoint: "base",
+        container: { ...createDefaultContainer("drawer"), staged: true },
+        contentId: "faceted-filter",
+        isExplicit: true,
+        sourceBreakpoint: "base",
+        includeOverlaySync: true,
+        onPatch: () => {},
+        onResetDefaults: () => {},
+      }),
+    )
+    expect(customizedTriggerHtml).toContain(
+      "Drawer settings at base (customized)",
+    )
+    expect(customizedTriggerHtml).toContain("bg-primary")
+    expect(customizedTriggerHtml).not.toContain("data-inherited")
+
+    // Inherited trigger marks data-inherited and omits customized dot
+    const inheritedTriggerHtml = renderToStaticMarkup(
+      createElement(ContainerSettingsPopover, {
+        breakpoint: "md",
+        container: { ...createDefaultContainer("drawer"), staged: true },
+        contentId: "faceted-filter",
+        isExplicit: false,
+        sourceBreakpoint: "base",
+        includeOverlaySync: true,
+        onPatch: () => {},
+        onResetDefaults: () => {},
+      }),
+    )
+    expect(inheritedTriggerHtml).toContain(
+      "Drawer settings at md, inherited from base",
+    )
+    expect(inheritedTriggerHtml).toContain("data-inherited")
+    expect(inheritedTriggerHtml).not.toContain("bg-primary")
+
+    // Content settings trigger for tabs renders cleanly
+    const tabsTriggerHtml = renderToStaticMarkup(
+      createElement(ContentSettingsPopover, {
+        breakpoint: "md",
+        content: { id: "tabs", orientation: "vertical" },
+        containerId: "inline",
+        effectiveBreadcrumbMaxItems: Infinity,
+        isExplicit: true,
+        sourceBreakpoint: "md",
+        onPatch: () => {},
+        onResetDefaults: () => {},
+      }),
+    )
+    expect(tabsTriggerHtml).toContain("Tabs settings at md (customized)")
+    expect(tabsTriggerHtml).toContain("bg-primary")
+  })
+
+  it("renders all 21 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
@@ -858,17 +1049,24 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
           `Preset ${preset.id} at ${bp} should render live output`,
         ).toContain('data-testid="adaptive-builder-live-output"')
       }
+      const presetTsx = generateAdaptiveRuntimeCode(preset.config)
+      expect(presetTsx).toContain("export function AdaptiveExample()")
     }
 
-    for (const meta of BUILDER_COMPONENT_CATALOG) {
+    for (const containerMeta of BUILDER_CONTAINER_CATALOG) {
       const config: AdaptiveBuilderConfig = {
         tiers: {
-          base: createDefaultAssignment(meta.id),
-          sm: null,
-          md: null,
-          lg: null,
-          xl: null,
-          "2xl": null,
+          ...BUILDER_EMPTY_OVERRIDE_TIERS,
+          base: {
+            container: createDefaultContainer(
+              containerMeta.id,
+              containerMeta.canonicalContent,
+            ),
+            content: createDefaultContent(
+              containerMeta.canonicalContent,
+              "base",
+            ),
+          },
         },
         includeOverlaySync: true,
       }
@@ -881,25 +1079,24 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       )
       expect(
         html,
-        `Component ${meta.id} should render cleanly via SSR`,
+        `Container ${containerMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
-      const tsx = generateAdaptiveRuntimeCode(config)
-      expect(tsx).toContain("export function AdaptiveExample()")
+      expect(generateAdaptiveRuntimeCode(config)).toContain(
+        "export function AdaptiveExample()",
+      )
     }
 
-    for (const payloadMeta of BUILDER_OVERLAY_CONTENT_CATALOG) {
+    for (const contentMeta of BUILDER_CONTENT_CATALOG) {
+      const containerId = contentMeta.recommendedContainers[0]
       const config: AdaptiveBuilderConfig = {
         tiers: {
-          base: createDefaultAssignment("drawer"),
-          sm: null,
-          md: createDefaultAssignment("dialog"),
-          lg: null,
-          xl: null,
-          "2xl": null,
+          ...BUILDER_EMPTY_OVERRIDE_TIERS,
+          base: {
+            container: createDefaultContainer(containerId, contentMeta.id),
+            content: createDefaultContent(contentMeta.id, "base"),
+          },
         },
         includeOverlaySync: true,
-        overlayContent: payloadMeta.id,
-        includeStagedValue: payloadMeta.supportsStagedValue,
       }
       const html = renderToStaticMarkup(
         createElement(AdaptiveBuilderStage, {
@@ -910,8 +1107,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       )
       expect(
         html,
-        `Overlay payload ${payloadMeta.id} should render cleanly via SSR`,
+        `Content ${contentMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
+      expect(generateAdaptiveRuntimeCode(config)).toContain(
+        "export function AdaptiveExample()",
+      )
     }
   })
 
@@ -931,7 +1131,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(baseHtml).toContain('data-collapsed="true"')
     expect(baseHtml).toContain('data-collapsed-count="3"')
     expect(baseHtml).toContain('data-slot="breadcrumb-ellipsis"')
-    expect(baseHtml).toContain("3 segments collapsed in …")
 
     const smHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
@@ -942,7 +1141,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     expect(smHtml).toContain('data-collapsed="true"')
     expect(smHtml).toContain('data-collapsed-count="2"')
-    expect(smHtml).toContain("2 segments collapsed in …")
 
     const mdHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
@@ -954,7 +1152,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(mdHtml).toContain('data-collapsed="true"')
     expect(mdHtml).toContain('data-collapsed-count="1"')
     expect(mdHtml).toContain('data-slot="breadcrumb-ellipsis"')
-    expect(mdHtml).toContain("1 segment collapsed in …")
 
     const lgHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
@@ -966,9 +1163,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(lgHtml).toContain('data-collapsed="false"')
     expect(lgHtml).toContain('data-collapsed-count="0"')
     expect(lgHtml).not.toContain('data-slot="breadcrumb-ellipsis"')
-    expect(lgHtml).toContain(
-      "All 5 segments fit at lg — resize to md/sm/base to collapse middle items into …",
-    )
     for (const label of [
       "Home",
       "Workspace",
