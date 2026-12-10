@@ -576,6 +576,32 @@
       }
     },
     {
+      "name": "use-drilldown",
+      "type": "registry:hook",
+      "title": "useDrilldown Hook",
+      "description": "Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-drilldown.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "navigation",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useDrilldown<TView>()` with `stack`, `currentView`, `depth`, `canGoBack`, `direction`, `push`, `pop`, `popTo`, `reset`, `consumeReturnFocusElement`, and `bindOverlay()` for composing with `useAdaptiveOverlay().root` or raw stock `Dialog`, `Sheet`, and `Drawer` props.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "use-input-capability",
       "type": "registry:hook",
       "title": "useInputCapability Hooks",
@@ -2125,6 +2151,37 @@
       }
     },
     {
+      "name": "drilldown",
+      "type": "registry:ui",
+      "title": "Drilldown",
+      "description": "Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/systheme/use-drilldown",
+        "Jbmanllr/systheme/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/overlays/drilldown.tsx",
+          "type": "registry:ui",
+          "target": "@ui/drilldown.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "navigation",
+        "drilldown"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `Drilldown`, `DrilldownView`, `DrilldownHeader`, `DrilldownBack`, `DrilldownTitle`, `DrilldownDescription`, `DrilldownTrigger`, and `useDrilldownContext` with zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies. Compose directly inside stock `Dialog`, `Sheet`, `Drawer`, `<Adaptive overlay={overlay} />`, or inline inside a `Card`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "faceted-filter",
       "type": "registry:ui",
       "title": "Faceted Filter",
@@ -3502,6 +3559,43 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating DrawerKeyboardShell wrapping stock DrawerContent across all four Edge Directions with scrollable keyboard clearance.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "drilldown-demo",
+      "type": "registry:component",
+      "title": "Drilldown Demo",
+      "description": "Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.",
+      "dependencies": [],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "dialog",
+        "drawer",
+        "label",
+        "sheet",
+        "switch",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/drilldown",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-drilldown"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/overlays/drilldown-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "navigation",
+        "drilldown",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating multi-level Drilldown navigation inside `<Adaptive overlay={overlay} />` across Drawer, Sheet, and Dialog.",
       "meta": {
         "base": "base",
         "tier": 1

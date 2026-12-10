@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `menubar`, `navigation-menu`, `popover`, `select`, `separator`, `sheet`, `spinner`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `menubar`, `navigation-menu`, `popover`, `select`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>
@@ -26,6 +26,7 @@
 - [Alert Drawer](https://github.com/Jbmanllr/systheme/blob/main/docs/components/alert-drawer.mdx): Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity. (`alert-drawer`)
 - [ByInput](https://github.com/Jbmanllr/systheme/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
 - [Drawer Keyboard Shell](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
+- [Drilldown](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drilldown.md): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
 
 ## Tier 2 Component Documentation
 
@@ -54,7 +55,7 @@
 - [Navbar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/systheme/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (32 Items)
+## Tier 1 Registry Catalog (35 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -63,11 +64,13 @@
 - `alert-drawer`: Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.
 - `by-input`: Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
 - `drawer-keyboard-shell`: Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.
+- `drilldown`: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.
 
 ### Public Hooks (`registry:hook`)
 
 - `use-adaptive-overlay`: Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.
 - `use-adaptive-selection`: Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.
+- `use-drilldown`: Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.
 - `use-input-capability`: Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.
 - `use-overlay-outside-dismiss`: Opt-in capture-phase outside-press dismissal hook for modal="trap-focus" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.
 - `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
@@ -79,6 +82,7 @@
 - `alert-drawer-demo`: Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role="alertdialog", Cancel-first focus, and keyboard-safe typed confirmation.
 - `by-input-demo`: Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.
 - `drawer-keyboard-shell-demo`: Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.
+- `drilldown-demo`: Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.
 
 ### Internal Tier 1 Foundation
 
@@ -168,7 +172,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (15 Items — 101 Registry Items · 26 Public UI Components · 10 Public Hooks · 26 Runnable Demos Total)
+## Tier 3 Registry Catalog (15 Items — 104 Registry Items · 27 Public UI Components · 11 Public Hooks · 27 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
