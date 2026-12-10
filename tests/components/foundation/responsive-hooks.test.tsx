@@ -9,30 +9,24 @@ import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
 import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogTitle,
-} from "@/components/ui/adaptive-alert-dialog"
+  AlertDrawer,
+  AlertDrawerContent,
+  AlertDrawerTitle,
+} from "@/components/ui/alert-drawer"
 import {
-  AdaptiveDialog,
-  AdaptiveDialogContent,
-  AdaptiveDialogTitle,
-} from "@/components/ui/adaptive-dialog"
-import {
-  AdaptivePopover,
-  AdaptivePopoverContent,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-} from "@/components/ui/adaptive-popover"
+  DrawerSurfaceContent,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+} from "@/components/ui/drawer-surface"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
 } from "@/components/ui/responsive-provider"
 import {
-  AdaptiveSheet,
-  AdaptiveSheetContent,
-  AdaptiveSheetTitle,
-} from "@/components/ui/adaptive-sheet"
+  SheetSurfaceContent,
+  SheetSurfaceRoot,
+  SheetSurfaceTitle,
+} from "@/components/ui/sheet-surface"
 import {
   useSlotPresence,
   useSlotRegistrationCounter,
@@ -806,62 +800,51 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     }
 
     await assertSyncedTitleLifecycle(
-      "dialog",
+      "drawer",
       (mode) => (
-        <AdaptiveDialog responsive="base" defaultOpen>
-          <AdaptiveDialogContent>
-            <AdaptiveDialogTitle render={makeTitleRender(mode, "dialog")}>
-              dialog heading
-            </AdaptiveDialogTitle>
-          </AdaptiveDialogContent>
-        </AdaptiveDialog>
+        <DrawerSurfaceRoot defaultOpen edge="bottom">
+          <DrawerSurfaceContent edge="bottom">
+            <DrawerSurfaceTitle
+              edge="bottom"
+              render={makeTitleRender(mode, "drawer")}
+            >
+              drawer heading
+            </DrawerSurfaceTitle>
+          </DrawerSurfaceContent>
+        </DrawerSurfaceRoot>
       ),
-      '[data-slot="dialog-content"]',
+      '[data-slot="drawer-popup"]',
     )
 
     await assertSyncedTitleLifecycle(
-      "alert-dialog",
+      "alert-drawer",
       (mode) => (
-        <AdaptiveAlertDialog responsive="base" defaultOpen>
-          <AdaptiveAlertDialogContent>
-            <AdaptiveAlertDialogTitle
-              render={makeTitleRender(mode, "alert-dialog")}
-            >
-              alert-dialog heading
-            </AdaptiveAlertDialogTitle>
-          </AdaptiveAlertDialogContent>
-        </AdaptiveAlertDialog>
+        <AlertDrawer defaultOpen edge="bottom">
+          <AlertDrawerContent>
+            <AlertDrawerTitle render={makeTitleRender(mode, "alert-drawer")}>
+              alert-drawer heading
+            </AlertDrawerTitle>
+          </AlertDrawerContent>
+        </AlertDrawer>
       ),
-      '[data-slot="alert-dialog-content"]',
+      '[data-slot="drawer-popup"]',
     )
 
     await assertSyncedTitleLifecycle(
       "sheet",
       (mode) => (
-        <AdaptiveSheet responsive="base" defaultOpen>
-          <AdaptiveSheetContent>
-            <AdaptiveSheetTitle render={makeTitleRender(mode, "sheet")}>
+        <SheetSurfaceRoot defaultOpen>
+          <SheetSurfaceContent edge="right">
+            <SheetSurfaceTitle
+              edge="right"
+              render={makeTitleRender(mode, "sheet")}
+            >
               sheet heading
-            </AdaptiveSheetTitle>
-          </AdaptiveSheetContent>
-        </AdaptiveSheet>
+            </SheetSurfaceTitle>
+          </SheetSurfaceContent>
+        </SheetSurfaceRoot>
       ),
       '[data-slot="sheet-content"]',
-    )
-
-    await assertSyncedTitleLifecycle(
-      "popover",
-      (mode) => (
-        <AdaptivePopover responsive="base" defaultOpen>
-          <AdaptivePopoverTrigger>Open popover</AdaptivePopoverTrigger>
-          <AdaptivePopoverContent>
-            <AdaptivePopoverTitle render={makeTitleRender(mode, "popover")}>
-              popover heading
-            </AdaptivePopoverTitle>
-          </AdaptivePopoverContent>
-        </AdaptivePopover>
-      ),
-      '[data-slot="popover-content"]',
     )
   })
 

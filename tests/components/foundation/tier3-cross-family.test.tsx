@@ -1,14 +1,9 @@
-import { useState } from "react"
+import { useState, type ReactElement } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import {
-  HybridActionTooltip,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-  HybridTooltipTrigger,
-} from "@/components/ui/hybrid-tooltip"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
   AdaptiveActionBar,
   AdaptiveActionBarAction,
@@ -20,17 +15,42 @@ import {
   AdaptiveActionBarTitle,
 } from "@/components/ui/adaptive-action-bar"
 import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogTitle,
-  AdaptiveAlertDialogTrigger,
-} from "@/components/ui/adaptive-alert-dialog"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import { Button } from "@/components/ui/button"
+import { ByInput } from "@/components/ui/by-input"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   waitForNoEndingOverlays,
@@ -53,102 +73,160 @@ function CrossFamilyCompositionFixture({
   const [alertOpen, setAlertOpen] = useState(false)
   const [status, setStatus] = useState("2 items selected")
 
+  const overlay = useAdaptiveOverlay({
+    open: alertOpen,
+    onOpenChange: setAlertOpen,
+  })
+  const { modal: _modal, ...alertRootProps } = overlay.getRootProps()
+  const triggerProps = overlay.getTriggerProps()
+  const contentProps = overlay.getContentProps()
+
+  const handleConfirmDelete = () => {
+    onDeleted?.()
+    setStatus("Deleted 2 items")
+    setAlertOpen(false)
+  }
+
+  const renderActionBar = (deleteTrigger: ReactElement) => (
+    <AdaptiveActionBar open={true}>
+      <AdaptiveActionBarContent position="sticky" anchor="bottom">
+        <AdaptiveActionBarTitle>Bulk Selection Actions</AdaptiveActionBarTitle>
+        <AdaptiveActionBarSelection>
+          <AdaptiveActionBarCount>2 selected</AdaptiveActionBarCount>
+        </AdaptiveActionBarSelection>
+        <AdaptiveActionBarSeparator />
+        <AdaptiveActionBarGroup>
+          <AdaptiveActionBarAction
+            onClick={() => setStatus("Archived 2 items")}
+          >
+            Archive
+          </AdaptiveActionBarAction>
+
+          {/* <ByInput> composes stock Tooltip on fine pointers while keeping the disabled action inert on coarse touch */}
+          <ByInput
+            fine={
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <AdaptiveActionBarAction
+                      disabled
+                      onClick={onDisabledClick}
+                    />
+                  }
+                >
+                  Purge locked
+                </TooltipTrigger>
+                <TooltipContent>
+                  Unlock protected items before purging.
+                </TooltipContent>
+              </Tooltip>
+            }
+            coarse={
+              <AdaptiveActionBarAction disabled onClick={onDisabledClick}>
+                Purge locked
+              </AdaptiveActionBarAction>
+            }
+          />
+
+          {/* AdaptiveActionBarAction composing stock AlertDialogTrigger / AlertDrawerTrigger via render */}
+          <AdaptiveActionBarAction variant="outline" render={deleteTrigger}>
+            Delete selected
+          </AdaptiveActionBarAction>
+
+          <AdaptiveActionBarAction
+            onClick={() => setStatus("Exported 2 items")}
+          >
+            Export
+          </AdaptiveActionBarAction>
+        </AdaptiveActionBarGroup>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
+  )
+
   return (
     <ResponsiveProvider inputCapability={inputCapability}>
-      <HybridTooltipProvider delay={0} closeDelay={0}>
+      <TooltipProvider delay={0}>
         <main className="p-6">
-          <h1 className="text-lg font-semibold">Cross-family composition</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-semibold">Cross-family composition</h1>
+            <ByInput
+              fine={
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Selection info
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Protected rows require unlocking before deletion.
+                  </TooltipContent>
+                </Tooltip>
+              }
+              coarse={
+                <Popover>
+                  <PopoverTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    Selection info
+                  </PopoverTrigger>
+                  <PopoverContent aria-label="Selection info">
+                    Protected rows require unlocking before deletion.
+                  </PopoverContent>
+                </Popover>
+              }
+            />
+          </div>
           <p data-testid="cross-family-status">{status}</p>
 
-          <AdaptiveAlertDialog
-            open={alertOpen}
-            onOpenChange={setAlertOpen}
-            responsive={{
-              base: "drawer-bottom",
-              md: "alert-dialog",
-            }}
-          >
-            <AdaptiveActionBar open={true}>
-              <AdaptiveActionBarContent position="sticky" anchor="bottom">
-                <AdaptiveActionBarTitle>
-                  Bulk Selection Actions
-                </AdaptiveActionBarTitle>
-                <AdaptiveActionBarSelection>
-                  <AdaptiveActionBarCount>2 selected</AdaptiveActionBarCount>
-                </AdaptiveActionBarSelection>
-                <AdaptiveActionBarSeparator />
-                <AdaptiveActionBarGroup>
-                  <AdaptiveActionBarAction
-                    onClick={() => setStatus("Archived 2 items")}
-                  >
-                    Archive
-                  </AdaptiveActionBarAction>
-
-                  {/* Inverted HybridTooltipTrigger wrapping a disabled AdaptiveActionBarAction (focusableWhenDisabled) */}
-                  <HybridActionTooltip>
-                    <HybridTooltipTrigger
-                      render={
-                        <AdaptiveActionBarAction
-                          disabled
-                          onClick={onDisabledClick}
-                        />
-                      }
-                    >
-                      Purge locked
-                    </HybridTooltipTrigger>
-                    <HybridTooltipContent>
-                      Unlock protected items before purging.
-                    </HybridTooltipContent>
-                  </HybridActionTooltip>
-
-                  {/* AdaptiveActionBarAction composing AdaptiveAlertDialogTrigger via render */}
-                  <AdaptiveActionBarAction
-                    variant="outline"
-                    render={<AdaptiveAlertDialogTrigger />}
-                  >
-                    Delete selected
-                  </AdaptiveActionBarAction>
-
-                  <AdaptiveActionBarAction
-                    onClick={() => setStatus("Exported 2 items")}
-                  >
-                    Export
-                  </AdaptiveActionBarAction>
-                </AdaptiveActionBarGroup>
-              </AdaptiveActionBarContent>
-            </AdaptiveActionBar>
-
-            <AdaptiveAlertDialogContent>
-              <AdaptiveAlertDialogHeader>
-                <AdaptiveAlertDialogTitle>
-                  Delete selected items?
-                </AdaptiveAlertDialogTitle>
-                <AdaptiveAlertDialogDescription>
-                  This action permanently deletes the 2 selected items.
-                </AdaptiveAlertDialogDescription>
-              </AdaptiveAlertDialogHeader>
-              <AdaptiveAlertDialogFooter>
-                <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
-                <AdaptiveAlertDialogAction
-                  onClick={() => {
-                    onDeleted?.()
-                    setStatus("Deleted 2 items")
-                    setAlertOpen(false)
-                  }}
-                >
-                  Confirm delete
-                </AdaptiveAlertDialogAction>
-              </AdaptiveAlertDialogFooter>
-            </AdaptiveAlertDialogContent>
-          </AdaptiveAlertDialog>
+          <Adaptive
+            overlay={overlay}
+            base={
+              <AlertDrawer {...alertRootProps} edge="bottom">
+                {renderActionBar(<AlertDrawerTrigger {...triggerProps} />)}
+                <AlertDrawerContent {...contentProps}>
+                  <AlertDrawerHeader>
+                    <AlertDrawerTitle>Delete selected items?</AlertDrawerTitle>
+                    <AlertDrawerDescription>
+                      This action permanently deletes the 2 selected items.
+                    </AlertDrawerDescription>
+                  </AlertDrawerHeader>
+                  <AlertDrawerFooter>
+                    <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+                    <AlertDrawerAction onClick={handleConfirmDelete}>
+                      Confirm delete
+                    </AlertDrawerAction>
+                  </AlertDrawerFooter>
+                </AlertDrawerContent>
+              </AlertDrawer>
+            }
+            md={
+              <AlertDialog {...alertRootProps}>
+                {renderActionBar(<AlertDialogTrigger {...triggerProps} />)}
+                <AlertDialogContent {...contentProps}>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete selected items?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This action permanently deletes the 2 selected items.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmDelete}>
+                      Confirm delete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            }
+          />
         </main>
-      </HybridTooltipProvider>
+      </TooltipProvider>
     </ResponsiveProvider>
   )
 }
 
 describe("Tier 3 cross-family composition", () => {
-  it("preserves toolbar roving focus and opens fine Tooltip on inverted HybridTooltipTrigger wrapping a disabled AdaptiveActionBarAction", async () => {
+  it("preserves toolbar roving focus and opens fine Tooltip via ByInput wrapping a disabled AdaptiveActionBarAction", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -183,13 +261,9 @@ describe("Tier 3 cross-family composition", () => {
         .element(page.getByText("Unlock protected items before purging."))
         .toBeVisible()
       await waitForSettledOpacity('[data-slot="tooltip-content"]')
-      await expect
-        .poll(() =>
-          document
-            .querySelector('[data-slot="tooltip-content"]')
-            ?.getAttribute("data-surface"),
-        )
-        .toBe("tooltip")
+      expect(
+        document.querySelector('[data-slot="tooltip-content"]'),
+      ).not.toBeNull()
 
       const tooltipAxe = await runPortalAxe()
       expect(tooltipAxe.violations).toEqual([])
@@ -216,7 +290,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("keeps disabled AdaptiveActionBarAction inert and roving focus intact under coarse Input Capability", async () => {
+  it("keeps disabled AdaptiveActionBarAction inert and opens ByInput Popover infotip under coarse Input Capability", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -248,12 +322,23 @@ describe("Tier 3 cross-family composition", () => {
       expect(onDisabledClick).not.toHaveBeenCalled()
       expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
       await waitForNoEndingOverlays()
-      if (document.querySelector('[data-slot="tooltip-content"]') !== null) {
-        await waitForSettledOpacity('[data-slot="tooltip-content"]')
-      }
+
+      // Dedicated ByInput infotip opens tap-friendly stock Popover on coarse pointers.
+      await page.getByRole("button", { name: "Selection info" }).click()
+      await expect
+        .element(
+          page.getByText("Protected rows require unlocking before deletion."),
+        )
+        .toBeVisible()
+      await waitForSettledOpacity('[data-slot="popover-content"]')
 
       const coarseAxe = await runPortalAxe()
       expect(coarseAxe.violations).toEqual([])
+
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="popover-content"]'))
+        .toBeNull()
 
       // Roving focus remains intact on coarse pointers.
       ;(archiveBtn.element() as HTMLButtonElement).focus()
@@ -269,7 +354,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("composes AdaptiveActionBarAction with AdaptiveAlertDialogTrigger across desktop AlertDialog and mobile Drawer with focus restoration and zero axe violations", async () => {
+  it("composes AdaptiveActionBarAction with Adaptive overlay AlertDialog and AlertDrawer with focus restoration and zero axe violations", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -287,7 +372,7 @@ describe("Tier 3 cross-family composition", () => {
       const deleteBtn = page.getByRole("button", { name: "Delete selected" })
       const exportBtn = page.getByRole("button", { name: "Export" })
 
-      // Open on desktop -> locked AlertDialog Native Surface with Cancel initialFocus.
+      // Open on desktop -> locked stock AlertDialog with Cancel initialFocus.
       await deleteBtn.click()
       const desktopAlert = page.getByRole("alertdialog", {
         name: "Delete selected items?",
@@ -295,7 +380,7 @@ describe("Tier 3 cross-family composition", () => {
       await expect.element(desktopAlert).toBeVisible()
       await expect
         .element(desktopAlert)
-        .toHaveAttribute("data-surface", "alert-dialog")
+        .toHaveAttribute("data-slot", "alert-dialog-content")
       await expect
         .element(page.getByRole("button", { name: "Cancel" }))
         .toHaveFocus()
@@ -312,7 +397,7 @@ describe("Tier 3 cross-family composition", () => {
       await userEvent.keyboard("{ArrowRight}")
       await expect.element(exportBtn).toHaveFocus()
 
-      // Resize to mobile -> locked bottom Drawer with swipe-ignore and zero axe violations.
+      // Resize to mobile -> locked bottom AlertDrawer with swipe-ignore and zero axe violations.
       await page.viewport(390, 844)
       await deleteBtn.click()
       const mobileAlert = page.getByRole("alertdialog", {
@@ -321,7 +406,7 @@ describe("Tier 3 cross-family composition", () => {
       await expect.element(mobileAlert).toBeVisible()
       await expect
         .element(mobileAlert)
-        .toHaveAttribute("data-surface", "drawer")
+        .toHaveAttribute("data-slot", "drawer-popup")
       await expect
         .element(mobileAlert)
         .toHaveAttribute("data-base-ui-swipe-ignore", "")

@@ -70,13 +70,6 @@ import {
   AdaptiveFiltersTitle,
   AdaptiveFiltersTrigger,
 } from "@/components/ui/adaptive-filters"
-import {
-  AdaptiveInspector,
-  AdaptiveInspectorBody,
-  AdaptiveInspectorContent,
-  AdaptiveInspectorHeader,
-  AdaptiveInspectorTitle,
-} from "@/components/ui/adaptive-inspector"
 import { Sheet } from "@/components/ui/sheet"
 import { runAxe } from "../../setup/axe"
 import {
@@ -441,7 +434,7 @@ describe("ActionSheet chrome", () => {
     }
   })
 
-  it("normalizes mobile ::after hit targets to >= 44x44px across all 6 cross-cutting controls without sibling bleed", async () => {
+  it("normalizes mobile ::after hit targets to >= 44x44px across cross-cutting controls without sibling bleed", async () => {
     const assertExpandedTarget = (
       element: Element,
       options?: { readonly expectNoHorizontalBleed?: boolean },
@@ -522,36 +515,7 @@ describe("ActionSheet chrome", () => {
       await resetEmulation()
     }
 
-    // 2. AdaptiveInspector Panel (coarse) and Drawer (showCloseButton) close buttons
-    await emulateCoarseTouch(1280, 800)
-    const inspectorView = await render(
-      <AdaptiveInspector open responsive={{ base: "drawer", md: "panel" }}>
-        <AdaptiveInspectorContent showCloseButton>
-          <AdaptiveInspectorHeader>
-            <AdaptiveInspectorTitle>Inspector</AdaptiveInspectorTitle>
-          </AdaptiveInspectorHeader>
-          <AdaptiveInspectorBody>Body</AdaptiveInspectorBody>
-        </AdaptiveInspectorContent>
-      </AdaptiveInspector>,
-    )
-    try {
-      await nextFrames(2)
-      assertExpandedTarget(
-        page.getByRole("button", { name: "Close" }).element(),
-      )
-
-      await resetEmulation()
-      await page.viewport(390, 844)
-      await nextFrames(2)
-      assertExpandedTarget(
-        page.getByRole("button", { name: "Close" }).element(),
-      )
-    } finally {
-      await inspectorView.unmount()
-      await resetEmulation()
-    }
-
-    // 3. ActionSheetSubHeader Back button (Sheet) & AdaptiveFilters facet header Clear/Done buttons (Sheet)
+    // 2. ActionSheetSubHeader Back button (Sheet) & AdaptiveFilters facet header Clear/Done buttons (Sheet)
     await page.viewport(680, 844)
     const facetOptions = createFacetItems([
       { value: "todo", label: "Todo" },
@@ -608,7 +572,7 @@ describe("ActionSheet chrome", () => {
       await filtersView.unmount()
     }
 
-    // 4. AdaptiveCombobox ChipRemove button on adapted Drawer surface & coarse desktop
+    // 3. AdaptiveCombobox ChipRemove button on adapted Drawer surface & coarse desktop
     await page.viewport(390, 844)
     const comboboxItems = createComboboxItems(
       [

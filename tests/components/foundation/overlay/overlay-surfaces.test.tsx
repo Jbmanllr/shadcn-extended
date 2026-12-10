@@ -5,15 +5,6 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
-  DialogSurfaceBody,
-  DialogSurfaceContent,
-  DialogSurfaceDescription,
-  DialogSurfaceHeader,
-  DialogSurfaceRoot,
-  DialogSurfaceTitle,
-  DialogSurfaceTrigger,
-} from "@/components/ui/dialog-surface"
-import {
   DrawerSurfaceBody,
   DrawerSurfaceContent,
   DrawerSurfaceDescription,
@@ -168,47 +159,48 @@ describe("isolated Surface modules browser contracts", () => {
     await sheetView.unmount()
   })
 
-  it("syncs custom render IDs on DialogSurfaceTitle and DrawerSurfaceTitle without sticky loops and passes axe", async () => {
-    await page.viewport(1024, 768)
+  it("syncs custom render IDs on DrawerSurfaceTitle without sticky loops and passes axe", async () => {
+    await page.viewport(390, 844)
 
     function SwapTitleHarness() {
       const [useCustomId, setUseCustomId] = useState(true)
       return (
-        <DialogSurfaceRoot defaultOpen>
-          <DialogSurfaceTrigger render={<Button variant="outline" />}>
-            Open Dialog
-          </DialogSurfaceTrigger>
-          <DialogSurfaceContent open>
-            <DialogSurfaceHeader>
-              <DialogSurfaceTitle
+        <DrawerSurfaceRoot defaultOpen edge="bottom">
+          <DrawerSurfaceTrigger render={<Button variant="outline" />}>
+            Open Drawer
+          </DrawerSurfaceTrigger>
+          <DrawerSurfaceContent edge="bottom" open>
+            <DrawerSurfaceHeader edge="bottom">
+              <DrawerSurfaceTitle
+                edge="bottom"
                 render={
-                  useCustomId ? <h2 id="custom-dialog-title-id" /> : undefined
+                  useCustomId ? <h2 id="custom-drawer-title-id" /> : undefined
                 }
               >
-                Custom Dialog Title
-              </DialogSurfaceTitle>
-              <DialogSurfaceDescription>
-                Dialog ID sync test
-              </DialogSurfaceDescription>
-            </DialogSurfaceHeader>
-            <DialogSurfaceBody>
+                Custom Drawer Title
+              </DrawerSurfaceTitle>
+              <DrawerSurfaceDescription edge="bottom">
+                Drawer ID sync test
+              </DrawerSurfaceDescription>
+            </DrawerSurfaceHeader>
+            <DrawerSurfaceBody edge="bottom">
               <Button
                 type="button"
                 onClick={() => setUseCustomId((prev) => !prev)}
               >
                 Toggle custom title
               </Button>
-            </DialogSurfaceBody>
-          </DialogSurfaceContent>
-        </DialogSurfaceRoot>
+            </DrawerSurfaceBody>
+          </DrawerSurfaceContent>
+        </DrawerSurfaceRoot>
       )
     }
 
     const view = await render(<SwapTitleHarness />)
-    const dialog = page.getByRole("dialog", { name: "Custom Dialog Title" })
+    const dialog = page.getByRole("dialog", { name: "Custom Drawer Title" })
     await expect.element(dialog).toBeVisible()
     expect(dialog.element().getAttribute("aria-labelledby")).toBe(
-      "custom-dialog-title-id",
+      "custom-drawer-title-id",
     )
 
     await userEvent.click(
@@ -216,12 +208,12 @@ describe("isolated Surface modules browser contracts", () => {
     )
     await nextFrames(2)
     expect(dialog.element().getAttribute("aria-labelledby")).not.toBe(
-      "custom-dialog-title-id",
+      "custom-drawer-title-id",
     )
     expect(dialog.element().getAttribute("aria-labelledby")).toBeTruthy()
 
-    const dialogAxe = await runAxe(document.body)
-    expect(dialogAxe.violations).toHaveLength(0)
+    const drawerAxe = await runAxe(document.body)
+    expect(drawerAxe.violations).toHaveLength(0)
     await view.unmount()
   })
 })

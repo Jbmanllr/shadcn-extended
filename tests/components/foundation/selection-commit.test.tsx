@@ -1,22 +1,39 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
 } from "@/components/ui/responsive-picker-frame"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  AdaptivePopover,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-} from "@/components/ui/adaptive-popover"
+  SheetSurfaceContent,
+  SheetSurfaceDescription,
+  SheetSurfaceHeader,
+  SheetSurfaceRoot,
+  SheetSurfaceTitle,
+  SheetSurfaceTrigger,
+} from "@/components/ui/sheet-surface"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -37,7 +54,11 @@ import {
   type SelectionDateRange,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
+import type {
+  Breakpoint,
+  EdgeDirection,
+  ResponsiveOverlayInput,
+} from "@/lib/responsive-engine"
 import { runAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
@@ -76,6 +97,29 @@ interface MultiSelectHarnessProps {
   ) => void
 }
 
+function parseSurfaceToken(token: string): {
+  readonly surface: "drawer" | "sheet" | "popover"
+  readonly edge: EdgeDirection | undefined
+} {
+  if (token === "drawer" || token.startsWith("drawer-")) {
+    const rawEdge = token.slice("drawer-".length)
+    const edge: EdgeDirection =
+      rawEdge === "top" || rawEdge === "left" || rawEdge === "right"
+        ? rawEdge
+        : "bottom"
+    return { surface: "drawer", edge }
+  }
+  if (token === "sheet" || token.startsWith("sheet-")) {
+    const rawEdge = token.slice("sheet-".length)
+    const edge: EdgeDirection =
+      rawEdge === "top" || rawEdge === "bottom" || rawEdge === "left"
+        ? rawEdge
+        : "right"
+    return { surface: "sheet", edge }
+  }
+  return { surface: "popover", edge: undefined }
+}
+
 function MultiSelectPickerHarness({
   responsive = { base: "drawer", md: "sheet", lg: "popover" },
   defaultOpen = false,
@@ -94,7 +138,6 @@ function MultiSelectPickerHarness({
   const resolved = useResponsiveSurface(responsive, "popover")
   const edge = "edge" in resolved ? resolved.edge : undefined
   const [open, setOpen] = useState(defaultOpen)
-  const popupRef = useRef<HTMLDivElement | null>(null)
 
   const commit = useSelectionCommit<string[]>({
     defaultValue,
@@ -117,6 +160,163 @@ function MultiSelectPickerHarness({
 
   exposeHandleOpenChange?.(commit.handleOpenChange)
 
+  const overlay = useAdaptiveOverlay({
+    open,
+    onOpenChange: (nextOpen, details) => {
+      commit.handleOpenChange(nextOpen, details)
+      if (!details.isCanceled) {
+        setOpen(nextOpen)
+      }
+    },
+  })
+  const rootProps = overlay.getRootProps()
+  const { modal: _popoverModal, ...popoverRootProps } = rootProps
+  const triggerProps = overlay.getTriggerProps({
+    "data-testid": "open-picker",
+  })
+  const contentProps = overlay.getContentProps({
+    className: "p-0",
+    "data-testid": "picker-content",
+  })
+
+  const renderPickerBody = (header: ReactNode) => (
+    <ResponsivePickerFrame
+      surface={commit.meta.activeSurface}
+      edge={commit.meta.edge}
+    >
+      <ResponsivePickerHeader>{header}</ResponsivePickerHeader>
+      <ResponsivePickerScrollBody>
+        <div className="flex flex-col gap-1 p-3">
+          {OPTIONS.map((option) => {
+            const selected = commit.state.value.includes(option)
+            return (
+              <button
+                key={option}
+                type="button"
+                data-testid={`opt-${option}`}
+                aria-pressed={selected}
+                onClick={() => {
+                  commit.actions.select((prev) =>
+                    prev.includes(option)
+                      ? prev.filter((item) => item !== option)
+                      : [...prev, option],
+                  )
+                }}
+              >
+                {option} {selected ? "(selected)" : ""}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            data-testid="discard-draft"
+            onClick={() => {
+              commit.actions.discard()
+            }}
+          >
+            Discard draft
+          </button>
+          <button
+            type="button"
+            data-testid="programmatic-clear"
+            onClick={() => {
+              commit.actions.clear()
+            }}
+          >
+            Programmatic clear
+          </button>
+        </div>
+      </ResponsivePickerScrollBody>
+      {showAllActions ? (
+        <SelectionCommitFooter visibility={footerVisibility}>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      ) : (
+        <SelectionCommitFooter visibility={footerVisibility} />
+      )}
+    </ResponsivePickerFrame>
+  )
+
+  const renderSurfaceBranch = (token: string): ReactNode => {
+    const parsed = parseSurfaceToken(token)
+    const triggerLabel = `Open Picker (${commit.state.committedValue.length})`
+
+    if (parsed.surface === "drawer") {
+      const drawerEdge = parsed.edge ?? "bottom"
+      return (
+        <DrawerSurfaceRoot {...rootProps} edge={drawerEdge}>
+          <DrawerSurfaceTrigger {...triggerProps} edge={drawerEdge}>
+            {triggerLabel}
+          </DrawerSurfaceTrigger>
+          <DrawerSurfaceContent {...contentProps} edge={drawerEdge}>
+            {renderPickerBody(
+              <DrawerSurfaceHeader edge={drawerEdge}>
+                <DrawerSurfaceTitle edge={drawerEdge}>
+                  Select tags
+                </DrawerSurfaceTitle>
+                <DrawerSurfaceDescription edge={drawerEdge}>
+                  Choose one or more tags.
+                </DrawerSurfaceDescription>
+              </DrawerSurfaceHeader>,
+            )}
+          </DrawerSurfaceContent>
+        </DrawerSurfaceRoot>
+      )
+    }
+
+    if (parsed.surface === "sheet") {
+      const sheetEdge = parsed.edge ?? "right"
+      return (
+        <SheetSurfaceRoot {...rootProps}>
+          <SheetSurfaceTrigger {...triggerProps} edge={sheetEdge}>
+            {triggerLabel}
+          </SheetSurfaceTrigger>
+          <SheetSurfaceContent {...contentProps} edge={sheetEdge}>
+            {renderPickerBody(
+              <SheetSurfaceHeader edge={sheetEdge}>
+                <SheetSurfaceTitle edge={sheetEdge}>
+                  Select tags
+                </SheetSurfaceTitle>
+                <SheetSurfaceDescription edge={sheetEdge}>
+                  Choose one or more tags.
+                </SheetSurfaceDescription>
+              </SheetSurfaceHeader>,
+            )}
+          </SheetSurfaceContent>
+        </SheetSurfaceRoot>
+      )
+    }
+
+    return (
+      <Popover {...popoverRootProps} modal={false}>
+        <PopoverTrigger {...triggerProps}>{triggerLabel}</PopoverTrigger>
+        <PopoverContent {...contentProps}>
+          {renderPickerBody(
+            <PopoverHeader>
+              <PopoverTitle>Select tags</PopoverTitle>
+              <PopoverDescription>Choose one or more tags.</PopoverDescription>
+            </PopoverHeader>,
+          )}
+        </PopoverContent>
+      </Popover>
+    )
+  }
+
+  const adaptiveBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+  if (typeof responsive === "string") {
+    adaptiveBranches.base = renderSurfaceBranch("drawer")
+    adaptiveBranches[responsive] = renderSurfaceBranch("popover")
+  } else {
+    for (const [tier, value] of Object.entries(responsive)) {
+      if (typeof value === "string") {
+        adaptiveBranches[tier as Breakpoint] = renderSurfaceBranch(value)
+      }
+    }
+  }
+
   return (
     <SelectionCommitProvider value={commit.contextValue}>
       <div
@@ -135,92 +335,7 @@ function MultiSelectPickerHarness({
         data-draft={commit.state.value.join(",")}
         data-open={String(open)}
       />
-      <AdaptivePopover
-        responsive={responsive}
-        sheetSurface={sheetSurface}
-        open={open}
-        onOpenChange={(nextOpen, details) => {
-          commit.handleOpenChange(nextOpen, details)
-          if (!details.isCanceled) {
-            setOpen(nextOpen)
-          }
-        }}
-      >
-        <AdaptivePopoverTrigger data-testid="open-picker">
-          Open Picker ({commit.state.committedValue.length})
-        </AdaptivePopoverTrigger>
-        <AdaptivePopoverContent
-          ref={popupRef}
-          className="p-0"
-          data-testid="picker-content"
-        >
-          <ResponsivePickerFrame
-            surface={commit.meta.activeSurface}
-            edge={commit.meta.edge}
-          >
-            <ResponsivePickerHeader>
-              <AdaptivePopoverHeader>
-                <AdaptivePopoverTitle>Select tags</AdaptivePopoverTitle>
-                <AdaptivePopoverDescription>
-                  Choose one or more tags.
-                </AdaptivePopoverDescription>
-              </AdaptivePopoverHeader>
-            </ResponsivePickerHeader>
-            <ResponsivePickerScrollBody>
-              <div className="flex flex-col gap-1 p-3">
-                {OPTIONS.map((option) => {
-                  const selected = commit.state.value.includes(option)
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      data-testid={`opt-${option}`}
-                      aria-pressed={selected}
-                      onClick={() => {
-                        commit.actions.select((prev) =>
-                          prev.includes(option)
-                            ? prev.filter((item) => item !== option)
-                            : [...prev, option],
-                        )
-                      }}
-                    >
-                      {option} {selected ? "(selected)" : ""}
-                    </button>
-                  )
-                })}
-                <button
-                  type="button"
-                  data-testid="discard-draft"
-                  onClick={() => {
-                    commit.actions.discard()
-                  }}
-                >
-                  Discard draft
-                </button>
-                <button
-                  type="button"
-                  data-testid="programmatic-clear"
-                  onClick={() => {
-                    commit.actions.clear()
-                  }}
-                >
-                  Programmatic clear
-                </button>
-              </div>
-            </ResponsivePickerScrollBody>
-            {showAllActions ? (
-              <SelectionCommitFooter visibility={footerVisibility}>
-                <SelectionCommitClear />
-                <SelectionCommitReset />
-                <SelectionCommitCancel />
-                <SelectionCommitApply />
-              </SelectionCommitFooter>
-            ) : (
-              <SelectionCommitFooter visibility={footerVisibility} />
-            )}
-          </ResponsivePickerFrame>
-        </AdaptivePopoverContent>
-      </AdaptivePopover>
+      <Adaptive overlay={overlay} {...adaptiveBranches} />
     </SelectionCommitProvider>
   )
 }
@@ -279,59 +394,90 @@ function DateRangeImmediateHarness({
     },
   })
 
+  const overlay = useAdaptiveOverlay({
+    open,
+    onOpenChange: (nextOpen, details) => {
+      commit.handleOpenChange(nextOpen, details)
+      if (!details.isCanceled) {
+        setOpen(nextOpen)
+      }
+    },
+  })
+  const rootProps = overlay.getRootProps()
+  const { modal: _popoverModal, ...popoverRootProps } = rootProps
+  const triggerProps = overlay.getTriggerProps({
+    "data-testid": "open-range",
+  })
+  const contentProps = overlay.getContentProps({
+    className: "p-0",
+  })
+
+  const renderRangeBody = (header: ReactNode) => (
+    <ResponsivePickerFrame
+      surface={commit.meta.activeSurface}
+      edge={commit.meta.edge}
+    >
+      <ResponsivePickerHeader>{header}</ResponsivePickerHeader>
+      <ResponsivePickerScrollBody>
+        <div className="flex gap-2 p-3">
+          <button
+            type="button"
+            data-testid="pick-half"
+            onClick={() => {
+              commit.actions.select({ from: DAY_1, to: undefined })
+            }}
+          >
+            Pick start
+          </button>
+          <button
+            type="button"
+            data-testid="pick-complete"
+            onClick={() => {
+              commit.actions.select({ from: DAY_1, to: DAY_2 })
+            }}
+          >
+            Pick end
+          </button>
+        </div>
+      </ResponsivePickerScrollBody>
+      <SelectionCommitFooter />
+    </ResponsivePickerFrame>
+  )
+
   return (
     <SelectionCommitProvider value={commit.contextValue}>
       <ContextConsumerReadout />
-      <AdaptivePopover
-        responsive={responsive}
-        sheetSurface={sheetSurface}
-        open={open}
-        onOpenChange={(nextOpen, details) => {
-          commit.handleOpenChange(nextOpen, details)
-          if (!details.isCanceled) {
-            setOpen(nextOpen)
-          }
-        }}
-      >
-        <AdaptivePopoverTrigger data-testid="open-range">
-          Open Range
-        </AdaptivePopoverTrigger>
-        <AdaptivePopoverContent className="p-0">
-          <ResponsivePickerFrame
-            surface={commit.meta.activeSurface}
-            edge={commit.meta.edge}
-          >
-            <ResponsivePickerHeader>
-              <AdaptivePopoverHeader>
-                <AdaptivePopoverTitle>Date range</AdaptivePopoverTitle>
-              </AdaptivePopoverHeader>
-            </ResponsivePickerHeader>
-            <ResponsivePickerScrollBody>
-              <div className="flex gap-2 p-3">
-                <button
-                  type="button"
-                  data-testid="pick-half"
-                  onClick={() => {
-                    commit.actions.select({ from: DAY_1, to: undefined })
-                  }}
-                >
-                  Pick start
-                </button>
-                <button
-                  type="button"
-                  data-testid="pick-complete"
-                  onClick={() => {
-                    commit.actions.select({ from: DAY_1, to: DAY_2 })
-                  }}
-                >
-                  Pick end
-                </button>
-              </div>
-            </ResponsivePickerScrollBody>
-            <SelectionCommitFooter />
-          </ResponsivePickerFrame>
-        </AdaptivePopoverContent>
-      </AdaptivePopover>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <DrawerSurfaceRoot {...rootProps} edge="bottom">
+            <DrawerSurfaceTrigger {...triggerProps} edge="bottom">
+              Open Range
+            </DrawerSurfaceTrigger>
+            <DrawerSurfaceContent {...contentProps} edge="bottom">
+              {renderRangeBody(
+                <DrawerSurfaceHeader edge="bottom">
+                  <DrawerSurfaceTitle edge="bottom">
+                    Date range
+                  </DrawerSurfaceTitle>
+                </DrawerSurfaceHeader>,
+              )}
+            </DrawerSurfaceContent>
+          </DrawerSurfaceRoot>
+        }
+        lg={
+          <Popover {...popoverRootProps} modal={false}>
+            <PopoverTrigger {...triggerProps}>Open Range</PopoverTrigger>
+            <PopoverContent {...contentProps}>
+              {renderRangeBody(
+                <PopoverHeader>
+                  <PopoverTitle>Date range</PopoverTitle>
+                </PopoverHeader>,
+              )}
+            </PopoverContent>
+          </Popover>
+        }
+      />
     </SelectionCommitProvider>
   )
 }

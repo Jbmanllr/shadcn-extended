@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page, userEvent } from "vitest/browser"
+import { page } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import { sheetSurface } from "@/components/ui/sheet-surface"
@@ -11,16 +11,6 @@ import {
   AdaptiveActionBarDescription,
   AdaptiveActionBarTitle,
 } from "@/components/ui/adaptive-action-bar"
-import {
-  AdaptiveBreadcrumb,
-  AdaptiveBreadcrumbEllipsisTrigger,
-  AdaptiveBreadcrumbItem,
-  AdaptiveBreadcrumbItems,
-  AdaptiveBreadcrumbList,
-  AdaptiveBreadcrumbMenu,
-  AdaptiveBreadcrumbMenuContent,
-  AdaptiveBreadcrumbMenuItem,
-} from "@/components/ui/adaptive-breadcrumb"
 import {
   AdaptiveDropdownMenu,
   AdaptiveDropdownMenuCheckboxItem,
@@ -33,8 +23,6 @@ import {
   AdaptiveDropdownMenuSubTrigger,
   AdaptiveDropdownMenuTrigger,
 } from "@/components/ui/adaptive-dropdown-menu"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { AdaptiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/adaptive-hover-card-demo"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -266,186 +254,5 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         }
       }
     }
-  })
-
-  it("enforces BreadcrumbEllipsisTrigger WCAG 2.5.3 naming and omits onClick on disabled collapsed segments", async () => {
-    await page.viewport(1024, 768)
-    const onDisabledClick = vi.fn()
-    const onEnabledClick = vi.fn()
-
-    const view = await render(
-      <main className="p-8">
-        <span id="ext-crumb-heading">Hidden ancestors</span>
-        <AdaptiveBreadcrumb aria-label="Ellipsis triggers">
-          <AdaptiveBreadcrumbList>
-            <AdaptiveBreadcrumbItem>
-              <AdaptiveBreadcrumbMenu>
-                <AdaptiveBreadcrumbEllipsisTrigger>
-                  <span>More</span>
-                </AdaptiveBreadcrumbEllipsisTrigger>
-                <AdaptiveBreadcrumbMenuContent>
-                  <AdaptiveBreadcrumbMenuItem>Alpha</AdaptiveBreadcrumbMenuItem>
-                </AdaptiveBreadcrumbMenuContent>
-              </AdaptiveBreadcrumbMenu>
-            </AdaptiveBreadcrumbItem>
-            <AdaptiveBreadcrumbItem>
-              <AdaptiveBreadcrumbMenu>
-                <AdaptiveBreadcrumbEllipsisTrigger />
-                <AdaptiveBreadcrumbMenuContent>
-                  <AdaptiveBreadcrumbMenuItem>Beta</AdaptiveBreadcrumbMenuItem>
-                </AdaptiveBreadcrumbMenuContent>
-              </AdaptiveBreadcrumbMenu>
-            </AdaptiveBreadcrumbItem>
-            <AdaptiveBreadcrumbItem>
-              <AdaptiveBreadcrumbMenu>
-                <AdaptiveBreadcrumbEllipsisTrigger aria-labelledby="ext-crumb-heading" />
-                <AdaptiveBreadcrumbMenuContent>
-                  <AdaptiveBreadcrumbMenuItem>Gamma</AdaptiveBreadcrumbMenuItem>
-                </AdaptiveBreadcrumbMenuContent>
-              </AdaptiveBreadcrumbMenu>
-            </AdaptiveBreadcrumbItem>
-            <AdaptiveBreadcrumbItem>
-              <AdaptiveBreadcrumbMenu>
-                <AdaptiveBreadcrumbEllipsisTrigger aria-label="Show path">
-                  <span>Path</span>
-                </AdaptiveBreadcrumbEllipsisTrigger>
-                <AdaptiveBreadcrumbMenuContent>
-                  <AdaptiveBreadcrumbMenuItem>Delta</AdaptiveBreadcrumbMenuItem>
-                </AdaptiveBreadcrumbMenuContent>
-              </AdaptiveBreadcrumbMenu>
-            </AdaptiveBreadcrumbItem>
-          </AdaptiveBreadcrumbList>
-        </AdaptiveBreadcrumb>
-
-        <AdaptiveBreadcrumb aria-label="Collapsed path breadcrumb">
-          <AdaptiveBreadcrumbList>
-            <AdaptiveBreadcrumbItems
-              collapse={2}
-              ellipsisLabel="Collapsed path"
-              items={[
-                { key: "home", label: "Home", href: "#home" },
-                {
-                  key: "locked",
-                  label: "Locked Segment",
-                  disabled: true,
-                  onClick: onDisabledClick,
-                },
-                {
-                  key: "active",
-                  label: "Active Segment",
-                  onClick: onEnabledClick,
-                },
-                { key: "current", label: "Current Page" },
-              ]}
-            />
-          </AdaptiveBreadcrumbList>
-        </AdaptiveBreadcrumb>
-      </main>,
-    )
-
-    // Nested JSX text uses visible text ("More") without conflicting default aria-label
-    const nestedBtn = page.getByRole("button", { name: "More" })
-    await expect.element(nestedBtn).toBeVisible()
-    expect(nestedBtn.element().getAttribute("aria-label")).toBeNull()
-
-    // Implicit icon-only uses default aria-label
-    await expect
-      .element(page.getByRole("button", { name: "Toggle breadcrumb menu" }))
-      .toBeVisible()
-
-    // aria-labelledby resolves accessible name without clobbering via default aria-label
-    const labelledByBtn = page.getByRole("button", { name: "Hidden ancestors" })
-    await expect.element(labelledByBtn).toBeVisible()
-    expect(labelledByBtn.element().getAttribute("aria-label")).toBeNull()
-
-    // Explicit aria-label honored
-    await expect
-      .element(page.getByRole("button", { name: "Show path" }))
-      .toBeVisible()
-
-    // Open collapsed items menu and verify disabled segment never fires onClick
-    await page.getByRole("button", { name: "Collapsed path" }).click()
-    const lockedItem = page.getByRole("menuitem", { name: "Locked Segment" })
-    await expect.element(lockedItem).toBeVisible()
-    expect(lockedItem.element().getAttribute("aria-disabled")).toBe("true")
-    ;(lockedItem.element() as HTMLElement).click()
-    expect(onDisabledClick).not.toHaveBeenCalled()
-
-    expect((await runPortalAxe(document.body)).violations).toEqual([])
-    await userEvent.click(
-      page.getByRole("menuitem", { name: "Active Segment" }),
-    )
-    expect(onEnabledClick).toHaveBeenCalledTimes(1)
-    await view.unmount()
-  })
-
-  it("displays HoverCard and Tap navigates directly truthfully in AdaptiveHoverCardDemo below md and under Always Drawer", async () => {
-    // 1. Narrow viewport (390x844) + fine pointer -> Row 2 stays "HoverCard" (never "Drawer")
-    await page.viewport(390, 844)
-    const narrowFine = await render(
-      <ResponsiveProvider inputCapability="fine">
-        <AdaptiveHoverCardDemo />
-      </ResponsiveProvider>,
-    )
-    const row2Fine = page
-      .getByText("Base UI Docs (native touch)")
-      .element()
-      .closest(".p-3") as HTMLElement
-    expect(
-      row2Fine.querySelector('[data-slot="badge"]')?.textContent?.trim(),
-    ).toBe("HoverCard")
-    expect(row2Fine.textContent).toContain("Hover or focus to preview")
-    expect(row2Fine.textContent).not.toContain("Drawer")
-    await narrowFine.unmount()
-
-    // 2. Narrow viewport (390x844) + coarse pointer -> Row 2 displays "Tap navigates directly" (never "Drawer")
-    const narrowCoarse = await render(
-      <ResponsiveProvider inputCapability="coarse">
-        <AdaptiveHoverCardDemo />
-      </ResponsiveProvider>,
-    )
-    const row2Coarse = page
-      .getByText("Base UI Docs (native touch)")
-      .element()
-      .closest(".p-3") as HTMLElement
-    expect(row2Coarse.textContent).toContain("Tap navigates directly")
-    expect(row2Coarse.textContent).not.toContain("Drawer")
-    await narrowCoarse.unmount()
-
-    // 3. "Always Drawer" at 1280x800 (fine + coarse) -> Row 2 stays "HoverCard" / "Tap navigates directly"
-    await page.viewport(1280, 800)
-    const alwaysDrawerFine = await render(
-      <ResponsiveProvider
-        inputCapability="fine"
-        defaultResponsive={{ base: "drawer" }}
-      >
-        <AdaptiveHoverCardDemo />
-      </ResponsiveProvider>,
-    )
-    const row2AlwaysFine = page
-      .getByText("Base UI Docs (native touch)")
-      .element()
-      .closest(".p-3") as HTMLElement
-    expect(
-      row2AlwaysFine.querySelector('[data-slot="badge"]')?.textContent?.trim(),
-    ).toBe("HoverCard")
-    expect(row2AlwaysFine.textContent).not.toContain("Drawer")
-    await alwaysDrawerFine.unmount()
-
-    const alwaysDrawerCoarse = await render(
-      <ResponsiveProvider
-        inputCapability="coarse"
-        defaultResponsive={{ base: "drawer" }}
-      >
-        <AdaptiveHoverCardDemo />
-      </ResponsiveProvider>,
-    )
-    const row2AlwaysCoarse = page
-      .getByText("Base UI Docs (native touch)")
-      .element()
-      .closest(".p-3") as HTMLElement
-    expect(row2AlwaysCoarse.textContent).toContain("Tap navigates directly")
-    expect(row2AlwaysCoarse.textContent).not.toContain("Drawer")
-    await alwaysDrawerCoarse.unmount()
   })
 })
