@@ -136,11 +136,6 @@ describe(
           dependencies: ["cmdk", "@radix-ui/react-dialog"],
           registryDependencies: ["Jbmanllr/systheme/selection-commit"],
         },
-        {
-          name: "adaptive-context-menu",
-          dependencies: [],
-          registryDependencies: ["dropdown-menu"],
-        },
       ]
 
       const errors = validateCapabilityIsolation(leakyItems)
@@ -154,7 +149,6 @@ describe(
         ["command-panel", "selection-commit"],
         ["command-panel", "cmdk"],
         ["command-panel", "@radix-ui/"],
-        ["adaptive-context-menu", "dropdown-menu"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -436,7 +430,7 @@ describe(
       ).toEqual([])
     })
 
-    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened adaptive-navigation-menu", () => {
+    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and Tier 1 nav-list", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(itemsByName.size).toBe(assembleRegistryObject().items.length)
 
@@ -479,34 +473,35 @@ describe(
         [],
       )
 
-      const navMenuGraph = resolveTransitiveRegistryGraph(
-        "adaptive-navigation-menu",
+      const navListGraph = resolveTransitiveRegistryGraph(
+        "nav-list",
         itemsByName,
         ROOT_DIR,
       )
-      expect(navMenuGraph.found).toBe(true)
-      expect(
-        navMenuGraph.registryDependencies.has("bar-retraction-lock-context"),
-      ).toBe(true)
-      expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
-        true,
-      )
-      expect(
-        navMenuGraph.registryDependencies.has("nav-indicator-classes"),
-      ).toBe(true)
-      expect(navMenuGraph.registryDependencies.has("navbar")).toBe(false)
-      expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
-        false,
-      )
-      expect(
-        navMenuGraph.registryDependencies.has("use-virtual-keyboard"),
-      ).toBe(false)
-      expect(
-        navMenuGraph.registryDependencies.has("use-input-capability"),
-      ).toBe(false)
-      expect(
-        navMenuGraph.registryDependencies.has("responsive-action-sheet"),
-      ).toBe(false)
+      expect(navListGraph.found).toBe(true)
+      for (const required of [
+        "accordion",
+        "button",
+        "drawer",
+        "drilldown",
+        "navigation-menu",
+        "react-utils",
+        "use-drilldown",
+      ]) {
+        expect(navListGraph.registryDependencies.has(required)).toBe(true)
+      }
+      for (const forbidden of [
+        "sheet",
+        "sheet-surface",
+        "adaptive-handle",
+        "use-input-capability",
+        "navbar",
+        "use-scroll-state",
+        "use-virtual-keyboard",
+        "responsive-drilldown",
+      ]) {
+        expect(navListGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
 
       const cleanNavbarGraph = [
         {
@@ -593,7 +588,7 @@ describe(
           registryDependencies: [
             "navigation-menu",
             "Jbmanllr/systheme/navbar",
-            "Jbmanllr/systheme/adaptive-navigation-menu",
+            "Jbmanllr/systheme/nav-list",
             "Jbmanllr/systheme/use-nav-indicator",
             "Jbmanllr/systheme/bar-retraction-lock-context",
             "Jbmanllr/systheme/sample-ui",
@@ -607,7 +602,7 @@ describe(
           registryDependencies: [
             "navigation-menu",
             "Jbmanllr/systheme/navbar",
-            "Jbmanllr/systheme/adaptive-navigation-menu",
+            "Jbmanllr/systheme/nav-list",
             "Jbmanllr/systheme/use-scroll-state",
             "Jbmanllr/systheme/bar-retraction-lock-context",
             "Jbmanllr/systheme/sample-ui",
@@ -615,15 +610,18 @@ describe(
           files: [],
         },
         {
-          name: "adaptive-navigation-menu",
+          name: "nav-list",
           type: "registry:ui",
-          dependencies: [],
+          dependencies: ["lucide-react"],
           registryDependencies: [
+            "sheet",
+            "Jbmanllr/systheme/sheet-surface",
+            "Jbmanllr/systheme/adaptive-handle",
             "Jbmanllr/systheme/use-input-capability",
-            "Jbmanllr/systheme/responsive-action-sheet",
             "Jbmanllr/systheme/navbar",
             "Jbmanllr/systheme/use-scroll-state",
             "Jbmanllr/systheme/use-virtual-keyboard",
+            "Jbmanllr/systheme/responsive-drilldown",
           ],
           files: [],
         },
@@ -650,7 +648,7 @@ describe(
       for (const [itemName, forbidden] of [
         ["use-scroll-state", "navigation-menu"],
         ["use-scroll-state", "navbar"],
-        ["use-scroll-state", "adaptive-navigation-menu"],
+        ["use-scroll-state", "nav-list"],
         ["use-scroll-state", "use-nav-indicator"],
         ["use-scroll-state", "bar-retraction-lock-context"],
         ["use-scroll-state", "sample-ui"],
@@ -659,7 +657,7 @@ describe(
         ["use-scroll-state", "lucide-react"],
         ["use-nav-indicator", "navigation-menu"],
         ["use-nav-indicator", "navbar"],
-        ["use-nav-indicator", "adaptive-navigation-menu"],
+        ["use-nav-indicator", "nav-list"],
         ["use-nav-indicator", "use-scroll-state"],
         ["use-nav-indicator", "bar-retraction-lock-context"],
         ["use-nav-indicator", "sample-ui"],
@@ -671,11 +669,15 @@ describe(
         ["nav-indicator-classes", "react"],
         ["nav-indicator-classes", "cn"],
         ["nav-indicator-classes", "@base-ui/react"],
-        ["adaptive-navigation-menu", "use-input-capability"],
-        ["adaptive-navigation-menu", "responsive-action-sheet"],
-        ["adaptive-navigation-menu", "navbar"],
-        ["adaptive-navigation-menu", "use-scroll-state"],
-        ["adaptive-navigation-menu", "use-virtual-keyboard"],
+        ["nav-list", "lucide-react"],
+        ["nav-list", "sheet"],
+        ["nav-list", "sheet-surface"],
+        ["nav-list", "adaptive-handle"],
+        ["nav-list", "use-input-capability"],
+        ["nav-list", "navbar"],
+        ["nav-list", "use-scroll-state"],
+        ["nav-list", "use-virtual-keyboard"],
+        ["nav-list", "responsive-drilldown"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -793,7 +795,7 @@ describe(
         "accordion",
         "responsive-overlay",
         "responsive-action-sheet",
-        "adaptive-navigation-menu",
+        "nav-list",
         "use-input-capability",
       ]) {
         expect(navbarGraph.registryDependencies.has(forbidden)).toBe(false)
@@ -812,7 +814,7 @@ describe(
             "accordion",
             "Jbmanllr/systheme/responsive-overlay",
             "Jbmanllr/systheme/responsive-action-sheet",
-            "Jbmanllr/systheme/adaptive-navigation-menu",
+            "Jbmanllr/systheme/nav-list",
             "Jbmanllr/systheme/use-input-capability",
           ],
           files: [],
@@ -828,7 +830,7 @@ describe(
         "accordion",
         "responsive-overlay",
         "responsive-action-sheet",
-        "adaptive-navigation-menu",
+        "nav-list",
         "use-input-capability",
         "lucide-react",
         "vaul",
@@ -866,16 +868,15 @@ describe(
         "use-adaptive-overlay",
         "use-adaptive-selection",
         "use-overlay-outside-dismiss",
+        "use-drilldown",
+        "drilldown",
         "drawer-keyboard-shell",
         "alert-drawer",
         "drawer-surface",
         "sheet-surface",
         "responsive-drilldown",
-        "action-sheet-core",
-        "action-sheet-items",
-        "action-sheet-drawer-surface",
-        "action-sheet-sheet-surface",
-        "adaptive-dropdown-menu",
+        "menu-list",
+        "nav-list",
       ]) {
         expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
         expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
@@ -941,15 +942,34 @@ describe(
       ).toBe(false)
       expect(pickerOverlayGraph.registryDependencies.has("dialog")).toBe(false)
 
-      const dropdownGraph = resolveTransitiveRegistryGraph(
-        "adaptive-dropdown-menu",
+      const menuListGraph = resolveTransitiveRegistryGraph(
+        "menu-list",
         itemsByName,
         ROOT_DIR,
       )
-      expect(dropdownGraph.found).toBe(true)
-      expect(
-        dropdownGraph.registryDependencies.has("use-input-capability"),
-      ).toBe(false)
+      expect(menuListGraph.found).toBe(true)
+      for (const required of [
+        "button",
+        "dom-utils",
+        "drawer",
+        "drilldown",
+        "dropdown-menu",
+        "react-utils",
+        "roving-core",
+        "separator",
+        "use-drilldown",
+      ]) {
+        expect(menuListGraph.registryDependencies.has(required)).toBe(true)
+      }
+      for (const forbidden of [
+        "sheet",
+        "sheet-surface",
+        "adaptive-handle",
+        "use-input-capability",
+        "responsive-drilldown",
+      ]) {
+        expect(menuListGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
 
       const datePickerBaseItem = itemsByName.get("date-picker-base") as
         { readonly dependencies?: readonly string[] } | undefined
@@ -999,9 +1019,15 @@ describe(
           files: [],
         },
         {
-          name: "adaptive-dropdown-menu",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
+          name: "menu-list",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "sheet",
+            "Jbmanllr/systheme/sheet-surface",
+            "Jbmanllr/systheme/adaptive-handle",
+            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/systheme/responsive-drilldown",
+          ],
           files: [],
         },
         {
@@ -1228,7 +1254,12 @@ describe(
         ["adaptive-picker-overlay", "sheet-surface"],
         ["adaptive-picker-overlay", "adaptive-handle"],
         ["adaptive-picker-overlay", "use-input-capability"],
-        ["adaptive-dropdown-menu", "use-input-capability"],
+        ["menu-list", "lucide-react"],
+        ["menu-list", "sheet"],
+        ["menu-list", "sheet-surface"],
+        ["menu-list", "adaptive-handle"],
+        ["menu-list", "use-input-capability"],
+        ["menu-list", "responsive-drilldown"],
         ["keyboard-shortcut-store", "cn"],
         ["keyboard-shortcut-store", "responsive-engine"],
         ["responsive-picker-frame", "drawer"],

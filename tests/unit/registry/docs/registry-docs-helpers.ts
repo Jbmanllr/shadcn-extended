@@ -61,8 +61,6 @@ export function collectSmokeFixtureImportedDemos(
 const IMPLICIT_LANDMARK_ROLE_BY_TAG = new Map<string, string>([
   ["nav", "navigation"],
   ["NavbarNav", "navigation"],
-  ["AdaptiveNavigationMenu", "navigation"],
-  ["AdaptiveNavigationMenuDrilldown", "navigation"],
   ["aside", "complementary"],
   ["main", "main"],
   ["section", "region"],

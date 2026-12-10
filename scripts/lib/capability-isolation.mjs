@@ -26,7 +26,6 @@ export const ICON_LIBRARY_PACKAGES = Object.freeze([
 const DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS = Object.freeze([
   "sheet",
   "sheet-surface",
-  "action-sheet-sheet-surface",
   "sheet-filters-surface",
   "responsive-overlay",
   "responsive-picker-shell",
@@ -358,72 +357,74 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "action-sheet-core": {
-    forbiddenTransitiveRegistryDeps: [
+  "menu-list": {
+    allowedTransitiveRegistryDeps: [
+      "button",
+      "dom-utils",
       "drawer",
+      "drilldown",
+      "dropdown-menu",
+      "react-utils",
+      "roving-core",
+      "separator",
+      "use-drilldown",
+    ],
+    forbiddenTransitiveRegistryDeps: [
       "sheet",
+      "sheet-surface",
+      "drawer-surface",
       "dialog",
       "popover",
-      "drawer-surface",
-      "sheet-surface",
-      "action-sheet-drawer-surface",
-      "action-sheet-sheet-surface",
-      "responsive-drilldown",
+      "context-menu",
+      "menubar",
+      "navigation-menu",
       "responsive-overlay",
-      "separator",
+      "responsive-drilldown",
+      "responsive-engine",
+      "use-responsive-surface",
+      "use-adaptive-overlay",
       "use-input-capability",
+      "adaptive-handle",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "action-sheet-items": {
-    forbiddenTransitiveRegistryDeps: [
+  "nav-list": {
+    allowedTransitiveRegistryDeps: [
+      "accordion",
+      "button",
       "drawer",
+      "drilldown",
+      "navigation-menu",
+      "react-utils",
+      "use-drilldown",
+    ],
+    forbiddenTransitiveRegistryDeps: [
       "sheet",
+      "sheet-surface",
+      "drawer-surface",
       "dialog",
       "popover",
-      "drawer-surface",
-      "sheet-surface",
-      "action-sheet-drawer-surface",
-      "action-sheet-sheet-surface",
-      "responsive-drilldown",
-      "responsive-overlay",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "action-sheet-drawer-surface": {
-    forbiddenTransitiveRegistryDeps: [
-      "sheet",
-      "sheet-surface",
-      "action-sheet-sheet-surface",
-      "dialog",
-      "responsive-drilldown",
-      "responsive-overlay",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "action-sheet-sheet-surface": {
-    forbiddenTransitiveRegistryDeps: [
-      "drawer-surface",
-      "action-sheet-drawer-surface",
-      "dialog",
-      "responsive-overlay",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "adaptive-dropdown-menu": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
+      "dropdown-menu",
       "context-menu",
+      "menubar",
+      "navbar",
+      "use-scroll-state",
+      "use-virtual-keyboard",
+      "responsive-overlay",
       "responsive-drilldown",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
+      "responsive-engine",
+      "use-responsive-surface",
+      "use-adaptive-overlay",
+      "use-input-capability",
+      "adaptive-handle",
     ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
   },
 }
 
@@ -991,13 +992,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
   },
-  "adaptive-context-menu": {
-    forbiddenTransitiveRegistryDeps: [
-      "dropdown-menu",
-      "responsive-drilldown",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-  },
   "adaptive-combobox": {
     forbiddenTransitiveRegistryDeps: [
       "combobox",
@@ -1073,7 +1067,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "accordion",
       "responsive-overlay",
       "responsive-action-sheet",
-      "adaptive-navigation-menu",
+      "nav-list",
       "use-input-capability",
     ],
     forbiddenTransitivePackages: [
@@ -1081,26 +1075,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "adaptive-navigation-menu": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "navbar",
-      "use-scroll-state",
-      "use-virtual-keyboard",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-  },
-  "adaptive-menubar": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-drilldown",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-  },
   "adaptive-action-bar": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
+      "adaptive-handle",
       "toolbar",
       "responsive-drilldown",
       ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
@@ -1110,6 +1088,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "use-nav-indicator",
       "nav-indicator-classes",
     ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "scroll-progress": {
     allowedTransitiveRegistryDeps: ["use-scroll-state", "button"],

@@ -138,13 +138,11 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation on all 15 non-Sheet default adaptive components and zero-drilldown on default menus and Drawer Filters with negative controls", () => {
+    it("enforces zero-Sheet isolation on all 13 non-Sheet default adaptive/list components and zero-responsive-drilldown on menus, lists, and Drawer Filters with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const nonSheetAdaptiveComponents = [
-        "adaptive-dropdown-menu",
-        "adaptive-context-menu",
-        "adaptive-menubar",
-        "adaptive-navigation-menu",
+        "menu-list",
+        "nav-list",
         "adaptive-action-bar",
         "adaptive-select",
         "adaptive-combobox",
@@ -157,12 +155,11 @@ describe(
         "adaptive-time-range-picker",
         "adaptive-date-time-picker",
       ] as const
-      expect(nonSheetAdaptiveComponents).toHaveLength(15)
+      expect(nonSheetAdaptiveComponents).toHaveLength(13)
 
       const zeroDrilldownComponents = [
-        "adaptive-dropdown-menu",
-        "adaptive-context-menu",
-        "adaptive-menubar",
+        "menu-list",
+        "nav-list",
         "adaptive-action-bar",
         "adaptive-filters",
       ] as const
@@ -177,7 +174,6 @@ describe(
         for (const forbidden of [
           "sheet",
           "sheet-surface",
-          "action-sheet-sheet-surface",
           "sheet-filters-surface",
           "responsive-overlay",
           "responsive-picker-shell",
@@ -201,8 +197,8 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet-surface on any of the 15 non-Sheet components
-      // or responsive-drilldown on default menus / Drawer Filters must fail loudly.
+      // Negative controls: leaking sheet-surface on any of the 13 non-Sheet components
+      // or responsive-drilldown on MenuList / NavList / ActionBar / Drawer Filters must fail loudly.
       const poisonedSheetLeak = nonSheetAdaptiveComponents.map((name) => ({
         name,
         type: "registry:ui",

@@ -21,10 +21,6 @@ export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 export const INTERNAL_UI_ITEMS = new Set([
   "drawer-surface",
   "sheet-surface",
-  "action-sheet-core",
-  "action-sheet-items",
-  "action-sheet-drawer-surface",
-  "action-sheet-sheet-surface",
   "responsive-drilldown",
   "responsive-picker-frame",
   "selection-commit",

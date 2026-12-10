@@ -835,7 +835,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   })
 
   it(
-    "enforces scoped ESLint overrides on sheet-surface.tsx and adaptive-navigation-menu-core.tsx while rejecting bypasses on sibling files",
+    "enforces scoped ESLint overrides on sheet-surface.tsx while rejecting bypasses on sibling files",
     { timeout: 15_000 },
     async () => {
       const eslint = new ESLint({ cwd: ROOT_DIR })
@@ -846,14 +846,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       const drawerFilePath = path.join(
         ROOT_DIR,
         "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
-      )
-      const navCoreFilePath = path.join(
-        ROOT_DIR,
-        "registry/shadcn/ui/navigation/adaptive-navigation-menu-core.tsx",
-      )
-      const navPartsFilePath = path.join(
-        ROOT_DIR,
-        "registry/shadcn/ui/navigation/adaptive-navigation-menu-parts.tsx",
       )
 
       const [allowedResult] = await eslint.lintText(
@@ -883,25 +875,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       expect(
         rejectedArbitraryResult?.messages.some(
           (m) => m.ruleId === "shadcn/no-arbitrary-values",
-        ),
-      ).toBe(true)
-
-      const navListSnippet = `import { NavigationMenuList } from "@/components/ui/navigation-menu"\nexport function Sample({ cls }: { cls: string }) { return <NavigationMenuList className={cls} /> }\n`
-      const [navCoreResult] = await eslint.lintText(navListSnippet, {
-        filePath: navCoreFilePath,
-      })
-      expect(
-        navCoreResult?.messages.filter(
-          (m) => m.ruleId === "shadcn/require-static-classes",
-        ),
-      ).toEqual([])
-
-      const [navSiblingResult] = await eslint.lintText(navListSnippet, {
-        filePath: navPartsFilePath,
-      })
-      expect(
-        navSiblingResult?.messages.some(
-          (m) => m.ruleId === "shadcn/require-static-classes",
         ),
       ).toBe(true)
     },

@@ -30,8 +30,10 @@ import {
 import {
   buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
-  buildNavbarNavigationMenuSmokeSource,
+  buildMenuListSmokeSource,
+  buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
+  buildNavListSmokeSource,
   buildAdaptiveDateTimePickerSmokeSource,
   buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
@@ -80,8 +82,10 @@ export function buildIsolatedCapabilityFixtures({
 
 export {
   buildDateTimePickerSmokeSource,
-  buildNavbarNavigationMenuSmokeSource,
+  buildMenuListSmokeSource,
+  buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
+  buildNavListSmokeSource,
   buildAdaptiveDateTimePickerSmokeSource,
   buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,

@@ -1118,8 +1118,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 104-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 96-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1134,8 +1134,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(104)
-    expect(checkedIn.items).toHaveLength(104)
+    expect(assembled.items).toHaveLength(96)
+    expect(checkedIn.items).toHaveLength(96)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1145,8 +1145,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104
     }
     expect(countsByType.get("registry:lib")).toBe(19)
     expect(countsByType.get("registry:hook")).toBe(11)
-    expect(countsByType.get("registry:ui")).toBe(47)
-    expect(countsByType.get("registry:component")).toBe(27)
+    expect(countsByType.get("registry:ui")).toBe(41)
+    expect(countsByType.get("registry:component")).toBe(25)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1154,8 +1154,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(27)
-    expect(INTERNAL_UI_ITEMS.size).toBe(20)
+    expect(publicUiCount).toBe(25)
+    expect(INTERNAL_UI_ITEMS.size).toBe(16)
 
     const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)
     const retiredHits = assembled.items
@@ -1346,7 +1346,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104
       ["by-input", "by-input"],
       ["alert drawer", "alert-drawer"],
       ["drawer keyboard shell", "drawer-keyboard-shell"],
-      ["adaptive dropdown menu", "adaptive-dropdown-menu"],
+      ["menu list", "menu-list"],
+      ["nav list", "nav-list"],
       ["command panel", "command-panel"],
       ["adaptive date picker", "adaptive-date-picker"],
       ["adaptive date range picker", "adaptive-date-range-picker"],

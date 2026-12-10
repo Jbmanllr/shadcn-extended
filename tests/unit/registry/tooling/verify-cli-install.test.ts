@@ -6,9 +6,10 @@ import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
+import * as MenuListPublicExports from "@/components/ui/menu-list"
+import * as NavListPublicExports from "@/components/ui/nav-list"
 import * as NavbarPublicExports from "@/components/ui/navbar"
 import * as AdaptiveDateTimePickerPublicExports from "@/components/ui/adaptive-date-time-picker"
-import * as AdaptiveNavMenuPublicExports from "@/components/ui/adaptive-navigation-menu"
 import * as AdaptiveTimePickerPublicExports from "@/components/ui/adaptive-time-picker"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
@@ -24,8 +25,10 @@ import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures,
-  buildNavbarNavigationMenuSmokeSource,
+  buildMenuListSmokeSource,
+  buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
+  buildNavListSmokeSource,
   buildAdaptiveDateTimePickerSmokeSource,
   buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
@@ -373,7 +376,7 @@ describe("verify-cli-install helpers", () => {
     })
   })
 
-  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + adaptive-navigation-menu without @/ leaks", () => {
+  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated menu-list/nav-list/navbar, and combined navbar + nav-list without @/ leaks", () => {
     expect(getZeroDepBarHookSpecs().map((spec) => spec.itemName)).toEqual([
       "use-scroll-state",
       "use-nav-indicator",
@@ -381,22 +384,25 @@ describe("verify-cli-install helpers", () => {
     ])
 
     const targets = {
-      overlays: ["navbar", "adaptive-navigation-menu", "scroll-progress"],
+      overlays: ["menu-list", "nav-list", "navbar", "scroll-progress"],
       hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
       demos: [
+        "menu-list-demo",
+        "nav-list-demo",
         "navbar-demo",
-        "adaptive-navigation-menu-demo",
         "scroll-progress-demo",
       ],
       allTargetNames: [
+        "menu-list",
+        "nav-list",
         "navbar",
-        "adaptive-navigation-menu",
         "scroll-progress",
         "use-nav-indicator",
         "use-scroll-state",
         "use-virtual-keyboard",
+        "menu-list-demo",
+        "nav-list-demo",
         "navbar-demo",
-        "adaptive-navigation-menu-demo",
         "scroll-progress-demo",
       ],
     }
@@ -472,7 +478,7 @@ describe("verify-cli-install helpers", () => {
           "accordion.tsx",
           "responsive-overlay.tsx",
           "responsive-action-sheet.tsx",
-          "adaptive-navigation-menu.tsx",
+          "nav-list.tsx",
           "use-input-capability.ts",
         ]),
       )
@@ -504,18 +510,15 @@ describe("verify-cli-install helpers", () => {
       expect(spFixture?.forbidPackageJsonDeps).toContain("lucide-react")
     }
 
-    // Combined navbar + adaptive-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
+    // Combined navbar + nav-list across T2 (base-nova standard/tilde + base-vega standard)
     for (const expectedCombinedName of [
-      "navbar-nav-menu-base-nova-standard",
-      "navbar-nav-menu-base-nova-tilde",
-      "navbar-nav-menu-base-vega-standard",
+      "navbar-nav-list-base-nova-standard",
+      "navbar-nav-list-base-nova-tilde",
+      "navbar-nav-list-base-vega-standard",
     ]) {
       const combined = t2Fixtures.find((f) => f.name === expectedCombinedName)
       expect(combined, `Missing ${expectedCombinedName}`).toBeDefined()
-      expect(combined?.itemNames).toEqual([
-        "navbar",
-        "adaptive-navigation-menu",
-      ])
+      expect(combined?.itemNames).toEqual(["navbar", "nav-list"])
       expect(combined?.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -545,7 +548,7 @@ describe("verify-cli-install helpers", () => {
       "base-vega",
     ])
     for (const fixture of multiStyleFixtures) {
-      expect(fixture.itemNames).toEqual(["navbar", "adaptive-navigation-menu"])
+      expect(fixture.itemNames).toEqual(["navbar", "nav-list"])
       expect(fixture.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -575,17 +578,48 @@ describe("verify-cli-install helpers", () => {
     }
     expect(navbarSmoke).not.toContain("@/")
 
-    const combinedSmoke = buildNavbarNavigationMenuSmokeSource(tildeConfig)
-    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
-    expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/adaptive-navigation-menu"`,
+    const menuListSmoke = buildMenuListSmokeSource(tildeConfig)
+    expect(menuListSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/menu-list"`,
     )
-    expect(combinedSmoke).not.toContain("@/")
-    expect(AdaptiveNavMenuPublicExports).toHaveProperty(
-      "AdaptiveNavigationMenu",
-    )
+    expect(menuListSmoke).not.toContain("@/")
+    for (const requiredSymbol of [
+      "MenuList",
+      "MenuGroup",
+      "MenuLabel",
+      "MenuItem",
+      "MenuCheckboxItem",
+      "MenuRadioGroup",
+      "MenuRadioItem",
+      "MenuSeparator",
+      "MenuShortcut",
+      "MenuSub",
+      "MenuSubTrigger",
+      "MenuSubContent",
+    ]) {
+      expect(menuListSmoke).toContain(requiredSymbol)
+      expect(MenuListPublicExports).toHaveProperty(requiredSymbol)
+    }
 
-    for (const source of [navbarSmoke, combinedSmoke]) {
+    const navListSmoke = buildNavListSmokeSource(tildeConfig)
+    expect(navListSmoke).toContain(`from "${tildeConfig.aliases.ui}/nav-list"`)
+    expect(navListSmoke).not.toContain("@/")
+    for (const requiredSymbol of ["NavList", "NavSection", "NavLink"]) {
+      expect(navListSmoke).toContain(requiredSymbol)
+      expect(NavListPublicExports).toHaveProperty(requiredSymbol)
+    }
+
+    const combinedSmoke = buildNavbarNavListSmokeSource(tildeConfig)
+    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
+    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/nav-list"`)
+    expect(combinedSmoke).not.toContain("@/")
+
+    for (const source of [
+      navbarSmoke,
+      menuListSmoke,
+      navListSmoke,
+      combinedSmoke,
+    ]) {
       const transpiled = ts.transpileModule(source, {
         reportDiagnostics: true,
         compilerOptions: {
@@ -917,7 +951,7 @@ describe("verify-cli-install helpers", () => {
         "drawer.tsx",
         "sheet.tsx",
         "navigation-menu.tsx",
-        "adaptive-navigation-menu.tsx",
+        "nav-list.tsx",
       ]),
     )
     expect(navbarFixture?.forbidPackageJsonDeps).toEqual(
@@ -985,14 +1019,27 @@ describe("verify-cli-install helpers", () => {
     ).toThrow(/adaptive-time-picker/)
 
     // Tiered selection scopes fixtures cleanly without throwing on other-tier items.
-    expect(
-      buildIsolatedCapabilityFixtures({
-        targets: allTargets,
-        mode: "t2",
-        tier: 1,
-        registryObj,
-      }),
-    ).toEqual([])
+    const tier1T2FromAll = buildIsolatedCapabilityFixtures({
+      targets: allTargets,
+      mode: "t2",
+      tier: 1,
+      registryObj,
+    })
+    const tier1T2FromFiltered = buildIsolatedCapabilityFixtures({
+      targets: collectTargetRegistryItems(registryObj, { tier: 1 }),
+      mode: "t2",
+      tier: 1,
+      registryObj,
+    })
+    expect(tier1T2FromAll.map((f) => f.name)).toEqual([
+      "menu-list-standard",
+      "menu-list-tilde",
+      "nav-list-standard",
+      "nav-list-tilde",
+    ])
+    expect(tier1T2FromFiltered.map((f) => f.name)).toEqual(
+      tier1T2FromAll.map((f) => f.name),
+    )
     expect(
       buildIsolatedCapabilityFixtures({
         targets: allTargets,
@@ -1029,8 +1076,8 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     expect(tier3MultiStyleFromAll.map((f) => f.name)).toEqual([
-      "navbar-nav-menu-multi-style-base-nova",
-      "navbar-nav-menu-multi-style-base-vega",
+      "navbar-nav-list-multi-style-base-nova",
+      "navbar-nav-list-multi-style-base-vega",
     ])
   })
 

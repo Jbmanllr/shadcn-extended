@@ -30,7 +30,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/core/providers/*",
       "./registry/shadcn/ui/foundation/*",
       "./registry/shadcn/ui/foundation/surfaces/*",
-      "./registry/shadcn/ui/foundation/action-sheet/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
@@ -105,9 +104,15 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(resolveChunk("registry/shadcn/ui/overlays/alert-drawer.tsx")).toBe(
       "registry-overlays-menus",
     )
+    expect(resolveChunk("registry/shadcn/ui/menus/menu-list.tsx")).toBe(
+      "registry-overlays-menus",
+    )
     expect(
       resolveChunk("registry/core/lib/navigation/bar-axis-engine.ts"),
     ).toBe("registry-navigation")
+    expect(resolveChunk("registry/shadcn/ui/navigation/nav-list.tsx")).toBe(
+      "registry-navigation",
+    )
     expect(
       resolveChunk("registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts"),
     ).toBe("registry-navigation")
