@@ -33,7 +33,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed via `sheet-surface` only when passing `sheetSurface`).
 - Installs zero `use-input-capability` and zero `responsive-action-sheet`.
 
 Runnable demo:
@@ -41,6 +41,10 @@ Runnable demo:
 <InstallTabs name="adaptive-inspector-demo" />
 
 ## Usage
+
+### Default (`0 B` Sheet)
+
+Renders a non-modal bottom snap-point **Drawer** below `md` and an inline docked `<aside>` panel at `md`+ with zero `Sheet` bytes.
 
 ```tsx
 "use client"
@@ -51,28 +55,12 @@ import {
   AdaptiveInspectorBody,
   AdaptiveInspectorClose,
   AdaptiveInspectorContent,
-  AdaptiveInspectorDescription,
   AdaptiveInspectorFooter,
   AdaptiveInspectorHeader,
   AdaptiveInspectorTitle,
   AdaptiveInspectorTrigger,
-  useAdaptiveInspector,
 } from "@/components/ui/adaptive-inspector"
 import { Slider } from "@/components/ui/slider"
-
-function SnapToggle() {
-  const { state, actions } = useAdaptiveInspector()
-  if (!state.isVerticalSnapActive) return null
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => actions.cycleSnapPoint()}
-    >
-      {state.isExpanded ? "Collapse" : "Expand"}
-    </Button>
-  )
-}
 
 export function Example() {
   return (
@@ -86,13 +74,9 @@ export function Example() {
         <AdaptiveInspectorContent>
           <AdaptiveInspectorHeader>
             <AdaptiveInspectorTitle>Layer Properties</AdaptiveInspectorTitle>
-            <AdaptiveInspectorDescription>
-              Edit properties without blocking canvas interaction.
-            </AdaptiveInspectorDescription>
           </AdaptiveInspectorHeader>
           <AdaptiveInspectorBody>
-            <SnapToggle />
-            {/* Mark inner drag controls selectively so Drawer swipe does not hijack them */}
+            {/* Opt drag controls out so Drawer swipe does not hijack them */}
             <Slider data-base-ui-swipe-ignore="" defaultValue={[75]} />
           </AdaptiveInspectorBody>
           <AdaptiveInspectorFooter>
@@ -103,6 +87,104 @@ export function Example() {
         </AdaptiveInspectorContent>
       </AdaptiveInspector>
     </div>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={sheetSurface}` to unlock `"sheet"` / `"sheet-*"` on intermediate breakpoints.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveInspector,
+  AdaptiveInspectorBody,
+  AdaptiveInspectorContent,
+  AdaptiveInspectorHeader,
+  AdaptiveInspectorTitle,
+  AdaptiveInspectorTrigger,
+} from "@/components/ui/adaptive-inspector"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function ThreeWayExample() {
+  return (
+    <div className="flex min-h-96">
+      <AdaptiveInspector
+        responsive={{ base: "drawer", sm: "sheet", lg: "panel" }}
+        sheetSurface={sheetSurface}
+      >
+        <div className="min-w-0 flex-1 p-4">
+          <AdaptiveInspectorTrigger render={<Button variant="outline" />}>
+            Inspect
+          </AdaptiveInspectorTrigger>
+        </div>
+        <AdaptiveInspectorContent>
+          <AdaptiveInspectorHeader>
+            <AdaptiveInspectorTitle>Properties</AdaptiveInspectorTitle>
+          </AdaptiveInspectorHeader>
+          <AdaptiveInspectorBody>Inspector fields</AdaptiveInspectorBody>
+        </AdaptiveInspectorContent>
+      </AdaptiveInspector>
+    </div>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose a stock non-modal `Drawer` on mobile and an inline `<aside>` at `md`+ with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockInspectorExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "panel",
+    responsive: { base: "drawer", md: "panel" },
+    modal: false,
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Inspect
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} className="p-4">
+            Inspector fields
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <div className="flex gap-4">
+          <Button
+            variant="outline"
+            onClick={() => overlay.setOpen(!overlay.open)}
+          >
+            Inspect
+          </Button>
+          {overlay.open ? (
+            <aside
+              aria-label="Properties"
+              className="w-72 rounded-lg border p-4"
+            >
+              Inspector fields
+            </aside>
+          ) : null}
+        </div>
+      }
+    />
   )
 }
 ```

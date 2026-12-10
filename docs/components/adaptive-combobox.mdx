@@ -31,11 +31,73 @@ Single and multi-select responsive combobox adapting across **Combobox** (**Nati
 <InstallTabs name="adaptive-combobox" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **ADR-0002 exception**: Official host primitives (`drawer`, `sheet`, `input-group`, `button`) are resolved from your project's configured `base-*` style and never overwritten. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) to avoid barrel bloat and neutralize stock inline `ComboboxEmpty` / `--available-height` clipping.
+- **ADR-0002 exception**: Official host primitives (`drawer`, `input-group`, `button`, `badge`, `separator`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed via `sheet-surface` only when passing `sheetSurface`). Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) to avoid barrel bloat and neutralize stock inline `ComboboxEmpty` / `--available-height` clipping.
 
 ## Usage
 
-### Pattern A — Page Input / Multi-Select Chips
+### Default (`0 B` Sheet)
+
+Renders a bottom **Drawer** below `md` and an inline **Combobox** at `md`+ with zero `Sheet` bytes.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  AdaptiveCombobox,
+  AdaptiveComboboxContent,
+  AdaptiveComboboxEmpty,
+  AdaptiveComboboxHeader,
+  AdaptiveComboboxInput,
+  AdaptiveComboboxItem,
+  AdaptiveComboboxList,
+  AdaptiveComboboxSearch,
+  AdaptiveComboboxTitle,
+  createComboboxItems,
+} from "@/components/ui/adaptive-combobox"
+
+const FRAMEWORKS = createComboboxItems(
+  [
+    { id: "next", name: "Next.js" },
+    { id: "vite", name: "Vite" },
+    { id: "astro", name: "Astro" },
+  ],
+  { getValue: (item) => item.id, getLabel: (item) => item.name },
+)
+
+export function Example() {
+  const [selected, setSelected] = useState<string | null>("next")
+
+  return (
+    <AdaptiveCombobox
+      items={FRAMEWORKS}
+      value={selected}
+      onValueChange={setSelected}
+    >
+      <AdaptiveComboboxInput placeholder="Select framework..." showClear />
+      <AdaptiveComboboxContent>
+        <AdaptiveComboboxHeader>
+          <AdaptiveComboboxTitle>Select framework</AdaptiveComboboxTitle>
+        </AdaptiveComboboxHeader>
+        <AdaptiveComboboxSearch placeholder="Filter frameworks..." />
+        <AdaptiveComboboxList>
+          {(item: { id: string; name: string }) => (
+            <AdaptiveComboboxItem key={item.id} value={item.id}>
+              {item.name}
+            </AdaptiveComboboxItem>
+          )}
+        </AdaptiveComboboxList>
+        <AdaptiveComboboxEmpty>No framework found.</AdaptiveComboboxEmpty>
+      </AdaptiveComboboxContent>
+    </AdaptiveCombobox>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet (Multi-Select Chips)
+
+Pass `sheetSurface={sheetSurface}` to unlock `"sheet"` / `"sheet-*"` on intermediate breakpoints. `multiple` stages edits automatically on **Drawer** and **Sheet** until `Apply`.
 
 ```tsx
 "use client"
@@ -49,17 +111,11 @@ import {
   AdaptiveComboboxChip,
   AdaptiveComboboxChips,
   AdaptiveComboboxChipsInput,
-  AdaptiveComboboxClear,
   AdaptiveComboboxContent,
-  AdaptiveComboboxDescription,
-  AdaptiveComboboxEmpty,
   AdaptiveComboboxFooter,
-  AdaptiveComboboxHeader,
   AdaptiveComboboxItem,
   AdaptiveComboboxList,
-  AdaptiveComboboxReset,
   AdaptiveComboboxSearch,
-  AdaptiveComboboxTitle,
   AdaptiveComboboxValue,
   createComboboxItems,
   useComboboxAnchor,
@@ -70,14 +126,13 @@ const FRAMEWORKS = createComboboxItems(
   [
     { id: "next", name: "Next.js" },
     { id: "vite", name: "Vite" },
-    { id: "astro", name: "Astro" },
   ],
   { getValue: (item) => item.id, getLabel: (item) => item.name },
 )
 
-export function Example() {
+export function ThreeWayChipsExample() {
   const [selected, setSelected] = useState<string[]>(["next"])
-  const chipsAnchor = useComboboxAnchor()
+  const anchor = useComboboxAnchor()
 
   return (
     <AdaptiveCombobox
@@ -88,26 +143,20 @@ export function Example() {
       responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
       sheetSurface={sheetSurface}
     >
-      <AdaptiveComboboxChips ref={chipsAnchor}>
+      <AdaptiveComboboxChips ref={anchor}>
         <AdaptiveComboboxValue>
           {(values: readonly string[]) => (
             <>
               {values.map((id) => (
                 <AdaptiveComboboxChip key={id}>{id}</AdaptiveComboboxChip>
               ))}
-              <AdaptiveComboboxChipsInput placeholder="Add frameworks..." />
+              <AdaptiveComboboxChipsInput placeholder="Add..." />
             </>
           )}
         </AdaptiveComboboxValue>
       </AdaptiveComboboxChips>
-      <AdaptiveComboboxContent anchor={chipsAnchor}>
-        <AdaptiveComboboxHeader>
-          <AdaptiveComboboxTitle>Select frameworks</AdaptiveComboboxTitle>
-          <AdaptiveComboboxDescription>
-            Edits stage in a Staged Draft on Drawer and Sheet until applied.
-          </AdaptiveComboboxDescription>
-        </AdaptiveComboboxHeader>
-        <AdaptiveComboboxSearch placeholder="Filter frameworks..." />
+      <AdaptiveComboboxContent anchor={anchor}>
+        <AdaptiveComboboxSearch placeholder="Filter..." />
         <AdaptiveComboboxList>
           {(item: { id: string; name: string }) => (
             <AdaptiveComboboxItem key={item.id} value={item.id}>
@@ -115,15 +164,90 @@ export function Example() {
             </AdaptiveComboboxItem>
           )}
         </AdaptiveComboboxList>
-        <AdaptiveComboboxEmpty>No framework found.</AdaptiveComboboxEmpty>
         <AdaptiveComboboxFooter>
-          <AdaptiveComboboxClear />
-          <AdaptiveComboboxReset />
           <AdaptiveComboboxCancel />
           <AdaptiveComboboxApply />
         </AdaptiveComboboxFooter>
       </AdaptiveComboboxContent>
     </AdaptiveCombobox>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose stock `Drawer` and `Popover` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` so the mobile keyboard stays clear of the search input.)
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const OPTIONS = ["Next.js", "Vite", "Astro"] as const
+
+export function StockComboboxExample() {
+  const [selected, setSelected] = useState("Next.js")
+  const [query, setQuery] = useState("")
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "popover",
+    responsive: { base: "drawer", md: "popover" },
+  })
+  const trigger = <Button variant="outline" />
+  const body = (
+    <div className="flex flex-col gap-1 p-2">
+      <Input
+        placeholder="Filter..."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {OPTIONS.filter((o) => o.toLowerCase().includes(query.toLowerCase())).map(
+        (o) => (
+          <Button
+            key={o}
+            variant="ghost"
+            onClick={() => {
+              setSelected(o)
+              overlay.close()
+            }}
+          >
+            {o}
+          </Button>
+        ),
+      )}
+    </div>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger}>
+            {selected}
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>{body}</DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger}>
+            {selected}
+          </PopoverTrigger>
+          <PopoverContent {...overlay.content}>{body}</PopoverContent>
+        </Popover>
+      }
+    />
   )
 }
 ```

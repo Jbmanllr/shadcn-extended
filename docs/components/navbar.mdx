@@ -54,13 +54,59 @@ Standalone zero-dependency shared hooks and leaves:
 
 ## Usage
 
-`<Navbar>` works standalone (auto-wrapping its internal split contexts) or inside `<NavbarProvider>` + `<NavbarLayout>` + `<NavbarInset>` for 4-edge 0-CLS grids, custom scroll containers, and zero scroll re-renders on page content:
+### Standalone Bar (Zero Provider Boilerplate)
+
+Drop `<Navbar>` straight onto a page for a pinned top bar with automatic internal context setup.
 
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
   Navbar,
   NavbarActions,
+  NavbarBrand,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+} from "@/components/ui/navbar"
+
+export function StandaloneNavbar() {
+  return (
+    <Navbar preset="glass" aria-label="Primary">
+      <NavbarContent>
+        <NavbarBrand>Acme</NavbarBrand>
+        <NavbarNav>
+          <NavbarList>
+            <NavbarItem>
+              <NavbarLink href="/home" active>
+                <NavbarLabel>Home</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+            <NavbarItem>
+              <NavbarLink href="/projects">
+                <NavbarLabel>Projects</NavbarLabel>
+              </NavbarLink>
+            </NavbarItem>
+          </NavbarList>
+        </NavbarNav>
+        <NavbarActions>
+          <Button size="sm">New</Button>
+        </NavbarActions>
+      </NavbarContent>
+    </Navbar>
+  )
+}
+```
+
+### Responsive 4-Edge Layout (`NavbarProvider` + `NavbarLayout`)
+
+Wrap with `<NavbarProvider>`, `<NavbarLayout>`, and `<NavbarInset>` to morph a single tree from a bottom floating pill on phones into a left **Navigation Rail** at `md`+ with zero CLS.
+
+```tsx
+import {
+  Navbar,
   NavbarBrand,
   NavbarContent,
   NavbarInset,
@@ -73,7 +119,7 @@ import {
   NavbarProvider,
 } from "@/components/ui/navbar"
 
-export function Example() {
+export function ResponsiveNavbarLayout() {
   return (
     <NavbarProvider
       edge={{ base: "bottom", md: "left" }}
@@ -91,16 +137,8 @@ export function Example() {
                     <NavbarLabel>Home</NavbarLabel>
                   </NavbarLink>
                 </NavbarItem>
-                <NavbarItem>
-                  <NavbarLink href="/projects">
-                    <NavbarLabel>Projects</NavbarLabel>
-                  </NavbarLink>
-                </NavbarItem>
               </NavbarList>
             </NavbarNav>
-            <NavbarActions>
-              <Button size="sm">New</Button>
-            </NavbarActions>
           </NavbarContent>
         </Navbar>
         <NavbarInset>
@@ -108,6 +146,56 @@ export function Example() {
         </NavbarInset>
       </NavbarLayout>
     </NavbarProvider>
+  )
+}
+```
+
+### Hook & Adaptive Step-Up (`useScrollState`, `useNavIndicator`, `<Adaptive>`)
+
+Want your own custom header markup instead of `<Navbar>`? Compose the standalone hooks directly with `<Adaptive>` for breakpoint-switched slots.
+
+```tsx
+"use client"
+
+import { useRef } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { useNavIndicator } from "@/hooks/use-nav-indicator"
+import { useScrollState } from "@/hooks/use-scroll-state"
+
+export function CustomScrollHeader() {
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const { scrolled, retracted } = useScrollState({
+    threshold: 24,
+    retract: true,
+  })
+  useNavIndicator({ listRef })
+
+  return (
+    <header
+      data-scrolled={scrolled ? "" : undefined}
+      className={
+        retracted
+          ? "-translate-y-full transition-transform"
+          : "transition-transform"
+      }
+    >
+      <Adaptive
+        base={<a href="/">Acme</a>}
+        md={
+          <ul ref={listRef} className="relative flex gap-2">
+            <li>
+              <a href="/" aria-current="page">
+                Home
+              </a>
+            </li>
+            <li>
+              <a href="/projects">Projects</a>
+            </li>
+          </ul>
+        }
+      />
+    </header>
   )
 }
 ```

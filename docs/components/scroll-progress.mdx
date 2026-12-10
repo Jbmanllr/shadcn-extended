@@ -39,17 +39,78 @@ Runnable demo:
 
 ## Usage
 
-### Sticky Top Bar (Standalone, Zero Provider Boilerplate)
+### Standalone Bar (Zero Provider Boilerplate)
+
+Drop `<ScrollProgressBar>` directly into any layout for a GPU-composited reading bar with zero scroll re-renders.
 
 ```tsx
+import type { ReactNode } from "react"
+
 import { ScrollProgressBar } from "@/components/ui/scroll-progress"
 
-export function SiteLayout({ children }: { children: React.ReactNode }) {
+export function SiteLayout({ children }: { readonly children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <ScrollProgressBar edge="top" position="sticky" />
       {children}
     </div>
+  )
+}
+```
+
+### Shared Provider (Bar + Ring + Readout)
+
+Wrap multiple indicators in `<ScrollProgress>` to share one passive scroll subscription across every indicator.
+
+```tsx
+import {
+  ScrollProgress,
+  ScrollProgressBar,
+  ScrollProgressRing,
+  ScrollProgressValue,
+} from "@/components/ui/scroll-progress"
+
+export function ArticleProgressBarAndRing() {
+  return (
+    <ScrollProgress>
+      <ScrollProgressBar edge="top" position="sticky" size="sm" />
+      <ScrollProgressRing size="sm" placement="bottom-right">
+        <ScrollProgressValue />
+      </ScrollProgressRing>
+    </ScrollProgress>
+  )
+}
+```
+
+### Hook & Adaptive Step-Up (`useScrollState` + `<Adaptive>`)
+
+Switch indicator styles by breakpoint with `<Adaptive>`, or use `useScrollState` directly when you only need discrete scroll flags without progress visuals.
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  ScrollProgressBar,
+  ScrollProgressRing,
+  ScrollProgressValue,
+} from "@/components/ui/scroll-progress"
+import { useScrollState } from "@/hooks/use-scroll-state"
+
+export function AdaptiveScrollIndicator() {
+  const { scrolled } = useScrollState({ threshold: 48 })
+
+  if (!scrolled) return null
+
+  return (
+    <Adaptive
+      base={<ScrollProgressBar edge="top" position="fixed" size="xs" />}
+      lg={
+        <ScrollProgressRing size="md" placement="bottom-right">
+          <ScrollProgressValue />
+        </ScrollProgressRing>
+      }
+    />
   )
 }
 ```

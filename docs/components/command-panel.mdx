@@ -36,49 +36,35 @@ For a 3-way `⌘K` modal command palette (`"dialog" | "drawer" | "sheet"`) with 
 
 ## Usage
 
-Mount `<CommandPanel>` directly inside sidebars, cards, or `<AdaptiveFilters>` panels without nested focus traps or overlay bundle overhead:
+### Standalone Inline (`0 B` Overlay)
+
+Mount `<CommandPanel>` directly inside sidebars, cards, or filter panels with zero dialog, drawer, or breakpoint overhead.
 
 ```tsx
-"use client"
-
-import { useState } from "react"
 import { CalendarIcon, SettingsIcon } from "lucide-react"
 
 import {
   CommandPanel,
   CommandPanelEmpty,
-  CommandPanelFooter,
   CommandPanelGroup,
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-  CommandPanelSeparator,
   CommandPanelShortcut,
 } from "@/components/ui/command-panel"
 
 export function Example() {
-  const [lastCommand, setLastCommand] = useState("None")
-
   return (
     <CommandPanel>
-      <CommandPanelInput placeholder="Filter inline commands..." />
+      <CommandPanelInput placeholder="Filter commands..." />
       <CommandPanelList>
         <CommandPanelGroup heading="Quick Actions">
-          <CommandPanelItem
-            value="calendar"
-            keywords={["schedule", "date"]}
-            onSelect={() => setLastCommand("Calendar")}
-          >
+          <CommandPanelItem value="calendar" keywords={["schedule", "date"]}>
             <CalendarIcon />
             <span>Calendar</span>
             <CommandPanelShortcut>⌘C</CommandPanelShortcut>
           </CommandPanelItem>
-          <CommandPanelSeparator />
-          <CommandPanelItem
-            value="settings"
-            keywords={["preferences", "account"]}
-            onSelect={() => setLastCommand("Settings")}
-          >
+          <CommandPanelItem value="settings" keywords={["preferences"]}>
             <SettingsIcon />
             <span>Settings</span>
             <CommandPanelShortcut>⌘,</CommandPanelShortcut>
@@ -86,11 +72,103 @@ export function Example() {
         </CommandPanelGroup>
       </CommandPanelList>
       <CommandPanelEmpty>No results found.</CommandPanelEmpty>
-      <CommandPanelFooter>
-        <span>↑↓ Navigate</span>
-        <span>↵ Select</span>
-      </CommandPanelFooter>
     </CommandPanel>
+  )
+}
+```
+
+### Inside Stock `Dialog` / `Drawer` via `<Adaptive overlay={overlay}>`
+
+Pair `<CommandPanel>` with stock `Drawer` and `Dialog` primitives when you want a custom adaptive modal. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` so the mobile keyboard stays clear of the search input.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  CommandPanel,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function AdaptiveModalCommandPanel() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer", md: "dialog" },
+  })
+  const trigger = <Button variant="outline" />
+  const panel = (
+    <CommandPanel>
+      <CommandPanelInput placeholder="Search commands..." />
+      <CommandPanelList>
+        <CommandPanelItem value="calendar" onSelect={overlay.close}>
+          Calendar
+        </CommandPanelItem>
+      </CommandPanelList>
+    </CommandPanel>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger}>
+            Open
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>{panel}</DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.trigger} render={trigger}>
+            Open
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>{panel}</DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+### Stepping Up to `AdaptiveCommandDialog`
+
+Need global `⌘K` shortcuts, touch-safe focus, and nested sub-pages out of the box? Step up to [AdaptiveCommandDialog](/docs/components/adaptive-command-dialog).
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import {
+  AdaptiveCommandDialog,
+  AdaptiveCommandDialogContent,
+  AdaptiveCommandTrigger,
+} from "@/components/ui/adaptive-command-dialog"
+
+export function CommandDialogStepUp() {
+  return (
+    <AdaptiveCommandDialog shortcut="mod+k">
+      <AdaptiveCommandTrigger render={<Button variant="outline" />}>
+        Search (⌘K)
+      </AdaptiveCommandTrigger>
+      <AdaptiveCommandDialogContent>
+        <CommandPanelInput placeholder="Type a command..." />
+        <CommandPanelList>
+          <CommandPanelItem value="settings">Settings</CommandPanelItem>
+        </CommandPanelList>
+        <CommandPanelEmpty>No commands found.</CommandPanelEmpty>
+      </AdaptiveCommandDialogContent>
+    </AdaptiveCommandDialog>
   )
 }
 ```

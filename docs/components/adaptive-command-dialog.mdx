@@ -32,96 +32,181 @@ related:
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Zero host `command.tsx` collision**: installs `adaptive-command-dialog.tsx` alongside `command-panel.tsx` / `command-panel-core.tsx` (zero `cmdk`, zero `@radix-ui/*`, zero overwrite of any pre-existing `@/components/ui/command.tsx`).
-- **Unmodified host primitives**: wraps unmodified host `breadcrumb`, `button`, `input-group`, `kbd`, `separator`, and Tier 1 `AdaptiveDialog` primitives.
+- **Unmodified host primitives**: wraps unmodified host `dialog`, `drawer`, `breadcrumb`, `button`, `input-group`, `kbd`, `separator`, and Tier 1 `AdaptiveDialog` primitives. `sheet` is **opt-in** (installed via `sheet-surface` only when passing `sheetSurface`).
 
 ## Usage
 
-```tsx
-"use client"
+### Default (`0 B` Sheet)
 
-import { useState } from "react"
-import { CalendarIcon, PaletteIcon, SearchIcon, SunIcon } from "lucide-react"
+Renders a bottom **Drawer** below `md` and a **Dialog** at `md`+ with global `⌘K` and zero `Sheet` bytes.
+
+```tsx
+import { CalendarIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Kbd } from "@/components/ui/kbd"
 import {
   CommandPanelEmpty,
-  CommandPanelFooter,
   CommandPanelGroup,
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-  CommandPanelShortcut,
 } from "@/components/ui/command-panel"
 import {
-  AdaptiveCommandBreadcrumb,
   AdaptiveCommandDialog,
   AdaptiveCommandDialogContent,
-  AdaptiveCommandPage,
-  AdaptiveCommandPageTrigger,
+  AdaptiveCommandTrigger,
+} from "@/components/ui/adaptive-command-dialog"
+import { Kbd } from "@/components/ui/kbd"
+
+export function Example() {
+  return (
+    <AdaptiveCommandDialog shortcut="mod+k">
+      <AdaptiveCommandTrigger render={<Button variant="outline" />}>
+        <SearchIcon data-icon="inline-start" />
+        <span>Search</span>
+        <Kbd>⌘K</Kbd>
+      </AdaptiveCommandTrigger>
+      <AdaptiveCommandDialogContent>
+        <CommandPanelInput placeholder="Type a command..." />
+        <CommandPanelList>
+          <CommandPanelGroup heading="Suggestions">
+            <CommandPanelItem value="calendar">
+              <CalendarIcon />
+              <span>Calendar</span>
+            </CommandPanelItem>
+          </CommandPanelGroup>
+        </CommandPanelList>
+        <CommandPanelEmpty>No commands found.</CommandPanelEmpty>
+      </AdaptiveCommandDialogContent>
+    </AdaptiveCommandDialog>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={sheetSurface}` to unlock `"sheet"` / `"sheet-*"` on intermediate breakpoints.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import {
+  AdaptiveCommandDialog,
+  AdaptiveCommandDialogContent,
   AdaptiveCommandTrigger,
 } from "@/components/ui/adaptive-command-dialog"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 
-export function Example() {
-  const [lastCommand, setLastCommand] = useState("None")
-
+export function ThreeWayExample() {
   return (
     <AdaptiveCommandDialog
       shortcut="mod+k"
       responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       sheetSurface={sheetSurface}
-      drawerProps={{ showSwipeHandle: true }}
     >
       <AdaptiveCommandTrigger render={<Button variant="outline" />}>
-        <SearchIcon data-icon="inline-start" />
-        <span>Open Command Palette</span>
-        <Kbd>⌘K</Kbd>
+        Open Palette
       </AdaptiveCommandTrigger>
       <AdaptiveCommandDialogContent>
-        <CommandPanelInput placeholder="Type a command or search..." />
-        <AdaptiveCommandBreadcrumb />
+        <CommandPanelInput placeholder="Search commands..." />
         <CommandPanelList>
-          <AdaptiveCommandPage>
-            <CommandPanelGroup heading="Suggestions">
-              <CommandPanelItem
-                value="calendar"
-                keywords={["schedule", "date"]}
-                onSelect={() => setLastCommand("Calendar")}
-              >
-                <CalendarIcon />
-                <span>Calendar</span>
-                <CommandPanelShortcut>⌘C</CommandPanelShortcut>
-              </CommandPanelItem>
-              <AdaptiveCommandPageTrigger
-                page="theme"
-                pageLabel="Theme"
-                value="change theme"
-              >
-                <PaletteIcon />
-                <span>Change Theme</span>
-              </AdaptiveCommandPageTrigger>
-            </CommandPanelGroup>
-          </AdaptiveCommandPage>
-          <AdaptiveCommandPage page="theme">
-            <CommandPanelGroup heading="Appearance">
-              <CommandPanelItem
-                value="light"
-                onSelect={() => setLastCommand("Theme: Light")}
-              >
-                <SunIcon />
-                <span>Light</span>
-              </CommandPanelItem>
-            </CommandPanelGroup>
-          </AdaptiveCommandPage>
+          <CommandPanelItem value="settings">Settings</CommandPanelItem>
         </CommandPanelList>
         <CommandPanelEmpty>No commands found.</CommandPanelEmpty>
-        <CommandPanelFooter>
-          <span>↑↓ Navigate</span>
-          <span>↵ Select · Esc Close</span>
-        </CommandPanelFooter>
       </AdaptiveCommandDialogContent>
     </AdaptiveCommandDialog>
+  )
+}
+```
+
+### Standalone Inline (`CommandPanel` — `0 B` Overlay)
+
+Skip the modal overlay altogether when you want an embedded command list in a sidebar or card.
+
+```tsx
+import {
+  CommandPanel,
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+
+export function InlineCommandExample() {
+  return (
+    <CommandPanel>
+      <CommandPanelInput placeholder="Filter commands..." />
+      <CommandPanelList>
+        <CommandPanelItem value="calendar">Calendar</CommandPanelItem>
+        <CommandPanelItem value="settings">Settings</CommandPanelItem>
+      </CommandPanelList>
+      <CommandPanelEmpty>No results found.</CommandPanelEmpty>
+    </CommandPanel>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Wrap `<CommandPanel>` in stock `Drawer` and `Dialog` primitives with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` so the mobile keyboard stays clear of the search input.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  CommandPanel,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockCommandDialogExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer", md: "dialog" },
+  })
+  const trigger = <Button variant="outline" />
+  const panel = (
+    <CommandPanel>
+      <CommandPanelInput placeholder="Type a command..." />
+      <CommandPanelList>
+        <CommandPanelItem value="calendar" onSelect={overlay.close}>
+          Calendar
+        </CommandPanelItem>
+      </CommandPanelList>
+    </CommandPanel>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger}>
+            Palette
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>{panel}</DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.trigger} render={trigger}>
+            Palette
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>{panel}</DialogContent>
+        </Dialog>
+      }
+    />
   )
 }
 ```

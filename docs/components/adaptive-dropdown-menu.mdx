@@ -31,7 +31,7 @@ related:
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`dropdown-menu`, `drawer`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` and `responsive-drilldown` are **opt-in** (installed via `action-sheet-sheet-surface` only when passing `sheetSurface`).
 
 Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and nested **Drawer** transitions:
 
@@ -51,29 +51,63 @@ Runnable demo:
 
 ## Usage
 
+### Default (`0 B` Sheet / `0 B` Drilldown)
+
+Renders a bottom **Drawer** below `md` and a **DropdownMenu** at `md`+ with zero `Sheet` or `responsive-drilldown` bytes.
+
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
   AdaptiveDropdownMenu,
-  AdaptiveDropdownMenuCheckboxItem,
-  AdaptiveDropdownMenuClose,
   AdaptiveDropdownMenuContent,
-  AdaptiveDropdownMenuFooter,
-  AdaptiveDropdownMenuGroup,
   AdaptiveDropdownMenuHeader,
   AdaptiveDropdownMenuItem,
-  AdaptiveDropdownMenuLabel,
   AdaptiveDropdownMenuSeparator,
   AdaptiveDropdownMenuShortcut,
-  AdaptiveDropdownMenuSub,
-  AdaptiveDropdownMenuSubContent,
-  AdaptiveDropdownMenuSubTrigger,
   AdaptiveDropdownMenuTitle,
   AdaptiveDropdownMenuTrigger,
 } from "@/components/ui/adaptive-dropdown-menu"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 export function Example() {
+  return (
+    <AdaptiveDropdownMenu>
+      <AdaptiveDropdownMenuTrigger render={<Button variant="outline" />}>
+        Actions
+      </AdaptiveDropdownMenuTrigger>
+      <AdaptiveDropdownMenuContent align="start">
+        <AdaptiveDropdownMenuHeader>
+          <AdaptiveDropdownMenuTitle>
+            Document Actions
+          </AdaptiveDropdownMenuTitle>
+        </AdaptiveDropdownMenuHeader>
+        <AdaptiveDropdownMenuItem>
+          Rename <AdaptiveDropdownMenuShortcut>⌘R</AdaptiveDropdownMenuShortcut>
+        </AdaptiveDropdownMenuItem>
+        <AdaptiveDropdownMenuSeparator />
+        <AdaptiveDropdownMenuItem variant="destructive">
+          Delete
+        </AdaptiveDropdownMenuItem>
+      </AdaptiveDropdownMenuContent>
+    </AdaptiveDropdownMenu>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={actionSheetSheetSurface}` to unlock `"sheet"` / `"sheet-*"` and single-portal drill-down submenus.
+
+```tsx
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
+import { Button } from "@/components/ui/button"
+
+export function ThreeWayExample() {
   return (
     <AdaptiveDropdownMenu
       responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
@@ -82,42 +116,72 @@ export function Example() {
       <AdaptiveDropdownMenuTrigger render={<Button variant="outline" />}>
         Actions
       </AdaptiveDropdownMenuTrigger>
-      <AdaptiveDropdownMenuContent align="start" sideOffset={6}>
-        <AdaptiveDropdownMenuHeader>
-          <AdaptiveDropdownMenuTitle>
-            Document Actions
-          </AdaptiveDropdownMenuTitle>
-        </AdaptiveDropdownMenuHeader>
-        <AdaptiveDropdownMenuGroup>
-          <AdaptiveDropdownMenuLabel>Document</AdaptiveDropdownMenuLabel>
-          <AdaptiveDropdownMenuItem>
-            Rename
-            <AdaptiveDropdownMenuShortcut>⌘R</AdaptiveDropdownMenuShortcut>
-          </AdaptiveDropdownMenuItem>
-          <AdaptiveDropdownMenuSub>
-            <AdaptiveDropdownMenuSubTrigger>
-              Share
-            </AdaptiveDropdownMenuSubTrigger>
-            <AdaptiveDropdownMenuSubContent>
-              <AdaptiveDropdownMenuItem>Copy link</AdaptiveDropdownMenuItem>
-            </AdaptiveDropdownMenuSubContent>
-          </AdaptiveDropdownMenuSub>
-        </AdaptiveDropdownMenuGroup>
-        <AdaptiveDropdownMenuSeparator />
-        <AdaptiveDropdownMenuCheckboxItem defaultChecked>
-          Status bar
-        </AdaptiveDropdownMenuCheckboxItem>
-        <AdaptiveDropdownMenuSeparator />
+      <AdaptiveDropdownMenuContent align="start">
+        <AdaptiveDropdownMenuItem>Rename</AdaptiveDropdownMenuItem>
         <AdaptiveDropdownMenuItem variant="destructive">
           Delete
         </AdaptiveDropdownMenuItem>
-        <AdaptiveDropdownMenuFooter>
-          <AdaptiveDropdownMenuClose render={<Button variant="outline" />}>
-            Cancel
-          </AdaptiveDropdownMenuClose>
-        </AdaptiveDropdownMenuFooter>
       </AdaptiveDropdownMenuContent>
     </AdaptiveDropdownMenu>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose stock `Drawer` and `DropdownMenu` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockMenuExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer", md: "dropdown" },
+  })
+  const trigger = <Button variant="outline" />
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger}>
+            Actions
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} className="p-4">
+            <Button variant="ghost" onClick={overlay.close}>
+              Rename
+            </Button>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <DropdownMenu
+          open={overlay.open}
+          modal={overlay.modal !== false}
+          onOpenChange={overlay.root.onOpenChange}
+        >
+          <DropdownMenuTrigger {...overlay.trigger} render={trigger}>
+            Actions
+          </DropdownMenuTrigger>
+          <DropdownMenuContent {...overlay.content}>
+            <DropdownMenuItem>Rename</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
+    />
   )
 }
 ```

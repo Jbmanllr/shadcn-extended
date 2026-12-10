@@ -30,7 +30,7 @@ related:
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`context-menu`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten. Never depends on `dropdown-menu` or `motion/react`.
+- Official host primitives (`context-menu`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` and `responsive-drilldown` are **opt-in** (installed via `action-sheet-sheet-surface` only when passing `sheetSurface`). Never depends on `dropdown-menu` or `motion/react`.
 
 Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and nested **Drawer** transitions:
 
@@ -50,45 +50,28 @@ Runnable demo:
 
 ## Usage
 
+### Default (`0 B` Sheet / `0 B` Drilldown)
+
+Renders a bottom **Drawer** on small viewports or coarse touch devices and a right-click **ContextMenu** on desktop, with zero `Sheet` or `responsive-drilldown` bytes.
+
 ```tsx
-"use client"
-
-import { useState } from "react"
-import { CopyIcon, PencilIcon, ShareIcon, Trash2Icon } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
 import {
   AdaptiveContextMenu,
-  AdaptiveContextMenuCheckboxItem,
-  AdaptiveContextMenuClose,
   AdaptiveContextMenuContent,
-  AdaptiveContextMenuFooter,
-  AdaptiveContextMenuGroup,
   AdaptiveContextMenuHeader,
   AdaptiveContextMenuItem,
-  AdaptiveContextMenuLabel,
   AdaptiveContextMenuMobileTrigger,
   AdaptiveContextMenuSeparator,
-  AdaptiveContextMenuShortcut,
-  AdaptiveContextMenuSub,
-  AdaptiveContextMenuSubContent,
-  AdaptiveContextMenuSubTrigger,
   AdaptiveContextMenuTitle,
   AdaptiveContextMenuTrigger,
 } from "@/components/ui/adaptive-context-menu"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 export function Example() {
-  const [pinned, setPinned] = useState(true)
-
   return (
-    <AdaptiveContextMenu
-      responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
-      sheetSurface={actionSheetSheetSurface}
-    >
+    <AdaptiveContextMenu>
       <AdaptiveContextMenuTrigger>
-        <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
-          <p className="text-sm font-medium">Invoice #2048 — Acme Corp</p>
+        <div className="flex items-center justify-between rounded-lg border p-4">
+          <span className="text-sm font-medium">Invoice #2048</span>
           <AdaptiveContextMenuMobileTrigger />
         </div>
       </AdaptiveContextMenuTrigger>
@@ -96,45 +79,110 @@ export function Example() {
         <AdaptiveContextMenuHeader>
           <AdaptiveContextMenuTitle>Invoice Actions</AdaptiveContextMenuTitle>
         </AdaptiveContextMenuHeader>
-        <AdaptiveContextMenuGroup>
-          <AdaptiveContextMenuLabel>Invoice</AdaptiveContextMenuLabel>
-          <AdaptiveContextMenuItem>
-            <PencilIcon />
-            Rename
-            <AdaptiveContextMenuShortcut>⌘R</AdaptiveContextMenuShortcut>
-          </AdaptiveContextMenuItem>
-          <AdaptiveContextMenuSub>
-            <AdaptiveContextMenuSubTrigger>
-              <ShareIcon />
-              Export
-            </AdaptiveContextMenuSubTrigger>
-            <AdaptiveContextMenuSubContent>
-              <AdaptiveContextMenuItem>
-                <CopyIcon />
-                Copy link
-              </AdaptiveContextMenuItem>
-            </AdaptiveContextMenuSubContent>
-          </AdaptiveContextMenuSub>
-        </AdaptiveContextMenuGroup>
-        <AdaptiveContextMenuSeparator />
-        <AdaptiveContextMenuCheckboxItem
-          checked={pinned}
-          onCheckedChange={setPinned}
-        >
-          Pin to top
-        </AdaptiveContextMenuCheckboxItem>
+        <AdaptiveContextMenuItem>Rename</AdaptiveContextMenuItem>
         <AdaptiveContextMenuSeparator />
         <AdaptiveContextMenuItem variant="destructive">
-          <Trash2Icon />
           Delete
         </AdaptiveContextMenuItem>
-        <AdaptiveContextMenuFooter>
-          <AdaptiveContextMenuClose render={<Button variant="outline" />}>
-            Cancel
-          </AdaptiveContextMenuClose>
-        </AdaptiveContextMenuFooter>
       </AdaptiveContextMenuContent>
     </AdaptiveContextMenu>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={actionSheetSheetSurface}` to unlock `"sheet"` / `"sheet-*"` across `responsive` and `coarseSurface`.
+
+```tsx
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveContextMenu,
+  AdaptiveContextMenuContent,
+  AdaptiveContextMenuItem,
+  AdaptiveContextMenuMobileTrigger,
+  AdaptiveContextMenuTrigger,
+} from "@/components/ui/adaptive-context-menu"
+
+export function ThreeWayExample() {
+  return (
+    <AdaptiveContextMenu
+      responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveContextMenuTrigger>
+        <div className="flex items-center justify-between rounded-lg border p-4">
+          <span className="text-sm font-medium">Invoice #2048</span>
+          <AdaptiveContextMenuMobileTrigger />
+        </div>
+      </AdaptiveContextMenuTrigger>
+      <AdaptiveContextMenuContent>
+        <AdaptiveContextMenuItem>Rename</AdaptiveContextMenuItem>
+        <AdaptiveContextMenuItem variant="destructive">
+          Delete
+        </AdaptiveContextMenuItem>
+      </AdaptiveContextMenuContent>
+    </AdaptiveContextMenu>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose stock `Drawer` and `ContextMenu` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockContextMenuExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "context-menu",
+    responsive: { base: "drawer", md: "context-menu" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Invoice #2048
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} className="p-4">
+            <Button variant="ghost" onClick={overlay.close}>
+              Rename
+            </Button>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <ContextMenu
+          open={overlay.open}
+          onOpenChange={overlay.root.onOpenChange}
+        >
+          <ContextMenuTrigger className="block rounded-lg border p-4 text-sm">
+            Invoice #2048 (right-click)
+          </ContextMenuTrigger>
+          <ContextMenuContent {...overlay.content}>
+            <ContextMenuItem>Rename</ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      }
+    />
   )
 }
 ```
