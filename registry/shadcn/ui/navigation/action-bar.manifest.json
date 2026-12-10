@@ -1,0 +1,28 @@
+{
+  "name": "action-bar",
+  "type": "registry:ui",
+  "title": "Action Bar",
+  "description": "Overlay-free floating selection action bar wrapping @base-ui/react/toolbar with roving keyboard navigation, Escape dismissal, live-region announcements, coarse-pointer hit-target clearance, and passive virtual-keyboard inset tracking.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "input",
+    "Jbmanllr/systheme/keyboard-shortcut-store",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/use-virtual-keyboard"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/action-bar.tsx",
+      "type": "registry:ui",
+      "target": "@ui/action-bar.tsx"
+    }
+  ],
+  "categories": ["navigation", "toolbar", "action-bar"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with zero overlay shell bloat (`0 B` Drawer/Sheet/DropdownMenu/MenuList/cva/lucide-react). Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

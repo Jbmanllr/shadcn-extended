@@ -1,0 +1,30 @@
+{
+  "name": "action-bar-demo",
+  "type": "registry:component",
+  "title": "Action Bar Demo",
+  "description": "Runnable ActionBar demo composing a floating desktop selection toolbar (with a composable DropdownMenu/Drawer + MenuList overflow inside ActionBarGroup) alongside a compact mobile Drawer via Adaptive.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "checkbox",
+    "drawer",
+    "dropdown-menu",
+    "Jbmanllr/systheme/action-bar",
+    "Jbmanllr/systheme/adaptive",
+    "Jbmanllr/systheme/menu-list",
+    "Jbmanllr/systheme/use-adaptive-overlay"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/action-bar-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["navigation", "toolbar", "action-bar", "responsive", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating `<ActionBar>` composed inside `<Adaptive base={<Drawer>} md={<ActionBar>} />` with a composable `<Adaptive overlay={overlay} />` + `<DropdownMenu>` / `<Drawer>` + `<MenuList>` overflow menu inside `<ActionBarGroup>`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
