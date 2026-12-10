@@ -2,6 +2,8 @@ import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { Accordion } from "@/components/ui/accordion"
+import { Tabs } from "@/components/ui/tabs"
 import {
   useAdaptiveSelection,
   type AdaptiveSelectionChangeEventDetails,
@@ -721,5 +723,83 @@ describe("useAdaptiveSelection<T>", () => {
     expect(accCaller).toHaveBeenCalledTimes(1)
     expect(hook.current.value).toBe("a")
     expect(rootOnValueChange).not.toHaveBeenCalled()
+  })
+
+  it("supports positional shorthand defaultValue (string & falsy 0), exposes spread-ready tabs/accordion props, and compiles against unmodified stock Tabs and Accordion", () => {
+    const dom = createFakeDom()
+    const root = createRoot(dom.container as unknown as Element)
+    let latestString!: UseAdaptiveSelectionResult<"infos" | "avis", "keep-last">
+    let latestNum!: UseAdaptiveSelectionResult<number, "keep-last">
+
+    function ShorthandHarness() {
+      latestString = useAdaptiveSelection<"infos" | "avis">("infos")
+      latestNum = useAdaptiveSelection<number>(0)
+      return null
+    }
+
+    try {
+      act(() => {
+        root.render(createElement(ShorthandHarness))
+      })
+
+      expect(latestString.value).toBe("infos")
+      expect(latestString.tabs.value).toBe("infos")
+      expect(latestString.accordion.value).toEqual(["infos"])
+      expect(latestString.accordion.multiple).toBe(false)
+
+      expect(latestNum.value).toBe(0)
+      expect(latestNum.tabs.value).toBe(0)
+      expect(latestNum.accordion.value).toEqual([0])
+
+      // Mutate via direct spread-ready `tabs.onValueChange`
+      act(() => {
+        latestString.tabs.onValueChange("avis", createCancelableDetails())
+      })
+      expect(latestString.value).toBe("avis")
+      expect(latestString.tabs.value).toBe("avis")
+      expect(latestString.accordion.value).toEqual(["avis"])
+
+      // Collapse all via direct spread-ready `accordion.onValueChange` -> keep-last retains "avis"
+      act(() => {
+        latestString.accordion.onValueChange([], createCancelableDetails())
+      })
+      expect(latestString.accordion.value).toEqual([])
+      expect(latestString.value).toBe("avis")
+      expect(latestString.tabs.value).toBe("avis")
+
+      // Mutate numeric shorthand via `accordion.onValueChange`
+      act(() => {
+        latestNum.accordion.onValueChange([2], createCancelableDetails())
+      })
+      expect(latestNum.value).toBe(2)
+      expect(latestNum.tabs.value).toBe(2)
+      expect(latestNum.accordion.value).toEqual([2])
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      dom.restore()
+    }
+
+    // Compile-time check: direct spread onto unmodified stock Tabs & Accordion
+    function CompileCheck() {
+      const section = useAdaptiveSelection("infos")
+      const numSection = useAdaptiveSelection(0)
+      const nullableSection = useAdaptiveSelection<"a" | "b", "allow-null">({
+        defaultValue: "a",
+        emptyPolicy: "allow-null",
+      })
+      return (
+        <>
+          <Tabs {...section.tabs} />
+          <Accordion {...section.accordion} />
+          <Tabs {...numSection.tabs} />
+          <Accordion {...numSection.accordion} />
+          <Tabs {...nullableSection.tabs} />
+          <Accordion {...nullableSection.accordion} />
+        </>
+      )
+    }
+    expect(typeof CompileCheck).toBe("function")
   })
 })

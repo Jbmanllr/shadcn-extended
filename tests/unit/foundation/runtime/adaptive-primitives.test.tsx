@@ -550,7 +550,23 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     // Type-only compile-time assertions (never executed at runtime)
     const _compileTimeGuards = () => {
       const validAdaptive = <Adaptive base={<span>A</span>} md={null} />
+      const validAdaptiveWithOverlay = (
+        <Adaptive
+          overlay={{ swapPhase: "idle" }}
+          base={<span>A</span>}
+          md={<span>B</span>}
+        />
+      )
       const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
+
+      const badOverlayPhase = (
+        <Adaptive
+          // @ts-expect-error Adaptive rejects invalid overlay.swapPhase literal
+          overlay={{ swapPhase: "bogus" }}
+          base={<span>A</span>}
+          md={<span>B</span>}
+        />
+      )
 
       // @ts-expect-error Adaptive forbids children
       const badChildren = <Adaptive base={<span>A</span>}>nope</Adaptive>
@@ -566,7 +582,9 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
 
       return [
         validAdaptive,
+        validAdaptiveWithOverlay,
         validByInput,
+        badOverlayPhase,
         badChildren,
         badSsrCss,
         badBreakpoint,
@@ -727,6 +745,98 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
         env.media.setMatches(FINE_QUERY, false)
       })
       expect(env.container.textContent).toBe("coarse-view-10")
+
+      await act(async () => {
+        root.unmount()
+      })
+      expect(env.media.removeEventListenerSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      env.cleanup()
+    }
+  })
+
+  it("holds the departing branch during overlay.swapPhase='withdrawing' without unknown-breakpoint warnings or re-subscribe churn, then swaps on 'idle'", async () => {
+    const env = createFakeDomAndMediaEnv({ "(min-width: 48rem)": false })
+    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    let setPhase: ((phase: "idle" | "withdrawing") => void) | null = null
+    let setTick: ((fn: (n: number) => number) => void) | null = null
+
+    function OverlaySwapHarness() {
+      const [swapPhase, setSwapPhase] = useState<"idle" | "withdrawing">("idle")
+      const [tick, setTickState] = useState(0)
+      setPhase = setSwapPhase
+      setTick = setTickState
+      const overlay = { swapPhase } as const
+
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={<span>{`drawer-branch-phase:${swapPhase}-tick:${tick}`}</span>}
+          md={<span>{`dialog-branch-phase:${swapPhase}-tick:${tick}`}</span>}
+        />
+      )
+    }
+
+    const root = createRoot(env.container)
+    try {
+      await act(async () => {
+        root.render(createElement(OverlaySwapHarness))
+      })
+
+      expect(env.container.textContent).toBe("drawer-branch-phase:idle-tick:0")
+      // `overlay` must never be treated as an unknown Breakpoint prop
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(env.media.addEventListenerSpy).toHaveBeenCalledTimes(1)
+      expect(subscribeSpy).toHaveBeenCalledTimes(1)
+      const mountMatchMediaCalls = env.media.matchMedia.mock.calls.length
+
+      // Parent re-renders while idle incur 0 re-subscribe churn
+      for (let i = 0; i < 5; i += 1) {
+        await act(async () => {
+          setTick?.((n) => n + 1)
+        })
+      }
+      expect(env.container.textContent).toBe("drawer-branch-phase:idle-tick:5")
+      expect(env.media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
+      expect(subscribeSpy).toHaveBeenCalledTimes(1)
+
+      // Viewport crosses to md while overlay enters Phase 1 withdrawal:
+      // departing `base` branch stays mounted with fresh props (`phase:withdrawing`)
+      await act(async () => {
+        setPhase?.("withdrawing")
+        env.media.setMatches("(min-width: 48rem)", true)
+      })
+      expect(env.container.textContent).toBe(
+        "drawer-branch-phase:withdrawing-tick:5",
+      )
+
+      // Phase 2 completes (`idle`): swaps cleanly to `md` branch
+      await act(async () => {
+        setPhase?.("idle")
+      })
+      expect(env.container.textContent).toBe("dialog-branch-phase:idle-tick:5")
+
+      // Reverse swap (md -> base) while withdrawing holds `md`, then swaps to `base`
+      await act(async () => {
+        setPhase?.("withdrawing")
+        env.media.setMatches("(min-width: 48rem)", false)
+      })
+      expect(env.container.textContent).toBe(
+        "dialog-branch-phase:withdrawing-tick:5",
+      )
+
+      await act(async () => {
+        setPhase?.("idle")
+      })
+      expect(env.container.textContent).toBe("drawer-branch-phase:idle-tick:5")
+
+      // Still zero unknown-breakpoint warnings and zero re-subscribe churn
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(env.media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
+      expect(env.media.addEventListenerSpy).toHaveBeenCalledTimes(1)
+      expect(subscribeSpy).toHaveBeenCalledTimes(1)
 
       await act(async () => {
         root.unmount()

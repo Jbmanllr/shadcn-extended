@@ -9,6 +9,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
   Dialog,
   DialogContent,
@@ -1005,5 +1006,116 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     } finally {
       errSpy.mockRestore()
     }
+  })
+
+  it("AC6: survives live open Surface Swap via Cas 2 <Adaptive overlay={overlay}> with direct {...overlay.root/trigger/content} spreads", async () => {
+    await page.viewport(400, 760)
+    const completions: boolean[] = []
+
+    function CleanAdaptiveOverlayHarness() {
+      const overlay = useAdaptiveOverlay({
+        responsive: { base: "drawer", md: "dialog" },
+        onOpenChangeComplete: (open) => {
+          completions.push(open)
+        },
+      })
+
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer
+              {...overlay.root}
+              swipeDirection={overlay.drawerSwipeDirection}
+            >
+              <DrawerTrigger
+                {...overlay.trigger}
+                data-testid="cas2-trigger-drawer"
+              >
+                Open Cas 2
+              </DrawerTrigger>
+              <DrawerContent {...overlay.content}>
+                <DrawerHeader>
+                  <DrawerTitle>Cas 2 Drawer</DrawerTitle>
+                  <DrawerDescription>Clean Drawer DX</DrawerDescription>
+                </DrawerHeader>
+                <input autoFocus data-testid="cas2-drawer-input" />
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <Dialog {...overlay.root}>
+              <DialogTrigger
+                {...overlay.trigger}
+                data-testid="cas2-trigger-dialog"
+              >
+                Open Cas 2
+              </DialogTrigger>
+              <DialogContent {...overlay.content}>
+                <DialogHeader>
+                  <DialogTitle>Cas 2 Dialog</DialogTitle>
+                  <DialogDescription>Clean Dialog DX</DialogDescription>
+                </DialogHeader>
+                <input autoFocus data-testid="cas2-dialog-input" />
+              </DialogContent>
+            </Dialog>
+          }
+        />
+      )
+    }
+
+    await render(
+      <StrictMode>
+        <CleanAdaptiveOverlayHarness />
+      </StrictMode>,
+    )
+
+    // Open on base (<Drawer>)
+    const drawerTrigger = document.querySelector<HTMLButtonElement>(
+      '[data-testid="cas2-trigger-drawer"]',
+    )!
+    drawerTrigger.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByText("Cas 2 Drawer")).toBeVisible()
+    await expect.poll(() => completions.length, { timeout: 2500 }).toBe(1)
+    expect(completions).toEqual([true])
+
+    // Live open swap Drawer -> Dialog via <Adaptive overlay={overlay}>
+    await page.viewport(1024, 760)
+    await expect.element(page.getByText("Cas 2 Dialog")).toBeVisible()
+    await sleep(120)
+    expect(
+      document
+        .querySelector('[data-slot="dialog-content"]')
+        ?.hasAttribute("data-adaptive-swapped"),
+    ).toBe(true)
+    // Departing Drawer must NOT steal focus away from arriving Dialog
+    expect(
+      document
+        .querySelector('[data-slot="dialog-content"]')
+        ?.contains(document.activeElement),
+    ).toBe(true)
+    expect(completions).toEqual([true])
+
+    // Live open swap Dialog -> Drawer
+    await page.viewport(400, 760)
+    await expect.element(page.getByText("Cas 2 Drawer")).toBeVisible()
+    await sleep(120)
+    expect(
+      document
+        .querySelector('[data-slot="drawer-popup"]')
+        ?.hasAttribute("data-adaptive-swapped"),
+    ).toBe(true)
+    expect(
+      document
+        .querySelector('[data-slot="drawer-popup"]')
+        ?.contains(document.activeElement),
+    ).toBe(true)
+    expect(completions).toEqual([true])
+
+    // Escape closes cleanly with exactly 1 false completion
+    await userEvent.keyboard("{Escape}")
+    await expect.poll(() => completions.length, { timeout: 2500 }).toBe(2)
+    expect(completions).toEqual([true, false])
   })
 })

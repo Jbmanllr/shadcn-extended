@@ -14,11 +14,17 @@ import {
 import {
   createOverlayChangeEventDetails,
   edgeToDrawerSwipeDirection,
+  EMPTY_SNAP_POINTS,
+  EMPTY_SURFACE_SNAPSHOT,
+  getEmptySurfaceSnapshot,
+  getOverlayPrimitiveHandle,
   hasAccessibleDialogName,
   isVerticalEdge,
   resolveOverlayChildren,
+  resolveOverlayDrawerSnapPoints,
   resolveOverlayFinalFocusTarget,
   resolveOverlayShowCloseButton,
+  type AdaptiveOverlaySurfaceHandleLike,
 } from "@/lib/overlay-surface-contract"
 
 describe("overlay-surface-contract pure helpers", () => {
@@ -230,6 +236,106 @@ describe("overlay-surface-contract pure helpers", () => {
     expect(
       resolveOverlayFinalFocusTarget(() => false, connected, "keyboard"),
     ).toBe(false)
+  })
+
+  it("exposes canonical empty snapshots, primitive-handle cache lookup, and Drawer snapPoints resolution", () => {
+    expect(EMPTY_SURFACE_SNAPSHOT).toEqual({
+      activeSurface: null,
+      activeEdge: null,
+    })
+    expect(getEmptySurfaceSnapshot()).toBe(EMPTY_SURFACE_SNAPSHOT)
+    expect(EMPTY_SNAP_POINTS).toEqual({
+      snapPoints: undefined,
+      snapPoint: undefined,
+      defaultSnapPoint: undefined,
+      onSnapPointChange: undefined,
+      snapToSequentialPoints: undefined,
+    })
+
+    const cache = new Map<string, unknown>()
+    const handleLike: Pick<
+      AdaptiveOverlaySurfaceHandleLike,
+      "getPrimitiveHandle"
+    > = {
+      getPrimitiveHandle(key, factory) {
+        if (!cache.has(key)) {
+          cache.set(key, factory())
+        }
+        return cache.get(key) as ReturnType<typeof factory>
+      },
+    }
+    const factory = vi.fn(() => ({ id: "dialog-handle" }))
+    expect(
+      getOverlayPrimitiveHandle(undefined, "dialog", factory),
+    ).toBeUndefined()
+    expect(
+      getOverlayPrimitiveHandle(handleLike, "dialog", factory, false),
+    ).toBeUndefined()
+    expect(factory).not.toHaveBeenCalled()
+
+    const first = getOverlayPrimitiveHandle(handleLike, "dialog", factory)
+    const second = getOverlayPrimitiveHandle(
+      handleLike,
+      "dialog",
+      factory,
+      true,
+    )
+    expect(first).toEqual({ id: "dialog-handle" })
+    expect(second).toBe(first)
+    expect(factory).toHaveBeenCalledTimes(1)
+
+    const onSnapPointChange = vi.fn()
+    const drawerOpts = {
+      snapPoints: [0.4, 0.9] as (number | string)[],
+      defaultSnapPoint: 0.4,
+      onSnapPointChange,
+      snapToSequentialPoints: true,
+    }
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "bottom", undefined),
+    ).toBe(EMPTY_SNAP_POINTS)
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "bottom", {
+        snapPoints: [],
+      }),
+    ).toBe(EMPTY_SNAP_POINTS)
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "bottom", drawerOpts),
+    ).toEqual({
+      snapPoints: [0.4, 0.9],
+      snapPoint: undefined,
+      defaultSnapPoint: 0.4,
+      onSnapPointChange,
+      snapToSequentialPoints: true,
+    })
+    // Horizontal drawer when another breakpoint has a vertical drawer preserves defaultSnapPoint fallback
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "right", drawerOpts),
+    ).toEqual({
+      ...EMPTY_SNAP_POINTS,
+      defaultSnapPoint: 0.4,
+    })
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "right", {
+        snapPoints: [0.5, 1],
+      }),
+    ).toEqual({
+      ...EMPTY_SNAP_POINTS,
+      defaultSnapPoint: 0.5,
+    })
+    // Controlled snapPoint or no vertical drawer or non-drawer surface yields EMPTY_SNAP_POINTS
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "drawer", "right", {
+        ...drawerOpts,
+        snapPoint: 0.9,
+      }),
+    ).toBe(EMPTY_SNAP_POINTS)
+    expect(
+      resolveOverlayDrawerSnapPoints(false, "drawer", "right", drawerOpts),
+    ).toBe(EMPTY_SNAP_POINTS)
+    expect(
+      resolveOverlayDrawerSnapPoints(true, "dialog", undefined, drawerOpts),
+    ).toBe(EMPTY_SNAP_POINTS)
   })
 })
 

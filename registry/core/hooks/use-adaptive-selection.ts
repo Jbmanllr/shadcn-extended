@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
@@ -97,7 +97,6 @@ export interface AdaptiveTabsProps<
     value: T | null,
     eventDetails: AdaptiveSelectionChangeEventDetails,
   ) => void
-  readonly [key: string]: unknown
 }
 
 export interface AdaptiveAccordionPropsOverrides<
@@ -117,7 +116,6 @@ export interface AdaptiveAccordionProps<T extends AdaptiveSelectionValue> {
     value: T[],
     eventDetails: AdaptiveSelectionChangeEventDetails,
   ) => void
-  readonly [key: string]: unknown
 }
 
 export interface UseAdaptiveSelectionResult<
@@ -127,6 +125,8 @@ export interface UseAdaptiveSelectionResult<
   readonly value: AdaptiveSelectionResolvedValue<T, TEmpty>
   readonly accordionValue: readonly T[]
   readonly setValue: (next: AdaptiveSelectionResolvedValue<T, TEmpty>) => void
+  readonly tabs: AdaptiveTabsProps<T, TEmpty>
+  readonly accordion: AdaptiveAccordionProps<T>
   readonly getTabsProps: (
     overrides?: AdaptiveTabsPropsOverrides<T>,
   ) => AdaptiveTabsProps<T, TEmpty>
@@ -242,12 +242,27 @@ function resolveInitialSingleValue<T extends AdaptiveSelectionValue>(options: {
  * states via `emptyPolicy` and `multiPolicy`, and honors synchronous
  * `details.isCanceled` vetoes before uncontrolled state mutation.
  */
+export function useAdaptiveSelection<T extends AdaptiveSelectionValue>(
+  defaultValue: T,
+): UseAdaptiveSelectionResult<T, "keep-last">
 export function useAdaptiveSelection<
   T extends AdaptiveSelectionValue,
   TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
 >(
   options: UseAdaptiveSelectionOptions<T, TEmpty>,
+): UseAdaptiveSelectionResult<T, TEmpty>
+export function useAdaptiveSelection<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+>(
+  optionsOrDefaultValue: T | UseAdaptiveSelectionOptions<T, TEmpty>,
 ): UseAdaptiveSelectionResult<T, TEmpty> {
+  const options: UseAdaptiveSelectionOptions<T, TEmpty> =
+    typeof optionsOrDefaultValue === "object" && optionsOrDefaultValue !== null
+      ? optionsOrDefaultValue
+      : ({
+          defaultValue: optionsOrDefaultValue,
+        } as UseAdaptiveSelectionOptions<T, TEmpty>)
   const emptyPolicy: AdaptiveSelectionEmptyPolicy =
     options.emptyPolicy ?? "keep-last"
   const multiPolicy: AdaptiveSelectionMultiPolicy =
@@ -492,10 +507,15 @@ export function useAdaptiveSelection<
     [accordionValuesState, commitSingleSelection, multiPolicy],
   )
 
+  const tabs = useMemo(() => getTabsProps(), [getTabsProps])
+  const accordion = useMemo(() => getAccordionProps(), [getAccordionProps])
+
   return {
     value: resolvedSingle as AdaptiveSelectionResolvedValue<T, TEmpty>,
     accordionValue: accordionValuesState,
     setValue,
+    tabs,
+    accordion,
     getTabsProps,
     getAccordionProps,
   }

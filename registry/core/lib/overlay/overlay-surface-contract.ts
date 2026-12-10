@@ -7,6 +7,7 @@ import type {
   OverlayModalMode,
   ResolvedSurfaceVariant,
   ResponsiveInput,
+  ResponsiveModalProp,
   ResponsiveOverlayInput,
   ResponsiveSurfaceSpec,
 } from "@/lib/responsive-engine"
@@ -72,6 +73,7 @@ export interface CreateOverlayChangeEventDetailsOptions<
   readonly reason?: TReason | undefined
   readonly event?: TEvent | undefined
   readonly trigger?: Element | undefined
+  readonly onPreventUnmountOnClose?: (() => void) | undefined
 }
 
 /**
@@ -92,6 +94,7 @@ export function createOverlayChangeEventDetails(
   const reason = options?.reason ?? "none"
   const event = options?.event ?? new Event("close")
   const trigger = options?.trigger
+  const onPreventUnmountOnClose = options?.onPreventUnmountOnClose
 
   return {
     reason,
@@ -103,7 +106,9 @@ export function createOverlayChangeEventDetails(
     allowPropagation() {
       propagationAllowed = true
     },
-    preventUnmountOnClose() {},
+    preventUnmountOnClose() {
+      onPreventUnmountOnClose?.()
+    },
     get isCanceled() {
       return canceled
     },
@@ -111,6 +116,67 @@ export function createOverlayChangeEventDetails(
       return propagationAllowed
     },
   }
+}
+
+export function wrapOverlayChangeEventDetails(
+  rawDetails: OverlaySurfaceChangeEventDetails | undefined,
+  onPreventUnmountOnClose: () => void,
+): OverlaySurfaceChangeEventDetails {
+  if (rawDetails === undefined) {
+    return createOverlayChangeEventDetails({
+      reason: "none",
+      event: new Event("change"),
+      onPreventUnmountOnClose,
+    })
+  }
+  return {
+    get reason() {
+      return rawDetails.reason
+    },
+    get event() {
+      return rawDetails.event
+    },
+    get trigger() {
+      return rawDetails.trigger
+    },
+    get isCanceled() {
+      return rawDetails.isCanceled
+    },
+    get isPropagationAllowed() {
+      return rawDetails.isPropagationAllowed
+    },
+    cancel() {
+      rawDetails.cancel()
+    },
+    allowPropagation() {
+      rawDetails.allowPropagation()
+    },
+    preventUnmountOnClose() {
+      onPreventUnmountOnClose()
+      rawDetails.preventUnmountOnClose?.()
+    },
+  }
+}
+
+function isOverlayModalMode(value: unknown): value is OverlayModalMode {
+  return typeof value === "boolean" || value === "trap-focus"
+}
+
+export function resolveOverlayModalMode(
+  modal: ResponsiveModalProp<string> | undefined,
+  surface: string,
+  defaults: OverlayModalMode | Readonly<Record<string, OverlayModalMode>>,
+): OverlayModalMode {
+  const surfaceDefault = isOverlayModalMode(defaults)
+    ? defaults
+    : (defaults[surface] ?? true)
+  if (modal === undefined) {
+    return surfaceDefault
+  }
+  if (isOverlayModalMode(modal)) {
+    return modal
+  }
+  return modal[surface] ?? surfaceDefault
 }
 
 type OverlaySnapPointChangeCallback = {
@@ -133,6 +199,127 @@ export interface OverlayDrawerSnapPointsConfig {
   readonly defaultSnapPoint?: OverlayDrawerSnapPoint | null | undefined
   readonly onSnapPointChange?: OverlaySnapPointChangeCallback | undefined
   readonly snapToSequentialPoints?: boolean | undefined
+}
+
+export const EMPTY_SNAP_POINTS: OverlayDrawerSnapPointsConfig =
+  /* @__PURE__ */ Object.freeze({
+    snapPoints: undefined,
+    snapPoint: undefined,
+    defaultSnapPoint: undefined,
+    onSnapPointChange: undefined,
+    snapToSequentialPoints: undefined,
+  })
+
+export interface AdaptiveOverlaySurfaceSnapshot {
+  readonly activeSurface: string | null
+  readonly activeEdge: EdgeDirection | null
+}
+
+export const EMPTY_SURFACE_SNAPSHOT: AdaptiveOverlaySurfaceSnapshot =
+  /* @__PURE__ */ Object.freeze({
+    activeSurface: null,
+    activeEdge: null,
+  })
+
+export function getEmptySurfaceSnapshot(): AdaptiveOverlaySurfaceSnapshot {
+  return EMPTY_SURFACE_SNAPSHOT
+}
+
+/**
+ * Structural handle interfaces declared inline inside `overlay-surface-contract.ts`
+ * (zero `import` or `import type` from `@/lib/adaptive-handle`) so consumers
+ * that omit `createAdaptiveOverlayHandle` bundle literal `0 B` and write `0`
+ * unused handle files to disk.
+ */
+export interface AdaptiveOverlayHandleStateSnapshotLike<Payload = unknown> {
+  readonly open: boolean
+  readonly payload: Payload | undefined
+  readonly activeTriggerId: string | null
+  readonly openedWithoutTrigger: boolean
+}
+
+export interface AdaptiveOverlayHandleTriggerMetaSnapshotLike<
+  Payload = unknown,
+> {
+  readonly payload: Payload | undefined
+  readonly activeTriggerId: string | null
+  readonly openedWithoutTrigger: boolean
+}
+
+export interface AdaptiveOverlayHandleRootBridgeLike<Payload = unknown> {
+  readonly open: (triggerId: string | null) => boolean
+  readonly openWithPayload: (payload: Payload) => boolean
+  readonly close: () => boolean
+}
+
+export interface AdaptiveOverlayHandleLike<Payload = unknown> {
+  open(triggerId: string | null): void
+  openWithPayload(payload: Payload): void
+  close(): void
+  readonly isOpen: boolean
+  subscribeState(listener: () => void): () => void
+  getStateSnapshot(): AdaptiveOverlayHandleStateSnapshotLike<Payload>
+  getServerStateSnapshot(): AdaptiveOverlayHandleStateSnapshotLike<Payload>
+  subscribeTriggerMeta(listener: () => void): () => void
+  getTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>
+  getServerTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>
+  setActiveSurface(surface: string | null, edge?: EdgeDirection | null): void
+  syncState(
+    next: Partial<AdaptiveOverlayHandleStateSnapshotLike<Payload>>,
+  ): void
+  registerTrigger(
+    triggerId: string,
+    entry: Partial<{
+      readonly payload: Payload | undefined
+      readonly element: HTMLElement | null
+    }>,
+  ): () => void
+  getTrigger(triggerId: string):
+    | {
+        readonly payload: Payload | undefined
+        readonly element: HTMLElement | null
+      }
+    | undefined
+  getTriggerIds(): readonly string[]
+  findTriggerIdByElement(element: Element | null | undefined): string | null
+  attachRoot(bridge: AdaptiveOverlayHandleRootBridgeLike<Payload>): () => void
+  getPendingOpenIntent():
+    | {
+        readonly activeTriggerId: string | null
+        readonly openedWithoutTrigger: boolean
+        readonly payload: Payload | undefined
+      }
+    | undefined
+}
+
+export interface AdaptiveOverlaySurfaceHandleLike<
+  Payload = unknown,
+> extends AdaptiveOverlayHandleLike<Payload> {
+  readonly subscribeSurface?: ((listener: () => void) => () => void) | undefined
+  readonly getSurfaceSnapshot?:
+    (() => AdaptiveOverlaySurfaceSnapshot) | undefined
+  readonly getServerSurfaceSnapshot?:
+    (() => AdaptiveOverlaySurfaceSnapshot) | undefined
+  readonly getPrimitiveHandle?:
+    (<THandle>(key: string, factory: () => THandle) => THandle) | undefined
+}
+
+export function getOverlayPrimitiveHandle<THandle>(
+  handle:
+    | {
+        readonly getPrimitiveHandle?:
+          (<T>(key: string, factory: () => T) => T) | undefined
+      }
+    | undefined,
+  key: string,
+  factory: () => THandle,
+  active = true,
+): THandle | undefined {
+  return handle !== undefined &&
+    active &&
+    handle.getPrimitiveHandle !== undefined
+    ? handle.getPrimitiveHandle(key, factory)
+    : undefined
 }
 
 export interface OverlayDrawerOptions extends OverlayDrawerSnapPointsConfig {
@@ -385,6 +572,40 @@ export function edgeToDrawerSwipeDirection(
 
 export function isVerticalEdge(edge: EdgeDirection | undefined): boolean {
   return edge === "bottom" || edge === "top"
+}
+
+export function resolveOverlayDrawerSnapPoints(
+  hasVerticalDrawer: boolean,
+  surface: string,
+  edge: EdgeDirection | undefined,
+  drawerProps: OverlayDrawerOptions | undefined,
+): OverlayDrawerSnapPointsConfig {
+  const hasSnapPoints =
+    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
+  if (!hasSnapPoints) {
+    return EMPTY_SNAP_POINTS
+  }
+  if (surface === "drawer" && isVerticalEdge(edge)) {
+    return {
+      snapPoints: drawerProps.snapPoints,
+      snapPoint: drawerProps.snapPoint,
+      defaultSnapPoint: drawerProps.defaultSnapPoint,
+      onSnapPointChange: drawerProps.onSnapPointChange,
+      snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+    }
+  }
+  if (
+    surface === "drawer" &&
+    hasVerticalDrawer &&
+    drawerProps.snapPoint === undefined
+  ) {
+    return {
+      ...EMPTY_SNAP_POINTS,
+      defaultSnapPoint:
+        drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
+    }
+  }
+  return EMPTY_SNAP_POINTS
 }
 
 export function resolveOverlayShowCloseButton<S extends string>(
