@@ -43,7 +43,7 @@
     }
   ],
   "categories": ["overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker`, `AdaptiveTimePicker`, and `TimeRangePickerBase`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker` and `TimeRangePickerBase`.",
   "meta": {
     "base": "base",
     "tier": 2

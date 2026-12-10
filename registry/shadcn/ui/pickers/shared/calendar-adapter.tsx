@@ -432,7 +432,7 @@ function sanitizeDateForTimeZone(
 /**
  * Props-driven zero-fork adapter around unmodified host `Calendar`
  * (`react-day-picker` v10), shared across date and datetime picker families
- * without reading `DatePickerBase` context or rendering scroll chrome:
+ * without reading external picker context or rendering scroll chrome:
  * - Merges module-level hoisted `STABLE_CALENDAR_COMPONENTS` under consumer
  *   `components` overrides (preventing DOM remounts, restoring `ref`-backed
  *   keyboard navigation, and adding `data-base-ui-swipe-ignore` on dropdowns).

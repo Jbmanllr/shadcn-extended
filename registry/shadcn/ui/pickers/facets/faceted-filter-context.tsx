@@ -105,11 +105,10 @@ export interface FacetedFilterCoreActions {
 }
 
 /**
- * Static surface & render adapter seam injected by `FacetedFilter`,
- * `FacetedFilterInline`, and `AdaptiveFacetedFilter` so one Combobox engine
- * serves every surface without importing `responsive-overlay` or
- * `selection-commit` and without invalidating `FacetedFilterMetaContext` on
- * selection edits.
+ * Static surface & render adapter seam injected by `FacetedFilter` and
+ * `FacetedFilterInline` so one Combobox engine serves every surface
+ * without importing overlay adapters or `selection-commit` and without
+ * invalidating `FacetedFilterMetaContext` on selection edits.
  */
 export interface FacetedFilterRenderAdapter {
   readonly surface?: FacetedFilterSurfaceKind | undefined
@@ -358,7 +357,7 @@ interface FacetedFilterInternalContextValue {
 }
 
 const FACETED_FILTER_CONTEXT_ERROR =
-  "FacetedFilter sub-components must be used within <FacetedFilter>, <FacetedFilterInline>, or <AdaptiveFacetedFilter>."
+  "FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>."
 
 export const FacetedFilterStateContext =
   createContext<FacetedFilterInternalState | null>(null)

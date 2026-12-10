@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["picker", "select", "combobox", "command"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `adaptive-select`, `adaptive-combobox`, and `command-panel`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf used by `command-panel` and custom choice pickers.",
   "meta": {
     "base": "base",
     "tier": 2

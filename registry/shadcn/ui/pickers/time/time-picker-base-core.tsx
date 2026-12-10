@@ -403,7 +403,7 @@ export type TimePickerShellRenderProps<
   readonly children: ReactNode
 }
 
-/** Shared root props inherited by `<TimePicker>` and `<AdaptiveTimePicker>`. */
+/** Shared root props inherited by `<TimePicker>`. */
 export interface TimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,

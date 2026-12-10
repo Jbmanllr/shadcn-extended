@@ -1331,8 +1331,8 @@ export interface FacetedFilterViewportProps extends Omit<
  * Single Zone 2 scroll container wrapping `<FacetedFilterList>` and optional
  * sibling `<FacetedFilterLoadMore>` outside `role="listbox"`. Sets a
  * synchronous context flag so `<FacetedFilterList>` does not create a nested
- * scroll container, and delegates to `adapter.renderScrollWrapper` in
- * responsive surfaces (`ResponsivePickerScrollBody`).
+ * scroll container, and delegates to `adapter.renderScrollWrapper` when an
+ * enclosing surface supplies a custom scroll wrapper.
  */
 export function FacetedFilterViewport({
   className,

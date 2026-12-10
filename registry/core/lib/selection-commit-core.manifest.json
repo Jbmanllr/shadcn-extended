@@ -2,7 +2,7 @@
   "name": "selection-commit-core",
   "type": "registry:lib",
   "title": "Selection Commit Core",
-  "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators shared between selection-commit and responsive-filters-context.",
+  "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
   "dependencies": [],
   "registryDependencies": ["Jbmanllr/systheme/runtime-primitives"],
   "files": [

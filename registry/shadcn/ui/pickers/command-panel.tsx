@@ -570,7 +570,7 @@ export interface CommandPanelItemProps<ItemValue = string> extends Omit<
   readonly keywords?: readonly string[] | undefined
   readonly onSelect?: ((value: ItemValue) => void) | undefined
   /**
-   * Whether activating this item closes an enclosing `AdaptiveCommandDialog`.
+   * Whether activating this item closes an enclosing command dialog overlay.
    * Defaults to `true` when rendered inside a dialog overlay.
    */
   readonly closeOnSelect?: boolean | undefined

@@ -16,7 +16,7 @@
     }
   ],
   "categories": ["responsive", "command", "keyboard"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `adaptive-command-dialog`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook for global command palette and modal keyboard shortcuts.",
   "meta": {
     "base": "base",
     "tier": 2

@@ -616,7 +616,7 @@ export interface CommandPanelProps<ItemValue = string> extends Omit<
   /**
    * Controls whether moving the pointer highlights items.
    * Defaults to `true` on standalone `CommandPanel` and `!isCoarse`
-   * inside `AdaptiveCommandDialog`.
+   * inside modal command overlays.
    */
   readonly highlightItemOnHover?: boolean | undefined
   /**

@@ -380,11 +380,10 @@ export interface OverlaySheetSurfaceCloseProps extends Omit<
 }
 
 /**
- * Structural adapter interface satisfied by `sheetSurface` exported from
- * `@/components/ui/sheet-surface`. Declared in pure `registry/core/` with zero
- * `@base-ui/react` or UI imports so default adaptive components type their
- * opt-in `sheetSurface` prop with literal `0 B` `sheet-surface.tsx` and
- * `0 B` `sheet.tsx`.
+ * Structural adapter interface for opt-in `sheetSurface` adapters.
+ * Declared in pure `registry/core/` with zero `@base-ui/react` or UI imports
+ * so callers can type an opt-in `sheetSurface` prop with literal `0 B`
+ * `sheet.tsx` when omitted.
  */
 export interface OverlaySheetSurfaceAdapter {
   readonly kind: "sheet"

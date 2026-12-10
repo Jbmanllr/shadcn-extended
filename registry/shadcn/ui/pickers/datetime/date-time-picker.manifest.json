@@ -2,7 +2,7 @@
   "name": "date-time-picker",
   "type": "registry:ui",
   "title": "Date Time Picker",
-  "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+  "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
   "dependencies": [],
   "registryDependencies": [
     "Jbmanllr/systheme/date-time-picker-base",
@@ -16,7 +16,7 @@
     }
   ],
   "categories": ["overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

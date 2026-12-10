@@ -148,7 +148,7 @@ export interface UseSelectionCommitOpenChangeBridgeResult<
 }
 
 /**
- * Resolves the circular hook dependency between `useResponsiveOverlayController`
+ * Resolves the circular hook dependency between `useAdaptiveOverlay`
  * (which needs `onOpenChange` before returning `surface`/`edge`/`close`) and
  * `useSelectionCommit` (which needs `surface`/`edge`/`requestClose` before
  * returning `handleOpenChange`).
@@ -1253,9 +1253,9 @@ export interface SelectionCommitFooterProps extends ComponentProps<"div"> {
  * Sticky Zone 3 footer for staged pickers.
  * - Defaults `visibility="staged"`, returning `null` in `"immediate"` mode.
  * - Renders `SelectionCommitClear` + `SelectionCommitApply` when given no children.
- * - Carries design padding only (`px-3 py-2.5`); the enclosing
- *   `ResponsivePickerFrame` owns bottom safe-area and `--drawer-keyboard-inset`
- *   clearance underneath.
+ * - Carries design padding only (`px-3 py-2.5`); the enclosing overlay
+ *   container owns bottom safe-area and `--drawer-keyboard-inset` clearance
+ *   underneath.
  */
 export function SelectionCommitFooter({
   visibility = "staged",

@@ -509,7 +509,7 @@ export type TimeRangePickerShellRenderProps<
     PopoverPrimitive.Root.ChangeEventDetails,
 > = PickerShellProps<TimeRangeValue, TDetails>
 
-/** Shared root props inherited by `<TimeRangePicker>` and `<AdaptiveTimeRangePicker>`. */
+/** Shared root props inherited by `<TimeRangePicker>`. */
 export interface TimeRangePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,

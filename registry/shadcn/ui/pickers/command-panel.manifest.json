@@ -26,7 +26,7 @@
     }
   ],
   "categories": ["command", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Install `adaptive-command-dialog` when you need a 3-way modal command palette (`Dialog`/`Drawer`/`Sheet`), global shortcuts, or nested sub-pages.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
   "meta": {
     "base": "base",
     "tier": 2
