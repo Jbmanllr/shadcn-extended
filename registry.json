@@ -520,6 +520,34 @@
       }
     },
     {
+      "name": "use-breadcrumb-collapse",
+      "type": "registry:hook",
+      "title": "useBreadcrumbCollapse",
+      "description": "SSR-safe Breakpoint-aware breadcrumb collapsing hook slicing items into { head, collapsed, tail, isCollapsed } for direct composition with stock Breadcrumb, Adaptive, useAdaptiveOverlay, and MenuList.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/systheme/responsive-config",
+        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/systheme/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-breadcrumb-collapse.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "navigation",
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure headless hook (`0 B` UI primitives) returning `{ head, collapsed, tail, isCollapsed }` from mobile-first Breakpoint collapse rules (`{ base: 2, md: 4, lg: Infinity }` or `{ maxItems, itemsBeforeCollapse, itemsAfterCollapse }`) to compose with stock `<Breadcrumb>`, `<Adaptive overlay={overlay} />`, and `<MenuList>`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "use-drilldown",
       "type": "registry:hook",
       "title": "useDrilldown Hook",

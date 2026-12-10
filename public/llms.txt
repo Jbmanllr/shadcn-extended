@@ -43,7 +43,7 @@
 - [Navbar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/systheme/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (33 Items)
+## Tier 1 Registry Catalog (34 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -60,6 +60,7 @@
 
 - `use-adaptive-overlay`: Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.
 - `use-adaptive-selection`: Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.
+- `use-breadcrumb-collapse`: SSR-safe Breakpoint-aware breadcrumb collapsing hook slicing items into { head, collapsed, tail, isCollapsed } for direct composition with stock Breadcrumb, Adaptive, useAdaptiveOverlay, and MenuList.
 - `use-drilldown`: Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.
 - `use-input-capability`: Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.
 - `use-overlay-outside-dismiss`: Opt-in capture-phase outside-press dismissal hook for modal="trap-focus" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.
@@ -130,7 +131,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (9 Items — 68 Registry Items · 15 Public UI Components · 12 Public Hooks · 15 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 69 Registry Items · 15 Public UI Components · 13 Public Hooks · 15 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
