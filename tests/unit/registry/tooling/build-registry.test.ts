@@ -1118,8 +1118,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 119-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 101-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 101-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1134,8 +1134,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(119)
-    expect(checkedIn.items).toHaveLength(119)
+    expect(assembled.items).toHaveLength(101)
+    expect(checkedIn.items).toHaveLength(101)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1145,8 +1145,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     }
     expect(countsByType.get("registry:lib")).toBe(19)
     expect(countsByType.get("registry:hook")).toBe(10)
-    expect(countsByType.get("registry:ui")).toBe(56)
-    expect(countsByType.get("registry:component")).toBe(34)
+    expect(countsByType.get("registry:ui")).toBe(46)
+    expect(countsByType.get("registry:component")).toBe(26)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1154,8 +1154,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(34)
-    expect(INTERNAL_UI_ITEMS.size).toBe(22)
+    expect(publicUiCount).toBe(26)
+    expect(INTERNAL_UI_ITEMS.size).toBe(20)
 
     const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)
     const retiredHits = assembled.items
@@ -1329,9 +1329,6 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
       title: item.title ?? "",
       description: item.description ?? "",
     }))
-    const publicItems = items.filter(
-      (item) => !INTERNAL_UI_ITEMS.has(item.name),
-    )
 
     const searchProfiles = [
       {
@@ -1347,9 +1344,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
     const topOneQueries = [
       ["adaptive", "adaptive"],
       ["by-input", "by-input"],
-      ["adaptive dialog", "adaptive-dialog"],
-      ["adaptive-dialog", "adaptive-dialog"],
-      ["responsive dialog", "adaptive-dialog"],
+      ["alert drawer", "alert-drawer"],
+      ["drawer keyboard shell", "drawer-keyboard-shell"],
       ["adaptive dropdown menu", "adaptive-dropdown-menu"],
       ["command panel", "command-panel"],
       ["adaptive date picker", "adaptive-date-picker"],
@@ -1358,7 +1354,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
       ["adaptive combobox", "adaptive-combobox"],
       ["adaptive filters", "adaptive-filters"],
       ["adaptive command dialog", "adaptive-command-dialog"],
-      ["adaptive-dialog-demo", "adaptive-dialog-demo"],
+      ["alert-drawer-demo", "alert-drawer-demo"],
     ] as const
 
     const adaptiveVsStaticPickerPairs = [
@@ -1406,12 +1402,6 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
           })
           .map((hit) => hit.obj.name)
 
-      // Bare "dialog" ranks adaptive-dialog #1 among public catalog items (excluding internal dialog-surface)
-      expect(
-        rankAll("dialog", publicItems, 3)[0],
-        `${profile.label}: expected adaptive-dialog #1 for bare "dialog"`,
-      ).toBe("adaptive-dialog")
-
       // Core, overlay, menu, command, and adaptive picker #1 queries
       for (const [query, expectedSlug] of topOneQueries) {
         const top = rankAll(query, items, 3)
@@ -1454,8 +1444,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119
         }
       }
 
-      // "responsive sheet" and "responsive filters" rank within top 2
-      expect(rankAll("responsive sheet", items, 2)).toContain("adaptive-sheet")
+      // "responsive filters" ranks within top 2
       expect(rankAll("responsive filters", items, 2)).toContain(
         "adaptive-filters",
       )

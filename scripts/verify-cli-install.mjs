@@ -68,14 +68,12 @@ export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
   tier,
-  authoredBasenames = [],
   registryObj = getDefaultRegistryObj(),
 }) {
   return buildIsolatedCapabilityFixturesWithRegistry({
     targets,
     mode,
     tier,
-    authoredBasenames,
     registryObj,
   })
 }
@@ -1307,20 +1305,10 @@ async function runCliVerification({ mode, tier }) {
       })
     }
 
-    const authoredBasenames = new Set()
-    for (const item of registryObj.items ?? []) {
-      for (const file of item.files ?? []) {
-        if (typeof file?.path === "string") {
-          authoredBasenames.add(path.basename(file.path))
-        }
-      }
-    }
-
     const isolationFixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode,
       tier,
-      authoredBasenames: [...authoredBasenames],
       registryObj,
     })
 

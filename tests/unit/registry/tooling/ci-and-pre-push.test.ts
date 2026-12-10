@@ -583,10 +583,8 @@ describe.concurrent(
           "registry/core/providers/responsive-provider.tsx",
           "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
           "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-          "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-          "registry/shadcn/ui/foundation/surfaces/popover-surface.tsx",
-          "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
-          "registry/shadcn/ui/overlays/adaptive-popover.tsx",
+          "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
+          "registry/shadcn/ui/overlays/alert-drawer.tsx",
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
           "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
@@ -642,7 +640,7 @@ describe.concurrent(
           {
             id: "site-mdx-component-pr",
             eventName: "pull_request",
-            changedRelPaths: ["docs/components/adaptive-dialog.mdx"],
+            changedRelPaths: ["docs/components/alert-drawer.mdx"],
           },
           {
             id: "site-mdx-guide-pr",
@@ -657,10 +655,7 @@ describe.concurrent(
           {
             id: "mixed-site-mdx-and-readme-pr",
             eventName: "pull_request",
-            changedRelPaths: [
-              "docs/components/adaptive-dialog.mdx",
-              "README.md",
-            ],
+            changedRelPaths: ["docs/components/alert-drawer.mdx", "README.md"],
           },
           {
             id: "non-site-mdx-pr",

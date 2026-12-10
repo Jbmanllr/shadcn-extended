@@ -1513,15 +1513,6 @@ export function runRegistryInvariants() {
       sheetManifest: loadedManifestByRelPath.get(
         "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
       ),
-      dialogManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-      ),
-      popoverManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-      ),
-      alertDrawerManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
-      ),
       drawerKeyboardShellManifest: loadedManifestByRelPath.get(
         "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
       ),
@@ -1531,15 +1522,9 @@ export function runRegistryInvariants() {
       sheetSource: registrySourceByRelPath.get(
         "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
       ),
-      dialogSource: registrySourceByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-      ),
       indexCssSource,
       parsedSheetSource: parsedSourceByRelPath.get(
         "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-      ),
-      parsedDialogSource: parsedSourceByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
       ),
     }),
   )

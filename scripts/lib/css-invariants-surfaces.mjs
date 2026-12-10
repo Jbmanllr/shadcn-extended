@@ -385,26 +385,17 @@ function hasManifestAdaptiveSwappedRule(cssObj) {
 export function validateSplitSurfaceCssGovernance({
   drawerManifest,
   sheetManifest,
-  dialogManifest,
-  popoverManifest,
-  alertDrawerManifest,
   drawerKeyboardShellManifest,
   alertDrawerOverlayManifest,
   sheetSource,
-  dialogSource,
   indexCssSource,
   drawerManifestPath = "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
   sheetManifestPath = "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-  dialogManifestPath = "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-  popoverManifestPath = "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-  alertDrawerManifestPath = "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
   drawerKeyboardShellManifestPath = "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
   alertDrawerOverlayManifestPath = "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
   sheetSourcePath = "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-  dialogSourcePath = "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
   indexCssPath = "src/index.css",
   parsedSheetSource,
-  parsedDialogSource,
 } = {}) {
   const errors = []
 
@@ -469,97 +460,6 @@ export function validateSplitSurfaceCssGovernance({
     }
   }
 
-  if (!dialogManifest || typeof dialogManifest !== "object") {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface manifest ${dialogManifestPath}.`,
-    )
-  } else {
-    const cssEntries =
-      dialogManifest.css && typeof dialogManifest.css === "object"
-        ? Object.entries(dialogManifest.css)
-        : []
-    let hasDialogHasRule = false
-    for (const [selector, decls] of cssEntries) {
-      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
-        errors.push(
-          `[non-modal-has-css-sync] ${dialogManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
-        )
-      }
-      if (
-        decls &&
-        typeof decls === "object" &&
-        decls.display === "none" &&
-        NON_MODAL_DIALOG_HAS_RULE_RE.test(selector)
-      ) {
-        hasDialogHasRule = true
-      }
-    }
-    if (!hasDialogHasRule) {
-      errors.push(
-        `[non-modal-has-css-sync] ${dialogManifestPath} "css" must hide [data-slot="dialog-overlay"] via :has(~ [data-slot="dialog-content"][data-non-modal]) { display: none }.`,
-      )
-    }
-    if (
-      !hasManifestCoarseCloseTargetRule(
-        dialogManifest.css,
-        DIALOG_CLOSE_AFTER_RE,
-      )
-    ) {
-      errors.push(
-        `[split-surface-css-governance] ${dialogManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="dialog-content"] > [data-slot="dialog-close"].`,
-      )
-    }
-    if (
-      !hasManifestReducedMotionRule(dialogManifest.css, DIALOG_OVERLAY_SLOT_RE)
-    ) {
-      errors.push(
-        `[split-surface-css-governance] ${dialogManifestPath} "css" must disable animations/transitions on [data-slot="dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
-      )
-    }
-    if (!hasManifestAdaptiveSwappedRule(dialogManifest.css)) {
-      errors.push(
-        `[split-surface-css-governance] ${dialogManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-      )
-    }
-  }
-
-  if (!popoverManifest || typeof popoverManifest !== "object") {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface manifest ${popoverManifestPath}.`,
-    )
-  } else if (!hasManifestAdaptiveSwappedRule(popoverManifest.css)) {
-    errors.push(
-      `[split-surface-css-governance] ${popoverManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-    )
-  }
-
-  if (!alertDrawerManifest || typeof alertDrawerManifest !== "object") {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface manifest ${alertDrawerManifestPath}.`,
-    )
-  } else {
-    if (
-      !hasManifestReducedMotionRule(
-        alertDrawerManifest.css,
-        ALERT_DIALOG_OVERLAY_SLOT_RE,
-      )
-    ) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
-      )
-    }
-    if (!hasManifestDrawerEndingStyleFix(alertDrawerManifest.css)) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerManifestPath} "css" must define [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter } (Chromium #12665).`,
-      )
-    }
-    if (!hasManifestAdaptiveSwappedRule(alertDrawerManifest.css)) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-      )
-    }
-  }
-
   if (
     !drawerKeyboardShellManifest ||
     typeof drawerKeyboardShellManifest !== "object"
@@ -567,12 +467,79 @@ export function validateSplitSurfaceCssGovernance({
     errors.push(
       `[split-surface-css-governance] Missing required surface manifest ${drawerKeyboardShellManifestPath}.`,
     )
-  } else if (
-    !hasManifestDrawerEndingStyleFix(drawerKeyboardShellManifest.css)
-  ) {
-    errors.push(
-      `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter } (Chromium #12665).`,
-    )
+  } else {
+    if (!hasManifestDrawerEndingStyleFix(drawerKeyboardShellManifest.css)) {
+      errors.push(
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter } (Chromium #12665).`,
+      )
+    }
+    const cssEntries =
+      drawerKeyboardShellManifest.css &&
+      typeof drawerKeyboardShellManifest.css === "object"
+        ? Object.entries(drawerKeyboardShellManifest.css)
+        : []
+    let hasDialogHasRule = false
+    let hasSheetHasRule = false
+    for (const [selector, decls] of cssEntries) {
+      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
+        errors.push(
+          `[non-modal-has-css-sync] ${drawerKeyboardShellManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
+        )
+      }
+      if (decls && typeof decls === "object" && decls.display === "none") {
+        if (NON_MODAL_DIALOG_HAS_RULE_RE.test(selector)) {
+          hasDialogHasRule = true
+        }
+        if (NON_MODAL_SHEET_HAS_RULE_RE.test(selector)) {
+          hasSheetHasRule = true
+        }
+      }
+    }
+    if (!hasDialogHasRule) {
+      errors.push(
+        `[non-modal-has-css-sync] ${drawerKeyboardShellManifestPath} "css" must hide [data-slot="dialog-overlay"] via :has(~ [data-slot="dialog-content"][data-non-modal]) { display: none }.`,
+      )
+    }
+    if (!hasSheetHasRule) {
+      errors.push(
+        `[non-modal-has-css-sync] ${drawerKeyboardShellManifestPath} "css" must hide [data-slot="sheet-overlay"] via :has(~ [data-slot="sheet-content"][data-non-modal]) { display: none }.`,
+      )
+    }
+    if (
+      !hasManifestCoarseCloseTargetRule(
+        drawerKeyboardShellManifest.css,
+        DIALOG_CLOSE_AFTER_RE,
+      )
+    ) {
+      errors.push(
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="dialog-content"] > [data-slot="dialog-close"].`,
+      )
+    }
+    if (
+      !hasManifestCoarseCloseTargetRule(
+        drawerKeyboardShellManifest.css,
+        SHEET_CLOSE_AFTER_RE,
+      )
+    ) {
+      errors.push(
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="sheet-content"] > [data-slot="sheet-close"].`,
+      )
+    }
+    if (
+      !hasManifestReducedMotionRule(
+        drawerKeyboardShellManifest.css,
+        DIALOG_OVERLAY_SLOT_RE,
+      )
+    ) {
+      errors.push(
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must disable animations/transitions on [data-slot="dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
+      )
+    }
+    if (!hasManifestAdaptiveSwappedRule(drawerKeyboardShellManifest.css)) {
+      errors.push(
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
+      )
+    }
   }
 
   if (
@@ -582,33 +549,37 @@ export function validateSplitSurfaceCssGovernance({
     errors.push(
       `[split-surface-css-governance] Missing required surface manifest ${alertDrawerOverlayManifestPath}.`,
     )
-  } else if (
-    !hasManifestReducedMotionRule(
-      alertDrawerOverlayManifest.css,
-      ALERT_DIALOG_OVERLAY_SLOT_RE,
-    )
-  ) {
-    errors.push(
-      `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
-    )
+  } else {
+    if (
+      !hasManifestReducedMotionRule(
+        alertDrawerOverlayManifest.css,
+        ALERT_DIALOG_OVERLAY_SLOT_RE,
+      )
+    ) {
+      errors.push(
+        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
+      )
+    }
+    if (!hasManifestAdaptiveSwappedRule(alertDrawerOverlayManifest.css)) {
+      errors.push(
+        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
+      )
+    }
   }
 
   validateIndexCssNonModalHasRules(indexCssSource, indexCssPath, errors)
 
-  for (const [source, relPath, stockName, preParsed] of [
-    [sheetSource, sheetSourcePath, "SheetContent", parsedSheetSource],
-    [dialogSource, dialogSourcePath, "DialogContent", parsedDialogSource],
-  ]) {
-    if (typeof source !== "string") {
-      errors.push(
-        `[non-modal-has-css-sync] Missing required surface source ${relPath}.`,
-      )
-      continue
-    }
-    const sf = preParsed ?? parseWithParents(source, toPosixPath(relPath))
+  if (typeof sheetSource !== "string") {
+    errors.push(
+      `[non-modal-has-css-sync] Missing required surface source ${sheetSourcePath}.`,
+    )
+  } else {
+    const sf =
+      parsedSheetSource ??
+      parseWithParents(sheetSource, toPosixPath(sheetSourcePath))
     for (const v of findRawDialogJsxViolations(sf)) {
       errors.push(
-        `[non-modal-has-css-sync] ${relPath}:${v.line} must not render raw @base-ui/react/dialog ${v.part} (<${v.tagText}>) — delegate to unmodified stock ${stockName} with data-non-modal (ADR-0015).`,
+        `[non-modal-has-css-sync] ${sheetSourcePath}:${v.line} must not render raw @base-ui/react/dialog ${v.part} (<${v.tagText}>) — delegate to unmodified stock SheetContent with data-non-modal (ADR-0015).`,
       )
     }
   }

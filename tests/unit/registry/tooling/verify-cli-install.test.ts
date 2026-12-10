@@ -160,7 +160,7 @@ describe("verify-cli-install helpers", () => {
       tier1Targets,
     )
     expect(tier1Primitives).not.toContain("calendar")
-    expect(tier1Primitives).toContain("dialog")
+    expect(tier1Primitives).toContain("sheet")
     expect(tier1Primitives).toContain("drawer")
     expect(tier1Primitives).toContain("button")
     expect(tier1Primitives).toContain("command")
@@ -173,7 +173,7 @@ describe("verify-cli-install helpers", () => {
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry.json",
           name: "systheme",
-          items: [{ name: "hybrid-tooltip" }],
+          items: [{ name: "by-input" }],
         }),
         "utf8",
       )
@@ -183,15 +183,13 @@ describe("verify-cli-install helpers", () => {
         "utf8",
       )
       fs.writeFileSync(
-        path.join(tmpDir, "hybrid-tooltip.json"),
+        path.join(tmpDir, "by-input.json"),
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "hybrid-tooltip",
+          name: "by-input",
           type: "registry:ui",
-          dependencies: ["@base-ui/react", "cn"],
+          dependencies: [],
           registryDependencies: [
-            "tooltip",
-            "popover",
             "http://127.0.0.1:4321/r/use-input-capability.json",
           ],
           files: [],
@@ -227,7 +225,7 @@ describe("verify-cli-install helpers", () => {
 
       const builtMap = loadBuiltRegistryItemsMap(tmpDir)
       expect([...builtMap.keys()].sort()).toEqual([
-        "hybrid-tooltip",
+        "by-input",
         "input-capability-context",
         "use-input-capability",
       ])
@@ -261,7 +259,7 @@ describe("verify-cli-install helpers", () => {
         path.join(tmpDir, "duplicate-copy.json"),
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "hybrid-tooltip",
+          name: "by-input",
           type: "registry:ui",
           files: [],
         }),
@@ -270,15 +268,15 @@ describe("verify-cli-install helpers", () => {
       expect(() => loadBuiltRegistryItemsMap(tmpDir)).toThrow(/duplicate/i)
       fs.rmSync(path.join(tmpDir, "duplicate-copy.json"))
 
-      // Poison hybrid-tooltip with forbidden drawer dependency
+      // Poison by-input with forbidden drawer dependency
       fs.writeFileSync(
-        path.join(tmpDir, "hybrid-tooltip.json"),
+        path.join(tmpDir, "by-input.json"),
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "hybrid-tooltip",
+          name: "by-input",
           type: "registry:ui",
-          dependencies: ["@base-ui/react", "cn"],
-          registryDependencies: ["tooltip", "popover", "drawer"],
+          dependencies: [],
+          registryDependencies: ["drawer"],
           files: [],
         }),
         "utf8",
@@ -883,12 +881,11 @@ describe("verify-cli-install helpers", () => {
     }
   })
 
-  it("plans isolated CLI capability fixtures for adaptive-combobox and adaptive-hover-card", () => {
+  it("plans isolated CLI capability fixtures for adaptive-combobox and navbar", () => {
     const targets = collectTargetRegistryItems(assembleRegistryObject())
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
-      authoredBasenames: ["adaptive-hover-card.tsx", "drawer-surface.tsx"],
     })
 
     const comboboxFixture = fixtures.find((f) => f.name === "adaptive-combobox")
@@ -910,25 +907,22 @@ describe("verify-cli-install helpers", () => {
       ]),
     )
 
-    const hoverCardFixture = fixtures.find(
-      (f) => f.name === "adaptive-hover-card",
+    const navbarFixture = fixtures.find((f) => f.name === "navbar-standard")
+    expect(navbarFixture).toBeDefined()
+    expect(navbarFixture?.requiredBasenames).toEqual(
+      expect.arrayContaining(["navbar.tsx", "nav-indicator-classes.ts"]),
     )
-    expect(hoverCardFixture).toBeDefined()
-    expect(hoverCardFixture?.requiredBasenames).toEqual(
-      expect.arrayContaining(["adaptive-hover-card.tsx", "drawer-surface.tsx"]),
-    )
-    expect(hoverCardFixture?.forbiddenBasenames).toEqual(
+    expect(navbarFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
-        "responsive-action-sheet.tsx",
-        "command-panel.tsx",
-        "tooltip.tsx",
-        "dropdown-menu.tsx",
+        "drawer.tsx",
+        "sheet.tsx",
+        "navigation-menu.tsx",
+        "adaptive-navigation-menu.tsx",
       ]),
     )
-    expect(hoverCardFixture?.forbidPackageJsonDeps).toEqual(
+    expect(navbarFixture?.forbidPackageJsonDeps).toEqual(
       expect.arrayContaining(["lucide-react", "vaul"]),
     )
-    expect(hoverCardFixture?.installHostIconLibraryForTypecheck).toBe(true)
   })
 
   it("enforces non-tiered isolated target completeness and filters fixtures by tier when tier is specified", () => {
