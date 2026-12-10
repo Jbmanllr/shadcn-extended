@@ -680,26 +680,26 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (24 Breakpoint-adaptive, 34 extended across 5 categories, 10 hooks, 119 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(34)
+  it("confirms live prepared catalog invariants (17 Breakpoint-adaptive, 26 extended across 5 categories, 10 hooks, 101 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(26)
     expect(CATALOG_STATS.hooks).toBe(10)
-    expect(CATALOG_STATS.totalItems).toBe(119)
+    expect(CATALOG_STATS.totalItems).toBe(101)
     expect(CATALOG_STATS.categories).toEqual({
-      overlays: 8,
+      overlays: 2,
       menus: 3,
-      navigation: 6,
+      navigation: 4,
       layout: 2,
       pickers: 15,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(34)
+    expect(CATALOG_COMPONENTS).toHaveLength(26)
     expect(CATALOG_HOOKS).toHaveLength(10)
-    expect(CATALOG_ITEMS).toHaveLength(119)
+    expect(CATALOG_ITEMS).toHaveLength(101)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
-    ).toHaveLength(24)
+    ).toHaveLength(17)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.name.startsWith("adaptive-")),
-    ).toHaveLength(22)
+    ).toHaveLength(15)
     expect(CATALOG_COMPONENTS.some((c) => c.name === "command-panel")).toBe(
       true,
     )
@@ -741,20 +741,19 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(surfaceHookItem?.internalDependencies).toContain("responsive-engine")
 
-    const dialogDemoItem = CATALOG_ITEMS_BY_NAME["adaptive-dialog-demo"]
-    expect(dialogDemoItem?.internalDependencies).toContain("adaptive-dialog")
-    expect(dialogDemoItem?.internalDependencies).toContain("drawer-surface")
-    expect(dialogDemoItem?.internalDependencies).toContain("dialog-surface")
-    expect(dialogDemoItem?.internalDependencies).toContain("sheet-surface")
-    expect(dialogDemoItem?.hostDependencies).toContain("dialog")
-    expect(dialogDemoItem?.hostDependencies).toContain("drawer")
-    expect(dialogDemoItem?.hostDependencies).toContain("sheet")
+    const selectDemoItem = CATALOG_ITEMS_BY_NAME["adaptive-select-demo"]
+    expect(selectDemoItem?.internalDependencies).toContain("adaptive-select")
+    expect(selectDemoItem?.internalDependencies).toContain("drawer-surface")
+    expect(selectDemoItem?.internalDependencies).toContain("sheet-surface")
+    expect(selectDemoItem?.hostDependencies).toContain("select")
+    expect(selectDemoItem?.hostDependencies).toContain("drawer")
+    expect(selectDemoItem?.hostDependencies).toContain("sheet")
 
-    const dialogSurfaceItem = CATALOG_ITEMS_BY_NAME["dialog-surface"]
-    expect(dialogSurfaceItem?.css).toBeDefined()
-    expect(Object.keys(dialogSurfaceItem?.css ?? {}).length).toBeGreaterThan(0)
-    expect(REGISTRY_SOURCES["dialog-surface"]?.css).toEqual(
-      dialogSurfaceItem?.css,
+    const keyboardShellItem = CATALOG_ITEMS_BY_NAME["drawer-keyboard-shell"]
+    expect(keyboardShellItem?.css).toBeDefined()
+    expect(Object.keys(keyboardShellItem?.css ?? {}).length).toBeGreaterThan(0)
+    expect(REGISTRY_SOURCES["drawer-keyboard-shell"]?.css).toEqual(
+      keyboardShellItem?.css,
     )
     expect(REGISTRY_SOURCES["navbar"]?.css).toBeDefined()
     expect(REGISTRY_SOURCES["use-responsive-surface"]?.css).toBeUndefined()

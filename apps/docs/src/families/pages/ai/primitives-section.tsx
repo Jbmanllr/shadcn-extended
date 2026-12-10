@@ -342,7 +342,7 @@ function BubbleDemo() {
   const assistantReplyText =
     variant === "destructive"
       ? "Blocked: target primitive requires @base-ui/react without Radix wrappers."
-      : "Yes. AdaptiveDialog uses Drawer below md and transitions to Native Surface at md and above."
+      : "Yes. Pair <Adaptive overlay={overlay}> with stock Drawer below md and stock Dialog at md and above."
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
@@ -435,17 +435,19 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
     filename: "token-preview-dialog.tsx",
     startLine: 14,
     code: [
-      'import { AdaptiveDialog, AdaptiveDialogContent } from "@/components/ui/adaptive-dialog"',
+      'import { Adaptive } from "@/components/ui/adaptive"',
+      'import { Dialog, DialogContent } from "@/components/ui/dialog"',
+      'import { Drawer, DrawerContent } from "@/components/ui/drawer"',
+      'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
       "",
       "export function TokenPreviewDialog() {",
+      "  const overlay = useAdaptiveOverlay()",
       "  return (",
-      '    <AdaptiveDialog defaultOpen={false} responsive={{ base: "drawer-bottom", md: "dialog" }}>',
-      "      <AdaptiveDialogContent",
-      '        className="sm:max-w-md"',
-      "      >",
-      "        Sync all 63 stock Base UI primitives across styles.",
-      "      </AdaptiveDialogContent>",
-      "    </AdaptiveDialog>",
+      "    <Adaptive",
+      "      overlay={overlay}",
+      '      base={<Drawer {...overlay.root} swipeDirection="down"><DrawerContent {...overlay.content}>Sync 63 stock primitives.</DrawerContent></Drawer>}',
+      '      md={<Dialog {...overlay.root}><DialogContent {...overlay.content} className="sm:max-w-md">Sync 63 stock primitives.</DialogContent></Dialog>}',
+      "    />",
       "  )",
       "}",
     ].join("\n"),

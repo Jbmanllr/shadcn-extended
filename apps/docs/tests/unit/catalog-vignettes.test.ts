@@ -574,38 +574,38 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("catalog metadata and unified 9-family partition (34 extended + 63 stock = 97)", () => {
+describe("catalog metadata and unified 9-family partition (26 extended + 63 stock = 89)", () => {
   it("matches exact live manifest counts and 9-family unified source/family pills", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(34)
-    expect(CATALOG_COMPONENTS).toHaveLength(34)
+    expect(CATALOG_STATS.publicComponents).toBe(26)
+    expect(CATALOG_COMPONENTS).toHaveLength(26)
     expect(CATALOG_STATS.categories).toEqual({
-      overlays: 8,
+      overlays: 2,
       menus: 3,
-      navigation: 6,
+      navigation: 4,
       layout: 2,
       pickers: 15,
     })
 
     const sourceCounts = getSourceCounts(UNIFIED_COMPONENTS)
     expect(sourceCounts).toEqual({
-      all: 97,
-      extended: 34,
+      all: 89,
+      extended: 26,
       stock: 63,
     })
 
     const sourcePills = buildSourcePills(UNIFIED_COMPONENTS)
     expect(sourcePills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 97",
-      "Extended 34",
+      "All 89",
+      "Extended 26",
       "Stock 63",
     ])
 
     const familyCounts = getFamilyCounts(UNIFIED_COMPONENTS)
     expect(familyCounts).toEqual({
-      all: 97,
-      overlays: 15,
+      all: 89,
+      overlays: 9,
       menus: 6,
-      navigation: 11,
+      navigation: 9,
       layout: 10,
       pickers: 19,
       forms: 14,
@@ -616,10 +616,10 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
 
     const familyPills = buildFamilyPills(UNIFIED_COMPONENTS)
     expect(familyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 97",
-      "Overlays 15",
+      "All 89",
+      "Overlays 9",
       "Menus 6",
-      "Navigation 11",
+      "Navigation 9",
       "Layout 10",
       "Pickers 19",
       "Forms 14",
@@ -628,15 +628,15 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
       "AI, Chat & Code 8",
     ])
 
-    // Dynamic family pills scoped to Extended (34) vs Stock (63)
+    // Dynamic family pills scoped to Extended (26) vs Stock (63)
     const extendedOnlyPills = buildFamilyPills(
       UNIFIED_COMPONENTS.filter((item) => item.source === "extended"),
     )
     expect(extendedOnlyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 34",
-      "Overlays 8",
+      "All 26",
+      "Overlays 2",
       "Menus 3",
-      "Navigation 6",
+      "Navigation 4",
       "Layout 2",
       "Pickers 15",
       "Forms 0",
@@ -645,7 +645,7 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
       "AI, Chat & Code 0",
     ])
 
-    // Route meta reports 97 total items in CollectionPage JSON-LD
+    // Route meta reports 89 total items in CollectionPage JSON-LD
     const metaTags = componentsCatalogMeta({
       loaderData: undefined,
       params: {},
@@ -668,19 +668,19 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 97 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 89 }),
     })
   })
 
-  it("maps all 97 unified components (34 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
+  it("maps all 89 unified components (26 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
     const unifiedSlugs = UNIFIED_COMPONENTS.map((c) => c.name).sort()
     const vignetteSlugs = [...ALL_VIGNETTE_SLUGS].sort()
 
-    expect(vignetteSlugs).toHaveLength(97)
+    expect(vignetteSlugs).toHaveLength(89)
     expect(vignetteSlugs).toEqual(unifiedSlugs)
 
     const extendedManifestSlugs = CATALOG_COMPONENTS.map((c) => c.name).sort()
-    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(34)
+    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(26)
     expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toEqual(extendedManifestSlugs)
 
     const stockCatalogSlugs = STOCK_COMPONENTS.map((c) => c.name).sort()
@@ -776,20 +776,20 @@ describe("catalog metadata and unified 9-family partition (34 extended + 63 stoc
   })
 })
 
-describe("catalog multi-axis filtering across 97 unified items", () => {
+describe("catalog multi-axis filtering across 89 unified items", () => {
   const ordered = sortCatalogComponents(UNIFIED_COMPONENTS)
 
-  it("places adaptive-dialog at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
+  it("places alert-drawer at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
     expect(hasActiveCatalogFilters(DEFAULT_CATALOG_FILTER)).toBe(false)
     const defaultResults = filterCatalogComponents(
       ordered,
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(97)
-    // adaptive-dialog stays visible in the top cards of the default catalog view
+    expect(defaultResults).toHaveLength(89)
+    // alert-drawer stays visible in the top cards of the default catalog view
     expect(
-      defaultResults.slice(0, 6).some((c) => c.name === "adaptive-dialog"),
+      defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
     ).toBe(true)
 
     const extendedOnly = filterCatalogComponents(
@@ -797,7 +797,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, source: "extended" },
       new Set(),
     )
-    expect(extendedOnly).toHaveLength(34)
+    expect(extendedOnly).toHaveLength(26)
     expect(extendedOnly.every((c) => c.source === "extended")).toBe(true)
     expect(
       hasActiveCatalogFilters({
@@ -819,7 +819,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, family: "overlays" },
       new Set(),
     )
-    expect(overlays).toHaveLength(15)
+    expect(overlays).toHaveLength(9)
 
     const aiFamily = filterCatalogComponents(
       ordered,
@@ -834,7 +834,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 1 },
       new Set(),
     )
-    expect(tier1).toHaveLength(8)
+    expect(tier1).toHaveLength(5)
     expect(tier1.every((c) => c.source === "extended")).toBe(true)
 
     const tier2 = filterCatalogComponents(
@@ -849,17 +849,14 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 3 },
       new Set(),
     )
-    expect(tier3).toHaveLength(10)
+    expect(tier3).toHaveLength(5)
 
     const hybrid = filterCatalogComponents(
       ordered,
       { ...DEFAULT_CATALOG_FILTER, adaptation: "hybrid" },
       new Set(),
     )
-    expect(hybrid.map((c) => c.name).sort()).toEqual([
-      "by-input",
-      "hybrid-tooltip",
-    ])
+    expect(hybrid.map((c) => c.name).sort()).toEqual(["by-input"])
 
     const standalone = filterCatalogComponents(
       ordered,
@@ -881,7 +878,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
     })
 
     const saved = new Set([
-      "adaptive-dialog",
+      "adaptive-dropdown-menu",
       "navbar",
       "time-picker",
       "code-block",
@@ -929,39 +926,39 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
   })
 
   it("matches space-separated multi-token search queries across intervening words in live catalog filtering", () => {
-    const adaptiveDialog = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
-    const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
-    if (adaptiveDialog.source !== "extended") {
-      throw new Error("Expected adaptive-dialog to be an extended catalog item")
+    const adaptiveSelect = UNIFIED_COMPONENT_MAP.get("adaptive-select")!
+    const stockSelect = UNIFIED_COMPONENT_MAP.get("select")!
+    if (adaptiveSelect.source !== "extended") {
+      throw new Error("Expected adaptive-select to be an extended catalog item")
     }
     const pairItems: readonly UnifiedCatalogItem[] = [
-      adaptiveDialog,
-      stockDialog,
+      adaptiveSelect,
+      stockSelect,
     ]
 
     expect(
       filterCatalogComponents(
         pairItems,
-        { ...DEFAULT_CATALOG_FILTER, query: "responsive dialog" },
+        { ...DEFAULT_CATALOG_FILTER, query: "responsive select" },
         new Set(),
       ).map((c) => c.name),
-    ).toEqual(["adaptive-dialog"])
+    ).toEqual(["adaptive-select"])
 
-    // Live 97-item catalog multi-token matches for v2 taxonomy queries
+    // Live 89-item catalog multi-token matches for v2 taxonomy queries
     expect(
       filterCatalogComponents(
         ordered,
-        { ...DEFAULT_CATALOG_FILTER, query: "responsive dialog" },
+        { ...DEFAULT_CATALOG_FILTER, query: "responsive select" },
         new Set(),
       ).map((c) => c.name),
-    ).toContain("adaptive-dialog")
+    ).toContain("adaptive-select")
     expect(
       filterCatalogComponents(
         ordered,
-        { ...DEFAULT_CATALOG_FILTER, query: "adaptive dialog" },
+        { ...DEFAULT_CATALOG_FILTER, query: "adaptive select" },
         new Set(),
       ).map((c) => c.name),
-    ).toContain("adaptive-dialog")
+    ).toContain("adaptive-select")
     expect(
       filterCatalogComponents(
         ordered,
@@ -983,7 +980,7 @@ describe("catalog multi-axis filtering across 97 unified items", () => {
         { ...DEFAULT_CATALOG_FILTER, query: "  adaptive   drawer " },
         new Set(),
       ).map((c) => c.name),
-    ).toEqual(["adaptive-dialog"])
+    ).toEqual(["adaptive-select"])
 
     expect(
       filterCatalogComponents(
@@ -1186,7 +1183,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(disconnect).toHaveBeenCalledTimes(1)
   })
 
-  it("renders all 97 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
+  it("renders all 89 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
     const renderUnifiedVignette = (item: UnifiedCatalogItem): string => {
       let node: React.ReactElement
       if (item.source === "extended") {
@@ -1306,9 +1303,9 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
   it("renders extended ComponentCard (from both CatalogComponentEntry and UnifiedCatalogItem) with strictly 3 interactive stops and zero nested controls", () => {
     const legacyEntry = CATALOG_COMPONENTS.find(
-      (c) => c.name === "adaptive-dialog",
+      (c) => c.name === "adaptive-dropdown-menu",
     )!
-    const unifiedEntry = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
+    const unifiedEntry = UNIFIED_COMPONENT_MAP.get("adaptive-dropdown-menu")!
 
     for (const sample of [legacyEntry, unifiedEntry]) {
       const html = renderToStaticMarkup(
@@ -1328,9 +1325,11 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
       const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
       expect(links).toHaveLength(1)
       expect(buttons).toHaveLength(2)
-      expect(links[0]).toContain('href="/docs/components/adaptive-dialog"')
+      expect(links[0]).toContain(
+        'href="/docs/components/adaptive-dropdown-menu"',
+      )
       expect(links[0]).not.toMatch(/<button\b/i)
-      expect(html).toContain('data-component-card="adaptive-dialog"')
+      expect(html).toContain('data-component-card="adaptive-dropdown-menu"')
       expect(html).toContain('data-source="extended"')
       expect(html).toContain("<h2 ")
       expect(html).toContain("Tier 1")
@@ -1390,7 +1389,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
   })
 
   it("skips useBookmarks() when ComponentCard receives controlled bookmark props and subscribes only when uncontrolled", () => {
-    const dialogItem = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
+    const menuItem = UNIFIED_COMPONENT_MAP.get("adaptive-dropdown-menu")!
     const useBookmarksSpy = vi.spyOn(bookmarksModule, "useBookmarks")
 
     renderToStaticMarkup(
@@ -1398,7 +1397,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
         MemoryRouter,
         null,
         createElement(ComponentCard, {
-          component: dialogItem,
+          component: menuItem,
           isBookmarked: true,
           onToggleBookmark: () => {},
         }),
@@ -1411,7 +1410,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
         MemoryRouter,
         null,
         createElement(ComponentCard, {
-          component: dialogItem,
+          component: menuItem,
         }),
       ),
     )

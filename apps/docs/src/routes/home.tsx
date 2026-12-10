@@ -26,9 +26,9 @@ import { buildPageMeta } from "../lib/seo"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
-  "adaptive-dialog",
+  "adaptive",
   "navbar",
-  "hybrid-tooltip",
+  "adaptive-dropdown-menu",
   "adaptive-time-picker",
   "adaptive-faceted-filter",
   "adaptive-command-dialog",
@@ -73,7 +73,7 @@ export default function HomePage() {
   } = useCopyFeedback()
   const { bookmarkSet, toggle: toggleBookmark } = useBookmarks()
 
-  const installCommand = formatRegistryAddCommand("adaptive-dialog", activePm)
+  const installCommand = formatRegistryAddCommand("adaptive", activePm)
 
   const curatedComponents = useMemo(
     () =>

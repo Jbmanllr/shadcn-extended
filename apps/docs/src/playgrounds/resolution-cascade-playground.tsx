@@ -15,6 +15,7 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ByInput } from "@/components/ui/by-input"
 import {
   Card,
   CardContent,
@@ -23,46 +24,34 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  HybridTooltip,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-  HybridTooltipTrigger,
-} from "@/components/ui/hybrid-tooltip"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import {
-  AdaptiveDialog,
-  AdaptiveDialogBody,
-  AdaptiveDialogClose,
-  AdaptiveDialogContent,
-  AdaptiveDialogDescription,
-  AdaptiveDialogFooter,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-  AdaptiveDialogTrigger,
-} from "@/components/ui/adaptive-dialog"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
-  AdaptivePopover,
-  AdaptivePopoverBody,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverFooter,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-} from "@/components/ui/adaptive-popover"
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveSheet,
-  AdaptiveSheetBody,
-  AdaptiveSheetClose,
-  AdaptiveSheetContent,
-  AdaptiveSheetDescription,
-  AdaptiveSheetFooter,
-  AdaptiveSheetHeader,
-  AdaptiveSheetTitle,
-  AdaptiveSheetTrigger,
-} from "@/components/ui/adaptive-sheet"
 import {
   Select,
   SelectContent,
@@ -72,6 +61,23 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,
@@ -470,6 +476,142 @@ function BreakpointIcon({ breakpoint }: { readonly breakpoint: Breakpoint }) {
   return <MonitorIcon aria-hidden="true" className="size-3.5" />
 }
 
+function InheritedStockOverlayProbe({
+  nativeSurface,
+  buttonLabel,
+  buttonVariant,
+  title,
+  description,
+  body,
+  closeLabel = "Close",
+}: {
+  readonly nativeSurface: "dialog" | "sheet" | "popover"
+  readonly buttonLabel: string
+  readonly buttonVariant: "default" | "outline" | "secondary"
+  readonly title: string
+  readonly description: string
+  readonly body: string
+  readonly closeLabel?: string
+}) {
+  const overlay = useAdaptiveOverlay({ nativeSurface })
+
+  if (overlay.surface === "drawer") {
+    return (
+      <Drawer
+        {...overlay.root}
+        swipeDirection={overlay.drawerSwipeDirection}
+        showSwipeHandle
+      >
+        <DrawerTrigger
+          {...overlay.trigger}
+          render={<Button type="button" size="sm" variant={buttonVariant} />}
+        >
+          {buttonLabel}
+        </DrawerTrigger>
+        <DrawerContent
+          {...overlay.content}
+          data-surface="drawer"
+          data-edge={overlay.edge}
+        >
+          <DrawerHeader>
+            <DrawerTitle>{title}</DrawerTitle>
+            <DrawerDescription>{description}</DrawerDescription>
+          </DrawerHeader>
+          <p className="p-4 text-sm text-muted-foreground">{body}</p>
+          <DrawerFooter>
+            <DrawerClose render={<Button type="button" variant="outline" />}>
+              {closeLabel}
+            </DrawerClose>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+    )
+  }
+
+  if (overlay.surface === "sheet") {
+    return (
+      <Sheet {...overlay.root}>
+        <SheetTrigger
+          {...overlay.trigger}
+          render={<Button type="button" size="sm" variant={buttonVariant} />}
+        >
+          {buttonLabel}
+        </SheetTrigger>
+        <SheetContent
+          {...overlay.content}
+          side={overlay.edge ?? "right"}
+          data-surface="sheet"
+          data-edge={overlay.edge ?? "right"}
+        >
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+            <SheetDescription>{description}</SheetDescription>
+          </SheetHeader>
+          <p className="px-4 text-sm text-muted-foreground">{body}</p>
+          <SheetFooter>
+            <SheetClose render={<Button type="button" variant="outline" />}>
+              {closeLabel}
+            </SheetClose>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  if (overlay.surface === "popover") {
+    return (
+      <Popover {...overlay.root}>
+        <PopoverTrigger
+          {...overlay.trigger}
+          render={<Button type="button" size="sm" variant={buttonVariant} />}
+        >
+          {buttonLabel}
+        </PopoverTrigger>
+        <PopoverContent {...overlay.content} data-surface="popover">
+          <PopoverHeader>
+            <PopoverTitle>{title}</PopoverTitle>
+            <PopoverDescription>{description}</PopoverDescription>
+          </PopoverHeader>
+          <p className="text-xs text-muted-foreground">{body}</p>
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={overlay.close}
+            >
+              {closeLabel}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    )
+  }
+
+  return (
+    <Dialog {...overlay.root}>
+      <DialogTrigger
+        {...overlay.trigger}
+        render={<Button type="button" size="sm" variant={buttonVariant} />}
+      >
+        {buttonLabel}
+      </DialogTrigger>
+      <DialogContent {...overlay.content} data-surface="dialog">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{body}</p>
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" />}>
+            {closeLabel}
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function CascadeLiveProbes({
   activeBreakpoint,
   nativeTarget,
@@ -512,112 +654,39 @@ function CascadeLiveProbes({
               </h3>
             </CardTitle>
             <CardDescription>
-              Components omitting <code>responsive</code> inherit the active
-              Provider cascade directly.
+              Stock overlays wired with <code>useAdaptiveOverlay()</code>{" "}
+              inherit the active Provider cascade directly.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-center gap-2">
-              <AdaptiveDialog sheetSurface={sheetSurface}>
-                <AdaptiveDialogTrigger
-                  render={<Button type="button" size="sm" />}
-                >
-                  Open AdaptiveDialog
-                </AdaptiveDialogTrigger>
-                <AdaptiveDialogContent>
-                  <AdaptiveDialogHeader>
-                    <AdaptiveDialogTitle>
-                      Inherited AdaptiveDialog
-                    </AdaptiveDialogTitle>
-                    <AdaptiveDialogDescription>
-                      Resolved to {formatSurfaceLabel(dialogSurface.surface)}
-                      {dialogEdge !== undefined
-                        ? ` along the ${dialogEdge} edge`
-                        : ""}{" "}
-                      at Breakpoint {activeBreakpoint}.
-                    </AdaptiveDialogDescription>
-                  </AdaptiveDialogHeader>
-                  <AdaptiveDialogBody>
-                    <p className="text-sm text-muted-foreground">
-                      This overlay reads <code>defaultResponsive</code> and{" "}
-                      <code>defaultEdge</code> from the nearest{" "}
-                      <code>ResponsiveProvider</code>.
-                    </p>
-                  </AdaptiveDialogBody>
-                  <AdaptiveDialogFooter>
-                    <AdaptiveDialogClose
-                      render={<Button type="button" variant="outline" />}
-                    >
-                      Close
-                    </AdaptiveDialogClose>
-                  </AdaptiveDialogFooter>
-                </AdaptiveDialogContent>
-              </AdaptiveDialog>
+              <InheritedStockOverlayProbe
+                nativeSurface="dialog"
+                buttonLabel="Open Dialog Probe"
+                buttonVariant="default"
+                title="Inherited Dialog Probe"
+                description={`Resolved to ${formatSurfaceLabel(dialogSurface.surface)}${dialogEdge !== undefined ? ` along the ${dialogEdge} edge` : ""} at Breakpoint ${activeBreakpoint}.`}
+                body="This stock overlay reads defaultResponsive and defaultEdge from the nearest ResponsiveProvider."
+              />
 
-              <AdaptiveSheet>
-                <AdaptiveSheetTrigger
-                  render={<Button type="button" size="sm" variant="outline" />}
-                >
-                  Open AdaptiveSheet
-                </AdaptiveSheetTrigger>
-                <AdaptiveSheetContent>
-                  <AdaptiveSheetHeader>
-                    <AdaptiveSheetTitle>
-                      Inherited AdaptiveSheet
-                    </AdaptiveSheetTitle>
-                    <AdaptiveSheetDescription>
-                      Adapts between Drawer and Sheet using the configured{" "}
-                      <code>defaultEdge</code> pair.
-                    </AdaptiveSheetDescription>
-                  </AdaptiveSheetHeader>
-                  <AdaptiveSheetBody>
-                    <p className="text-sm text-muted-foreground">
-                      Switching Surface resets to that Surface&apos;s own{" "}
-                      <code>defaultEdge</code> unless an explicit edge is set.
-                    </p>
-                  </AdaptiveSheetBody>
-                  <AdaptiveSheetFooter>
-                    <AdaptiveSheetClose
-                      render={<Button type="button" variant="outline" />}
-                    >
-                      Done
-                    </AdaptiveSheetClose>
-                  </AdaptiveSheetFooter>
-                </AdaptiveSheetContent>
-              </AdaptiveSheet>
+              <InheritedStockOverlayProbe
+                nativeSurface="sheet"
+                buttonLabel="Open Sheet Probe"
+                buttonVariant="outline"
+                title="Inherited Sheet Probe"
+                description="Adapts between Drawer and Sheet using the configured defaultEdge pair."
+                body="Switching Surface resets to that Surface's own defaultEdge unless an explicit edge is set."
+                closeLabel="Done"
+              />
 
-              <AdaptivePopover sheetSurface={sheetSurface}>
-                <AdaptivePopoverTrigger
-                  render={
-                    <Button type="button" size="sm" variant="secondary" />
-                  }
-                >
-                  Open AdaptivePopover
-                </AdaptivePopoverTrigger>
-                <AdaptivePopoverContent>
-                  <AdaptivePopoverHeader>
-                    <AdaptivePopoverTitle>
-                      Inherited AdaptivePopover
-                    </AdaptivePopoverTitle>
-                    <AdaptivePopoverDescription>
-                      Follows the same Breakpoint cascade table.
-                    </AdaptivePopoverDescription>
-                  </AdaptivePopoverHeader>
-                  <AdaptivePopoverBody>
-                    <p className="text-xs text-muted-foreground">
-                      Native Surface renders an anchored Popover; adapted tiers
-                      render Drawer or Sheet.
-                    </p>
-                  </AdaptivePopoverBody>
-                  <AdaptivePopoverFooter>
-                    <AdaptivePopoverClose
-                      render={<Button type="button" variant="outline" />}
-                    >
-                      Close
-                    </AdaptivePopoverClose>
-                  </AdaptivePopoverFooter>
-                </AdaptivePopoverContent>
-              </AdaptivePopover>
+              <InheritedStockOverlayProbe
+                nativeSurface="popover"
+                buttonLabel="Open Popover Probe"
+                buttonVariant="secondary"
+                title="Inherited Popover Probe"
+                description="Follows the same Breakpoint cascade table."
+                body="Native Surface renders an anchored Popover; adapted tiers render Drawer or Sheet."
+              />
             </div>
           </CardContent>
         </Card>
@@ -627,7 +696,7 @@ function CascadeLiveProbes({
             <CardTitle>
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <MousePointerIcon aria-hidden="true" className="size-4" />
-                HybridTooltip (Input Capability)
+                ByInput (Input Capability)
               </h3>
             </CardTitle>
             <CardDescription>
@@ -636,7 +705,7 @@ function CascadeLiveProbes({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <HybridTooltipProvider delay={150} closeDelay={0}>
+            <TooltipProvider delay={150} closeDelay={0}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3">
                 <div className="flex flex-col gap-1">
                   <div className="text-xs font-medium text-foreground">
@@ -651,23 +720,41 @@ function CascadeLiveProbes({
                       : "Hover or focus the button to show a Tooltip."}
                   </p>
                 </div>
-                <HybridTooltip>
-                  <HybridTooltipTrigger
-                    render={
-                      <Button type="button" size="sm" variant="outline" />
-                    }
-                  >
-                    <InfoIcon aria-hidden="true" data-icon="inline-start" />
-                    {isCoarse ? "Tap infotip" : "Hover infotip"}
-                  </HybridTooltipTrigger>
-                  <HybridTooltipContent>
-                    {isCoarse
-                      ? "Coarse Input Capability switched HybridTooltip to a Popover."
-                      : "Fine Input Capability keeps HybridTooltip on a lightweight Tooltip."}
-                  </HybridTooltipContent>
-                </HybridTooltip>
+                <ByInput
+                  fine={
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button type="button" size="sm" variant="outline" />
+                        }
+                      >
+                        <InfoIcon aria-hidden="true" data-icon="inline-start" />
+                        Hover infotip
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        Fine Input Capability keeps ByInput on a lightweight
+                        Tooltip.
+                      </TooltipContent>
+                    </Tooltip>
+                  }
+                  coarse={
+                    <Popover>
+                      <PopoverTrigger
+                        render={
+                          <Button type="button" size="sm" variant="outline" />
+                        }
+                      >
+                        <InfoIcon aria-hidden="true" data-icon="inline-start" />
+                        Tap infotip
+                      </PopoverTrigger>
+                      <PopoverContent>
+                        Coarse Input Capability switched ByInput to a Popover.
+                      </PopoverContent>
+                    </Popover>
+                  }
+                />
               </div>
-            </HybridTooltipProvider>
+            </TooltipProvider>
           </CardContent>
         </Card>
       </div>

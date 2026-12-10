@@ -329,7 +329,7 @@ export function OvernightMultiTriggerExample() {
 `AdaptiveTimeRangePicker` supports multiple `<AdaptiveTimeRangePickerTrigger bound="from" | "to">` controls without detached `handle` props in v1 and without modifying `ResponsiveOverlayController`:
 
 - **Stable per-bound trigger IDs**: Each trigger receives a stable per-bound `id` (or preserves your explicit `id` prop) and registers its bound and element with the picker root.
-- **Controlled `triggerId` & `Popover` re-anchoring**: Because `AdaptivePopover` drives Base UI's `Popover` in controlled `open` mode, `AdaptiveTimeRangePicker` tracks the active `triggerId` from `details.trigger?.id` (strictly post-`!details.isCanceled`) and forwards it as a controlled `triggerId` to `ResponsivePickerShell` / `AdaptivePopover` (while honoring any consumer-supplied `triggerId` prop). On **Popover**, clicking the other trigger switches `activeBound` and re-anchors the popup to that trigger; resizing from **Drawer** or **Sheet** to **Popover** while open preserves the active anchor trigger.
+- **Controlled `triggerId` & `Popover` re-anchoring**: Because the internal picker overlay drives Base UI's `Popover` in controlled `open` mode, `AdaptiveTimeRangePicker` tracks the active `triggerId` from `details.trigger?.id` (strictly post-`!details.isCanceled`) and forwards it as a controlled `triggerId` to `ResponsivePickerShell` / `adaptive-picker-overlay` (while honoring any consumer-supplied `triggerId` prop). On **Popover**, clicking the other trigger switches `activeBound` and re-anchors the popup to that trigger; resizing from **Drawer** or **Sheet** to **Popover** while open preserves the active anchor trigger.
 - **Explicit `finalFocus` restoration**: `AdaptiveTimeRangePickerContent` wires an explicit `finalFocus` resolver that returns the last opening trigger (or honors your controlled `triggerId` / custom `finalFocus` prop), restoring focus to the exact trigger that opened the overlay across **Popover**, **Drawer**, and **Sheet**.
 
 ### Selection Commit, Touch Ergonomics & Responsive Rules
@@ -470,7 +470,7 @@ By default, the component bundles only its **Native Surface** and **Drawer** (`0
 
 ## Accessibility, Motion & RTL
 
-- **Mobile Drawer hygiene & touch-safe auto-advance**: Inherits Tier 1 `AdaptivePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance. `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens, and `Date`/`from -> to` auto-advance moves focus out of the departing panel strictly before `inert` engages.
+- **Mobile Drawer hygiene & touch-safe auto-advance**: Inherits `DrawerSurface`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance. `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens, and `Date`/`from -> to` auto-advance moves focus out of the departing panel strictly before `inert` engages.
 - **RTL & Base UI peer CSS**: `Columns` locks `dir="ltr"` internally while `PickerTabs`, dual triggers, and duration badges mirror under `dir="rtl"`. Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
 
 ```css

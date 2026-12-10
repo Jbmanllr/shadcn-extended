@@ -7,12 +7,12 @@ description: Three simple ways to build adaptive UIs on unmodified shadcn/ui Bas
 
 ## Choose Your Level
 
-| Need                                                     | Tool                                                                                                                                                                               |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                   |
-| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                |
-| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection) |
-| **Case 3 — Ready-made `Adaptive*` kits**                 | 22 `Adaptive*` components (e.g. [`AdaptiveDialog`](/docs/components/adaptive-dialog)) with `0 B` **Sheet** by default                                                              |
+| Need                                                     | Tool                                                                                                                                                                                                           |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                                               |
+| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                                            |
+| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection)                             |
+| **Case 3 — Ready-made `Adaptive*` kits**                 | 15 `Adaptive*` menus, pickers & navigation kits (e.g. [`AdaptiveDropdownMenu`](/docs/components/adaptive-dropdown-menu), [`AdaptiveSelect`](/docs/components/adaptive-select)) with `0 B` **Sheet** by default |
 
 ---
 
@@ -36,7 +36,7 @@ export function OrdersView() {
 }
 ```
 
-Use [`<ByInput fine={...} coarse={...} />`](/docs/components/by-input) when you want to switch by pointer type (mouse vs touch) independently of **Breakpoint**.
+Use [`<ByInput fine={<Tooltip>...</Tooltip>} coarse={<Popover>...</Popover>} />`](/docs/components/by-input) when you want to switch by pointer type (mouse vs touch) independently of **Breakpoint**—for example pairing stock `Tooltip` or `HoverCard` on fine pointers with tap-friendly stock `Popover` on touch devices.
 
 ---
 
@@ -155,13 +155,13 @@ export function AccountSections() {
 
 ## Case 3 — Ready-Made `Adaptive*` Kits
 
-Install a single component when you want normalized headers, scrollable bodies, keyboard clearance, and built-in adaptation out of the box:
+Install a single component when you want Action Sheet menus, **Staged Draft** pickers, command palettes, or multi-edge navigation bars with built-in adaptation out of the box:
 
-<InstallTabs name="adaptive-dialog" />
+<InstallTabs name="adaptive-dropdown-menu" />
 
-By default, `AdaptiveDialog` adapts between a bottom **Drawer** and a centered **Dialog** with `0 B` **Sheet**. Add `sheetSurface={sheetSurface}` from `@systheme/sheet-surface` only when you want a 3-way **Sheet** tier on tablets:
+By default, `AdaptiveDropdownMenu` adapts between a bottom **Drawer** Action Sheet and a floating `DropdownMenu` with `0 B` **Sheet**. Add `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface` only when you want a 3-way **Sheet** tier on tablets:
 
-<ComponentPreview name="adaptive-dialog-demo" />
+<ComponentPreview name="adaptive-dropdown-menu-demo" />
 
 ## Core Concepts
 

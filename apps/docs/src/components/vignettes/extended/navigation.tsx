@@ -3,8 +3,6 @@ import type { ReactNode } from "react"
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "adaptive-action-bar",
-  "adaptive-breadcrumb",
-  "adaptive-inspector",
   "adaptive-navigation-menu",
   "scroll-progress",
 ] as const
@@ -58,56 +56,6 @@ const NAVIGATION_VIGNETTES: Readonly<
       <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
         Clear
       </span>
-    </div>
-  ),
-
-  "adaptive-breadcrumb": () => (
-    <div className="flex w-[92%] flex-col items-start gap-1.5">
-      <div className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-[9.5px] shadow-2xs">
-        <span className="text-muted-foreground">Home</span>
-        <span className="text-muted-foreground/60">›</span>
-        <span className="rounded-sm bg-accent px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-accent-foreground">
-          •••
-        </span>
-        <span className="text-muted-foreground/60">›</span>
-        <span className="text-muted-foreground">Pickers</span>
-        <span className="text-muted-foreground/60">›</span>
-        <span className="font-semibold text-foreground">Date</span>
-      </div>
-      <div className="cn-popover-content ml-9 w-28 gap-0.5 p-1 shadow-sm">
-        <div className="rounded-sm bg-accent px-2 py-0.5 text-[8.5px] font-medium text-accent-foreground">
-          Overlays
-        </div>
-        <div className="rounded-sm px-2 py-0.5 text-[8.5px] text-muted-foreground">
-          Navigation
-        </div>
-      </div>
-    </div>
-  ),
-
-  "adaptive-inspector": () => (
-    <div className="flex h-[88%] w-[92%] overflow-hidden rounded-lg border border-border bg-background shadow-sm">
-      <div className="flex flex-1 flex-col justify-between bg-muted/35 p-2.5">
-        <div className="h-2 w-14 rounded-full bg-muted-foreground/30" />
-        <div className="h-9 rounded-md border border-dashed border-border bg-background/70" />
-        <div className="h-1.5 w-16 rounded-full bg-muted" />
-      </div>
-      <div className="flex w-[48%] flex-col justify-between border-l border-border bg-popover p-2.5">
-        <div>
-          <div className="cn-font-heading text-[9.5px] font-semibold text-foreground">
-            Inspector
-          </div>
-          <div className="mt-1.5 flex items-center justify-between text-[8.5px]">
-            <span className="text-muted-foreground">Surface</span>
-            <span className="font-mono text-foreground">Sheet</span>
-          </div>
-          <div className="mt-1 flex items-center justify-between text-[8.5px]">
-            <span className="text-muted-foreground">Width</span>
-            <span className="font-mono text-foreground">320px</span>
-          </div>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-muted" />
-      </div>
     </div>
   ),
 

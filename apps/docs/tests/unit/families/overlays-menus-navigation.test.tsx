@@ -14,16 +14,7 @@ import {
 } from "./test-helpers"
 
 describe("Overlays family showcase page", () => {
-  const EXTENDED_OVERLAYS = [
-    "alert-drawer",
-    "drawer-keyboard-shell",
-    "hybrid-tooltip",
-    "adaptive-alert-dialog",
-    "adaptive-dialog",
-    "adaptive-hover-card",
-    "adaptive-popover",
-    "adaptive-sheet",
-  ] as const
+  const EXTENDED_OVERLAYS = ["alert-drawer", "drawer-keyboard-shell"] as const
 
   const STOCK_OVERLAYS = [
     "alert-dialog",
@@ -36,7 +27,7 @@ describe("Overlays family showcase page", () => {
   ] as const
 
   it(
-    "renders all 8 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
+    "renders all 2 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(
@@ -147,8 +138,6 @@ describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
     "adaptive-action-bar",
-    "adaptive-breadcrumb",
-    "adaptive-inspector",
     "adaptive-navigation-menu",
     "scroll-progress",
   ] as const
@@ -162,7 +151,7 @@ describe("Navigation family showcase page", () => {
   ] as const
 
   it(
-    "renders all 6 extended demos and 5 live stock navigation primitives with globally unique <nav> labels, bounded Sidebar, and single <header>/<main>",
+    "renders all 4 extended demos and 5 live stock navigation primitives with globally unique <nav> labels, bounded Sidebar, and single <header>/<main>",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(
@@ -222,7 +211,7 @@ describe("Navigation family showcase page", () => {
       expect(findDuplicateIds(routeHtml)).toEqual([])
 
       const navLabels = extractNavAriaLabels(routeHtml)
-      expect(navLabels.length).toBeGreaterThanOrEqual(10)
+      expect(navLabels.length).toBeGreaterThanOrEqual(7)
       for (const label of navLabels) {
         expect(
           label.length,

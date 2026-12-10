@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import {
   type CSSProperties,
+  Fragment,
   type HTMLAttributes,
   isValidElement,
   type ReactNode,
@@ -27,13 +28,15 @@ import {
 } from "react"
 import { data, Link } from "react-router"
 
-import {
-  AdaptiveBreadcrumb,
-  AdaptiveBreadcrumbItems,
-  AdaptiveBreadcrumbList,
-  type AdaptiveBreadcrumbSegment,
-} from "@/components/ui/adaptive-breadcrumb"
 import { Badge } from "@/components/ui/badge"
+import {
+  Breadcrumb,
+  BreadcrumbItem as UiBreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 
 import type { Route } from "./+types/docs"
 import {
@@ -405,29 +408,35 @@ function DocsBreadcrumbBar({
 }: {
   readonly breadcrumbs: readonly BreadcrumbItem[]
 }) {
-  const segments: AdaptiveBreadcrumbSegment[] = breadcrumbs
-    .filter((entry) => entry.pathname !== "/")
-    .map((entry, idx, arr) => {
-      const isLast = idx === arr.length - 1
-      return {
-        key: `${entry.pathname}:${entry.name}`,
-        label: entry.name,
-        ...(isLast
-          ? { current: true }
-          : { href: entry.pathname, render: <Link to={entry.pathname} /> }),
-      }
-    })
+  const segments = breadcrumbs.filter((entry) => entry.pathname !== "/")
 
   if (segments.length === 0) {
     return null
   }
 
   return (
-    <AdaptiveBreadcrumb>
-      <AdaptiveBreadcrumbList>
-        <AdaptiveBreadcrumbItems items={segments} />
-      </AdaptiveBreadcrumbList>
-    </AdaptiveBreadcrumb>
+    <Breadcrumb>
+      <BreadcrumbList>
+        {segments.map((entry, idx) => {
+          const isLast = idx === segments.length - 1
+          const key = `${entry.pathname}:${entry.name}`
+          return (
+            <Fragment key={key}>
+              {idx > 0 && <BreadcrumbSeparator />}
+              <UiBreadcrumbItem>
+                {isLast ? (
+                  <BreadcrumbPage>{entry.name}</BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink render={<Link to={entry.pathname} />}>
+                    {entry.name}
+                  </BreadcrumbLink>
+                )}
+              </UiBreadcrumbItem>
+            </Fragment>
+          )
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
   )
 }
 

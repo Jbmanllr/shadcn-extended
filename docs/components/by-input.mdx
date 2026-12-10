@@ -4,8 +4,8 @@ description: Stateless Input Capability branch switcher rendering fine-pointer o
 component: by-input
 related:
   - adaptive
-  - hybrid-tooltip
-  - adaptive-hover-card
+  - adaptive-context-menu
+  - adaptive-menubar
 status: new
 ---
 
@@ -23,7 +23,7 @@ status: new
 
 - **You only need a CSS media query:** For simple visual tweaks (such as enlarging hit padding via `@media (any-pointer: coarse)` or hiding a decorative hint), pure CSS avoids a `"use client"` boundary.
 - **You need viewport-width switching:** Use `Adaptive` for **Breakpoint** switching rather than inferring screen size from touch capability.
-- **You need an adaptive infotip or hover card:** Use `HybridTooltip` or `AdaptiveHoverCard`.
+- **You need hover tooltips or hover cards that degrade cleanly on touch:** Pair `<ByInput fine={<Tooltip>...</Tooltip>} coarse={<Popover>...</Popover>} />` (or `HoverCard` in `fine` and `Popover` in `coarse`) directly on unmodified stock `shadcn/ui` primitives.
 
 ## Installation
 

@@ -7,7 +7,6 @@ related:
   - time-picker
   - adaptive-time-range-picker
   - adaptive-date-time-picker
-  - adaptive-popover
 ---
 
 3-**Surface** responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** via **Resolution Cascade**, composing `TimePickerBase`, `ResponsivePickerShell`, and `ResponsivePickerScrollBody` over unmodified host `shadcn/ui` `Popover`, `Drawer`, `Sheet`, `Button`, and `InputGroup` primitives with zero boolean layout or surface props, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) for calendar-date DST resolution).
@@ -295,7 +294,7 @@ export function ImmediateListExample() {
 - **Swipe-protected `Columns` vs delegated scroll body**: `AdaptiveTimePicker` injects `ResponsivePickerScrollBody` into `TimePickerBase` for `Slots` and `List` on adapted **Surfaces** (zero `swipe-ignore` so natural pull-to-dismiss works at scroll top) while preserving `Columns`'s own scrollers under `data-base-ui-swipe-ignore="y"` so dragging `Hour` at `scrollTop === 0` or a 2-item `AM/PM` column never dismisses a bottom **Drawer**, while dragging the header/swipe handle or swiping horizontally on a right **Drawer** still dismisses cleanly.
 - **Touch-safe initial focus (`useTouchSafeInitialFocus`)**: opening by touch focuses the overlay popup instead of auto-focusing an embedded `AdaptiveTimePickerInput`, preventing unwanted mobile keyboard pop-up; keyboard and pointer opens focus the input or first active option directly.
 - **Coarse target sizes & 16 px anti-zoom**: on adapted **Surfaces** and coarse **Input Capability**, `Columns` options, `Slots`, `Presets`, `Now`, `Footer` actions, and external `Input` triggers size to `>= 44 px`; adapted `List` rows size to `48 px` (`--_tp-row-h: 3rem`, overridable via `--time-picker-list-row-height`); `AdaptiveTimePickerInput` applies `any-pointer-coarse:text-base` (`16 px`) directly on `<InputGroupInput>` whether mounted externally, in a **Drawer** header, or inside a scroll body.
-- **Single bottom inset owner & virtual keyboard clearance**: inherits Tier 1 `AdaptivePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame`'s CSS custom-property bottom inset (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on bottom **Drawers**, `env(safe-area-inset-bottom, 0px)` on lateral **Drawers** and non-top **Sheets**) while shrinking `Columns` cleanly inside the flex frame so `Columns` and `Footer` remain visible above the keyboard.
+- **Single bottom inset owner & virtual keyboard clearance**: inherits `DrawerSurface`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame`'s CSS custom-property bottom inset (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on bottom **Drawers**, `env(safe-area-inset-bottom, 0px)` on lateral **Drawers** and non-top **Sheets**) while shrinking `Columns` cleanly inside the flex frame so `Columns` and `Footer` remain visible above the keyboard.
 - **No inline `Panel`**: for inline embedded pickers or zero-responsive bundles, use standalone [TimePicker](/docs/components/time-picker) (`TimePickerPanel`), and see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** values with calendar dates.
 
 ### Opt-In `sheetSurface` (`0 B` Sheet Default)
@@ -419,7 +418,7 @@ By default, the component bundles only its **Native Surface** and **Drawer** (`0
 
 ## Accessibility, Motion & RTL
 
-- **Mobile Drawer hygiene & touch-safe focus**: Inherits Tier 1 `AdaptivePopover`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance, while `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens so the virtual keyboard never flashes unexpectedly.
+- **Mobile Drawer hygiene & touch-safe focus**: Inherits `DrawerSurface`'s `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame` bottom inset clearance, while `useTouchSafeInitialFocus` focuses the popup instead of `<input>` on touch opens so the virtual keyboard never flashes unexpectedly.
 - **RTL & Base UI peer CSS**: `Columns` locks `dir="ltr"` internally for numeric clock ordering while trigger, header, and footer spacing (`ms-*`, `me-*`) mirrors under `dir="rtl"`. Base UI recommends adding the following peer CSS rules in your application's global stylesheet for reliable iOS Safari stacking and Drawer transitions:
 
 ```css

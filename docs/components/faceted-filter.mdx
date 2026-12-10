@@ -7,7 +7,6 @@ related:
   - adaptive-faceted-filter
   - adaptive-filters
   - adaptive-combobox
-  - adaptive-popover
 ---
 
 Standalone, 100% state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
@@ -35,7 +34,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
-- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `AdaptivePopover`, `SelectionCommit`, `AdaptiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `adaptive-picker-overlay`, `SelectionCommit`, `AdaptiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
 - **Optional zero-dependency hooks** (install only when needed):
 
 <InstallTabs name="use-async-facet-items" />

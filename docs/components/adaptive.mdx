@@ -4,8 +4,8 @@ description: Stateless Breakpoint layout switcher following mobile-first Resolut
 component: adaptive
 related:
   - by-input
-  - adaptive-dialog
-  - adaptive-inspector
+  - drawer-keyboard-shell
+  - alert-drawer
 status: new
 ---
 
@@ -24,7 +24,7 @@ Try assigning any component and position to any breakpoint with live code genera
 ### Avoid when
 
 - **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
-- **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()`, or use a ready-made `Adaptive*` component (`AdaptiveDialog`, `AdaptivePopover`, `AdaptiveSheet`).
+- **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` on unmodified stock `Dialog`/`Drawer`/`Sheet`/`Popover`/`AlertDialog`/`HoverCard`, or use a ready-made `Adaptive*` menu/picker kit (`AdaptiveDropdownMenu`, `AdaptiveSelect`, `AdaptiveCommandDialog`).
 - **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
 
 ## Installation
@@ -121,6 +121,14 @@ export function EditProfileOverlay() {
 ```
 
 Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, or use `<AlertDrawer>` for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+
+Key patterns for Case 2 stock overlays:
+
+- **Spreads:** spread `{...overlay.root}` on the stock root, `{...overlay.trigger}` on the trigger, and `{...overlay.content}` on `DialogContent`, `DrawerContent`, `SheetContent`, `PopoverContent`, or `AlertDialogContent` (use `{...overlay.hoverCardContent}` on `HoverCardContent`, which omits `finalFocus` and `data-non-modal`).
+- **Async close & pending guard:** await mutations and close programmatically (`await save(); overlay.close()`), and block premature dismissal while `isPending` via `onOpenChange: (nextOpen, details) => { if (!nextOpen && isPending) details.cancel() }`.
+- **`AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` after handling the confirmation.
+- **Forms & state placement:** render `<form>` inside `*Content` (inside the portal) and keep form state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard user input.
+- **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
 
 ### Stock Selection (`useAdaptiveSelection`)
 

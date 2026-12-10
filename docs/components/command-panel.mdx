@@ -297,7 +297,7 @@ export function LoadingCommandExample() {
 
 ### Capability Isolation & Host Boundaries
 
-- **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator` and pure/tiny runtime leaves (`picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls `adaptive-dialog`, `drawer-surface`, `sheet-surface`, `dialog-surface`, `responsive-picker-frame`, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `selection-commit`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
+- **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator` and pure/tiny runtime leaves (`picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls `drawer-surface`, `sheet-surface`, `responsive-picker-frame`, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `selection-commit`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
 - **Fixed `"immediate"` Selection Commit**: zero `selection-commit` bundle overhead.
 

@@ -6,8 +6,8 @@ status: stable
 related:
   - navbar
   - adaptive-dropdown-menu
-  - adaptive-sheet
-  - adaptive-alert-dialog
+  - alert-drawer
+  - adaptive
 ---
 
 <ComponentPreview name="adaptive-action-bar-demo" />
@@ -23,7 +23,7 @@ related:
 ### Avoid when
 
 - Building persistent site-wide or section-level navigation — use **Navbar** or **Adaptive Navigation Menu**.
-- Requiring a blocking confirmation step before destructive execution — compose **Adaptive Alert Dialog** via `render={<AdaptiveAlertDialogTrigger />}` on a toolbar action.
+- Requiring a blocking confirmation step before destructive execution — compose `<Adaptive overlay={overlay}>` with `AlertDrawer` and stock `AlertDialog` via `render={<AlertDialogTrigger />}` / `render={<AlertDrawerTrigger />}` on a toolbar action.
 
 ## Installation
 
@@ -285,28 +285,40 @@ export function AdaptiveActionBar({
 
 ### Disabled Action Tooltips & Confirmation Triggers
 
-Wrap a disabled `<AdaptiveActionBarAction disabled>` inside `<HybridTooltipTrigger>` to keep it focusable during arrow navigation, and compose `<AdaptiveAlertDialogTrigger />` via `render` for destructive confirmations:
+Wrap a disabled `<AdaptiveActionBarAction disabled>` inside stock `<TooltipTrigger>` to keep it focusable during arrow navigation, and compose `<Adaptive overlay={overlay}>` with `AlertDrawer` / stock `AlertDialog` for destructive confirmations:
 
 ```tsx
 import { Trash2Icon } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  HybridTooltip,
-  HybridTooltipContent,
-  HybridTooltipTrigger,
-} from "@/components/ui/hybrid-tooltip"
-import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogTitle,
-  AdaptiveAlertDialogTrigger,
-} from "@/components/ui/adaptive-alert-dialog"
+import { Adaptive } from "@/components/ui/adaptive"
 import { AdaptiveActionBarAction } from "@/components/ui/adaptive-action-bar"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function GuardedActions({
   hasLockedSelection,
@@ -315,48 +327,78 @@ export function GuardedActions({
   readonly hasLockedSelection: boolean
   readonly onDelete: () => void
 }) {
+  const confirm = useAdaptiveOverlay({ nativeSurface: "alert-dialog" })
+  const handleDelete = () => {
+    onDelete()
+    confirm.close()
+  }
+
   return (
     <>
-      <HybridTooltip>
-        <HybridTooltipTrigger
+      <Tooltip>
+        <TooltipTrigger
           render={
             <AdaptiveActionBarAction disabled={hasLockedSelection}>
               Archive
             </AdaptiveActionBarAction>
           }
         />
-        <HybridTooltipContent>
-          Locked items cannot be archived.
-        </HybridTooltipContent>
-      </HybridTooltip>
+        <TooltipContent>Locked items cannot be archived.</TooltipContent>
+      </Tooltip>
 
-      <AdaptiveAlertDialog>
-        <AdaptiveActionBarAction
-          variant="destructive"
-          render={<AdaptiveAlertDialogTrigger />}
-        >
-          <Trash2Icon data-icon="inline-start" aria-hidden="true" />
-          Delete
-        </AdaptiveActionBarAction>
-        <AdaptiveAlertDialogContent>
-          <AdaptiveAlertDialogHeader>
-            <AdaptiveAlertDialogTitle>
-              Delete selected items?
-            </AdaptiveAlertDialogTitle>
-            <AdaptiveAlertDialogDescription>
-              This action permanently deletes the selected records.
-            </AdaptiveAlertDialogDescription>
-          </AdaptiveAlertDialogHeader>
-          <AdaptiveAlertDialogFooter>
-            <AdaptiveAlertDialogCancel render={<Button variant="outline" />}>
-              Cancel
-            </AdaptiveAlertDialogCancel>
-            <AdaptiveAlertDialogAction onClick={onDelete}>
+      <Adaptive
+        overlay={confirm}
+        base={
+          <AlertDrawer {...confirm.root}>
+            <AdaptiveActionBarAction
+              variant="destructive"
+              render={<AlertDrawerTrigger {...confirm.trigger} />}
+            >
+              <Trash2Icon data-icon="inline-start" aria-hidden="true" />
               Delete
-            </AdaptiveAlertDialogAction>
-          </AdaptiveAlertDialogFooter>
-        </AdaptiveAlertDialogContent>
-      </AdaptiveAlertDialog>
+            </AdaptiveActionBarAction>
+            <AlertDrawerContent {...confirm.content}>
+              <AlertDrawerHeader>
+                <AlertDrawerTitle>Delete selected items?</AlertDrawerTitle>
+                <AlertDrawerDescription>
+                  This action permanently deletes the selected records.
+                </AlertDrawerDescription>
+              </AlertDrawerHeader>
+              <AlertDrawerFooter>
+                <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+                <AlertDrawerAction variant="destructive" onClick={handleDelete}>
+                  Delete
+                </AlertDrawerAction>
+              </AlertDrawerFooter>
+            </AlertDrawerContent>
+          </AlertDrawer>
+        }
+        md={
+          <AlertDialog {...confirm.root}>
+            <AdaptiveActionBarAction
+              variant="destructive"
+              render={<AlertDialogTrigger {...confirm.trigger} />}
+            >
+              <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+              Delete
+            </AdaptiveActionBarAction>
+            <AlertDialogContent {...confirm.content}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete selected items?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This action permanently deletes the selected records.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={handleDelete}>
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        }
+      />
     </>
   )
 }
@@ -373,8 +415,8 @@ Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolb
 - **Responsive `Overflow` menu**: `AdaptiveActionBarOverflow` adapts independently across `"dropdown" | "drawer" | "sheet"` using Tier 1 `responsive-action-sheet` (zero `adaptive-dropdown-menu` dependency) while strictly isolating portaled menu items from `@base-ui/react/toolbar`'s `CompositeList` so toolbar roving focus is never corrupted.
 - **Conditional Breakpoint mounting (never CSS-hide `Toolbar.Button`s)**: Base UI's `Toolbar` roving tabindex (`ArrowLeft` / `ArrowRight`) walks mounted `Toolbar.Button` items inside its `CompositeList`. To move secondary actions into `AdaptiveActionBarOverflow` at narrow **Breakpoints**, conditionally mount or unmount `<AdaptiveActionBarAction>` by **Breakpoint** rather than hiding buttons with CSS (`hidden sm:inline-flex`), which leaves invisible focusable stops in the roving arrow sequence.
 - **Cross-family composition**:
-  - **Disabled action tooltips**: wrap a disabled `<AdaptiveActionBarAction disabled>` inside `<HybridTooltipTrigger>` (inverted composition) to preserve `focusableWhenDisabled`, hover/coarse tooltips, and uninterrupted toolbar arrow roving focus.
-  - **Confirmation triggers**: pass `<AdaptiveActionBarAction render={<AdaptiveAlertDialogTrigger />} />` to open a locked **Adaptive Alert Dialog** directly from a toolbar slot with intact roving focus and focus restoration.
+  - **Disabled action tooltips**: wrap a disabled `<AdaptiveActionBarAction disabled>` inside stock `<TooltipTrigger>` (inverted composition) to preserve `focusableWhenDisabled`, hover tooltips, and uninterrupted toolbar arrow roving focus.
+  - **Confirmation triggers**: pass `<AdaptiveActionBarAction render={<AlertDrawerTrigger {...confirm.trigger} />} />` / `<AlertDialogTrigger {...confirm.trigger} />` inside `<Adaptive overlay={confirm}>` to open a locked confirmation overlay directly from a toolbar slot with intact roving focus and focus restoration.
 
 ### Inherited Host Primitive Boundaries & Platform Notes
 

@@ -31,11 +31,11 @@ body {
 
 ## Option 1: Hosted Registry URL (Zero Config)
 
-Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `adaptive-dialog`:
+Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `adaptive-select`:
 
-<InstallTabs name="adaptive-dialog" />
+<InstallTabs name="adaptive-select" />
 
-All `registryDependencies`—including stock `shadcn/ui` host primitives (`dialog`, `drawer`, `button`) and surface-split foundations—resolve automatically during `shadcn add`. To opt into 3-way **Sheet** adaptation on overlays or pickers, also install `sheet-surface` (or `action-sheet-sheet-surface` for menus / `sheet-filters-surface` for `AdaptiveFilters`):
+All `registryDependencies`—including stock `shadcn/ui` host primitives (`select`, `drawer`, `button`) and surface-split foundations—resolve automatically during `shadcn add`. To opt into 3-way **Sheet** adaptation on pickers or command dialogs, also install `sheet-surface` (or `action-sheet-sheet-surface` for menus / `sheet-filters-surface` for `AdaptiveFilters`):
 
 <InstallTabs name="sheet-surface" />
 
@@ -55,7 +55,7 @@ To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the na
 Once configured, install items with short namespace syntax:
 
 ```bash
-pnpm dlx shadcn@latest add @systheme/adaptive-dialog
+pnpm dlx shadcn@latest add @systheme/adaptive-select
 ```
 
 ## Option 3: GitHub Repository Fallback
@@ -63,7 +63,7 @@ pnpm dlx shadcn@latest add @systheme/adaptive-dialog
 When working offline from the hosted site or targeting the [Systheme GitHub repository](https://github.com/Jbmanllr/systheme/blob/main/README.md#quickstart) directly, `shadcn` can fetch checked-in manifests straight from [GitHub `registry.json`](https://github.com/Jbmanllr/systheme/blob/main/registry.json) using `<owner>/<repo>/<item>` syntax (replace `<owner>/<repo>` with the repository path):
 
 ```bash
-pnpm dlx shadcn@latest add <owner>/<repo>/adaptive-dialog
+pnpm dlx shadcn@latest add <owner>/<repo>/adaptive-select
 ```
 
 ## Next.js App Router & React Server Components
@@ -72,7 +72,7 @@ Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `Adaptive*`, `D
 
 ### 1. Slot Server Components as `children`
 
-Prefer passing Server Component content once as `children` into Brick 3 `Adaptive*` overlays or Brick 2 `"use client"` shells (`<AdaptiveDialog>...</AdaptiveDialog>` or `<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
+Prefer passing Server Component content once as `children` into Brick 3 `Adaptive*` kits or Brick 2 `"use client"` shells (`<AdaptiveCommandDialog>...</AdaptiveCommandDialog>` or `<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
 
 ### 2. Share One Server Component Across `<Adaptive>` Branches
 

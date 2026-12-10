@@ -95,22 +95,19 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 97 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("filters all 89 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
-      "hybrid-tooltip",
     ])
-    const tooltipMatch = hybridMatches.find(
-      (entry) => entry.name === "hybrid-tooltip",
+    const byInputMatch = hybridMatches.find(
+      (entry) => entry.name === "by-input",
     )!
-    expect(getCatalogMatchHref(tooltipMatch)).toBe(
-      "/docs/components/hybrid-tooltip",
-    )
+    expect(getCatalogMatchHref(byInputMatch)).toBe("/docs/components/by-input")
 
-    const dialogMatches = filterCatalogQuickMatches("adaptive-dialog")
+    const menuMatches = filterCatalogQuickMatches("adaptive-dropdown-menu")
     expect(
-      dialogMatches.some((entry) => entry.name === "adaptive-dialog"),
+      menuMatches.some((entry) => entry.name === "adaptive-dropdown-menu"),
     ).toBe(true)
 
     const codeBlockMatches = filterCatalogQuickMatches("code-block")
@@ -139,10 +136,10 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("97")
+    expect(componentsDest?.subtitle).toContain("89")
     expect(componentsDest?.subtitle).toContain("9")
     expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("97")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("89")
     expect(SITE_SEARCH_DESCRIPTION).toContain("9")
     expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
 
@@ -171,45 +168,42 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
   })
 
   it("matches space-separated multi-token queries across intervening words and fields in live quick-match site search", () => {
-    const adaptiveDialog = UNIFIED_COMPONENT_MAP.get("adaptive-dialog")!
-    const stockDialog = UNIFIED_COMPONENT_MAP.get("dialog")!
-    if (adaptiveDialog.source !== "extended") {
-      throw new Error("Expected adaptive-dialog to be an extended catalog item")
+    const adaptiveSelect = UNIFIED_COMPONENT_MAP.get("adaptive-select")!
+    const stockSelect = UNIFIED_COMPONENT_MAP.get("select")!
+    if (adaptiveSelect.source !== "extended") {
+      throw new Error("Expected adaptive-select to be an extended catalog item")
     }
 
-    const items: readonly UnifiedCatalogItem[] = [adaptiveDialog, stockDialog]
+    const items: readonly UnifiedCatalogItem[] = [adaptiveSelect, stockSelect]
 
-    // Space-separated tokens match live descriptions with intervening words ("Responsive adaptive dialog").
+    // Space-separated tokens match live descriptions with intervening words ("Responsive adaptive select").
     expect(
-      filterCatalogQuickMatches("responsive dialog", items).map((i) => i.name),
-    ).toEqual(["adaptive-dialog"])
-    expect(filterCatalogQuickMatches("responsive dialog")[0]?.name).toBe(
-      "adaptive-dialog",
-    )
+      filterCatalogQuickMatches("responsive select", items).map((i) => i.name),
+    ).toEqual(["adaptive-select"])
     expect(filterCatalogQuickMatches("responsive select")[0]?.name).toBe(
       "adaptive-select",
     )
     expect(filterCatalogQuickMatches("adaptive")[0]?.name).toBe("adaptive")
     expect(filterCatalogQuickMatches("by-input")[0]?.name).toBe("by-input")
     expect(filterCatalogQuickMatches("by input")[0]?.name).toBe("by-input")
-    expect(filterCatalogQuickMatches("adaptive dialog")[0]?.name).toBe(
-      "adaptive-dialog",
+    expect(filterCatalogQuickMatches("adaptive dropdown")[0]?.name).toBe(
+      "adaptive-dropdown-menu",
     )
-    expect(filterCatalogQuickMatches("adaptive popover")[0]?.name).toBe(
-      "adaptive-popover",
+    expect(filterCatalogQuickMatches("adaptive combobox")[0]?.name).toBe(
+      "adaptive-combobox",
     )
     expect(filterCatalogQuickMatches("command panel")[0]?.name).toBe(
       "command-panel",
     )
     expect(
-      filterCatalogQuickMatches("  adaptive   dialog  ", items).map(
+      filterCatalogQuickMatches("  adaptive   select  ", items).map(
         (i) => i.name,
       ),
-    ).toEqual(["adaptive-dialog"])
+    ).toEqual(["adaptive-select"])
     // Tokens spanning title/name + description match cleanly.
     expect(
       filterCatalogQuickMatches("adaptive drawer", items).map((i) => i.name),
-    ).toEqual(["adaptive-dialog"])
+    ).toEqual(["adaptive-select"])
     // All tokens must match (no partial OR matches) and whitespace-only queries return empty.
     expect(filterCatalogQuickMatches("responsive nonexistent", items)).toEqual(
       [],
@@ -273,7 +267,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">97<")
+    expect(html).toContain(">89<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -287,7 +281,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 97 default cards, source & 9-family filters, and /families link", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 89 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -302,8 +296,8 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(97)
-    expect(html).toContain('data-component-card="adaptive-dialog"')
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(89)
+    expect(html).toContain('data-component-card="alert-drawer"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
     expect(html).toContain("Extended")
@@ -324,15 +318,15 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
 describe("landing-hero preview registration & flagship Landing (/) showcase", () => {
   it("registers and prerenders /preview/landing-hero", () => {
     expect(hasPreviewDemo("landing-hero")).toBe(true)
-    expect(hasPreviewDemo("adaptive-dialog-demo")).toBe(true)
+    expect(hasPreviewDemo("adaptive-dropdown-menu-demo")).toBe(true)
     expect(hasPreviewDemo("does-not-exist")).toBe(false)
     expect(reactRouterConfig.prerender).toContain("/preview/landing-hero")
   })
 
-  it("renders LandingHeroDemo with 3-way AdaptiveDialog, HybridTooltip Input Capability, telemetry, and 5 styles", () => {
+  it("renders LandingHeroDemo with 3-way Adaptive overlay, ByInput Input Capability, telemetry, and 5 styles", () => {
     const html = renderToStaticMarkup(createElement(LandingHeroDemo))
-    expect(html).toContain("AdaptiveDialog")
-    expect(html).toContain("HybridTooltip")
+    expect(html).toContain("Adaptive Overlay")
+    expect(html).toContain("ByInput")
     expect(html).toContain("Fine Pointer")
     expect(html).toContain("Coarse Touch")
     expect(html).toContain("Resolution Cascade")
@@ -375,7 +369,7 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 97 Components")
+    expect(html).toContain("Explore 89 Components")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")

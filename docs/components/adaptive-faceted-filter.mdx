@@ -7,7 +7,6 @@ related:
   - faceted-filter
   - adaptive-filters
   - adaptive-combobox
-  - adaptive-popover
 ---
 
 100% state-agnostic single- or multi-select faceted filter adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** — built as a thin responsive adapter shell over standalone `FacetedFilter`'s unified `FacetedFilterCore` engine (`@base-ui/react/combobox`), inheriting `O(1)` `createFacetItems()` trigger badges, split-button quick clear, grouped collections, `SelectAll`, selection bounds, remote async search, large-list virtualization, and configurable pagination across standalone overlays and `AdaptiveFilters` hub surfaces.
@@ -468,7 +467,7 @@ export function ResponsiveFacetExamples() {
 
 ### Capability Isolation & Inherited Host Primitive Boundaries
 
-- **Strict capability isolation**: `adaptive-faceted-filter` excludes `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph (while inheriting Tier 1 `adaptive-popover`, including `use-input-capability` for pointer-aware **Popover** behavior).
+- **Strict capability isolation**: `adaptive-faceted-filter` excludes `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph while composing internal `adaptive-picker-overlay` with `0 B` `sheet-surface` by default.
 - **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/badge`, `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/separator`) untouched.
 - **State-agnostic**: zero coupling to TanStack Table, TanStack Query, TanStack Virtual, or URL routers; wire `value` and `onValueChange` to React state, URL search params, or table column filters as needed.
 
@@ -552,7 +551,7 @@ All body, trigger, async, pagination, and pure helper exports (`AdaptiveFacetedF
 
 ## Accessibility, Motion & RTL
 
-- **Base UI Quick Start Peer CSS & Mobile Drawer Hygiene**: When standalone and resolved to `"drawer"`, `AdaptiveFacetedFilter` inherits Tier 1 `AdaptivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`, `env(safe-area-inset-bottom, 0px)` on full-height lateral edges) around the pinned `16px` search input, scrollable list/viewport, and sticky footer. On **Sheet**, outer `AdaptivePopoverContent` bottom inset is likewise neutralized automatically so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
+- **Base UI Quick Start Peer CSS & Mobile Drawer Hygiene**: When standalone and resolved to `"drawer"`, `AdaptiveFacetedFilter` inherits `DrawerSurface`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`, `env(safe-area-inset-bottom, 0px)` on full-height lateral edges) around the pinned `16px` search input, scrollable list/viewport, and sticky footer. On **Sheet**, the outer overlay bottom inset is likewise neutralized automatically so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
 
 ```css
 body {
@@ -564,7 +563,7 @@ body {
 }
 ```
 
-- **Composable chrome, close-button clearance & RTL**: `AdaptiveFacetedFilterContent` inherits harmonized `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` (defaulting to `true` on **Sheet** and `false` on **Drawer**), `closeIcon`, `innerClassName`, and logical RTL close alignment from `AdaptivePopoverContent`. When visible, `AdaptiveFacetedFilterHeader` stamps `data-has-close=""` and applies single-utility `pe-12` logical inline-end padding so consumer `className="pe-*"` overrides win via `cn()` in both LTR and `dir="rtl"`.
+- **Composable chrome, close-button clearance & RTL**: `AdaptiveFacetedFilterContent` inherits harmonized `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` (defaulting to `true` on **Sheet** and `false` on **Drawer**), `closeIcon`, `innerClassName`, and logical RTL close alignment from the picker overlay shell. When visible, `AdaptiveFacetedFilterHeader` stamps `data-has-close=""` and applies single-utility `pe-12` logical inline-end padding so consumer `className="pe-*"` overrides win via `cn()` in both LTR and `dir="rtl"`.
 - **Synced `aria-labelledby` & stable-metadata isolation**: `AdaptiveFacetedFilterTitle` synchronizes element-form and function-form custom `render` `id`s via `useSyncedRenderElementId` (`@/lib/react-utils`) across **Popover**, **Drawer**, and **Sheet**. Static header, title, description, and custom footer sub-components subscribe only to stable metadata so typing, toggling, and live-region announcements never re-render them.
 
 ## Related

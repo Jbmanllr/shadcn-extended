@@ -21,16 +21,7 @@ import { VignetteFrame, VignetteSkeleton } from "./vignette-frame"
 export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
-  overlays: [
-    "alert-drawer",
-    "drawer-keyboard-shell",
-    "hybrid-tooltip",
-    "adaptive-alert-dialog",
-    "adaptive-dialog",
-    "adaptive-hover-card",
-    "adaptive-popover",
-    "adaptive-sheet",
-  ],
+  overlays: ["alert-drawer", "drawer-keyboard-shell"],
   menus: [
     "adaptive-context-menu",
     "adaptive-dropdown-menu",
@@ -39,8 +30,6 @@ export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   navigation: [
     "navbar",
     "adaptive-action-bar",
-    "adaptive-breadcrumb",
-    "adaptive-inspector",
     "adaptive-navigation-menu",
     "scroll-progress",
   ],

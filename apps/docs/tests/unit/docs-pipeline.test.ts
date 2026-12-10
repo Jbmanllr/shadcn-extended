@@ -593,7 +593,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "adaptive-dialog-demo",
+              value: "adaptive-dropdown-menu-demo",
             },
           ],
           children: [],
@@ -605,7 +605,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "adaptive-dialog",
+              value: "adaptive-dropdown-menu",
             },
           ],
           children: [],
@@ -643,7 +643,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
               name: "names",
               value: {
                 type: "mdxJsxAttributeValueExpression",
-                value: '["adaptive-dialog", "navbar"]',
+                value: '["adaptive-dropdown-menu", "navbar"]',
                 data: {
                   estree: {
                     body: [
@@ -652,7 +652,10 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                         expression: {
                           type: "ArrayExpression",
                           elements: [
-                            { type: "Literal", value: "adaptive-dialog" },
+                            {
+                              type: "Literal",
+                              value: "adaptive-dropdown-menu",
+                            },
                             { type: "Literal", value: "navbar" },
                           ],
                         },
@@ -670,7 +673,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
     for (const tree of syntheticPages) {
       await (plugin as (tree: unknown, file: unknown) => Promise<void>)(tree, {
-        path: "docs/components/adaptive-dialog.mdx",
+        path: "docs/components/adaptive-dropdown-menu.mdx",
       })
     }
 
@@ -698,8 +701,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(119)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(34)
+    expect(CATALOG_ITEMS).toHaveLength(101)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(26)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -769,14 +772,14 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
           {
             type: "mdxJsxAttribute",
             name: "name",
-            value: "adaptive-dialog",
+            value: "adaptive-dropdown-menu",
           },
         ],
         children: [],
       },
     ])
     await plugin(shortSlugTree, {
-      path: "docs/components/adaptive-dialog.mdx",
+      path: "docs/components/adaptive-dropdown-menu.mdx",
     })
     const shortSlugPreviewNode = (
       shortSlugTree.children as Array<Record<string, unknown>>
@@ -787,9 +790,9 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       (attr) => attr.name === "code",
     )?.value
     const expectedDemoCode =
-      REGISTRY_SOURCES["adaptive-dialog-demo"]?.files[0]?.content
+      REGISTRY_SOURCES["adaptive-dropdown-menu-demo"]?.files[0]?.content
     const componentUiCode =
-      REGISTRY_SOURCES["adaptive-dialog"]?.files[0]?.content
+      REGISTRY_SOURCES["adaptive-dropdown-menu"]?.files[0]?.content
     expect(expectedDemoCode).toBeTruthy()
     expect(injectedCode).toBe(expectedDemoCode)
     expect(injectedCode).not.toBe(componentUiCode)
@@ -889,7 +892,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 34 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 26 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -902,7 +905,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                 name: "names",
                 value: {
                   type: "mdxJsxAttributeValueExpression",
-                  value: '["adaptive-dialog", "use-responsive-surface"]',
+                  value: '["adaptive-dropdown-menu", "use-responsive-surface"]',
                   data: {
                     estree: {
                       body: [
@@ -911,7 +914,10 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                           expression: {
                             type: "ArrayExpression",
                             elements: [
-                              { type: "Literal", value: "adaptive-dialog" },
+                              {
+                                type: "Literal",
+                                value: "adaptive-dropdown-menu",
+                              },
                               {
                                 type: "Literal",
                                 value: "use-responsive-surface",
@@ -1144,7 +1150,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         '<ComponentSource name="navbar" />',
         "",
-        '<RelatedComponents names={["adaptive-dialog"]} />',
+        '<RelatedComponents names={["adaptive-dropdown-menu"]} />',
         "",
       ].join("\n"),
       "utf8",
@@ -1161,7 +1167,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         "const componentDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
-        '  docs: { files: ["adaptive-dialog.mdx"], postprocess },',
+        '  docs: { files: ["adaptive-dropdown-menu.mdx"], postprocess },',
         "})",
         "const guideDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
@@ -1225,22 +1231,21 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         }
       }
 
-      const dialogPage = mod.testSource
+      const menuPage = mod.testSource
         .getPages()
-        .find((page) => page.url === "/docs/components/adaptive-dialog")
-      expect(dialogPage).toBeDefined()
-      const dialogMarkdown = await renderDocPageMarkdown(dialogPage!)
-      expect(findUnexpandedCustomTags(dialogMarkdown)).toEqual([])
-      expect(dialogMarkdown).toContain("export function AdaptiveDialogDemo")
-      expect(dialogMarkdown).toContain("pnpm dlx shadcn@latest add")
-      expect(dialogMarkdown).toContain(
-        "[Adaptive Alert Dialog](/docs/components/adaptive-alert-dialog)",
+        .find((page) => page.url === "/docs/components/adaptive-dropdown-menu")
+      expect(menuPage).toBeDefined()
+      const menuMarkdown = await renderDocPageMarkdown(menuPage!)
+      expect(findUnexpandedCustomTags(menuMarkdown)).toEqual([])
+      expect(menuMarkdown).toContain("export function AdaptiveDropdownMenuDemo")
+      expect(menuMarkdown).toContain("pnpm dlx shadcn@latest add")
+      expect(menuMarkdown).toContain(
+        "[Adaptive Context Menu](/docs/components/adaptive-context-menu)",
       )
-      expect(dialogMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
-      expect(dialogMarkdown).toContain("### AdaptiveDialogProps")
-      expect(dialogMarkdown).toContain("`modal?`")
-      expect(dialogMarkdown).toContain("`initialFocus?`")
-      expect(dialogMarkdown).not.toContain("`aria-activedescendant?`")
+      expect(menuMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
+      expect(menuMarkdown).toContain("### AdaptiveDropdownMenuProps")
+      expect(menuMarkdown).toContain("`modal?`")
+      expect(menuMarkdown).not.toContain("`aria-activedescendant?`")
 
       const gettingStartedPage = mod.testSource
         .getPages()
@@ -1252,7 +1257,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
       expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
       expect(gettingStartedMarkdown).toContain(
-        "export function AdaptiveDialogDemo",
+        "export function AdaptiveDropdownMenuDemo",
       )
 
       const fixturePage = mod.testSource
@@ -1264,7 +1269,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
       expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
       expect(fixtureMarkdown).toContain(
-        "[Adaptive Dialog](/docs/components/adaptive-dialog)",
+        "[Adaptive Dropdown Menu](/docs/components/adaptive-dropdown-menu)",
       )
     } finally {
       await server.close()
@@ -1398,10 +1403,10 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     ).toThrow(/accepts "name" XOR "package"/i)
 
     const cliHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { name: "adaptive-dialog" }),
+      createElement(InstallTabs, { name: "adaptive-dropdown-menu" }),
     )
     expect(cliHtml).toContain("shadcn@latest add")
-    expect(cliHtml).toContain("adaptive-dialog")
+    expect(cliHtml).toContain("adaptive-dropdown-menu")
 
     const pkgHtml = renderToStaticMarkup(
       createElement(InstallTabs, { package: "@systheme/time" }),
@@ -1469,19 +1474,19 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     // Without a matching MDX page in source, even a known catalog slug returns 404 (no legacy fallback).
     await expect(
       docsLoader({
-        params: { "*": "components/adaptive-dialog" },
+        params: { "*": "components/adaptive-dropdown-menu" },
       } as never),
     ).rejects.toMatchObject({ init: { status: 404 } })
 
     const stubPage = {
-      url: "/docs/components/adaptive-dialog",
-      slugs: ["components", "adaptive-dialog"],
+      url: "/docs/components/adaptive-dropdown-menu",
+      slugs: ["components", "adaptive-dropdown-menu"],
       data: {
-        title: "Adaptive Dialog",
-        description: "Adaptive dialog, drawer, and sheet.",
-        component: "adaptive-dialog",
-        related: ["adaptive-alert-dialog", "adaptive-sheet"],
-        info: { fullPath: "docs/components/adaptive-dialog.mdx" },
+        title: "Adaptive Dropdown Menu",
+        description: "Adaptive dropdown menu, drawer, and sheet.",
+        component: "adaptive-dropdown-menu",
+        related: ["adaptive-context-menu", "adaptive-menubar"],
+        info: { fullPath: "docs/components/adaptive-dropdown-menu.mdx" },
         preload: async () => {},
         load: async () => ({
           toc: [{ title: "Usage", url: "#usage", depth: 2 }],
@@ -1494,7 +1499,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         Array.isArray(slugs) &&
         slugs.length === 2 &&
         slugs[0] === "components" &&
-        slugs[1] === "adaptive-dialog"
+        slugs[1] === "adaptive-dropdown-menu"
       ) {
         return stubPage as never
       }
@@ -1502,11 +1507,11 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     }) as typeof source.getPage)
 
     const loaderData = await docsLoader({
-      params: { "*": "components/adaptive-dialog" },
+      params: { "*": "components/adaptive-dropdown-menu" },
     } as never)
 
     expect(loaderData.kind).toBe("mdx")
-    expect(loaderData.pathname).toBe("/docs/components/adaptive-dialog")
+    expect(loaderData.pathname).toBe("/docs/components/adaptive-dropdown-menu")
     const metaTags = docsMeta({ loaderData } as never)
     expect(
       metaTags.some(
@@ -1516,7 +1521,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
           tag.rel === "alternate" &&
           tag.type === "text/markdown" &&
           typeof tag.href === "string" &&
-          tag.href.endsWith("/docs/components/adaptive-dialog.md"),
+          tag.href.endsWith("/docs/components/adaptive-dropdown-menu.md"),
       ),
     ).toBe(true)
 
@@ -1556,7 +1561,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain('data-sidebar-variant-option="inset"')
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
-    expect(html).toContain("Adaptive Dialog")
+    expect(html).toContain("Adaptive Dropdown Menu")
   })
 
   it("extracts plain text from ReactNode TOC headings and preloads MDX without calling serializePageTree in clientLoader", async () => {

@@ -88,11 +88,15 @@ export function PointerSummary() {
 
 ## `use-adaptive-overlay`
 
-Preserves open state, focus restoration, and clean exit/reopen transitions when swapping unmodified stock `shadcn/ui` overlays (`Drawer`, `Dialog`, `Sheet`, `Popover`, `AlertDialog`) across **Breakpoints** with `<Adaptive overlay={overlay} ...>`:
+Preserves open state, focus restoration, and clean exit/reopen transitions when swapping unmodified stock `shadcn/ui` overlays (`Drawer`, `Dialog`, `Sheet`, `Popover`, `AlertDialog`, `HoverCard`) across **Breakpoints** with `<Adaptive overlay={overlay} ...>`:
 
-- Spread `overlay.root`, `overlay.trigger`, and `overlay.content` directly onto stock primitives.
-- Handles pre-paint focus withdrawal during live **Surface Swaps** so closing returns focus to the trigger.
-- Supports optional `createAdaptiveOverlayHandle` (`0 B` when unused).
+- **Clean Case 2 spreads:** spread `{...overlay.root}` onto the stock root, `{...overlay.trigger}` onto the stock trigger, and `{...overlay.content}` onto `DialogContent`, `DrawerContent`, `SheetContent`, `PopoverContent`, or `AlertDialogContent` (use `{...overlay.hoverCardContent}` on stock `HoverCardContent`, which omits `finalFocus` / `data-non-modal`).
+- **Pre-paint Surface Swaps:** coordinates a 1-frame pre-paint withdrawal (`finalFocus: false` → `data-adaptive-swapped`) so closing after a live **Surface Swap** returns focus cleanly to the trigger without double animations.
+- **Async close & pending close guard:** call `await save(); overlay.close()` to close after an async mutation, and guard premature closes while `isPending` via `onOpenChange: (nextOpen, details) => { if (!nextOpen && isPending) details.cancel() }`.
+- **Base UI `AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` explicitly after handling the confirmation (or use `AlertDialogCancel` for cancel actions).
+- **Forms & lifted state:** place `<form>` inside `*Content` so it stays inside the portal, and keep form or draft React state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard in-progress input.
+- **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in your global CSS so Base UI portaled overlays stack reliably above page content on iOS Safari.
+- **Optional external handles:** supports `createAdaptiveOverlayHandle` (`0 B` when unused).
 
 <InstallTabs name="use-adaptive-overlay" />
 
