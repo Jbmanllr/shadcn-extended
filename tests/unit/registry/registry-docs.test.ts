@@ -67,7 +67,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 27/27), public/llms.txt, README.md, demos, and the 27-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 25/25), public/llms.txt, README.md, demos, and the 25-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -166,13 +166,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (27 === 27, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (25 === 25, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(27)
-    expect(publicUiNames).toHaveLength(27)
+    expect(docSlugs).toHaveLength(25)
+    expect(publicUiNames).toHaveLength(25)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -212,7 +212,7 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 27-demo smoke fixture mounts every *-demo
+    // Root 25-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,
@@ -504,9 +504,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("27 Public UI Components")
+    expect(appendix).toContain("25 Public UI Components")
     expect(appendix).toContain("11 Public Hooks")
-    expect(appendix).toContain("27 Runnable Demos")
+    expect(appendix).toContain("25 Runnable Demos")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })

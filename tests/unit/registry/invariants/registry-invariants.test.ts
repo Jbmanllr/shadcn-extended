@@ -805,12 +805,12 @@ describe(
             <DropdownMenuSubContent data-slot="bad-dd-sub" />
             <ContextMenuSubContent data-slot="bad-cm-sub" />
             <MenubarSubContent data-slot="bad-mb-sub" />
-            <ActionSheetSurfaceContent data-slot="bad-as" />
-            <ActionSheetSubContent data-slot="bad-sub" />
+            <DrawerSurfaceContent data-slot="bad-ds" />
+            <SheetSurfaceContent data-slot="bad-ss" />
             <DrawerKeyboardShell data-slot="bad-ks" />
             <FacetedFilterContent data-slot="bad-ff" />
             <AdaptiveDatePickerContent data-slot="bad-dp" />
-            <AdaptiveDropdownMenuSubContent data-slot="bad-dd" />
+            <AdaptiveActionBarContent data-slot="bad-ab" />
             <AdaptiveCommandDialogContent data-slot="bad-cmd" />
             <AdaptiveFiltersContent data-slot="bad-flt" />
             <NavbarContent data-slot="navbar-content" />

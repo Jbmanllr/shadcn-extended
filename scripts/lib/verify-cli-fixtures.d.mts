@@ -9,11 +9,19 @@ export function createZeroDepBarHookSpecs(registryObj: {
   readonly items: readonly Record<string, unknown>[]
 }): readonly ZeroDepBarHookSpec[]
 
+export function buildMenuListSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildNavListSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
 export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
-export function buildNavbarNavigationMenuSmokeSource(
+export function buildNavbarNavListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

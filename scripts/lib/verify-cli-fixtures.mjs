@@ -40,12 +40,13 @@ const OPT_IN_FACET_HOOK_NAMES = [
 ]
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
+  "menu-list",
+  "nav-list",
   "faceted-filter",
   "adaptive-faceted-filter",
   "adaptive-combobox",
   "navbar",
   "scroll-progress",
-  "adaptive-navigation-menu",
   "time-picker",
   "time-range-picker",
   "date-time-picker",
@@ -58,7 +59,7 @@ const T2_ISOLATED_HOOK_TARGETS = [
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
-  "adaptive-navigation-menu",
+  "nav-list",
   "adaptive-time-picker",
   "adaptive-date-time-picker",
 ]
@@ -139,8 +140,141 @@ export function buildNavbarSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
+export function buildMenuListSmokeSource(componentsJson) {
   return [
+    "import {",
+    "  Drawer,",
+    "  DrawerContent,",
+    "  DrawerHeader,",
+    "  DrawerTitle,",
+    "  DrawerTrigger,",
+    `} from "${componentsJson.aliases.ui}/drawer"`,
+    "import {",
+    "  DropdownMenu,",
+    "  DropdownMenuContent,",
+    "  DropdownMenuTrigger,",
+    `} from "${componentsJson.aliases.ui}/dropdown-menu"`,
+    "import {",
+    "  MenuCheckboxItem,",
+    "  MenuGroup,",
+    "  MenuItem,",
+    "  MenuLabel,",
+    "  MenuList,",
+    "  MenuRadioGroup,",
+    "  MenuRadioItem,",
+    "  MenuSeparator,",
+    "  MenuShortcut,",
+    "  MenuSub,",
+    "  MenuSubContent,",
+    "  MenuSubTrigger,",
+    `} from "${componentsJson.aliases.ui}/menu-list"`,
+    "",
+    "export function MenuListSmoke() {",
+    "  const items = (",
+    "    <>",
+    "      <MenuGroup>",
+    "        <MenuLabel>Actions</MenuLabel>",
+    "        <MenuItem>",
+    "          Duplicate <MenuShortcut>⌘D</MenuShortcut>",
+    "        </MenuItem>",
+    "        <MenuCheckboxItem checked>Pinned</MenuCheckboxItem>",
+    "      </MenuGroup>",
+    "      <MenuSeparator />",
+    '      <MenuRadioGroup value="list">',
+    '        <MenuRadioItem value="list">List</MenuRadioItem>',
+    "      </MenuRadioGroup>",
+    "      <MenuSub>",
+    "        <MenuSubTrigger>Share</MenuSubTrigger>",
+    "        <MenuSubContent>",
+    "          <MenuItem>Copy link</MenuItem>",
+    "        </MenuSubContent>",
+    "      </MenuSub>",
+    "    </>",
+    "  )",
+    "",
+    "  return (",
+    "    <>",
+    "      <DropdownMenu>",
+    "        <DropdownMenuTrigger>Actions</DropdownMenuTrigger>",
+    "        <DropdownMenuContent>{items}</DropdownMenuContent>",
+    "      </DropdownMenu>",
+    "      <Drawer>",
+    "        <DrawerTrigger>Actions</DrawerTrigger>",
+    "        <DrawerContent>",
+    "          <DrawerHeader>",
+    "            <DrawerTitle>Actions</DrawerTitle>",
+    "          </DrawerHeader>",
+    '          <MenuList subMode="drilldown">{items}</MenuList>',
+    "        </DrawerContent>",
+    "      </Drawer>",
+    "    </>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+export function buildNavListSmokeSource(componentsJson) {
+  return [
+    "import {",
+    "  Drawer,",
+    "  DrawerContent,",
+    "  DrawerHeader,",
+    "  DrawerTitle,",
+    "  DrawerTrigger,",
+    `} from "${componentsJson.aliases.ui}/drawer"`,
+    "import {",
+    "  NavigationMenu,",
+    "  NavigationMenuList,",
+    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
+    "import {",
+    "  NavLink,",
+    "  NavList,",
+    "  NavSection,",
+    `} from "${componentsJson.aliases.ui}/nav-list"`,
+    "",
+    "export function NavListSmoke() {",
+    "  const items = (",
+    "    <>",
+    '      <NavSection value="product" title="Product">',
+    '        <NavLink href="#overview">Overview</NavLink>',
+    "      </NavSection>",
+    '      <NavLink href="#pricing" active>',
+    "        Pricing",
+    "      </NavLink>",
+    "    </>",
+    "  )",
+    "",
+    "  return (",
+    "    <>",
+    "      <NavigationMenu>",
+    "        <NavigationMenuList>{items}</NavigationMenuList>",
+    "      </NavigationMenu>",
+    "      <Drawer>",
+    "        <DrawerTrigger>Navigation</DrawerTrigger>",
+    "        <DrawerContent>",
+    "          <DrawerHeader>",
+    "            <DrawerTitle>Navigation</DrawerTitle>",
+    "          </DrawerHeader>",
+    '          <NavList mode="drilldown">{items}</NavList>',
+    "        </DrawerContent>",
+    "      </Drawer>",
+    "    </>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+export function buildNavbarNavListSmokeSource(componentsJson) {
+  return [
+    "import {",
+    "  Drawer,",
+    "  DrawerContent,",
+    "  DrawerHeader,",
+    "  DrawerTitle,",
+    "  DrawerTrigger,",
+    `} from "${componentsJson.aliases.ui}/drawer"`,
     "import {",
     "  Navbar,",
     "  NavbarActions,",
@@ -152,39 +286,43 @@ export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
     "  NavbarProvider,",
     `} from "${componentsJson.aliases.ui}/navbar"`,
     "import {",
-    "  AdaptiveNavigationMenu,",
-    "  AdaptiveNavigationMenuContent,",
-    "  AdaptiveNavigationMenuItem,",
-    "  AdaptiveNavigationMenuLink,",
-    "  AdaptiveNavigationMenuList,",
-    "  AdaptiveNavigationMenuMobileTrigger,",
-    "  AdaptiveNavigationMenuTrigger,",
-    `} from "${componentsJson.aliases.ui}/adaptive-navigation-menu"`,
+    "  NavigationMenu,",
+    "  NavigationMenuList,",
+    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
+    "import {",
+    "  NavLink,",
+    "  NavList,",
+    "  NavSection,",
+    `} from "${componentsJson.aliases.ui}/nav-list"`,
     "",
-    "export function NavbarNavigationMenuSmoke() {",
+    "export function NavbarNavListSmoke() {",
+    "  const navItems = (",
+    "    <>",
+    '      <NavSection value="product" title={<NavbarLabel>Product</NavbarLabel>}>',
+    '        <NavLink href="#overview">Overview</NavLink>',
+    "      </NavSection>",
+    '      <NavLink href="#pricing">Pricing</NavLink>',
+    "    </>",
+    "  )",
+    "",
     "  return (",
     '    <NavbarProvider edge="top" landmark="banner">',
     "      <NavbarLayout>",
     "        <Navbar>",
     "          <NavbarContent>",
     "            <NavbarBrand>Brand</NavbarBrand>",
-    '            <AdaptiveNavigationMenu aria-label="Primary">',
-    "              <AdaptiveNavigationMenuMobileTrigger>",
-    "                Menu",
-    "              </AdaptiveNavigationMenuMobileTrigger>",
-    "              <AdaptiveNavigationMenuList indicator>",
-    '                <AdaptiveNavigationMenuItem value="product">',
-    "                  <AdaptiveNavigationMenuTrigger>",
-    "                    <NavbarLabel>Product</NavbarLabel>",
-    "                  </AdaptiveNavigationMenuTrigger>",
-    "                  <AdaptiveNavigationMenuContent>",
-    '                    <AdaptiveNavigationMenuLink href="#overview">',
-    "                      Overview",
-    "                    </AdaptiveNavigationMenuLink>",
-    "                  </AdaptiveNavigationMenuContent>",
-    "                </AdaptiveNavigationMenuItem>",
-    "              </AdaptiveNavigationMenuList>",
-    "            </AdaptiveNavigationMenu>",
+    "            <NavigationMenu>",
+    "              <NavigationMenuList>{navItems}</NavigationMenuList>",
+    "            </NavigationMenu>",
+    "            <Drawer>",
+    "              <DrawerTrigger>Menu</DrawerTrigger>",
+    "              <DrawerContent>",
+    "                <DrawerHeader>",
+    "                  <DrawerTitle>Navigation</DrawerTitle>",
+    "                </DrawerHeader>",
+    '                <NavList mode="drilldown">{navItems}</NavList>',
+    "              </DrawerContent>",
+    "            </Drawer>",
     "            <NavbarActions>",
     '              <a href="#signup">Sign up</a>',
     "            </NavbarActions>",
@@ -677,21 +815,71 @@ export function buildIsolatedCapabilityFixtures({
   const fixtures = []
 
   const navbarCombinedBase = {
-    itemNames: ["navbar", "adaptive-navigation-menu"],
+    itemNames: ["navbar", "nav-list"],
     itemKind: "ui",
     requiredBasenames: deriveRequiredBasenames(
-      ["navbar", "adaptive-navigation-menu"],
+      ["navbar", "nav-list"],
       itemsByName,
     ),
     forbiddenBasenames: deriveForbiddenBasenames(
-      ["navbar", "adaptive-navigation-menu"],
+      ["navbar", "nav-list"],
       itemsByName,
     ),
     forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-    smokeSourceFactory: buildNavbarNavigationMenuSmokeSource,
+    smokeSourceFactory: buildNavbarNavListSmokeSource,
   }
 
   if (mode === "t2") {
+    if (hasTargetOverlay("menu-list")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["menu-list"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["menu-list"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `menu-list-${aliasMode}`,
+          itemName: "menu-list",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: ["menu-list.tsx"],
+          smokeSourceFactory: buildMenuListSmokeSource,
+        })
+      }
+    }
+
+    if (hasTargetOverlay("nav-list")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["nav-list"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["nav-list"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `nav-list-${aliasMode}`,
+          itemName: "nav-list",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: ["nav-list.tsx"],
+          smokeSourceFactory: buildNavListSmokeSource,
+        })
+      }
+    }
+
     if (hasTargetOverlay("faceted-filter")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["faceted-filter"],
@@ -871,23 +1059,20 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (
-      hasTargetOverlay("navbar") &&
-      hasTargetOverlay("adaptive-navigation-menu")
-    ) {
+    if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
       for (const variant of [
         {
-          name: "navbar-nav-menu-base-nova-standard",
+          name: "navbar-nav-list-base-nova-standard",
           style: "base-nova",
           aliasMode: "standard",
         },
         {
-          name: "navbar-nav-menu-base-nova-tilde",
+          name: "navbar-nav-list-base-nova-tilde",
           style: "base-nova",
           aliasMode: "tilde",
         },
         {
-          name: "navbar-nav-menu-base-vega-standard",
+          name: "navbar-nav-list-base-vega-standard",
           style: "base-vega",
           aliasMode: "standard",
         },
@@ -967,18 +1152,15 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
   } else if (mode === "multi-style") {
-    if (
-      hasTargetOverlay("navbar") &&
-      hasTargetOverlay("adaptive-navigation-menu")
-    ) {
+    if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
       for (const variant of [
         {
-          name: "navbar-nav-menu-multi-style-base-nova",
+          name: "navbar-nav-list-multi-style-base-nova",
           style: "base-nova",
           aliasMode: "standard",
         },
         {
-          name: "navbar-nav-menu-multi-style-base-vega",
+          name: "navbar-nav-list-multi-style-base-vega",
           style: "base-vega",
           aliasMode: "standard",
         },
