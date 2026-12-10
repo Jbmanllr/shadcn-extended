@@ -9,12 +9,19 @@ import {
   DownloadIcon,
   LayersIcon,
   MousePointerIcon,
+  ShieldAlertIcon,
   SmartphoneIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
@@ -107,6 +114,7 @@ import {
   NavbarNav,
   NavbarProvider,
 } from "@/components/ui/navbar"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   ScrollProgress,
   ScrollProgressBar,
@@ -115,6 +123,7 @@ import {
   ScrollProgressValue,
 } from "@/components/ui/scroll-progress"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   TimePicker,
   TimePickerFooter,
@@ -129,17 +138,19 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
+import type { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
 import type { UseDrilldownResult } from "@/hooks/use-drilldown"
+import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import type { TimeValue } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-import type {
-  BuilderMenuSubMode,
-  BuilderNavMode,
-  BuilderOverlayContentId,
+import {
+  BUILDER_CONTENT_BY_ID,
+  type BuilderContentId,
+  type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
 
 export interface SampleProject {
@@ -195,6 +206,9 @@ export const FRAMEWORK_OPTIONS: readonly string[] = [
   "Vite SPA",
 ] as const
 
+export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
+  Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
+
 export const FACET_ITEMS = createFacetItems([
   { value: "backlog", label: "Backlog", count: 14 },
   { value: "todo", label: "Todo", count: 9 },
@@ -240,13 +254,6 @@ export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
   },
 ] as const
 
-export const STUDIO_BREADCRUMB_COLLAPSE_RULES = {
-  base: 2,
-  sm: 3,
-  md: 4,
-  lg: Infinity,
-} as const
-
 export const STUDIO_TIME_ZONE = "America/New_York"
 export const INITIAL_STUDIO_DATE = new Date("2026-06-15T12:00:00.000Z")
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
@@ -263,230 +270,201 @@ export const INITIAL_STUDIO_DATE_TIME = new Date("2026-06-15T14:30:00.000Z")
 export type BuilderDrilldownView =
   "root" | "notifications" | "quiet-hours" | "security" | "two-factor"
 
+export type PayloadContentId = Exclude<
+  BuilderContentId,
+  "card-list" | "data-table" | "split-workbench"
+>
+
 export interface StagedDraftSummary {
   readonly isDirty: boolean
   readonly draftLabel: string
   readonly committedLabel: string
 }
 
-export interface StudioPayloadContext {
-  readonly overlayContent: BuilderOverlayContentId
-  readonly syncOverlay: boolean
-  readonly useStagedFlow: boolean
-  readonly stagedSummary: StagedDraftSummary | null
-  readonly onCommitStaged: () => void
-  readonly onDiscardStaged: () => void
-  readonly onCloseOverlay: () => void
+export interface StudioStagedControllers {
+  readonly date: UseStagedValueResult<Date | undefined>
+  readonly dateRange: UseStagedValueResult<DateRange | undefined>
+  readonly time: UseStagedValueResult<TimeValue>
+  readonly timeRange: UseStagedValueResult<CompleteTimeRange | null>
+  readonly dateTime: UseStagedValueResult<Date | undefined>
+  readonly facets: UseStagedValueResult<readonly string[]>
+  readonly framework: UseStagedValueResult<string | null>
+}
 
-  // Form
+export interface StudioDomainState {
   readonly projectName: string
-  readonly onProjectNameChange: (value: string) => void
   readonly projectRole: string
-  readonly onProjectRoleChange: (value: string) => void
   readonly savedCount: number
-  readonly onSave: () => void
+  readonly confirmedCount: number
+  readonly pushEnabled: boolean
+  readonly quietEnabled: boolean
+  readonly twoFactorEnabled: boolean
+  readonly selectedProject: string
+  readonly lastCommand: string | null
+  readonly byInputCount: number
+  readonly showGrid: boolean
+  readonly density: string
+  readonly lastMenuAction: string
+  readonly activeRoute: string
+  readonly activeBreadcrumbId: string
+  readonly selectedDocIds: readonly string[]
+  readonly lastBulkAction: string
+}
 
-  // Drilldown
+export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
+  projectName: "Systheme Studio",
+  projectRole: "Design Systems Lead",
+  savedCount: 0,
+  confirmedCount: 0,
+  pushEnabled: true,
+  quietEnabled: true,
+  twoFactorEnabled: true,
+  selectedProject: "systheme-core",
+  lastCommand: null,
+  byInputCount: 0,
+  showGrid: true,
+  density: "comfortable",
+  lastMenuAction: "None",
+  activeRoute: "#analytics",
+  activeBreadcrumbId: "breadcrumb",
+  selectedDocIds: ["doc-1", "doc-2"],
+  lastBulkAction: "None",
+})
+
+export type StudioDomainPatch =
+  | Partial<StudioDomainState>
+  | ((prev: StudioDomainState) => Partial<StudioDomainState>)
+
+export interface StudioContentContext {
+  readonly syncOverlay: boolean
+  readonly onCloseOverlay: () => void
+  readonly state: StudioDomainState
+  readonly patch: (update: StudioDomainPatch) => void
   readonly drilldown: UseDrilldownResult<BuilderDrilldownView>
   readonly menuDrilldown: UseDrilldownResult<string>
   readonly navDrilldown: UseDrilldownResult<string>
-  readonly pushEnabled: boolean
-  readonly onPushEnabledChange: (checked: boolean) => void
-  readonly quietEnabled: boolean
-  readonly onQuietEnabledChange: (checked: boolean) => void
-  readonly twoFactorEnabled: boolean
-  readonly onTwoFactorEnabledChange: (checked: boolean) => void
-
-  // Menu
-  readonly menuSubMode: BuilderMenuSubMode
-  readonly pinned: boolean
-  readonly onPinnedChange: (checked: boolean) => void
-  readonly density: string
-  readonly onDensityChange: (value: string) => void
-  readonly lastMenuAction: string
-  readonly onMenuAction: (action: string) => void
-
-  // Nav
-  readonly navMode: BuilderNavMode
-  readonly activePath: string
-  readonly onActivePathChange: (path: string) => void
-
-  // Breadcrumb
-  readonly activeBreadcrumbId: string
-  readonly onSelectBreadcrumb: (id: string) => void
-
-  // Command
-  readonly lastCommand: string | null
-  readonly onSelectCommand: (label: string) => void
-
-  // Pickers (overlay-bound: staged draft or direct committed)
-  readonly overlayDate: Date | undefined
-  readonly onOverlayDateChange: (value: Date | undefined) => void
-  readonly overlayDateRange: DateRange | undefined
-  readonly onOverlayDateRangeChange: (value: DateRange | undefined) => void
-  readonly overlayTime: TimeValue
-  readonly onOverlayTimeChange: (value: TimeValue) => void
-  readonly overlayTimeRange: CompleteTimeRange | null
-  readonly onOverlayTimeRangeChange: (value: CompleteTimeRange | null) => void
-  readonly overlayDateTime: Date | undefined
-  readonly onOverlayDateTimeChange: (value: Date | undefined) => void
-  readonly overlayFacets: readonly string[]
-  readonly onOverlayFacetsChange: (value: readonly string[]) => void
-  readonly overlayFramework: string | null
-  readonly onOverlayFrameworkChange: (value: string | null) => void
-
-  // Bulk actions
-  readonly selectedDocIds: readonly string[]
-  readonly onToggleDoc: (id: string) => void
-  readonly onToggleAllDocs: () => void
-  readonly onClearDocs: () => void
-  readonly onRunBulkAction: (action: string) => void
-  readonly lastBulkAction: string
-
-  // Breakpoint swapper
+  readonly breadcrumbCollapseMap: Partial<Record<Breakpoint, number>>
+  readonly staged: StudioStagedControllers
+  readonly section: ReturnType<typeof useAdaptiveSelection<string>>
   readonly activeBreakpoint: Breakpoint
-  readonly explicitOverlayBreakpoints: readonly Breakpoint[]
+  readonly transitionBreakpoints: readonly Breakpoint[]
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
 export function formatDateShort(date: Date | undefined): string {
-  if (date === undefined) {
-    return "None"
-  }
-  return format(date, "MMM d, yyyy")
+  return date === undefined ? "None" : format(date, "MMM d, yyyy")
 }
 
 export function formatDateRangeShort(range: DateRange | undefined): string {
-  if (range?.from === undefined) {
-    return "None"
-  }
-  if (range.to === undefined) {
-    return format(range.from, "MMM d")
-  }
+  if (range?.from === undefined) return "None"
+  if (range.to === undefined) return format(range.from, "MMM d")
   return `${format(range.from, "MMM d")} – ${format(range.to, "MMM d")}`
 }
 
-export function formatDateTimeShort(date: Date | undefined): string {
-  if (date === undefined) {
-    return "None"
-  }
-  return format(date, "MMM d, HH:mm")
+export function formatTimeRangeShort(range: CompleteTimeRange | null): string {
+  return range === null ? "None" : `${range.from} – ${range.to}`
 }
 
-export interface OverlayHeaderCopy {
+export function formatDateTimeShort(date: Date | undefined): string {
+  return date === undefined ? "None" : format(date, "MMM d, HH:mm")
+}
+
+function summarizeStaged<T>(
+  ctrl: UseStagedValueResult<T>,
+  fmt: (value: T) => string,
+): StagedDraftSummary {
+  return {
+    isDirty: ctrl.isDirty,
+    draftLabel: fmt(ctrl.draft),
+    committedLabel: fmt(ctrl.committed),
+  }
+}
+
+export function getStagedSummaryForContent(
+  contentId: BuilderContentId,
+  staged: StudioStagedControllers,
+): StagedDraftSummary | null {
+  switch (contentId) {
+    case "calendar":
+      return summarizeStaged(staged.date, formatDateShort)
+    case "calendar-range":
+      return summarizeStaged(staged.dateRange, formatDateRangeShort)
+    case "time-picker":
+      return summarizeStaged(staged.time, (v) => v ?? "None")
+    case "time-range-picker":
+      return summarizeStaged(staged.timeRange, formatTimeRangeShort)
+    case "date-time-picker":
+      return summarizeStaged(staged.dateTime, formatDateTimeShort)
+    case "faceted-filter":
+      return summarizeStaged(staged.facets, (v) => v.join(", ") || "None")
+    case "combobox":
+    case "select":
+      return summarizeStaged(staged.framework, (v) => v ?? "None")
+    default:
+      return null
+  }
+}
+
+export interface ContentHeaderCopy {
   readonly triggerLabel: string
   readonly title: string
   readonly description: string
 }
 
-export function getOverlayHeaderCopy(
-  content: BuilderOverlayContentId,
-): OverlayHeaderCopy {
-  switch (content) {
-    case "form":
-      return {
-        triggerLabel: "Edit project",
-        title: "Edit project",
-        description: "Changes stay synced across breakpoints.",
-      }
-    case "drilldown":
-      return {
-        triggerLabel: "Edit project",
-        title: "Workspace settings",
-        description: "Multi-view useDrilldown() stack preserved across tiers.",
-      }
-    case "menu-list":
-      return {
-        triggerLabel: "Document actions",
-        title: "Document actions",
-        description: "Polymorphic MenuList sharing items with desktop menus.",
-      }
-    case "nav-list":
-      return {
-        triggerLabel: "Navigation menu",
-        title: "Workspace navigation",
-        description: "Polymorphic NavList synced with desktop NavigationMenu.",
-      }
-    case "command-panel":
-      return {
-        triggerLabel: "Open command palette",
-        title: "Command palette",
-        description: "Searchable CommandPanel embedded inside any overlay.",
-      }
-    case "calendar":
-      return {
-        triggerLabel: "Pick date",
-        title: "Select launch date",
-        description: "Stock Calendar sharing selection across breakpoints.",
-      }
-    case "calendar-range":
-      return {
-        triggerLabel: "Pick date range",
-        title: "Select sprint window",
-        description: "Stock Calendar in range mode.",
-      }
-    case "time-picker":
-      return {
-        triggerLabel: "Pick time",
-        title: "Meeting time",
-        description: "Inline TimePickerPanel slots synced across tiers.",
-      }
-    case "time-range-picker":
-      return {
-        triggerLabel: "Pick time range",
-        title: "Book focus block",
-        description: "Inline TimeRangePickerPanel with live duration.",
-      }
-    case "date-time-picker":
-      return {
-        triggerLabel: "Pick date & time",
-        title: "Schedule kickoff",
-        description: "Inline DateTimePickerPanel combining date and slots.",
-      }
-    case "faceted-filter":
-      return {
-        triggerLabel: "Filter status",
-        title: "Filter by status",
-        description: "Embedded FacetedFilterInline synced with popover mode.",
-      }
-    case "combobox-inline":
-      return {
-        triggerLabel: "Choose framework",
-        title: "Target framework",
-        description: "Inline Combobox sharing value with desktop Combobox.",
-      }
-    case "bulk-actions":
-      return {
-        triggerLabel: "Bulk actions",
-        title: "Selected documents",
-        description: "Mobile bulk drawer synced with desktop ActionBar.",
-      }
-    case "breadcrumb-trail":
-      return {
-        triggerLabel: "Show collapsed breadcrumbs",
-        title: "Navigate to",
-        description: "Collapsed middle segments from useBreadcrumbCollapse().",
-      }
+const CONTENT_TITLES: Readonly<
+  Record<BuilderContentId, readonly [triggerLabel: string, title: string]>
+> = Object.freeze({
+  form: ["Edit project", "Edit project"],
+  drilldown: ["Workspace settings", "Workspace settings"],
+  "command-panel": ["Open command palette", "Command palette"],
+  "alert-confirm": ["Delete project", "Delete project?"],
+  "faceted-filter": ["Filter status", "Filter by status"],
+  combobox: ["Choose framework", "Target framework"],
+  select: ["Choose framework", "Target framework"],
+  calendar: ["Pick date", "Select launch date"],
+  "calendar-range": ["Pick date range", "Select sprint window"],
+  "time-picker": ["Pick time", "Meeting time"],
+  "time-range-picker": ["Pick time range", "Book focus block"],
+  "date-time-picker": ["Pick date & time", "Schedule kickoff"],
+  "menu-list": ["Document actions", "Document actions"],
+  "nav-list": ["Navigation menu", "Workspace navigation"],
+  breadcrumb: ["Show collapsed breadcrumbs", "Navigate to"],
+  "bulk-actions": ["Bulk actions", "Selected documents"],
+  accordion: ["Workspace sections", "Workspace sections"],
+  tabs: ["Workspace tabs", "Workspace tabs"],
+  "card-list": ["View projects", "Projects"],
+  "data-table": ["Project table", "Projects table"],
+  "split-workbench": ["Project workbench", "Split workbench"],
+  navbar: ["Navbar preview", "Navbar preview"],
+  "scroll-progress": ["Scroll progress", "Scroll progress"],
+  "by-input": ["Input controls", "Input capability"],
+})
+
+export function getContentHeaderCopy(
+  contentId: BuilderContentId,
+): ContentHeaderCopy {
+  const [triggerLabel, title] = CONTENT_TITLES[contentId]
+  return {
+    triggerLabel,
+    title,
+    description: BUILDER_CONTENT_BY_ID[contentId].description,
   }
 }
 
 export function BreakpointSwapper({
-  syncOverlay,
-  activeBreakpoint,
-  explicitOverlayBreakpoints,
-  onSwitchBreakpoint,
+  ctx,
   label,
 }: {
-  readonly syncOverlay: boolean
-  readonly activeBreakpoint: Breakpoint
-  readonly explicitOverlayBreakpoints: readonly Breakpoint[]
-  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
+  readonly ctx: StudioContentContext
   readonly label?: string | undefined
 }) {
-  if (
-    onSwitchBreakpoint === undefined ||
-    explicitOverlayBreakpoints.length <= 1
-  ) {
+  const {
+    onSwitchBreakpoint,
+    transitionBreakpoints,
+    syncOverlay,
+    activeBreakpoint,
+  } = ctx
+  if (onSwitchBreakpoint === undefined || transitionBreakpoints.length <= 1) {
     return null
   }
   return (
@@ -498,14 +476,12 @@ export function BreakpointSwapper({
             : "Swap breakpoint while open (closes without hook):")}
       </span>
       <div className="flex flex-wrap gap-1.5">
-        {explicitOverlayBreakpoints.map((bp) => (
+        {transitionBreakpoints.map((bp) => (
           <Button
             key={bp}
             size="xs"
             variant={bp === activeBreakpoint ? "default" : "outline"}
-            onClick={() => {
-              onSwitchBreakpoint(bp)
-            }}
+            onClick={() => onSwitchBreakpoint(bp)}
           >
             {bp}
           </Button>
@@ -516,63 +492,34 @@ export function BreakpointSwapper({
 }
 
 export function SharedMenuItems({
-  pinned,
-  onPinnedChange,
-  density,
-  onDensityChange,
-  onAction,
+  ctx,
 }: {
-  readonly pinned: boolean
-  readonly onPinnedChange: (checked: boolean) => void
-  readonly density: string
-  readonly onDensityChange: (value: string) => void
-  readonly onAction: (action: string) => void
+  readonly ctx: StudioContentContext
 }) {
+  const onAction = (action: string) => ctx.patch({ lastMenuAction: action })
   return (
     <>
       <MenuGroup>
         <MenuLabel>Document</MenuLabel>
-        <MenuItem
-          onClick={() => {
-            onAction("Rename")
-          }}
-        >
+        <MenuItem onClick={() => onAction("Rename")}>
           Rename
           <MenuShortcut>⌘R</MenuShortcut>
         </MenuItem>
-        <MenuItem
-          onClick={() => {
-            onAction("Duplicate")
-          }}
-        >
+        <MenuItem onClick={() => onAction("Duplicate")}>
           Duplicate
           <MenuShortcut>⌘D</MenuShortcut>
         </MenuItem>
         <MenuSub id="share" label="Share">
           <MenuSubTrigger>Share</MenuSubTrigger>
           <MenuSubContent>
-            <MenuItem
-              onClick={() => {
-                onAction("Copy link")
-              }}
-            >
-              Copy link
-            </MenuItem>
+            <MenuItem onClick={() => onAction("Copy link")}>Copy link</MenuItem>
             <MenuSub id="export" label="Export">
               <MenuSubTrigger>Export</MenuSubTrigger>
               <MenuSubContent>
-                <MenuItem
-                  onClick={() => {
-                    onAction("Export PDF")
-                  }}
-                >
+                <MenuItem onClick={() => onAction("Export PDF")}>
                   Export PDF
                 </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    onAction("Export Markdown")
-                  }}
-                >
+                <MenuItem onClick={() => onAction("Export Markdown")}>
                   Export Markdown
                 </MenuItem>
               </MenuSubContent>
@@ -584,23 +531,19 @@ export function SharedMenuItems({
       <MenuGroup>
         <MenuLabel>View</MenuLabel>
         <MenuCheckboxItem
-          checked={pinned}
-          onCheckedChange={(next) => {
-            onPinnedChange(next)
-          }}
+          checked={ctx.state.showGrid}
+          onCheckedChange={(next) => ctx.patch({ showGrid: next })}
         >
-          Pin to sidebar
+          Show grid
         </MenuCheckboxItem>
       </MenuGroup>
       <MenuSeparator />
       <MenuGroup>
         <MenuLabel>Density</MenuLabel>
         <MenuRadioGroup
-          value={density}
+          value={ctx.state.density}
           onValueChange={(next) => {
-            if (typeof next === "string") {
-              onDensityChange(next)
-            }
+            if (typeof next === "string") ctx.patch({ density: next })
           }}
         >
           <MenuRadioItem value="compact">Compact</MenuRadioItem>
@@ -608,12 +551,7 @@ export function SharedMenuItems({
         </MenuRadioGroup>
       </MenuGroup>
       <MenuSeparator />
-      <MenuItem
-        variant="destructive"
-        onClick={() => {
-          onAction("Delete")
-        }}
-      >
+      <MenuItem variant="destructive" onClick={() => onAction("Delete")}>
         Delete
         <MenuShortcut>⌫</MenuShortcut>
       </MenuItem>
@@ -622,12 +560,22 @@ export function SharedMenuItems({
 }
 
 export function SharedNavItems({
-  activePath,
-  onSelectPath,
+  ctx,
 }: {
-  readonly activePath: string
-  readonly onSelectPath: (path: string) => void
+  readonly ctx: StudioContentContext
 }) {
+  const link = (href: string, label: string) => (
+    <NavLink
+      href={href}
+      active={ctx.state.activeRoute === href}
+      onClick={(event) => {
+        event.preventDefault()
+        ctx.patch({ activeRoute: href })
+      }}
+    >
+      {label}
+    </NavLink>
+  )
   return (
     <>
       <NavSection
@@ -635,68 +583,27 @@ export function SharedNavItems({
         title="Products"
         description="Analytics dashboards and developer SDKs."
       >
-        <NavLink
-          href="#analytics"
-          active={activePath === "#analytics"}
-          onClick={(event) => {
-            event.preventDefault()
-            onSelectPath("#analytics")
-          }}
-        >
-          Analytics
-        </NavLink>
+        {link("#analytics", "Analytics")}
         <NavSection
           value="developer-sdks"
           title="Developer SDKs"
           description="Client libraries and command-line tooling."
         >
-          <NavLink
-            href="#react-sdk"
-            active={activePath === "#react-sdk"}
-            onClick={(event) => {
-              event.preventDefault()
-              onSelectPath("#react-sdk")
-            }}
-          >
-            React SDK
-          </NavLink>
-          <NavLink
-            href="#cli-tools"
-            active={activePath === "#cli-tools"}
-            onClick={(event) => {
-              event.preventDefault()
-              onSelectPath("#cli-tools")
-            }}
-          >
-            CLI Tools
-          </NavLink>
+          {link("#react-sdk", "React SDK")}
+          {link("#cli-tools", "CLI Tools")}
         </NavSection>
       </NavSection>
-      <NavLink
-        href="#pricing"
-        active={activePath === "#pricing"}
-        onClick={(event) => {
-          event.preventDefault()
-          onSelectPath("#pricing")
-        }}
-      >
-        Pricing
-      </NavLink>
+      {link("#pricing", "Pricing")}
     </>
   )
 }
 
 export function StudioSelectableRows({
-  selectedDocIds,
-  onToggleDoc,
-  onToggleAllDocs,
-  lastBulkAction,
+  ctx,
 }: {
-  readonly selectedDocIds: readonly string[]
-  readonly onToggleDoc: (id: string) => void
-  readonly onToggleAllDocs: () => void
-  readonly lastBulkAction: string
+  readonly ctx: StudioContentContext
 }) {
+  const { selectedDocIds, lastBulkAction } = ctx.state
   const allSelected = selectedDocIds.length === SELECTABLE_DOCS.length
   return (
     <div className="flex w-full max-w-md flex-col gap-2">
@@ -705,7 +612,14 @@ export function StudioSelectableRows({
           type="button"
           size="xs"
           variant="outline"
-          onClick={onToggleAllDocs}
+          onClick={() =>
+            ctx.patch((prev) => ({
+              selectedDocIds:
+                prev.selectedDocIds.length === SELECTABLE_DOCS.length
+                  ? []
+                  : SELECTABLE_DOCS.map((doc) => doc.id),
+            }))
+          }
         >
           {allSelected ? "Clear all" : "Select all"}
         </Button>
@@ -718,7 +632,6 @@ export function StudioSelectableRows({
         className="flex w-full flex-col divide-y divide-border rounded-lg border border-border bg-card"
       >
         {SELECTABLE_DOCS.map((doc) => {
-          const checked = selectedDocIds.includes(doc.id)
           const checkboxId = `adaptive-studio-doc-${doc.id}`
           return (
             <li
@@ -728,14 +641,16 @@ export function StudioSelectableRows({
               <div className="flex items-center gap-2.5">
                 <Checkbox
                   id={checkboxId}
-                  checked={checked}
-                  onCheckedChange={() => {
-                    onToggleDoc(doc.id)
-                  }}
+                  checked={selectedDocIds.includes(doc.id)}
+                  onCheckedChange={() =>
+                    ctx.patch((prev) => ({
+                      selectedDocIds: prev.selectedDocIds.includes(doc.id)
+                        ? prev.selectedDocIds.filter((item) => item !== doc.id)
+                        : [...prev.selectedDocIds, doc.id],
+                    }))
+                  }
                 />
-                <Label htmlFor={checkboxId} className="cursor-pointer">
-                  {doc.name}
-                </Label>
+                <Label htmlFor={checkboxId}>{doc.name}</Label>
               </div>
               <span className="text-xs text-muted-foreground">{doc.owner}</span>
             </li>
@@ -754,7 +669,7 @@ export function StagedDraftBanner({
   return (
     <div
       data-testid="adaptive-builder-staged-banner"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs"
+      className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs"
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={summary.isDirty ? "default" : "secondary"}>
@@ -775,51 +690,45 @@ export function StagedDraftBanner({
 export function StudioFormBody({
   ctx,
 }: {
-  readonly ctx: StudioPayloadContext
-}): ReactNode {
+  readonly ctx: StudioContentContext
+}) {
   return (
     <div className="flex flex-col gap-3 py-2">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="adaptive-builder-project-name">Project name</Label>
-        <Input
-          id="adaptive-builder-project-name"
-          value={ctx.projectName}
-          onChange={(event) => {
-            ctx.onProjectNameChange(event.target.value)
-          }}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="adaptive-builder-project-role">Owner role</Label>
-        <Input
-          id="adaptive-builder-project-role"
-          value={ctx.projectRole}
-          onChange={(event) => {
-            ctx.onProjectRoleChange(event.target.value)
-          }}
-        />
-      </div>
-
-      <BreakpointSwapper
-        syncOverlay={ctx.syncOverlay}
-        activeBreakpoint={ctx.activeBreakpoint}
-        explicitOverlayBreakpoints={ctx.explicitOverlayBreakpoints}
-        onSwitchBreakpoint={ctx.onSwitchBreakpoint}
-      />
-
+      {(
+        [
+          ["adaptive-builder-project-name", "Project name", "projectName"],
+          ["adaptive-builder-project-role", "Owner role", "projectRole"],
+        ] as const
+      ).map(([id, label, key]) => (
+        <div key={id} className="flex flex-col gap-1.5">
+          <Label htmlFor={id}>{label}</Label>
+          <Input
+            id={id}
+            value={ctx.state[key]}
+            onChange={(event) => ctx.patch({ [key]: event.target.value })}
+          />
+        </div>
+      ))}
+      <BreakpointSwapper ctx={ctx} />
       <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
         <span>
           {ctx.syncOverlay
             ? "Synced with useAdaptiveOverlay()"
             : "Stateless (no overlay hook)"}
         </span>
-        {ctx.savedCount > 0 ? (
+        {ctx.state.savedCount > 0 ? (
           <span className="inline-flex items-center gap-1 font-medium text-foreground">
             <CheckCircle2Icon aria-hidden="true" className="size-3.5" />
-            Saved ({ctx.savedCount})
+            Saved ({ctx.state.savedCount})
           </span>
         ) : (
-          <Button size="xs" variant="secondary" onClick={ctx.onSave}>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() =>
+              ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
+            }
+          >
             Save draft
           </Button>
         )}
@@ -828,512 +737,25 @@ export function StudioFormBody({
   )
 }
 
-export function StudioOverlayPayloadBody({
-  ctx,
-  supportsDrilldown,
-}: {
-  readonly ctx: StudioPayloadContext
-  readonly supportsDrilldown: boolean
-}): ReactNode {
-  const stagedBanner =
-    ctx.useStagedFlow && ctx.stagedSummary !== null ? (
-      <StagedDraftBanner summary={ctx.stagedSummary} />
-    ) : null
-
-  const swapper = (
-    <BreakpointSwapper
-      syncOverlay={ctx.syncOverlay}
-      activeBreakpoint={ctx.activeBreakpoint}
-      explicitOverlayBreakpoints={ctx.explicitOverlayBreakpoints}
-      onSwitchBreakpoint={ctx.onSwitchBreakpoint}
-    />
-  )
-
-  switch (ctx.overlayContent) {
-    case "form":
-      return <StudioFormBody ctx={ctx} />
-
-    case "drilldown": {
-      if (!supportsDrilldown) {
-        return <StudioFormBody ctx={ctx} />
-      }
-      const depthSwapper = (
-        <BreakpointSwapper
-          syncOverlay={ctx.syncOverlay}
-          activeBreakpoint={ctx.activeBreakpoint}
-          explicitOverlayBreakpoints={ctx.explicitOverlayBreakpoints}
-          onSwitchBreakpoint={ctx.onSwitchBreakpoint}
-          label={
-            ctx.syncOverlay
-              ? "Swap breakpoint (preserves drilldown depth):"
-              : "Swap breakpoint while open:"
-          }
-        />
-      )
-      return (
-        <Drilldown controller={ctx.drilldown}>
-          <DrilldownView id="root">
-            <StudioFormBody ctx={ctx} />
-            <div className="flex flex-col gap-1 border-t border-border pt-2">
-              <DrilldownTrigger to="notifications">
-                Notifications
-              </DrilldownTrigger>
-              <DrilldownTrigger to="security">Security</DrilldownTrigger>
-            </div>
-          </DrilldownView>
-
-          <DrilldownView
-            id="notifications"
-            title="Notifications"
-            description="Configure alert channels for this project."
-            backLabel="Edit project"
-          >
-            <div className="flex flex-col gap-2 py-1">
-              <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-                <Label htmlFor="adaptive-builder-push-alerts">
-                  Push alerts
-                </Label>
-                <Switch
-                  id="adaptive-builder-push-alerts"
-                  checked={ctx.pushEnabled}
-                  onCheckedChange={ctx.onPushEnabledChange}
-                />
-              </div>
-              <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
-              {depthSwapper}
-            </div>
-          </DrilldownView>
-
-          <DrilldownView
-            id="quiet-hours"
-            title="Quiet hours"
-            description="Silence non-urgent alerts overnight."
-            backLabel="Notifications"
-          >
-            <div className="flex flex-col gap-2 py-1">
-              <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-                <Label htmlFor="adaptive-builder-quiet-hours">
-                  Mute after 22:00
-                </Label>
-                <Switch
-                  id="adaptive-builder-quiet-hours"
-                  checked={ctx.quietEnabled}
-                  onCheckedChange={ctx.onQuietEnabledChange}
-                />
-              </div>
-              {depthSwapper}
-            </div>
-          </DrilldownView>
-
-          <DrilldownView
-            id="security"
-            title="Security"
-            description="Workspace authentication policies."
-            backLabel="Edit project"
-          >
-            <div className="flex flex-col gap-2 py-1">
-              <DrilldownTrigger to="two-factor">
-                Two-factor authentication
-              </DrilldownTrigger>
-              {depthSwapper}
-            </div>
-          </DrilldownView>
-
-          <DrilldownView
-            id="two-factor"
-            title="Two-factor auth"
-            description="Require TOTP codes for maintainers."
-            backLabel="Security"
-          >
-            <div className="flex flex-col gap-2 py-1">
-              <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-                <Label htmlFor="adaptive-builder-2fa">Enforce 2FA</Label>
-                <Switch
-                  id="adaptive-builder-2fa"
-                  checked={ctx.twoFactorEnabled}
-                  onCheckedChange={ctx.onTwoFactorEnabledChange}
-                />
-              </div>
-              {depthSwapper}
-            </div>
-          </DrilldownView>
-        </Drilldown>
-      )
-    }
-
-    case "menu-list":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          <MenuList
-            subMode={ctx.menuSubMode}
-            drilldown={
-              ctx.menuSubMode === "drilldown" && supportsDrilldown
-                ? ctx.menuDrilldown
-                : undefined
-            }
-            onClose={ctx.onCloseOverlay}
-          >
-            <SharedMenuItems
-              pinned={ctx.pinned}
-              onPinnedChange={ctx.onPinnedChange}
-              density={ctx.density}
-              onDensityChange={ctx.onDensityChange}
-              onAction={ctx.onMenuAction}
-            />
-          </MenuList>
-          {swapper}
-        </div>
-      )
-
-    case "nav-list":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          <NavList
-            mode={ctx.navMode}
-            drilldown={
-              ctx.navMode === "drilldown" && supportsDrilldown
-                ? ctx.navDrilldown
-                : undefined
-            }
-            onNavigate={ctx.onCloseOverlay}
-          >
-            <SharedNavItems
-              activePath={ctx.activePath}
-              onSelectPath={ctx.onActivePathChange}
-            />
-          </NavList>
-          {swapper}
-        </div>
-      )
-
-    case "command-panel":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <CommandPanel
-              items={COMMAND_ITEMS}
-              itemToStringValue={(item) => item.label}
-            >
-              <CommandPanelInput placeholder="Search workspace commands..." />
-              <CommandPanelList className="max-h-44">
-                <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
-                <CommandPanelCollection>
-                  {(item: CommandActionItem) => (
-                    <CommandPanelItem
-                      key={item.value}
-                      value={item}
-                      onClick={() => {
-                        ctx.onSelectCommand(item.label)
-                      }}
-                    >
-                      <span>{item.label}</span>
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {item.hint}
-                      </span>
-                    </CommandPanelItem>
-                  )}
-                </CommandPanelCollection>
-              </CommandPanelList>
-            </CommandPanel>
-          </div>
-          {ctx.lastCommand !== null ? (
-            <p className="text-xs text-muted-foreground">
-              Last command:{" "}
-              <span className="font-medium text-foreground">
-                {ctx.lastCommand}
-              </span>
-            </p>
-          ) : null}
-          {swapper}
-        </div>
-      )
-
-    case "calendar":
-      return (
-        <div
-          data-slot="card-content"
-          className="flex flex-col items-center gap-2.5 py-1"
-        >
-          {stagedBanner}
-          <Calendar
-            mode="single"
-            selected={ctx.overlayDate}
-            onSelect={ctx.onOverlayDateChange}
-            className="mx-auto w-fit"
-          />
-          {swapper}
-        </div>
-      )
-
-    case "calendar-range":
-      return (
-        <div
-          data-slot="card-content"
-          className="flex flex-col items-center gap-2.5 py-1"
-        >
-          {stagedBanner}
-          <Calendar
-            mode="range"
-            selected={ctx.overlayDateRange}
-            onSelect={ctx.onOverlayDateRangeChange}
-            className="mx-auto w-fit"
-          />
-          {swapper}
-        </div>
-      )
-
-    case "time-picker":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          {stagedBanner}
-          <TimePicker
-            value={ctx.overlayTime}
-            onValueChange={ctx.onOverlayTimeChange}
-            min="09:00"
-            max="14:30"
-            minuteStep={30}
-          >
-            <TimePickerPanel className="w-full">
-              <TimePickerSlots
-                aria-label="Overlay time slots"
-                className="grid-cols-3"
-              />
-              <TimePickerFooter visibility="always">
-                <TimePickerNow className="me-auto" />
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {ctx.overlayTime ?? "None"}
-                </span>
-              </TimePickerFooter>
-            </TimePickerPanel>
-          </TimePicker>
-          {swapper}
-        </div>
-      )
-
-    case "time-range-picker":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          {stagedBanner}
-          <TimeRangePicker
-            value={ctx.overlayTimeRange}
-            onValueChange={ctx.onOverlayTimeRangeChange}
-            min="09:00"
-            max="14:30"
-            minuteStep={30}
-          >
-            <TimeRangePickerPanel className="w-full">
-              <TimeRangePickerSlots
-                aria-label="Overlay time range slots"
-                className="grid-cols-3"
-              />
-              <TimeRangePickerFooter visibility="always">
-                <span className="me-auto text-xs text-muted-foreground tabular-nums">
-                  {ctx.overlayTimeRange !== null
-                    ? `${ctx.overlayTimeRange.from} – ${ctx.overlayTimeRange.to}`
-                    : "None"}
-                </span>
-                <TimeRangePickerDuration />
-              </TimeRangePickerFooter>
-            </TimeRangePickerPanel>
-          </TimeRangePicker>
-          {swapper}
-        </div>
-      )
-
-    case "date-time-picker":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          {stagedBanner}
-          <DateTimePicker
-            value={ctx.overlayDateTime}
-            onValueChange={ctx.onOverlayDateTimeChange}
-            timeZone={STUDIO_TIME_ZONE}
-            locale="en-US"
-            hourCycle={24}
-            minTime="09:00"
-            maxTime="12:30"
-            minuteStep={30}
-          >
-            <DateTimePickerPanel className="w-full overflow-hidden">
-              <div className="flex flex-col sm:flex-row">
-                <DateTimePickerCalendar className="mx-auto sm:mx-0" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
-                  <DateTimePickerTimeSlots
-                    aria-label="Overlay date-time slots"
-                    className="grid-cols-2"
-                  />
-                </div>
-              </div>
-              <DateTimePickerFooter visibility="always">
-                <DateTimePickerNow className="me-auto" />
-              </DateTimePickerFooter>
-            </DateTimePickerPanel>
-          </DateTimePicker>
-          {swapper}
-        </div>
-      )
-
-    case "faceted-filter":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          {stagedBanner}
-          <FacetedFilterInline
-            title="Status"
-            items={FACET_ITEMS}
-            value={ctx.overlayFacets}
-            onValueChange={ctx.onOverlayFacetsChange}
-          >
-            <FacetedFilterInput placeholder="Filter status…" />
-            <FacetedFilterSelectAll />
-            <FacetedFilterList>
-              {(item) => (
-                <FacetedFilterItem
-                  key={item.value}
-                  value={item.value}
-                  count={item.count}
-                >
-                  {item.label}
-                </FacetedFilterItem>
-              )}
-            </FacetedFilterList>
-            <FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>
-            <FacetedFilterFooter>
-              <FacetedFilterClear />
-            </FacetedFilterFooter>
-          </FacetedFilterInline>
-          {swapper}
-        </div>
-      )
-
-    case "combobox-inline":
-      return (
-        <div className="flex flex-col gap-2.5 py-1">
-          {stagedBanner}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
-            <Combobox
-              inline
-              open
-              items={FRAMEWORK_OPTIONS}
-              value={ctx.overlayFramework}
-              onValueChange={(next) => {
-                ctx.onOverlayFrameworkChange(
-                  typeof next === "string" ? next : null,
-                )
-              }}
-            >
-              <ComboboxInput
-                placeholder="Search frameworks…"
-                showTrigger={false}
-                className="w-full"
-              />
-              <ComboboxEmpty>No framework found.</ComboboxEmpty>
-              <ComboboxList className="max-h-40">
-                {(item: string) => (
-                  <ComboboxItem key={item} value={item}>
-                    {item}
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </Combobox>
-          </div>
-          {swapper}
-        </div>
-      )
-
-    case "bulk-actions":
-      return (
-        <div className="flex flex-col gap-3 py-1">
-          <p className="text-xs text-muted-foreground">
-            {ctx.selectedDocIds.length} document
-            {ctx.selectedDocIds.length === 1 ? "" : "s"} selected. Actions sync
-            with desktop ActionBar.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={ctx.selectedDocIds.length === 0}
-              onClick={() => {
-                ctx.onRunBulkAction("Archived")
-                ctx.onCloseOverlay()
-              }}
-            >
-              <ArchiveIcon aria-hidden="true" data-icon="inline-start" />
-              Archive
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={ctx.selectedDocIds.length === 0}
-              onClick={() => {
-                ctx.onRunBulkAction("Exported")
-                ctx.onCloseOverlay()
-              }}
-            >
-              <DownloadIcon aria-hidden="true" data-icon="inline-start" />
-              Export
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={ctx.selectedDocIds.length === 0}
-              onClick={() => {
-                ctx.onRunBulkAction("Deleted")
-                ctx.onCloseOverlay()
-              }}
-            >
-              <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-              Delete
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={ctx.selectedDocIds.length === 0}
-              onClick={ctx.onClearDocs}
-            >
-              Clear
-            </Button>
-          </div>
-          {swapper}
-        </div>
-      )
-
-    case "breadcrumb-trail":
-      return (
-        <StudioCollapsedBreadcrumbOverlayBody ctx={ctx} swapper={swapper} />
-      )
-  }
-}
-
 export function StudioCollapsedBreadcrumbMenuList({
   collapsed,
-  activeId,
-  onSelectSegment,
-  onCloseOverlay,
+  ctx,
   swapper,
 }: {
   readonly collapsed: readonly StudioBreadcrumbSegment[]
-  readonly activeId: string
-  readonly onSelectSegment: (id: string) => void
-  readonly onCloseOverlay: () => void
+  readonly ctx: StudioContentContext
   readonly swapper?: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-2.5 py-1">
-      <MenuList onClose={onCloseOverlay}>
+      <MenuList onClose={ctx.onCloseOverlay}>
         {collapsed.map((item) => (
           <MenuItem
             key={item.id}
-            onClick={() => {
-              onSelectSegment(item.id)
-            }}
+            onClick={() => ctx.patch({ activeBreadcrumbId: item.id })}
           >
             <span>{item.label}</span>
-            {item.id === activeId ? (
+            {item.id === ctx.state.activeBreadcrumbId ? (
               <Badge variant="secondary" className="ms-auto">
                 Current
               </Badge>
@@ -1346,46 +768,23 @@ export function StudioCollapsedBreadcrumbMenuList({
   )
 }
 
-function StudioCollapsedBreadcrumbOverlayBody({
-  ctx,
-  swapper,
-}: {
-  readonly ctx: StudioPayloadContext
-  readonly swapper: ReactNode
-}) {
-  const { collapsed } = useBreadcrumbCollapse(
-    STUDIO_BREADCRUMB_ITEMS,
-    STUDIO_BREADCRUMB_COLLAPSE_RULES,
-  )
-  const items = collapsed.length > 0 ? collapsed : STUDIO_BREADCRUMB_ITEMS
-  return (
-    <StudioCollapsedBreadcrumbMenuList
-      collapsed={items}
-      activeId={ctx.activeBreadcrumbId}
-      onSelectSegment={ctx.onSelectBreadcrumb}
-      onCloseOverlay={ctx.onCloseOverlay}
-      swapper={swapper}
-    />
-  )
-}
-
 export function StudioBreadcrumbTrailHost({
-  activeId,
-  onSelectSegment,
+  ctx,
   renderEllipsisOverlay,
 }: {
-  readonly activeId: string
-  readonly onSelectSegment: (id: string) => void
+  readonly ctx: StudioContentContext
   readonly renderEllipsisOverlay?:
     ((collapsed: readonly StudioBreadcrumbSegment[]) => ReactNode) | undefined
 }) {
   const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(
     STUDIO_BREADCRUMB_ITEMS,
-    STUDIO_BREADCRUMB_COLLAPSE_RULES,
+    ctx.breadcrumbCollapseMap,
   )
+  const activeId = ctx.state.activeBreadcrumbId
   const activeItem =
     STUDIO_BREADCRUMB_ITEMS.find((item) => item.id === activeId) ??
     STUDIO_BREADCRUMB_ITEMS[STUDIO_BREADCRUMB_ITEMS.length - 1]!
+  const activeBadgeText = `Active: ${activeItem.label} (${activeItem.href})`
 
   const renderSegment = (item: StudioBreadcrumbSegment) =>
     item.id === activeId ? (
@@ -1395,7 +794,7 @@ export function StudioBreadcrumbTrailHost({
         href={item.href}
         onClick={(event) => {
           event.preventDefault()
-          onSelectSegment(item.id)
+          ctx.patch({ activeBreadcrumbId: item.id })
         }}
       >
         {item.label}
@@ -1407,20 +806,18 @@ export function StudioBreadcrumbTrailHost({
       data-testid="studio-breadcrumb-trail"
       data-collapsed={String(isCollapsed)}
       data-collapsed-count={String(collapsed.length)}
-      className="flex w-full max-w-xl flex-col items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3.5"
+      className="flex w-full max-w-xl min-w-0 flex-col items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3.5"
     >
       <Breadcrumb aria-label="Studio breadcrumb trail">
         <BreadcrumbList>
-          {head.map((item, idx) => {
-            const isLast = !isCollapsed && idx === head.length - 1
-            return (
-              <Fragment key={item.id}>
-                <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
-                {!isLast ? <BreadcrumbSeparator /> : null}
-              </Fragment>
-            )
-          })}
-
+          {head.map((item, idx) => (
+            <Fragment key={item.id}>
+              <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
+              {isCollapsed || idx < head.length - 1 ? (
+                <BreadcrumbSeparator />
+              ) : null}
+            </Fragment>
+          ))}
           {isCollapsed ? (
             <>
               <BreadcrumbItem>
@@ -1433,34 +830,28 @@ export function StudioBreadcrumbTrailHost({
               {tail.length > 0 ? <BreadcrumbSeparator /> : null}
             </>
           ) : null}
-
-          {tail.map((item, idx) => {
-            const isLast = idx === tail.length - 1
-            return (
-              <Fragment key={item.id}>
-                <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
-                {!isLast ? <BreadcrumbSeparator /> : null}
-              </Fragment>
-            )
-          })}
+          {tail.map((item, idx) => (
+            <Fragment key={item.id}>
+              <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
+              {idx < tail.length - 1 ? <BreadcrumbSeparator /> : null}
+            </Fragment>
+          ))}
         </BreadcrumbList>
       </Breadcrumb>
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Badge variant="outline">
-          Active: {activeItem.label} ({activeItem.href})
+      <div className="flex w-full max-w-full min-w-0 flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+        <Badge
+          variant="outline"
+          title={activeBadgeText}
+          className="max-w-full min-w-0 shrink"
+        >
+          <span className="min-w-0 truncate">{activeBadgeText}</span>
         </Badge>
-        {isCollapsed ? (
-          <span>
-            {collapsed.length} segment{collapsed.length === 1 ? "" : "s"}{" "}
-            collapsed in …
-          </span>
-        ) : (
-          <span>
-            All 5 segments fit at lg — resize to md/sm/base to collapse middle
-            items into …
-          </span>
-        )}
+        <span>
+          {isCollapsed
+            ? `${collapsed.length} segment${collapsed.length === 1 ? "" : "s"} collapsed in …`
+            : `All ${STUDIO_BREADCRUMB_ITEMS.length} segments visible — resize or lower Max items to collapse into …`}
+        </span>
       </div>
     </div>
   )
@@ -1489,15 +880,33 @@ const PREVIEW_CHAPTERS = [
   },
 ] as const
 
-type NavbarPreviewMode = "sticky" | "floating" | "hide-on-scroll"
+function PreviewChapterCards({ muted = false }: { readonly muted?: boolean }) {
+  return (
+    <div className={cn("flex flex-col gap-3 p-4", muted ? "pb-28" : "pb-40")}>
+      {PREVIEW_CHAPTERS.map((ch) => (
+        <div
+          key={ch.id}
+          className={cn(
+            "rounded-lg border p-3",
+            muted
+              ? "border-border/70 bg-muted/30"
+              : "border-border bg-background",
+          )}
+        >
+          <p className="text-xs font-semibold text-foreground">{ch.title}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{ch.body}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
 
-export function NavbarMiniPreview() {
+function NavbarMiniPreview() {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [mode, setMode] = useState<NavbarPreviewMode>("hide-on-scroll")
+  const [mode, setMode] = useState<"sticky" | "floating" | "hide-on-scroll">(
+    "hide-on-scroll",
+  )
   const [activeChapter, setActiveChapter] = useState("overview")
-
-  const behavior = mode === "hide-on-scroll" ? "retractable" : "pinned"
-  const chrome = mode === "floating" ? "pill" : "full"
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-2">
@@ -1516,16 +925,13 @@ export function NavbarMiniPreview() {
               type="button"
               size="xs"
               variant={mode === item ? "default" : "outline"}
-              onClick={() => {
-                setMode(item)
-              }}
+              onClick={() => setMode(item)}
             >
               {item}
             </Button>
           ))}
         </div>
       </div>
-
       <div
         ref={scrollRef}
         className="relative h-56 w-full overflow-y-auto rounded-xl border border-border bg-card"
@@ -1533,8 +939,8 @@ export function NavbarMiniPreview() {
         <NavbarProvider
           container={scrollRef}
           edge="top"
-          behavior={behavior}
-          chrome={chrome}
+          behavior={mode === "hide-on-scroll" ? "retractable" : "pinned"}
+          chrome={mode === "floating" ? "pill" : "full"}
           preset="glass"
           landmark="none"
         >
@@ -1566,21 +972,7 @@ export function NavbarMiniPreview() {
               </NavbarContent>
             </Navbar>
             <NavbarInset>
-              <div className="flex flex-col gap-3 p-4 pb-40">
-                {PREVIEW_CHAPTERS.map((chapter) => (
-                  <div
-                    key={chapter.id}
-                    className="rounded-lg border border-border bg-background p-3"
-                  >
-                    <p className="text-xs font-semibold text-foreground">
-                      {chapter.title}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {chapter.body}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <PreviewChapterCards />
             </NavbarInset>
           </NavbarLayout>
         </NavbarProvider>
@@ -1589,14 +981,9 @@ export function NavbarMiniPreview() {
   )
 }
 
-export function ScrollProgressMiniPreview({
-  edge,
-}: {
-  readonly edge: EdgeDirection
-}) {
+function ScrollProgressMiniPreview({ edge }: { readonly edge: EdgeDirection }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const isVertical = edge === "left" || edge === "right"
-
   return (
     <ScrollProgress container={scrollRef}>
       <div className="flex w-full max-w-xl flex-col gap-2.5">
@@ -1608,14 +995,12 @@ export function ScrollProgressMiniPreview({
             <ScrollProgressValue />
           </ScrollProgressRing>
         </div>
-
         <ScrollProgressSegments
           segments={PREVIEW_CHAPTERS.length}
           position="static"
           size="sm"
           aria-label="Studio chapter progress"
         />
-
         <div className="relative overflow-hidden rounded-xl border border-border bg-card">
           {isVertical ? (
             <ScrollProgressBar
@@ -1625,11 +1010,10 @@ export function ScrollProgressMiniPreview({
               aria-label="Studio vertical scroll progress"
               className={cn(
                 "absolute inset-y-0 z-10",
-                edge === "left" ? "left-0" : "right-0",
+                edge === "left" ? "start-0" : "end-0",
               )}
             />
           ) : null}
-
           <div
             ref={scrollRef}
             role="region"
@@ -1645,23 +1029,7 @@ export function ScrollProgressMiniPreview({
                 aria-label="Studio top scroll progress"
               />
             ) : null}
-
-            <div className="flex flex-col gap-3 p-4 pb-28">
-              {PREVIEW_CHAPTERS.map((chapter) => (
-                <div
-                  key={chapter.id}
-                  className="rounded-lg border border-border/70 bg-muted/30 p-3"
-                >
-                  <p className="text-xs font-semibold text-foreground">
-                    {chapter.title}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {chapter.body}
-                  </p>
-                </div>
-              ))}
-            </div>
-
+            <PreviewChapterCards muted />
             {edge === "bottom" ? (
               <ScrollProgressBar
                 edge="bottom"
@@ -1677,158 +1045,325 @@ export function ScrollProgressMiniPreview({
   )
 }
 
-export function StudioLayoutView({
-  kind,
-  payload,
-  selectedProject,
-  onSelectProject,
-  byInputCount,
-  onByInputSave,
+function StudioSectionsView({
+  mode,
+  orientation,
+  ctx,
+  isInline,
+  swapper,
 }: {
-  readonly kind:
-    | "card-list"
-    | "data-table"
-    | "split-workbench"
-    | "inline-panel"
-    | "command-panel"
-    | "by-input"
-  readonly payload: StudioPayloadContext
-  readonly selectedProject: string
-  readonly onSelectProject: (id: string) => void
-  readonly byInputCount: number
-  readonly onByInputSave: () => void
-}): ReactNode {
-  switch (kind) {
-    case "card-list":
-      return (
-        <div className="grid w-full max-w-md gap-2.5">
-          {SAMPLE_PROJECTS.map((project) => (
-            <Card key={project.id} size="sm">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle>{project.name}</CardTitle>
-                  <Badge variant="secondary">{project.status}</Badge>
-                </div>
-                <CardDescription>{project.owner}</CardDescription>
-              </CardHeader>
-              <CardFooter>
-                <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>Updated {project.updated}</span>
-                  <Button size="xs" variant="ghost" onClick={payload.onSave}>
-                    Open
-                  </Button>
-                </div>
-              </CardFooter>
-            </Card>
+  readonly mode: "accordion" | "tabs"
+  readonly orientation: "horizontal" | "vertical"
+  readonly ctx: StudioContentContext
+  readonly isInline: boolean
+  readonly swapper: ReactNode
+}) {
+  const { section } = ctx
+  const items = [
+    [
+      "overview",
+      "Overview",
+      `Workspace ${ctx.state.projectName} ships 15 adaptive components with 0 B unused overlay defaults.`,
+    ],
+    [
+      "members",
+      "Members",
+      "Clara Moreau, Nadia Benali, and Liam Chen have maintain access.",
+    ],
+    [
+      "billing",
+      "Billing",
+      "Open-source workspace — active selection syncs across Accordion and Tabs.",
+    ],
+  ] as const
+  const advance = () =>
+    section.setValue(
+      section.value === "overview"
+        ? "members"
+        : section.value === "members"
+          ? "billing"
+          : "overview",
+    )
+  const inner = (
+    <>
+      {mode === "accordion" ? (
+        <Accordion {...section.accordion}>
+          {items.map(([value, label, body]) => (
+            <AccordionItem key={value} value={value}>
+              <AccordionTrigger>{label}</AccordionTrigger>
+              <AccordionContent>{body}</AccordionContent>
+            </AccordionItem>
           ))}
-        </div>
-      )
+        </Accordion>
+      ) : (
+        <Tabs {...section.tabs} orientation={orientation}>
+          <TabsList>
+            {items.map(([value, label]) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {items.map(([value, , body]) => (
+            <TabsContent key={value} value={value}>
+              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
+                {body}
+              </div>
+            </TabsContent>
+          ))}
+        </Tabs>
+      )}
+      <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2.5 text-xs text-muted-foreground">
+        <span>
+          Active:{" "}
+          <strong className="text-foreground">{String(section.value)}</strong>
+        </span>
+        <Button size="xs" variant="outline" onClick={advance}>
+          {mode === "accordion" ? "Next section" : "Next tab"}
+        </Button>
+      </div>
+    </>
+  )
+  return isInline ? (
+    <div
+      className={cn(
+        "w-full rounded-xl border border-border bg-card",
+        mode === "accordion" ? "max-w-md p-3" : "max-w-lg p-4",
+      )}
+    >
+      {inner}
+    </div>
+  ) : (
+    <div className="flex flex-col gap-2.5 py-1">
+      {inner}
+      {swapper}
+    </div>
+  )
+}
 
-    case "data-table":
-      return (
-        <div className="w-full overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Project</th>
-                <th className="px-3 py-2 font-medium">Owner</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Updated</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {SAMPLE_PROJECTS.map((project) => (
-                <tr key={project.id} className="hover:bg-muted/20">
-                  <td className="px-3 py-2 font-medium text-foreground">
-                    {project.name}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {project.owner}
-                  </td>
-                  <td className="px-3 py-2">
-                    <Badge variant="secondary">{project.status}</Badge>
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">
-                    {project.updated}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border bg-muted/30 text-xs text-muted-foreground">
-                <td colSpan={4} className="px-3 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Showing {SAMPLE_PROJECTS.length} projects</span>
-                    <span>Synced live</span>
-                  </div>
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
+  const depthSwapper = (
+    <BreakpointSwapper
+      ctx={ctx}
+      label={
+        ctx.syncOverlay
+          ? "Swap breakpoint (preserves drilldown depth):"
+          : "Swap breakpoint while open:"
+      }
+    />
+  )
+  const toggleRow = (
+    id: string,
+    label: string,
+    key: "pushEnabled" | "quietEnabled" | "twoFactorEnabled",
+  ) => (
+    <div className="flex min-h-11 items-center justify-between gap-3 px-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Switch
+        id={id}
+        checked={ctx.state[key]}
+        onCheckedChange={(checked) => ctx.patch({ [key]: checked })}
+      />
+    </div>
+  )
+  return (
+    <Drilldown controller={ctx.drilldown}>
+      <DrilldownView id="root">
+        <StudioFormBody ctx={ctx} />
+        <div className="flex flex-col gap-1 border-t border-border pt-2">
+          <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
+          <DrilldownTrigger to="security">Security</DrilldownTrigger>
         </div>
-      )
-
-    case "split-workbench": {
-      const active =
-        SAMPLE_PROJECTS.find((item) => item.id === selectedProject) ??
-        SAMPLE_PROJECTS[0]!
-      return (
-        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-12">
-          <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 sm:col-span-5">
-            {SAMPLE_PROJECTS.map((project) => {
-              const isSelected = project.id === active.id
-              return (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectProject(project.id)
-                  }}
-                  className={cn(
-                    "flex flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
-                    isSelected
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  )}
-                >
-                  <span>{project.name}</span>
-                  <span className="text-xs opacity-75">{project.status}</span>
-                </button>
-              )
-            })}
+      </DrilldownView>
+      <DrilldownView
+        id="notifications"
+        title="Notifications"
+        description="Configure alert channels."
+        backLabel="Edit project"
+      >
+        <div className="flex flex-col gap-2 py-1">
+          {toggleRow(
+            "adaptive-builder-push-alerts",
+            "Push alerts",
+            "pushEnabled",
+          )}
+          <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
+          {depthSwapper}
+        </div>
+      </DrilldownView>
+      <DrilldownView
+        id="security"
+        title="Security"
+        description="Workspace authentication policies."
+        backLabel="Edit project"
+      >
+        <div className="flex flex-col gap-2 py-1">
+          <DrilldownTrigger to="two-factor">
+            Two-factor authentication
+          </DrilldownTrigger>
+          {depthSwapper}
+        </div>
+      </DrilldownView>
+      {(
+        [
+          [
+            "quiet-hours",
+            "Quiet hours",
+            "Silence non-urgent alerts overnight.",
+            "Notifications",
+            "adaptive-builder-quiet-hours",
+            "Mute after 22:00",
+            "quietEnabled",
+          ],
+          [
+            "two-factor",
+            "Two-factor auth",
+            "Require TOTP codes for maintainers.",
+            "Security",
+            "adaptive-builder-2fa",
+            "Enforce 2FA",
+            "twoFactorEnabled",
+          ],
+        ] as const
+      ).map(([id, title, description, backLabel, inputId, label, key]) => (
+        <DrilldownView
+          key={id}
+          id={id}
+          title={title}
+          description={description}
+          backLabel={backLabel}
+        >
+          <div className="flex flex-col gap-2 py-1">
+            {toggleRow(inputId, label, key)}
+            {depthSwapper}
           </div>
-          <div className="sm:col-span-7">
-            <Card size="sm">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle>{active.name}</CardTitle>
-                  <Badge variant="outline">{active.status}</Badge>
-                </div>
-                <CardDescription>
-                  Owned by {active.owner} · Updated {active.updated}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">
-                  Two-pane desktop workbench rendered only on wide breakpoints.
-                </p>
-              </CardContent>
-              <CardFooter>
-                <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>Updated {active.updated}</span>
-                  <Button size="xs" variant="outline" onClick={payload.onSave}>
-                    Save changes
-                  </Button>
-                </div>
-              </CardFooter>
-            </Card>
-          </div>
-        </div>
-      )
-    }
+        </DrilldownView>
+      ))}
+    </Drilldown>
+  )
+}
 
-    case "inline-panel":
-      return (
+function StudioBulkActionButtons({
+  ctx,
+  closeAfterAction,
+}: {
+  readonly ctx: StudioContentContext
+  readonly closeAfterAction: boolean
+}) {
+  const disabled = ctx.state.selectedDocIds.length === 0
+  const run = (label: string) => {
+    ctx.patch((prev) => ({
+      lastBulkAction: `${label} (${prev.selectedDocIds.length})`,
+      selectedDocIds: [],
+    }))
+    if (closeAfterAction) ctx.onCloseOverlay()
+  }
+  const actions = [
+    ["Archive", "Archived", "outline", ArchiveIcon],
+    ["Export", "Exported", "outline", DownloadIcon],
+    ["Delete", "Deleted", "destructive", Trash2Icon],
+  ] as const
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {actions.map(([label, result, variant, Icon]) => (
+        <Button
+          key={label}
+          type="button"
+          size="sm"
+          variant={variant}
+          disabled={disabled}
+          onClick={() => run(result)}
+        >
+          <Icon aria-hidden="true" data-icon="inline-start" />
+          {label}
+        </Button>
+      ))}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => ctx.patch({ selectedDocIds: [] })}
+      >
+        Clear
+      </Button>
+    </div>
+  )
+}
+
+function InlineMeta({
+  label,
+  value,
+  mono = false,
+}: {
+  readonly label: string
+  readonly value: string
+  readonly mono?: boolean
+}) {
+  return (
+    <p className={cn("text-xs text-muted-foreground", mono ? "font-mono" : "")}>
+      {label}: <span className="font-medium text-foreground">{value}</span>
+    </p>
+  )
+}
+
+function bindStaged<T>(
+  ctrl: UseStagedValueResult<T>,
+  staged: boolean,
+): readonly [T, (next: T) => void] {
+  return staged
+    ? [ctrl.draft, (next) => ctrl.setDraft(next)]
+    : [ctrl.committed, (next) => ctrl.commit(next)]
+}
+
+export function renderPayloadContentBody({
+  contentId,
+  pair,
+  ctx,
+  presentation,
+  supportsDrilldown,
+}: {
+  readonly contentId: PayloadContentId
+  readonly pair: EffectiveBuilderPair
+  readonly ctx: StudioContentContext
+  readonly presentation: "overlay" | "inline"
+  readonly supportsDrilldown: boolean
+}): ReactNode {
+  const isInline = presentation === "inline"
+  const stagedSummary = pair.staged
+    ? getStagedSummaryForContent(contentId, ctx.staged)
+    : null
+  const stagedBanner =
+    stagedSummary !== null ? (
+      <StagedDraftBanner summary={stagedSummary} />
+    ) : null
+  const swapper = isInline ? null : <BreakpointSwapper ctx={ctx} />
+  const frame = (
+    inlineClassName: string,
+    label: string,
+    metaValue: string,
+    node: ReactNode,
+    mono = false,
+  ) => (
+    <div
+      className={cn(
+        "flex flex-col gap-2.5",
+        isInline ? inlineClassName : "py-1",
+      )}
+    >
+      {stagedBanner}
+      {node}
+      {isInline ? (
+        <InlineMeta label={label} value={metaValue} mono={mono} />
+      ) : (
+        swapper
+      )}
+    </div>
+  )
+
+  switch (contentId) {
+    case "form":
+      return isInline ? (
         <Card size="sm" className="w-full max-w-md">
           <CardHeader>
             <CardTitle>
@@ -1842,49 +1377,79 @@ export function StudioLayoutView({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <StudioFormBody ctx={payload} />
+            <StudioFormBody ctx={ctx} />
           </CardContent>
           <CardFooter>
             <div className="flex w-full items-center justify-end gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  payload.onProjectNameChange("Systheme Studio")
-                }}
+                onClick={() => ctx.patch({ projectName: "Systheme Studio" })}
               >
                 Reset
               </Button>
-              <Button size="sm" onClick={payload.onSave}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  ctx.patch((p) => ({ savedCount: p.savedCount + 1 }))
+                }
+              >
                 Save changes
               </Button>
             </div>
           </CardFooter>
         </Card>
+      ) : (
+        <StudioFormBody ctx={ctx} />
+      )
+
+    case "drilldown":
+      return isInline ? (
+        <Card size="sm" className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>Workspace settings</CardTitle>
+            <CardDescription>
+              Multi-view useDrilldown() stack in inline flow.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <StudioDrilldownStack ctx={ctx} />
+          </CardContent>
+        </Card>
+      ) : (
+        <StudioDrilldownStack ctx={ctx} />
       )
 
     case "command-panel":
       return (
-        <div className="flex w-full max-w-md flex-col gap-2">
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+        <div
+          className={cn(
+            "flex flex-col gap-2.5",
+            isInline ? "w-full max-w-md" : "py-1",
+          )}
+        >
+          <div
+            className={cn(
+              "overflow-hidden border border-border bg-card",
+              isInline ? "rounded-xl shadow-2xs" : "rounded-lg",
+            )}
+          >
             <CommandPanel
               items={COMMAND_ITEMS}
-              itemToStringValue={(item) => item.label}
+              itemToStringValue={(i) => i.label}
             >
-              <CommandPanelInput placeholder="Search workspace actions..." />
+              <CommandPanelInput placeholder="Search workspace commands..." />
               <CommandPanelList className="max-h-44">
-                <CommandPanelEmpty>No matching action.</CommandPanelEmpty>
+                <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
                 <CommandPanelCollection>
                   {(item: CommandActionItem) => (
                     <CommandPanelItem
                       key={item.value}
                       value={item}
-                      onClick={() => {
-                        payload.onSelectCommand(item.label)
-                      }}
+                      onClick={() => ctx.patch({ lastCommand: item.label })}
                     >
                       <span>{item.label}</span>
-                      <span className="ml-auto text-xs text-muted-foreground">
+                      <span className="ms-auto text-xs text-muted-foreground">
                         {item.hint}
                       </span>
                     </CommandPanelItem>
@@ -1892,25 +1457,435 @@ export function StudioLayoutView({
                 </CommandPanelCollection>
               </CommandPanelList>
             </CommandPanel>
-            <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
-              <span>{COMMAND_ITEMS.length} commands</span>
-              <span className="font-mono">↑↓ · ↵</span>
-            </div>
+            {isInline ? (
+              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+                <span>{COMMAND_ITEMS.length} commands</span>
+                <span className="font-mono">↑↓ · ↵</span>
+              </div>
+            ) : null}
           </div>
-          {payload.lastCommand !== null ? (
-            <p className="text-xs text-muted-foreground">
-              Last action:{" "}
-              <span className="font-medium text-foreground">
-                {payload.lastCommand}
-              </span>
-            </p>
+          {ctx.state.lastCommand !== null ? (
+            <InlineMeta label="Last command" value={ctx.state.lastCommand} />
           ) : null}
+          {isInline ? null : swapper}
         </div>
+      )
+
+    case "alert-confirm":
+      return isInline ? (
+        <Card size="sm" className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldAlertIcon
+                  aria-hidden="true"
+                  className="size-4 text-destructive"
+                />
+                Delete &ldquo;{ctx.state.projectName}&rdquo;?
+              </span>
+            </CardTitle>
+            <CardDescription>
+              This permanently removes the project and its deployments.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {ctx.state.confirmedCount > 0
+                  ? `Confirmed (${ctx.state.confirmedCount})`
+                  : "Inline destructive confirmation"}
+              </span>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() =>
+                  ctx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
+                }
+              >
+                Delete
+              </Button>
+            </div>
+          </CardFooter>
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-3 py-1">
+          <p className="text-sm text-muted-foreground">
+            This permanently removes{" "}
+            <strong className="font-medium text-foreground">
+              {ctx.state.projectName}
+            </strong>{" "}
+            and all associated deployments.
+          </p>
+          {ctx.state.confirmedCount > 0 ? (
+            <Badge variant="outline">
+              Confirmed {ctx.state.confirmedCount} time
+              {ctx.state.confirmedCount === 1 ? "" : "s"}
+            </Badge>
+          ) : null}
+          {swapper}
+        </div>
+      )
+
+    case "faceted-filter": {
+      const [value, onChange] = bindStaged(ctx.staged.facets, pair.staged)
+      return frame(
+        "w-full max-w-sm",
+        "Active",
+        ctx.staged.facets.committed.join(", ") || "None",
+        <FacetedFilterInline
+          title="Status"
+          items={FACET_ITEMS}
+          value={value}
+          onValueChange={onChange}
+        >
+          <FacetedFilterInput placeholder="Filter status…" />
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem
+                key={item.value}
+                value={item.value}
+                count={item.count}
+              >
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+          <FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>
+          <FacetedFilterFooter>
+            <FacetedFilterClear />
+          </FacetedFilterFooter>
+        </FacetedFilterInline>,
+      )
+    }
+
+    case "combobox": {
+      const [value, onChange] = bindStaged(ctx.staged.framework, pair.staged)
+      return frame(
+        "w-full max-w-xs",
+        "Selected",
+        ctx.staged.framework.committed ?? "None",
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
+          <Combobox
+            inline
+            open
+            items={FRAMEWORK_OPTIONS}
+            value={value}
+            onValueChange={(next) =>
+              onChange(typeof next === "string" ? next : null)
+            }
+          >
+            <ComboboxInput
+              placeholder="Search frameworks…"
+              showTrigger={false}
+              className="w-full"
+            />
+            <ComboboxEmpty className="flex">No frameworks found.</ComboboxEmpty>
+            <ComboboxList className="max-h-40">
+              {(item: string) => (
+                <ComboboxItem key={item} value={item}>
+                  {item}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </Combobox>
+        </div>,
+      )
+    }
+
+    case "select": {
+      const [activeValue, onChange] = bindStaged(
+        ctx.staged.framework,
+        pair.staged,
+      )
+      return frame(
+        "w-full max-w-xs",
+        "Selected",
+        ctx.staged.framework.committed ?? "None",
+        <div className="rounded-lg border border-border bg-card p-2.5">
+          <RadioGroup
+            aria-label="Target framework"
+            value={activeValue ?? FRAMEWORK_OPTIONS[0]!}
+            onValueChange={(next) => {
+              if (typeof next !== "string") return
+              onChange(next)
+              if (!pair.staged && !isInline) ctx.onCloseOverlay()
+            }}
+          >
+            {FRAMEWORK_OPTIONS.map((option) => {
+              const itemId = `adaptive-studio-framework-${option.toLowerCase().replace(/\W+/g, "-")}`
+              return (
+                <div key={option} className="flex items-center gap-2.5 py-0.5">
+                  <RadioGroupItem id={itemId} value={option} />
+                  <Label htmlFor={itemId}>{option}</Label>
+                </div>
+              )
+            })}
+          </RadioGroup>
+        </div>,
+      )
+    }
+
+    case "calendar":
+    case "calendar-range": {
+      const isRange = contentId === "calendar-range"
+      const [singleDate, setSingleDate] = bindStaged(
+        ctx.staged.date,
+        pair.staged,
+      )
+      const [rangeDate, setRangeDate] = bindStaged(
+        ctx.staged.dateRange,
+        pair.staged,
+      )
+      return frame(
+        "items-center",
+        "Selected",
+        isRange
+          ? formatDateRangeShort(ctx.staged.dateRange.committed)
+          : formatDateShort(ctx.staged.date.committed),
+        <div
+          data-slot="card-content"
+          className={cn(
+            "flex flex-col items-center",
+            isInline ? "rounded-xl border border-border bg-card p-1" : "",
+          )}
+        >
+          {isRange ? (
+            <Calendar
+              mode="range"
+              selected={rangeDate}
+              onSelect={setRangeDate}
+              className="mx-auto w-fit"
+            />
+          ) : (
+            <Calendar
+              mode="single"
+              selected={singleDate}
+              onSelect={(next) => {
+                setSingleDate(next)
+                if (!pair.staged && !isInline) ctx.onCloseOverlay()
+              }}
+              className="mx-auto w-fit"
+            />
+          )}
+        </div>,
+      )
+    }
+
+    case "time-picker": {
+      const [value, onChange] = bindStaged(ctx.staged.time, pair.staged)
+      return frame(
+        "w-full max-w-sm items-center",
+        "Committed",
+        ctx.staged.time.committed ?? "None",
+        <TimePicker
+          value={value}
+          onValueChange={onChange}
+          min="09:00"
+          max="14:30"
+          minuteStep={30}
+        >
+          <TimePickerPanel className="w-full">
+            <TimePickerSlots
+              aria-label="Studio time slots"
+              className="grid-cols-3"
+            />
+            <TimePickerFooter visibility="always">
+              <TimePickerNow className="me-auto" />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {value ?? "None"}
+              </span>
+            </TimePickerFooter>
+          </TimePickerPanel>
+        </TimePicker>,
+        true,
+      )
+    }
+
+    case "time-range-picker": {
+      const [value, onChange] = bindStaged(ctx.staged.timeRange, pair.staged)
+      return frame(
+        "w-full max-w-sm items-center",
+        "Committed",
+        formatTimeRangeShort(ctx.staged.timeRange.committed),
+        <TimeRangePicker
+          value={value}
+          onValueChange={onChange}
+          min="09:00"
+          max="14:30"
+          minuteStep={30}
+        >
+          <TimeRangePickerPanel className="w-full">
+            <TimeRangePickerSlots
+              aria-label="Studio time range slots"
+              className="grid-cols-3"
+            />
+            <TimeRangePickerFooter visibility="always">
+              <span className="me-auto text-xs text-muted-foreground tabular-nums">
+                {formatTimeRangeShort(value)}
+              </span>
+              <TimeRangePickerDuration />
+            </TimeRangePickerFooter>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>,
+        true,
+      )
+    }
+
+    case "date-time-picker": {
+      const [value, onChange] = bindStaged(ctx.staged.dateTime, pair.staged)
+      return frame(
+        "w-full max-w-lg items-center",
+        "Committed",
+        formatDateTimeShort(ctx.staged.dateTime.committed),
+        <DateTimePicker
+          value={value}
+          onValueChange={onChange}
+          timeZone={STUDIO_TIME_ZONE}
+          locale="en-US"
+          hourCycle={24}
+          minTime="09:00"
+          maxTime="12:30"
+          minuteStep={30}
+        >
+          <DateTimePickerPanel className="w-full overflow-hidden">
+            <div className="flex flex-col sm:flex-row">
+              <DateTimePickerCalendar className="mx-auto sm:mx-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
+                <DateTimePickerTimeSlots
+                  aria-label="Studio date-time slots"
+                  className="grid-cols-2"
+                />
+              </div>
+            </div>
+            <DateTimePickerFooter visibility="always">
+              <DateTimePickerNow className="me-auto" />
+            </DateTimePickerFooter>
+          </DateTimePickerPanel>
+        </DateTimePicker>,
+        true,
+      )
+    }
+
+    case "menu-list":
+    case "nav-list": {
+      const isMenu = contentId === "menu-list"
+      const list = isMenu ? (
+        <MenuList
+          subMode={pair.content.menuSubMode ?? "drilldown"}
+          drilldown={
+            (pair.content.menuSubMode ?? "drilldown") === "drilldown" &&
+            supportsDrilldown
+              ? ctx.menuDrilldown
+              : undefined
+          }
+          onClose={isInline ? undefined : ctx.onCloseOverlay}
+        >
+          <SharedMenuItems ctx={ctx} />
+        </MenuList>
+      ) : (
+        <NavList
+          mode={pair.content.navMode ?? "drilldown"}
+          drilldown={
+            (pair.content.navMode ?? "drilldown") === "drilldown" &&
+            supportsDrilldown
+              ? ctx.navDrilldown
+              : undefined
+          }
+          onNavigate={isInline ? undefined : ctx.onCloseOverlay}
+        >
+          <SharedNavItems ctx={ctx} />
+        </NavList>
+      )
+      return isInline ? (
+        <div className="flex w-full max-w-xs flex-col items-center gap-2.5">
+          <div className="w-full rounded-xl border border-border bg-card p-2">
+            {list}
+          </div>
+          <Badge variant="outline">
+            {isMenu
+              ? `Last: ${ctx.state.lastMenuAction} · ${ctx.state.density}${ctx.state.showGrid ? " · grid" : ""}`
+              : `Active route: ${ctx.state.activeRoute}`}
+          </Badge>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5 py-1">
+          {list}
+          {swapper}
+        </div>
+      )
+    }
+
+    case "breadcrumb":
+      return isInline ? (
+        <StudioBreadcrumbTrailHost ctx={ctx} />
+      ) : (
+        <StudioCollapsedBreadcrumbMenuList
+          collapsed={STUDIO_BREADCRUMB_ITEMS}
+          ctx={ctx}
+          swapper={swapper}
+        />
+      )
+
+    case "bulk-actions":
+      return isInline ? (
+        <div className="flex w-full flex-col items-center gap-3">
+          <StudioSelectableRows ctx={ctx} />
+          <div className="flex w-full max-w-md flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {ctx.state.selectedDocIds.length} selected
+            </span>
+            <StudioBulkActionButtons ctx={ctx} closeAfterAction={false} />
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 py-1">
+          <p className="text-xs text-muted-foreground">
+            {ctx.state.selectedDocIds.length} document
+            {ctx.state.selectedDocIds.length === 1 ? "" : "s"} selected. Actions
+            sync with desktop ActionBar.
+          </p>
+          <StudioBulkActionButtons ctx={ctx} closeAfterAction />
+          {swapper}
+        </div>
+      )
+
+    case "accordion":
+    case "tabs":
+      return (
+        <StudioSectionsView
+          mode={contentId}
+          orientation={
+            contentId === "tabs"
+              ? (pair.content.orientation ?? "horizontal")
+              : "horizontal"
+          }
+          ctx={ctx}
+          isInline={isInline}
+          swapper={swapper}
+        />
+      )
+
+    case "navbar":
+      return <NavbarMiniPreview />
+
+    case "scroll-progress":
+      return (
+        <ScrollProgressMiniPreview
+          edge={pair.content.scrollProgressEdge ?? "top"}
+        />
       )
 
     case "by-input":
       return (
-        <div className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-border bg-card p-4">
+        <div
+          className={cn(
+            "flex w-full flex-col gap-3",
+            isInline
+              ? "max-w-md rounded-xl border border-border bg-card p-4"
+              : "py-1",
+          )}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-foreground">
               Input Capability Branch
@@ -1941,7 +1916,9 @@ export function StudioLayoutView({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={onByInputSave}
+                  onClick={() =>
+                    ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
+                  }
                 >
                   Save
                   <Kbd className="ms-1">⌘S</Kbd>
@@ -1950,11 +1927,14 @@ export function StudioLayoutView({
             }
             coarse={
               <div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                <span>Touch-optimized 44px button with zero hover traps</span>
+                <span>Touch-optimized button with zero hover traps</span>
                 <Button
                   type="button"
-                  className="min-h-11 w-full"
-                  onClick={onByInputSave}
+                  size="lg"
+                  className="w-full"
+                  onClick={() =>
+                    ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
+                  }
                 >
                   Tap to save draft
                 </Button>
@@ -1962,11 +1942,17 @@ export function StudioLayoutView({
             }
           />
           <p className="text-xs text-muted-foreground">
-            {byInputCount > 0
-              ? `Saved ${byInputCount} time${byInputCount === 1 ? "" : "s"}.`
+            {ctx.state.byInputCount > 0
+              ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}
           </p>
+          {swapper}
         </div>
       )
+
+    default: {
+      const _exhaustive: never = contentId
+      return _exhaustive
+    }
   }
 }
