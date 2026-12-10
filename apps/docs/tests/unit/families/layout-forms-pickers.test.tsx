@@ -226,7 +226,7 @@ describe("Pickers & Filters family showcase page (/families/pickers)", () => {
 
       expect(html).toContain('data-slot="calendar"')
       expect(html).toContain('role="combobox"')
-      expect(html).toContain('data-slot="combobox-trigger"')
+      expect(html).toContain('data-slot="input-group"')
       expect(html).toContain('data-slot="native-select"')
       expect(html).toContain('data-slot="native-select-optgroup"')
       expect(html).toContain('data-slot="native-select-option"')

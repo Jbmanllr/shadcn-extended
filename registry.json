@@ -125,7 +125,7 @@
         "picker",
         "combobox"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library shared by `faceted-filter`, `use-async-facet-items`, `use-virtual-facet-list`, `adaptive-faceted-filter`, `responsive-filters-context`, and `adaptive-filters`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library shared by `faceted-filter`, `use-async-facet-items`, and `use-virtual-facet-list`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -179,7 +179,7 @@
         "command",
         "keyboard"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `adaptive-command-dialog`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook for global command palette and modal keyboard shortcuts.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -237,37 +237,10 @@
       }
     },
     {
-      "name": "picker-overlay-helpers",
-      "type": "registry:lib",
-      "title": "Picker Overlay Helpers",
-      "description": "Pure picker focus and option stabilization helpers (getTimeViewFocusSelectors, createTimeViewInitialFocusTarget, useStabilizedResponsiveInput, areOverlayOptionsEqual, useStabilizedOverlayOptions) shared across adaptive temporal pickers.",
-      "dependencies": [],
-      "registryDependencies": [
-        "Jbmanllr/systheme/responsive-engine"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/pickers/picker-overlay-helpers.ts",
-          "type": "registry:lib",
-          "target": "@lib/picker-overlay-helpers.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure focus-target and option-stabilization helpers shared by adaptive temporal pickers with zero UI primitive dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "picker-roving-navigation",
       "type": "registry:lib",
       "title": "Picker Roving Navigation",
-      "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
+      "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and custom roving listboxes.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/systheme/roving-core"
@@ -283,7 +256,7 @@
         "picker",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `AdaptiveSelect`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker` and `TimeRangePicker`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -309,7 +282,7 @@
         "combobox",
         "command"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf shared across `adaptive-select`, `adaptive-combobox`, and `command-panel`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf used by `command-panel` and custom choice pickers.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -390,35 +363,6 @@
       }
     },
     {
-      "name": "responsive-filters-context",
-      "type": "registry:lib",
-      "title": "Responsive Filters Context",
-      "description": "Decoupled micro-module exporting ResponsiveFiltersProvider, createResponsiveFiltersStore, ResponsiveFiltersContext, useResponsiveFilterSlice, useResponsiveFilters, useResponsiveFiltersSelector, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so AdaptiveFacetedFilter works identically standalone or inside AdaptiveFilters without circular or hub-only dependencies.",
-      "dependencies": [],
-      "registryDependencies": [
-        "Jbmanllr/systheme/facet-items",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit-core"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/responsive-filters-context.ts",
-          "type": "registry:lib"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "filters",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared micro-module decoupling standalone `AdaptiveFacetedFilter` from `AdaptiveFilters` via `SelectionCommitContext` slice DI.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "roving-core",
       "type": "registry:lib",
       "title": "Roving Focus Core",
@@ -470,7 +414,7 @@
       "name": "selection-commit-core",
       "type": "registry:lib",
       "title": "Selection Commit Core",
-      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators shared between selection-commit and responsive-filters-context.",
+      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/systheme/runtime-primitives"
@@ -551,7 +495,7 @@
       "name": "use-async-facet-items",
       "type": "registry:hook",
       "title": "useAsyncFacetItems Hook",
-      "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter, FacetedFilterInline, and AdaptiveFacetedFilter featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
+      "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter and FacetedFilterInline featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/systheme/facet-items",
@@ -757,6 +701,29 @@
       }
     },
     {
+      "name": "use-staged-value",
+      "type": "registry:hook",
+      "title": "useStagedValue Hook",
+      "description": "Overlay-agnostic Staged Draft hook for staging draft values inside Dialog, Sheet, and Drawer overlays with commit, discard, reset, custom equality, and structural bindOverlay() lifecycle integration.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/core/hooks/use-staged-value.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useStagedValue<T>()` with `committed`, `draft`, `setDraft`, `isDirty`, `commit`, `discard`, `reset`, and `bindOverlay()` for composing with `useAdaptiveOverlay()` or standalone overlay root props with zero UI dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "use-virtual-facet-list",
       "type": "registry:hook",
       "title": "useVirtualFacetList Hook",
@@ -871,553 +838,38 @@
       }
     },
     {
-      "name": "adaptive-action-bar",
+      "name": "action-bar",
       "type": "registry:ui",
-      "title": "Adaptive Action Bar",
-      "description": "Responsive adaptive action bar across bar and non-modal Drawer by default (0 B Sheet, 0 B responsive-drilldown) with opt-in sheetSurface={sheetSurface} and Overflow menu composing Adaptive, MenuList, and stock DropdownMenu/Drawer, encapsulating @base-ui/react/toolbar with a hoisted zero-listener default.",
+      "title": "Action Bar",
+      "description": "Overlay-free floating selection action bar wrapping @base-ui/react/toolbar with roving keyboard navigation, Escape dismissal, live-region announcements, coarse-pointer hit-target clearance, and passive virtual-keyboard inset tracking.",
       "dependencies": [
         "@base-ui/react",
-        "cn",
-        "lucide-react"
+        "cn"
       ],
       "registryDependencies": [
         "badge",
         "button",
-        "drawer",
-        "dropdown-menu",
         "input",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/drawer-surface",
         "Jbmanllr/systheme/keyboard-shortcut-store",
-        "Jbmanllr/systheme/menu-list",
-        "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-drilldown",
-        "Jbmanllr/systheme/use-responsive-surface",
         "Jbmanllr/systheme/use-virtual-keyboard"
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/navigation/adaptive-action-bar-core.tsx",
+          "path": "registry/shadcn/ui/navigation/action-bar.tsx",
           "type": "registry:ui",
-          "target": "@ui/adaptive-action-bar-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-action-bar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-action-bar.tsx"
+          "target": "@ui/action-bar.tsx"
         }
       ],
       "categories": [
-        "responsive",
-        "overlay",
+        "navigation",
         "toolbar",
         "action-bar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners) with `0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default, composes Overflow (`\"dropdown\" | \"drawer\"`) via `<Adaptive>`, `useAdaptiveOverlay`, stock `DropdownMenu` / `Drawer`, and polymorphic `<MenuList>` with flat-literal Drawer edge inheritance and Escape suppression while open, supports opt-in `sheetSurface={sheetSurface}` on `AdaptiveActionBar` for zero-backdrop non-modal Sheet, and delegates fixed bottom `bar` virtual-keyboard inset tracking (`--action-bar-keyboard-inset`) to standalone `use-virtual-keyboard` with zero React re-renders. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with zero overlay shell bloat (`0 B` Drawer/Sheet/DropdownMenu/MenuList/cva/lucide-react). Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
       "meta": {
         "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-combobox",
-      "type": "registry:ui",
-      "title": "Adaptive Combobox",
-      "description": "Responsive adaptive combobox across Combobox, Drawer (0 B Sheet default), and opt-in Sheet (sheetSurface) for single and multi-select built on @base-ui/react/combobox with single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "input-group",
-        "button",
-        "badge",
-        "separator",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-form-field",
-        "Jbmanllr/systheme/picker-value-utils",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-input-capability"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-helpers.ts",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-combobox-helpers.ts"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-combobox-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-parts.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-combobox-parts.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-combobox.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "combobox",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"` (`0 B` stock `Sheet` default), and opt-in `\"sheet\"` (`sheetSurface={sheetSurface}`), defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, opt-in Sheet, InputGroup, and Button.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-command-dialog",
-      "type": "registry:ui",
-      "title": "Adaptive Command Dialog",
-      "description": "Responsive adaptive command dialog across stock Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing command-panel and use-adaptive-overlay with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (AdaptiveCommandPage*, AdaptiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "breadcrumb",
-        "button",
-        "dialog",
-        "Jbmanllr/systheme/command-panel",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/keyboard-shortcut-store",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/use-overlay-outside-dismiss"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/adaptive-command-dialog.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-command-dialog.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "command",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with stock `Dialog`, `DrawerSurface`, and `useAdaptiveOverlay` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-picker",
-      "type": "registry:ui",
-      "title": "Adaptive Date Picker",
-      "description": "Responsive adaptive date picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing AdaptivePickerOverlay, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/calendar-adapter",
-        "Jbmanllr/systheme/calendar-date-helpers",
-        "Jbmanllr/systheme/date-picker-base",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-overlay-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/date/adaptive-date-picker.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-date-picker.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "date"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePickerOverlay`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"`, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-range-picker",
-      "type": "registry:ui",
-      "title": "Adaptive Date Range Picker",
-      "description": "Responsive adaptive date range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing AdaptivePickerOverlay, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "cn",
-        "react-day-picker@^10.0.0"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/calendar-adapter",
-        "Jbmanllr/systheme/date-picker-base",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-overlay-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/date/adaptive-date-range-picker.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-date-range-picker.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "date",
-        "date-range"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePickerOverlay`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-time-picker",
-      "type": "registry:ui",
-      "title": "Adaptive Date Time Picker",
-      "description": "Responsive adaptive date time picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (Date | undefined, read-only TZDate with timeZone) via Resolution Cascade with pure-CSS 0 px AdaptiveDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
-      "dependencies": [
-        "@base-ui/react",
-        "@systheme/time@^0.1.0",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/date-time-picker-base",
-        "Jbmanllr/systheme/input-capability-context",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-overlay-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/picker-tabs",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/time-picker-base",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/datetime/adaptive-date-time-picker.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-date-time-picker.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "datetime"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Date & Time picker pairing `DateTimePickerBase`, `AdaptivePickerOverlay`, and `PickerTabs` over unmodified host `Popover`, `Drawer`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation), pure-CSS `0 px` `AdaptiveDateTimePickerTabs`, `STAGED_ADAPTED_COMMIT_DEFAULTS`, and zero `date-picker-base` or `use-input-capability` dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-faceted-filter",
-      "type": "registry:ui",
-      "title": "Adaptive Faceted Filter",
-      "description": "Responsive adaptive faceted filter across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composed over FacetedFilterCore and AdaptivePickerOverlay with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate AdaptiveFilters hub slice DI.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/faceted-filter",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/responsive-filters-context",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/facets/adaptive-faceted-filter.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-faceted-filter.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "filters",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `AdaptivePickerOverlay` with `0 B` stock `Sheet` by default, opt-in `sheetSurface={sheetSurface}`, and `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `AdaptiveFilters` via `SelectionCommitContext` slice DI without depending on `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-filters",
-      "type": "registry:ui",
-      "title": "Adaptive Filters",
-      "description": "Responsive adaptive filters hub across inline bar and nested Drawers by default (0 B Sheet, 0 B drill-down), with opt-in Sheet drill-down via sheetFiltersSurface, atomic Staged Draft commits, and slice DI for AdaptiveFacetedFilter and custom AdaptiveFiltersItem facets.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "drawer",
-        "separator",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-filters-context",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/selection-commit-core",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/facets/drawer-filters-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/drawer-filters-surface.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/facets/adaptive-filters-root.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-filters-root.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/facets/adaptive-filters.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-filters.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "filters",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersProvider` (store-backed slice subscriptions) and `ResponsiveFiltersContext`. Defaults to inline `\"bar\"` and nested `<Drawer>` sub-panels (`0 B` stock `Sheet` and `0 B` `responsive-drilldown`); pass `sheetSurface={sheetFiltersSurface}` from `@/components/ui/sheet-filters-surface` to unlock `\"sheet\"` / `\"sheet-*\"` drill-down navigation.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-picker-overlay",
-      "type": "registry:ui",
-      "title": "Adaptive Picker Overlay",
-      "description": "Internal adaptive overlay foundation for popover-backed pickers across stock Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet and 0 B adaptive-handle by default).",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "popover",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/shared/adaptive-picker-overlay.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-picker-overlay.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared adaptive Popover/Drawer/opt-in Sheet overlay foundation used exclusively by popover-backed pickers with literal `0 B` `sheet-surface` and `0 B` `adaptive-handle` by default.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-select",
-      "type": "registry:ui",
-      "title": "Adaptive Select",
-      "description": "Responsive adaptive select across Select, Drawer (0 B Sheet default), and opt-in Sheet (sheetSurface) using a dual-engine single root (ADR-0008 / ADR-0018) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless AdaptiveSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to AdaptiveCombobox.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "select",
-        "separator",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-form-field",
-        "Jbmanllr/systheme/picker-roving-navigation",
-        "Jbmanllr/systheme/picker-value-utils",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/adaptive-select-helpers.ts",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-select-helpers.ts"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/adaptive-select-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-select-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/adaptive-select.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-select.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "select",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 / ADR-0018 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` (`0 B` stock `Sheet` by default) and opt-in `Sheet` (`sheetSurface={sheetSurface}`, never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `AdaptiveSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `AdaptiveCombobox`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-time-picker",
-      "type": "registry:ui",
-      "title": "Adaptive Time Picker",
-      "description": "Responsive adaptive time picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (\"HH:mm\" | \"HH:mm:ss\" | null) via Resolution Cascade with all four Time Views (Columns, Slots, List, and contextual Input), touch-safe initial focus, swipe-protected columns, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Tabs or date-library dependencies.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-overlay-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/time-picker-base",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/time/adaptive-time-picker.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-time-picker.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "time"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `AdaptivePickerOverlay` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-time-range-picker",
-      "type": "registry:ui",
-      "title": "Adaptive Time Range Picker",
-      "description": "Responsive adaptive time range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) (CompleteTimeRange | null) via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/input-capability-context",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/picker-overlay-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/picker-tabs",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-picker-overlay",
-        "Jbmanllr/systheme/time-range-picker-base",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/time/adaptive-time-range-picker.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-time-range-picker.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "time"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time range picker composing `AdaptivePickerOverlay`, `PickerTabs`, and `TimeRangePickerBase` over unmodified host `Popover`, `Drawer`, and `Tabs` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
+        "tier": 1
       }
     },
     {
@@ -1539,58 +991,7 @@
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Install `adaptive-command-dialog` when you need a 3-way modal command palette (`Dialog`/`Drawer`/`Sheet`), global shortcuts, or nested sub-pages.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "date-picker-base",
-      "type": "registry:ui",
-      "title": "Date Picker Base",
-      "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, and PickerShell's injectable overlay seam with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
-      "dependencies": [
-        "@base-ui/react",
-        "@systheme/time@^0.1.0",
-        "cn",
-        "react-day-picker@^10.0.0"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/calendar-adapter",
-        "Jbmanllr/systheme/calendar-date-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/date-picker-helpers.ts",
-          "type": "registry:lib"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/date/date-picker-base-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/date-picker-base-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/date/date-picker-base-parts.tsx",
-          "type": "registry:ui",
-          "target": "@ui/date-picker-base-parts.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
-          "type": "registry:ui",
-          "target": "@ui/date-picker-base.tsx"
-        }
-      ],
-      "categories": [
-        "overlay",
-        "picker",
-        "date"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `AdaptiveDatePicker` and `AdaptiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, and `PickerShell` overlay injection with zero `responsive-picker-shell`, `responsive-overlay`, or direct `date-fns` imports.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1658,7 +1059,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `AdaptiveDateTimePicker`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1668,7 +1069,7 @@
       "name": "date-time-picker",
       "type": "registry:ui",
       "title": "Date Time Picker",
-      "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+      "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/systheme/date-time-picker-base",
@@ -1686,7 +1087,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1766,51 +1167,6 @@
         "keyboard"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `DrawerKeyboardShell` and `DrawerKeyboardShellBody` wrapping unmodified stock `@/components/ui/drawer` `DrawerContent` inside `Drawer.VirtualKeyboardProvider` with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "drawer-surface",
-      "type": "registry:ui",
-      "title": "Drawer Surface Foundation",
-      "description": "Isolated Drawer Surface module wrapping unmodified stock Drawer with unconditional VirtualKeyboardProvider, single-inset-owner gating, nested Drawer finalFocus helper, and Chromium #12665 closing CSS with zero Sheet or Dialog imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "drawer",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "css": {
-        "[data-slot=\"drawer-popup\"][data-ending-style]": {
-          "transition-property": "transform, opacity, filter"
-        },
-        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
-          "animation": "none",
-          "animation-duration": "0s",
-          "transition-duration": "0s"
-        }
-      },
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/drawer-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Drawer Surface foundation wrapping unmodified stock `Drawer` and `Button` with zero `Sheet`, `Dialog`, `Popover`, or icon dependencies. Installs the Chromium `#12665` `[data-slot=\"drawer-popup\"][data-ending-style]` transition-property fix and anti-flash `[data-adaptive-swapped]` CSS.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2223,76 +1579,6 @@
       }
     },
     {
-      "name": "responsive-drilldown",
-      "type": "registry:ui",
-      "title": "Responsive Drilldown",
-      "description": "Lean Tier 1 single-portal Sheet drill-down store (useSyncExternalStore selector isolation), Escape / CloseWatcher level-pop controller, nested Drawer finalFocus resolver, and stock-first DrilldownSubHeader.",
-      "dependencies": [
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "drawer",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-drilldown.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "navigation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared drill-down runtime providing an external selector store, Sheet Escape level-pop controller, nested Drawer finalFocus helper, and DrilldownSubHeader without pulling menu or separator primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "responsive-picker-frame",
-      "type": "registry:ui",
-      "title": "Responsive Picker Frame",
-      "description": "Shared 3-zone vertical flex picker frame (ResponsivePickerFrame, ResponsivePickerHeader, ResponsivePickerScrollBody, ResponsivePickerFooter), touch-safe initialFocus helper (createTouchSafeInitialFocus), CSS-gated bottom Drawer safe-area / --drawer-keyboard-inset clearance, and max-h-dvh Sheet hygiene with zero button or selection-commit dependency.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/responsive-engine"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/responsive-picker-focus.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-picker-focus.ts"
-        },
-        {
-          "path": "registry/shadcn/ui/foundation/responsive-picker-frame.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-picker-frame.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal capability-scoped 3-zone picker frame and touch-safe initialFocus foundation with zero `button` or `selection-commit` dependency.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "scroll-progress",
       "type": "registry:ui",
       "title": "Scroll Progress",
@@ -2356,105 +1642,6 @@
       }
     },
     {
-      "name": "sheet-filters-surface",
-      "type": "registry:ui",
-      "title": "Sheet Filters Surface",
-      "description": "Opt-in isolated Sheet filters surface adapter for AdaptiveFilters owning stock Sheet integration and single-portal DrilldownProvider facet hub navigation.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-drilldown",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/responsive-filters-context",
-        "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/sheet-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/facets/sheet-filters-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/sheet-filters-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "filters",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in Sheet filters surface module (`sheetFiltersSurface`) passed to `<AdaptiveFilters sheetSurface={sheetFiltersSurface}>` to unlock `\"sheet\"` / `\"sheet-*\"` breakpoints, `sheetProps`, and single-portal `DrilldownProvider` facet navigation while keeping default `AdaptiveFilters` installs at literal `0 B` `sheet.tsx` and `0 B` `responsive-drilldown.tsx`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "sheet-surface",
-      "type": "registry:ui",
-      "title": "Sheet Surface Foundation",
-      "description": "Opt-in isolated Sheet Surface module wrapping unmodified stock Sheet exclusively with non-modal :has(~) backdrop hiding, coarse-pointer 44x44px close hit-target CSS, single-inset-owner gating, and trap-focus outside dismissal.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "sheet",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-overlay-outside-dismiss",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "css": {
-        "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal])": {
-          "display": "none"
-        },
-        "@media (any-pointer: coarse)": {
-          ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
-            "content": "\"\"",
-            "position": "absolute",
-            "top": "50%",
-            "left": "50%",
-            "width": "100%",
-            "height": "100%",
-            "min-width": "2.75rem",
-            "min-height": "2.75rem",
-            "transform": "translate(-50%, -50%)"
-          }
-        },
-        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
-          "animation": "none",
-          "animation-duration": "0s",
-          "transition-duration": "0s"
-        }
-      },
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/sheet-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in isolated Sheet Surface foundation (`sheetSurface`) wrapping unmodified stock `Sheet` and `Button` with zero `Drawer`, `Dialog`, `Popover`, or icon dependencies. Installs general-sibling `:has(~)` non-modal backdrop hiding for `sheet-overlay`, coarse-pointer 44×44 px `::after` hit targets for `sheet-close`, and anti-flash `[data-adaptive-swapped]` CSS.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "time-picker-base",
       "type": "registry:ui",
       "title": "Time Picker Base",
@@ -2503,7 +1690,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker`, `AdaptiveTimePicker`, and `TimeRangePickerBase`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker` and `TimeRangePickerBase`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2577,7 +1764,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Time Range picker foundation consumed through its entry point by `TimeRangePicker` and `AdaptiveTimeRangePicker`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Time Range picker foundation consumed through its entry point by `TimeRangePicker`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2612,208 +1799,42 @@
       }
     },
     {
-      "name": "adaptive-action-bar-demo",
+      "name": "action-bar-demo",
       "type": "registry:component",
-      "title": "Adaptive Action Bar Demo",
-      "description": "Runnable AdaptiveActionBar demo featuring a selectable data table driving a bulk-selection bar with primary actions, disabled action, responsive Overflow with nested Sub, and opt-in non-modal Drawer and Sheet presets.",
+      "title": "Action Bar Demo",
+      "description": "Runnable ActionBar demo composing a floating desktop selection toolbar (with a composable DropdownMenu/Drawer + MenuList overflow inside ActionBarGroup) alongside a compact mobile Drawer via Adaptive.",
       "dependencies": [
         "lucide-react"
       ],
       "registryDependencies": [
         "badge",
         "button",
-        "toggle-group",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-action-bar",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
+        "checkbox",
+        "drawer",
+        "dropdown-menu",
+        "label",
+        "Jbmanllr/systheme/action-bar",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/menu-list",
+        "Jbmanllr/systheme/use-adaptive-overlay"
       ],
       "files": [
         {
-          "path": "registry/shadcn/examples/navigation/adaptive-action-bar-demo.tsx",
+          "path": "registry/shadcn/examples/navigation/action-bar-demo.tsx",
           "type": "registry:component"
         }
       ],
       "categories": [
-        "responsive",
-        "overlay",
+        "navigation",
         "toolbar",
         "action-bar",
+        "responsive",
         "demo"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveActionBar` demonstrating selectable table rows, primary and disabled toolbar actions, responsive Overflow menus with nested submenus, and non-modal Drawer/Sheet presets.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating `<ActionBar>` composed inside `<Adaptive base={<Drawer>} md={<ActionBar>} />` with a composable `<Adaptive overlay={overlay} />` + `<DropdownMenu>` / `<Drawer>` + `<MenuList>` overflow menu inside `<ActionBarGroup>`.",
       "meta": {
         "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-combobox-demo",
-      "type": "registry:component",
-      "title": "Adaptive Combobox Demo",
-      "description": "Runnable AdaptiveCombobox demo showcasing Pattern A single-select with custom filter and Field.Root form integration, multi-select chips with Staged Draft resetValue/Reset footer, Pattern B trigger with filteredItems and virtualized region list, plus readOnly and disabled states across Drawer, Sheet, and Combobox.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
-      "registryDependencies": [
-        "button",
-        "field",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-combobox"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-combobox-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "combobox",
-        "picker",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveCombobox` showcasing Pattern A single and multi-select with Staged Draft commits and Pattern B async/status ergonomics.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-command-dialog-demo",
-      "type": "registry:component",
-      "title": "Adaptive Command Dialog Demo",
-      "description": "Runnable demo showcasing 3-way ⌘K AdaptiveCommandDialog with in-place nested sub-pages and breadcrumbs across Dialog, Sheet, and Drawer Surfaces.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "kbd",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/command-panel",
-        "Jbmanllr/systheme/adaptive-command-dialog"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-command-dialog-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "command",
-        "picker",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `⌘K` `AdaptiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-picker-demo",
-      "type": "registry:component",
-      "title": "Adaptive Date Picker Demo",
-      "description": "Runnable 3-way AdaptiveDatePicker demo showcasing single-date selection, composable presets, captionLayout dropdown navigation, and live Breakpoint adaptation across Drawer, Sheet, and Popover Native Surface.",
-      "dependencies": [
-        "date-fns",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-date-picker"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-date-picker-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "date",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveDatePicker` showcasing single-date selection, composable presets, `captionLayout=\"dropdown\"`, and live Breakpoint adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-range-picker-demo",
-      "type": "registry:component",
-      "title": "Adaptive Date Range Picker Demo",
-      "description": "Runnable 3-way AdaptiveDateRangePicker demo showcasing SaaS date-range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation across Popover, Sheet, and Drawer, and staged mobile Selection Commit.",
-      "dependencies": [
-        "date-fns",
-        "lucide-react",
-        "react-day-picker@^10.0.0"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-date-range-picker"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-date-range-picker-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker",
-        "date",
-        "date-range",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveDateRangePicker` showcasing SaaS range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation, and staged mobile Selection Commit.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-date-time-picker-demo",
-      "type": "registry:component",
-      "title": "Adaptive Date Time Picker Demo",
-      "description": "Runnable AdaptiveDateTimePicker demo showcasing 3-Surface AdaptiveDateTimePickerTabs (layout=\"auto\"), America/New_York DST ambiguity disambiguation (earlier/later), minDateTime/maxDateTime bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-date-time-picker"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/datetime/adaptive-date-time-picker-demo.tsx",
-          "type": "registry:component",
-          "target": "@components/adaptive-date-time-picker-demo.tsx"
-        }
-      ],
-      "categories": [
-        "demo",
-        "responsive",
-        "overlay",
-        "picker",
-        "datetime"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveDateTimePicker` showcasing 3-Surface `AdaptiveDateTimePickerTabs` (`layout=\"auto\"`), `America/New_York` DST (`state.dst` + `earlier`/`later`), `minDateTime`/`maxDateTime`, and `STAGED_ADAPTED_COMMIT_DEFAULTS`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
+        "tier": 1
       }
     },
     {
@@ -2844,174 +1865,6 @@
       "meta": {
         "base": "base",
         "tier": 1
-      }
-    },
-    {
-      "name": "adaptive-faceted-filter-demo",
-      "type": "registry:component",
-      "title": "Adaptive Faceted Filter Demo",
-      "description": "Runnable standalone AdaptiveFacetedFilter demo showcasing a searchable multi-select facet, a searchless single-select facet, O(1) active badges, and mobile Staged Draft commit across Drawer, Sheet, and Popover.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-faceted-filter",
-        "Jbmanllr/systheme/use-virtual-facet-list"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-faceted-filter-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "filters",
-        "picker",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone `AdaptiveFacetedFilter` with searchable and searchless facets, O(1) trigger badges, and Staged Draft mobile commit.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-filters-demo",
-      "type": "registry:component",
-      "title": "Adaptive Filters Demo",
-      "description": "Runnable multi-facet SaaS filter toolbar demo composing AdaptiveFacetedFilter and a custom AdaptiveFiltersItem slice adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "field",
-        "toggle-group",
-        "Jbmanllr/systheme/sheet-filters-surface",
-        "Jbmanllr/systheme/adaptive-faceted-filter",
-        "Jbmanllr/systheme/adaptive-filters"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-filters-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "filters",
-        "picker",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveFilters` combining two `AdaptiveFacetedFilter` facets and a custom `AdaptiveFiltersItem` facet with atomic Staged Draft commits across Drawer, Sheet, and bar.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-select-demo",
-      "type": "registry:component",
-      "title": "Adaptive Select Demo",
-      "description": "Runnable demo showcasing AdaptiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
-      "dependencies": [
-        "@base-ui/react",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "field",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-select"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/adaptive-select-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "select",
-        "picker",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `AdaptiveSelect` rich-row selection, single and `multiple` Selection Commit, and native HTML `<form>` integration across Drawer, Sheet, and Select Native Surface.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-time-picker-demo",
-      "type": "registry:component",
-      "title": "Adaptive Time Picker Demo",
-      "description": "Runnable AdaptiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now, footerless immediate List (minuteStep={15}), and staged dismissPolicy commit/prevent examples.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-time-picker"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/time/adaptive-time-picker-demo.tsx",
-          "type": "registry:component",
-          "target": "@components/adaptive-time-picker-demo.tsx"
-        }
-      ],
-      "categories": [
-        "demo",
-        "responsive",
-        "overlay",
-        "picker",
-        "time"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveTimePicker` with 3-Surface staged `Columns` (`Footer`, `Presets`, `Now`) and immediate `List` (`minuteStep={15}`).",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-time-range-picker-demo",
-      "type": "registry:component",
-      "title": "Adaptive Time Range Picker Demo",
-      "description": "Runnable AdaptiveTimeRangePicker demo showcasing 3-Surface PickerTabs, List duration hints, allowOvernight +1d multi-trigger coordination, Presets rail, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
-      "dependencies": [
-        "@systheme/time@^0.1.0",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-time-range-picker"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
-          "type": "registry:component",
-          "target": "@components/adaptive-time-range-picker-demo.tsx"
-        }
-      ],
-      "categories": [
-        "demo",
-        "responsive",
-        "overlay",
-        "picker",
-        "time"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveTimeRangePicker` with 3-Surface `PickerTabs`, `List` duration hints, `allowOvernight` `+1d`, multi-trigger coordination, and `STAGED_ADAPTED_COMMIT_DEFAULTS`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
       }
     },
     {

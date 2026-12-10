@@ -222,24 +222,6 @@ export default defineConfig(
     },
   },
   {
-    // `SheetSurfaceContent` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
-    files: ["registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx"],
-    rules: {
-      "shadcn/no-arbitrary-values": [
-        "error",
-        {
-          allow: [
-            "layout",
-            "gap-[inherit]",
-            "p*-[*var(--drawer-*)*]",
-            "p*-[*env(safe-area-inset-*)*]",
-            "p*-[env(safe-area-inset-*)]",
-          ],
-        },
-      ],
-    },
-  },
-  {
     // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
     files: ["registry/shadcn/ui/navigation/navbar/navbar-content.tsx"],

@@ -160,6 +160,8 @@ export interface FacetedFilterSharedProps<
     ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
   /** Disables `content-visibility: auto` on items when using an external virtualizer. */
   readonly virtualized?: boolean | undefined
+  /** Enables pointer hover highlighting (default `true`; pass `false` on coarse touch inputs). */
+  readonly highlightItemOnHover?: boolean | undefined
   readonly onItemHighlighted?:
     | ((value: string | undefined, details: FacetHighlightDetails) => void)
     | undefined
@@ -245,6 +247,7 @@ export function FacetedFilterCore<
   selectedOrder = "natural",
   selectedGroupLabel = "Selected",
   virtualized = false,
+  highlightItemOnHover = true,
   onItemHighlighted,
   totalCount,
   hasMore = false,
@@ -272,7 +275,7 @@ export function FacetedFilterCore<
   const pickerSurface: FacetedFilterPickerSurface =
     adapter.pickerSurface ?? "native"
   const isInline = surface === "inline"
-  const isCoarse = adapter.isCoarse ?? false
+  const isCoarse = adapter.isCoarse ?? !highlightItemOnHover
   const isHubMode = adapter.isHubMode ?? false
   const isHubAdapted = adapter.isHubAdapted ?? false
   const commitMode = commitModeProp ?? "immediate"

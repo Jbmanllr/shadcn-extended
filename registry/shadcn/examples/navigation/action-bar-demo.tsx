@@ -35,6 +35,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Label } from "@/components/ui/label"
 import {
   MenuGroup,
   MenuItem,
@@ -203,22 +204,25 @@ export function ActionBarDemo() {
       >
         {DEMO_ITEMS.map((item) => {
           const checked = selectedIds.includes(item.id)
+          const checkboxId = `action-bar-demo-${item.id}`
           return (
-            <li key={item.id}>
-              <label className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-muted/50">
-                <span className="flex items-center gap-2.5">
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={() => toggleItem(item.id)}
-                  />
-                  <span className="font-medium text-foreground">
-                    {item.name}
-                  </span>
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {item.owner}
-                </span>
-              </label>
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-muted/50"
+            >
+              <div className="flex items-center gap-2.5">
+                <Checkbox
+                  id={checkboxId}
+                  checked={checked}
+                  onCheckedChange={() => toggleItem(item.id)}
+                />
+                <Label htmlFor={checkboxId} className="cursor-pointer">
+                  {item.name}
+                </Label>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {item.owner}
+              </span>
             </li>
           )
         })}

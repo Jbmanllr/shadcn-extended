@@ -905,7 +905,8 @@ describe("catalog multi-axis filtering across 78 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, query: "  DST  " },
       new Set(),
     )
-    expect(dstSearch.length).toBeGreaterThanOrEqual(2)
+    expect(dstSearch.length).toBeGreaterThanOrEqual(1)
+    expect(dstSearch.map((c) => c.name)).toContain("date-time-picker")
     expect(dstSearch.every((c) => c.family === "pickers")).toBe(true)
 
     const shikiSearch = filterCatalogComponents(

@@ -164,6 +164,7 @@ describe("FacetedFilter large-list adapted", () => {
             title="Coarse KB"
             items={items}
             virtualized
+            highlightItemOnHover={false}
             hasMore={hasMore}
             onLoadMore={handleLoadMore}
             defaultOpen
@@ -733,7 +734,7 @@ describe("FacetedFilter large-list adapted", () => {
       await userEvent.click(triggerBtn!)
       await nextFrames(4)
       const showcaseContent = document.querySelector<HTMLElement>(
-        '[data-faceted-filter-part="content"]',
+        '[data-faceted-filter-part="content"], [data-slot="faceted-filter-inline"]',
       )!
       expect(showcaseContent).not.toBeNull()
       await assertNonOverlappingCoarseOptions(showcaseContent)
