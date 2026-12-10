@@ -25,8 +25,18 @@ import {
   XIcon,
 } from "lucide-react"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { NavLink, NavList, NavSection } from "@/components/ui/nav-list"
 import {
   createNavbarHandle,
   Navbar,
@@ -52,21 +62,13 @@ import {
   type BarRailMode,
   type BarToggleableScrollBehavior,
 } from "@/components/ui/navbar"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  AdaptiveNavigationMenu,
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuDescription,
-  AdaptiveNavigationMenuHeader,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuLink,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuMobileTrigger,
-  AdaptiveNavigationMenuPanel,
-  AdaptiveNavigationMenuTitle,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
+  NavigationMenu,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 
 export type NavbarDemoView = "top" | "bottom" | "on-demand" | "rail" | "dual"
 
@@ -192,9 +194,8 @@ const DEMO_VIEWS: readonly {
   },
 ] as const
 
-const THREE_WAY_MENU = {
+const RESPONSIVE_NAV_MENU = {
   base: "drawer",
-  sm: "sheet",
   md: "navigation-menu",
 } as const
 
@@ -265,7 +266,7 @@ const PREVIEW_SECTIONS: readonly PreviewSection[] = [
     badge: "Dry Primitives",
     title: "Shared Retraction Lock and LIFO Escape unwinding",
     description:
-      "Coordinates AdaptiveNavigationMenu popups, Drawers, Sheets, and detached createNavbarHandle() controls without circular coupling.",
+      "Coordinates NavList popups, Drawers, Sheets, and detached createNavbarHandle() controls without circular coupling.",
   },
 ] as const
 
@@ -601,100 +602,131 @@ function DemoResponsiveMenuContent({
 }: {
   readonly shared: DemoSharedState
 }) {
-  return (
-    <AdaptiveNavigationMenu
-      aria-label="Product sections"
-      responsive={THREE_WAY_MENU}
-      sheetSurface={sheetSurface}
-    >
-      <AdaptiveNavigationMenuMobileTrigger
-        render={<Button variant="outline" size="sm" />}
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: RESPONSIVE_NAV_MENU,
+  })
+  const [desktopMenuValue, setDesktopMenuValue] = useState<string | null>(null)
+  useBarRetractionLock(overlay.open || desktopMenuValue !== null)
+
+  const navItems = (
+    <>
+      <NavSection
+        value="platform"
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            <CompassIcon className="size-4 shrink-0" aria-hidden="true" />
+            <NavbarLabel>Platform</NavbarLabel>
+          </span>
+        }
+        contentClassName="md:w-64"
       >
-        <MenuIcon data-icon="inline-start" aria-hidden="true" />
-        <NavbarLabel>Menu</NavbarLabel>
-      </AdaptiveNavigationMenuMobileTrigger>
-      <AdaptiveNavigationMenuPanel>
-        <AdaptiveNavigationMenuHeader>
-          <AdaptiveNavigationMenuTitle>
-            Product Navigation
-          </AdaptiveNavigationMenuTitle>
-          <AdaptiveNavigationMenuDescription>
-            Holds a 4-edge Retraction Lock across NavigationMenu, Drawer, and
-            Sheet Surfaces.
-          </AdaptiveNavigationMenuDescription>
-        </AdaptiveNavigationMenuHeader>
-        <AdaptiveNavigationMenuList indicator>
-          <AdaptiveNavigationMenuItem value="platform">
-            <AdaptiveNavigationMenuTrigger>
-              <CompassIcon aria-hidden="true" />
-              <NavbarLabel>Platform</NavbarLabel>
-            </AdaptiveNavigationMenuTrigger>
-            <AdaptiveNavigationMenuContent>
-              <div className="grid w-full gap-1.5 p-2 md:w-64">
-                <AdaptiveNavigationMenuLink
-                  active={shared.activeSection === "overview"}
-                  render={
-                    <DemoSectionAnchor
-                      sectionId="overview"
-                      onSelectSection={shared.onSelectSection}
-                    />
-                  }
-                >
-                  <span className="flex flex-col gap-0.5">
-                    <span className="font-medium">Overview</span>
-                    <span className="text-xs text-muted-foreground">
-                      4-edge compile-time axis narrowing
-                    </span>
-                  </span>
-                </AdaptiveNavigationMenuLink>
-                <AdaptiveNavigationMenuLink
-                  active={shared.activeSection === "explore"}
-                  render={
-                    <DemoSectionAnchor
-                      sectionId="explore"
-                      onSelectSection={shared.onSelectSection}
-                    />
-                  }
-                >
-                  <span className="flex flex-col gap-0.5">
-                    <span className="font-medium">Explore</span>
-                    <span className="text-xs text-muted-foreground">
-                      Bar Item Display &amp; 2D Nav Indicator
-                    </span>
-                  </span>
-                </AdaptiveNavigationMenuLink>
-              </div>
-            </AdaptiveNavigationMenuContent>
-          </AdaptiveNavigationMenuItem>
-          <AdaptiveNavigationMenuItem>
-            <AdaptiveNavigationMenuLink
-              active={shared.activeSection === "projects"}
-              render={
-                <DemoSectionAnchor
-                  sectionId="projects"
-                  onSelectSection={shared.onSelectSection}
-                />
-              }
-            >
-              <NavbarLabel>Projects</NavbarLabel>
-            </AdaptiveNavigationMenuLink>
-          </AdaptiveNavigationMenuItem>
-          <AdaptiveNavigationMenuItem>
-            <AdaptiveNavigationMenuLink
-              active={shared.activeSection === "inbox"}
-              render={
-                <DemoSectionAnchor
-                  sectionId="inbox"
-                  onSelectSection={shared.onSelectSection}
-                />
-              }
-            >
-              <NavbarLabel>Changelog</NavbarLabel>
-            </AdaptiveNavigationMenuLink>
-          </AdaptiveNavigationMenuItem>
-        </AdaptiveNavigationMenuList>
-      </AdaptiveNavigationMenuPanel>
-    </AdaptiveNavigationMenu>
+        <NavLink
+          active={shared.activeSection === "overview"}
+          render={
+            <DemoSectionAnchor
+              sectionId="overview"
+              onSelectSection={shared.onSelectSection}
+            />
+          }
+        >
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium">Overview</span>
+            <span className="text-xs text-muted-foreground">
+              4-edge compile-time axis narrowing
+            </span>
+          </span>
+        </NavLink>
+        <NavLink
+          active={shared.activeSection === "explore"}
+          render={
+            <DemoSectionAnchor
+              sectionId="explore"
+              onSelectSection={shared.onSelectSection}
+            />
+          }
+        >
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium">Explore</span>
+            <span className="text-xs text-muted-foreground">
+              Bar Item Display &amp; 2D Nav Indicator
+            </span>
+          </span>
+        </NavLink>
+      </NavSection>
+      <NavLink
+        active={shared.activeSection === "projects"}
+        render={
+          <DemoSectionAnchor
+            sectionId="projects"
+            onSelectSection={shared.onSelectSection}
+          />
+        }
+      >
+        <NavbarLabel>Projects</NavbarLabel>
+      </NavLink>
+      <NavLink
+        active={shared.activeSection === "inbox"}
+        render={
+          <DemoSectionAnchor
+            sectionId="inbox"
+            onSelectSection={shared.onSelectSection}
+          />
+        }
+      >
+        <NavbarLabel>Changelog</NavbarLabel>
+      </NavLink>
+    </>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" size="sm" />}
+          >
+            <MenuIcon data-icon="inline-start" aria-hidden="true" />
+            <NavbarLabel>Menu</NavbarLabel>
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Product Navigation</DrawerTitle>
+              <DrawerDescription>
+                Holds a 4-edge Retraction Lock across NavigationMenu and Drawer
+                Surfaces.
+              </DrawerDescription>
+            </DrawerHeader>
+            <div className="p-4 pt-2">
+              <NavList mode="accordion" onNavigate={overlay.close}>
+                {navItems}
+              </NavList>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <NavigationMenu
+          aria-label="Product sections"
+          value={desktopMenuValue}
+          onValueChange={(nextValue) => {
+            setDesktopMenuValue(
+              typeof nextValue === "string" && nextValue.length > 0
+                ? nextValue
+                : null,
+            )
+          }}
+        >
+          <NavigationMenuList>{navItems}</NavigationMenuList>
+        </NavigationMenu>
+      }
+    />
   )
 }
 

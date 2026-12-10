@@ -2,86 +2,98 @@
 
 import {
   createContext,
+  use,
   useId,
   useMemo,
+  useState,
   type ComponentProps,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import { cn } from "cn"
-import { MoreHorizontalIcon } from "lucide-react"
+import { MoreHorizontalIcon, XIcon } from "lucide-react"
 
-import {
-  ActionSheetContentIdentityContext,
-  ActionSheetDefaultDrawerEdgeContext,
-  useActionSheetMenu,
-  type ActionSheetContentIdentity,
-  type ActionSheetSheetSurfaceAdapter,
-} from "@/components/ui/action-sheet-core"
-import { Button } from "@/components/ui/button"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
   normalizeActionBarDrawerSnapConfig,
   useAdaptiveActionBarActions,
   useAdaptiveActionBarConfig,
 } from "@/components/ui/adaptive-action-bar-core"
+import { Button } from "@/components/ui/button"
 import {
-  AdaptiveDropdownMenu,
-  AdaptiveDropdownMenuCheckboxItem,
-  AdaptiveDropdownMenuClose,
-  AdaptiveDropdownMenuContent,
-  AdaptiveDropdownMenuDescription,
-  AdaptiveDropdownMenuFooter,
-  AdaptiveDropdownMenuGroup,
-  AdaptiveDropdownMenuHeader,
-  AdaptiveDropdownMenuItem,
-  AdaptiveDropdownMenuLabel,
-  AdaptiveDropdownMenuRadioGroup,
-  AdaptiveDropdownMenuRadioItem,
-  AdaptiveDropdownMenuSeparator,
-  AdaptiveDropdownMenuShortcut,
-  AdaptiveDropdownMenuSub,
-  AdaptiveDropdownMenuSubContent,
-  AdaptiveDropdownMenuSubTrigger,
-  AdaptiveDropdownMenuTitle,
-  AdaptiveDropdownMenuTrigger,
-  type AdaptiveDropdownMenuActions,
-  type AdaptiveDropdownMenuChangeEventDetails,
-  type AdaptiveDropdownMenuCheckboxItemProps,
-  type AdaptiveDropdownMenuCloseProps,
-  type AdaptiveDropdownMenuContentProps,
-  type AdaptiveDropdownMenuDescriptionProps,
-  type AdaptiveDropdownMenuDrawerProps,
-  type AdaptiveDropdownMenuFooterProps,
-  type AdaptiveDropdownMenuGroupProps,
-  type AdaptiveDropdownMenuHeaderProps,
-  type AdaptiveDropdownMenuItemProps,
-  type AdaptiveDropdownMenuItemState,
-  type AdaptiveDropdownMenuLabelProps,
-  type AdaptiveDropdownMenuPopupState,
-  type AdaptiveDropdownMenuPositioningProps,
-  type AdaptiveDropdownMenuRadioGroupProps,
-  type AdaptiveDropdownMenuRadioItemProps,
-  type AdaptiveDropdownMenuSelectableItemState,
-  type AdaptiveDropdownMenuSeparatorProps,
-  type AdaptiveDropdownMenuSheetProps,
-  type AdaptiveDropdownMenuShortcutProps,
-  type AdaptiveDropdownMenuSubContentProps,
-  type AdaptiveDropdownMenuSubContentState,
-  type AdaptiveDropdownMenuSubProps,
-  type AdaptiveDropdownMenuSubTriggerProps,
-  type AdaptiveDropdownMenuSubTriggerState,
-  type AdaptiveDropdownMenuSurface,
-  type AdaptiveDropdownMenuTitleProps,
-} from "@/components/ui/adaptive-dropdown-menu"
-import type { SheetSurfaceOptInProps } from "@/lib/overlay-surface-contract"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuItem,
+  MenuLabel,
+  MenuList,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  type MenuCheckboxItemProps,
+  type MenuGroupProps,
+  type MenuItemProps,
+  type MenuLabelProps,
+  type MenuListSubMode,
+  type MenuRadioGroupProps,
+  type MenuRadioItemProps,
+  type MenuSeparatorProps,
+  type MenuShortcutProps,
+  type MenuSubContentProps,
+  type MenuSubProps,
+  type MenuSubTriggerProps,
+} from "@/components/ui/menu-list"
+import {
+  useAdaptiveOverlay,
+  type AdaptiveOverlayActions,
+  type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayFinalFocus,
+} from "@/hooks/use-adaptive-overlay"
+import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
+import {
+  isVerticalEdge,
+  type OverlayDrawerOptions,
+  type OverlayDrawerSnapPointsConfig,
+} from "@/lib/overlay-surface-contract"
+import {
+  renderInOptionalSlot,
   useIsomorphicLayoutEffect,
+  useMergedRefs,
   useRequiredContext,
+  useTitleRegistry,
 } from "@/lib/react-utils"
-import type { Breakpoint, ResponsiveModalProp } from "@/lib/responsive-engine"
+import { ResponsiveDefaultResponsiveContext } from "@/lib/responsive-config-context"
+import type {
+  Breakpoint,
+  EdgeDirection,
+  OverlayModalMode,
+  ResponsiveInput,
+  ResponsiveModalProp,
+  ResponsiveOverlayInput,
+} from "@/lib/responsive-engine"
 
 export {
   type AdaptiveActionBarSurface,
@@ -118,33 +130,94 @@ export {
   AdaptiveActionBarDescription,
 } from "@/components/ui/adaptive-action-bar-core"
 
-export type AdaptiveActionBarOverflowSurface = AdaptiveDropdownMenuSurface
+export type AdaptiveActionBarOverflowSurface = "dropdown" | "drawer"
 
 export type AdaptiveActionBarOverflowChangeEventDetails =
-  AdaptiveDropdownMenuChangeEventDetails
+  AdaptiveOverlayChangeEventDetails
 
-export type AdaptiveActionBarOverflowDrawerProps =
-  AdaptiveDropdownMenuDrawerProps
-export type AdaptiveActionBarOverflowSheetProps = AdaptiveDropdownMenuSheetProps
-export type AdaptiveActionBarOverflowActions = AdaptiveDropdownMenuActions
-export type AdaptiveActionBarOverflowPopupState = AdaptiveDropdownMenuPopupState
-export type AdaptiveActionBarOverflowPositioningProps =
-  AdaptiveDropdownMenuPositioningProps
+export type AdaptiveActionBarOverflowDrawerProps = OverlayDrawerOptions
+export type AdaptiveActionBarOverflowActions = AdaptiveOverlayActions
+export type AdaptiveActionBarOverflowPositioningProps = Pick<
+  ComponentProps<typeof DropdownMenuContent>,
+  "align" | "alignOffset" | "side" | "sideOffset"
+>
 
-const ACTION_BAR_OVERFLOW_IDENTITY: ActionSheetContentIdentity =
-  /*#__PURE__*/ Object.freeze({
-    componentName: "AdaptiveActionBarOverflow",
-    innerDataSlot: "adaptive-action-bar-overflow-inner",
-    bodyDataSlot: "adaptive-action-bar-overflow-body",
-  })
+const DEFAULT_OVERFLOW_RESPONSIVE = /*#__PURE__*/ Object.freeze({
+  base: "drawer" as const,
+  md: "dropdown" as const,
+})
 
-const AdaptiveActionBarOverflowDisabledContext = /*#__PURE__*/ createContext<
-  boolean | null
->(null)
+const DEFAULT_OVERFLOW_MODAL: Readonly<
+  Record<AdaptiveActionBarOverflowSurface, OverlayModalMode>
+> = /*#__PURE__*/ Object.freeze({
+  dropdown: false,
+  drawer: true,
+})
 
-function useAdaptiveActionBarOverflowDisabled(): boolean {
+const EMPTY_DRAWER_SNAP_POINTS: OverlayDrawerSnapPointsConfig =
+  /*#__PURE__*/ Object.freeze({})
+
+function resolveOverflowDrawerSnapPoints(
+  drawerProps: OverlayDrawerOptions | undefined,
+  edge: EdgeDirection | undefined,
+): OverlayDrawerSnapPointsConfig {
+  if (
+    drawerProps === undefined ||
+    drawerProps.snapPoints === undefined ||
+    drawerProps.snapPoints.length === 0 ||
+    !isVerticalEdge(edge)
+  ) {
+    return EMPTY_DRAWER_SNAP_POINTS
+  }
+  return {
+    snapPoints: drawerProps.snapPoints,
+    snapPoint: drawerProps.snapPoint,
+    defaultSnapPoint: drawerProps.defaultSnapPoint,
+    onSnapPointChange: drawerProps.onSnapPointChange,
+    snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+  }
+}
+
+interface AdaptiveActionBarOverflowContextValue {
+  readonly surface: AdaptiveActionBarOverflowSurface
+  readonly edge: EdgeDirection | undefined
+  readonly disabled: boolean
+  readonly open: boolean
+  readonly subMode: MenuListSubMode
+  readonly drilldown: UseDrilldownResult<string>
+  readonly close: () => void
+  readonly triggerId: string | undefined
+  readonly attachTriggerElement: (node: HTMLElement | null) => () => void
+  readonly onTriggerClick: (event: MouseEvent<HTMLElement>) => void
+  readonly attachContentElement: (node: HTMLElement | null) => () => void
+  readonly contentFinalFocus: AdaptiveOverlayFinalFocus
+  readonly contentSwapped: "" | undefined
+  readonly contentNonModal: "" | undefined
+}
+
+interface AdaptiveActionBarOverflowSlotContextValue {
+  readonly leadingSlot: HTMLDivElement | null
+  readonly trailingSlot: HTMLDivElement | null
+  readonly showCloseButton: boolean
+  readonly registerTitle: (id?: string) => () => void
+}
+
+const AdaptiveActionBarOverflowContext =
+  /*#__PURE__*/ createContext<AdaptiveActionBarOverflowContextValue | null>(
+    null,
+  )
+
+const AdaptiveActionBarOverflowSlotContext =
+  /*#__PURE__*/ createContext<AdaptiveActionBarOverflowSlotContextValue | null>(
+    null,
+  )
+
+const AdaptiveActionBarOverflowInsideHeaderContext =
+  /*#__PURE__*/ createContext<boolean>(false)
+
+function useAdaptiveActionBarOverflow(): AdaptiveActionBarOverflowContextValue {
   return useRequiredContext(
-    AdaptiveActionBarOverflowDisabledContext,
+    AdaptiveActionBarOverflowContext,
     "AdaptiveActionBarOverflow parts",
     "<AdaptiveActionBarOverflow>",
   )
@@ -152,23 +225,28 @@ function useAdaptiveActionBarOverflowDisabled(): boolean {
 
 function ActionBarOverflowOpenTracker({
   overflowId,
+  open,
 }: {
   readonly overflowId: string
+  readonly open: boolean
 }) {
   const { setOverflowOpen } = useAdaptiveActionBarActions()
-  const { state } = useActionSheetMenu<AdaptiveActionBarOverflowSurface>()
 
   useIsomorphicLayoutEffect(() => {
-    setOverflowOpen(overflowId, state.open)
+    setOverflowOpen(overflowId, open)
     return () => {
       setOverflowOpen(overflowId, false)
     }
-  }, [overflowId, setOverflowOpen, state.open])
+  }, [open, overflowId, setOverflowOpen])
 
   return null
 }
 
-interface AdaptiveActionBarOverflowBaseProps {
+export interface AdaptiveActionBarOverflowProps<
+  TBreakpoint extends string = Breakpoint,
+> {
+  readonly responsive?:
+    ResponsiveInput<AdaptiveActionBarOverflowSurface, TBreakpoint> | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -189,32 +267,21 @@ interface AdaptiveActionBarOverflowBaseProps {
   readonly closeParentOnEsc?: boolean | undefined
   readonly onItemHighlighted?:
     MenuPrimitive.Root.Props["onItemHighlighted"] | undefined
+  readonly subMode?: MenuListSubMode | undefined
   readonly drawerProps?: AdaptiveActionBarOverflowDrawerProps | undefined
   readonly children?: ReactNode | undefined
 }
 
-export type AdaptiveActionBarOverflowProps<
-  TBreakpoint extends string = Breakpoint,
-> = AdaptiveActionBarOverflowBaseProps &
-  SheetSurfaceOptInProps<
-    "dropdown",
-    ActionSheetSheetSurfaceAdapter,
-    AdaptiveActionBarOverflowSheetProps,
-    TBreakpoint
-  >
-
 /**
- * Responsive Overflow menu for `AdaptiveActionBar` composing
- * `AdaptiveDropdownMenu` directly (`0 B` stock `Sheet` and `0 B` drill-down by
- * default; opt-in `sheetSurface={actionSheetSheetSurface}` for single-portal
- * Sheet drill-down), preserving flat-literal Drawer edge inheritance and strict
- * portal `CompositeList` isolation.
+ * Responsive Overflow menu for `AdaptiveActionBar` composing `<Adaptive>`,
+ * `useAdaptiveOverlay`, stock `DropdownMenu` / `Drawer`, and polymorphic
+ * `<MenuList>` (`0 B` stock `Sheet` and `0 B` `sheet-surface`), preserving
+ * flat-literal Drawer edge inheritance and Escape suppression while open.
  */
 export function AdaptiveActionBarOverflow<
   TBreakpoint extends string = Breakpoint,
 >({
   responsive,
-  sheetSurface,
   open,
   defaultOpen,
   onOpenChange,
@@ -227,12 +294,13 @@ export function AdaptiveActionBarOverflow<
   orientation,
   closeParentOnEsc,
   onItemHighlighted,
+  subMode = "drilldown",
   drawerProps,
-  sheetProps,
   children,
 }: AdaptiveActionBarOverflowProps<TBreakpoint>) {
   const overflowId = useId()
   const actionBarConfig = useAdaptiveActionBarConfig()
+  const defaultResponsive = use(ResponsiveDefaultResponsiveContext)
 
   const normalizedDrawerProps = useMemo(
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
@@ -240,55 +308,134 @@ export function AdaptiveActionBarOverflow<
   )
 
   const effectiveDisabled = disabled || actionBarConfig.disabled
-
-  // Inherit the outer Drawer edge for bare "drawer" / fallback resolutions while
-  // letting explicit "drawer-<edge>" literals override it and keeping
-  // defaultResponsive validation on its single deduplicated path.
   const inheritedDrawerEdge =
     actionBarConfig.surface === "drawer" ? actionBarConfig.edge : undefined
 
-  const dropdownProps =
-    sheetSurface !== undefined
-      ? ({
-          responsive,
-          sheetSurface,
-          sheetProps,
-        } as const)
-      : ({
-          responsive,
-        } as const)
+  const usesDefaultAdaptiveBranches =
+    responsive === undefined && defaultResponsive === undefined
+  const effectiveResponsive = usesDefaultAdaptiveBranches
+    ? (DEFAULT_OVERFLOW_RESPONSIVE as ResponsiveOverlayInput<
+        "dropdown",
+        TBreakpoint
+      >)
+    : (responsive as
+        ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined)
+
+  const overlay = useAdaptiveOverlay<"dropdown", unknown, TBreakpoint>({
+    responsive: effectiveResponsive,
+    nativeSurface: "dropdown",
+    defaultDrawerEdge: inheritedDrawerEdge,
+    allowSheet: false,
+    open,
+    defaultOpen,
+    onOpenChange,
+    onOpenChangeComplete,
+    disabled: effectiveDisabled,
+    modal,
+    defaultModal: DEFAULT_OVERFLOW_MODAL,
+    actionsRef,
+    componentName: "AdaptiveActionBarOverflow",
+  })
+
+  const drilldown = useDrilldown<string>({ defaultView: "root" })
+  const surface: AdaptiveActionBarOverflowSurface =
+    overlay.surface === "dropdown" ? "dropdown" : "drawer"
+  const edge = surface === "dropdown" ? undefined : overlay.edge
+
+  const overflowContext = useMemo<AdaptiveActionBarOverflowContextValue>(
+    () => ({
+      surface,
+      edge,
+      disabled: effectiveDisabled,
+      open: overlay.open,
+      subMode,
+      drilldown,
+      close: overlay.close,
+      triggerId: overlay.trigger.id,
+      attachTriggerElement: overlay.trigger.ref,
+      onTriggerClick: overlay.trigger.onClick,
+      attachContentElement: overlay.content.ref,
+      contentFinalFocus: overlay.content.finalFocus,
+      contentSwapped: overlay.content["data-adaptive-swapped"],
+      contentNonModal: overlay.content["data-non-modal"],
+    }),
+    [
+      drilldown,
+      edge,
+      effectiveDisabled,
+      overlay.close,
+      overlay.content,
+      overlay.open,
+      overlay.trigger,
+      subMode,
+      surface,
+    ],
+  )
+
+  const drawerRootProps =
+    subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
+  const drawerSnapPoints = resolveOverflowDrawerSnapPoints(
+    normalizedDrawerProps,
+    edge,
+  )
+
+  const dropdownTree = (
+    <DropdownMenu
+      open={overlay.root.open}
+      modal={overlay.modal === true}
+      actionsRef={overlay.root.actionsRef}
+      onOpenChange={
+        overlay.root.onOpenChange as MenuPrimitive.Root.Props["onOpenChange"]
+      }
+      onOpenChangeComplete={overlay.root.onOpenChangeComplete}
+      disabled={effectiveDisabled}
+      loopFocus={loopFocus}
+      highlightItemOnHover={highlightItemOnHover}
+      orientation={orientation}
+      closeParentOnEsc={closeParentOnEsc}
+      onItemHighlighted={onItemHighlighted}
+    >
+      {children}
+    </DropdownMenu>
+  )
+
+  const drawerTree = (
+    <Drawer
+      open={drawerRootProps.open}
+      modal={overlay.modal}
+      swipeDirection={overlay.drawerSwipeDirection}
+      showSwipeHandle={normalizedDrawerProps?.showSwipeHandle ?? true}
+      disablePointerDismissal={normalizedDrawerProps?.disablePointerDismissal}
+      snapPoints={drawerSnapPoints.snapPoints}
+      snapPoint={drawerSnapPoints.snapPoint}
+      defaultSnapPoint={drawerSnapPoints.defaultSnapPoint}
+      onSnapPointChange={drawerSnapPoints.onSnapPointChange}
+      snapToSequentialPoints={drawerSnapPoints.snapToSequentialPoints}
+      actionsRef={drawerRootProps.actionsRef}
+      onOpenChange={
+        drawerRootProps.onOpenChange as DrawerPrimitive.Root.Props["onOpenChange"]
+      }
+      onOpenChangeComplete={drawerRootProps.onOpenChangeComplete}
+    >
+      {children}
+    </Drawer>
+  )
 
   return (
-    <AdaptiveActionBarOverflowDisabledContext value={effectiveDisabled}>
-      <ActionSheetDefaultDrawerEdgeContext value={inheritedDrawerEdge}>
-        <ActionSheetContentIdentityContext value={ACTION_BAR_OVERFLOW_IDENTITY}>
-          <AdaptiveDropdownMenu<unknown, TBreakpoint>
-            open={open}
-            defaultOpen={defaultOpen}
-            onOpenChange={onOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
-            modal={modal}
-            disabled={effectiveDisabled}
-            loopFocus={loopFocus}
-            highlightItemOnHover={highlightItemOnHover}
-            orientation={orientation}
-            closeParentOnEsc={closeParentOnEsc}
-            onItemHighlighted={onItemHighlighted}
-            drawerProps={normalizedDrawerProps}
-            {...(dropdownProps as SheetSurfaceOptInProps<
-              "dropdown",
-              ActionSheetSheetSurfaceAdapter,
-              AdaptiveActionBarOverflowSheetProps,
-              TBreakpoint
-            >)}
-          >
-            <ActionBarOverflowOpenTracker overflowId={overflowId} />
-            {children}
-          </AdaptiveDropdownMenu>
-        </ActionSheetContentIdentityContext>
-      </ActionSheetDefaultDrawerEdgeContext>
-    </AdaptiveActionBarOverflowDisabledContext>
+    <AdaptiveActionBarOverflowContext value={overflowContext}>
+      <ActionBarOverflowOpenTracker
+        overflowId={overflowId}
+        open={overlay.open}
+      />
+      {usesDefaultAdaptiveBranches ? (
+        <Adaptive overlay={overlay} base={drawerTree} md={dropdownTree} />
+      ) : (
+        <Adaptive
+          overlay={responsive !== undefined ? overlay : undefined}
+          base={surface === "dropdown" ? dropdownTree : drawerTree}
+        />
+      )}
+    </AdaptiveActionBarOverflowContext>
   )
 }
 
@@ -307,24 +454,40 @@ export function AdaptiveActionBarOverflowTrigger({
   disabled: disabledProp,
   focusableWhenDisabled = true,
   "aria-label": ariaLabel,
+  onClick,
   children,
   ref,
   ...props
 }: AdaptiveActionBarOverflowTriggerProps) {
   const actionBarConfig = useAdaptiveActionBarConfig()
-  const overflowDisabled = useAdaptiveActionBarOverflowDisabled()
-  const { state: menuState } =
-    useActionSheetMenu<AdaptiveActionBarOverflowSurface>()
+  const {
+    surface,
+    edge,
+    disabled: overflowDisabled,
+    triggerId,
+    attachTriggerElement,
+    onTriggerClick,
+  } = useAdaptiveActionBarOverflow()
   const resolvedSize = size ?? (children === undefined ? "icon-sm" : "sm")
+  const isDisabled = Boolean(disabledProp) || overflowDisabled
+  const triggerRef = useMergedRefs<HTMLElement>(attachTriggerElement)
+
+  const handleTriggerClick = (event: MouseEvent<HTMLElement>) => {
+    if (isDisabled) {
+      event.preventDefault()
+      return
+    }
+    onTriggerClick(event)
+  }
 
   return (
     <ToolbarPrimitive.Button
       ref={ref}
       data-slot="adaptive-action-bar-overflow-trigger"
-      data-surface={menuState.surface}
-      data-edge={menuState.edge}
+      data-surface={surface}
+      data-edge={edge}
       data-bar-surface={actionBarConfig.surface}
-      disabled={Boolean(disabledProp) || overflowDisabled}
+      disabled={isDisabled}
       focusableWhenDisabled={focusableWhenDisabled}
       aria-label={
         ariaLabel ?? (children === undefined ? "More actions" : undefined)
@@ -333,10 +496,31 @@ export function AdaptiveActionBarOverflowTrigger({
         "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-[''] data-disabled:opacity-50",
         className,
       )}
+      onClick={(event) => {
+        if (isDisabled) {
+          event.preventDefault()
+          return
+        }
+        onClick?.(event)
+      }}
       render={
-        <AdaptiveDropdownMenuTrigger
-          render={<Button variant={variant} size={resolvedSize} />}
-        />
+        surface === "dropdown" ? (
+          <DropdownMenuTrigger
+            id={triggerId}
+            ref={triggerRef}
+            onClick={handleTriggerClick}
+            disabled={isDisabled && !focusableWhenDisabled}
+            render={<Button variant={variant} size={resolvedSize} />}
+          />
+        ) : (
+          <DrawerTrigger
+            id={triggerId}
+            ref={triggerRef}
+            onClick={handleTriggerClick}
+            disabled={isDisabled && !focusableWhenDisabled}
+            render={<Button variant={variant} size={resolvedSize} />}
+          />
+        )
       }
       {...props}
     >
@@ -345,8 +529,20 @@ export function AdaptiveActionBarOverflowTrigger({
   )
 }
 
-export type AdaptiveActionBarOverflowContentProps =
-  AdaptiveDropdownMenuContentProps
+export interface AdaptiveActionBarOverflowContentProps extends Omit<
+  ComponentProps<typeof DropdownMenuContent>,
+  "className" | "style" | "children" | "render" | "ref"
+> {
+  readonly defaultAriaLabel?: string | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly className?: string | undefined
+  readonly children?: ReactNode | undefined
+  readonly render?:
+    | MenuPrimitive.Popup.Props["render"]
+    | DrawerPrimitive.Popup.Props["render"]
+    | undefined
+  readonly ref?: Ref<HTMLDivElement> | undefined
+}
 
 export function AdaptiveActionBarOverflowContent({
   side = "top",
@@ -354,79 +550,330 @@ export function AdaptiveActionBarOverflowContent({
   sideOffset = 4,
   alignOffset = 0,
   defaultAriaLabel = "More actions",
+  showCloseButton = false,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  render,
+  children,
+  ref,
   ...props
 }: AdaptiveActionBarOverflowContentProps) {
-  useAdaptiveActionBarOverflowDisabled()
+  const overflow = useAdaptiveActionBarOverflow()
+  const titleRegistry = useTitleRegistry()
+  const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
+  const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
+  const mergedContentRef = useMergedRefs<HTMLDivElement>(
+    overflow.attachContentElement as Ref<HTMLDivElement>,
+    ref,
+  )
+
+  const slotContext = useMemo<AdaptiveActionBarOverflowSlotContextValue>(
+    () => ({
+      leadingSlot,
+      trailingSlot,
+      showCloseButton,
+      registerTitle: titleRegistry.registerTitle,
+    }),
+    [leadingSlot, showCloseButton, titleRegistry.registerTitle, trailingSlot],
+  )
+
+  if (overflow.surface === "dropdown") {
+    return (
+      <DropdownMenuContent
+        ref={mergedContentRef}
+        finalFocus={overflow.contentFinalFocus}
+        data-adaptive-swapped={overflow.contentSwapped}
+        data-non-modal={overflow.contentNonModal}
+        data-surface="dropdown"
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
+        alignOffset={alignOffset}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        render={render as MenuPrimitive.Popup.Props["render"]}
+        className={className}
+        {...props}
+      >
+        {children}
+      </DropdownMenuContent>
+    )
+  }
+
+  const fallbackAriaLabel =
+    ariaLabel === undefined &&
+    ariaLabelledBy === undefined &&
+    !titleRegistry.hasMountedTitle
+      ? defaultAriaLabel
+      : ariaLabel
+
   return (
-    <AdaptiveDropdownMenuContent
-      side={side}
-      align={align}
-      sideOffset={sideOffset}
-      alignOffset={alignOffset}
-      defaultAriaLabel={defaultAriaLabel}
-      {...props}
-    />
+    <DrawerContent
+      ref={mergedContentRef}
+      finalFocus={overflow.contentFinalFocus}
+      data-adaptive-swapped={overflow.contentSwapped}
+      data-non-modal={overflow.contentNonModal}
+      data-surface="drawer"
+      data-edge={overflow.edge}
+      aria-label={fallbackAriaLabel}
+      aria-labelledby={ariaLabelledBy}
+      render={render as DrawerPrimitive.Popup.Props["render"]}
+      className={className}
+      {...(props as Omit<
+        DrawerPrimitive.Popup.Props,
+        | "children"
+        | "className"
+        | "finalFocus"
+        | "ref"
+        | "render"
+        | "aria-label"
+        | "aria-labelledby"
+      >)}
+    >
+      <AdaptiveActionBarOverflowSlotContext value={slotContext}>
+        <div
+          ref={setLeadingSlot}
+          data-slot="adaptive-action-bar-overflow-leading"
+          className="contents"
+        />
+        <div
+          data-slot="adaptive-action-bar-overflow-body"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
+        >
+          <MenuList
+            subMode={overflow.subMode}
+            drilldown={overflow.drilldown}
+            onClose={overflow.close}
+          >
+            {children}
+          </MenuList>
+        </div>
+        <div
+          ref={setTrailingSlot}
+          data-slot="adaptive-action-bar-overflow-trailing"
+          className="contents"
+        />
+      </AdaptiveActionBarOverflowSlotContext>
+      {showCloseButton ? (
+        <DrawerClose
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="absolute top-3 end-3 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+            />
+          }
+        >
+          <XIcon aria-hidden="true" />
+          <span className="sr-only">Close</span>
+        </DrawerClose>
+      ) : null}
+    </DrawerContent>
   )
 }
 
-export type AdaptiveActionBarOverflowGroupProps = AdaptiveDropdownMenuGroupProps
-export type AdaptiveActionBarOverflowLabelProps = AdaptiveDropdownMenuLabelProps
-export type AdaptiveActionBarOverflowItemState = AdaptiveDropdownMenuItemState
-export type AdaptiveActionBarOverflowSelectableItemState =
-  AdaptiveDropdownMenuSelectableItemState
-export type AdaptiveActionBarOverflowSubTriggerState =
-  AdaptiveDropdownMenuSubTriggerState
-export type AdaptiveActionBarOverflowSubContentState =
-  AdaptiveDropdownMenuSubContentState
-export type AdaptiveActionBarOverflowItemProps = AdaptiveDropdownMenuItemProps
-export type AdaptiveActionBarOverflowCheckboxItemProps =
-  AdaptiveDropdownMenuCheckboxItemProps
-export type AdaptiveActionBarOverflowRadioGroupProps =
-  AdaptiveDropdownMenuRadioGroupProps
-export type AdaptiveActionBarOverflowRadioItemProps =
-  AdaptiveDropdownMenuRadioItemProps
-export type AdaptiveActionBarOverflowSeparatorProps =
-  AdaptiveDropdownMenuSeparatorProps
-export type AdaptiveActionBarOverflowShortcutProps =
-  AdaptiveDropdownMenuShortcutProps
-export type AdaptiveActionBarOverflowSubProps = AdaptiveDropdownMenuSubProps
-export type AdaptiveActionBarOverflowSubTriggerProps =
-  AdaptiveDropdownMenuSubTriggerProps
-export type AdaptiveActionBarOverflowSubContentProps =
-  AdaptiveDropdownMenuSubContentProps
-export type AdaptiveActionBarOverflowHeaderProps =
-  AdaptiveDropdownMenuHeaderProps
-export type AdaptiveActionBarOverflowTitleProps = AdaptiveDropdownMenuTitleProps
-export type AdaptiveActionBarOverflowDescriptionProps =
-  AdaptiveDropdownMenuDescriptionProps
-export type AdaptiveActionBarOverflowFooterProps =
-  AdaptiveDropdownMenuFooterProps
-export type AdaptiveActionBarOverflowCloseProps = AdaptiveDropdownMenuCloseProps
+export type AdaptiveActionBarOverflowGroupProps = MenuGroupProps
+export type AdaptiveActionBarOverflowLabelProps = MenuLabelProps
+export type AdaptiveActionBarOverflowItemProps = MenuItemProps
+export type AdaptiveActionBarOverflowCheckboxItemProps = MenuCheckboxItemProps
+export type AdaptiveActionBarOverflowRadioGroupProps = MenuRadioGroupProps
+export type AdaptiveActionBarOverflowRadioItemProps = MenuRadioItemProps
+export type AdaptiveActionBarOverflowSeparatorProps = MenuSeparatorProps
+export type AdaptiveActionBarOverflowShortcutProps = MenuShortcutProps
+export type AdaptiveActionBarOverflowSubProps = MenuSubProps
+export type AdaptiveActionBarOverflowSubTriggerProps = MenuSubTriggerProps
+export type AdaptiveActionBarOverflowSubContentProps = MenuSubContentProps
 
-export const AdaptiveActionBarOverflowGroup = AdaptiveDropdownMenuGroup
-export const AdaptiveActionBarOverflowLabel = AdaptiveDropdownMenuLabel
-export const AdaptiveActionBarOverflowItem = AdaptiveDropdownMenuItem
-export const AdaptiveActionBarOverflowCheckboxItem =
-  AdaptiveDropdownMenuCheckboxItem
-export const AdaptiveActionBarOverflowRadioGroup =
-  AdaptiveDropdownMenuRadioGroup
-export const AdaptiveActionBarOverflowRadioItem = AdaptiveDropdownMenuRadioItem
-export const AdaptiveActionBarOverflowSeparator = AdaptiveDropdownMenuSeparator
-export const AdaptiveActionBarOverflowShortcut = AdaptiveDropdownMenuShortcut
-export const AdaptiveActionBarOverflowSub = AdaptiveDropdownMenuSub
-export const AdaptiveActionBarOverflowSubTrigger =
-  AdaptiveDropdownMenuSubTrigger
+export const AdaptiveActionBarOverflowGroup = MenuGroup
+export const AdaptiveActionBarOverflowLabel = MenuLabel
+export const AdaptiveActionBarOverflowItem = MenuItem
+export const AdaptiveActionBarOverflowCheckboxItem = MenuCheckboxItem
+export const AdaptiveActionBarOverflowRadioGroup = MenuRadioGroup
+export const AdaptiveActionBarOverflowRadioItem = MenuRadioItem
+export const AdaptiveActionBarOverflowSeparator = MenuSeparator
+export const AdaptiveActionBarOverflowShortcut = MenuShortcut
+export const AdaptiveActionBarOverflowSub = MenuSub
+export const AdaptiveActionBarOverflowSubTrigger = MenuSubTrigger
 
 export function AdaptiveActionBarOverflowSubContent({
   alignOffset = -3,
   ...props
 }: AdaptiveActionBarOverflowSubContentProps) {
-  return <AdaptiveDropdownMenuSubContent alignOffset={alignOffset} {...props} />
+  return <MenuSubContent alignOffset={alignOffset} {...props} />
 }
 
-export const AdaptiveActionBarOverflowHeader = AdaptiveDropdownMenuHeader
-export const AdaptiveActionBarOverflowTitle = AdaptiveDropdownMenuTitle
-export const AdaptiveActionBarOverflowDescription =
-  AdaptiveDropdownMenuDescription
-export const AdaptiveActionBarOverflowFooter = AdaptiveDropdownMenuFooter
-export const AdaptiveActionBarOverflowClose = AdaptiveDropdownMenuClose
+export type AdaptiveActionBarOverflowHeaderProps = ComponentProps<
+  typeof DrawerHeader
+>
+
+export function AdaptiveActionBarOverflowHeader({
+  className,
+  children,
+  ...props
+}: AdaptiveActionBarOverflowHeaderProps) {
+  const overflow = useAdaptiveActionBarOverflow()
+  const slotContext = use(AdaptiveActionBarOverflowSlotContext)
+
+  if (overflow.surface === "dropdown") {
+    return null
+  }
+
+  const closeClearanceClass = !slotContext?.showCloseButton
+    ? undefined
+    : isVerticalEdge(overflow.edge)
+      ? "px-12"
+      : "pe-12"
+
+  const headerElement = (
+    <AdaptiveActionBarOverflowInsideHeaderContext value={true}>
+      <DrawerHeader
+        data-surface="drawer"
+        data-edge={overflow.edge}
+        className={cn("md:text-start", closeClearanceClass, className)}
+        {...props}
+      >
+        {children}
+      </DrawerHeader>
+    </AdaptiveActionBarOverflowInsideHeaderContext>
+  )
+
+  return renderInOptionalSlot(
+    headerElement,
+    slotContext !== null,
+    slotContext?.leadingSlot,
+  )
+}
+
+export type AdaptiveActionBarOverflowTitleProps = ComponentProps<
+  typeof DrawerTitle
+>
+
+export function AdaptiveActionBarOverflowTitle(
+  props: AdaptiveActionBarOverflowTitleProps,
+) {
+  const overflow = useAdaptiveActionBarOverflow()
+  const slotContext = use(AdaptiveActionBarOverflowSlotContext)
+  const insideHeader = use(AdaptiveActionBarOverflowInsideHeaderContext)
+  const registerTitle = slotContext?.registerTitle
+
+  useIsomorphicLayoutEffect(() => {
+    if (overflow.surface === "dropdown" || registerTitle === undefined) {
+      return
+    }
+    return registerTitle(props.id)
+  }, [overflow.surface, props.id, registerTitle])
+
+  if (overflow.surface === "dropdown") {
+    return null
+  }
+
+  const titleElement = (
+    <DrawerTitle data-surface="drawer" data-edge={overflow.edge} {...props} />
+  )
+
+  return renderInOptionalSlot(
+    titleElement,
+    !insideHeader && slotContext !== null,
+    slotContext?.leadingSlot,
+  )
+}
+
+export type AdaptiveActionBarOverflowDescriptionProps = ComponentProps<
+  typeof DrawerDescription
+>
+
+export function AdaptiveActionBarOverflowDescription(
+  props: AdaptiveActionBarOverflowDescriptionProps,
+) {
+  const overflow = useAdaptiveActionBarOverflow()
+  const slotContext = use(AdaptiveActionBarOverflowSlotContext)
+  const insideHeader = use(AdaptiveActionBarOverflowInsideHeaderContext)
+
+  if (overflow.surface === "dropdown") {
+    return null
+  }
+
+  const descriptionElement = (
+    <DrawerDescription
+      data-surface="drawer"
+      data-edge={overflow.edge}
+      {...props}
+    />
+  )
+
+  return renderInOptionalSlot(
+    descriptionElement,
+    !insideHeader && slotContext !== null,
+    slotContext?.leadingSlot,
+  )
+}
+
+export type AdaptiveActionBarOverflowFooterProps = ComponentProps<
+  typeof DrawerFooter
+>
+
+export function AdaptiveActionBarOverflowFooter({
+  className,
+  children,
+  ...props
+}: AdaptiveActionBarOverflowFooterProps) {
+  const overflow = useAdaptiveActionBarOverflow()
+  const slotContext = use(AdaptiveActionBarOverflowSlotContext)
+
+  if (overflow.surface === "dropdown") {
+    return null
+  }
+
+  const footerElement = (
+    <DrawerFooter
+      data-surface="drawer"
+      data-edge={overflow.edge}
+      className={className}
+      {...props}
+    >
+      {children}
+    </DrawerFooter>
+  )
+
+  return renderInOptionalSlot(
+    footerElement,
+    slotContext !== null,
+    slotContext?.trailingSlot,
+  )
+}
+
+export type AdaptiveActionBarOverflowCloseProps = ComponentProps<
+  typeof DrawerClose
+>
+
+export function AdaptiveActionBarOverflowClose({
+  render,
+  className,
+  ...props
+}: AdaptiveActionBarOverflowCloseProps) {
+  const overflow = useAdaptiveActionBarOverflow()
+
+  if (overflow.surface === "dropdown") {
+    return null
+  }
+
+  return (
+    <DrawerClose
+      data-surface="drawer"
+      data-edge={overflow.edge}
+      render={
+        render ?? (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full any-pointer-coarse:min-h-11"
+          />
+        )
+      }
+      className={className}
+      {...props}
+    />
+  )
+}

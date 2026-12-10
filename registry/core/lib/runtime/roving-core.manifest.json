@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["responsive", "foundation"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across ActionSheet menus and pickers.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across MenuList and pickers.",
   "meta": {
     "base": "base",
     "tier": 1

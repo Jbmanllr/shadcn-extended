@@ -838,7 +838,7 @@ export type NavbarLabelProps = useRender.ComponentProps<
  * Lightweight text label (`<span>`, `data-slot="navbar-label"`) that adapts
  * cleanly to **Bar Item Display** (`icon-label`, `stacked`, `icon`, `label`)
  * and minimized states across `<NavbarLink>`, stock `Button`, stock
- * `NavigationMenu`, and `AdaptiveNavigationMenu` without JSX inspection.
+ * `NavigationMenu`, and `NavList` without JSX inspection.
  */
 export function NavbarLabel({
   className,
