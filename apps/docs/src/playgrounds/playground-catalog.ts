@@ -1,4 +1,5 @@
 export const PLAYGROUND_SLUGS = [
+  "adaptive",
   "navbar",
   "time-pickers",
   "faceted-filter",
@@ -21,6 +22,29 @@ export interface PlaygroundCatalogEntry {
 }
 
 export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
+  {
+    slug: "adaptive",
+    name: "Adaptive Composer Studio",
+    cardTitle: "Adaptive Composer Studio",
+    pageTitle: "Adaptive Composer Studio — Systheme",
+    eyebrow: "Interactive Builder",
+    cardDescription:
+      "Assign any stock or Systheme component and edge position to any Breakpoint, scrub viewport widths live even while overlays are open, and copy generated runtime TSX.",
+    metaDescription:
+      "Interactive Adaptive Composer Studio: assign any component and edge position to any Breakpoint, test live open swaps, and generate copy-paste TSX.",
+    highlights: [
+      "6 Breakpoints",
+      "Edge & Position",
+      "Live Viewport Scrubber",
+      "Runtime TSX Codegen",
+    ],
+    ctaLabel: "Open Adaptive Composer",
+    sourcePaths: [
+      "apps/docs/src/playgrounds/adaptive-builder-playground.tsx",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-model.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-stage.tsx",
+    ],
+  },
   {
     slug: "navbar",
     name: "Navbar Playground",

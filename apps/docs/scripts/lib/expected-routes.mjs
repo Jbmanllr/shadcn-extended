@@ -9,6 +9,7 @@ export const CORE_PUBLIC_ROUTES = Object.freeze([
 ])
 
 export const REQUIRED_PLAYGROUND_ROUTES = Object.freeze([
+  "/playgrounds/adaptive",
   "/playgrounds/navbar",
   "/playgrounds/time-pickers",
   "/playgrounds/faceted-filter",

@@ -1,5 +1,6 @@
 import {
   ArrowRightIcon,
+  BlocksIcon,
   CalendarClockIcon,
   FilterIcon,
   LayersIcon,
@@ -17,6 +18,7 @@ import {
 
 const PLAYGROUND_ICONS: Readonly<Record<PlaygroundSlug, typeof PanelTopIcon>> =
   {
+    adaptive: BlocksIcon,
     navbar: PanelTopIcon,
     "time-pickers": CalendarClockIcon,
     "faceted-filter": FilterIcon,

@@ -17,6 +17,12 @@ import {
   PLAYGROUND_CATALOG_BY_SLUG,
 } from "../playgrounds/playground-catalog"
 
+const AdaptiveBuilderPlayground = lazy(() =>
+  import("../playgrounds/adaptive-builder-playground").then((mod) => ({
+    default: mod.AdaptiveBuilderPlayground,
+  })),
+)
+
 const NavbarPlayground = lazy(() =>
   import("../playgrounds/navbar-playground").then((mod) => ({
     default: mod.NavbarPlayground,
@@ -89,6 +95,20 @@ export default function PlaygroundSlugPage() {
 
   const handleBackToPlaygrounds = () => {
     void navigate("/playgrounds")
+  }
+
+  if (slug === "adaptive") {
+    return (
+      <ShowcaseShell activeNav="playgrounds">
+        <Suspense fallback={<PlaygroundLoadingFallback />}>
+          <AdaptiveBuilderPlayground
+            onBackToShowcase={handleBackToPlaygrounds}
+            backLabel="Back to Playgrounds"
+            asMain={false}
+          />
+        </Suspense>
+      </ShowcaseShell>
+    )
   }
 
   if (slug === "navbar") {

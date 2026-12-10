@@ -7,6 +7,17 @@ import { describe, expect, it } from "vitest"
 
 import reactRouterConfig from "../../react-router.config"
 import {
+  ADAPTIVE_BUILDER_PRESETS,
+  buildSimulatedBreakpoints,
+  generateAdaptiveRuntimeCode,
+  generateInstallCommand,
+  INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  resolveBuilderCascade,
+  widthPxToBreakpoint,
+  type AdaptiveBuilderConfig,
+} from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
+import {
   PLAYGROUND_CATALOG,
   PLAYGROUND_SLUGS,
 } from "../../src/playgrounds/playground-catalog"
@@ -273,8 +284,8 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
     expect(robots?.content).toBe("noindex, nofollow")
   })
 
-  it("renders /playgrounds index wrapped in ShowcaseShell linking to all 4 playgrounds", () => {
-    expect(PLAYGROUND_CATALOG).toHaveLength(4)
+  it("renders /playgrounds index wrapped in ShowcaseShell linking to all 5 playgrounds", () => {
+    expect(PLAYGROUND_CATALOG).toHaveLength(5)
 
     const html = renderToStaticMarkup(
       createElement(
@@ -357,6 +368,16 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(facetHtml).toContain("<h4")
       expect(facetHtml).toContain("1,200 flat items")
 
+      const adaptiveHtml = await renderSlug("adaptive")
+      expect(adaptiveHtml.match(/<header\b/g) ?? []).toHaveLength(1)
+      expect(adaptiveHtml.match(/<main\b/g) ?? []).toHaveLength(1)
+      expect(adaptiveHtml).toContain(
+        'data-testid="adaptive-builder-playground-root"',
+      )
+      expect(adaptiveHtml).toContain("Adaptive Composer Studio")
+      expect(adaptiveHtml).toContain("Back to Playgrounds")
+      expect(adaptiveHtml).toContain("Generated runtime TSX")
+
       const cascadeHtml = await renderSlug("resolution-cascade")
       expect(cascadeHtml.match(/<header\b/g) ?? []).toHaveLength(1)
       expect(cascadeHtml.match(/<main\b/g) ?? []).toHaveLength(1)
@@ -370,4 +391,91 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(unknownHtml).toContain("Page not found")
     },
   )
+})
+
+describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
+  it("resolves mobile-first breakpoint inheritance, width mapping, and simulated breakpoints", () => {
+    const resolved = resolveBuilderCascade(INITIAL_ADAPTIVE_BUILDER_CONFIG)
+    expect(resolved.base.assignment?.component).toBe("drawer")
+    expect(resolved.base.isExplicit).toBe(true)
+    expect(resolved.sm.assignment?.component).toBe("sheet")
+    expect(resolved.md.assignment?.component).toBe("sheet")
+    expect(resolved.md.isExplicit).toBe(false)
+    expect(resolved.md.sourceBreakpoint).toBe("sm")
+    expect(resolved.lg.assignment?.component).toBe("dialog")
+    expect(resolved["2xl"].sourceBreakpoint).toBe("lg")
+
+    expect(widthPxToBreakpoint(375)).toBe("base")
+    expect(widthPxToBreakpoint(640)).toBe("sm")
+    expect(widthPxToBreakpoint(768)).toBe("md")
+    expect(widthPxToBreakpoint(1024)).toBe("lg")
+    expect(widthPxToBreakpoint(1280)).toBe("xl")
+    expect(widthPxToBreakpoint(1536)).toBe("2xl")
+
+    expect(buildSimulatedBreakpoints("md")).toEqual({
+      sm: "1px",
+      md: "2px",
+      lg: "99993px",
+      xl: "99994px",
+      "2xl": "99995px",
+    })
+  })
+
+  it("generates minimal runtime TSX and CLI install commands for pure layouts, overlays, selection, and 2xl spreads", () => {
+    const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "cards-table-split",
+    )!
+    const layoutCode = generateAdaptiveRuntimeCode(layoutPreset.config)
+    expect(layoutCode).toContain(
+      'import { Adaptive } from "@/components/ui/adaptive"',
+    )
+    expect(layoutCode).not.toContain("useAdaptiveOverlay")
+    expect(layoutCode).not.toContain("useAdaptiveSelection")
+    expect(generateInstallCommand(layoutPreset.config)).toBe(
+      "pnpm dlx shadcn@latest add @systheme/adaptive card badge",
+    )
+
+    const selectionPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "accordion-tabs",
+    )!
+    const selectionCode = generateAdaptiveRuntimeCode(selectionPreset.config)
+    expect(selectionCode).toContain(
+      'const section = useAdaptiveSelection("overview")',
+    )
+    expect(selectionCode).toContain("<Accordion {...section.accordion}>")
+    expect(selectionCode).toContain("<Tabs {...section.tabs}>")
+
+    const custom2xlConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: { component: "drawer", edge: "left", showSwipeHandle: false },
+        sm: null,
+        md: { component: "popover", edge: "top", align: "end" },
+        lg: null,
+        xl: null,
+        "2xl": { component: "none" },
+      },
+      includeOverlaySync: true,
+    }
+    const customCode = generateAdaptiveRuntimeCode(custom2xlConfig)
+    expect(customCode).toContain('swipeDirection="left"')
+    expect(customCode).toContain('side="top" align="end"')
+    expect(customCode).toContain("overlay={overlay}")
+    expect(customCode).toContain('{...{ "2xl": null }}')
+  })
+
+  it("renders AdaptiveBuilderPlayground cleanly without router context and without extra landmarks", () => {
+    const html = renderToStaticMarkup(
+      createElement(AdaptiveBuilderPlayground, {
+        onBackToShowcase: () => {},
+        backLabel: "Back to Playgrounds",
+        asMain: false,
+      }),
+    )
+
+    expect(html).toContain("Adaptive Composer Studio")
+    expect(html).toContain("Generated runtime TSX")
+    expect(html).toContain('data-testid="adaptive-builder-live-output"')
+    expect(html).not.toContain("<main")
+    expect(html).not.toContain("<header")
+  })
 })

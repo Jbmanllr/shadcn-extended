@@ -1,0 +1,752 @@
+"use client"
+
+import { useMemo, useState, type ReactNode } from "react"
+import { CheckCircle2Icon, ShieldAlertIcon, SparklesIcon } from "lucide-react"
+
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  CommandPanel,
+  CommandPanelCollection,
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+import type { Breakpoint } from "@/lib/responsive-config"
+
+import {
+  BUILDER_BREAKPOINTS,
+  buildOverlayResponsiveMap,
+  buildSimulatedBreakpoints,
+  configUsesOverlay,
+  configUsesSelection,
+  edgeToSwipeDirection,
+  getRealBreakpoints,
+  type AdaptiveBuilderConfig,
+  type BuilderSlotAssignment,
+} from "./adaptive-builder-model"
+
+interface SampleProject {
+  readonly id: string
+  readonly name: string
+  readonly owner: string
+  readonly status: "Active" | "Review" | "Queued"
+  readonly updated: string
+}
+
+const SAMPLE_PROJECTS: readonly SampleProject[] = [
+  {
+    id: "systheme-core",
+    name: "Systheme Core",
+    owner: "Clara Moreau",
+    status: "Active",
+    updated: "2m ago",
+  },
+  {
+    id: "docs-studio",
+    name: "Docs Studio",
+    owner: "Nadia Benali",
+    status: "Review",
+    updated: "18m ago",
+  },
+  {
+    id: "picker-engine",
+    name: "Temporal Pickers",
+    owner: "Liam Chen",
+    status: "Queued",
+    updated: "1h ago",
+  },
+] as const
+
+interface CommandActionItem {
+  readonly value: string
+  readonly label: string
+  readonly hint: string
+}
+
+const COMMAND_ITEMS: readonly CommandActionItem[] = [
+  { value: "edit-profile", label: "Edit workspace profile", hint: "Overlay" },
+  { value: "invite-member", label: "Invite team member", hint: "Team" },
+  { value: "switch-theme", label: "Toggle color theme", hint: "UI" },
+  { value: "export-tokens", label: "Export design tokens", hint: "Build" },
+] as const
+
+interface OverlayFormBodyProps {
+  readonly projectName: string
+  readonly onProjectNameChange: (value: string) => void
+  readonly savedCount: number
+  readonly onSave: () => void
+}
+
+function OverlayFormBody({
+  projectName,
+  onProjectNameChange,
+  savedCount,
+  onSave,
+}: OverlayFormBodyProps) {
+  return (
+    <div className="flex flex-col gap-3 py-2">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="adaptive-builder-project-name">Project name</Label>
+        <Input
+          id="adaptive-builder-project-name"
+          value={projectName}
+          onChange={(event) => {
+            onProjectNameChange(event.target.value)
+          }}
+        />
+      </div>
+      <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        <span>State persists live across swaps</span>
+        {savedCount > 0 ? (
+          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+            <CheckCircle2Icon aria-hidden="true" className="size-3.5" />
+            Saved ({savedCount})
+          </span>
+        ) : (
+          <Button size="xs" variant="secondary" onClick={onSave}>
+            Save draft
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function renderStageBranch(
+  assignment: BuilderSlotAssignment,
+  ctx: {
+    readonly overlay: ReturnType<typeof useAdaptiveOverlay>
+    readonly section: ReturnType<typeof useAdaptiveSelection<string>>
+    readonly projectName: string
+    readonly onProjectNameChange: (value: string) => void
+    readonly savedCount: number
+    readonly onSave: () => void
+    readonly selectedProject: string
+    readonly onSelectProject: (id: string) => void
+    readonly lastCommand: string | null
+    readonly onSelectCommand: (label: string) => void
+  },
+): ReactNode {
+  const { overlay, section } = ctx
+  const formBody = (
+    <OverlayFormBody
+      projectName={ctx.projectName}
+      onProjectNameChange={ctx.onProjectNameChange}
+      savedCount={ctx.savedCount}
+      onSave={ctx.onSave}
+    />
+  )
+
+  switch (assignment.component) {
+    case "drawer": {
+      const edge = assignment.edge ?? "bottom"
+      const swipeDirection = edgeToSwipeDirection(edge)
+      return (
+        <Drawer
+          {...overlay.root}
+          swipeDirection={swipeDirection}
+          showSwipeHandle={assignment.showSwipeHandle ?? true}
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit project ({edge} Drawer)
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Edit project</DrawerTitle>
+              <DrawerDescription>
+                Stock Drawer anchored to the {edge} edge. Scrub the viewport
+                slider while open to test live swaps.
+              </DrawerDescription>
+            </DrawerHeader>
+            <div className="px-4">{formBody}</div>
+            <DrawerFooter>
+              <DrawerClose render={<Button variant="outline" />}>
+                Close
+              </DrawerClose>
+              <Button onClick={ctx.onSave}>Save changes</Button>
+            </DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      )
+    }
+
+    case "sheet": {
+      const side = assignment.edge ?? "right"
+      return (
+        <Sheet {...overlay.root}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit project ({side} Sheet)
+          </SheetTrigger>
+          <SheetContent {...overlay.content} side={side}>
+            <SheetHeader>
+              <SheetTitle>Edit project</SheetTitle>
+              <SheetDescription>
+                Stock Sheet sliding from the {side} edge. Keep scrubbing to swap
+                into another surface while open.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="px-4">{formBody}</div>
+            <SheetFooter>
+              <SheetClose render={<Button variant="outline" />}>
+                Close
+              </SheetClose>
+              <Button onClick={ctx.onSave}>Save changes</Button>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+      )
+    }
+
+    case "dialog":
+      return (
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit project (Dialog)
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogHeader>
+              <DialogTitle>Edit project</DialogTitle>
+              <DialogDescription>
+                Centered stock Dialog sharing live open state with every other
+                overlay tier.
+              </DialogDescription>
+            </DialogHeader>
+            {formBody}
+            <DialogFooter showCloseButton>
+              <Button onClick={ctx.onSave}>Save changes</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )
+
+    case "popover": {
+      const side = assignment.edge ?? "bottom"
+      const align = assignment.align ?? "start"
+      return (
+        <Popover {...overlay.root}>
+          <PopoverTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Quick settings ({side}/{align})
+          </PopoverTrigger>
+          <PopoverContent
+            {...overlay.content}
+            side={side}
+            align={align}
+            className="w-80"
+          >
+            <PopoverHeader>
+              <PopoverTitle>Quick settings</PopoverTitle>
+              <PopoverDescription>
+                Stock Popover positioned at side=&quot;{side}&quot;,
+                align=&quot;{align}&quot;.
+              </PopoverDescription>
+            </PopoverHeader>
+            {formBody}
+          </PopoverContent>
+        </Popover>
+      )
+    }
+
+    case "alert-dialog":
+      return (
+        <AlertDialog {...overlay.root}>
+          <AlertDialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="destructive" />}
+          >
+            <ShieldAlertIcon aria-hidden="true" data-icon="inline-start" />
+            Delete project (AlertDialog)
+          </AlertDialogTrigger>
+          <AlertDialogContent {...overlay.content}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Delete &ldquo;{ctx.projectName}&rdquo;?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently removes the project and its deployments.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={ctx.onSave}>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )
+
+    case "alert-drawer": {
+      const edge = assignment.edge ?? "bottom"
+      return (
+        <AlertDrawer
+          open={overlay.root.open}
+          actionsRef={overlay.root.actionsRef}
+          onOpenChange={overlay.root.onOpenChange}
+          onOpenChangeComplete={overlay.root.onOpenChangeComplete}
+          edge={edge}
+        >
+          <AlertDrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="destructive" />}
+          >
+            <ShieldAlertIcon aria-hidden="true" data-icon="inline-start" />
+            Delete project ({edge} AlertDrawer)
+          </AlertDrawerTrigger>
+          <AlertDrawerContent {...overlay.content} edge={edge}>
+            <AlertDrawerHeader>
+              <AlertDrawerTitle>
+                Delete &ldquo;{ctx.projectName}&rdquo;?
+              </AlertDrawerTitle>
+              <AlertDrawerDescription>
+                Non-dismissible AlertDrawer ({edge} edge) with Cancel-first
+                focus.
+              </AlertDrawerDescription>
+            </AlertDrawerHeader>
+            <AlertDrawerFooter>
+              <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+              <AlertDrawerAction onClick={ctx.onSave}>Delete</AlertDrawerAction>
+            </AlertDrawerFooter>
+          </AlertDrawerContent>
+        </AlertDrawer>
+      )
+    }
+
+    case "accordion":
+      return (
+        <div className="w-full max-w-md rounded-xl border border-border bg-card p-3">
+          <Accordion {...section.accordion}>
+            <AccordionItem value="overview">
+              <AccordionTrigger>Overview</AccordionTrigger>
+              <AccordionContent>
+                Workspace <strong>{ctx.projectName}</strong> ships 34 adaptive
+                components with 0 B unused Sheet defaults.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="members">
+              <AccordionTrigger>Members (3)</AccordionTrigger>
+              <AccordionContent>
+                Clara Moreau, Nadia Benali, and Liam Chen have maintain access.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="billing">
+              <AccordionTrigger>Billing</AccordionTrigger>
+              <AccordionContent>
+                Open-source workspace — active selection syncs seamlessly when
+                switching to Tabs.
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      )
+
+    case "tabs": {
+      const orientation = assignment.orientation ?? "horizontal"
+      return (
+        <div className="w-full max-w-lg rounded-xl border border-border bg-card p-4">
+          <Tabs {...section.tabs} orientation={orientation}>
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="members">Members</TabsTrigger>
+              <TabsTrigger value="billing">Billing</TabsTrigger>
+            </TabsList>
+            <TabsContent value="overview">
+              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
+                Workspace{" "}
+                <span className="font-medium text-foreground">
+                  {ctx.projectName}
+                </span>{" "}
+                ships 34 adaptive components with 0 B unused Sheet defaults.
+              </div>
+            </TabsContent>
+            <TabsContent value="members">
+              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
+                Clara Moreau, Nadia Benali, and Liam Chen have maintain access.
+              </div>
+            </TabsContent>
+            <TabsContent value="billing">
+              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
+                Open-source workspace — switch back to Accordion to verify the
+                active tab stays preserved.
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      )
+    }
+
+    case "card-list":
+      return (
+        <div className="grid w-full max-w-md gap-2.5">
+          {SAMPLE_PROJECTS.map((project) => (
+            <Card key={project.id} size="sm">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>{project.name}</CardTitle>
+                  <Badge variant="secondary">{project.status}</Badge>
+                </div>
+                <CardDescription>
+                  {project.owner} · {project.updated}
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      )
+
+    case "data-table":
+      return (
+        <div className="w-full overflow-x-auto rounded-xl border border-border bg-card">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Project</th>
+                <th className="px-3 py-2 font-medium">Owner</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Updated</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {SAMPLE_PROJECTS.map((project) => (
+                <tr key={project.id} className="hover:bg-muted/20">
+                  <td className="px-3 py-2 font-medium text-foreground">
+                    {project.name}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {project.owner}
+                  </td>
+                  <td className="px-3 py-2">
+                    <Badge variant="secondary">{project.status}</Badge>
+                  </td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">
+                    {project.updated}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+
+    case "split-workbench": {
+      const active =
+        SAMPLE_PROJECTS.find((item) => item.id === ctx.selectedProject) ??
+        SAMPLE_PROJECTS[0]!
+      return (
+        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 sm:col-span-5">
+            {SAMPLE_PROJECTS.map((project) => {
+              const isSelected = project.id === active.id
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => {
+                    ctx.onSelectProject(project.id)
+                  }}
+                  className={`flex flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                    isSelected
+                      ? "bg-accent font-medium text-accent-foreground"
+                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  <span>{project.name}</span>
+                  <span className="text-xs opacity-75">{project.status}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="sm:col-span-7">
+            <Card size="sm">
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>{active.name}</CardTitle>
+                  <Badge variant="outline">{active.status}</Badge>
+                </div>
+                <CardDescription>
+                  Owned by {active.owner} · Updated {active.updated}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">
+                  Two-pane desktop workbench rendered only on wide breakpoints.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )
+    }
+
+    case "inline-panel":
+      return (
+        <Card size="sm" className="w-full max-w-md">
+          <CardHeader>
+            <CardTitle>
+              <span className="inline-flex items-center gap-1.5">
+                <SparklesIcon aria-hidden="true" className="size-4" />
+                Inline workspace settings
+              </span>
+            </CardTitle>
+            <CardDescription>
+              Embedded directly in layout with 0 B overlay overhead.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>{formBody}</CardContent>
+        </Card>
+      )
+
+    case "command-panel":
+      return (
+        <div className="flex w-full max-w-md flex-col gap-2">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+            <CommandPanel
+              items={COMMAND_ITEMS}
+              itemToStringValue={(item) => item.label}
+            >
+              <CommandPanelInput placeholder="Search workspace actions..." />
+              <CommandPanelList className="max-h-44">
+                <CommandPanelEmpty>No matching action.</CommandPanelEmpty>
+                <CommandPanelCollection>
+                  {(item: CommandActionItem) => (
+                    <CommandPanelItem
+                      key={item.value}
+                      value={item}
+                      onClick={() => {
+                        ctx.onSelectCommand(item.label)
+                      }}
+                    >
+                      <span>{item.label}</span>
+                      <span className="ml-auto text-xs text-muted-foreground">
+                        {item.hint}
+                      </span>
+                    </CommandPanelItem>
+                  )}
+                </CommandPanelCollection>
+              </CommandPanelList>
+            </CommandPanel>
+          </div>
+          {ctx.lastCommand !== null ? (
+            <p className="text-xs text-muted-foreground">
+              Last action:{" "}
+              <span className="font-medium text-foreground">
+                {ctx.lastCommand}
+              </span>
+            </p>
+          ) : null}
+        </div>
+      )
+
+    case "none":
+      return null
+  }
+}
+
+interface AdaptiveBuilderInnerStageProps {
+  readonly config: AdaptiveBuilderConfig
+}
+
+function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
+  const responsiveMap = useMemo(
+    () => buildOverlayResponsiveMap(config),
+    [config],
+  )
+  const overlay = useAdaptiveOverlay({ responsive: responsiveMap })
+  const section = useAdaptiveSelection<string>("overview")
+  const [projectName, setProjectName] = useState("Systheme Studio")
+  const [savedCount, setSavedCount] = useState(0)
+  const [selectedProject, setSelectedProject] = useState("systheme-core")
+  const [lastCommand, setLastCommand] = useState<string | null>(null)
+
+  const hasOverlay = configUsesOverlay(config)
+  const hasSelection = configUsesSelection(config)
+
+  const ctx = {
+    overlay,
+    section,
+    projectName,
+    onProjectNameChange: setProjectName,
+    savedCount,
+    onSave: () => {
+      setSavedCount((prev) => prev + 1)
+    },
+    selectedProject,
+    onSelectProject: setSelectedProject,
+    lastCommand,
+    onSelectCommand: setLastCommand,
+  }
+
+  const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
+  for (const bp of BUILDER_BREAKPOINTS) {
+    const entry = config.tiers[bp]
+    if (entry !== null) {
+      branchProps[bp] = renderStageBranch(entry, ctx)
+    }
+  }
+
+  const rendered = (
+    <Adaptive
+      overlay={hasOverlay && config.includeOverlaySync ? overlay : undefined}
+      base={branchProps.base}
+      sm={branchProps.sm}
+      md={branchProps.md}
+      lg={branchProps.lg}
+      xl={branchProps.xl}
+      {...(branchProps["2xl"] !== undefined
+        ? { "2xl": branchProps["2xl"] }
+        : {})}
+    />
+  )
+
+  return (
+    <div
+      data-testid="adaptive-builder-live-output"
+      className="flex min-h-56 w-full flex-col items-center justify-center gap-4 p-5"
+    >
+      <div className="flex w-full items-center justify-center">
+        {rendered === null ? (
+          <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
+            Renders <code className="font-mono text-foreground">null</code> at
+            this breakpoint
+          </div>
+        ) : (
+          rendered
+        )}
+      </div>
+
+      {hasOverlay || hasSelection ? (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+          {hasOverlay ? (
+            <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono">
+              overlay.open: {String(overlay.open)}
+            </span>
+          ) : null}
+          {hasSelection ? (
+            <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono">
+              section.value: &quot;{String(section.value)}&quot;
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export interface AdaptiveBuilderStageProps {
+  readonly config: AdaptiveBuilderConfig
+  readonly simulationMode: "simulated" | "window"
+  readonly simulatedBreakpoint: Breakpoint
+}
+
+export function AdaptiveBuilderStage({
+  config,
+  simulationMode,
+  simulatedBreakpoint,
+}: AdaptiveBuilderStageProps) {
+  const providerBreakpoints = useMemo(
+    () =>
+      simulationMode === "simulated"
+        ? buildSimulatedBreakpoints(simulatedBreakpoint)
+        : getRealBreakpoints(),
+    [simulatedBreakpoint, simulationMode],
+  )
+
+  return (
+    <ResponsiveProvider
+      breakpoints={providerBreakpoints}
+      ssrBreakpoint={simulatedBreakpoint}
+    >
+      <AdaptiveBuilderInnerStage config={config} />
+    </ResponsiveProvider>
+  )
+}
