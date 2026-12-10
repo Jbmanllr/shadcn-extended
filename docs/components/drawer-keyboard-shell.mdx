@@ -49,6 +49,10 @@ Runnable demo:
 
 ## Usage
 
+### Standalone Stock Drawer Form
+
+Drop `<DrawerKeyboardShell>` in place of `<DrawerContent>` when a mobile **Drawer** contains text inputs:
+
 ```tsx
 "use client"
 
@@ -56,7 +60,6 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerClose,
-  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -77,9 +80,6 @@ export function Example() {
       <DrawerKeyboardShell edge="bottom">
         <DrawerHeader>
           <DrawerTitle>Edit note</DrawerTitle>
-          <DrawerDescription>
-            Fields scroll cleanly above the mobile virtual keyboard.
-          </DrawerDescription>
         </DrawerHeader>
         <DrawerKeyboardShellBody>
           <Input aria-label="Note" placeholder="Type a note..." />
@@ -89,6 +89,70 @@ export function Example() {
         </DrawerFooter>
       </DrawerKeyboardShell>
     </Drawer>
+  )
+}
+```
+
+### Paired with `Adaptive` + `useAdaptiveOverlay`
+
+Swap `<DrawerContent {...overlay.content}>` for `<DrawerKeyboardShell {...overlay.content}>` whenever your responsive overlay has mobile form fields:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
+import { Input } from "@/components/ui/input"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function AdaptiveFormOverlay() {
+  const overlay = useAdaptiveOverlay()
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit note
+          </DrawerTrigger>
+          <DrawerKeyboardShell {...overlay.content} edge="bottom">
+            <DrawerTitle>Edit note</DrawerTitle>
+            <DrawerKeyboardShellBody>
+              <Input aria-label="Note" placeholder="Type a note..." />
+            </DrawerKeyboardShellBody>
+          </DrawerKeyboardShell>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit note
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Edit note</DialogTitle>
+            <Input aria-label="Note" placeholder="Type a note..." />
+          </DialogContent>
+        </Dialog>
+      }
+    />
   )
 }
 ```

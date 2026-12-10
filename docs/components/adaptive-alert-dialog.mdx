@@ -29,7 +29,8 @@ related:
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`alert-dialog`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`alert-dialog`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- `sheet` is **opt-in** (`0 B` by default) via `@systheme/sheet-surface` when you want a 3-way **Sheet** tier.
 - Installs zero `use-input-capability` and zero transitive icon-library packages from `shadcn-systheme`.
 
 Add `viewport-fit=cover` to your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
@@ -59,6 +60,8 @@ Runnable demo:
 
 ## Usage
 
+### Default (AlertDialog + Drawer, 0 B Sheet)
+
 ```tsx
 import { Button } from "@/components/ui/button"
 import {
@@ -72,18 +75,10 @@ import {
   AdaptiveAlertDialogTitle,
   AdaptiveAlertDialogTrigger,
 } from "@/components/ui/adaptive-alert-dialog"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 
 export function Example() {
   return (
-    <AdaptiveAlertDialog
-      responsive={{
-        base: "drawer-bottom",
-        sm: "sheet-right",
-        lg: "alert-dialog",
-      }}
-      sheetSurface={sheetSurface}
-    >
+    <AdaptiveAlertDialog>
       <AdaptiveAlertDialogTrigger render={<Button variant="outline" />}>
         Delete project
       </AdaptiveAlertDialogTrigger>
@@ -103,6 +98,127 @@ export function Example() {
   )
 }
 ```
+
+### 3-Way with Opt-In Sheet
+
+Install `@systheme/sheet-surface` and pass `sheetSurface={sheetSurface}` to add a tablet **Sheet** tier:
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveAlertDialog,
+  AdaptiveAlertDialogAction,
+  AdaptiveAlertDialogCancel,
+  AdaptiveAlertDialogContent,
+  AdaptiveAlertDialogFooter,
+  AdaptiveAlertDialogHeader,
+  AdaptiveAlertDialogTitle,
+  AdaptiveAlertDialogTrigger,
+} from "@/components/ui/adaptive-alert-dialog"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function ThreeWayAlertDialog() {
+  return (
+    <AdaptiveAlertDialog
+      responsive={{
+        base: "drawer-bottom",
+        sm: "sheet-right",
+        lg: "alert-dialog",
+      }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveAlertDialogTrigger render={<Button variant="outline" />}>
+        Delete project
+      </AdaptiveAlertDialogTrigger>
+      <AdaptiveAlertDialogContent>
+        <AdaptiveAlertDialogHeader>
+          <AdaptiveAlertDialogTitle>Delete project?</AdaptiveAlertDialogTitle>
+        </AdaptiveAlertDialogHeader>
+        <AdaptiveAlertDialogFooter>
+          <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
+          <AdaptiveAlertDialogAction>Confirm delete</AdaptiveAlertDialogAction>
+        </AdaptiveAlertDialogFooter>
+      </AdaptiveAlertDialogContent>
+    </AdaptiveAlertDialog>
+  )
+}
+```
+
+### Stock Composition (`Adaptive` + `useAdaptiveOverlay`)
+
+Prefer composing directly with stock `AlertDialog` and `AlertDrawer`? Wire them with `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerFooter,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import { Button } from "@/components/ui/button"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockAlertDialogDrawer() {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "alert-dialog" })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <AlertDrawer {...overlay.root}>
+          <AlertDrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Delete
+          </AlertDrawerTrigger>
+          <AlertDrawerContent {...overlay.content}>
+            <AlertDrawerTitle>Delete project?</AlertDrawerTitle>
+            <AlertDrawerFooter>
+              <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+              <AlertDrawerAction>Delete</AlertDrawerAction>
+            </AlertDrawerFooter>
+          </AlertDrawerContent>
+        </AlertDrawer>
+      }
+      md={
+        <AlertDialog {...overlay.root}>
+          <AlertDialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Delete
+          </AlertDialogTrigger>
+          <AlertDialogContent {...overlay.content}>
+            <AlertDialogTitle>Delete project?</AlertDialogTitle>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      }
+    />
+  )
+}
+```
+
+Use `<AlertDrawer>` for non-dismissible confirmations on mobile (blocks swipe and outside clicks), and use `overlay.getRootProps({ onOpenChange })` to merge custom handlers.
 
 ## Composition
 
@@ -338,7 +454,7 @@ export function DetachedMultiRowConfirm() {
 - **Zero-drag-flash Drawer lock**: on **Drawer**, `AdaptiveAlertDialogContent` stamps `data-base-ui-swipe-ignore=""` directly on the popup, sets `disablePointerDismissal={true}`, forces `showSwipeHandle={false}`, and strips `snapPoints` so touch drags never translate the popup or flash `[data-ending-style]`.
 - **Locked Sheet & AlertDialog**: on **Sheet**, forces `disablePointerDismissal={true}`, `modal={true}`, and `showCloseButton={false}` (omitting the corner close `X`).
 - **Drawer keyboard clearance**: whenever `AdaptiveAlertDialog` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** so typed-confirmation inputs remain visible above the mobile software keyboard with CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))`).
-- **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/alert-dialog`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` untouched. `Portal` and `Overlay` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
+- **Unmodified host wrapping & omitted parts**: wraps `@/components/ui/alert-dialog`, `@/components/ui/drawer`, `@/components/ui/button`, and opt-in `@/components/ui/sheet` untouched. `Portal` and `Overlay` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
 
 ### Opt-In `sheetSurface` (`0 B` Sheet Default)
 
