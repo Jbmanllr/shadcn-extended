@@ -45,7 +45,7 @@ The interaction modality of the user's primary pointing device—hover-capable f
 _Avoid_: Mobile detection, touch breakpoint, screen size
 
 **Hybrid Component**:
-A component that switches its interaction model strictly by **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet** (such as `HybridTooltip`).
+A component that switches its interaction model strictly by **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet** (such as `ByInput`).
 _Avoid_: Responsive tooltip, touch fallback
 
 **Selection Commit**:
@@ -70,7 +70,7 @@ _Avoid_: Clear (when a default baseline is configured), cancel, revert draft
 
 **Action Sheet**:
 The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and surface-native nested submenu navigation.
-_Avoid_: Mobile menu, drawer menu, menu list
+_Avoid_: Mobile menu, drawer menu
 
 **Bar Behavior**:
 The lifecycle and scroll-tracking policy of a navigation bar along its **Edge Direction**—whether it stays stationary in document flow, pins to a viewport edge, retracts outward off-screen on scroll, minimizes into a compact pill on scroll, or toggles visibility on demand.

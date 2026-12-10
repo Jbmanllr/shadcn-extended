@@ -48,8 +48,6 @@ export function findDistinctFreePorts(
   host?: string,
 ): Promise<number[]>
 
-export function findFreePort(host?: string): Promise<number>
-
 export function isPortInUseError(error: unknown): boolean
 
 export function runWithPortRetry<T>(

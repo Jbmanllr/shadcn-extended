@@ -27,7 +27,6 @@ export declare function toPosixPath(filePath: string): string
 export declare function stripSourceExtension(specifier: string): string
 
 export declare function getRegistryLayerRoot(filePath: string): string | null
-export declare function isRegistryCorePath(filePath: string): boolean
 export declare function isRegistryPath(filePath: string): boolean
 export declare function isRegistryUiPath(filePath: string): boolean
 export declare function isRegistryExamplePath(filePath: string): boolean

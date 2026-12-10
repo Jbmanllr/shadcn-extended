@@ -2,7 +2,7 @@
   "name": "picker-value-utils",
   "type": "registry:lib",
   "title": "Picker Value Utilities",
-  "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded CommandPanel.",
+  "description": "Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.",
   "dependencies": [],
   "registryDependencies": [],
   "files": [

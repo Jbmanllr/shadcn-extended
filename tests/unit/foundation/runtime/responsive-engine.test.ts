@@ -18,8 +18,6 @@ import {
   compileBreakpointTierTable,
   compileResponsiveTable,
   getResolvedSurfaceEdge,
-  resolveAdaptedSurfaceVariant,
-  toDrawerSwipeDirection,
   warnUnknownResponsiveConfig,
   type AdaptedSurface as EngineAdaptedSurface,
   type AdaptedSurfaceSpec as EngineAdaptedSurfaceSpec,
@@ -61,23 +59,6 @@ describe("responsive-config defaults", () => {
       ssrBreakpoint: "md",
       ssrInputCapability: "fine",
     })
-  })
-})
-
-describe("Edge Direction mappers", () => {
-  it("maps EdgeDirection bijectively to Drawer swipeDirection", () => {
-    const cases: ReadonlyArray<
-      readonly [EdgeDirection, "down" | "up" | "left" | "right"]
-    > = [
-      ["bottom", "down"],
-      ["top", "up"],
-      ["left", "left"],
-      ["right", "right"],
-    ]
-
-    for (const [edge, expectedSwipe] of cases) {
-      expect(toDrawerSwipeDirection(edge)).toBe(expectedSwipe)
-    }
   })
 })
 
@@ -266,7 +247,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
     expect(compiled.table.lg).toEqual({ surface: "popover" })
   })
 
-  it("handles 2-way AdaptiveSheet and same-Surface Edge Direction morphing", () => {
+  it("handles 2-way sheet-native and same-Surface Edge Direction morphing", () => {
     const shorthand = compileResponsiveTable<"sheet" | "drawer">("md", "sheet")
     expect(shorthand.transitions).toEqual(["md"])
     expect(shorthand.table.base).toEqual({
@@ -1124,7 +1105,7 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
   })
 })
 
-describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdaptedSurfaceVariant, and getResolvedSurfaceEdge", () => {
+describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolvedSurfaceEdge", () => {
   it("compares flat string inputs strictly, ignores undefined and non-string entries, and guards null/non-object inputs", () => {
     expect(
       areResponsiveInputsEqual({ base: "drawer" }, { base: "drawer" }),
@@ -1179,78 +1160,41 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
     expect(areResponsiveInputsEqual(undefined, nullInput)).toBe(false)
   })
 
-  it("resolves all 8 adapted surface literals as frozen singletons, extracts edges safely, and falls back to drawer on invalid input", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+  it("resolves all 8 adapted surface literals as frozen singletons and extracts edges safely", () => {
+    const edgeSwipeMap: Readonly<
+      Record<EdgeDirection, "down" | "up" | "left" | "right">
+    > = {
+      bottom: "down",
+      top: "up",
+      left: "left",
+      right: "right",
+    }
     const edges: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
     const seen = new Set<object>()
 
     for (const edge of edges) {
-      const drawer = resolveAdaptedSurfaceVariant(`drawer-${edge}`)
+      const drawer = compileResponsiveTable(
+        { base: `drawer-${edge}` },
+        "dialog",
+      ).table.base
       expect(drawer).toEqual({
         surface: "drawer",
         edge,
-        swipeDirection: toDrawerSwipeDirection(edge),
+        swipeDirection: edgeSwipeMap[edge],
       })
       expect(Object.isFrozen(drawer)).toBe(true)
-      expect(resolveAdaptedSurfaceVariant(`drawer-${edge}`)).toBe(drawer)
-      expect(
-        compileResponsiveTable({ base: `drawer-${edge}` }, "dialog").table.base,
-      ).toBe(drawer)
       expect(getResolvedSurfaceEdge(drawer)).toBe(edge)
       seen.add(drawer)
 
-      const sheet = resolveAdaptedSurfaceVariant(`sheet-${edge}`)
+      const sheet = compileResponsiveTable({ base: `sheet-${edge}` }, "dialog")
+        .table.base
       expect(sheet).toEqual({ surface: "sheet", edge })
       expect(Object.isFrozen(sheet)).toBe(true)
-      expect(resolveAdaptedSurfaceVariant(`sheet-${edge}`)).toBe(sheet)
-      expect(
-        compileResponsiveTable({ base: `sheet-${edge}` }, "dialog").table.base,
-      ).toBe(sheet)
       expect(getResolvedSurfaceEdge(sheet)).toBe(edge)
       seen.add(sheet)
     }
 
     expect(seen.size).toBe(8)
-    expect(resolveAdaptedSurfaceVariant("drawer")).toBe(
-      resolveAdaptedSurfaceVariant("drawer-bottom"),
-    )
-    expect(
-      resolveAdaptedSurfaceVariant("drawer", { drawer: "top", sheet: "left" }),
-    ).toBe(resolveAdaptedSurfaceVariant("drawer-top"))
-    expect(resolveAdaptedSurfaceVariant("sheet")).toBe(
-      resolveAdaptedSurfaceVariant("sheet-right"),
-    )
-    expect(
-      resolveAdaptedSurfaceVariant("sheet", { drawer: "top", sheet: "left" }),
-    ).toBe(resolveAdaptedSurfaceVariant("sheet-left"))
-
-    expect(warnSpy).not.toHaveBeenCalled()
-
-    // Invalid adapted surface inputs must warn and fall back to Default Fallback Surface ("drawer"), never right-anchored Sheet
-    const invalidCoarseCases = [
-      "drawer-",
-      "sheet-foo",
-      "drawer-down",
-      "toString",
-      "constructor",
-      { surface: "sheet", edge: "left" },
-      null,
-    ] as unknown as readonly AdaptedSurfaceSpec[]
-
-    for (const badSpec of invalidCoarseCases) {
-      const callsBefore = warnSpy.mock.calls.length
-      expect(resolveAdaptedSurfaceVariant(badSpec)).toBe(
-        resolveAdaptedSurfaceVariant("drawer-bottom"),
-      )
-      expect(
-        resolveAdaptedSurfaceVariant(badSpec, {
-          drawer: "top",
-          sheet: "left",
-        }),
-      ).toBe(resolveAdaptedSurfaceVariant("drawer-top"))
-      expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
-    }
-
     expect(getResolvedSurfaceEdge({ surface: "dialog" })).toBeUndefined()
     expect(getResolvedSurfaceEdge(null)).toBeUndefined()
     expect(getResolvedSurfaceEdge(undefined)).toBeUndefined()

@@ -176,9 +176,9 @@ const ACCESSORY_OPTIONS: readonly OptionGroupItem<AccessoryChoice>[] = [
 ]
 const NAVIGATION_OPTIONS: readonly OptionGroupItem<NavigationChoice>[] = [
   { value: "links", label: "NavbarNav Links" },
-  { value: "responsive-menu", label: "AdaptiveMenu" },
+  { value: "responsive-menu", label: "Adaptive NavList" },
   { value: "stock-menu", label: "Stock Menu" },
-  { value: "tooltips", label: "HybridActionTooltip" },
+  { value: "tooltips", label: "Stock Tooltips" },
 ]
 const ACTIVE_POLICY_OPTIONS: readonly OptionGroupItem<
   AutoOr<NavIndicatorActivePolicy>

@@ -28,7 +28,6 @@ import {
   reconcileContainerEdit,
   reconcileContentEdit,
   resolveBuilderCascade,
-  widthPxToBreakpoint,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import {
@@ -571,13 +570,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(hiddenResolved.md.content.value.id).toBe("form")
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
     expect(hiddenResolved.lg.effectivePair?.content.id).toBe("form")
-
-    expect(widthPxToBreakpoint(375)).toBe("base")
-    expect(widthPxToBreakpoint(640)).toBe("sm")
-    expect(widthPxToBreakpoint(768)).toBe("md")
-    expect(widthPxToBreakpoint(1024)).toBe("lg")
-    expect(widthPxToBreakpoint(1280)).toBe("xl")
-    expect(widthPxToBreakpoint(1536)).toBe("2xl")
 
     expect(buildSimulatedBreakpoints("md")).toEqual({
       sm: "1px",

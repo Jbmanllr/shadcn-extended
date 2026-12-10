@@ -1,15 +1,12 @@
 "use client"
 
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type ComponentProps,
   type FocusEvent,
   type FormEvent,
@@ -24,60 +21,15 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const NOOP = () => {}
 
-export interface PickerFieldContextValue {
-  readonly active: boolean
-  readonly name: string | undefined
-  readonly disabled: boolean
-  readonly invalid: boolean
-  readonly touched: boolean
-  readonly dirty: boolean
-  readonly focused: boolean
-  readonly valid: boolean | null
-  readonly ariaInvalid: ComponentProps<"input">["aria-invalid"]
-  readonly ariaLabelledBy: string | undefined
-  readonly ariaDescribedBy: string | undefined
-  readonly controlId: string | undefined
-  readonly validationInputRef: Ref<HTMLInputElement> | undefined
-  readonly onFocus: (() => void) | undefined
-  readonly onBlur: (() => void) | undefined
-}
-
-const INACTIVE_PICKER_FIELD_CONTEXT: PickerFieldContextValue = Object.freeze({
-  active: false,
-  name: undefined,
-  disabled: false,
-  invalid: false,
-  touched: false,
-  dirty: false,
-  focused: false,
-  valid: null,
-  ariaInvalid: undefined,
-  ariaLabelledBy: undefined,
-  ariaDescribedBy: undefined,
-  controlId: undefined,
-  validationInputRef: undefined,
-  onFocus: undefined,
-  onBlur: undefined,
-})
-
-const PickerFieldContext = createContext<PickerFieldContextValue>(
-  INACTIVE_PICKER_FIELD_CONTEXT,
-)
-
-export function usePickerFieldContext(): PickerFieldContextValue {
-  return use(PickerFieldContext)
-}
-
 export interface PickerFieldIsolationProps {
   readonly children: ReactNode
 }
 
 /**
  * Zero-DOM `<Field.Root>` boundary isolating inner controls (such as
- * `<InputGroupInput>`, inert `<Select>`, or staged `<Select>`/`<Combobox.Root>`)
- * from enclosing Base UI `<Field.Root>` `name`, `disabled`, dirty, filled, and
- * validation registration while preserving direct-child CSS selectors
- * (for example `InputGroup`'s `[&>input]`).
+ * `<InputGroupInput>`) from enclosing Base UI `<Field.Root>` `name`, `disabled`,
+ * dirty, filled, and validation registration while preserving direct-child CSS
+ * selectors (for example `InputGroup`'s `[&>input]`).
  */
 export function PickerFieldIsolation({ children }: PickerFieldIsolationProps) {
   return (
@@ -87,243 +39,6 @@ export function PickerFieldIsolation({ children }: PickerFieldIsolationProps) {
       render={() => <>{children}</>}
     />
   )
-}
-
-function PickerFieldRenderChildren({
-  render,
-}: {
-  readonly render: (fieldContext: PickerFieldContextValue) => ReactNode
-}) {
-  return <>{render(usePickerFieldContext())}</>
-}
-
-interface PickerFieldBridgeProviderProps {
-  readonly name: string | undefined
-  readonly disabled: boolean
-  readonly invalid: boolean
-  readonly touched: boolean
-  readonly dirty: boolean
-  readonly focused: boolean
-  readonly valid: boolean | null
-  readonly committedValue: string
-  readonly ariaInvalid: ComponentProps<"input">["aria-invalid"]
-  readonly ariaLabelledBy: string | undefined
-  readonly ariaDescribedBy: string | undefined
-  readonly controlId: string | undefined
-  readonly validationInputRef: Ref<HTMLInputElement> | undefined
-  readonly controlOnFocus: ComponentProps<"input">["onFocus"]
-  readonly controlOnBlur: ComponentProps<"input">["onBlur"]
-  readonly children:
-    ReactNode | ((fieldContext: PickerFieldContextValue) => ReactNode)
-}
-
-function PickerFieldBridgeProvider({
-  name,
-  disabled,
-  invalid,
-  touched,
-  dirty,
-  focused,
-  valid,
-  committedValue,
-  ariaInvalid,
-  ariaLabelledBy,
-  ariaDescribedBy,
-  controlId,
-  validationInputRef,
-  controlOnFocus,
-  controlOnBlur,
-  children,
-}: PickerFieldBridgeProviderProps) {
-  const validationInputElRef = useRef<HTMLInputElement | null>(null)
-  const captureValidationInputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      validationInputElRef.current = node
-    },
-    [],
-  )
-  const mergedValidationInputRef = useMergedRefs<HTMLInputElement>(
-    captureValidationInputRef,
-    validationInputRef,
-  )
-
-  const bridgeHandlersRef = useRef({
-    committedValue,
-    controlOnFocus,
-    controlOnBlur,
-  })
-  useIsomorphicLayoutEffect(() => {
-    bridgeHandlersRef.current = {
-      committedValue,
-      controlOnFocus,
-      controlOnBlur,
-    }
-  })
-
-  const handleFieldFocus = useCallback(() => {
-    const { controlOnFocus: onFocus, committedValue: currentValue } =
-      bridgeHandlersRef.current
-    if (onFocus === undefined) {
-      return
-    }
-    const currentTarget =
-      validationInputElRef.current ??
-      ({ value: currentValue } as HTMLInputElement)
-    onFocus({ currentTarget } as FocusEvent<HTMLInputElement>)
-  }, [])
-
-  const handleFieldBlur = useCallback(() => {
-    const { controlOnBlur: onBlur, committedValue: currentValue } =
-      bridgeHandlersRef.current
-    if (onBlur === undefined) {
-      return
-    }
-    const currentTarget =
-      validationInputElRef.current ??
-      ({ value: currentValue } as HTMLInputElement)
-    onBlur({ currentTarget } as FocusEvent<HTMLInputElement>)
-  }, [])
-
-  const value = useMemo<PickerFieldContextValue>(
-    () => ({
-      active: true,
-      name,
-      disabled,
-      invalid,
-      touched,
-      dirty,
-      focused,
-      valid,
-      ariaInvalid,
-      ariaLabelledBy,
-      ariaDescribedBy,
-      controlId,
-      validationInputRef: mergedValidationInputRef,
-      onFocus: handleFieldFocus,
-      onBlur: handleFieldBlur,
-    }),
-    [
-      ariaDescribedBy,
-      ariaInvalid,
-      ariaLabelledBy,
-      controlId,
-      dirty,
-      disabled,
-      focused,
-      handleFieldBlur,
-      handleFieldFocus,
-      invalid,
-      mergedValidationInputRef,
-      name,
-      touched,
-      valid,
-    ],
-  )
-
-  return (
-    <PickerFieldContext value={value}>
-      <PickerFieldIsolation>
-        {typeof children === "function" ? (
-          <PickerFieldRenderChildren render={children} />
-        ) : (
-          children
-        )}
-      </PickerFieldIsolation>
-    </PickerFieldContext>
-  )
-}
-
-export interface PickerFieldBoundaryProps {
-  readonly active: boolean
-  readonly id?: string | undefined
-  readonly name?: string | undefined
-  readonly disabled?: boolean | undefined
-  readonly value: string
-  readonly children:
-    ReactNode | ((fieldContext: PickerFieldContextValue) => ReactNode)
-}
-
-/**
- * Bridges an outer Base UI `<Field.Root>` onto a picker's committed value
- * whenever `active` is `true` (adapted Drawer/Sheet Surfaces or `"staged"`
- * Selection Commit mode), while isolating inner Base UI controls so uncommitted
- * Staged Drafts never leak dirty/filled/validity state or duplicate `FormData`.
- *
- * When `active` is `false`, renders `children` directly without mounting a
- * `<Field.Control>` or isolation boundary so native Base UI roots (`<Select>`,
- * `<Combobox.Root>`) integrate with `<Field.Root>` natively.
- */
-export function PickerFieldBoundary({
-  active,
-  id,
-  name,
-  disabled = false,
-  value,
-  children,
-}: PickerFieldBoundaryProps) {
-  if (!active) {
-    return (
-      <>
-        {typeof children === "function"
-          ? children(INACTIVE_PICKER_FIELD_CONTEXT)
-          : children}
-      </>
-    )
-  }
-
-  return (
-    <Field.Control
-      id={id}
-      name={name}
-      disabled={disabled}
-      value={value}
-      render={(controlProps, fieldState) => {
-        const inputControlProps = controlProps as ComponentProps<"input">
-        const resolvedControlId = id ?? inputControlProps.id
-        const isInvalid =
-          fieldState.valid === false ||
-          inputControlProps["aria-invalid"] === true ||
-          inputControlProps["aria-invalid"] === "true"
-        return (
-          <PickerFieldBridgeProvider
-            name={inputControlProps.name}
-            disabled={Boolean(inputControlProps.disabled)}
-            invalid={isInvalid}
-            touched={fieldState.touched}
-            dirty={fieldState.dirty}
-            focused={fieldState.focused}
-            valid={fieldState.valid}
-            committedValue={value}
-            ariaInvalid={inputControlProps["aria-invalid"]}
-            ariaLabelledBy={inputControlProps["aria-labelledby"]}
-            ariaDescribedBy={inputControlProps["aria-describedby"]}
-            controlId={resolvedControlId}
-            validationInputRef={
-              controlProps.ref as Ref<HTMLInputElement> | undefined
-            }
-            controlOnFocus={inputControlProps.onFocus}
-            controlOnBlur={inputControlProps.onBlur}
-          >
-            {children}
-          </PickerFieldBridgeProvider>
-        )
-      }}
-    />
-  )
-}
-
-export function computeCommittedProxyValue(
-  values: readonly string[],
-  multiple = false,
-): string {
-  if (!multiple) {
-    return values[0] ?? ""
-  }
-  if (values.length === 0) {
-    return ""
-  }
-  const joined = values.join(",")
-  return joined.length > 0 ? joined : "1"
 }
 
 export interface ResolvePickerFormTargetOptions {
@@ -852,12 +567,8 @@ export function PickerFormField({
   onInvalid,
   onFocus,
 }: PickerFormFieldProps) {
-  const fieldCtx = usePickerFieldContext()
-  const shouldInheritFieldName =
-    inheritFieldName === true ||
-    (inheritFieldName !== false && fieldCtx.active && name === undefined)
-  const effectiveName = shouldInheritFieldName ? (fieldCtx.name ?? name) : name
-  const effectiveDisabled = fieldCtx.disabled || Boolean(disabled)
+  const effectiveName = name
+  const effectiveDisabled = Boolean(disabled)
 
   const registerProxy = controller?.registerProxy
   const proxyCallbackRef = useCallback(
@@ -870,7 +581,6 @@ export function PickerFormField({
     [registerProxy],
   )
   const mergedRef = useMergedRefs<HTMLInputElement>(
-    shouldInheritFieldName ? fieldCtx.validationInputRef : undefined,
     proxyCallbackRef,
     proxyRef,
     inputRef,
@@ -895,7 +605,6 @@ export function PickerFormField({
     effectiveName !== undefined ||
     resolvedForm !== undefined ||
     Boolean(required) ||
-    fieldCtx.active ||
     Boolean(hasPartialValidityNeed) ||
     inputRef !== undefined
 
@@ -959,12 +668,6 @@ export function PickerFormField({
       required={required}
       tabIndex={-1}
       aria-hidden="true"
-      {...(fieldCtx.active && fieldCtx.invalid
-        ? {
-            "aria-invalid": fieldCtx.ariaInvalid ?? true,
-            "data-invalid": "",
-          }
-        : {})}
       autoComplete="off"
       className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
       onInvalid={handleInvalid}
@@ -980,164 +683,5 @@ export function PickerFormField({
     <PickerFieldIsolation>{inputElement}</PickerFieldIsolation>
   ) : (
     inputElement
-  )
-}
-
-export interface PickerCommittedFormProxyProps {
-  readonly controller?: PickerFormFieldController | undefined
-  readonly name?: string | undefined
-  readonly form?: string | undefined
-  readonly autoComplete?: string | undefined
-  readonly multiple?: boolean | undefined
-  readonly values: readonly string[]
-  readonly validationValue?: string | undefined
-  readonly disabled?: boolean | undefined
-  readonly readOnly?: boolean | undefined
-  readonly required?: boolean | undefined
-  readonly inputRef?: Ref<HTMLInputElement> | undefined
-  readonly focusTargetRef?: RefObject<HTMLElement | null> | undefined
-  readonly onFocusTarget?: (() => void) | undefined
-  readonly onInvalid?:
-    ((event: FormEvent<HTMLInputElement>) => void) | undefined
-  readonly onFocus?: ((event: FocusEvent<HTMLInputElement>) => void) | undefined
-  readonly onAutofill?:
-    | ((nextText: string, event: ChangeEvent<HTMLInputElement>) => void)
-    | undefined
-  readonly dataSlot?: string | undefined
-}
-
-/**
- * Unified committed-value `<form>` proxy supporting both single and `multiple`
- * choice pickers:
- * - Renders unmodified stock `<Input type="text" className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0" />`
- *   (nameless, isolated from duplicate `Field.Control` registration) for HTML
- *   `required` / `checkValidity()` / `onInvalid` / `onFocus` and outer
- *   `<Field.Root>` `validation.inputRef` integration.
- * - Renders `<input type="hidden">` submission entries using
- *   `effectiveName = fieldCtx.name ?? name` and
- *   `effectiveDisabled = fieldCtx.disabled || Boolean(disabled)`.
- */
-export function PickerCommittedFormProxy({
-  controller,
-  name,
-  form,
-  autoComplete = "off",
-  multiple = false,
-  values,
-  validationValue,
-  disabled = false,
-  readOnly = false,
-  required = false,
-  inputRef,
-  focusTargetRef,
-  onFocusTarget,
-  onInvalid,
-  onFocus,
-  onAutofill,
-  dataSlot = "picker-form-field",
-}: PickerCommittedFormProxyProps) {
-  const fieldCtx = usePickerFieldContext()
-  const registerProxy = controller?.registerProxy
-  const proxyCallbackRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      if (registerProxy === undefined) {
-        return
-      }
-      return registerProxy(node)
-    },
-    [registerProxy],
-  )
-  const mergedRef = useMergedRefs<HTMLInputElement>(
-    fieldCtx.validationInputRef,
-    proxyCallbackRef,
-    inputRef,
-  )
-
-  const effectiveName = fieldCtx.name ?? name
-  const effectiveDisabled = fieldCtx.disabled || disabled
-  const resolvedForm = form ?? controller?.form
-  const proxyValue =
-    validationValue ?? computeCommittedProxyValue(values, multiple)
-
-  const focusVisibleControl = () => {
-    if (onFocusTarget !== undefined) {
-      onFocusTarget()
-      return
-    }
-    focusTargetRef?.current?.focus()
-  }
-
-  const handleInvalid = (event: FormEvent<HTMLInputElement>) => {
-    onInvalid?.(event)
-    if (!event.defaultPrevented) {
-      focusVisibleControl()
-    }
-  }
-
-  const handleFocus = (event: FocusEvent<HTMLInputElement>) => {
-    onFocus?.(event)
-    if (!event.defaultPrevented) {
-      focusVisibleControl()
-    }
-  }
-
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    if (
-      event.nativeEvent?.defaultPrevented ||
-      event.defaultPrevented ||
-      effectiveDisabled ||
-      readOnly ||
-      multiple
-    ) {
-      return
-    }
-    onAutofill?.(event.currentTarget.value, event)
-  }
-
-  const validationInput = (
-    <Input
-      ref={mergedRef}
-      type="text"
-      data-slot={dataSlot}
-      form={resolvedForm}
-      autoComplete={autoComplete}
-      value={proxyValue}
-      onChange={handleChange}
-      disabled={effectiveDisabled}
-      readOnly={readOnly}
-      required={required}
-      tabIndex={-1}
-      aria-hidden="true"
-      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
-      onInvalid={handleInvalid}
-      onFocus={handleFocus}
-    />
-  )
-
-  return (
-    <>
-      <PickerFieldIsolation>{validationInput}</PickerFieldIsolation>
-      {effectiveName !== undefined && !multiple && (
-        <input
-          type="hidden"
-          name={effectiveName}
-          form={resolvedForm}
-          value={values[0] ?? ""}
-          disabled={effectiveDisabled}
-        />
-      )}
-      {effectiveName !== undefined &&
-        multiple &&
-        values.map((serialized, idx) => (
-          <input
-            key={`${serialized}-${idx}`}
-            type="hidden"
-            name={effectiveName}
-            form={resolvedForm}
-            value={serialized}
-            disabled={effectiveDisabled}
-          />
-        ))}
-    </>
   )
 }

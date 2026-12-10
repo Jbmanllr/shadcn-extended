@@ -85,7 +85,6 @@ export interface RunRegistryBuildOptions {
     | undefined
 }
 
-export function cleanStaleRegistryOutputs(outputDir: string): string[]
 export function parseBuildRegistryArgs(
   argv: readonly string[],
 ): BuildRegistryArgs

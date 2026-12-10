@@ -63,7 +63,6 @@ function NavbarAdaptiveNavMenu({
   const overlay = useAdaptiveOverlay({
     nativeSurface: "navigation-menu",
     responsive: THREE_WAY_RESPONSIVE,
-    allowSheet: true,
   })
   const orientation = barCtx?.orientation ?? "horizontal"
   const insideNav = barCtx?.insideNavigationLandmark ?? false

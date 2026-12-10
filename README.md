@@ -23,6 +23,7 @@ pnpm dev
 
 ### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 
+- [ActionBar](./docs/components/action-bar.mdx) (`action-bar`)
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
 - [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
@@ -41,7 +42,6 @@ pnpm dev
 
 ### Tier 3 — Specialized, Contextual & Navigation Components
 
-- [ActionBar](./docs/components/action-bar.mdx) (`action-bar`)
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
@@ -67,7 +67,7 @@ pnpm dev
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0018](./docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0019](./docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md))
 - Repository: [Jbmanllr/systheme](https://github.com/Jbmanllr/systheme)
 
 ## Verification

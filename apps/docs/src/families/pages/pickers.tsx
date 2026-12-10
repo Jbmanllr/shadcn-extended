@@ -286,7 +286,7 @@ export default function PickersFamilyPage() {
         id="extended"
         title="Extended Components"
         count={summary.extendedCount}
-        description="Adaptive Systheme Base UI pickers, commands, and filter hubs adapting across Popover, Drawer, and Sheet."
+        description="Standalone Base UI command, faceted filter, and temporal pickers composable inside stock overlays or Adaptive branches."
       >
         {summary.extended.map((item) => {
           const isFullWidth = FULL_WIDTH_EXTENDED_PICKERS.has(item.name)

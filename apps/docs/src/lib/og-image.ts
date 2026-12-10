@@ -209,7 +209,7 @@ export function buildComponentCapabilityPills(
     pills.push(
       component.primaryCategory === "layout"
         ? "Breakpoint Cascade"
-        : "Native Surface · Drawer · Sheet",
+        : "4-Edge Responsive",
     )
   } else if (component.adaptation === "hybrid") {
     pills.push("Hybrid Component")
@@ -381,8 +381,8 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Interactive Playgrounds",
       description:
         fallback?.description ??
-        "Full-screen interactive workbenches for 4-edge Navbar, Wall Time & DST, virtualized Faceted Filter, and Resolution Cascade.",
-      pills: ["Navbar", "Time & DST", "Faceted Filter", "Resolution Cascade"],
+        "Full-screen interactive workbenches for Adaptive Composer Studio, 4-edge Navbar, Wall Time & DST, virtualized Faceted Filter, and Resolution Cascade.",
+      pills: ["Adaptive Studio", "Navbar", "Time & DST", "Faceted Filter"],
     }
   }
 

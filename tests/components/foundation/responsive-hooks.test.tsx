@@ -19,10 +19,8 @@ import {
 } from "@/components/ui/responsive-provider"
 import {
   useSlotPresence,
-  useSlotRegistrationCounter,
   useSlotRegistrationStore,
   useSyncedRenderElementId,
-  useTitleRegistry,
   useTitleRegistrySelector,
   useTitleRegistryStore,
 } from "@/lib/react-utils"
@@ -643,7 +641,7 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await portalView.unmount()
   })
 
-  it("preserves same-ID registration across two-owner handover in useTitleRegistry", async () => {
+  it("preserves same-ID registration across two-owner handover in useTitleRegistryStore", async () => {
     function TitleOwner({
       register,
       id,
@@ -664,24 +662,30 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       readonly showA: boolean
       readonly showB: boolean
     }) {
-      const registry = useTitleRegistry()
+      const store = useTitleRegistryStore()
+      const titleId = useTitleRegistrySelector(store, (s) => s.titleId)
+      const titleIds = useTitleRegistrySelector(store, (s) => s.titleIds)
+      const hasMountedTitle = useTitleRegistrySelector(
+        store,
+        (s) => s.hasMountedTitle,
+      )
       useEffect(() => {
-        observedRegisters.push(registry.registerTitle)
+        observedRegisters.push(store.registerTitle)
       })
 
       return (
         <div>
           <output
             data-testid="registry-state"
-            data-title-id={registry.titleId ?? "none"}
-            data-title-ids={registry.titleIds.join(",")}
-            data-mounted={String(registry.hasMountedTitle)}
+            data-title-id={titleId ?? "none"}
+            data-title-ids={titleIds.join(",")}
+            data-mounted={String(hasMountedTitle)}
           />
           {showA ? (
-            <TitleOwner register={registry.registerTitle} id="shared-title" />
+            <TitleOwner register={store.registerTitle} id="shared-title" />
           ) : null}
           {showB ? (
-            <TitleOwner register={registry.registerTitle} id="shared-title" />
+            <TitleOwner register={store.registerTitle} id="shared-title" />
           ) : null}
         </div>
       )
@@ -1024,9 +1028,9 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     }
   })
 
-  it("avoids root mount cascades with store-backed title/slot primitives and suppresses 1<->2+ churn in useSlotRegistrationCounter", async () => {
+  it("avoids root mount cascades with store-backed title/slot primitives and suppresses 1<->2+ churn in useSlotPresence", async () => {
     const storeRootRenderSpy = vi.fn()
-    const slotCounterRenderSpy = vi.fn()
+    const slotPresenceRenderSpy = vi.fn()
 
     function TitleRegistrant({
       registerTitle,
@@ -1099,14 +1103,12 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     expect(storeRootRenderSpy).toHaveBeenCalledTimes(1)
     await storeView.unmount()
 
-    function SlotCounterChurnHarness({ count }: { readonly count: number }) {
-      const {
-        count: activeCount,
-        hasRegistered,
-        register,
-      } = useSlotRegistrationCounter()
+    function SlotPresenceChurnHarness({ count }: { readonly count: number }) {
+      const slotStore = useSlotRegistrationStore()
+      const hasRegistered = useSlotPresence(slotStore)
+      const activeCount = hasRegistered ? 1 : 0
       useEffect(() => {
-        slotCounterRenderSpy()
+        slotPresenceRenderSpy()
       })
       return (
         <div>
@@ -1118,37 +1120,37 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
             {`${activeCount}:${String(hasRegistered)}`}
           </output>
           {Array.from({ length: count }, (_, index) => (
-            <SlotRegistrant key={index} register={register} />
+            <SlotRegistrant key={index} register={slotStore.register} />
           ))}
         </div>
       )
     }
 
-    const counterView = await render(<SlotCounterChurnHarness count={1} />)
+    const counterView = await render(<SlotPresenceChurnHarness count={1} />)
     await expect
       .element(page.getByTestId("slot-counter-output"))
       .toHaveTextContent("1:true")
 
-    const rendersAtOne = slotCounterRenderSpy.mock.calls.length
+    const rendersAtOne = slotPresenceRenderSpy.mock.calls.length
     // Increasing from 1 -> 2 -> 3 registrants triggers only the explicit rerender, ZERO extra store notifications.
-    await counterView.rerender(<SlotCounterChurnHarness count={2} />)
+    await counterView.rerender(<SlotPresenceChurnHarness count={2} />)
     await nextFrames(2)
-    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 1)
+    expect(slotPresenceRenderSpy.mock.calls.length).toBe(rendersAtOne + 1)
 
-    await counterView.rerender(<SlotCounterChurnHarness count={3} />)
+    await counterView.rerender(<SlotPresenceChurnHarness count={3} />)
     await nextFrames(2)
-    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 2)
+    expect(slotPresenceRenderSpy.mock.calls.length).toBe(rendersAtOne + 2)
 
     // Dropping from 3 -> 1 triggers only the explicit rerender, ZERO extra store notifications.
-    await counterView.rerender(<SlotCounterChurnHarness count={1} />)
+    await counterView.rerender(<SlotPresenceChurnHarness count={1} />)
     await nextFrames(2)
-    expect(slotCounterRenderSpy.mock.calls.length).toBe(rendersAtOne + 3)
+    expect(slotPresenceRenderSpy.mock.calls.length).toBe(rendersAtOne + 3)
     await expect
       .element(page.getByTestId("slot-counter-output"))
       .toHaveTextContent("1:true")
 
     // Dropping from 1 -> 0 updates presence cleanly back to 0:false.
-    await counterView.rerender(<SlotCounterChurnHarness count={0} />)
+    await counterView.rerender(<SlotPresenceChurnHarness count={0} />)
     await expect
       .element(page.getByTestId("slot-counter-output"))
       .toHaveTextContent("0:false")

@@ -30,19 +30,13 @@ import {
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import {
   useAdaptiveOverlay,
-  useAdaptiveOverlayTrigger,
-  useOverlayDrawerSnapPoints,
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayPrimitiveActions,
   type UseAdaptiveOverlayOptions,
   type UseAdaptiveOverlayResult,
-  type UseAdaptiveOverlayTriggerResult,
 } from "@/hooks/use-adaptive-overlay"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
-import {
-  createOverlayChangeEventDetails,
-  type OverlaySheetSurfaceAdapter,
-} from "@/lib/overlay-surface-contract"
+import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
 import * as responsiveEngine from "@/lib/responsive-engine"
 import {
   ROOT_DIR,
@@ -709,8 +703,7 @@ export function App() {
     expect(completions).toEqual([true, false])
   })
 
-  it("supports optional createAdaptiveOverlayHandle with O(1) payload propagation and allowSheet=false runtime fallback", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+  it("supports optional createAdaptiveOverlayHandle with O(1) payload propagation", () => {
     const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     const cleanupA = handle.registerTrigger("row-a", {
       payload: { label: "Row A" },
@@ -721,18 +714,13 @@ export function App() {
         {
           nativeSurface: "dialog",
           responsive: { base: "sheet", md: "dialog" },
-          allowSheet: false,
           handle,
-          componentName: "TestOverlay",
         },
         400,
       )
       activeMounts.push(hook)
 
-      // Runtime fallback: "sheet" -> "drawer" with deduplicated dev warning
-      expect(hook.current.surface).toBe("drawer")
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(warnSpy.mock.calls[0]?.[0]).toContain("[systheme]")
+      expect(hook.current.surface).toBe("sheet")
 
       // Opening via handle routes through hook lifecycle and surfaces payload
       act(() => {
@@ -747,7 +735,6 @@ export function App() {
       })
       expect(hook.current.open).toBe(false)
     } finally {
-      warnSpy.mockRestore()
       cleanupA()
     }
   })
@@ -1217,185 +1204,5 @@ export function App() {
       cleanupHandleTrigger()
       compileSpy.mockRestore()
     }
-  })
-
-  it("useOverlayDrawerSnapPoints resolves snap points and emits a single dev warning when no vertical drawer exists", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const dom = createFakeDom(400)
-    const root = createRoot(dom.container as unknown as Element)
-    let latest!: ReturnType<typeof useOverlayDrawerSnapPoints>
-
-    function SnapHarness(props: {
-      readonly hasVerticalDrawer: boolean
-      readonly surface: string
-      readonly edge: "bottom" | "right" | undefined
-    }) {
-      latest = useOverlayDrawerSnapPoints(
-        props.hasVerticalDrawer,
-        props.surface,
-        props.edge,
-        { snapPoints: [0.4, 0.9], defaultSnapPoint: 0.4 },
-        "AdaptiveDialog",
-      )
-      return null
-    }
-
-    try {
-      act(() => {
-        root.render(
-          createElement(SnapHarness, {
-            hasVerticalDrawer: false,
-            surface: "drawer",
-            edge: "right",
-          }),
-        )
-      })
-      expect(latest.snapPoints).toBeUndefined()
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(warnSpy.mock.calls[0]?.[0]).toContain("AdaptiveDialog")
-
-      // Re-rendering does not duplicate the warning
-      act(() => {
-        root.render(
-          createElement(SnapHarness, {
-            hasVerticalDrawer: false,
-            surface: "dialog",
-            edge: undefined,
-          }),
-        )
-      })
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-
-      // Vertical drawer returns full snapPoints config
-      act(() => {
-        root.render(
-          createElement(SnapHarness, {
-            hasVerticalDrawer: true,
-            surface: "drawer",
-            edge: "bottom",
-          }),
-        )
-      })
-      expect(latest.snapPoints).toEqual([0.4, 0.9])
-      expect(latest.defaultSnapPoint).toBe(0.4)
-    } finally {
-      warnSpy.mockRestore()
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
-    }
-  })
-
-  it("useAdaptiveOverlayTrigger handles inline and detached handle triggers, surface/sheet fallback, and cleanup", () => {
-    const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
-    handle.setActiveSurface("sheet", "right")
-    const fakeSheetSurface = { kind: "sheet" } as OverlaySheetSurfaceAdapter
-    const registerInlineSpy = vi.fn(() => vi.fn())
-    const dom = createFakeDom(400)
-    const root = createRoot(dom.container as unknown as Element)
-    let latestDetached!: UseAdaptiveOverlayTriggerResult<
-      "dialog" | "drawer" | "sheet"
-    >
-    let latestSheetNative!: UseAdaptiveOverlayTriggerResult<"sheet" | "drawer">
-    let latestInline!: UseAdaptiveOverlayTriggerResult<
-      "popover" | "drawer" | "sheet"
-    >
-
-    const isDialogSurface = (
-      v: string | null | undefined,
-    ): v is "dialog" | "drawer" | "sheet" =>
-      v === "dialog" || v === "drawer" || v === "sheet"
-    const isSheetSurface = (
-      v: string | null | undefined,
-    ): v is "sheet" | "drawer" => v === "sheet" || v === "drawer"
-    const isPopoverSurface = (
-      v: string | null | undefined,
-    ): v is "popover" | "drawer" | "sheet" =>
-      v === "popover" || v === "drawer" || v === "sheet"
-
-    function TriggerHarness(props: {
-      readonly payload: { readonly label: string }
-      readonly sheetSurface?: OverlaySheetSurfaceAdapter | undefined
-    }) {
-      latestDetached = useAdaptiveOverlayTrigger({
-        handle,
-        id: "det-1",
-        payload: props.payload,
-        nativeSurface: "dialog",
-        isValidSurface: isDialogSurface,
-        sheetSurface: props.sheetSurface,
-      })
-      latestSheetNative = useAdaptiveOverlayTrigger({
-        handle,
-        id: "sheet-det-1",
-        payload: props.payload,
-        nativeSurface: "sheet",
-        isValidSurface: isSheetSurface,
-      })
-      const overlay = useAdaptiveOverlay({
-        nativeSurface: "popover",
-        responsive: { base: "popover" },
-      })
-      latestInline = useAdaptiveOverlayTrigger({
-        nativeSurface: "popover",
-        isValidSurface: isPopoverSurface,
-        contextSurface: "popover",
-        contextEdge: undefined,
-        contextSheetSurface: fakeSheetSurface,
-        runtimeGetTriggerProps: overlay.getTriggerProps,
-        registerInlineTrigger: registerInlineSpy,
-      })
-      return null
-    }
-
-    try {
-      act(() => {
-        root.render(
-          createElement(TriggerHarness, { payload: { label: "Initial" } }),
-        )
-      })
-
-      // Without sheetSurface, non-sheet native falls back sheet -> drawer
-      expect(latestDetached.isDetached).toBe(true)
-      expect(latestDetached.surface).toBe("drawer")
-      expect(latestDetached.edge).toBe("right")
-      expect(latestDetached.resolvedId).toBe("det-1")
-      expect(handle.getTrigger("det-1")?.payload).toEqual({ label: "Initial" })
-
-      // Native sheet trigger preserves "sheet" even with sheetSurface=undefined
-      expect(latestSheetNative.surface).toBe("sheet")
-      expect(latestSheetNative.edge).toBe("right")
-
-      // Inline popover trigger auto-generates id and registers inline trigger
-      expect(latestInline.isDetached).toBe(false)
-      expect(latestInline.surface).toBe("popover")
-      expect(latestInline.edge).toBeUndefined()
-      expect(latestInline.resolvedSheetSurface).toBe(fakeSheetSurface)
-      expect(latestInline.resolvedId).toBeDefined()
-      expect(registerInlineSpy).toHaveBeenCalledWith(latestInline.resolvedId)
-
-      // Providing sheetSurface unlocks "sheet" and updates payload in handle
-      act(() => {
-        root.render(
-          createElement(TriggerHarness, {
-            payload: { label: "Updated" },
-            sheetSurface: fakeSheetSurface,
-          }),
-        )
-      })
-      expect(latestDetached.surface).toBe("sheet")
-      expect(latestDetached.resolvedSheetSurface).toBe(fakeSheetSurface)
-      expect(handle.getTrigger("det-1")?.payload).toEqual({ label: "Updated" })
-    } finally {
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
-    }
-
-    // Detached trigger unregistered cleanly on unmount
-    expect(handle.getTrigger("det-1")).toBeUndefined()
-    expect(handle.getTrigger("sheet-det-1")).toBeUndefined()
   })
 })

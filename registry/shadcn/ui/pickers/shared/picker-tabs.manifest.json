@@ -2,7 +2,7 @@
   "name": "picker-tabs",
   "type": "registry:ui",
   "title": "Picker Tabs Foundation",
-  "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on Drawer and Sheet, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
+  "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on coarse pointers and optional Drawer/Sheet surfaces, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
   "dependencies": ["cn"],
   "registryDependencies": ["tabs", "Jbmanllr/systheme/react-utils"],
   "files": [

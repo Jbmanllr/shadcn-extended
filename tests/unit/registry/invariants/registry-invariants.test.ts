@@ -1322,7 +1322,7 @@ describe(
         ),
       ).toBe(true)
 
-      // Allowlisted shared internals (faceted-filter-core) are allowed for UI, banned for examples
+      // Non-entry internal UI modules (including faceted-filter-core) are banned across other manifests and examples
       const sharedAllowErrors = validateManifestDependencySync(
         [
           {
@@ -1366,7 +1366,11 @@ describe(
         ],
         { stockUiNames: new Set() },
       )
-      expect(sharedAllowErrors.some((e) => e.includes("filter-ui"))).toBe(false)
+      expect(
+        sharedAllowErrors.some(
+          (e) => e.includes("filter-ui") && e.includes("faceted-filter-core"),
+        ),
+      ).toBe(true)
       expect(
         sharedAllowErrors.some(
           (e) => e.includes("filter-demo") && e.includes("faceted-filter-core"),

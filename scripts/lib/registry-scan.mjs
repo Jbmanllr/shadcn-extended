@@ -104,10 +104,6 @@ export function getRegistryLayerRoot(filePath) {
   return REGISTRY_LAYER_ROOT_RE.exec(relPosix)?.[1] ?? null
 }
 
-export function isRegistryCorePath(filePath) {
-  return toPosixPath(filePath).startsWith("registry/core/")
-}
-
 export function isRegistryPath(filePath) {
   return REGISTRY_SOURCE_PATH_RE.test(toPosixPath(filePath))
 }

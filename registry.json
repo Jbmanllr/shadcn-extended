@@ -23,7 +23,7 @@
         "responsive",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` and slice-isolated subscription hooks (`useAdaptiveOverlayHandleSnapshot`, `useAdaptiveOverlayHandleSurface`, `useAdaptiveOverlayHandleState`, `useAdaptiveOverlayHandleTriggerMeta`). Bundles `0 B` whenever not imported.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` for detached multi-trigger overlay control. Bundles `0 B` whenever not imported.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -213,11 +213,10 @@
       "name": "overlay-surface-contract",
       "type": "registry:lib",
       "title": "Overlay Surface Contract",
-      "description": "Style-agnostic opt-in sheetSurface narrowing types (SheetSurfaceOptInProps, HybridSheetSurfaceOptInProps), structural OverlaySheetSurfaceAdapter contract, shared surface options, and deduplicated runtime sheet-to-drawer fallback guard.",
+      "description": "Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/systheme/responsive-engine"
       ],
       "files": [
         {
@@ -230,7 +229,7 @@
         "responsive",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining compile-time opt-in `sheetSurface` narrowing (`SheetSurfaceOptInProps`, `HybridSheetSurfaceOptInProps`), the structural `OverlaySheetSurfaceAdapter` interface (`0 B` `sheet.tsx` when omitted), and canonical runtime `\"sheet\"` -> `\"drawer\"` fallback helpers.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining `createOverlayChangeEventDetails`, structural `AdaptiveOverlayHandleLike` interfaces (`0 B` `adaptive-handle` when omitted), `edgeToDrawerSwipeDirection`, and `resolveOverlayFinalFocusTarget`.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -266,7 +265,7 @@
       "name": "picker-value-utils",
       "type": "registry:lib",
       "title": "Picker Value Utilities",
-      "description": "Zero-dependency pure RSC-safe item-shape and value-serialization helpers (isReadonlyArray, hasLabelProp, hasValueProp, flattenLabeledItems, serializePickerValue, stringifyPickerValue, serializeCommittedPickerValues, isPickerOpenTriggerKey, createBlockedTriggerHandlers) shared across choice pickers and embedded CommandPanel.",
+      "description": "Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -292,7 +291,7 @@
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry, slot-portal, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistry, renderInOptionalSlot, useSlotRegistrationCounter, useRequiredContext) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry store, slot-registration store, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistryStore, useTitleRegistrySelector, useSlotRegistrationStore, useSlotPresence, useRequiredContext).",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -1514,7 +1513,7 @@
       "name": "picker-form-field",
       "type": "registry:ui",
       "title": "Picker Form Field",
-      "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation and bridging primitives for Tier 2 pickers.",
+      "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.",
       "dependencies": [
         "@base-ui/react"
       ],
@@ -1533,7 +1532,7 @@
         "picker",
         "form"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` bridging primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` isolation primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1582,7 +1581,7 @@
       "name": "picker-tabs",
       "type": "registry:ui",
       "title": "Picker Tabs Foundation",
-      "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on Drawer and Sheet, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
+      "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on coarse pointers and optional Drawer/Sheet surfaces, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
       "dependencies": [
         "cn"
       ],
@@ -1641,7 +1640,7 @@
       "name": "selection-commit",
       "type": "registry:ui",
       "title": "Selection Commit Foundation",
-      "description": "Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and hub-injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.",
+      "description": "Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.",
       "dependencies": [
         "cn"
       ],

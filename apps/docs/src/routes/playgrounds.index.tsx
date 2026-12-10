@@ -31,7 +31,7 @@ export function meta({
   return buildPageMeta({
     title: "Playgrounds — Systheme",
     description:
-      "Interactive multi-axis workbenches for Navbar, Time & DateTime Pickers, Faceted Filter, and Resolution Cascade.",
+      "Interactive multi-axis workbenches for Adaptive Composer Studio, Navbar, Time & DateTime Pickers, Faceted Filter, and Resolution Cascade.",
     pathname: "/playgrounds",
     pageType: "playground",
     breadcrumbs: [
@@ -63,9 +63,10 @@ export default function PlaygroundsIndexPage() {
             Playgrounds
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Dedicated stress-test labs for Breakpoint Resolution Cascades,
-            4-edge navigation bars, temporal/DST pickers, and virtualized
-            faceted filters with live Base UI style and theme switching.
+            Dedicated stress-test labs for Adaptive Composer Studio, Breakpoint
+            Resolution Cascades, 4-edge navigation bars, temporal/DST pickers,
+            and virtualized faceted filters with live Base UI style and theme
+            switching.
           </p>
         </div>
 

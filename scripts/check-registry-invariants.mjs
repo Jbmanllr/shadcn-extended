@@ -114,7 +114,7 @@ const VALID_MANIFEST_ITEM_TYPES = new Set([
 
 const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
-const SHARED_INTERNAL_UI_ALLOWLIST = new Set(["faceted-filter-core"])
+const SHARED_INTERNAL_UI_ALLOWLIST = new Set([])
 
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/

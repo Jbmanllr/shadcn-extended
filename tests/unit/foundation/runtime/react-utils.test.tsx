@@ -15,24 +15,18 @@ import {
   getRenderElementId,
   mergeRefs,
   observeElementIdAttribute,
-  renderInOptionalSlot,
   scheduleDoubleAnimationFrame,
   useCachedStoreSelector,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useRequiredContext,
   useSlotPresence,
-  useSlotRegistrationCounter,
   useSlotRegistrationStore,
   useSyncedFallbackRender,
   useSyncedRenderElementId,
-  useTitleRegistry,
   useTitleRegistrySelector,
-  useTitleRegistrySnapshot,
   useTitleRegistryStore,
-  type SlotRegistrationCounterResult,
   type SyncedRenderElementIdResult,
-  type TitleRegistryResult,
 } from "@/lib/react-utils"
 
 afterEach(() => {
@@ -304,29 +298,6 @@ describe("ReactUtils", () => {
       expect(observedEls[3]!.props.id).toBe("fb-2")
     })
 
-    it("initializes useTitleRegistry cleanly during SSR and memoizes its returned object across unchanged re-renders", () => {
-      const captured: TitleRegistryResult[] = []
-
-      function RegistryProbe() {
-        const [step, setStep] = useState(0)
-        const registry = useTitleRegistry()
-        captured.push(registry)
-        if (step === 0) {
-          setStep(1)
-        }
-        return <span>{String(registry.hasMountedTitle)}</span>
-      }
-
-      const html = renderToString(<RegistryProbe />)
-      expect(html).toContain("false")
-      expect(captured).toHaveLength(2)
-      expect(captured[0]!.titleIds).toEqual([])
-      expect(captured[0]!.titleId).toBeNull()
-      expect(captured[0]!.hasMountedTitle).toBe(false)
-      expect(typeof captured[0]!.registerTitle).toBe("function")
-      expect(captured[1]).toBe(captured[0])
-    })
-
     it("initializes store-backed title and slot primitives cleanly during SSR", () => {
       let observedTitleId: string | null = "unset"
       let observedHasTitle = true
@@ -334,12 +305,14 @@ describe("ReactUtils", () => {
 
       function StorePrimitivesProbe() {
         const titleStore = useTitleRegistryStore()
-        const snapshot = useTitleRegistrySnapshot(titleStore)
         observedTitleId = useTitleRegistrySelector(
           titleStore,
           (state) => state.titleId,
         )
-        observedHasTitle = snapshot.hasMountedTitle
+        observedHasTitle = useTitleRegistrySelector(
+          titleStore,
+          (state) => state.hasMountedTitle,
+        )
 
         const slotStore = useSlotRegistrationStore()
         observedHasSlot = useSlotPresence(slotStore)
@@ -475,57 +448,7 @@ describe("ReactUtils", () => {
     })
   })
 
-  describe("renderInOptionalSlot, useSlotRegistrationCounter, and useRequiredContext", () => {
-    it("renders inline when no slot portal is needed or during SSR, returns null on client Pass 1 before slot mounts, and creates a portal when targetSlot is attached", () => {
-      const content = <span>slot-body</span>
-
-      // Inline when needsSlotPortal is false
-      expect(renderInOptionalSlot(content, false, null)).toBe(content)
-
-      // SSR fallback (document is undefined): renders inline even when targetSlot is null
-      expect(typeof document).toBe("undefined")
-      expect(renderInOptionalSlot(content, true, null)).toBe(content)
-      expect(renderInOptionalSlot(content, true, undefined)).toBe(content)
-
-      // Client Pass 1 (document defined, targetSlot still null): returns null to avoid inline->portal remount
-      vi.stubGlobal("document", {})
-      expect(renderInOptionalSlot(content, true, null)).toBeNull()
-      expect(renderInOptionalSlot(content, true, undefined)).toBeNull()
-
-      // Client Pass 2 (targetSlot mounted): returns a React portal targeting targetSlot
-      const fakeSlot = { nodeType: 1 } as unknown as HTMLDivElement
-      const portal = renderInOptionalSlot(content, true, fakeSlot) as {
-        readonly $$typeof?: symbol
-        readonly containerInfo?: unknown
-        readonly children?: unknown
-      }
-      expect(portal.$$typeof).toBe(Symbol.for("react.portal"))
-      expect(portal.containerInfo).toBe(fakeSlot)
-      expect(portal.children).toBe(content)
-    })
-
-    it("initializes useSlotRegistrationCounter cleanly during SSR and memoizes its returned object", () => {
-      const captured: SlotRegistrationCounterResult[] = []
-
-      function SlotCounterProbe() {
-        const [step, setStep] = useState(0)
-        const counter = useSlotRegistrationCounter()
-        captured.push(counter)
-        if (step === 0) {
-          setStep(1)
-        }
-        return <span>{counter.count}</span>
-      }
-
-      const html = renderToString(<SlotCounterProbe />)
-      expect(html).toContain("0")
-      expect(captured).toHaveLength(2)
-      expect(captured[0]!.count).toBe(0)
-      expect(captured[0]!.hasRegistered).toBe(false)
-      expect(typeof captured[0]!.register).toBe("function")
-      expect(captured[1]).toBe(captured[0])
-    })
-
+  describe("useRequiredContext", () => {
     it("reads provided context in useRequiredContext and throws a clear error naming componentName when missing", () => {
       const SampleContext = createContext<{ readonly label: string } | null>(
         null,

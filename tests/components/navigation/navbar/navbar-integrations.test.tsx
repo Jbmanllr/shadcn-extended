@@ -149,7 +149,6 @@ function AdaptiveNavbarMenu({
   const overlay = useAdaptiveOverlay({
     nativeSurface: "navigation-menu",
     responsive: THREE_WAY_MENU,
-    allowSheet: true,
   })
   const drilldown = useDrilldown<string>({ defaultView: "root" })
   const [desktopValue, setDesktopValue] = useState<string | null>(null)

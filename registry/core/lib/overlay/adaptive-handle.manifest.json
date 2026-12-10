@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["responsive", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` and slice-isolated subscription hooks (`useAdaptiveOverlayHandleSnapshot`, `useAdaptiveOverlayHandleSurface`, `useAdaptiveOverlayHandleState`, `useAdaptiveOverlayHandleTriggerMeta`). Bundles `0 B` whenever not imported.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `createAdaptiveOverlayHandle<Payload>()` for detached multi-trigger overlay control. Bundles `0 B` whenever not imported.",
   "meta": {
     "base": "base",
     "tier": 1

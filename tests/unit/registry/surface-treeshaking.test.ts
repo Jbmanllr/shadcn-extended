@@ -583,7 +583,7 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
         "registry/core/hooks/use-adaptive-overlay.ts",
         "registry/core/lib/overlay/adaptive-handle.ts",
         "registry/core/hooks/use-input-capability.ts",
-        "registry/core/lib/input-capability-context.ts",
+        "registry/core/lib/runtime/input-capability-context.ts",
         "registry/core/providers/adaptive.tsx",
       ] as const) {
         expect(
@@ -700,7 +700,7 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
       expect(
         getRenderedLength(
           adaptiveBranch,
-          "registry/core/lib/input-capability-context.ts",
+          "registry/core/lib/runtime/input-capability-context.ts",
         ),
         "adaptive-branch: input-capability-context.ts must be literal 0 B",
       ).toBe(0)

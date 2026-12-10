@@ -2,12 +2,9 @@
   "name": "overlay-surface-contract",
   "type": "registry:lib",
   "title": "Overlay Surface Contract",
-  "description": "Style-agnostic opt-in sheetSurface narrowing types (SheetSurfaceOptInProps, HybridSheetSurfaceOptInProps), structural OverlaySheetSurfaceAdapter contract, shared surface options, and deduplicated runtime sheet-to-drawer fallback guard.",
+  "description": "Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.",
   "dependencies": [],
-  "registryDependencies": [
-    "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/runtime-primitives"
-  ],
+  "registryDependencies": ["Jbmanllr/systheme/responsive-engine"],
   "files": [
     {
       "path": "registry/core/lib/overlay/overlay-surface-contract.ts",
@@ -16,7 +13,7 @@
     }
   ],
   "categories": ["responsive", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining compile-time opt-in `sheetSurface` narrowing (`SheetSurfaceOptInProps`, `HybridSheetSurfaceOptInProps`), the structural `OverlaySheetSurfaceAdapter` interface (`0 B` `sheet.tsx` when omitted), and canonical runtime `\"sheet\"` -> `\"drawer\"` fallback helpers.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining `createOverlayChangeEventDetails`, structural `AdaptiveOverlayHandleLike` interfaces (`0 B` `adaptive-handle` when omitted), `edgeToDrawerSwipeDirection`, and `resolveOverlayFinalFocusTarget`.",
   "meta": {
     "base": "base",
     "tier": 1

@@ -110,15 +110,6 @@ export type CompiledTierTable<
   TBreakpoints
 >
 
-const EDGE_TO_SWIPE_DIRECTION: Readonly<
-  Record<EdgeDirection, DrawerSwipeDirection>
-> = {
-  bottom: "down",
-  top: "up",
-  left: "left",
-  right: "right",
-}
-
 const MAX_CACHE_ENTRIES_PER_CONFIG = 512
 const MAX_WARNED_UNKNOWN_BREAKPOINTS = 256
 const CSS_COMPARABLE_LENGTH_PATTERN =
@@ -202,7 +193,7 @@ function describeInvalidEntry(entry: unknown): string {
 }
 
 function emitInvalidEdgeWarning(
-  field: "responsive" | "defaultResponsive" | "coarseSurface",
+  field: "responsive" | "defaultResponsive",
   tier: string | undefined,
   spec: string,
 ): void {
@@ -503,14 +494,6 @@ export function compileBreakpointTierTable(
   return compiled
 }
 
-export function resolveSurfaceEdge(
-  surface: "drawer" | "sheet",
-  edge: EdgeDirection | undefined,
-  defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,
-): EdgeDirection {
-  return edge ?? (surface === "drawer" ? defaultEdge.drawer : defaultEdge.sheet)
-}
-
 interface ParsedAdaptedSurface {
   readonly surface: AdaptedSurface
   readonly edge: EdgeDirection | undefined
@@ -630,51 +613,6 @@ const ADAPTED_SURFACE_VARIANTS: Readonly<
     edge: "right",
   } as const),
 })
-
-export function resolveAdaptedSurfaceVariant(
-  spec: AdaptedSurfaceSpec,
-  defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,
-): ResolvedSurfaceVariant<AdaptedSurface> {
-  if (typeof spec === "string") {
-    const parsed = parseAdaptedSurfaceLiteral(spec)
-    if (parsed !== undefined) {
-      return parsed.surface === "drawer"
-        ? ADAPTED_SURFACE_VARIANTS[
-            `drawer:${parsed.edge ?? defaultEdge.drawer}`
-          ]
-        : ADAPTED_SURFACE_VARIANTS[`sheet:${parsed.edge ?? defaultEdge.sheet}`]
-    }
-    if (isDevEnvironment()) {
-      if (spec.startsWith("drawer-") || spec.startsWith("sheet-")) {
-        emitInvalidEdgeWarning("coarseSurface", undefined, spec)
-      } else {
-        const dedupeKey = `coarseSurface:${spec}`
-        warnDevOnce(
-          warnedUnknownSurfaces,
-          dedupeKey,
-          `[systheme] Unknown adapted Surface "${spec}" in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
-          MAX_WARNED_UNKNOWN_BREAKPOINTS,
-        )
-      }
-    }
-  } else if (isDevEnvironment()) {
-    const described = describeInvalidEntry(spec)
-    const dedupeKey = `non-string:coarseSurface:${described}`
-    warnDevOnce(
-      warnedUnknownSurfaces,
-      dedupeKey,
-      `[systheme] Invalid adapted Surface value ${described} in \`coarseSurface\`. Expected "drawer", "sheet", or a hyphenated Edge Direction literal (e.g. "drawer-bottom", "sheet-left"). Falling back to "drawer".`,
-      MAX_WARNED_UNKNOWN_BREAKPOINTS,
-    )
-  }
-  return ADAPTED_SURFACE_VARIANTS[`drawer:${defaultEdge.drawer}`]
-}
-
-export function toDrawerSwipeDirection(
-  edge: EdgeDirection,
-): DrawerSwipeDirection {
-  return EDGE_TO_SWIPE_DIRECTION[edge]
-}
 
 export function getResolvedSurfaceEdge(
   variant: ResolvedSurfaceVariant<string> | null | undefined,

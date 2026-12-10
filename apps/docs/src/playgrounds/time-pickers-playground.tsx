@@ -92,7 +92,7 @@ export function TimePickersPlayground({
     root.style.setProperty("--drawer-keyboard-inset", `${oskInsetPx}px`)
     const styleEl = document.createElement("style")
     styleEl.dataset.playgroundOskStyle = ""
-    styleEl.textContent = `[data-playground-osk-active="true"] [data-slot="drawer-popup"], [data-playground-osk-active="true"] [data-slot="drawer-content"], [data-playground-osk-active="true"] [data-slot="responsive-picker-frame"] { --drawer-keyboard-inset: ${oskInsetPx}px !important; }`
+    styleEl.textContent = `[data-playground-osk-active="true"] [data-slot="drawer-popup"], [data-playground-osk-active="true"] [data-slot="drawer-content"] { --drawer-keyboard-inset: ${oskInsetPx}px !important; }`
     document.head.appendChild(styleEl)
     Object.defineProperty(window.navigator, "virtualKeyboard", {
       configurable: true,
@@ -177,7 +177,7 @@ export function TimePickersPlayground({
               </h2>
             </CardTitle>
             <CardDescription>
-              Responsive Drawers wrap content unconditionally in
+              DrawerKeyboardShell wraps DrawerContent in
               Drawer.VirtualKeyboardProvider. Simulate --drawer-keyboard-inset
               on desktop or tap the coarse-safe input below on iPhone Safari to
               verify bottom clearance.

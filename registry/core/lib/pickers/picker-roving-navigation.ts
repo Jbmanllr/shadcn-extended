@@ -570,17 +570,6 @@ export interface HandleRovingKeyDownResult<
   readonly index: number
 }
 
-export interface HandlePopupEntryKeyDownOptions<
-  TItem extends RovingItemElementLike = RovingItemElementLike,
-> extends ActivatePreferredOptionOptions<TItem> {
-  readonly container: RovingContainerElementLike | null
-  readonly store?: ActiveOptionStore | undefined
-  readonly itemSelector?: string | undefined
-  readonly focusItem?: RovingFocusStrategy<TItem> | undefined
-  readonly onMove?:
-    ((item: TItem, index: number, reason: RovingMoveReason) => void) | undefined
-}
-
 const ZERO_RECT: RovingItemRect = Object.freeze({
   top: 0,
   left: 0,
@@ -1481,67 +1470,4 @@ export function handleRovingKeyDown<
   }
 
   return IGNORED_KEY_RESULT
-}
-
-/**
- * Handles popup-level entry keys (`ArrowDown`, `ArrowUp`, `Home`, `End`) when
- * focus rests on the popup container itself before entering the roving list.
- */
-export function handlePopupEntryKeyDown<
-  TItem extends RovingItemElementLike = RovingItemElementLike,
->(
-  event: RovingKeyboardEventLike,
-  options: HandlePopupEntryKeyDownOptions<TItem>,
-): TItem | null {
-  if (isModifiedOrComposingKeyEvent(event)) {
-    return null
-  }
-  if (
-    event.key !== "ArrowDown" &&
-    event.key !== "ArrowUp" &&
-    event.key !== "Home" &&
-    event.key !== "End"
-  ) {
-    return null
-  }
-
-  const items = getRovingItems<TItem>(
-    options.container,
-    options.itemSelector ?? DEFAULT_OPTION_SELECTOR,
-  )
-  if (items.length === 0) {
-    return null
-  }
-
-  event.preventDefault()
-  const focusItem =
-    options.focusItem ?? (DEFAULT_FOCUS_STRATEGY as RovingFocusStrategy<TItem>)
-
-  let targetIndex: number
-
-  if (event.key === "ArrowUp" || event.key === "End") {
-    targetIndex = items.length - 1
-  } else if (event.key === "Home") {
-    targetIndex = 0
-  } else {
-    const isPreferred = options.isPreferred ?? defaultIsPreferredItem
-    const preferredIdx = items.findIndex(isPreferred)
-    targetIndex = preferredIdx !== -1 ? preferredIdx : 0
-  }
-
-  const target = items[targetIndex] ?? null
-
-  if (target !== null) {
-    applyRovingFocus(
-      target,
-      targetIndex,
-      "popup-entry",
-      options.container,
-      options.store,
-      focusItem,
-      options.onMove,
-    )
-  }
-
-  return target
 }

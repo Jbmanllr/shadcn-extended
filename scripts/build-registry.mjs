@@ -386,26 +386,6 @@ function preflightPublishCollisions(
   }
 }
 
-export function cleanStaleRegistryOutputs(outputDir) {
-  const resolvedOut = assertSafeOutputDir(outputDir)
-  fs.mkdirSync(resolvedOut, { recursive: true })
-  const staleJsonEntries = fs
-    .readdirSync(resolvedOut, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"))
-
-  const removed = []
-  for (const entry of staleJsonEntries) {
-    const fullPath = path.join(resolvedOut, entry.name)
-    if (!isShadcnRegistryJsonFile(fullPath)) {
-      continue
-    }
-    fs.rmSync(fullPath, { force: true })
-    removed.push(entry.name)
-  }
-  return removed
-}
-
 export function parseBuildRegistryArgs(argv) {
   let syncOnly = false
   let noSync = false

@@ -8,13 +8,13 @@ Open-source modular adaptive component ecosystem (**Systheme**) whose `shadcn/ui
 
 ## Orientation
 
-- Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` (including [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md)) per [docs/agents/domain.md](docs/agents/domain.md).
+- Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` (including [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), and [ADR-0019](docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md)) per [docs/agents/domain.md](docs/agents/domain.md).
 - When authoring or reviewing code (including `code-review`), enforce the judgement rules in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
 ## Boundaries
 
 - Target `@base-ui/react` exclusively for all primitives and drawers (forbidden packages are blocked by `pnpm registry:check`).
-- Author registry code under `registry/core/` (style-agnostic libraries, hooks, and headless providers enforced by Core Purity Rules C1–C3) and `registry/shadcn/` (`shadcn-systheme` **Style Target**: `Systheme*` adaptive wrappers, 7 unprefixed components, and demos) by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) and [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
+- Author registry code under `registry/core/` (style-agnostic libraries, 13 public hooks, and headless Brick 1 providers `Adaptive` / `ByInput` / `ResponsiveProvider` enforced by Core Purity Rules C1–C3) and `registry/shadcn/` (`shadcn-systheme` **Style Target**: 13 unprefixed public UI components—additive overlay/menu/navigation bricks plus standalone domain pickers & 4-edge navigation bars—9 internal UI foundations, and 15 runnable demos) by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](docs/adr/0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), and [ADR-0019](docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md), with documented exceptions).
 - Treat `src/components/ui/`, `src/hooks/use-mobile.ts`, `src/hooks/use-highlighted-code.ts`, `src/lib/highlighter.tsx`, and synced `apps/docs/src/{styled-ui/,styles/style-*.css}` as read-only upstream output (regenerate docs mirrors via `sync:styles`, never hand-edit).
 
 ## Verification

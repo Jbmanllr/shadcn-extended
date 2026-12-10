@@ -4,7 +4,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -18,28 +17,17 @@ import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   createOverlayChangeEventDetails,
   edgeToDrawerSwipeDirection,
-  EMPTY_SNAP_POINTS,
-  EMPTY_SURFACE_SNAPSHOT,
   isConnectedOverlayHTMLElement,
   isVerticalEdge,
   resolveOverlayFinalFocusTarget,
-  resolveSheetSurfaceFallback,
-  warnSheetSurfaceFallbackOnce,
   type AdaptiveOverlayHandleLike,
   type AdaptiveOverlayHandleRootBridgeLike,
   type AdaptiveOverlayHandleStateSnapshotLike,
   type AdaptiveOverlayHandleTriggerMetaSnapshotLike,
   type AdaptiveOverlaySurfaceHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
-  type OverlayDrawerOptions,
-  type OverlayDrawerSnapPointsConfig,
-  type OverlaySheetSurfaceAdapter,
 } from "@/lib/overlay-surface-contract"
-import {
-  mergeRefs,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-} from "@/lib/react-utils"
+import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   ResponsiveDefaultResponsiveContext,
   useResponsiveBreakpointConfig,
@@ -48,7 +36,6 @@ import {
 import {
   compileResponsiveTable,
   getResolvedSurfaceEdge,
-  isDevEnvironment,
   type Breakpoint,
   type EdgeDirection,
   type OverlayModalMode,
@@ -131,10 +118,6 @@ function getIdleHandleTriggerMetaSnapshot<
   Payload,
 >(): AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload> {
   return IDLE_HANDLE_TRIGGER_META_SNAPSHOT
-}
-
-function getEmptySurfaceSnapshot(): AdaptiveOverlaySurfaceSnapshot {
-  return EMPTY_SURFACE_SNAPSHOT
 }
 
 function wrapOverlayChangeEventDetails(
@@ -226,12 +209,6 @@ export interface UseAdaptiveOverlayOptions<
   readonly responsive?: ResponsiveOverlayInput<TNative, TBreakpoint> | undefined
   readonly nativeSurface?: TNative | undefined
   readonly defaultDrawerEdge?: EdgeDirection | undefined
-  /**
-   * When `false`, any runtime `"sheet"` / `"sheet-*"` resolution emits one
-   * deduplicated `[systheme]` dev warning and falls back to `"drawer"`.
-   * Defaults to `true`.
-   */
-  readonly allowSheet?: boolean | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?: OverlayOpenChangeCallback | undefined
@@ -247,7 +224,6 @@ export interface UseAdaptiveOverlayOptions<
     | RefObject<AdaptiveOverlayActions | null>
     | RefObject<AdaptiveOverlayPrimitiveActions | null>
     | undefined
-  readonly componentName?: string | undefined
 }
 
 export interface AdaptiveOverlayRootPropOverrides {
@@ -386,7 +362,6 @@ export function useAdaptiveOverlay<
     responsive,
     nativeSurface = "dialog" as TNative,
     defaultDrawerEdge,
-    allowSheet = true,
     open: openProp,
     defaultOpen = false,
     onOpenChange: onOpenChangeProp,
@@ -398,7 +373,6 @@ export function useAdaptiveOverlay<
     triggerId: triggerIdProp,
     defaultTriggerId,
     actionsRef: callerActionsRef,
-    componentName = "AdaptiveOverlay",
   } = options
 
   const breakpointConfig = useResponsiveBreakpointConfig()
@@ -428,7 +402,7 @@ export function useAdaptiveOverlay<
     defaultResponsive,
     ssrBreakpoint: breakpointConfig.ssrBreakpoint,
   })
-  const rawTargetResolved = useCompiledResponsiveSurface(compiled, {
+  const targetResolved = useCompiledResponsiveSurface(compiled, {
     breakpointConfig,
     disabled: disableInternalSurfaceListeners,
     ...(disableInternalSurfaceListeners
@@ -444,23 +418,6 @@ export function useAdaptiveOverlay<
       ),
     [compiled],
   )
-
-  const { resolved: targetResolved, didFallback: shouldFallbackSheet } =
-    useMemo(
-      () =>
-        resolveSheetSurfaceFallback<TNative>(rawTargetResolved, {
-          allowSheet,
-          defaultDrawerEdge: defaultEdge.drawer,
-        }),
-      [allowSheet, defaultEdge.drawer, rawTargetResolved],
-    )
-
-  useEffect(() => {
-    if (!shouldFallbackSheet) {
-      return
-    }
-    warnSheetSurfaceFallbackOnce(componentName)
-  }, [componentName, shouldFallbackSheet])
 
   const isControlled = openProp !== undefined
 
@@ -1337,454 +1294,4 @@ export function useAdaptiveOverlay<
     getTriggerProps,
     getContentProps,
   }
-}
-
-export function getOverlayPrimitiveHandle<THandle>(
-  handle:
-    | {
-        readonly getPrimitiveHandle?:
-          (<T>(key: string, factory: () => T) => T) | undefined
-      }
-    | undefined,
-  key: string,
-  factory: () => THandle,
-  active = true,
-): THandle | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle(key, factory)
-    : undefined
-}
-
-export function resolveOverlayDrawerSnapPoints(
-  hasVerticalDrawer: boolean,
-  surface: string,
-  edge: EdgeDirection | undefined,
-  drawerProps: OverlayDrawerOptions | undefined,
-): OverlayDrawerSnapPointsConfig {
-  const hasSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-  if (!hasSnapPoints) {
-    return EMPTY_SNAP_POINTS
-  }
-  if (surface === "drawer" && isVerticalEdge(edge)) {
-    return {
-      snapPoints: drawerProps.snapPoints,
-      snapPoint: drawerProps.snapPoint,
-      defaultSnapPoint: drawerProps.defaultSnapPoint,
-      onSnapPointChange: drawerProps.onSnapPointChange,
-      snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-    }
-  }
-  if (
-    surface === "drawer" &&
-    hasVerticalDrawer &&
-    drawerProps.snapPoint === undefined
-  ) {
-    return {
-      ...EMPTY_SNAP_POINTS,
-      defaultSnapPoint:
-        drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
-    }
-  }
-  return EMPTY_SNAP_POINTS
-}
-
-/**
- * Encapsulates Drawer `snapPoints` resolution + single dev-mode warning when no
- * configured Breakpoint resolves to a vertical Drawer (`"bottom"` or `"top"`).
- */
-export function useOverlayDrawerSnapPoints(
-  hasVerticalDrawer: boolean,
-  surface: string,
-  edge: EdgeDirection | undefined,
-  drawerProps: OverlayDrawerOptions | undefined,
-  componentName: string,
-): OverlayDrawerSnapPointsConfig {
-  const hasSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-  const warnedSnapRef = useRef(false)
-
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !hasSnapPoints ||
-      hasVerticalDrawer ||
-      warnedSnapRef.current
-    ) {
-      return
-    }
-    warnedSnapRef.current = true
-    console.warn(
-      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
-  }, [componentName, hasSnapPoints, hasVerticalDrawer])
-
-  return resolveOverlayDrawerSnapPoints(
-    hasVerticalDrawer,
-    surface,
-    edge,
-    drawerProps,
-  )
-}
-
-export interface UseAdaptiveOverlayTriggerOptions<
-  TSurface extends string,
-  Payload = unknown,
-  TElement extends HTMLElement = HTMLButtonElement,
-> {
-  readonly handle?: AdaptiveOverlaySurfaceHandleLike<Payload> | undefined
-  readonly id?: string | undefined
-  readonly payload?: Payload | undefined
-  readonly onClick?: ((event: MouseEvent<TElement>) => void) | undefined
-  readonly ref?: Ref<TElement> | undefined
-  readonly nativeSurface: TSurface
-  readonly isValidSurface: (
-    value: string | null | undefined,
-  ) => value is TSurface
-  readonly contextSurface?: TSurface | undefined
-  readonly contextEdge?: EdgeDirection | undefined
-  readonly contextSheetSurface?: OverlaySheetSurfaceAdapter | undefined
-  readonly sheetSurface?: OverlaySheetSurfaceAdapter | undefined
-  readonly runtimeGetTriggerProps?:
-    | ((
-        overrides?: AdaptiveOverlayTriggerPropOverrides<Payload>,
-      ) => AdaptiveOverlayTriggerProps)
-    | undefined
-  /**
-   * Optional inline trigger registration callback (used by anchored Popover /
-   * HoverCard roots that track mounted inline trigger IDs when paired with a
-   * detached `handle`). When provided while inline, guarantees a stable
-   * `resolvedId` and registers/unregisters it automatically.
-   */
-  readonly registerInlineTrigger?: ((id: string) => () => void) | undefined
-}
-
-export interface UseAdaptiveOverlayTriggerResult<
-  TSurface extends string,
-  TElement extends HTMLElement = HTMLButtonElement,
-> {
-  readonly surface: TSurface
-  readonly edge: EdgeDirection | undefined
-  readonly resolvedSheetSurface: OverlaySheetSurfaceAdapter | undefined
-  readonly resolvedId: string | undefined
-  readonly isDetached: boolean
-  readonly triggerRef: Ref<TElement>
-  readonly triggerOnClick: ((event: MouseEvent<TElement>) => void) | undefined
-}
-
-/**
- * Canonical C1–C3 pure hook encapsulating inline and detached `handle` trigger
- * resolution, surface/edge subscription, opt-in `sheetSurface` fallback, trigger
- * registration/cleanup, and ref/`onClick` merging across all adaptive overlays.
- */
-export function useAdaptiveOverlayTrigger<
-  TSurface extends string,
-  Payload = unknown,
-  TElement extends HTMLElement = HTMLButtonElement,
->(
-  options: UseAdaptiveOverlayTriggerOptions<TSurface, Payload, TElement>,
-): UseAdaptiveOverlayTriggerResult<TSurface, TElement> {
-  const {
-    handle,
-    id,
-    payload,
-    onClick,
-    ref,
-    nativeSurface,
-    isValidSurface,
-    contextSurface,
-    contextEdge,
-    contextSheetSurface,
-    sheetSurface: sheetSurfaceProp,
-    runtimeGetTriggerProps,
-    registerInlineTrigger,
-  } = options
-
-  const generatedId = useId()
-  const isDetached = handle !== undefined
-
-  const surfaceSnapshot = useSyncExternalStore(
-    handle?.subscribeSurface ?? subscribeNoop,
-    handle?.getSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-    handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-  )
-
-  const handleSheetSurface = useHandleSheetSurface(
-    handle,
-    isDetached && sheetSurfaceProp === undefined,
-  )
-  const resolvedSheetSurface = !isDetached
-    ? contextSheetSurface
-    : (sheetSurfaceProp ?? handleSheetSurface)
-
-  const rawSurface: TSurface =
-    !isDetached && contextSurface !== undefined
-      ? contextSurface
-      : isValidSurface(surfaceSnapshot.activeSurface)
-        ? surfaceSnapshot.activeSurface
-        : nativeSurface
-  const surface: TSurface =
-    rawSurface === "sheet" &&
-    nativeSurface !== "sheet" &&
-    resolvedSheetSurface === undefined
-      ? ("drawer" as TSurface)
-      : rawSurface
-  const edge: EdgeDirection | undefined =
-    surface !== "drawer" && surface !== "sheet"
-      ? undefined
-      : !isDetached && contextSurface !== undefined
-        ? contextEdge
-        : (surfaceSnapshot.activeEdge ?? undefined)
-
-  const resolvedId =
-    id ??
-    (isDetached || registerInlineTrigger !== undefined
-      ? generatedId
-      : undefined)
-
-  const elementRef = useRef<TElement | null>(null)
-  const payloadRef = useRef(payload)
-  const unregisterRef = useRef<(() => void) | null>(null)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isDetached || handle === undefined || resolvedId === undefined) {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-      return
-    }
-    unregisterRef.current = handle.registerTrigger(resolvedId, {
-      payload: payloadRef.current,
-      element: elementRef.current,
-    })
-    return () => {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-    }
-  }, [handle, isDetached, resolvedId])
-
-  useIsomorphicLayoutEffect(() => {
-    payloadRef.current = payload
-    if (!isDetached || handle === undefined || resolvedId === undefined) {
-      return
-    }
-    unregisterRef.current = handle.registerTrigger(resolvedId, {
-      payload,
-      element: elementRef.current,
-    })
-  }, [handle, isDetached, payload, resolvedId])
-
-  useIsomorphicLayoutEffect(() => {
-    if (
-      isDetached ||
-      registerInlineTrigger === undefined ||
-      resolvedId === undefined
-    ) {
-      return
-    }
-    return registerInlineTrigger(resolvedId)
-  }, [isDetached, registerInlineTrigger, resolvedId])
-
-  const attachDetachedRef = useCallback(
-    (node: TElement | null) => {
-      elementRef.current = node
-      if (isDetached && handle !== undefined && resolvedId !== undefined) {
-        if (node !== null) {
-          unregisterRef.current = handle.registerTrigger(resolvedId, {
-            payload: payloadRef.current,
-            element: node,
-          })
-        } else {
-          unregisterRef.current?.()
-          unregisterRef.current = null
-        }
-      }
-    },
-    [handle, isDetached, resolvedId],
-  )
-
-  const detachedMergedRef = useMergedRefs<TElement>(attachDetachedRef, ref)
-
-  const inlineTriggerProps =
-    !isDetached && runtimeGetTriggerProps !== undefined
-      ? runtimeGetTriggerProps({
-          id: resolvedId,
-          payload,
-          onClick: onClick as
-            ((event: MouseEvent<HTMLElement>) => void) | undefined,
-        })
-      : undefined
-
-  const triggerRef = useMergedRefs<TElement>(
-    inlineTriggerProps !== undefined
-      ? (inlineTriggerProps.ref as Ref<TElement>)
-      : detachedMergedRef,
-    inlineTriggerProps !== undefined ? ref : undefined,
-  )
-  const triggerOnClick =
-    inlineTriggerProps !== undefined
-      ? (inlineTriggerProps.onClick as (event: MouseEvent<TElement>) => void)
-      : onClick
-
-  return {
-    surface,
-    edge,
-    resolvedSheetSurface,
-    resolvedId,
-    isDetached,
-    triggerRef,
-    triggerOnClick,
-  }
-}
-
-export interface UseSheetSurfaceGuardOptions {
-  readonly allowSheet: boolean
-  readonly defaultDrawerEdge?: EdgeDirection | undefined
-  readonly componentName: string
-}
-
-/**
- * Runtime opt-in `sheetSurface` guard for components resolving Surfaces outside
- * `useAdaptiveOverlay` (such as Hybrid Components resolving `coarseSurface`).
- * Emits one deduplicated `[systheme]` dev warning and falls back to `"drawer"`
- * when `"sheet"` arrives without `sheetSurface`.
- */
-export function useSheetSurfaceGuard<TNative extends string>(
-  resolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet">,
-  { allowSheet, defaultDrawerEdge, componentName }: UseSheetSurfaceGuardOptions,
-): ResolvedSurfaceVariant<TNative | "drawer" | "sheet"> {
-  const contextDefaultEdge = useResponsiveDefaultEdge()
-  const drawerEdge = defaultDrawerEdge ?? contextDefaultEdge.drawer
-  const { resolved: guardedResolved, didFallback } = useMemo(
-    () =>
-      resolveSheetSurfaceFallback<TNative>(resolved, {
-        allowSheet,
-        defaultDrawerEdge: drawerEdge,
-      }),
-    [allowSheet, drawerEdge, resolved],
-  )
-
-  useEffect(() => {
-    if (!didFallback) {
-      return
-    }
-    warnSheetSurfaceFallbackOnce(componentName)
-  }, [componentName, didFallback])
-
-  return guardedResolved
-}
-
-const SHEET_ADAPTER_STORE_KEY = "overlay-sheet-surface-adapter"
-
-interface HandleWithPrimitiveSlot {
-  readonly getPrimitiveHandle?:
-    (<THandle>(key: string, factory: () => THandle) => THandle) | undefined
-}
-
-interface HandleSheetSurfaceStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => OverlaySheetSurfaceAdapter | undefined
-  readonly getServerSnapshot: () => OverlaySheetSurfaceAdapter | undefined
-  readonly seed: (next: OverlaySheetSurfaceAdapter) => void
-  readonly publish: (next: OverlaySheetSurfaceAdapter | undefined) => void
-}
-
-function getUndefinedSheetSurface(): OverlaySheetSurfaceAdapter | undefined {
-  return undefined
-}
-
-function getHandleSheetSurfaceStore(
-  handle: HandleWithPrimitiveSlot,
-): HandleSheetSurfaceStore | undefined {
-  if (handle.getPrimitiveHandle === undefined) {
-    return undefined
-  }
-  return handle.getPrimitiveHandle<HandleSheetSurfaceStore>(
-    SHEET_ADAPTER_STORE_KEY,
-    () => {
-      let current: OverlaySheetSurfaceAdapter | undefined
-      const listeners = new Set<() => void>()
-      return {
-        subscribe(listener) {
-          listeners.add(listener)
-          return () => {
-            listeners.delete(listener)
-          }
-        },
-        getSnapshot: () => current,
-        getServerSnapshot: () => current,
-        seed(next) {
-          if (current === undefined) {
-            current = next
-          }
-        },
-        publish(next) {
-          if (Object.is(current, next)) {
-            return
-          }
-          current = next
-          for (const listener of [...listeners]) {
-            if (listeners.has(listener)) {
-              listener()
-            }
-          }
-        },
-      }
-    },
-  )
-}
-
-/**
- * Publishes an overlay Root's opt-in `sheetSurface` adapter onto its detached
- * handle so sibling `<*Trigger handle={h}>` elements receive it regardless of
- * mount order (including when Trigger renders before Root).
- */
-export function useSyncHandleSheetSurface(
-  handle: HandleWithPrimitiveSlot | undefined,
-  sheetSurface: OverlaySheetSurfaceAdapter | undefined,
-): void {
-  const hasPublishedRef = useRef(false)
-  if (handle !== undefined && sheetSurface !== undefined) {
-    getHandleSheetSurfaceStore(handle)?.seed(sheetSurface)
-  }
-
-  useEffect(() => {
-    if (handle === undefined) {
-      return
-    }
-    if (sheetSurface === undefined && !hasPublishedRef.current) {
-      return
-    }
-    const store = getHandleSheetSurfaceStore(handle)
-    if (store === undefined) {
-      return
-    }
-    hasPublishedRef.current = sheetSurface !== undefined
-    store.publish(sheetSurface)
-    return () => {
-      if (sheetSurface !== undefined && store.getSnapshot() === sheetSurface) {
-        store.publish(undefined)
-      }
-    }
-  }, [handle, sheetSurface])
-}
-
-/**
- * Subscribes a detached Trigger to the opt-in `sheetSurface` adapter published
- * by its handle's Root, without poisoning the handle cache with `undefined`.
- */
-export function useHandleSheetSurface(
-  handle: HandleWithPrimitiveSlot | undefined,
-  enabled: boolean,
-): OverlaySheetSurfaceAdapter | undefined {
-  const store =
-    enabled && handle !== undefined
-      ? getHandleSheetSurfaceStore(handle)
-      : undefined
-  return useSyncExternalStore(
-    store?.subscribe ?? subscribeNoop,
-    store?.getSnapshot ?? getUndefinedSheetSurface,
-    store?.getServerSnapshot ?? getUndefinedSheetSurface,
-  )
 }

@@ -142,11 +142,6 @@ export async function findDistinctFreePorts(count, host = "127.0.0.1") {
   }
 }
 
-export async function findFreePort(host = "127.0.0.1") {
-  const [port] = await findDistinctFreePorts(1, host)
-  return port
-}
-
 export function isPortInUseError(error) {
   const message = error instanceof Error ? error.message : String(error)
   return (

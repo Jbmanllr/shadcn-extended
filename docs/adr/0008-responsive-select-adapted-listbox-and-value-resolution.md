@@ -1,6 +1,6 @@
 # ADR-0008: ResponsiveSelect Adapted WAI-ARIA Listbox and Stateless Value Resolution
 
-- **Status:** Accepted (amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): renames `ResponsiveSelect` / `SysthemeSelect` to **`AdaptiveSelect`** (`adaptive-select`) and adopts split `drawer-surface` default (`0 B Sheet`) with opt-in `sheetSurface`, while explicitly preserving §2's `onValueChange(value)` contract unchanged)
+- **Status:** Superseded by [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) (legacy `AdaptiveSelect` retired in favor of direct stock `Select` + `<Adaptive>` composition; historically amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md))
 - **Date:** 2026-12-01
 - **Source:** [Issue #25](https://github.com/Jbmanllr/shadcn-extended/issues/25), [Issue #7](https://github.com/Jbmanllr/shadcn-extended/issues/7)
 - **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)

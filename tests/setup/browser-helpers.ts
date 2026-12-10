@@ -450,29 +450,6 @@ export async function dispatchPointerDragFromPoint(
   }
 }
 
-/**
- * Waits for a bottom-edge `[data-slot="drawer-popup"]` to finish its opening or
- * snap-point transition and settle within `tolerancePx` of `expectedTop`, then
- * waits one animation frame so descendant `getBoundingClientRect()` reads are stable.
- */
-export async function waitForDrawerSnapSettled(
-  popup: HTMLElement,
-  expectedTop: number,
-  tolerancePx = 4,
-): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        popup.isConnected &&
-        !popup.hasAttribute("data-starting-style") &&
-        !popup.hasAttribute("data-ending-style") &&
-        Math.abs(popup.getBoundingClientRect().top - expectedTop) <=
-          tolerancePx,
-    )
-    .toBe(true)
-  await nextFrames(1)
-}
-
 export interface DispatchVerticalSwipeDismissOptions {
   /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
   readonly enableTouch?: boolean
@@ -523,16 +500,6 @@ export async function dispatchVerticalSwipeDismiss(
     enableTouch,
     settleFrames: 0,
   })
-}
-
-/**
- * Checks that neither `document.body` nor `document.documentElement` has
- * scroll-locking `overflow: hidden`.
- */
-export function isScrollUnlocked(): boolean {
-  const bodyOverflow = getComputedStyle(document.body).overflow
-  const htmlOverflow = getComputedStyle(document.documentElement).overflow
-  return bodyOverflow !== "hidden" && htmlOverflow !== "hidden"
 }
 
 export async function waitForSettledOpacity(

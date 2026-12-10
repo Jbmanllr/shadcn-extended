@@ -17,7 +17,6 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
-import { createPortal } from "react-dom"
 
 /**
  * SSR-safe `useLayoutEffect` that falls back to `useEffect` in non-DOM
@@ -404,16 +403,6 @@ export interface TitleRegistryStore {
   readonly getServerSnapshot: () => TitleRegistrySnapshot
 }
 
-export interface TitleRegistryResult extends TitleRegistrySnapshot {
-  /**
-   * Stable callback (identity never churns when titles register or unregister).
-   * Pass an element `id` for `aria-labelledby` wiring, or omit it to track
-   * mounted-title presence only. Returns an ownership-scoped, idempotent
-   * cleanup function safe under same-ID two-owner handover.
-   */
-  readonly registerTitle: (id?: string) => () => void
-}
-
 interface TitleRegistrationEntry {
   readonly id: string | undefined
 }
@@ -549,19 +538,6 @@ export function useTitleRegistryStore(): TitleRegistryStore {
 }
 
 /**
- * Subscribes a leaf component to a `TitleRegistryStore`'s full snapshot.
- */
-export function useTitleRegistrySnapshot(
-  store: TitleRegistryStore,
-): TitleRegistrySnapshot {
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
-  )
-}
-
-/**
  * Subscribes a leaf component to a selected slice of a `TitleRegistryStore`
  * (for example `(s) => s.hasMountedTitle` or `(s) => s.titleId`).
  */
@@ -577,47 +553,6 @@ export function useTitleRegistrySelector<TSelected>(
     selector,
     isEqual,
   )
-}
-
-/**
- * Tracks mounted overlay titles and explicit title IDs with a referentially
- * stable `registerTitle` callback and per-registration ownership so same-ID
- * two-owner handovers never lose registration or trigger redundant re-renders
- * when the departing owner unmounts.
- */
-export function useTitleRegistry(): TitleRegistryResult {
-  const store = useTitleRegistryStore()
-  const snapshot = useTitleRegistrySnapshot(store)
-
-  return useMemo<TitleRegistryResult>(
-    () => ({
-      titleIds: snapshot.titleIds,
-      titleId: snapshot.titleId,
-      hasMountedTitle: snapshot.hasMountedTitle,
-      registerTitle: store.registerTitle,
-    }),
-    [snapshot, store.registerTitle],
-  )
-}
-
-/**
- * Renders `content` into an optional host portal slot when `needsSlotPortal` is
- * `true`. Returns `content` directly during SSR or when no slot host is active,
- * and returns `null` on client Pass 1 before `targetSlot` mounts so callers
- * avoid an inline-mount -> portal-remount flicker.
- */
-export function renderInOptionalSlot(
-  content: ReactNode,
-  needsSlotPortal: boolean,
-  targetSlot: Element | DocumentFragment | null | undefined,
-): ReactNode {
-  if (!needsSlotPortal) {
-    return content
-  }
-  if (targetSlot !== null && targetSlot !== undefined) {
-    return createPortal(content, targetSlot)
-  }
-  return typeof document === "undefined" ? content : null
 }
 
 export interface SlotRegistrationStore {
@@ -707,34 +642,6 @@ export function useSlotPresence(store: SlotRegistrationStore): boolean {
     store.subscribePresence,
     store.getHasRegistered,
     store.getServerHasRegistered,
-  )
-}
-
-export interface SlotRegistrationCounterResult {
-  /** Presence-scoped count (`0` when empty, `1` when one or more owners are registered). */
-  readonly count: number
-  /** Whether at least one slot owner is currently registered. */
-  readonly hasRegistered: boolean
-  readonly register: () => () => void
-}
-
-/**
- * Presence-scoped, reference-counted slot registration helper backed by
- * `SlotRegistrationStore`. Preserves exact internal reference counting across
- * concurrent handovers and StrictMode while notifying only on `0 <-> >0`
- * transitions and returning a memoized result object.
- */
-export function useSlotRegistrationCounter(): SlotRegistrationCounterResult {
-  const store = useSlotRegistrationStore()
-  const hasRegistered = useSlotPresence(store)
-  const count = hasRegistered ? 1 : 0
-  return useMemo<SlotRegistrationCounterResult>(
-    () => ({
-      count,
-      hasRegistered,
-      register: store.register,
-    }),
-    [count, hasRegistered, store.register],
   )
 }
 

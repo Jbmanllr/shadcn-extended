@@ -1,6 +1,6 @@
 # `@systheme/time`
 
-Zero-dependency, pure TypeScript, RSC-safe temporal engines powering `Systheme` (`shadcn-systheme`) date, time, time-range, and date-time pickers (`sideEffects: false`, zero runtime dependencies, no React, no Base UI, no `date-fns`).
+Zero-dependency, pure TypeScript, RSC-safe temporal engines powering `Systheme` (`shadcn-systheme`) time, time-range, and date-time pickers (`sideEffects: false`, zero runtime dependencies, no React, no Base UI, no `date-fns`).
 
 ## Installation
 

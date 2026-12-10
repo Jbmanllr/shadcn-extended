@@ -572,7 +572,7 @@ const PRICING_TIERS = [
     summary: "Direct composition with menus, tooltips, and stock Sidebar.",
     highlights: [
       "NavList + NavigationMenu Retraction Lock",
-      "HybridActionTooltip along layout.popupSide",
+      "Stock Tooltip along layout.popupSide",
       "3 zero-coupling stock Sidebar patterns",
     ],
   },

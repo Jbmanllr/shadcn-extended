@@ -539,8 +539,8 @@ function DocsOverviewFallback() {
               Interactive Playgrounds
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Experiment with 4-edge Navbar, Time Pickers, Faceted Filter, and
-              Resolution Cascade.
+              Experiment with Adaptive Composer Studio, 4-edge Navbar, Time
+              Pickers, Faceted Filter, and Resolution Cascade.
             </p>
           </div>
           <ArrowRightIcon

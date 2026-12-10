@@ -58,7 +58,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title: "Systheme — Responsive Base UI Registry",
-    description: `${CATALOG_STATS.publicComponents} Base UI components for shadcn/ui that resolve cleanly between Native Surface, Drawer, and Sheet by Breakpoint and Input Capability.`,
+    description: `${CATALOG_STATS.publicComponents} modular Base UI components and composable Breakpoint / Input Capability hooks for shadcn/ui—wrapping your stock primitives unmodified.`,
     pathname: "/",
     pageType: "home",
   })
@@ -101,25 +101,26 @@ export default function HomePage() {
             Every Surface it belongs on.
           </h1>
           <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-            {CATALOG_STATS.publicComponents} Base UI components for{" "}
+            {CATALOG_STATS.publicComponents} Base UI components and composable
+            hooks for{" "}
             <code className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">
               shadcn/ui
             </code>{" "}
-            that resolve cleanly between{" "}
+            to compose{" "}
             <strong className="font-semibold text-foreground">
               Native Surface
             </strong>
             , <strong className="font-semibold text-foreground">Drawer</strong>,
             and <strong className="font-semibold text-foreground">Sheet</strong>{" "}
-            by{" "}
+            branches across{" "}
             <strong className="font-semibold text-foreground">
-              Breakpoint
+              Breakpoints
             </strong>{" "}
             and{" "}
             <strong className="font-semibold text-foreground">
               Input Capability
             </strong>
-            —wrapping your host primitives unmodified.
+            —wrapping your stock primitives unmodified.
           </p>
         </div>
 

@@ -29,7 +29,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Overlays",
     shortLabel: "Overlays",
     description:
-      "Adaptive dialogs, alert dialogs, drawers, sheets, popovers, hover cards, and tooltips that transition between Native Surface, Drawer, and Sheet.",
+      "Additive DrawerKeyboardShell, AlertDrawer, and Drilldown primitives alongside stock dialogs, alert dialogs, drawers, sheets, popovers, hover cards, and tooltips.",
     extendedCategory: "overlays",
     order: 0,
   },
@@ -47,7 +47,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Navigation",
     shortLabel: "Navigation",
     description:
-      "Multi-edge navbars, navigation rails, breadcrumbs, inspectors, action bars, sidebars, tabs, pagination, and scroll progress indicators.",
+      "Multi-edge navbars, navigation rails, polymorphic NavList, action bars, breadcrumbs, sidebars, tabs, pagination, and scroll progress indicators.",
     extendedCategory: "navigation",
     order: 2,
   },
@@ -65,7 +65,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Pickers & Filters",
     shortLabel: "Pickers",
     description:
-      "Date, time, date-time, faceted filter, combobox, command, calendar, and select controls with Wall Time, Selection Commit, and adaptive surfaces.",
+      "Command, faceted filter, time, time-range, and date-time pickers alongside stock calendar, combobox, and select controls with Wall Time and Selection Commit.",
     extendedCategory: "pickers",
     order: 4,
   },

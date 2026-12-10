@@ -23,16 +23,6 @@ export const BUILDER_OVERRIDE_BREAKPOINTS = [
 export const BREAKPOINT_MIN_WIDTH_PX: Readonly<Record<Breakpoint, number>> =
   Object.freeze({ base: 0, sm: 640, md: 768, lg: 1024, xl: 1280, "2xl": 1536 })
 
-export const BREAKPOINT_PREVIEW_WIDTH_PX: Readonly<Record<Breakpoint, number>> =
-  Object.freeze({
-    base: 390,
-    sm: 660,
-    md: 820,
-    lg: 1060,
-    xl: 1320,
-    "2xl": 1560,
-  })
-
 export const DEFAULT_BREADCRUMB_MAX_ITEMS: Readonly<
   Record<Breakpoint, number>
 > = Object.freeze({
@@ -231,14 +221,6 @@ export interface GroupedBuilderContainers {
   readonly compatible: readonly BuilderContainerMeta[]
   readonly switchesContent: readonly BuilderContainerMeta[]
 }
-
-export const BUILDER_CONTAINER_CATEGORY_LABELS: Readonly<
-  Record<BuilderContainerCategory, string>
-> = Object.freeze({
-  overlay: "Overlays",
-  specialized: "Specialized",
-  flow: "Flow & Visibility",
-})
 
 export const BUILDER_CONTENT_CATEGORY_LABELS: Readonly<
   Record<BuilderContentCategory, string>
@@ -1330,20 +1312,6 @@ function repairIncompatibleTiers(
   return { config: current, adjustments }
 }
 
-export function reconcileBuilderConfig(
-  config: AdaptiveBuilderConfig,
-): BuilderReconcileResult {
-  const { config: nextConfig, adjustments } = repairIncompatibleTiers(
-    config,
-    cloneTiers(config),
-    0,
-  )
-  return {
-    config: adjustments.length === 0 ? config : nextConfig,
-    notice: formatContainerAdjustments(adjustments, "Adjusted"),
-  }
-}
-
 export function reconcileContainerEdit(
   config: AdaptiveBuilderConfig,
   bp: Breakpoint,
@@ -1571,14 +1539,6 @@ export function getEffectiveBreadcrumbCollapseMap(
     }
   }
   return map
-}
-
-export function widthPxToBreakpoint(widthPx: number): Breakpoint {
-  let matched: Breakpoint = "base"
-  for (const bp of BUILDER_BREAKPOINTS) {
-    if (widthPx >= BREAKPOINT_MIN_WIDTH_PX[bp]) matched = bp
-  }
-  return matched
 }
 
 export function buildSimulatedBreakpoints(

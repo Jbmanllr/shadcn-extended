@@ -1131,7 +1131,7 @@ describe(
       expect(reactUtilsGraph.found).toBe(true)
       expect(Array.from(reactUtilsGraph.registryDependencies)).toEqual([])
       expect(Array.from(reactUtilsGraph.transitiveDependencies).sort()).toEqual(
-        ["react", "react-dom"],
+        ["react"],
       )
 
       const pickerRovingGraph = resolveTransitiveRegistryGraph(
@@ -1267,7 +1267,7 @@ describe(
       const entries = [
         ...(allowlistMatch?.[1].matchAll(/"([^"]+)"/g) ?? []),
       ].map((m) => m[1])
-      expect(entries).toEqual(["faceted-filter-core"])
+      expect(entries).toEqual([])
 
       const pickerShellGraph = resolveTransitiveRegistryGraph(
         "picker-shell",
@@ -1781,7 +1781,7 @@ describe(
         Array.from(hookGraph.transitiveDependencies).filter(
           (dep) => !dep.startsWith("@/"),
         ),
-      ).toEqual(["react", "react-dom"])
+      ).toEqual(["react"])
 
       const uiGraph = resolveTransitiveRegistryGraph(
         "drilldown",

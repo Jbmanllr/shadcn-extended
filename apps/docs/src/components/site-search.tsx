@@ -124,7 +124,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-playgrounds",
     title: "Playgrounds",
-    subtitle: "Full-screen interactive Navbar, Time, Facet & Cascade labs",
+    subtitle: "Interactive Adaptive Studio, Navbar, Time, Facet & Cascade labs",
     url: "/playgrounds",
     kind: "playgrounds",
   },

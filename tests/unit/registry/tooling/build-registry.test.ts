@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from "vitest"
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
-  cleanStaleRegistryOutputs,
   parseBuildRegistryArgs,
   rewriteBuiltOutput,
   rewriteDependency,
@@ -134,78 +133,6 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
         }),
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
       expect(runCommand).not.toHaveBeenCalled()
-    })
-  })
-})
-
-describe("build-registry stale output cleanup", () => {
-  it("deterministically removes stale registry .json files in outputDir while preserving non-registry json, non-json files, and creating missing directories", () => {
-    withTempDir("systheme-build-clean-", (tmpBase) => {
-      const missingOut = path.join(tmpBase, "nested", "r")
-      expect(cleanStaleRegistryOutputs(missingOut)).toEqual([])
-      expect(fs.existsSync(missingOut)).toBe(true)
-
-      fs.writeFileSync(
-        path.join(missingOut, "stale-item-b.json"),
-        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"stale-item-b"}\n',
-        "utf8",
-      )
-      fs.writeFileSync(
-        path.join(missingOut, "stale-item-a.json"),
-        '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"stale-item-a"}\n',
-        "utf8",
-      )
-      fs.writeFileSync(
-        path.join(missingOut, "registry.json"),
-        '{"$schema":"https://ui.shadcn.com/schema/registry.json","name":"systheme","items":[]}\n',
-        "utf8",
-      )
-      fs.writeFileSync(
-        path.join(missingOut, "unrelated.json"),
-        '{"hello":"world"}\n',
-        "utf8",
-      )
-      fs.writeFileSync(path.join(missingOut, ".gitkeep"), "", "utf8")
-      fs.mkdirSync(path.join(missingOut, "subdir.json"), { recursive: true })
-
-      const removed = cleanStaleRegistryOutputs(missingOut)
-      expect(removed).toEqual([
-        "registry.json",
-        "stale-item-a.json",
-        "stale-item-b.json",
-      ])
-      expect(fs.existsSync(path.join(missingOut, "stale-item-a.json"))).toBe(
-        false,
-      )
-      expect(fs.existsSync(path.join(missingOut, "stale-item-b.json"))).toBe(
-        false,
-      )
-      expect(fs.existsSync(path.join(missingOut, "unrelated.json"))).toBe(true)
-      expect(fs.existsSync(path.join(missingOut, ".gitkeep"))).toBe(true)
-      expect(fs.existsSync(path.join(missingOut, "subdir.json"))).toBe(true)
-    })
-  })
-
-  it("refuses to clean repository root, registry/, or any directory containing project files", () => {
-    expect(() => cleanStaleRegistryOutputs(ROOT_DIR)).toThrow(/unsafe/i)
-    expect(() =>
-      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry")),
-    ).toThrow(/unsafe/i)
-    expect(() =>
-      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "core")),
-    ).toThrow(/unsafe/i)
-    expect(() =>
-      cleanStaleRegistryOutputs(path.join(ROOT_DIR, "registry", "shadcn")),
-    ).toThrow(/unsafe/i)
-
-    withTempDir("systheme-build-unsafe-", (tmpBase) => {
-      fs.writeFileSync(
-        path.join(tmpBase, "package.json"),
-        '{"name":"demo"}\n',
-        "utf8",
-      )
-      expect(() => cleanStaleRegistryOutputs(tmpBase)).toThrow(/unsafe/i)
-      expect(fs.existsSync(path.join(tmpBase, "package.json"))).toBe(true)
     })
   })
 })

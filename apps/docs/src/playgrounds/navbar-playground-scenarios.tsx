@@ -136,7 +136,7 @@ export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
     badge: "left · rail",
     title: "8 · Anchored vertical Navigation Rail",
     summary:
-      "Inline left Navigation Rail (icon / collapsed / expanded) with inner FAB NavbarAccessory, scrollable list, and HybridActionTooltip.",
+      "Inline left Navigation Rail (icon / collapsed / expanded) with inner FAB NavbarAccessory, scrollable list, and stock Tooltips.",
   },
   {
     id: "9",

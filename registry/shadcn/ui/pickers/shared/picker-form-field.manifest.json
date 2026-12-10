@@ -2,7 +2,7 @@
   "name": "picker-form-field",
   "type": "registry:ui",
   "title": "Picker Form Field",
-  "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation and bridging primitives for Tier 2 pickers.",
+  "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.",
   "dependencies": ["@base-ui/react"],
   "registryDependencies": ["input", "Jbmanllr/systheme/react-utils"],
   "files": [
@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["picker", "form"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` bridging primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` isolation primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

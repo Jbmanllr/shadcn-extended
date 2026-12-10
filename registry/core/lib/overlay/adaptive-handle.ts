@@ -1,8 +1,4 @@
-"use client"
-
-import { useSyncExternalStore, type ReactNode } from "react"
-
-import { subscribeNoop, type EdgeDirection } from "@/lib/runtime-primitives"
+import type { EdgeDirection } from "@/lib/runtime-primitives"
 
 export interface AdaptiveOverlayHandleSnapshot<Payload = unknown> {
   readonly open: boolean
@@ -48,10 +44,6 @@ export interface AdaptiveOverlayHandleRootBridge<Payload = unknown> {
   readonly openWithPayload: (payload: Payload) => boolean
   readonly close: () => boolean
 }
-
-export type AdaptiveOverlayPayloadRenderFn<Payload = unknown> = (arg: {
-  readonly payload: Payload | undefined
-}) => ReactNode
 
 export interface AdaptiveOverlayHandle<Payload = unknown> {
   open(triggerId: string | null): void
@@ -126,26 +118,6 @@ const EMPTY_TRIGGER_META_SNAPSHOT: AdaptiveOverlayHandleTriggerMetaSnapshot<neve
     activeTriggerId: null,
     openedWithoutTrigger: false,
   })
-
-function getEmptySnapshot<Payload>(): AdaptiveOverlayHandleSnapshot<Payload> {
-  return EMPTY_HANDLE_SNAPSHOT
-}
-
-function getEmptySurfaceSnapshot(): AdaptiveOverlayHandleSurfaceSnapshot {
-  return EMPTY_SURFACE_SNAPSHOT
-}
-
-function getEmptyStateSnapshot<
-  Payload,
->(): AdaptiveOverlayHandleStateSnapshot<Payload> {
-  return EMPTY_STATE_SNAPSHOT
-}
-
-function getEmptyTriggerMetaSnapshot<
-  Payload,
->(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
-  return EMPTY_TRIGGER_META_SNAPSHOT
-}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) {
@@ -573,73 +545,4 @@ export function createAdaptiveOverlayHandle<
   }
 
   return handle
-}
-
-/**
- * Subscribes a React component to an `AdaptiveOverlayHandle` snapshot via
- * `useSyncExternalStore`. Incurs zero subscriptions or allocations when
- * `handle` is `undefined`.
- */
-export function useAdaptiveOverlayHandleSnapshot<Payload = unknown>(
-  handle: AdaptiveOverlayHandle<Payload> | undefined,
-): AdaptiveOverlayHandleSnapshot<Payload> {
-  return useSyncExternalStore(
-    handle !== undefined ? handle.subscribe : subscribeNoop,
-    handle !== undefined ? handle.getSnapshot : getEmptySnapshot<Payload>,
-    handle !== undefined ? handle.getServerSnapshot : getEmptySnapshot<Payload>,
-  )
-}
-
-/**
- * Subscribes a detached trigger to only `{ activeSurface, activeEdge }` on an
- * `AdaptiveOverlayHandle`, preventing `O(N²)` bulk mount storms and `O(N)`
- * unrelated trigger re-renders on open/close/payload updates.
- */
-export function useAdaptiveOverlayHandleSurface<Payload = unknown>(
-  handle: AdaptiveOverlayHandle<Payload> | undefined,
-): AdaptiveOverlayHandleSurfaceSnapshot {
-  return useSyncExternalStore(
-    handle !== undefined ? handle.subscribeSurface : subscribeNoop,
-    handle !== undefined ? handle.getSurfaceSnapshot : getEmptySurfaceSnapshot,
-    handle !== undefined
-      ? handle.getServerSurfaceSnapshot
-      : getEmptySurfaceSnapshot,
-  )
-}
-
-/**
- * Subscribes an overlay root to `{ open, payload, activeTriggerId, openedWithoutTrigger }`
- * without re-rendering on `triggerCount` or `activeSurface`/`activeEdge` updates.
- */
-export function useAdaptiveOverlayHandleState<Payload = unknown>(
-  handle: AdaptiveOverlayHandle<Payload> | undefined,
-): AdaptiveOverlayHandleStateSnapshot<Payload> {
-  return useSyncExternalStore(
-    handle !== undefined ? handle.subscribeState : subscribeNoop,
-    handle !== undefined
-      ? handle.getStateSnapshot
-      : getEmptyStateSnapshot<Payload>,
-    handle !== undefined
-      ? handle.getServerStateSnapshot
-      : getEmptyStateSnapshot<Payload>,
-  )
-}
-
-/**
- * Subscribes a controlled overlay root strictly to `{ payload, activeTriggerId,
- * openedWithoutTrigger }` (excluding `open`) so echoing controlled `open` into
- * `handle.syncState({ open })` never triggers a redundant self-re-render commit.
- */
-export function useAdaptiveOverlayHandleTriggerMeta<Payload = unknown>(
-  handle: AdaptiveOverlayHandle<Payload> | undefined,
-): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
-  return useSyncExternalStore(
-    handle !== undefined ? handle.subscribeTriggerMeta : subscribeNoop,
-    handle !== undefined
-      ? handle.getTriggerMetaSnapshot
-      : getEmptyTriggerMetaSnapshot<Payload>,
-    handle !== undefined
-      ? handle.getServerTriggerMetaSnapshot
-      : getEmptyTriggerMetaSnapshot<Payload>,
-  )
 }

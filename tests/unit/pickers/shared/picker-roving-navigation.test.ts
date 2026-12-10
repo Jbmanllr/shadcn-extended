@@ -19,7 +19,6 @@ import {
   getRovingItemLabel,
   getRovingItems,
   getTypeaheadCollator,
-  handlePopupEntryKeyDown,
   handleRovingKeyDown,
   resolveGridRovingIndex,
   resolveLinearRovingIndex,
@@ -998,16 +997,18 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
       focusStrategy(item, { container, index: 0, reason: "linear" })
     }
 
-    // Popup entry ArrowDown activates first item (none selected)
-    const popupDown = createMockKeyEvent("ArrowDown")
-    expect(
-      handlePopupEntryKeyDown(popupDown, {
-        container,
-        store,
-        focusItem,
-      }),
-    ).toBe(optNewHaven)
-    expect(popupDown.prevented).toBe(true)
+    // Initial ArrowDown activates first item (none selected)
+    const initialDown = createMockKeyEvent("ArrowDown")
+    const initialRes = handleRovingKeyDown(initialDown, {
+      container,
+      store,
+      typeahead,
+      getActiveElement: () => activeEl,
+      focusItem,
+    })
+    expect(initialRes.handled).toBe(true)
+    expect(initialRes.item).toBe(optNewHaven)
+    expect(initialDown.prevented).toBe(true)
     expect(store.getActiveId()).toBe("nh")
 
     // Type "n", "e", "w", " ", "y" -> skips optHiddenLabel (data-select-label="") and focuses optNewYork!
@@ -1284,7 +1285,7 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(rectCount).toBeGreaterThan(0)
   })
 
-  it("ignores IME composition events (isComposing or keyCode === 229) in handleRovingKeyDown and handlePopupEntryKeyDown without polluting typeahead", () => {
+  it("ignores IME composition events (isComposing or keyCode === 229) in handleRovingKeyDown without polluting typeahead", () => {
     const items = [
       createMockItem({ id: "opt-a", text: "Alpha" }),
       createMockItem({ id: "opt-b", text: "Bravo" }),
@@ -1320,20 +1321,6 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     expect(store.getActiveId()).toBe("opt-a")
     expect(items[0]!.clickCount).toBe(0)
     expect(matcher.getBuffer()).toBe("")
-
-    // Popup entry also ignores IME composition events
-    for (const ev of [
-      { ...createMockKeyEvent("ArrowDown"), isComposing: true },
-      { ...createMockKeyEvent("ArrowDown"), keyCode: 229 },
-      {
-        ...createMockKeyEvent("ArrowUp"),
-        nativeEvent: { isComposing: true },
-      },
-    ]) {
-      const target = handlePopupEntryKeyDown(ev, { container, store })
-      expect(target).toBeNull()
-      expect(ev.prevented).toBe(false)
-    }
 
     // Normal non-IME typeahead still works cleanly right afterwards
     const normalEv = createMockKeyEvent("b")

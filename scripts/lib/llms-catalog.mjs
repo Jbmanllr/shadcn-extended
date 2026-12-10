@@ -356,7 +356,7 @@ export function renderRootLlmsTxt({
   const headerLines = [
     "# Systheme",
     "",
-    "> Open-source responsive component registry (`shadcn-systheme`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Wraps unmodified host `shadcn/ui` Base UI (`base-*`) primitives to adapt overlays and pickers across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, with orthogonal **Input Capability** hooks and shared **Selection Commit** / **Staged Draft** lifecycles.",
+    "> Open-source modular adaptive component registry (`shadcn-systheme`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Combines stateless **Breakpoint** (`Adaptive`) and **Input Capability** (`ByInput`) branch primitives, stock-overlay composition hooks & bricks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, `useBreadcrumbCollapse`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`), and standalone domain pickers & 4-edge navigation bars—wrapping unmodified host `shadcn/ui` Base UI (`base-*`) primitives.",
     "",
     "## Requirements & Zero-Config Install",
     "",
