@@ -144,21 +144,21 @@ import {
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverActions,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverProps,
-  type AdaptivePopoverSheetProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayActions,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayProps,
+  type AdaptivePickerOverlaySheetProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitApply,
@@ -245,7 +245,7 @@ export {
 
 export type AdaptiveFacetedFilterSelectionMode = FacetedFilterSelectionMode
 
-export interface AdaptiveFacetedFilterActions extends AdaptivePopoverActions {
+export interface AdaptiveFacetedFilterActions extends AdaptivePickerOverlayActions {
   readonly open: () => void
 }
 
@@ -259,7 +259,7 @@ function isImeDismissEvent(event: unknown): boolean {
   )
 }
 
-function createFacetedFilterOpenDetails(): AdaptivePopoverChangeEventDetails {
+function createFacetedFilterOpenDetails(): AdaptivePickerOverlayChangeEventDetails {
   let canceled = false
   let propagationAllowed = false
   const details: OverlaySurfaceChangeEventDetails = {
@@ -279,7 +279,7 @@ function createFacetedFilterOpenDetails(): AdaptivePopoverChangeEventDetails {
       return propagationAllowed
     },
   }
-  return details as unknown as AdaptivePopoverChangeEventDetails
+  return details as unknown as AdaptivePickerOverlayChangeEventDetails
 }
 
 type FacetValue = readonly string[] | string | null
@@ -375,7 +375,7 @@ function renderResponsiveTriggerPrimitive({
   children,
 }: FacetedFilterRenderTriggerProps): ReactNode {
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       data-faceted-filter-part="trigger"
       data-active={active ? "" : undefined}
       disabled={disabled}
@@ -386,7 +386,7 @@ function renderResponsiveTriggerPrimitive({
       {...triggerProps}
     >
       {children}
-    </AdaptivePopoverTrigger>
+    </AdaptivePickerOverlayTrigger>
   )
 }
 
@@ -396,7 +396,7 @@ function AdaptiveFacetedFilterHeaderPrimitive({
 }: FacetedFilterHeaderProps) {
   const contentMeta = use(AdaptiveFacetedFilterContentMetaContext)
   return (
-    <AdaptivePopoverHeader
+    <AdaptivePickerOverlayHeader
       data-faceted-filter-part="header"
       data-has-close={contentMeta.showCloseButton ? "" : undefined}
       className={cn(
@@ -420,7 +420,7 @@ function renderResponsiveTitlePrimitive({
   ...props
 }: FacetedFilterRenderTitleProps): ReactNode {
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       ref={titleRef}
       data-faceted-filter-part="title"
       {...props}
@@ -433,7 +433,7 @@ function renderResponsiveDescriptionPrimitive({
   ...props
 }: FacetedFilterRenderDescriptionProps): ReactNode {
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       ref={descriptionRef}
       data-faceted-filter-part="description"
       {...props}
@@ -444,7 +444,9 @@ function renderResponsiveDescriptionPrimitive({
 function renderResponsiveClosePrimitive(
   props: FacetedFilterCloseProps,
 ): ReactNode {
-  return <AdaptivePopoverClose data-faceted-filter-part="close" {...props} />
+  return (
+    <AdaptivePickerOverlayClose data-faceted-filter-part="close" {...props} />
+  )
 }
 
 function renderNullClosePrimitive(): ReactNode {
@@ -491,13 +493,16 @@ export interface AdaptiveFacetedFilterBaseProps<
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
-    | ((open: boolean, eventDetails: AdaptivePopoverChangeEventDetails) => void)
+    | ((
+        open: boolean,
+        eventDetails: AdaptivePickerOverlayChangeEventDetails,
+      ) => void)
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?:
     RefObject<AdaptiveFacetedFilterActions | null> | undefined
-  readonly modal?: AdaptivePopoverProps["modal"]
-  readonly drawerProps?: AdaptivePopoverDrawerProps | undefined
+  readonly modal?: AdaptivePickerOverlayProps["modal"]
+  readonly drawerProps?: AdaptivePickerOverlayDrawerProps | undefined
   /** Resets search query on close (default `true`; deferred to `onOpenChangeComplete(false)` on Drawer/Sheet). */
   readonly resetInputOnClose?: boolean | undefined
   readonly onDirtyDismissAttempt?:
@@ -511,7 +516,7 @@ type AdaptiveFacetedFilterOverlayProps<
   SheetSurfaceOptInProps<
     "popover",
     OverlaySheetSurfaceAdapter,
-    AdaptivePopoverSheetProps,
+    AdaptivePickerOverlaySheetProps,
     TBreakpoint
   >
 
@@ -576,7 +581,7 @@ type AdaptiveFacetedFilterShellMode<TBreakpoint extends string = Breakpoint> =
       readonly sheetSurface: OverlaySheetSurfaceAdapter
       readonly responsive:
         ResponsiveOverlayInputWithSheet<"popover", TBreakpoint> | undefined
-      readonly sheetProps: AdaptivePopoverSheetProps | undefined
+      readonly sheetProps: AdaptivePickerOverlaySheetProps | undefined
     }
   | { readonly kind: "standalone-locked" }
   | { readonly kind: "hub-bar" }
@@ -589,7 +594,7 @@ type AdaptiveFacetedFilterShellMode<TBreakpoint extends string = Breakpoint> =
 /**
  * Thin responsive adapter shell composed over `FacetedFilterCore`:
  * - Standalone (outside `<ResponsiveFiltersProvider>`): owns `useSelectionCommit`
- *   and composes `AdaptivePopover` (`"popover" | "drawer" | "sheet"`),
+ *   and composes `AdaptivePickerOverlay` (`"popover" | "drawer" | "sheet"`),
  *   defaulting to `"immediate"` on `"popover"` and `"staged"` on Drawer/Sheet.
  * - Inside `<AdaptiveFilters>`: subscribes to its own slice via
  *   `useResponsiveFilterSlice` / `useResponsiveFiltersSelector`,
@@ -611,13 +616,13 @@ interface AdaptiveFacetedFilterCoreBridgeProps<
   readonly surface: "popover" | "drawer" | "sheet" | "bar"
   readonly edge: EdgeDirection | undefined
   readonly isOpen: boolean
-  readonly internalPopoverActionsRef: RefObject<AdaptivePopoverActions | null>
+  readonly internalPopoverActionsRef: RefObject<AdaptivePickerOverlayActions | null>
   readonly onClearCommitted?: (() => void) | undefined
   readonly requestOpenHub?: (() => void) | undefined
   readonly requestClose: () => void
   readonly handlePopoverOpenChange: (
     nextOpen: boolean,
-    details: AdaptivePopoverChangeEventDetails,
+    details: AdaptivePickerOverlayChangeEventDetails,
   ) => void
 }
 
@@ -719,7 +724,7 @@ function AdaptiveFacetedFilterCoreBridge<
   const requestCloseRef = useRef(requestClose)
 
   const handleBridgePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: AdaptivePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: AdaptivePickerOverlayChangeEventDetails) => {
       if (
         !nextOpen &&
         details.reason === "escape-key" &&
@@ -883,32 +888,32 @@ function AdaptiveFacetedFilterCoreBridge<
     case "hub-bar":
     case "standalone-locked":
       contentTree = (
-        <AdaptivePopover
+        <AdaptivePickerOverlay
           responsive={LOCKED_POPOVER_RESPONSIVE}
           {...sharedPopoverProps}
         >
           {children}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
       break
     case "standalone":
       contentTree =
         shellMode.sheetSurface !== undefined ? (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={shellMode.responsive}
             sheetSurface={shellMode.sheetSurface}
             sheetProps={shellMode.sheetProps}
             {...sharedPopoverProps}
           >
             {children}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         ) : (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={shellMode.responsive}
             {...sharedPopoverProps}
           >
             {children}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       break
     default: {
@@ -1070,7 +1075,9 @@ function useAdaptiveFacetedFilterPopoverState({
       ? openProp
       : uncontrolledOpen
 
-  const internalPopoverActionsRef = useRef<AdaptivePopoverActions | null>(null)
+  const internalPopoverActionsRef = useRef<AdaptivePickerOverlayActions | null>(
+    null,
+  )
 
   const requestClose = useCallback(() => {
     if (internalPopoverActionsRef.current !== null) {
@@ -1083,7 +1090,7 @@ function useAdaptiveFacetedFilterPopoverState({
   }, [isOpenControlled])
 
   const commitOpenState = useCallback(
-    (nextOpen: boolean, details: AdaptivePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: AdaptivePickerOverlayChangeEventDetails) => {
       if (details.isCanceled) {
         return
       }
@@ -1218,7 +1225,7 @@ function HubResponsiveFacetedFilter<
   }, [closeHubFacet, isHubAdapted, requestPopoverClose])
 
   const handlePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: AdaptivePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: AdaptivePickerOverlayChangeEventDetails) => {
       onOpenChange?.(nextOpen, details)
       commitOpenState(nextOpen, details)
     },
@@ -1499,7 +1506,7 @@ function StandaloneResponsiveFacetedFilter<
   }, [])
 
   const handlePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: AdaptivePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: AdaptivePickerOverlayChangeEventDetails) => {
       handleStandaloneOpenChange(nextOpen, details, onOpenChange)
       commitOpenState(nextOpen, details)
     },
@@ -1630,11 +1637,11 @@ export type AdaptiveFacetedFilterTriggerBadgesProps =
 export const AdaptiveFacetedFilterTriggerBadges = FacetedFilterTriggerBadges
 
 export interface AdaptiveFacetedFilterContentProps extends Omit<
-  AdaptivePopoverContentProps,
+  AdaptivePickerOverlayContentProps,
   "initialFocus" | "finalFocus"
 > {
-  readonly initialFocus?: AdaptivePopoverContentProps["initialFocus"]
-  readonly finalFocus?: AdaptivePopoverContentProps["finalFocus"]
+  readonly initialFocus?: AdaptivePickerOverlayContentProps["initialFocus"]
+  readonly finalFocus?: AdaptivePickerOverlayContentProps["finalFocus"]
 }
 
 function HubAdaptedFacetedFilterContent({
@@ -1741,7 +1748,7 @@ function StandaloneFacetedFilterContent({
   const state = useFacetedFilterState()
   const hasTitle = useFacetedFilterHasTitle()
   const meta = useFacetedFilterMeta()
-  const popoverSurface = useAdaptivePopoverSurface()
+  const popoverSurface = useAdaptivePickerOverlaySurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
   const initialFocus = useTouchSafeInitialFocus(
@@ -1771,7 +1778,7 @@ function StandaloneFacetedFilterContent({
   })
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       align={align}
       alignOffset={alignOffset}
@@ -1806,7 +1813,7 @@ function StandaloneFacetedFilterContent({
           <FacetedFilterComboboxEngine>{children}</FacetedFilterComboboxEngine>
         </ResponsivePickerFrame>
       </AdaptiveFacetedFilterContentMetaContext>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 

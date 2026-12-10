@@ -31,25 +31,25 @@ import {
 } from "@/components/ui/responsive-picker-frame"
 import { STAGED_ADAPTED_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverActions,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverCloseProps,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDescriptionProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverHeaderProps,
-  type AdaptivePopoverSheetProps,
-  type AdaptivePopoverSurface,
-  type AdaptivePopoverTitleProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayActions,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayCloseProps,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDescriptionProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayHeaderProps,
+  type AdaptivePickerOverlaySheetProps,
+  type AdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayTitleProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import {
   TimeRangePickerApplyBase,
   TimeRangePickerCancelBase,
@@ -135,16 +135,17 @@ import type { CompleteTimeRange, TimeRangeValue } from "@systheme/time/range"
 export { useTimeRangePicker }
 
 /** Active presentation **Surface** rendered by `<AdaptiveTimeRangePicker>`. */
-export type AdaptiveTimeRangePickerSurface = AdaptivePopoverSurface
+export type AdaptiveTimeRangePickerSurface = AdaptivePickerOverlaySurface
 /** Imperative overlay actions handle for `<AdaptiveTimeRangePicker>`. */
-export type AdaptiveTimeRangePickerActions = AdaptivePopoverActions
+export type AdaptiveTimeRangePickerActions = AdaptivePickerOverlayActions
 /** Change-event details emitted by `<AdaptiveTimeRangePicker>` across Popover, **Drawer**, and **Sheet**. */
 export type AdaptiveTimeRangePickerChangeEventDetails =
-  AdaptivePopoverChangeEventDetails
+  AdaptivePickerOverlayChangeEventDetails
 /** Options forwarded to the adapted **Drawer** surface. */
-export type AdaptiveTimeRangePickerDrawerProps = AdaptivePopoverDrawerProps
+export type AdaptiveTimeRangePickerDrawerProps =
+  AdaptivePickerOverlayDrawerProps
 /** Options forwarded to the adapted **Sheet** surface. */
-export type AdaptiveTimeRangePickerSheetProps = AdaptivePopoverSheetProps
+export type AdaptiveTimeRangePickerSheetProps = AdaptivePickerOverlaySheetProps
 
 export type {
   CompleteTimeRange,
@@ -173,7 +174,7 @@ function TimeRangePickerPopoverTriggerAdapter({
   const resolvedId = usePickerRootIdOwner("trigger", idProp)
 
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       {...props}
     />
@@ -181,7 +182,7 @@ function TimeRangePickerPopoverTriggerAdapter({
 }
 
 interface AdaptiveTimeRangePickerBaseProps extends Omit<
-  TimeRangePickerRootBaseProps<AdaptivePopoverChangeEventDetails>,
+  TimeRangePickerRootBaseProps<AdaptivePickerOverlayChangeEventDetails>,
   | "isControlled"
   | "surface"
   | "edge"
@@ -196,7 +197,7 @@ interface AdaptiveTimeRangePickerBaseProps extends Omit<
   | "defaultCommitMode"
 > {
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<AdaptivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<AdaptivePickerOverlaySurface> | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?:
     RefObject<AdaptiveTimeRangePickerActions | null> | undefined
@@ -254,7 +255,7 @@ export function AdaptiveTimeRangePicker<
     }
   }, [didFallback])
 
-  const surface: AdaptivePopoverSurface = resolved.surface
+  const surface: AdaptivePickerOverlaySurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const [trackedTriggerId, setTrackedTriggerId] = useState<string | null>(
@@ -270,10 +271,10 @@ export function AdaptiveTimeRangePicker<
       onOpenChangeComplete,
       actionsRef,
       children: overlayChildren,
-    }: PickerShellOverlayRenderProps<AdaptivePopoverChangeEventDetails>) => {
+    }: PickerShellOverlayRenderProps<AdaptivePickerOverlayChangeEventDetails>) => {
       const handleOverlayOpenChange = (
         nextOpen: boolean,
-        details: AdaptivePopoverChangeEventDetails,
+        details: AdaptivePickerOverlayChangeEventDetails,
       ) => {
         onOpenChange(nextOpen, details)
         if (nextOpen && !details.isCanceled && triggerId === undefined) {
@@ -290,7 +291,7 @@ export function AdaptiveTimeRangePicker<
 
       if (sheetSurface !== undefined) {
         return (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={responsive}
             sheetSurface={sheetSurface}
             sheetProps={sheetProps}
@@ -304,12 +305,12 @@ export function AdaptiveTimeRangePicker<
             drawerProps={drawerProps}
           >
             {overlayChildren}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       }
 
       return (
-        <AdaptivePopover<unknown, TBreakpoint>
+        <AdaptivePickerOverlay<TBreakpoint>
           responsive={
             responsive as
               | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
@@ -325,7 +326,7 @@ export function AdaptiveTimeRangePicker<
           drawerProps={drawerProps}
         >
           {overlayChildren}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
     },
     [
@@ -341,7 +342,7 @@ export function AdaptiveTimeRangePicker<
   )
 
   return (
-    <TimeRangePickerRootBase<AdaptivePopoverChangeEventDetails>
+    <TimeRangePickerRootBase<AdaptivePickerOverlayChangeEventDetails>
       {...rest}
       surface={surface}
       edge={edge}
@@ -385,7 +386,7 @@ export type AdaptiveTimeRangePickerInputProps = TimeRangePickerInputBaseProps
 export const AdaptiveTimeRangePickerInput = TimeRangePickerInputBase
 
 /** Props for `<AdaptiveTimeRangePickerContent>`. */
-export interface AdaptiveTimeRangePickerContentProps extends AdaptivePopoverContentProps {
+export interface AdaptiveTimeRangePickerContentProps extends AdaptivePickerOverlayContentProps {
   readonly frameClassName?: string | undefined
 }
 
@@ -404,7 +405,7 @@ export function AdaptiveTimeRangePickerContent({
 }: AdaptiveTimeRangePickerContentProps) {
   const { family } = usePickerShellChrome()
   const isOpen = usePickerShellOpen()
-  const { surface, edge } = useAdaptivePopoverSurface()
+  const { surface, edge } = useAdaptivePickerOverlaySurface()
   const actions = useTimeRangeActions()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
@@ -425,7 +426,7 @@ export function AdaptiveTimeRangePickerContent({
   useRegisterPickerOverlayContent()
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       {...getPickerShellPartProps(family, "content")}
       align={align}
@@ -448,12 +449,13 @@ export function AdaptiveTimeRangePickerContent({
           <TimeRangePickerOverlayScope>{children}</TimeRangePickerOverlayScope>
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 
 /** Props for `<AdaptiveTimeRangePickerHeader>`. */
-export type AdaptiveTimeRangePickerHeaderProps = AdaptivePopoverHeaderProps
+export type AdaptiveTimeRangePickerHeaderProps =
+  AdaptivePickerOverlayHeaderProps
 
 /** Header region for `<AdaptiveTimeRangePickerTitle>` and `<AdaptiveTimeRangePickerDescription>`. */
 export function AdaptiveTimeRangePickerHeader({
@@ -461,7 +463,7 @@ export function AdaptiveTimeRangePickerHeader({
   ...props
 }: AdaptiveTimeRangePickerHeaderProps) {
   const { family } = usePickerShellChrome()
-  const { surface } = useAdaptivePopoverSurface()
+  const { surface } = useAdaptivePickerOverlaySurface()
   const resolvedDataSlot =
     family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
 
@@ -470,7 +472,7 @@ export function AdaptiveTimeRangePickerHeader({
       data-slot={resolvedDataSlot}
       className="col-span-full"
     >
-      <AdaptivePopoverHeader
+      <AdaptivePickerOverlayHeader
         {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
@@ -483,14 +485,14 @@ export function AdaptiveTimeRangePickerHeader({
 }
 
 /** Props for `<AdaptiveTimeRangePickerTitle>`. */
-export type AdaptiveTimeRangePickerTitleProps = AdaptivePopoverTitleProps
+export type AdaptiveTimeRangePickerTitleProps = AdaptivePickerOverlayTitleProps
 /** Accessible title for `<AdaptiveTimeRangePickerContent>`. */
 export function AdaptiveTimeRangePickerTitle(
   props: AdaptiveTimeRangePickerTitleProps,
 ) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       {...getPickerShellPartProps(family, "title")}
       {...props}
     />
@@ -499,7 +501,7 @@ export function AdaptiveTimeRangePickerTitle(
 
 /** Props for `<AdaptiveTimeRangePickerDescription>`. */
 export type AdaptiveTimeRangePickerDescriptionProps =
-  AdaptivePopoverDescriptionProps
+  AdaptivePickerOverlayDescriptionProps
 /** Accessible description for `<AdaptiveTimeRangePickerContent>`. */
 export function AdaptiveTimeRangePickerDescription({
   id,
@@ -522,7 +524,7 @@ export function AdaptiveTimeRangePickerDescription({
   })
 
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
@@ -533,14 +535,14 @@ export function AdaptiveTimeRangePickerDescription({
 }
 
 /** Props for `<AdaptiveTimeRangePickerClose>`. */
-export type AdaptiveTimeRangePickerCloseProps = AdaptivePopoverCloseProps
+export type AdaptiveTimeRangePickerCloseProps = AdaptivePickerOverlayCloseProps
 /** Overlay close button for `<AdaptiveTimeRangePickerContent>`. */
 export function AdaptiveTimeRangePickerClose(
   props: AdaptiveTimeRangePickerCloseProps,
 ) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverClose
+    <AdaptivePickerOverlayClose
       {...getPickerShellPartProps(family, "close")}
       {...props}
     />

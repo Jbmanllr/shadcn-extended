@@ -2,13 +2,13 @@
   "name": "adaptive-faceted-filter",
   "type": "registry:ui",
   "title": "Adaptive Faceted Filter",
-  "description": "Responsive adaptive faceted filter across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composed over FacetedFilterCore and AdaptivePopover with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate AdaptiveFilters hub slice DI.",
+  "description": "Responsive adaptive faceted filter across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composed over FacetedFilterCore and AdaptivePickerOverlay with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate AdaptiveFilters hub slice DI.",
   "dependencies": ["cn"],
   "registryDependencies": [
     "Jbmanllr/systheme/faceted-filter",
     "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/adaptive-popover",
+    "Jbmanllr/systheme/adaptive-picker-overlay",
     "Jbmanllr/systheme/use-input-capability",
     "Jbmanllr/systheme/selection-commit",
     "Jbmanllr/systheme/responsive-picker-frame",
@@ -24,7 +24,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "filters", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `AdaptivePopover` with `0 B` stock `Sheet` by default, opt-in `sheetSurface={sheetSurface}`, and `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `AdaptiveFilters` via `SelectionCommitContext` slice DI without depending on `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `AdaptivePickerOverlay` with `0 B` stock `Sheet` by default, opt-in `sheetSurface={sheetSurface}`, and `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `AdaptiveFilters` via `SelectionCommitContext` slice DI without depending on `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.",
   "meta": {
     "base": "base",
     "tier": 2

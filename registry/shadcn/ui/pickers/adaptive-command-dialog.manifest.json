@@ -2,19 +2,22 @@
   "name": "adaptive-command-dialog",
   "type": "registry:ui",
   "title": "Adaptive Command Dialog",
-  "description": "Responsive adaptive command dialog across Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing command-panel and Tier 1 adaptive-dialog with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (AdaptiveCommandPage*, AdaptiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
-  "dependencies": ["cn", "lucide-react"],
+  "description": "Responsive adaptive command dialog across stock Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing command-panel and use-adaptive-overlay with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (AdaptiveCommandPage*, AdaptiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "breadcrumb",
     "button",
+    "dialog",
+    "Jbmanllr/systheme/command-panel",
+    "Jbmanllr/systheme/drawer-surface",
     "Jbmanllr/systheme/keyboard-shortcut-store",
     "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/command-panel",
-    "Jbmanllr/systheme/adaptive-dialog",
     "Jbmanllr/systheme/responsive-engine",
     "Jbmanllr/systheme/responsive-picker-frame",
-    "Jbmanllr/systheme/use-input-capability"
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-input-capability",
+    "Jbmanllr/systheme/use-overlay-outside-dismiss"
   ],
   "files": [
     {
@@ -24,7 +27,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "command", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with Tier 1 `AdaptiveDialog` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with stock `Dialog`, `DrawerSurface`, and `useAdaptiveOverlay` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
   "meta": {
     "base": "base",
     "tier": 2

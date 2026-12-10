@@ -57,24 +57,24 @@ import {
   areDateRangesEqual,
 } from "@/components/ui/selection-commit"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverCloseProps,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDescriptionProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverHeaderProps,
-  type AdaptivePopoverSheetProps,
-  type AdaptivePopoverSurface,
-  type AdaptivePopoverTitleProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayCloseProps,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDescriptionProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayHeaderProps,
+  type AdaptivePickerOverlaySheetProps,
+  type AdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayTitleProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   DATE_RANGE_DEFAULT_MONTHS,
@@ -148,12 +148,12 @@ export function useDateRangePicker(): UseDateRangePickerResult {
 
 interface AdaptiveDateRangePickerBaseProps extends DatePickerRootSharedProps<
   DateRange | undefined,
-  AdaptivePopoverChangeEventDetails
+  AdaptivePickerOverlayChangeEventDetails
 > {
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<AdaptivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<AdaptivePickerOverlaySurface> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
-  readonly drawerProps?: AdaptivePopoverDrawerProps | undefined
+  readonly drawerProps?: AdaptivePickerOverlayDrawerProps | undefined
   /** Form field name for the committed start (`from`) date. */
   readonly startName?: string | undefined
   /** Form field name for the committed end (`to`) date. */
@@ -171,7 +171,7 @@ export type AdaptiveDateRangePickerProps<
   SheetSurfaceOptInProps<
     "popover",
     OverlaySheetSurfaceAdapter,
-    AdaptivePopoverSheetProps,
+    AdaptivePickerOverlaySheetProps,
     TBreakpoint
   >
 
@@ -216,7 +216,7 @@ function DateRangePickerPopoverTriggerAdapter({
   const resolvedId = usePickerRootIdOwner("trigger", idProp)
 
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       {...props}
     />
@@ -261,7 +261,7 @@ export function AdaptiveDateRangePicker<
     }
   }, [didFallback])
 
-  const surface: AdaptivePopoverSurface = resolved.surface
+  const surface: AdaptivePickerOverlaySurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
   const resolvedTimeZone = normalizeTimeZone(rest.timeZone)
 
@@ -272,10 +272,10 @@ export function AdaptiveDateRangePicker<
       onOpenChangeComplete,
       actionsRef,
       children: overlayChildren,
-    }: PickerShellOverlayRenderProps<AdaptivePopoverChangeEventDetails>) => {
+    }: PickerShellOverlayRenderProps<AdaptivePickerOverlayChangeEventDetails>) => {
       if (sheetSurface !== undefined) {
         return (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={responsive}
             sheetSurface={sheetSurface}
             sheetProps={sheetProps}
@@ -289,12 +289,12 @@ export function AdaptiveDateRangePicker<
             drawerProps={drawerProps}
           >
             {overlayChildren}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       }
 
       return (
-        <AdaptivePopover<unknown, TBreakpoint>
+        <AdaptivePickerOverlay<TBreakpoint>
           responsive={
             responsive as
               | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
@@ -310,7 +310,7 @@ export function AdaptiveDateRangePicker<
           drawerProps={drawerProps}
         >
           {overlayChildren}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
     },
     [
@@ -338,7 +338,7 @@ export function AdaptiveDateRangePicker<
   )
 
   return (
-    <DatePickerRootBase<"range", AdaptivePopoverChangeEventDetails>
+    <DatePickerRootBase<"range", AdaptivePickerOverlayChangeEventDetails>
       {...rest}
       mode="range"
       surface={surface}
@@ -397,7 +397,7 @@ export function AdaptiveDateRangePickerValue(
 }
 
 /** Props for `<AdaptiveDateRangePickerContent>`. */
-export interface AdaptiveDateRangePickerContentProps extends AdaptivePopoverContentProps {
+export interface AdaptiveDateRangePickerContentProps extends AdaptivePickerOverlayContentProps {
   readonly frameClassName?: string | undefined
 }
 
@@ -417,7 +417,7 @@ export function AdaptiveDateRangePickerContent({
   useDatePickerBaseMeta("range")
   const { family } = usePickerShellChrome()
   const isOpen = usePickerShellOpen()
-  const { surface, edge } = useAdaptivePopoverSurface()
+  const { surface, edge } = useAdaptivePickerOverlaySurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
 
@@ -433,7 +433,7 @@ export function AdaptiveDateRangePickerContent({
   useRegisterPickerOverlayContent()
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       {...getPickerShellPartProps(family, "content")}
       align={align}
@@ -456,12 +456,13 @@ export function AdaptiveDateRangePickerContent({
           {children}
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 
 /** Props for `<AdaptiveDateRangePickerHeader>`. */
-export type AdaptiveDateRangePickerHeaderProps = AdaptivePopoverHeaderProps
+export type AdaptiveDateRangePickerHeaderProps =
+  AdaptivePickerOverlayHeaderProps
 
 /** Header region for `<AdaptiveDateRangePickerTitle>` and `<AdaptiveDateRangePickerDescription>`. */
 export function AdaptiveDateRangePickerHeader({
@@ -470,7 +471,7 @@ export function AdaptiveDateRangePickerHeader({
 }: AdaptiveDateRangePickerHeaderProps) {
   useDatePickerBaseMeta()
   const { family } = usePickerShellChrome()
-  const { surface } = useAdaptivePopoverSurface()
+  const { surface } = useAdaptivePickerOverlaySurface()
   const resolvedDataSlot =
     family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
 
@@ -479,7 +480,7 @@ export function AdaptiveDateRangePickerHeader({
       data-slot={resolvedDataSlot}
       className="col-span-full"
     >
-      <AdaptivePopoverHeader
+      <AdaptivePickerOverlayHeader
         {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
@@ -492,7 +493,7 @@ export function AdaptiveDateRangePickerHeader({
 }
 
 /** Props for `<AdaptiveDateRangePickerTitle>`. */
-export type AdaptiveDateRangePickerTitleProps = AdaptivePopoverTitleProps
+export type AdaptiveDateRangePickerTitleProps = AdaptivePickerOverlayTitleProps
 
 /** Accessible title for the date-range picker overlay. */
 export function AdaptiveDateRangePickerTitle(
@@ -501,7 +502,7 @@ export function AdaptiveDateRangePickerTitle(
   useDatePickerBaseMeta("range")
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       {...getPickerShellPartProps(family, "title")}
       {...props}
     />
@@ -510,7 +511,7 @@ export function AdaptiveDateRangePickerTitle(
 
 /** Props for `<AdaptiveDateRangePickerDescription>`. */
 export type AdaptiveDateRangePickerDescriptionProps =
-  AdaptivePopoverDescriptionProps
+  AdaptivePickerOverlayDescriptionProps
 
 /** Accessible description for the date-range picker overlay. */
 export function AdaptiveDateRangePickerDescription({
@@ -535,7 +536,7 @@ export function AdaptiveDateRangePickerDescription({
   })
 
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
@@ -546,7 +547,7 @@ export function AdaptiveDateRangePickerDescription({
 }
 
 /** Props for `<AdaptiveDateRangePickerClose>`. */
-export type AdaptiveDateRangePickerCloseProps = AdaptivePopoverCloseProps
+export type AdaptiveDateRangePickerCloseProps = AdaptivePickerOverlayCloseProps
 
 /** Overlay close button for `<AdaptiveDateRangePickerContent>`. */
 export function AdaptiveDateRangePickerClose(
@@ -555,7 +556,7 @@ export function AdaptiveDateRangePickerClose(
   useDatePickerBaseMeta("range")
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverClose
+    <AdaptivePickerOverlayClose
       {...getPickerShellPartProps(family, "close")}
       {...props}
     />

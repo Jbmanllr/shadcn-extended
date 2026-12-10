@@ -56,24 +56,24 @@ import {
   areDatesEqual,
 } from "@/components/ui/selection-commit"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverCloseProps,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDescriptionProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverHeaderProps,
-  type AdaptivePopoverSheetProps,
-  type AdaptivePopoverSurface,
-  type AdaptivePopoverTitleProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayCloseProps,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDescriptionProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayHeaderProps,
+  type AdaptivePickerOverlaySheetProps,
+  type AdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayTitleProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { formatDateValue } from "@/lib/calendar-date-helpers"
 import {
@@ -120,12 +120,12 @@ export function useDatePicker(): UseDatePickerResult {
 
 interface AdaptiveDatePickerBaseProps extends DatePickerRootSharedProps<
   Date | undefined,
-  AdaptivePopoverChangeEventDetails
+  AdaptivePickerOverlayChangeEventDetails
 > {
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<AdaptivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<AdaptivePickerOverlaySurface> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
-  readonly drawerProps?: AdaptivePopoverDrawerProps | undefined
+  readonly drawerProps?: AdaptivePickerOverlayDrawerProps | undefined
   /** Form field name serialized from the committed `Date`. */
   readonly name?: string | undefined
   /** Ref attached to the committed-value hidden `<input>`. */
@@ -138,7 +138,7 @@ export type AdaptiveDatePickerProps<TBreakpoint extends string = Breakpoint> =
     SheetSurfaceOptInProps<
       "popover",
       OverlaySheetSurfaceAdapter,
-      AdaptivePopoverSheetProps,
+      AdaptivePickerOverlaySheetProps,
       TBreakpoint
     >
 
@@ -173,7 +173,7 @@ function DatePickerPopoverTriggerAdapter({
   const resolvedId = usePickerRootIdOwner("trigger", idProp)
 
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       {...props}
     />
@@ -218,7 +218,7 @@ export function AdaptiveDatePicker<TBreakpoint extends string = Breakpoint>(
     }
   }, [didFallback])
 
-  const surface: AdaptivePopoverSurface = resolved.surface
+  const surface: AdaptivePickerOverlaySurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const renderOverlay = useCallback(
@@ -228,10 +228,10 @@ export function AdaptiveDatePicker<TBreakpoint extends string = Breakpoint>(
       onOpenChangeComplete,
       actionsRef,
       children: overlayChildren,
-    }: PickerShellOverlayRenderProps<AdaptivePopoverChangeEventDetails>) => {
+    }: PickerShellOverlayRenderProps<AdaptivePickerOverlayChangeEventDetails>) => {
       if (sheetSurface !== undefined) {
         return (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={responsive}
             sheetSurface={sheetSurface}
             sheetProps={sheetProps}
@@ -245,12 +245,12 @@ export function AdaptiveDatePicker<TBreakpoint extends string = Breakpoint>(
             drawerProps={drawerProps}
           >
             {overlayChildren}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       }
 
       return (
-        <AdaptivePopover<unknown, TBreakpoint>
+        <AdaptivePickerOverlay<TBreakpoint>
           responsive={
             responsive as
               | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
@@ -266,7 +266,7 @@ export function AdaptiveDatePicker<TBreakpoint extends string = Breakpoint>(
           drawerProps={drawerProps}
         >
           {overlayChildren}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
     },
     [
@@ -287,7 +287,7 @@ export function AdaptiveDatePicker<TBreakpoint extends string = Breakpoint>(
   )
 
   return (
-    <DatePickerRootBase<"single", AdaptivePopoverChangeEventDetails>
+    <DatePickerRootBase<"single", AdaptivePickerOverlayChangeEventDetails>
       {...rest}
       mode="single"
       surface={surface}
@@ -344,7 +344,7 @@ export function AdaptiveDatePickerValue(props: AdaptiveDatePickerValueProps) {
 }
 
 /** Props for `<AdaptiveDatePickerContent>`. */
-export interface AdaptiveDatePickerContentProps extends AdaptivePopoverContentProps {
+export interface AdaptiveDatePickerContentProps extends AdaptivePickerOverlayContentProps {
   readonly frameClassName?: string | undefined
 }
 
@@ -364,7 +364,7 @@ export function AdaptiveDatePickerContent({
   useDatePickerBaseMeta("single")
   const { family } = usePickerShellChrome()
   const isOpen = usePickerShellOpen()
-  const { surface, edge } = useAdaptivePopoverSurface()
+  const { surface, edge } = useAdaptivePickerOverlaySurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
 
@@ -380,7 +380,7 @@ export function AdaptiveDatePickerContent({
   useRegisterPickerOverlayContent()
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       {...getPickerShellPartProps(family, "content")}
       align={align}
@@ -403,12 +403,12 @@ export function AdaptiveDatePickerContent({
           {children}
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 
 /** Props for `<AdaptiveDatePickerHeader>`. */
-export type AdaptiveDatePickerHeaderProps = AdaptivePopoverHeaderProps
+export type AdaptiveDatePickerHeaderProps = AdaptivePickerOverlayHeaderProps
 
 /** Header region for `<AdaptiveDatePickerTitle>` and `<AdaptiveDatePickerDescription>`. */
 export function AdaptiveDatePickerHeader({
@@ -417,7 +417,7 @@ export function AdaptiveDatePickerHeader({
 }: AdaptiveDatePickerHeaderProps) {
   useDatePickerBaseMeta()
   const { family } = usePickerShellChrome()
-  const { surface } = useAdaptivePopoverSurface()
+  const { surface } = useAdaptivePickerOverlaySurface()
   const resolvedDataSlot =
     family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
 
@@ -426,7 +426,7 @@ export function AdaptiveDatePickerHeader({
       data-slot={resolvedDataSlot}
       className="col-span-full"
     >
-      <AdaptivePopoverHeader
+      <AdaptivePickerOverlayHeader
         {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
@@ -439,14 +439,14 @@ export function AdaptiveDatePickerHeader({
 }
 
 /** Props for `<AdaptiveDatePickerTitle>`. */
-export type AdaptiveDatePickerTitleProps = AdaptivePopoverTitleProps
+export type AdaptiveDatePickerTitleProps = AdaptivePickerOverlayTitleProps
 
 /** Accessible title for the date-picker overlay. */
 export function AdaptiveDatePickerTitle(props: AdaptiveDatePickerTitleProps) {
   useDatePickerBaseMeta("single")
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       {...getPickerShellPartProps(family, "title")}
       {...props}
     />
@@ -454,7 +454,8 @@ export function AdaptiveDatePickerTitle(props: AdaptiveDatePickerTitleProps) {
 }
 
 /** Props for `<AdaptiveDatePickerDescription>`. */
-export type AdaptiveDatePickerDescriptionProps = AdaptivePopoverDescriptionProps
+export type AdaptiveDatePickerDescriptionProps =
+  AdaptivePickerOverlayDescriptionProps
 
 /** Accessible description for the date-picker overlay. */
 export function AdaptiveDatePickerDescription({
@@ -479,7 +480,7 @@ export function AdaptiveDatePickerDescription({
   })
 
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
@@ -490,14 +491,14 @@ export function AdaptiveDatePickerDescription({
 }
 
 /** Props for `<AdaptiveDatePickerClose>`. */
-export type AdaptiveDatePickerCloseProps = AdaptivePopoverCloseProps
+export type AdaptiveDatePickerCloseProps = AdaptivePickerOverlayCloseProps
 
 /** Overlay close button for `<AdaptiveDatePickerContent>`. */
 export function AdaptiveDatePickerClose(props: AdaptiveDatePickerCloseProps) {
   useDatePickerBaseMeta("single")
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverClose
+    <AdaptivePickerOverlayClose
       {...getPickerShellPartProps(family, "close")}
       {...props}
     />

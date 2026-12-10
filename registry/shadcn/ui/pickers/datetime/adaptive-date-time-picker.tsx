@@ -97,25 +97,25 @@ import {
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverActions,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverCloseProps,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDescriptionProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverHeaderProps,
-  type AdaptivePopoverSheetProps,
-  type AdaptivePopoverSurface,
-  type AdaptivePopoverTitleProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayActions,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayCloseProps,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDescriptionProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayHeaderProps,
+  type AdaptivePickerOverlaySheetProps,
+  type AdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayTitleProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type StagedDismissPolicy,
@@ -161,16 +161,16 @@ import {
 export { useDateTimePicker }
 
 /** Active presentation **Surface** rendered by `<AdaptiveDateTimePicker>`. */
-export type AdaptiveDateTimePickerSurface = AdaptivePopoverSurface
+export type AdaptiveDateTimePickerSurface = AdaptivePickerOverlaySurface
 /** Imperative overlay actions handle for `<AdaptiveDateTimePicker>`. */
-export type AdaptiveDateTimePickerActions = AdaptivePopoverActions
+export type AdaptiveDateTimePickerActions = AdaptivePickerOverlayActions
 /** Change-event details emitted by `<AdaptiveDateTimePicker>` across Popover, **Drawer**, and **Sheet**. */
 export type AdaptiveDateTimePickerChangeEventDetails =
-  AdaptivePopoverChangeEventDetails
+  AdaptivePickerOverlayChangeEventDetails
 /** Options forwarded to the adapted **Drawer** surface. */
-export type AdaptiveDateTimePickerDrawerProps = AdaptivePopoverDrawerProps
+export type AdaptiveDateTimePickerDrawerProps = AdaptivePickerOverlayDrawerProps
 /** Options forwarded to the adapted **Sheet** surface. */
-export type AdaptiveDateTimePickerSheetProps = AdaptivePopoverSheetProps
+export type AdaptiveDateTimePickerSheetProps = AdaptivePickerOverlaySheetProps
 
 /** Tab identifier (`"date"` or `"time"`) inside `<AdaptiveDateTimePickerTabs>`. */
 export type AdaptiveDateTimePickerTabValue = "date" | "time"
@@ -349,7 +349,7 @@ function DateTimePickerPopoverTriggerAdapter({
   const resolvedId = usePickerRootIdOwner("trigger", idProp)
 
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       {...props}
     />
@@ -361,7 +361,7 @@ function DateTimePickerPopoverTriggerAdapter({
 // ---------------------------------------------------------------------------
 
 interface AdaptiveDateTimePickerBaseProps extends Omit<
-  DateTimePickerRootBaseProps<AdaptivePopoverChangeEventDetails>,
+  DateTimePickerRootBaseProps<AdaptivePickerOverlayChangeEventDetails>,
   | "isControlled"
   | "surface"
   | "edge"
@@ -378,7 +378,7 @@ interface AdaptiveDateTimePickerBaseProps extends Omit<
   | "onDaySelect"
 > {
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<AdaptivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<AdaptivePickerOverlaySurface> | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?:
     RefObject<AdaptiveDateTimePickerActions | null> | undefined
@@ -446,7 +446,7 @@ export function AdaptiveDateTimePicker<TBreakpoint extends string = Breakpoint>(
     }
   }, [didFallback])
 
-  const surface: AdaptivePopoverSurface = resolved.surface
+  const surface: AdaptivePickerOverlaySurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const isActiveTabControlled = activeTabProp !== undefined
@@ -559,10 +559,10 @@ export function AdaptiveDateTimePicker<TBreakpoint extends string = Breakpoint>(
       onOpenChangeComplete,
       actionsRef,
       children: overlayChildren,
-    }: PickerShellOverlayRenderProps<AdaptivePopoverChangeEventDetails>) => {
+    }: PickerShellOverlayRenderProps<AdaptivePickerOverlayChangeEventDetails>) => {
       if (sheetSurface !== undefined) {
         return (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={responsive}
             sheetSurface={sheetSurface}
             sheetProps={sheetProps}
@@ -576,12 +576,12 @@ export function AdaptiveDateTimePicker<TBreakpoint extends string = Breakpoint>(
             drawerProps={drawerProps}
           >
             {overlayChildren}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       }
 
       return (
-        <AdaptivePopover<unknown, TBreakpoint>
+        <AdaptivePickerOverlay<TBreakpoint>
           responsive={
             responsive as
               | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
@@ -597,7 +597,7 @@ export function AdaptiveDateTimePicker<TBreakpoint extends string = Breakpoint>(
           drawerProps={drawerProps}
         >
           {overlayChildren}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
     },
     [
@@ -618,7 +618,7 @@ export function AdaptiveDateTimePicker<TBreakpoint extends string = Breakpoint>(
           value={liftedTabsActions}
         >
           <AdaptiveDateTimePickerLiftedTabsContext value={liftedTabsContext}>
-            <DateTimePickerRootBase<AdaptivePopoverChangeEventDetails>
+            <DateTimePickerRootBase<AdaptivePickerOverlayChangeEventDetails>
               {...rest}
               surface={surface}
               edge={edge}
@@ -685,7 +685,7 @@ function AdaptiveDateTimePickerApplyWarningGuard() {
 }
 
 /** Props for `<AdaptiveDateTimePickerContent>`. */
-export interface AdaptiveDateTimePickerContentProps extends AdaptivePopoverContentProps {
+export interface AdaptiveDateTimePickerContentProps extends AdaptivePickerOverlayContentProps {
   readonly frameClassName?: string | undefined
 }
 
@@ -704,7 +704,7 @@ export function AdaptiveDateTimePickerContent({
 }: AdaptiveDateTimePickerContentProps) {
   const { family } = usePickerShellChrome()
   const isOpen = usePickerShellOpen()
-  const { surface, edge } = useAdaptivePopoverSurface()
+  const { surface, edge } = useAdaptivePickerOverlaySurface()
   const { popupRef, initialFocus: defaultInitialFocus } =
     useAdaptiveDateTimePickerOverlay()
   const isPartial = useDateTimePickerPartial()
@@ -713,7 +713,7 @@ export function AdaptiveDateTimePickerContent({
   useRegisterPickerOverlayContent()
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       {...getPickerShellPartProps(family, "content")}
       data-incomplete={isPartial ? "" : undefined}
@@ -747,12 +747,12 @@ export function AdaptiveDateTimePickerContent({
           </DateTimePickerContainerContext>
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 
 /** Props for `<AdaptiveDateTimePickerHeader>`. */
-export type AdaptiveDateTimePickerHeaderProps = AdaptivePopoverHeaderProps
+export type AdaptiveDateTimePickerHeaderProps = AdaptivePickerOverlayHeaderProps
 
 /** Header region for `<AdaptiveDateTimePickerTitle>` and `<AdaptiveDateTimePickerDescription>`. */
 export function AdaptiveDateTimePickerHeader({
@@ -761,7 +761,7 @@ export function AdaptiveDateTimePickerHeader({
 }: AdaptiveDateTimePickerHeaderProps) {
   const { family } = usePickerShellChrome()
   const config = useDateTimePickerConfig()
-  const { surface } = useAdaptivePopoverSurface()
+  const { surface } = useAdaptivePickerOverlaySurface()
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
   const resolvedDataSlot =
     family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
@@ -771,7 +771,7 @@ export function AdaptiveDateTimePickerHeader({
       data-slot={resolvedDataSlot}
       className="col-span-full"
     >
-      <AdaptivePopoverHeader
+      <AdaptivePickerOverlayHeader
         {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
@@ -786,14 +786,14 @@ export function AdaptiveDateTimePickerHeader({
 }
 
 /** Props for `<AdaptiveDateTimePickerTitle>`. */
-export type AdaptiveDateTimePickerTitleProps = AdaptivePopoverTitleProps
+export type AdaptiveDateTimePickerTitleProps = AdaptivePickerOverlayTitleProps
 /** Accessible title for `<AdaptiveDateTimePickerContent>`. */
 export function AdaptiveDateTimePickerTitle(
   props: AdaptiveDateTimePickerTitleProps,
 ) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       {...getPickerShellPartProps(family, "title")}
       {...props}
     />
@@ -802,7 +802,7 @@ export function AdaptiveDateTimePickerTitle(
 
 /** Props for `<AdaptiveDateTimePickerDescription>`. */
 export type AdaptiveDateTimePickerDescriptionProps =
-  AdaptivePopoverDescriptionProps
+  AdaptivePickerOverlayDescriptionProps
 /** Accessible description for `<AdaptiveDateTimePickerContent>`. */
 export function AdaptiveDateTimePickerDescription({
   id,
@@ -825,7 +825,7 @@ export function AdaptiveDateTimePickerDescription({
   })
 
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
@@ -836,14 +836,14 @@ export function AdaptiveDateTimePickerDescription({
 }
 
 /** Props for `<AdaptiveDateTimePickerClose>`. */
-export type AdaptiveDateTimePickerCloseProps = AdaptivePopoverCloseProps
+export type AdaptiveDateTimePickerCloseProps = AdaptivePickerOverlayCloseProps
 /** Overlay close button for `<AdaptiveDateTimePickerContent>`. */
 export function AdaptiveDateTimePickerClose(
   props: AdaptiveDateTimePickerCloseProps,
 ) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverClose
+    <AdaptivePickerOverlayClose
       {...getPickerShellPartProps(family, "close")}
       {...props}
     />

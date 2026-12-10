@@ -12,7 +12,7 @@
     "Jbmanllr/systheme/responsive-engine",
     "Jbmanllr/systheme/responsive-picker-frame",
     "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/adaptive-popover",
+    "Jbmanllr/systheme/adaptive-picker-overlay",
     "Jbmanllr/systheme/time-picker-base",
     "Jbmanllr/systheme/use-responsive-surface"
   ],
@@ -24,7 +24,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `AdaptivePopover` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `AdaptivePickerOverlay` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
   "meta": {
     "base": "base",
     "tier": 2

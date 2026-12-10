@@ -1675,7 +1675,7 @@ export function useSheetSurfaceGuard<TNative extends string>(
   return guardedResolved
 }
 
-const SHEET_ADAPTER_STORE_KEY = "adaptive-sheet-surface-adapter"
+const SHEET_ADAPTER_STORE_KEY = "overlay-sheet-surface-adapter"
 
 interface HandleWithPrimitiveSlot {
   readonly getPrimitiveHandle?:

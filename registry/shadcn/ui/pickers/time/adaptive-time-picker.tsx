@@ -28,25 +28,25 @@ import {
 } from "@/components/ui/responsive-picker-frame"
 import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
 import {
-  AdaptivePopover,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  useAdaptivePopoverSurface,
-  type AdaptivePopoverActions,
-  type AdaptivePopoverChangeEventDetails,
-  type AdaptivePopoverCloseProps,
-  type AdaptivePopoverContentProps,
-  type AdaptivePopoverDescriptionProps,
-  type AdaptivePopoverDrawerProps,
-  type AdaptivePopoverHeaderProps,
-  type AdaptivePopoverSheetProps,
-  type AdaptivePopoverSurface,
-  type AdaptivePopoverTitleProps,
-} from "@/components/ui/adaptive-popover"
+  AdaptivePickerOverlay,
+  AdaptivePickerOverlayClose,
+  AdaptivePickerOverlayContent,
+  AdaptivePickerOverlayDescription,
+  AdaptivePickerOverlayHeader,
+  AdaptivePickerOverlayTitle,
+  AdaptivePickerOverlayTrigger,
+  useAdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayActions,
+  type AdaptivePickerOverlayChangeEventDetails,
+  type AdaptivePickerOverlayCloseProps,
+  type AdaptivePickerOverlayContentProps,
+  type AdaptivePickerOverlayDescriptionProps,
+  type AdaptivePickerOverlayDrawerProps,
+  type AdaptivePickerOverlayHeaderProps,
+  type AdaptivePickerOverlaySheetProps,
+  type AdaptivePickerOverlaySurface,
+  type AdaptivePickerOverlayTitleProps,
+} from "@/components/ui/adaptive-picker-overlay"
 import {
   TimePickerApplyBase,
   TimePickerCancelBase,
@@ -113,16 +113,16 @@ import {
 export { useTimePicker }
 
 /** Active presentation **Surface** rendered by `<AdaptiveTimePicker>`. */
-export type AdaptiveTimePickerSurface = AdaptivePopoverSurface
+export type AdaptiveTimePickerSurface = AdaptivePickerOverlaySurface
 /** Imperative overlay actions handle for `<AdaptiveTimePicker>`. */
-export type AdaptiveTimePickerActions = AdaptivePopoverActions
+export type AdaptiveTimePickerActions = AdaptivePickerOverlayActions
 /** Change-event details emitted by `<AdaptiveTimePicker>` across Popover, **Drawer**, and **Sheet**. */
 export type AdaptiveTimePickerChangeEventDetails =
-  AdaptivePopoverChangeEventDetails
+  AdaptivePickerOverlayChangeEventDetails
 /** Options forwarded to the adapted **Drawer** surface. */
-export type AdaptiveTimePickerDrawerProps = AdaptivePopoverDrawerProps
+export type AdaptiveTimePickerDrawerProps = AdaptivePickerOverlayDrawerProps
 /** Options forwarded to the adapted **Sheet** surface. */
-export type AdaptiveTimePickerSheetProps = AdaptivePopoverSheetProps
+export type AdaptiveTimePickerSheetProps = AdaptivePickerOverlaySheetProps
 
 export type {
   TimeListDisabledBehavior,
@@ -143,7 +143,7 @@ function TimePickerPopoverTriggerAdapter({
   const resolvedId = usePickerRootIdOwner("trigger", idProp)
 
   return (
-    <AdaptivePopoverTrigger
+    <AdaptivePickerOverlayTrigger
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       {...props}
     />
@@ -151,7 +151,7 @@ function TimePickerPopoverTriggerAdapter({
 }
 
 interface AdaptiveTimePickerBaseProps extends Omit<
-  TimePickerRootBaseProps<AdaptivePopoverChangeEventDetails>,
+  TimePickerRootBaseProps<AdaptivePickerOverlayChangeEventDetails>,
   | "isControlled"
   | "surface"
   | "edge"
@@ -167,7 +167,7 @@ interface AdaptiveTimePickerBaseProps extends Omit<
   | "onResolveTypedWallTime"
 > {
   /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<AdaptivePopoverSurface> | undefined
+  readonly modal?: ResponsiveModalProp<AdaptivePickerOverlaySurface> | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
   readonly actionsRef?: RefObject<AdaptiveTimePickerActions | null> | undefined
   /** Props forwarded to the adapted **Drawer** surface. */
@@ -222,7 +222,7 @@ export function AdaptiveTimePicker<TBreakpoint extends string = Breakpoint>(
     }
   }, [didFallback])
 
-  const surface: AdaptivePopoverSurface = resolved.surface
+  const surface: AdaptivePickerOverlaySurface = resolved.surface
   const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const renderOverlay = useCallback(
@@ -232,10 +232,10 @@ export function AdaptiveTimePicker<TBreakpoint extends string = Breakpoint>(
       onOpenChangeComplete,
       actionsRef,
       children: overlayChildren,
-    }: PickerShellOverlayRenderProps<AdaptivePopoverChangeEventDetails>) => {
+    }: PickerShellOverlayRenderProps<AdaptivePickerOverlayChangeEventDetails>) => {
       if (sheetSurface !== undefined) {
         return (
-          <AdaptivePopover<unknown, TBreakpoint>
+          <AdaptivePickerOverlay<TBreakpoint>
             responsive={responsive}
             sheetSurface={sheetSurface}
             sheetProps={sheetProps}
@@ -249,12 +249,12 @@ export function AdaptiveTimePicker<TBreakpoint extends string = Breakpoint>(
             drawerProps={drawerProps}
           >
             {overlayChildren}
-          </AdaptivePopover>
+          </AdaptivePickerOverlay>
         )
       }
 
       return (
-        <AdaptivePopover<unknown, TBreakpoint>
+        <AdaptivePickerOverlay<TBreakpoint>
           responsive={
             responsive as
               | ResponsiveOverlayInputWithoutSheet<"popover", TBreakpoint>
@@ -270,7 +270,7 @@ export function AdaptiveTimePicker<TBreakpoint extends string = Breakpoint>(
           drawerProps={drawerProps}
         >
           {overlayChildren}
-        </AdaptivePopover>
+        </AdaptivePickerOverlay>
       )
     },
     [
@@ -285,7 +285,7 @@ export function AdaptiveTimePicker<TBreakpoint extends string = Breakpoint>(
   )
 
   return (
-    <TimePickerRootBase<AdaptivePopoverChangeEventDetails>
+    <TimePickerRootBase<AdaptivePickerOverlayChangeEventDetails>
       {...rest}
       surface={surface}
       edge={edge}
@@ -323,7 +323,7 @@ export type AdaptiveTimePickerInputProps = TimePickerInputBaseProps
 export const AdaptiveTimePickerInput = TimePickerInputBase
 
 /** Props for `<AdaptiveTimePickerContent>`. */
-export interface AdaptiveTimePickerContentProps extends AdaptivePopoverContentProps {
+export interface AdaptiveTimePickerContentProps extends AdaptivePickerOverlayContentProps {
   readonly frameClassName?: string | undefined
 }
 
@@ -342,7 +342,7 @@ export function AdaptiveTimePickerContent({
 }: AdaptiveTimePickerContentProps) {
   const { family } = usePickerShellChrome()
   const isOpen = usePickerShellOpen()
-  const { surface, edge } = useAdaptivePopoverSurface()
+  const { surface, edge } = useAdaptivePickerOverlaySurface()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
 
@@ -358,7 +358,7 @@ export function AdaptiveTimePickerContent({
   useRegisterPickerOverlayContent()
 
   return (
-    <AdaptivePopoverContent
+    <AdaptivePickerOverlayContent
       ref={mergedPopupRef}
       {...getPickerShellPartProps(family, "content")}
       align={align}
@@ -383,12 +383,12 @@ export function AdaptiveTimePickerContent({
           </TimePickerContainerContext>
         </PickerContainerScopeProvider>
       </ResponsivePickerFrame>
-    </AdaptivePopoverContent>
+    </AdaptivePickerOverlayContent>
   )
 }
 
 /** Props for `<AdaptiveTimePickerHeader>`. */
-export type AdaptiveTimePickerHeaderProps = AdaptivePopoverHeaderProps
+export type AdaptiveTimePickerHeaderProps = AdaptivePickerOverlayHeaderProps
 
 /** Header region for `<AdaptiveTimePickerTitle>` and `<AdaptiveTimePickerDescription>`. */
 export function AdaptiveTimePickerHeader({
@@ -396,7 +396,7 @@ export function AdaptiveTimePickerHeader({
   ...props
 }: AdaptiveTimePickerHeaderProps) {
   const { family } = usePickerShellChrome()
-  const { surface } = useAdaptivePopoverSurface()
+  const { surface } = useAdaptivePickerOverlaySurface()
   const resolvedDataSlot =
     family !== undefined ? `${family.slotPrefix}-header` : "picker-header"
 
@@ -405,7 +405,7 @@ export function AdaptiveTimePickerHeader({
       data-slot={resolvedDataSlot}
       className="col-span-full"
     >
-      <AdaptivePopoverHeader
+      <AdaptivePickerOverlayHeader
         {...getPickerShellPartProps(family, "header")}
         className={cn(
           surface === "popover" && "border-b border-border px-3 py-2.5",
@@ -418,12 +418,12 @@ export function AdaptiveTimePickerHeader({
 }
 
 /** Props for `<AdaptiveTimePickerTitle>`. */
-export type AdaptiveTimePickerTitleProps = AdaptivePopoverTitleProps
+export type AdaptiveTimePickerTitleProps = AdaptivePickerOverlayTitleProps
 /** Accessible title for `<AdaptiveTimePickerContent>`. */
 export function AdaptiveTimePickerTitle(props: AdaptiveTimePickerTitleProps) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverTitle
+    <AdaptivePickerOverlayTitle
       {...getPickerShellPartProps(family, "title")}
       {...props}
     />
@@ -431,7 +431,8 @@ export function AdaptiveTimePickerTitle(props: AdaptiveTimePickerTitleProps) {
 }
 
 /** Props for `<AdaptiveTimePickerDescription>`. */
-export type AdaptiveTimePickerDescriptionProps = AdaptivePopoverDescriptionProps
+export type AdaptiveTimePickerDescriptionProps =
+  AdaptivePickerOverlayDescriptionProps
 /** Accessible description for `<AdaptiveTimePickerContent>`. */
 export function AdaptiveTimePickerDescription({
   id,
@@ -454,7 +455,7 @@ export function AdaptiveTimePickerDescription({
   })
 
   return (
-    <AdaptivePopoverDescription
+    <AdaptivePickerOverlayDescription
       {...getPickerShellPartProps(family, "description")}
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
@@ -465,12 +466,12 @@ export function AdaptiveTimePickerDescription({
 }
 
 /** Props for `<AdaptiveTimePickerClose>`. */
-export type AdaptiveTimePickerCloseProps = AdaptivePopoverCloseProps
+export type AdaptiveTimePickerCloseProps = AdaptivePickerOverlayCloseProps
 /** Overlay close button for `<AdaptiveTimePickerContent>`. */
 export function AdaptiveTimePickerClose(props: AdaptiveTimePickerCloseProps) {
   const { family } = usePickerShellChrome()
   return (
-    <AdaptivePopoverClose
+    <AdaptivePickerOverlayClose
       {...getPickerShellPartProps(family, "close")}
       {...props}
     />
