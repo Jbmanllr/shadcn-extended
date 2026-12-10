@@ -6,12 +6,12 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type ComponentType,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
@@ -19,10 +19,10 @@ import {
   type RefObject,
 } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
-import type { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
@@ -49,12 +49,7 @@ import {
 } from "@/components/ui/popover-surface"
 import {
   createInlineTriggerStore,
-  getDrawerPrimitiveHandle,
   getEmptyInlineTriggerIds,
-  getEmptySurfaceSnapshot,
-  getPopoverPrimitiveHandle,
-  getPreviewCardPrimitiveHandle,
-  getSheetPrimitiveHandle,
   HoverCardAdaptedTrigger,
   HoverCardNativeTrigger,
   isAnchorRenderElement,
@@ -68,7 +63,8 @@ import {
 } from "@/components/ui/adaptive-hover-card-trigger"
 import {
   useAdaptiveOverlay,
-  useHandleSheetSurface,
+  useAdaptiveOverlayTrigger,
+  useOverlayDrawerSnapPoints,
   useSheetSurfaceGuard,
   useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
@@ -80,6 +76,8 @@ import {
 } from "@/hooks/use-input-capability"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
+  getOverlayPrimitiveHandle,
+  isConnectedOverlayHTMLElement,
   isVerticalEdge,
   resolveEmptyStateClassName,
   resolveOverlayChildren,
@@ -87,7 +85,6 @@ import {
   resolveOverlayShowCloseButton,
   type HybridSheetSurfaceOptInProps,
   type OverlayDrawerOptions,
-  type OverlayDrawerSnapPointsConfig,
   type OverlaySheetOptions,
   type OverlaySheetSurfaceAdapter,
   type OverlayShowCloseButton,
@@ -185,14 +182,6 @@ const ADAPTED_BASE_RESPONSIVE_MAP: Readonly<
   "sheet:top": Object.freeze({ base: "sheet-top" as const }),
   "sheet:left": Object.freeze({ base: "sheet-left" as const }),
   "sheet:right": Object.freeze({ base: "sheet-right" as const }),
-})
-
-const EMPTY_SNAP_POINTS: OverlayDrawerSnapPointsConfig = Object.freeze({
-  snapPoints: undefined,
-  snapPoint: undefined,
-  defaultSnapPoint: undefined,
-  onSnapPointChange: undefined,
-  snapToSequentialPoints: undefined,
 })
 
 function isResponsiveHoverCardSurface(
@@ -437,22 +426,10 @@ function AdaptiveHoverCardRoot<
       handle,
       triggerId,
       defaultTriggerId,
+      actionsRef,
       componentName,
     },
   )
-
-  useIsomorphicLayoutEffect(() => {
-    if (actionsRef === undefined) {
-      return
-    }
-    const currentActions = overlay.actionsRef.current
-    actionsRef.current = currentActions
-    return () => {
-      if (actionsRef.current === currentActions) {
-        actionsRef.current = null
-      }
-    }
-  }, [actionsRef, overlay.actionsRef])
 
   // Preserve the exact frozen 10-entry singleton identity for the committed Surface
   const resolvedVariant: ResolvedSurfaceVariant<AdaptiveHoverCardSurface> =
@@ -463,13 +440,9 @@ function AdaptiveHoverCardRoot<
         : overlay.resolved
 
   const surface: AdaptiveHoverCardSurface =
-    overlay.surface === "sheet" && sheetSurface !== undefined
-      ? "sheet"
-      : overlay.surface === "drawer"
-        ? "drawer"
-        : overlay.surface === "popover"
-          ? "popover"
-          : "hover-card"
+    overlay.surface === "sheet" && sheetSurface === undefined
+      ? "drawer"
+      : overlay.surface
   const edge: EdgeDirection | undefined =
     surface === "hover-card" || surface === "popover"
       ? undefined
@@ -561,44 +534,13 @@ function AdaptiveHoverCardRoot<
       coarseDrawerVariant.surface === "drawer" &&
       isVerticalEdge(getResolvedSurfaceEdge(coarseDrawerVariant)))
 
-  const hasSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-  const warnedSnapRef = useRef(false)
-
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !hasSnapPoints ||
-      hasVerticalDrawer ||
-      warnedSnapRef.current
-    ) {
-      return
-    }
-    warnedSnapRef.current = true
-    console.warn(
-      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
-  }, [componentName, hasSnapPoints, hasVerticalDrawer])
-
-  const snapPointsProps: OverlayDrawerSnapPointsConfig = !hasSnapPoints
-    ? EMPTY_SNAP_POINTS
-    : surface === "drawer" && isVerticalEdge(edge)
-      ? {
-          snapPoints: drawerProps.snapPoints,
-          snapPoint: drawerProps.snapPoint,
-          defaultSnapPoint: drawerProps.defaultSnapPoint,
-          onSnapPointChange: drawerProps.onSnapPointChange,
-          snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-        }
-      : surface === "drawer" &&
-          hasVerticalDrawer &&
-          drawerProps.snapPoint === undefined
-        ? {
-            ...EMPTY_SNAP_POINTS,
-            defaultSnapPoint:
-              drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
-          }
-        : EMPTY_SNAP_POINTS
+  const snapPointsProps = useOverlayDrawerSnapPoints(
+    hasVerticalDrawer,
+    surface,
+    edge,
+    drawerProps,
+    componentName,
+  )
 
   const rootProps = overlay.getRootProps()
   const drawerDisablePointerDismissal =
@@ -608,33 +550,25 @@ function AdaptiveHoverCardRoot<
 
   // Track last-opened trigger element for PreviewCard Escape / imperative focus restoration
   const lastOpenedHoverTriggerRef = useRef<HTMLElement | null>(null)
-  const activeTriggerIdRef = useRef(overlay.activeTriggerId)
-  useIsomorphicLayoutEffect(() => {
-    activeTriggerIdRef.current = overlay.activeTriggerId
-  })
+  const {
+    getDismissTriggerElement: getOverlayDismissTriggerElement,
+    triggerRef: overlayTriggerRef,
+  } = overlay
 
   const getDismissTriggerElement = useCallback((): HTMLElement | null => {
-    const currentTriggerId = activeTriggerIdRef.current
-    if (handle !== undefined && currentTriggerId !== null) {
-      const registeredEl = handle.getTrigger(currentTriggerId)?.element
-      if (registeredEl != null && registeredEl.isConnected) {
-        return registeredEl
-      }
-    }
+    const overlayTrigger = getOverlayDismissTriggerElement()
     if (
-      lastOpenedHoverTriggerRef.current !== null &&
-      lastOpenedHoverTriggerRef.current.isConnected
+      overlayTrigger !== null &&
+      overlayTrigger !== overlayTriggerRef.current &&
+      isConnectedOverlayHTMLElement(overlayTrigger)
     ) {
+      return overlayTrigger
+    }
+    if (isConnectedOverlayHTMLElement(lastOpenedHoverTriggerRef.current)) {
       return lastOpenedHoverTriggerRef.current
     }
-    if (
-      overlay.triggerRef.current !== null &&
-      overlay.triggerRef.current.isConnected
-    ) {
-      return overlay.triggerRef.current
-    }
-    return null
-  }, [handle, overlay.triggerRef])
+    return isConnectedOverlayHTMLElement(overlayTrigger) ? overlayTrigger : null
+  }, [getOverlayDismissTriggerElement, overlayTriggerRef])
 
   // HoverCard (Base UI PreviewCard) focus restoration on Escape / imperative close
   const contentFinalFocusOwnerRef = useRef<symbol | null>(null)
@@ -853,18 +787,6 @@ function AdaptiveHoverCardRoot<
     [],
   )
 
-  const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
-  useIsomorphicLayoutEffect(() => {
-    rootOnOpenChangeRef.current = rootProps.onOpenChange
-  })
-
-  const onOutsideDismissOpenChange = useCallback(
-    (nextOpen: boolean, eventDetails: OverlaySurfaceChangeEventDetails) => {
-      rootOnOpenChangeRef.current(nextOpen, eventDetails)
-    },
-    [],
-  )
-
   const surfaceState = useMemo<AdaptiveHoverCardSurfaceState>(
     () => ({
       resolved: resolvedVariant,
@@ -891,7 +813,7 @@ function AdaptiveHoverCardRoot<
       >["getTriggerProps"],
       getContentProps: overlay.getContentProps,
       getDismissTriggerElement,
-      onOutsideDismissOpenChange,
+      onOutsideDismissOpenChange: overlay.onOutsideDismissOpenChange,
       registerContentFinalFocus,
     }),
     [
@@ -900,10 +822,10 @@ function AdaptiveHoverCardRoot<
       getDismissTriggerElement,
       handle,
       inlineTriggerStore.register,
-      onOutsideDismissOpenChange,
       overlay.close,
       overlay.getContentProps,
       overlay.getTriggerProps,
+      overlay.onOutsideDismissOpenChange,
       registerContentFinalFocus,
       rootKind,
       sheetDisablePointerDismissal,
@@ -921,7 +843,9 @@ function AdaptiveHoverCardRoot<
         onOpenChange={handleHoverCardOpenChange}
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
         actionsRef={rootProps.actionsRef}
-        handle={getPreviewCardPrimitiveHandle(handle, true)}
+        handle={getOverlayPrimitiveHandle(handle, "hover-card", () =>
+          PreviewCardPrimitive.createHandle<Payload>(),
+        )}
         triggerId={resolvedAnchorTriggerId}
         defaultTriggerId={defaultTriggerId}
       >
@@ -938,7 +862,9 @@ function AdaptiveHoverCardRoot<
         }
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
         actionsRef={rootProps.actionsRef}
-        handle={getPopoverPrimitiveHandle(handle, true)}
+        handle={getOverlayPrimitiveHandle(handle, "popover", () =>
+          PopoverPrimitive.createHandle<Payload>(),
+        )}
         triggerId={resolvedAnchorTriggerId}
         defaultTriggerId={defaultTriggerId}
       >
@@ -955,7 +881,9 @@ function AdaptiveHoverCardRoot<
         onOpenChange={rootProps.onOpenChange}
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
         actionsRef={rootProps.actionsRef}
-        handle={getSheetPrimitiveHandle(handle, true)}
+        handle={getOverlayPrimitiveHandle(handle, "sheet", () =>
+          DialogPrimitive.createHandle<Payload>(),
+        )}
         triggerId={resolvedTriggerId}
         defaultTriggerId={defaultTriggerId}
       >
@@ -976,16 +904,12 @@ function AdaptiveHoverCardRoot<
         }
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
         actionsRef={rootProps.actionsRef}
-        handle={getDrawerPrimitiveHandle(handle, true)}
+        handle={getOverlayPrimitiveHandle(handle, "drawer", () =>
+          DrawerPrimitive.createHandle<Payload>(),
+        )}
         triggerId={resolvedTriggerId}
         defaultTriggerId={defaultTriggerId}
-        snapPoints={snapPointsProps.snapPoints}
-        snapPoint={snapPointsProps.snapPoint}
-        defaultSnapPoint={snapPointsProps.defaultSnapPoint}
-        onSnapPointChange={
-          snapPointsProps.onSnapPointChange as DrawerPrimitive.Root.Props["onSnapPointChange"]
-        }
-        snapToSequentialPoints={snapPointsProps.snapToSequentialPoints}
+        {...snapPointsProps}
       >
         {renderedChildren}
       </DrawerSurfaceRoot>
@@ -1047,23 +971,15 @@ export function AdaptiveLinkHoverCard<
   sheetProps,
   ...props
 }: AdaptiveLinkHoverCardProps<Payload, TBreakpoint>) {
-  if (responsive === undefined) {
-    return (
-      <AdaptiveHoverCardRoot<Payload, Breakpoint>
-        rootKind="link"
-        responsive="base"
-        effectiveCoarseSurface={coarseSurface}
-        sheetSurface={sheetSurface}
-        sheetProps={sheetProps}
-        {...props}
-      />
-    )
-  }
-
   return (
     <AdaptiveHoverCardRoot<Payload, TBreakpoint>
       rootKind="link"
-      responsive={responsive}
+      responsive={
+        (responsive ?? "base") as AdaptiveHoverCardProps<
+          Payload,
+          TBreakpoint
+        >["responsive"]
+      }
       effectiveCoarseSurface={coarseSurface}
       sheetSurface={sheetSurface}
       sheetProps={sheetProps}
@@ -1085,136 +1001,42 @@ export function AdaptiveHoverCardTrigger<Payload = unknown>({
 }: AdaptiveHoverCardTriggerProps<Payload>) {
   const hoverCardContext = use(AdaptiveHoverCardContext)
   const surfaceContext = use(AdaptiveHoverCardSurfaceContext)
-  const generatedId = useId()
   const warnedEntityLinkRef = useRef(false)
-  const isDetached = handle !== undefined
 
-  if (!isDetached && (hoverCardContext === null || surfaceContext === null)) {
+  if (
+    handle === undefined &&
+    (hoverCardContext === null || surfaceContext === null)
+  ) {
     throw new Error(
       "AdaptiveHoverCardTrigger must be used within AdaptiveHoverCard, AdaptiveLinkHoverCard, or provided with a handle.",
     )
   }
 
-  const surfaceSnapshot = useSyncExternalStore(
-    handle?.subscribeSurface ?? subscribeNoop,
-    handle?.getSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-    handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-  )
-
-  const handleSheetSurface = useHandleSheetSurface(
-    handle,
-    isDetached && sheetSurfaceProp === undefined,
-  )
-  const resolvedSheetSurface =
-    !isDetached && hoverCardContext !== null
-      ? hoverCardContext.sheetSurface
-      : (sheetSurfaceProp ?? handleSheetSurface)
-
-  const rawSurface: AdaptiveHoverCardSurface =
-    !isDetached && surfaceContext !== null
-      ? surfaceContext.surface
-      : isResponsiveHoverCardSurface(surfaceSnapshot.activeSurface)
-        ? surfaceSnapshot.activeSurface
-        : "hover-card"
-  const activeSurface: AdaptiveHoverCardSurface =
-    rawSurface === "sheet" && resolvedSheetSurface === undefined
-      ? "drawer"
-      : rawSurface
-  const activeEdge: EdgeDirection | undefined =
-    activeSurface === "hover-card" || activeSurface === "popover"
-      ? undefined
-      : !isDetached && surfaceContext !== null
-        ? surfaceContext.edge
-        : (surfaceSnapshot.activeEdge ?? undefined)
-
-  const registerInlineTrigger = !isDetached
-    ? hoverCardContext?.registerInlineTrigger
-    : undefined
-  const effectiveId =
-    id ??
-    (isDetached || registerInlineTrigger !== undefined
-      ? generatedId
-      : undefined)
-
-  const elementRef = useRef<HTMLElement | null>(null)
-  const payloadRef = useRef(payload)
-  const unregisterRef = useRef<(() => void) | null>(null)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isDetached || handle === undefined || effectiveId === undefined) {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-      return
-    }
-    unregisterRef.current = handle.registerTrigger(effectiveId, {
-      payload: payloadRef.current,
-      element: elementRef.current,
-    })
-    return () => {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-    }
-  }, [effectiveId, handle, isDetached])
-
-  useIsomorphicLayoutEffect(() => {
-    payloadRef.current = payload
-    if (!isDetached || handle === undefined || effectiveId === undefined) {
-      return
-    }
-    unregisterRef.current = handle.registerTrigger(effectiveId, {
+  const {
+    surface: activeSurface,
+    edge: activeEdge,
+    resolvedSheetSurface,
+    resolvedId: effectiveId,
+    isDetached,
+    triggerRef: mergedRef,
+    triggerOnClick,
+  } = useAdaptiveOverlayTrigger<AdaptiveHoverCardSurface, Payload, HTMLElement>(
+    {
+      handle,
+      id,
       payload,
-      element: elementRef.current,
-    })
-  }, [effectiveId, handle, isDetached, payload])
-
-  useIsomorphicLayoutEffect(() => {
-    if (
-      isDetached ||
-      registerInlineTrigger === undefined ||
-      effectiveId === undefined
-    ) {
-      return
-    }
-    return registerInlineTrigger(effectiveId)
-  }, [effectiveId, isDetached, registerInlineTrigger])
-
-  const attachDetachedRef = useCallback(
-    (node: HTMLElement | null) => {
-      elementRef.current = node
-      if (isDetached && handle !== undefined && effectiveId !== undefined) {
-        if (node !== null) {
-          unregisterRef.current = handle.registerTrigger(effectiveId, {
-            payload: payloadRef.current,
-            element: node,
-          })
-        } else {
-          unregisterRef.current?.()
-          unregisterRef.current = null
-        }
-      }
+      onClick,
+      ref,
+      nativeSurface: "hover-card",
+      isValidSurface: isResponsiveHoverCardSurface,
+      contextSurface: surfaceContext?.surface,
+      contextEdge: surfaceContext?.edge,
+      contextSheetSurface: hoverCardContext?.sheetSurface,
+      sheetSurface: sheetSurfaceProp,
+      runtimeGetTriggerProps: hoverCardContext?.getTriggerProps,
+      registerInlineTrigger: hoverCardContext?.registerInlineTrigger,
     },
-    [effectiveId, handle, isDetached],
   )
-
-  const detachedMergedRef = useMergedRefs<HTMLElement>(attachDetachedRef, ref)
-
-  const inlineTriggerProps =
-    !isDetached && hoverCardContext !== null
-      ? hoverCardContext.getTriggerProps({
-          id: effectiveId,
-          payload,
-          onClick,
-        })
-      : undefined
-
-  const mergedRef = useMergedRefs<HTMLElement>(
-    inlineTriggerProps !== undefined
-      ? inlineTriggerProps.ref
-      : detachedMergedRef,
-    inlineTriggerProps !== undefined ? ref : undefined,
-  )
-  const triggerOnClick =
-    inlineTriggerProps !== undefined ? inlineTriggerProps.onClick : onClick
 
   const inferredDetachedKind: HoverCardRootKind =
     href !== undefined || isAnchorRenderElement(render) ? "link" : "entity"
@@ -1504,46 +1326,43 @@ export function AdaptiveHoverCardContent({
     showCloseButton,
     surface,
   )
+  const sharedAdaptedProps = {
+    ref: mergedContentRef,
+    showCloseButton: resolvedShowClose,
+    closeIcon,
+    componentName,
+    innerDataSlot: "adaptive-hover-card-inner",
+    padUnstructured: true,
+    innerClassName,
+    initialFocus,
+    finalFocus: contentProps.finalFocus,
+    "data-adaptive-swapped": contentProps["data-adaptive-swapped"],
+    className,
+    render: render as OverlaySurfaceRenderProp | undefined,
+    ...props,
+  }
 
   if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetContent = sheetSurface.Content
+    const SheetContent = sheetSurface.Content as ComponentType<
+      typeof sharedAdaptedProps & {
+        readonly edge: EdgeDirection
+        readonly modal: OverlayModalMode
+        readonly disablePointerDismissal: boolean
+        readonly onOutsideDismissOpenChange: typeof onOutsideDismissOpenChange
+        readonly outsideDismissHandle: typeof handle
+        readonly getDismissTriggerElement: typeof getDismissTriggerElement
+        readonly children?: ReactNode
+      }
+    >
     return (
       <SheetContent
         edge={edge ?? "right"}
         modal={modal}
         disablePointerDismissal={sheetDisablePointerDismissal}
-        ref={mergedContentRef}
-        showCloseButton={resolvedShowClose}
-        closeIcon={closeIcon}
-        componentName={componentName}
-        innerDataSlot="adaptive-hover-card-inner"
-        padUnstructured
-        innerClassName={innerClassName}
-        initialFocus={initialFocus}
-        finalFocus={contentProps.finalFocus}
-        data-adaptive-swapped={contentProps["data-adaptive-swapped"]}
         onOutsideDismissOpenChange={onOutsideDismissOpenChange}
         outsideDismissHandle={handle}
         getDismissTriggerElement={getDismissTriggerElement}
-        className={className}
-        render={render as OverlaySurfaceRenderProp | undefined}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Content"]>[0],
-          | "edge"
-          | "modal"
-          | "disablePointerDismissal"
-          | "ref"
-          | "showCloseButton"
-          | "closeIcon"
-          | "componentName"
-          | "innerDataSlot"
-          | "padUnstructured"
-          | "innerClassName"
-          | "initialFocus"
-          | "finalFocus"
-          | "className"
-          | "render"
-        >)}
+        {...sharedAdaptedProps}
       >
         {children}
         {devChecks}
@@ -1551,42 +1370,22 @@ export function AdaptiveHoverCardContent({
     )
   }
 
+  const DrawerContentPart = DrawerSurfaceContent as ComponentType<
+    typeof sharedAdaptedProps & {
+      readonly edge: EdgeDirection
+      readonly style?: AdaptiveHoverCardContentProps["style"]
+      readonly children?: ReactNode
+    }
+  >
   return (
-    <DrawerSurfaceContent
+    <DrawerContentPart
       edge={edge ?? "bottom"}
-      ref={mergedContentRef}
-      showCloseButton={resolvedShowClose}
-      closeIcon={closeIcon}
-      componentName={componentName}
-      innerDataSlot="adaptive-hover-card-inner"
-      padUnstructured
-      innerClassName={innerClassName}
-      initialFocus={initialFocus}
-      finalFocus={contentProps.finalFocus}
-      data-adaptive-swapped={contentProps["data-adaptive-swapped"]}
-      className={className}
-      style={style as ComponentProps<typeof DrawerSurfaceContent>["style"]}
-      render={render as ComponentProps<typeof DrawerSurfaceContent>["render"]}
-      {...(props as Omit<
-        ComponentProps<typeof DrawerSurfaceContent>,
-        | "edge"
-        | "ref"
-        | "showCloseButton"
-        | "closeIcon"
-        | "componentName"
-        | "innerDataSlot"
-        | "padUnstructured"
-        | "innerClassName"
-        | "initialFocus"
-        | "finalFocus"
-        | "className"
-        | "style"
-        | "render"
-      >)}
+      style={style}
+      {...sharedAdaptedProps}
     >
       {children}
       {devChecks}
-    </DrawerSurfaceContent>
+    </DrawerContentPart>
   )
 }
 
@@ -1618,12 +1417,11 @@ export function AdaptiveHoverCardHeader({
     return <PopoverSurfaceHeader className={className} {...props} />
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetHeader = sheetSurface.Header
-    return <SheetHeader edge={edge} className={className} {...props} />
-  }
-
-  return <DrawerSurfaceHeader edge={edge} className={className} {...props} />
+  const AdaptedHeader =
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Header
+      : DrawerSurfaceHeader
+  return <AdaptedHeader edge={edge} className={className} {...props} />
 }
 
 export type AdaptiveHoverCardTitleProps = PopoverPrimitive.Title.Props
@@ -1680,25 +1478,14 @@ export function AdaptiveHoverCardTitle(props: AdaptiveHoverCardTitleProps) {
     return <PopoverSurfaceTitle {...props} />
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetTitle = sheetSurface.Title
-    return (
-      <SheetTitle
-        edge={edge}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Title"]>[0],
-          "edge"
-        >)}
-      />
-    )
-  }
-
-  return (
-    <DrawerSurfaceTitle
-      edge={edge}
-      {...(props as Omit<ComponentProps<typeof DrawerSurfaceTitle>, "edge">)}
-    />
-  )
+  const AdaptedTitle = (
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Title
+      : DrawerSurfaceTitle
+  ) as ComponentType<
+    AdaptiveHoverCardTitleProps & { readonly edge?: EdgeDirection | undefined }
+  >
+  return <AdaptedTitle edge={edge} {...props} />
 }
 
 export type AdaptiveHoverCardDescriptionProps =
@@ -1729,28 +1516,16 @@ export function AdaptiveHoverCardDescription(
     return <PopoverSurfaceDescription {...props} />
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetDescription = sheetSurface.Description
-    return (
-      <SheetDescription
-        edge={edge}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Description"]>[0],
-          "edge"
-        >)}
-      />
-    )
-  }
-
-  return (
-    <DrawerSurfaceDescription
-      edge={edge}
-      {...(props as Omit<
-        ComponentProps<typeof DrawerSurfaceDescription>,
-        "edge"
-      >)}
-    />
-  )
+  const AdaptedDescription = (
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Description
+      : DrawerSurfaceDescription
+  ) as ComponentType<
+    AdaptiveHoverCardDescriptionProps & {
+      readonly edge?: EdgeDirection | undefined
+    }
+  >
+  return <AdaptedDescription edge={edge} {...props} />
 }
 
 export type AdaptiveHoverCardBodyProps = ComponentProps<"div">
@@ -1788,20 +1563,12 @@ export function AdaptiveHoverCardBody({
     )
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetBody = sheetSurface.Body
-    return (
-      <SheetBody
-        dataSlot="adaptive-hover-card-body"
-        edge={edge}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
+  const AdaptedBody =
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Body
+      : DrawerSurfaceBody
   return (
-    <DrawerSurfaceBody
+    <AdaptedBody
       dataSlot="adaptive-hover-card-body"
       edge={edge}
       className={className}
@@ -1834,12 +1601,11 @@ export function AdaptiveHoverCardFooter({
     )
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetFooter = sheetSurface.Footer
-    return <SheetFooter edge={edge} className={className} {...props} />
-  }
-
-  return <DrawerSurfaceFooter edge={edge} className={className} {...props} />
+  const AdaptedFooter =
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Footer
+      : DrawerSurfaceFooter
+  return <AdaptedFooter edge={edge} className={className} {...props} />
 }
 
 export type AdaptiveHoverCardCloseProps = PopoverPrimitive.Close.Props
@@ -1908,23 +1674,12 @@ export function AdaptiveHoverCardClose(props: AdaptiveHoverCardCloseProps) {
     return <PopoverSurfaceClose data-slot="popover-close" {...props} />
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetClose = sheetSurface.Close
-    return (
-      <SheetClose
-        edge={edge}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Close"]>[0],
-          "edge"
-        >)}
-      />
-    )
-  }
-
-  return (
-    <DrawerSurfaceClose
-      edge={edge}
-      {...(props as Omit<ComponentProps<typeof DrawerSurfaceClose>, "edge">)}
-    />
-  )
+  const AdaptedClose = (
+    surface === "sheet" && sheetSurface !== undefined
+      ? sheetSurface.Close
+      : DrawerSurfaceClose
+  ) as ComponentType<
+    AdaptiveHoverCardCloseProps & { readonly edge?: EdgeDirection | undefined }
+  >
+  return <AdaptedClose edge={edge} {...props} />
 }

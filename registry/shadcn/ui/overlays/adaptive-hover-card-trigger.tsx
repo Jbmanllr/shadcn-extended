@@ -4,6 +4,7 @@ import {
   cloneElement,
   isValidElement,
   type ComponentProps,
+  type ComponentType,
   type CSSProperties,
   type HTMLAttributes,
   type KeyboardEvent,
@@ -21,22 +22,16 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { DrawerSurfaceTrigger } from "@/components/ui/drawer-surface"
 import { HoverCardTrigger } from "@/components/ui/hover-card"
 import { PopoverSurfaceTrigger } from "@/components/ui/popover-surface"
-import type { AdaptiveOverlayHandleLike } from "@/hooks/use-adaptive-overlay"
-import type { OverlaySheetSurfaceAdapter } from "@/lib/overlay-surface-contract"
+import {
+  getOverlayPrimitiveHandle,
+  type AdaptiveOverlaySurfaceHandleLike,
+  type OverlaySheetSurfaceAdapter,
+} from "@/lib/overlay-surface-contract"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export type HoverCardRootKind = "entity" | "link"
 
-export const EMPTY_SURFACE_SNAPSHOT = Object.freeze({
-  activeSurface: null as string | null,
-  activeEdge: null as EdgeDirection | null,
-})
-
 export const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = Object.freeze([])
-
-export function getEmptySurfaceSnapshot() {
-  return EMPTY_SURFACE_SNAPSHOT
-}
 
 export function getEmptyInlineTriggerIds(): readonly string[] {
   return EMPTY_INLINE_TRIGGER_IDS
@@ -109,25 +104,8 @@ export function resolveAnchoredTriggerId(
   return null
 }
 
-export interface AdaptiveHoverCardHandleLike<
-  Payload = unknown,
-> extends AdaptiveOverlayHandleLike<Payload> {
-  readonly subscribeSurface?: ((listener: () => void) => () => void) | undefined
-  readonly getSurfaceSnapshot?:
-    | (() => {
-        readonly activeSurface: string | null
-        readonly activeEdge: EdgeDirection | null
-      })
-    | undefined
-  readonly getServerSurfaceSnapshot?:
-    | (() => {
-        readonly activeSurface: string | null
-        readonly activeEdge: EdgeDirection | null
-      })
-    | undefined
-  readonly getPrimitiveHandle?:
-    (<THandle>(key: string, factory: () => THandle) => THandle) | undefined
-}
+export type AdaptiveHoverCardHandleLike<Payload = unknown> =
+  AdaptiveOverlaySurfaceHandleLike<Payload>
 
 export type AdaptiveHoverCardHoverProps = Pick<
   PreviewCardPrimitive.Trigger.Props,
@@ -164,58 +142,6 @@ const ANCHOR_ATTR_KEYS = [
 
 type AnchorAttrKey = (typeof ANCHOR_ATTR_KEYS)[number]
 type AnchorOnlyAttributes = Pick<ComponentProps<"a">, AnchorAttrKey>
-
-export function getPreviewCardPrimitiveHandle<Payload>(
-  handle: AdaptiveHoverCardHandleLike<Payload> | undefined,
-  active = true,
-): PreviewCardPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("hover-card", () =>
-        PreviewCardPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-export function getPopoverPrimitiveHandle<Payload>(
-  handle: AdaptiveHoverCardHandleLike<Payload> | undefined,
-  active = true,
-): PopoverPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("popover", () =>
-        PopoverPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-export function getDrawerPrimitiveHandle<Payload>(
-  handle: AdaptiveHoverCardHandleLike<Payload> | undefined,
-  active = true,
-): DrawerPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("drawer", () =>
-        DrawerPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-export function getSheetPrimitiveHandle<Payload>(
-  handle: AdaptiveHoverCardHandleLike<Payload> | undefined,
-  active = true,
-): DialogPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("sheet", () =>
-        DialogPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
 
 export function isAnchorRenderElement(render: unknown): boolean {
   return isValidElement(render) && render.type === "a"
@@ -328,7 +254,7 @@ export interface HoverCardTriggerBaseInternalProps<
 > extends AdaptiveHoverCardTriggerProps<Payload> {
   readonly rootKind: HoverCardRootKind
   readonly effectiveId: string | undefined
-  readonly mergedRef: (node: HTMLElement | null) => () => void
+  readonly mergedRef: Ref<HTMLElement>
   readonly isDetached: boolean
 }
 
@@ -494,9 +420,14 @@ export function HoverCardNativeTrigger<Payload>({
 
   return (
     <HoverCardTrigger
-      ref={mergedRef}
+      ref={mergedRef as Ref<HTMLAnchorElement>}
       id={effectiveId}
-      handle={getPreviewCardPrimitiveHandle(handleProp, isDetached)}
+      handle={getOverlayPrimitiveHandle(
+        handleProp,
+        "hover-card",
+        () => PreviewCardPrimitive.createHandle<Payload>(),
+        isDetached,
+      )}
       payload={payload}
       delay={delay}
       closeDelay={closeDelay}
@@ -619,7 +550,12 @@ export function HoverCardAdaptedTrigger<Payload>({
   if (activeSurface === "popover") {
     return (
       <PopoverSurfaceTrigger
-        handle={getPopoverPrimitiveHandle(handleProp, isDetached)}
+        handle={getOverlayPrimitiveHandle(
+          handleProp,
+          "popover",
+          () => PopoverPrimitive.createHandle<Payload>(),
+          isDetached,
+        )}
         openOnHover={disabled ? false : (openOnHover ?? true)}
         delay={delay}
         closeDelay={closeDelay}
@@ -631,28 +567,37 @@ export function HoverCardAdaptedTrigger<Payload>({
     )
   }
 
-  if (activeSurface === "sheet" && sheetSurface !== undefined) {
-    const SheetTrigger = sheetSurface.Trigger
-    return (
-      <SheetTrigger
-        edge={activeEdge}
-        handle={getSheetPrimitiveHandle(handleProp, isDetached)}
-        {...(sharedTriggerProps as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Trigger"]>[0],
-          "edge" | "handle"
-        >)}
-      />
-    )
-  }
-
+  const isSheet = activeSurface === "sheet" && sheetSurface !== undefined
+  const AdaptedTrigger = (
+    isSheet ? sheetSurface.Trigger : DrawerSurfaceTrigger
+  ) as ComponentType<
+    typeof sharedTriggerProps & {
+      readonly edge: EdgeDirection | undefined
+      readonly handle:
+        | DialogPrimitive.Handle<Payload>
+        | DrawerPrimitive.Handle<Payload>
+        | undefined
+    }
+  >
   return (
-    <DrawerSurfaceTrigger
+    <AdaptedTrigger
       edge={activeEdge}
-      handle={getDrawerPrimitiveHandle(handleProp, isDetached)}
-      {...(sharedTriggerProps as Omit<
-        ComponentProps<typeof DrawerSurfaceTrigger<Payload>>,
-        "edge" | "handle"
-      >)}
+      handle={
+        isSheet
+          ? getOverlayPrimitiveHandle(
+              handleProp,
+              "sheet",
+              () => DialogPrimitive.createHandle<Payload>(),
+              isDetached,
+            )
+          : getOverlayPrimitiveHandle(
+              handleProp,
+              "drawer",
+              () => DrawerPrimitive.createHandle<Payload>(),
+              isDetached,
+            )
+      }
+      {...sharedTriggerProps}
     />
   )
 }
