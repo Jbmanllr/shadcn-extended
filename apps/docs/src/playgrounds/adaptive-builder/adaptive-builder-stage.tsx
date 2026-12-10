@@ -299,9 +299,11 @@ function renderStageBranch(
             </DrawerHeader>
             <div className="px-4">{formBody}</div>
             <DrawerFooter>
-              <DrawerClose render={<Button variant="outline" />}>
-                Close
-              </DrawerClose>
+              {(assignment.showFooterClose ?? true) ? (
+                <DrawerClose render={<Button variant="outline" />}>
+                  Close
+                </DrawerClose>
+              ) : null}
               <Button onClick={ctx.onSave}>Save changes</Button>
             </DrawerFooter>
           </DrawerContent>
@@ -316,7 +318,11 @@ function renderStageBranch(
           <SheetTrigger {...triggerProps} render={<Button variant="outline" />}>
             Edit project ({side} Sheet)
           </SheetTrigger>
-          <SheetContent {...contentProps} side={side}>
+          <SheetContent
+            {...contentProps}
+            side={side}
+            showCloseButton={assignment.showCloseButton ?? true}
+          >
             <SheetHeader>
               <SheetTitle>Edit project</SheetTitle>
               <SheetDescription>
@@ -325,9 +331,11 @@ function renderStageBranch(
             </SheetHeader>
             <div className="px-4">{formBody}</div>
             <SheetFooter>
-              <SheetClose render={<Button variant="outline" />}>
-                Close
-              </SheetClose>
+              {(assignment.showFooterClose ?? true) ? (
+                <SheetClose render={<Button variant="outline" />}>
+                  Close
+                </SheetClose>
+              ) : null}
               <Button onClick={ctx.onSave}>Save changes</Button>
             </SheetFooter>
           </SheetContent>
@@ -344,13 +352,16 @@ function renderStageBranch(
           >
             Edit project (Dialog)
           </DialogTrigger>
-          <DialogContent {...contentProps}>
+          <DialogContent
+            {...contentProps}
+            showCloseButton={assignment.showCloseButton ?? true}
+          >
             <DialogHeader>
               <DialogTitle>Edit project</DialogTitle>
               <DialogDescription>Centered stock Dialog.</DialogDescription>
             </DialogHeader>
             {formBody}
-            <DialogFooter showCloseButton>
+            <DialogFooter showCloseButton={assignment.showFooterClose ?? true}>
               <Button onClick={ctx.onSave}>Save changes</Button>
             </DialogFooter>
           </DialogContent>
@@ -383,7 +394,7 @@ function renderStageBranch(
             </PopoverHeader>
             {formBody}
             <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
-              {syncOverlay ? (
+              {syncOverlay && (assignment.showFooterClose ?? true) ? (
                 <Button variant="outline" size="sm" onClick={overlay.close}>
                   Close
                 </Button>
@@ -425,7 +436,7 @@ function renderStageBranch(
             </div>
             {formBody}
             <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
-              {syncOverlay ? (
+              {syncOverlay && (assignment.showFooterClose ?? true) ? (
                 <Button variant="outline" size="sm" onClick={overlay.close}>
                   Close
                 </Button>
@@ -503,7 +514,7 @@ function renderStageBranch(
             <AccordionItem value="overview">
               <AccordionTrigger>Overview</AccordionTrigger>
               <AccordionContent>
-                Workspace <strong>{ctx.projectName}</strong> ships 34 adaptive
+                Workspace <strong>{ctx.projectName}</strong> ships 26 adaptive
                 components with 0 B unused Sheet defaults.
               </AccordionContent>
             </AccordionItem>
@@ -563,7 +574,7 @@ function renderStageBranch(
                 <span className="font-medium text-foreground">
                   {ctx.projectName}
                 </span>{" "}
-                ships 34 adaptive components with 0 B unused Sheet defaults.
+                ships 26 adaptive components with 0 B unused Sheet defaults.
               </div>
             </TabsContent>
             <TabsContent value="members">

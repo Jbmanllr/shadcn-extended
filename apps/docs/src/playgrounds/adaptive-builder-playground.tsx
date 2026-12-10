@@ -511,6 +511,68 @@ export function AdaptiveBuilderPlayground({
                     </div>
                   ) : null}
 
+                  {explicit !== null &&
+                  (meta?.supportsCloseButton || meta?.supportsFooterClose) ? (
+                    <div
+                      role="group"
+                      aria-label={`Close controls at ${bp}`}
+                      className="flex flex-wrap gap-0.5"
+                    >
+                      {meta.supportsCloseButton ? (
+                        <button
+                          type="button"
+                          title="Toggle corner close button (showCloseButton)"
+                          aria-label={`Corner close button at ${bp}`}
+                          aria-pressed={explicit.showCloseButton ?? true}
+                          onClick={() => {
+                            handleTierPatch(bp, {
+                              showCloseButton: !(
+                                explicit.showCloseButton ?? true
+                              ),
+                            })
+                          }}
+                          className={cn(
+                            "flex-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors",
+                            (explicit.showCloseButton ?? true)
+                              ? "border-primary/60 bg-primary/10 text-foreground"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          × Top
+                        </button>
+                      ) : null}
+                      {meta.supportsFooterClose ? (
+                        <button
+                          type="button"
+                          title={
+                            explicit.component === "dialog"
+                              ? "Toggle DialogFooter showCloseButton"
+                              : explicit.component === "popover"
+                                ? "Toggle Popover footer Close button (requires overlay sync)"
+                                : `Toggle stock ${meta.shortLabel}Close footer button`
+                          }
+                          aria-label={`Footer close button at ${bp}`}
+                          aria-pressed={explicit.showFooterClose ?? true}
+                          onClick={() => {
+                            handleTierPatch(bp, {
+                              showFooterClose: !(
+                                explicit.showFooterClose ?? true
+                              ),
+                            })
+                          }}
+                          className={cn(
+                            "flex-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors",
+                            (explicit.showFooterClose ?? true)
+                              ? "border-primary/60 bg-primary/10 text-foreground"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          Close
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   {explicit !== null && meta?.supportsOrientation ? (
                     <div
                       role="group"

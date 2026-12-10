@@ -500,6 +500,43 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(generateInstallCommand(unsyncedConfig)).not.toContain(
       "@systheme/use-adaptive-overlay",
     )
+
+    const closeOptionsConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: {
+          component: "drawer",
+          edge: "bottom",
+          showSwipeHandle: true,
+          showFooterClose: false,
+        },
+        sm: {
+          component: "sheet",
+          edge: "right",
+          showCloseButton: false,
+          showFooterClose: false,
+        },
+        md: null,
+        lg: {
+          component: "dialog",
+          showCloseButton: false,
+          showFooterClose: false,
+        },
+        xl: null,
+        "2xl": null,
+      },
+      includeOverlaySync: true,
+    }
+    const closeOptionsCode = generateAdaptiveRuntimeCode(closeOptionsConfig)
+    expect(closeOptionsCode).not.toContain("DrawerClose")
+    expect(closeOptionsCode).not.toContain("SheetClose")
+    expect(closeOptionsCode).toContain(
+      '<SheetContent {...overlay.content} side="right" showCloseButton={false}>',
+    )
+    expect(closeOptionsCode).toContain(
+      "<DialogContent {...overlay.content} showCloseButton={false}>",
+    )
+    expect(closeOptionsCode).toContain("<DialogFooter>")
+    expect(closeOptionsCode).not.toContain("<DialogFooter showCloseButton>")
   })
 
   it("renders AdaptiveBuilderPlayground cleanly without router context and without extra landmarks", () => {

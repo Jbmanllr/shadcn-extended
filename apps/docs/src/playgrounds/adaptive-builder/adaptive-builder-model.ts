@@ -58,6 +58,8 @@ export interface BuilderSlotAssignment {
   readonly edge?: EdgeDirection | undefined
   readonly align?: BuilderPopoverAlign | undefined
   readonly showSwipeHandle?: boolean | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly showFooterClose?: boolean | undefined
   readonly orientation?: BuilderTabsOrientation | undefined
 }
 
@@ -78,6 +80,8 @@ export interface BuilderComponentMeta {
   readonly defaultEdge?: EdgeDirection | undefined
   readonly supportsAlign?: boolean | undefined
   readonly supportsSwipeHandle?: boolean | undefined
+  readonly supportsCloseButton?: boolean | undefined
+  readonly supportsFooterClose?: boolean | undefined
   readonly supportsOrientation?: boolean | undefined
   readonly installPackages: readonly string[]
 }
@@ -92,6 +96,7 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     supportsEdge: true,
     defaultEdge: "bottom",
     supportsSwipeHandle: true,
+    supportsFooterClose: true,
     installPackages: ["drawer", "button"],
   },
   {
@@ -102,6 +107,8 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     description: "Side or edge panel using stock shadcn Sheet.",
     supportsEdge: true,
     defaultEdge: "right",
+    supportsCloseButton: true,
+    supportsFooterClose: true,
     installPackages: ["sheet", "button"],
   },
   {
@@ -111,6 +118,8 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     category: "overlay",
     description: "Centered stock shadcn modal Dialog.",
     supportsEdge: false,
+    supportsCloseButton: true,
+    supportsFooterClose: true,
     installPackages: ["dialog", "button"],
   },
   {
@@ -122,6 +131,7 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     supportsEdge: true,
     defaultEdge: "bottom",
     supportsAlign: true,
+    supportsFooterClose: true,
     installPackages: ["popover", "button"],
   },
   {
@@ -261,6 +271,8 @@ export function createDefaultAssignment(
     ...(meta.defaultEdge !== undefined ? { edge: meta.defaultEdge } : {}),
     ...(meta.supportsAlign ? { align: "start" as const } : {}),
     ...(meta.supportsSwipeHandle ? { showSwipeHandle: true } : {}),
+    ...(meta.supportsCloseButton ? { showCloseButton: true } : {}),
+    ...(meta.supportsFooterClose ? { showFooterClose: true } : {}),
     ...(meta.supportsOrientation ? { orientation: "horizontal" as const } : {}),
   }
 }
@@ -506,6 +518,7 @@ function renderComponentBranchJsx(
     case "drawer": {
       const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
       const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
+      const showFooterClose = assignment.showFooterClose ?? true
       return [
         `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
         `${i1}<DrawerTrigger${triggerSpread} render={<Button variant="outline" />}>`,
@@ -517,7 +530,11 @@ function renderComponentBranchJsx(
         `${i2}  <DrawerDescription>Changes sync across breakpoints.</DrawerDescription>`,
         `${i2}</DrawerHeader>`,
         `${i2}<DrawerFooter>`,
-        `${i2}  <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>`,
+        ...(showFooterClose
+          ? [
+              `${i2}  <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>`,
+            ]
+          : []),
         `${i2}  <Button>Save</Button>`,
         `${i2}</DrawerFooter>`,
         `${i1}</DrawerContent>`,
@@ -526,44 +543,58 @@ function renderComponentBranchJsx(
     }
     case "sheet": {
       const side = assignment.edge ?? "right"
+      const closeProp =
+        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
+      const showFooterClose = assignment.showFooterClose ?? true
       return [
         `<Sheet${rootSpread}>`,
         `${i1}<SheetTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Edit profile`,
         `${i1}</SheetTrigger>`,
-        `${i1}<SheetContent${contentSpread} side="${side}">`,
+        `${i1}<SheetContent${contentSpread} side="${side}"${closeProp}>`,
         `${i2}<SheetHeader>`,
         `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
         `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
         `${i2}</SheetHeader>`,
         `${i2}<SheetFooter>`,
-        `${i2}  <SheetClose render={<Button variant="outline" />}>Close</SheetClose>`,
+        ...(showFooterClose
+          ? [
+              `${i2}  <SheetClose render={<Button variant="outline" />}>Close</SheetClose>`,
+            ]
+          : []),
         `${i2}  <Button>Save</Button>`,
         `${i2}</SheetFooter>`,
         `${i1}</SheetContent>`,
         `${indent}</Sheet>`,
       ].join("\n")
     }
-    case "dialog":
+    case "dialog": {
+      const closeProp =
+        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
+      const footerCloseProp =
+        (assignment.showFooterClose ?? true) ? " showCloseButton" : ""
       return [
         `<Dialog${rootSpread}>`,
         `${i1}<DialogTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Edit profile`,
         `${i1}</DialogTrigger>`,
-        `${i1}<DialogContent${contentSpread}>`,
+        `${i1}<DialogContent${contentSpread}${closeProp}>`,
         `${i2}<DialogHeader>`,
         `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
         `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
         `${i2}</DialogHeader>`,
-        `${i2}<DialogFooter showCloseButton>`,
+        `${i2}<DialogFooter${footerCloseProp}>`,
         `${i2}  <Button>Save</Button>`,
         `${i2}</DialogFooter>`,
         `${i1}</DialogContent>`,
         `${indent}</Dialog>`,
       ].join("\n")
+    }
     case "popover": {
       const side = assignment.edge ?? "bottom"
       const align = assignment.align ?? "start"
+      const showFooterClose =
+        syncOverlay && (assignment.showFooterClose ?? true)
       return [
         `<Popover${rootSpread}>`,
         `${i1}<PopoverTrigger${triggerSpread} render={<Button variant="outline" />}>`,
@@ -575,6 +606,11 @@ function renderComponentBranchJsx(
         `${i2}  <PopoverDescription>Anchored to the trigger.</PopoverDescription>`,
         `${i2}</PopoverHeader>`,
         `${i2}<div className="mt-3 flex justify-end gap-2 border-t pt-3">`,
+        ...(showFooterClose
+          ? [
+              `${i2}  <Button variant="outline" size="sm" onClick={overlay.close}>Close</Button>`,
+            ]
+          : []),
         `${i2}  <Button size="sm">Save</Button>`,
         `${i2}</div>`,
         `${i1}</PopoverContent>`,
@@ -822,8 +858,23 @@ export function generateAdaptiveRuntimeCode(
     )
   }
   if (usedComponents.has("drawer")) {
+    const usesDrawerClose = explicitTiers.some(
+      ({ assignment }) =>
+        assignment.component === "drawer" &&
+        (assignment.showFooterClose ?? true),
+    )
+    const drawerParts = [
+      "Drawer",
+      ...(usesDrawerClose ? ["DrawerClose"] : []),
+      "DrawerContent",
+      "DrawerDescription",
+      "DrawerFooter",
+      "DrawerHeader",
+      "DrawerTitle",
+      "DrawerTrigger",
+    ]
     imports.push(
-      'import {\n  Drawer,\n  DrawerClose,\n  DrawerContent,\n  DrawerDescription,\n  DrawerFooter,\n  DrawerHeader,\n  DrawerTitle,\n  DrawerTrigger,\n} from "@/components/ui/drawer"',
+      `import {\n  ${drawerParts.join(",\n  ")},\n} from "@/components/ui/drawer"`,
     )
   }
   if (usedComponents.has("hover-card")) {
@@ -837,8 +888,23 @@ export function generateAdaptiveRuntimeCode(
     )
   }
   if (usedComponents.has("sheet")) {
+    const usesSheetClose = explicitTiers.some(
+      ({ assignment }) =>
+        assignment.component === "sheet" &&
+        (assignment.showFooterClose ?? true),
+    )
+    const sheetParts = [
+      "Sheet",
+      ...(usesSheetClose ? ["SheetClose"] : []),
+      "SheetContent",
+      "SheetDescription",
+      "SheetFooter",
+      "SheetHeader",
+      "SheetTitle",
+      "SheetTrigger",
+    ]
     imports.push(
-      'import {\n  Sheet,\n  SheetClose,\n  SheetContent,\n  SheetDescription,\n  SheetFooter,\n  SheetHeader,\n  SheetTitle,\n  SheetTrigger,\n} from "@/components/ui/sheet"',
+      `import {\n  ${sheetParts.join(",\n  ")},\n} from "@/components/ui/sheet"`,
     )
   }
   if (usedComponents.has("tabs")) {
