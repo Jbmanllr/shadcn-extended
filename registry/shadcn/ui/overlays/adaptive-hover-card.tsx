@@ -608,10 +608,15 @@ function AdaptiveHoverCardRoot<
 
   // Track last-opened trigger element for PreviewCard Escape / imperative focus restoration
   const lastOpenedHoverTriggerRef = useRef<HTMLElement | null>(null)
+  const activeTriggerIdRef = useRef(overlay.activeTriggerId)
+  useIsomorphicLayoutEffect(() => {
+    activeTriggerIdRef.current = overlay.activeTriggerId
+  })
 
   const getDismissTriggerElement = useCallback((): HTMLElement | null => {
-    if (handle !== undefined && overlay.activeTriggerId !== null) {
-      const registeredEl = handle.getTrigger(overlay.activeTriggerId)?.element
+    const currentTriggerId = activeTriggerIdRef.current
+    if (handle !== undefined && currentTriggerId !== null) {
+      const registeredEl = handle.getTrigger(currentTriggerId)?.element
       if (registeredEl != null && registeredEl.isConnected) {
         return registeredEl
       }
@@ -629,7 +634,7 @@ function AdaptiveHoverCardRoot<
       return overlay.triggerRef.current
     }
     return null
-  }, [handle, overlay.activeTriggerId, overlay.triggerRef])
+  }, [handle, overlay.triggerRef])
 
   // HoverCard (Base UI PreviewCard) focus restoration on Escape / imperative close
   const contentFinalFocusOwnerRef = useRef<symbol | null>(null)

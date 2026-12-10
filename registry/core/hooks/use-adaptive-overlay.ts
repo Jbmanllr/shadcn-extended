@@ -802,36 +802,36 @@ export function useAdaptiveOverlay<
         })
       }
 
-      if (!latest.isControlled) {
-        if (latest.handle !== undefined) {
-          if (nextOpen) {
-            const pendingIntent =
-              triggerOverride ??
-              (matchedPendingClick?.id !== undefined
-                ? {
-                    activeTriggerId: matchedPendingClick.id,
-                    openedWithoutTrigger: false,
-                    payload: matchedPendingClick.payload,
-                  }
-                : undefined) ??
-              latest.handle.getPendingOpenIntent()
-            if (pendingIntent !== undefined) {
+      if (latest.handle !== undefined) {
+        if (nextOpen) {
+          const pendingIntent =
+            triggerOverride ??
+            (matchedPendingClick?.id !== undefined
+              ? {
+                  activeTriggerId: matchedPendingClick.id,
+                  openedWithoutTrigger: false,
+                  payload: matchedPendingClick.payload,
+                }
+              : undefined) ??
+            latest.handle.getPendingOpenIntent()
+          if (pendingIntent !== undefined) {
+            latest.handle.syncState({
+              ...(!latest.isControlled ? { open: true } : {}),
+              activeTriggerId: pendingIntent.activeTriggerId,
+              openedWithoutTrigger: pendingIntent.openedWithoutTrigger,
+              payload: pendingIntent.payload,
+            })
+          } else {
+            const matchedId = latest.handle.findTriggerIdByElement(
+              details.trigger,
+            )
+            const matchedEntry =
+              matchedId !== null
+                ? latest.handle.getTrigger(matchedId)
+                : undefined
+            if (!latest.isControlled || matchedId !== null) {
               latest.handle.syncState({
-                open: true,
-                activeTriggerId: pendingIntent.activeTriggerId,
-                openedWithoutTrigger: pendingIntent.openedWithoutTrigger,
-                payload: pendingIntent.payload,
-              })
-            } else {
-              const matchedId = latest.handle.findTriggerIdByElement(
-                details.trigger,
-              )
-              const matchedEntry =
-                matchedId !== null
-                  ? latest.handle.getTrigger(matchedId)
-                  : undefined
-              latest.handle.syncState({
-                open: true,
+                ...(!latest.isControlled ? { open: true } : {}),
                 ...(matchedId !== null
                   ? {
                       activeTriggerId: matchedId,
@@ -841,12 +841,12 @@ export function useAdaptiveOverlay<
                   : {}),
               })
             }
-          } else {
-            latest.handle.syncState({ open: false })
           }
-        } else {
-          setUncontrolledOpen(nextOpen)
+        } else if (!latest.isControlled) {
+          latest.handle.syncState({ open: false })
         }
+      } else if (!latest.isControlled) {
+        setUncontrolledOpen(nextOpen)
       }
 
       return true
@@ -866,7 +866,7 @@ export function useAdaptiveOverlay<
         applyOpenChange(
           true,
           createSyntheticDetails(
-            "none",
+            "imperative-action",
             markPreventUnmount,
             registered?.element ?? undefined,
           ),
@@ -882,7 +882,7 @@ export function useAdaptiveOverlay<
       openWithPayload(nextPayload) {
         applyOpenChange(
           true,
-          createSyntheticDetails("none", markPreventUnmount),
+          createSyntheticDetails("imperative-action", markPreventUnmount),
           undefined,
           {
             activeTriggerId: null,
@@ -895,7 +895,7 @@ export function useAdaptiveOverlay<
       close() {
         applyOpenChange(
           false,
-          createSyntheticDetails("none", markPreventUnmount),
+          createSyntheticDetails("imperative-action", markPreventUnmount),
         )
         return true
       },
@@ -912,7 +912,7 @@ export function useAdaptiveOverlay<
         }
         applyOpenChange(
           false,
-          createSyntheticDetails("none", markPreventUnmount),
+          createSyntheticDetails("imperative-action", markPreventUnmount),
         )
       },
       preventUnmountOnClose() {
@@ -959,7 +959,7 @@ export function useAdaptiveOverlay<
     (nextOpen: boolean) => {
       applyOpenChange(
         nextOpen,
-        createSyntheticDetails("none", markPreventUnmount),
+        createSyntheticDetails("imperative-action", markPreventUnmount),
       )
     },
     [applyOpenChange, markPreventUnmount],

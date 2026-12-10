@@ -76,7 +76,7 @@ export function AlertDrawerDemo() {
             }
           }}
         >
-          <AlertDrawerTrigger render={<Button variant="destructive" />}>
+          <AlertDrawerTrigger render={<Button variant="outline" />}>
             Revoke signing key
           </AlertDrawerTrigger>
           <AlertDrawerContent>
@@ -105,7 +105,6 @@ export function AlertDrawerDemo() {
             <AlertDrawerFooter>
               <AlertDrawerCancel>Cancel</AlertDrawerCancel>
               <AlertDrawerAction
-                variant="destructive"
                 disabled={phrase !== "REVOKE"}
                 onClick={handleConfirm}
               >

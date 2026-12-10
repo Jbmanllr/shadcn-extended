@@ -573,7 +573,7 @@ export function AdaptiveFilters<
   )
 
   const requestOverlayOpen = useCallback((nextOpen: boolean): boolean => {
-    const details = createFiltersChangeEventDetails("none")
+    const details = createFiltersChangeEventDetails("imperative-action")
     rootOnOpenChangeRef.current(nextOpen, details)
     return !details.isCanceled
   }, [])

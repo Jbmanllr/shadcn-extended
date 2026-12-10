@@ -52,7 +52,9 @@ export function ByInputDemo() {
                 onClick={() => setSavedCount((n) => n + 1)}
               >
                 Save draft
-                <Kbd className="ml-1">⌘S</Kbd>
+                <Kbd className="ml-1">
+                  <span className="text-foreground">⌘S</span>
+                </Kbd>
               </Button>
             </div>
           </div>

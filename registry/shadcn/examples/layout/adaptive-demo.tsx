@@ -86,7 +86,7 @@ export function AdaptiveDemo() {
                   <CardAction>
                     <Badge
                       variant={
-                        row.status === "Healthy" ? "secondary" : "destructive"
+                        row.status === "Healthy" ? "secondary" : "default"
                       }
                     >
                       {row.status}
@@ -135,7 +135,7 @@ export function AdaptiveDemo() {
                     <TableCell>
                       <Badge
                         variant={
-                          row.status === "Healthy" ? "secondary" : "destructive"
+                          row.status === "Healthy" ? "secondary" : "default"
                         }
                       >
                         {row.status}
