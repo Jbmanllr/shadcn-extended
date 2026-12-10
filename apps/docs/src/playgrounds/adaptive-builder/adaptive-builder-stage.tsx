@@ -50,6 +50,7 @@ import {
   AlertDrawerTrigger,
 } from "@/components/ui/alert-drawer"
 import { Badge } from "@/components/ui/badge"
+import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -191,6 +192,7 @@ import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_BREAKPOINTS,
   buildSimulatedBreakpoints,
+  componentSupportsBreadcrumbTrail,
   componentSupportsDrilldown,
   configUsesDrilldown,
   configUsesOverlay,
@@ -204,6 +206,7 @@ import {
   type BuilderSlotAssignment,
 } from "./adaptive-builder-model"
 import {
+  BreakpointSwapper,
   FACET_ITEMS,
   formatDateRangeShort,
   formatDateShort,
@@ -221,11 +224,14 @@ import {
   SharedMenuItems,
   SharedNavItems,
   STUDIO_TIME_ZONE,
+  StudioBreadcrumbTrailHost,
+  StudioCollapsedBreadcrumbMenuList,
   StudioLayoutView,
   StudioOverlayPayloadBody,
   StudioSelectableRows,
   type BuilderDrilldownView,
   type StagedDraftSummary,
+  type StudioBreadcrumbSegment,
   type StudioPayloadContext,
 } from "./adaptive-builder-payloads"
 
@@ -253,11 +259,213 @@ interface StageRenderContext {
   readonly onByInputSave: () => void
 }
 
+function renderBreadcrumbTrailBranch(
+  assignment: BuilderSlotAssignment,
+  ctx: StageRenderContext,
+): ReactNode {
+  const { payload, activeOverlay } = ctx
+  const syncOverlay = payload.syncOverlay
+  const rootProps = syncOverlay ? activeOverlay.root : {}
+  const triggerProps = syncOverlay ? activeOverlay.trigger : {}
+  const contentProps = syncOverlay ? activeOverlay.content : {}
+  const headerCopy = getOverlayHeaderCopy("breadcrumb-trail")
+  const swapper = (
+    <BreakpointSwapper
+      syncOverlay={syncOverlay}
+      activeBreakpoint={payload.activeBreakpoint}
+      explicitOverlayBreakpoints={payload.explicitOverlayBreakpoints}
+      onSwitchBreakpoint={payload.onSwitchBreakpoint}
+    />
+  )
+
+  return (
+    <StudioBreadcrumbTrailHost
+      activeId={payload.activeBreadcrumbId}
+      onSelectSegment={payload.onSelectBreadcrumb}
+      renderEllipsisOverlay={(
+        collapsed: readonly StudioBreadcrumbSegment[],
+      ) => {
+        const triggerButton = (
+          <button
+            type="button"
+            aria-label={`Show ${collapsed.length} collapsed breadcrumb${collapsed.length === 1 ? "" : "s"}`}
+            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          />
+        )
+        const listNode = (
+          <StudioCollapsedBreadcrumbMenuList
+            collapsed={collapsed}
+            activeId={payload.activeBreadcrumbId}
+            onSelectSegment={payload.onSelectBreadcrumb}
+            onCloseOverlay={payload.onCloseOverlay}
+            swapper={swapper}
+          />
+        )
+
+        switch (assignment.component) {
+          case "drawer": {
+            const edge = assignment.edge ?? "bottom"
+            return (
+              <Drawer
+                {...rootProps}
+                swipeDirection={edgeToSwipeDirection(edge)}
+                showSwipeHandle={assignment.showSwipeHandle ?? true}
+              >
+                <DrawerTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </DrawerTrigger>
+                <DrawerContent {...contentProps}>
+                  <DrawerHeader>
+                    <DrawerTitle>{headerCopy.title}</DrawerTitle>
+                    <DrawerDescription>
+                      {headerCopy.description}
+                    </DrawerDescription>
+                  </DrawerHeader>
+                  <div className="overflow-y-auto px-4 pb-4">{listNode}</div>
+                </DrawerContent>
+              </Drawer>
+            )
+          }
+          case "drawer-keyboard-shell": {
+            const edge = assignment.edge ?? "bottom"
+            return (
+              <Drawer
+                {...rootProps}
+                swipeDirection={edgeToSwipeDirection(edge)}
+                showSwipeHandle={assignment.showSwipeHandle ?? true}
+              >
+                <DrawerTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </DrawerTrigger>
+                <DrawerKeyboardShell {...contentProps} edge={edge}>
+                  <DrawerHeader>
+                    <DrawerTitle>{headerCopy.title}</DrawerTitle>
+                    <DrawerDescription>
+                      {headerCopy.description}
+                    </DrawerDescription>
+                  </DrawerHeader>
+                  <DrawerKeyboardShellBody>{listNode}</DrawerKeyboardShellBody>
+                </DrawerKeyboardShell>
+              </Drawer>
+            )
+          }
+          case "sheet": {
+            const side = assignment.edge ?? "right"
+            return (
+              <Sheet {...rootProps}>
+                <SheetTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </SheetTrigger>
+                <SheetContent
+                  {...contentProps}
+                  side={side}
+                  showCloseButton={assignment.showCloseButton ?? true}
+                >
+                  <SheetHeader>
+                    <SheetTitle>{headerCopy.title}</SheetTitle>
+                    <SheetDescription>
+                      {headerCopy.description}
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="overflow-y-auto px-4 pb-4">{listNode}</div>
+                </SheetContent>
+              </Sheet>
+            )
+          }
+          case "dialog":
+            return (
+              <Dialog {...rootProps}>
+                <DialogTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </DialogTrigger>
+                <DialogContent
+                  {...contentProps}
+                  showCloseButton={assignment.showCloseButton ?? true}
+                >
+                  <DialogHeader>
+                    <DialogTitle>{headerCopy.title}</DialogTitle>
+                    <DialogDescription>
+                      {headerCopy.description}
+                    </DialogDescription>
+                  </DialogHeader>
+                  {listNode}
+                </DialogContent>
+              </Dialog>
+            )
+          case "popover": {
+            const side = assignment.edge ?? "bottom"
+            const align = assignment.align ?? "start"
+            return (
+              <Popover {...rootProps}>
+                <PopoverTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </PopoverTrigger>
+                <PopoverContent
+                  {...contentProps}
+                  side={side}
+                  align={align}
+                  className="w-64"
+                >
+                  <PopoverHeader>
+                    <PopoverTitle>{headerCopy.title}</PopoverTitle>
+                    <PopoverDescription>
+                      {headerCopy.description}
+                    </PopoverDescription>
+                  </PopoverHeader>
+                  {listNode}
+                </PopoverContent>
+              </Popover>
+            )
+          }
+          case "dropdown-menu":
+            return (
+              <DropdownMenu {...rootProps}>
+                <DropdownMenuTrigger {...triggerProps} render={triggerButton}>
+                  <BreadcrumbEllipsis />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  {...contentProps}
+                  align="start"
+                  className="w-52"
+                >
+                  {collapsed.map((item) => (
+                    <MenuItem
+                      key={item.id}
+                      onClick={() => {
+                        payload.onSelectBreadcrumb(item.id)
+                        payload.onCloseOverlay()
+                      }}
+                    >
+                      <span>{item.label}</span>
+                      {item.id === payload.activeBreadcrumbId ? (
+                        <Badge variant="secondary" className="ms-auto">
+                          Current
+                        </Badge>
+                      ) : null}
+                    </MenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          default:
+            return <BreadcrumbEllipsis />
+        }
+      }}
+    />
+  )
+}
+
 function renderStageBranch(
   assignment: BuilderSlotAssignment,
   ctx: StageRenderContext,
 ): ReactNode {
   const { payload, activeOverlay, useDrilldownFlow, section } = ctx
+  if (
+    payload.overlayContent === "breadcrumb-trail" &&
+    componentSupportsBreadcrumbTrail(assignment.component)
+  ) {
+    return renderBreadcrumbTrailBranch(assignment, ctx)
+  }
   const syncOverlay = payload.syncOverlay
   const rootProps = syncOverlay ? activeOverlay.root : {}
   const activeDrilldown =
@@ -780,6 +988,14 @@ function renderStageBranch(
         </div>
       )
 
+    case "breadcrumb":
+      return (
+        <StudioBreadcrumbTrailHost
+          activeId={payload.activeBreadcrumbId}
+          onSelectSegment={payload.onSelectBreadcrumb}
+        />
+      )
+
     case "action-bar": {
       const position = assignment.actionBarPosition ?? "bottom"
       const anchor = assignment.actionBarAnchor ?? "center"
@@ -1225,6 +1441,7 @@ function AdaptiveBuilderInnerStage({
   const [density, setDensity] = useState("comfortable")
   const [lastMenuAction, setLastMenuAction] = useState("None")
   const [activePath, setActivePath] = useState("#analytics")
+  const [activeBreadcrumbId, setActiveBreadcrumbId] = useState("breadcrumb")
 
   // Shared Bulk selection state
   const [selectedDocIds, setSelectedDocIds] = useState<readonly string[]>([
@@ -1482,6 +1699,8 @@ function AdaptiveBuilderInnerStage({
     navMode: config.navMode ?? "drilldown",
     activePath,
     onActivePathChange: setActivePath,
+    activeBreadcrumbId,
+    onSelectBreadcrumb: setActiveBreadcrumbId,
     lastCommand,
     onSelectCommand: setLastCommand,
     overlayDate: useStagedFlow ? stagedDate.draft : committedDate,

@@ -7,23 +7,23 @@ Welcome to **Systheme** (`shadcn-systheme`) — an open-source modular adaptive 
 
 ## Start Here
 
-| Track                  | What you will learn                                                                                                                                       | Entry Point                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Getting Started**    | Composable decision model (**Pure CSS** vs `<Adaptive>`/`<ByInput>` vs stock composition & standalone bricks), core mental model, and quickstart workflow | [Getting Started](/docs/guides/getting-started)                          |
-| **Installation**       | Hosted URL zero-config install, optional `@systheme` namespace, Next.js App Router RSC recipes, and `@systheme/time`                                      | [Installation](/docs/guides/installation)                                |
-| **Resolution Cascade** | Mobile-first **Breakpoint** inheritance, `<ResponsiveProvider>`, and **Input Capability** arbitration                                                     | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
-| **Selection Commit**   | Immediate vs **Staged Draft** commit lifecycles (`useStagedValue`), `dismissPolicy`, **Clear** vs **Reset**, and form serialization                       | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
-| **Base UI Styling**    | Unmodified host primitives, automatic 5-style preset inheritance (`Nova`–`Mira`), distributed surface CSS rules, and safe-area tokens                     | [Base UI Styling & 5-Style Presets](/docs/guides/styling)                |
-| **Standalone Hooks**   | All 12 public React 19 hooks across responsive resolution, stock overlay/selection/drilldown/staged composition, pointer capability, facets, scroll & kb  | [Standalone Hooks](/docs/guides/hooks)                                   |
-| **CLI, MCP & Agents**  | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                                           | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
-| **`@systheme/time`**   | 5-page reference for `grid`, `range`, `format`, and `dst` zero-dependency temporal engines                                                                | [@systheme/time](/docs/packages/time)                                    |
+| Track                  | What you will learn                                                                                                                                                 | Entry Point                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Getting Started**    | Composable decision model (**Pure CSS** vs `<Adaptive>`/`<ByInput>` vs stock composition & standalone bricks), core mental model, and quickstart workflow           | [Getting Started](/docs/guides/getting-started)                          |
+| **Installation**       | Hosted URL zero-config install, optional `@systheme` namespace, Next.js App Router RSC recipes, and `@systheme/time`                                                | [Installation](/docs/guides/installation)                                |
+| **Resolution Cascade** | Mobile-first **Breakpoint** inheritance, `<ResponsiveProvider>`, and **Input Capability** arbitration                                                               | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
+| **Selection Commit**   | Immediate vs **Staged Draft** commit lifecycles (`useStagedValue`), `dismissPolicy`, **Clear** vs **Reset**, and form serialization                                 | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
+| **Base UI Styling**    | Unmodified host primitives, automatic 5-style preset inheritance (`Nova`–`Mira`), distributed surface CSS rules, and safe-area tokens                               | [Base UI Styling & 5-Style Presets](/docs/guides/styling)                |
+| **Standalone Hooks**   | All 13 public React 19 hooks across responsive resolution, stock overlay/selection/breadcrumb/drilldown/staged composition, pointer capability, facets, scroll & kb | [Standalone Hooks](/docs/guides/hooks)                                   |
+| **CLI, MCP & Agents**  | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                                                     | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
+| **`@systheme/time`**   | 5-page reference for `grid`, `range`, `format`, and `dst` zero-dependency temporal engines                                                                          | [@systheme/time](/docs/packages/time)                                    |
 
 ## Architecture Overview
 
 - **15 Extended Registry Components** partitioned across five primary categories: **Overlays** (3), **Menus** (1), **Navigation** (4), **Layout** (2), and **Pickers** (5).
 - **78-Component Unified Catalog** in [/components](/components) combining all 15 extended components and 63 stock `shadcn/ui` Base UI primitives across 9 families.
 - **Live Family Showcases** under [/families](/families) presenting side-by-side interactive previews of every extended and stock component across all 9 families and 5 Base UI styles.
-- **12 Public Hooks** exported as standalone `registry:hook` items—including `useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, and `useOverlayOutsideDismiss` for composing unmodified stock primitives directly.
+- **13 Public Hooks** exported as standalone `registry:hook` items—including `useAdaptiveOverlay`, `useAdaptiveSelection`, `useBreadcrumbCollapse`, `useDrilldown`, `useStagedValue`, and `useOverlayOutsideDismiss` for composing unmodified stock primitives directly.
 - **`@systheme/time`** published as a zero-dependency pure TypeScript workspace package with four strict subpath exports (`./grid`, `./range`, `./format`, `./dst`).
 - **Interactive Playgrounds** under [/playgrounds](/playgrounds) covering 4-edge `Navbar`, Time & Date-Time Pickers, Faceted Filter, and **Resolution Cascade** inspection.
 

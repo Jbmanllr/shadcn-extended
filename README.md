@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 68 registry items across Tiers 1–3: 15 public UI components, 12 public hooks, and 15 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 69 registry items across Tiers 1–3: 15 public UI components, 13 public hooks, and 15 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-## Components (15 Public UI Components · 68 Registry Items)
+## Components (15 Public UI Components · 69 Registry Items)
 
 ### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 
@@ -45,12 +45,13 @@ pnpm dev
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
-### Public Hooks (12 hooks)
+### Public Hooks (13 hooks)
 
 - `use-responsive-surface` (Tier 1)
 - `use-input-capability` (Tier 1)
 - `use-adaptive-overlay` (Tier 1)
 - `use-adaptive-selection` (Tier 1)
+- `use-breadcrumb-collapse` (Tier 1)
 - `use-drilldown` (Tier 1)
 - `use-staged-value` (Tier 1)
 - `use-overlay-outside-dismiss` (Tier 1)

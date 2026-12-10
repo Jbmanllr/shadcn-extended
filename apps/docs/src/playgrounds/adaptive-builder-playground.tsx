@@ -37,6 +37,7 @@ import {
   BUILDER_OVERLAY_CONTENT_BY_ID,
   BUILDER_OVERLAY_CONTENT_CATALOG,
   configSupportsOverlayContent,
+  configUsesBreadcrumbCollapse,
   configUsesDrilldown,
   configUsesOverlay,
   configUsesSelection,
@@ -203,6 +204,7 @@ export function AdaptiveBuilderPlayground({
     supportsOverlayContent && overlayContentSupportsStagedValue(overlayContent)
   const useStagedFlow = configUsesStagedValue(config)
   const hasSelection = configUsesSelection(config)
+  const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
 
   const visiblePresets = useMemo(
     () =>
@@ -321,11 +323,15 @@ export function AdaptiveBuilderPlayground({
               {!syncOverlay &&
               !useDrilldownFlow &&
               !useStagedFlow &&
-              !hasSelection ? (
+              !hasSelection &&
+              !usesBreadcrumbCollapse ? (
                 <Badge variant="outline">0 B overlay hook</Badge>
               ) : null}
               {syncOverlay ? (
                 <Badge variant="secondary">useAdaptiveOverlay()</Badge>
+              ) : null}
+              {usesBreadcrumbCollapse ? (
+                <Badge variant="secondary">useBreadcrumbCollapse()</Badge>
               ) : null}
               {useDrilldownFlow ? (
                 <Badge variant="secondary">useDrilldown()</Badge>
@@ -811,7 +817,7 @@ export function AdaptiveBuilderPlayground({
                   <SelectTrigger
                     aria-label="Overlay content payload"
                     size="sm"
-                    className="w-56"
+                    className="min-w-60 max-w-80"
                   >
                     <SelectValue>
                       {BUILDER_OVERLAY_CONTENT_BY_ID[overlayContent].label}

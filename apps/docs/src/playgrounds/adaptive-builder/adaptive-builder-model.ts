@@ -52,6 +52,7 @@ export type BuilderComponentId =
   | "context-menu"
   | "menubar"
   | "navigation-menu"
+  | "breadcrumb"
   | "action-bar"
   | "navbar"
   | "scroll-progress"
@@ -86,6 +87,7 @@ export type BuilderOverlayContentId =
   | "faceted-filter"
   | "combobox-inline"
   | "bulk-actions"
+  | "breadcrumb-trail"
 
 export type BuilderPopoverAlign = "start" | "center" | "end"
 export type BuilderTabsOrientation = "horizontal" | "vertical"
@@ -276,7 +278,17 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     installPackages: ["menubar", "@systheme/menu-list"],
   },
 
-  // Navigation (4)
+  // Navigation (5)
+  {
+    id: "breadcrumb",
+    label: "Breadcrumb (Collapse)",
+    shortLabel: "Breadcrumb",
+    category: "navigation",
+    description:
+      "Stock Breadcrumb using useBreadcrumbCollapse() to collapse middle segments dynamically across breakpoints.",
+    supportsEdge: false,
+    installPackages: ["breadcrumb", "@systheme/use-breadcrumb-collapse"],
+  },
   {
     id: "navigation-menu",
     label: "NavigationMenu",
@@ -607,6 +619,19 @@ export const BUILDER_OVERLAY_CONTENT_CATALOG: readonly BuilderOverlayContentMeta
       supportsStagedValue: false,
       installPackages: ["checkbox", "label"],
     },
+    {
+      id: "breadcrumb-trail",
+      label: "Breadcrumb Trail (useBreadcrumbCollapse)",
+      shortLabel: "Breadcrumb Trail",
+      description:
+        "Live stock Breadcrumb whose … ellipsis opens collapsed middle segments inside the active overlay or menu.",
+      supportsStagedValue: false,
+      installPackages: [
+        "breadcrumb",
+        "@systheme/use-breadcrumb-collapse",
+        "@systheme/menu-list",
+      ],
+    },
   ] as const
 
 export const BUILDER_OVERLAY_CONTENT_BY_ID: Readonly<
@@ -862,6 +887,23 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
         lg: { component: "scroll-progress", edge: "top" },
       },
       includeOverlaySync: true,
+    },
+  },
+  {
+    id: "breadcrumb-collapse",
+    label: "Breadcrumb Collapse (Drawer → Dropdown)",
+    category: "menus-nav",
+    summary:
+      "Stock Breadcrumb + useBreadcrumbCollapse: … opens bottom Drawer on mobile, DropdownMenu on md, expands fully on lg.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "dropdown-menu" },
+        lg: { component: "breadcrumb" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "breadcrumb-trail",
     },
   },
 
@@ -1163,6 +1205,38 @@ export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
   })
 }
 
+export function componentSupportsBreadcrumbTrail(
+  component: BuilderComponentId,
+): boolean {
+  return (
+    component === "drawer" ||
+    component === "drawer-keyboard-shell" ||
+    component === "sheet" ||
+    component === "dialog" ||
+    component === "popover" ||
+    component === "dropdown-menu"
+  )
+}
+
+export function configUsesBreadcrumbCollapse(
+  config: AdaptiveBuilderConfig,
+): boolean {
+  if (
+    BUILDER_BREAKPOINTS.some(
+      (bp) => config.tiers[bp]?.component === "breadcrumb",
+    )
+  ) {
+    return true
+  }
+  if (resolveOverlayContent(config) !== "breadcrumb-trail") {
+    return false
+  }
+  return BUILDER_BREAKPOINTS.some((bp) => {
+    const entry = config.tiers[bp]
+    return entry !== null && componentSupportsBreadcrumbTrail(entry.component)
+  })
+}
+
 export function configUsesSelection(config: AdaptiveBuilderConfig): boolean {
   return BUILDER_BREAKPOINTS.some((bp) => {
     const entry = config.tiers[bp]
@@ -1215,6 +1289,10 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   }
   if (configUsesSelection(config)) {
     pkgs.add("@systheme/use-adaptive-selection")
+  }
+  if (configUsesBreadcrumbCollapse(config)) {
+    pkgs.add("breadcrumb")
+    pkgs.add("@systheme/use-breadcrumb-collapse")
   }
   for (const bp of BUILDER_BREAKPOINTS) {
     const entry = config.tiers[bp]

@@ -1,9 +1,9 @@
 ---
 title: Standalone Hooks
-description: Reference for all 12 standalone public hooks across responsive surfaces, overlays, staged drafts, drilldowns, input capability, facets, scroll, and keyboard.
+description: Reference for all 13 standalone public hooks across responsive surfaces, overlays, staged drafts, drilldowns, breadcrumb collapse, input capability, facets, scroll, and keyboard.
 ---
 
-`shadcn-systheme` exports **12 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **13 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                          | Tier   | Responsibility                                                                                        |
 | ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -11,6 +11,7 @@ description: Reference for all 12 standalone public hooks across responsive surf
 | `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`      |
 | `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays |
 | `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                |
+| `use-breadcrumb-collapse`     | Tier 1 | SSR-safe **Breakpoint**-aware breadcrumb slicing into `{ head, collapsed, tail, isCollapsed }`        |
 | `use-drilldown`               | Tier 1 | Overlay-agnostic navigation stack controller with `bindOverlay()` Escape/Back interception            |
 | `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`       |
 | `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
@@ -236,6 +237,192 @@ Need custom `onValueChange` handlers or `multiple` overrides? Use `section.getAc
 <auto-type-table
   path="registry/core/hooks/use-adaptive-selection.ts"
   name="UseAdaptiveSelectionResult"
+/>
+
+---
+
+## `use-breadcrumb-collapse`
+
+Pure headless, SSR-safe hook (`0 B` UI primitives) that slices an ordered breadcrumb array into `{ head, collapsed, tail, isCollapsed }` using mobile-first **Breakpoint** collapse rules—either a numeric `maxItems` threshold (`{ base: 2, md: 4, lg: Infinity }`) or an explicit `{ maxItems, itemsBeforeCollapse, itemsAfterCollapse }` object per **Breakpoint**. Compose it directly with unmodified stock `Breadcrumb`, `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and [`<MenuList>`](/docs/components/menu-list) so clicking the `…` ellipsis opens the collapsed middle segments inside a bottom `Drawer` on mobile and a `DropdownMenu` on desktop while preserving open state across live **Surface Swaps**.
+
+<InstallTabs name="use-breadcrumb-collapse" />
+
+```tsx
+"use client"
+
+import { Fragment } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { MenuItem, MenuList } from "@/components/ui/menu-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
+
+const TRAIL = [
+  { label: "Home", href: "/" },
+  { label: "Workspace", href: "/workspace" },
+  { label: "Design System", href: "/workspace/design-system" },
+  { label: "Components", href: "/workspace/design-system/components" },
+  {
+    label: "Breadcrumb",
+    href: "/workspace/design-system/components/breadcrumb",
+  },
+] as const
+
+export function ResponsiveBreadcrumbTrail() {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "menu" })
+  const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(TRAIL, {
+    base: 2,
+    md: 4,
+    lg: Infinity,
+  })
+
+  const collapsedMenuItems = collapsed.map((item) => (
+    <MenuItem
+      key={item.href}
+      onClick={() => {
+        window.location.assign(item.href)
+        overlay.close()
+      }}
+    >
+      {item.label}
+    </MenuItem>
+  ))
+
+  return (
+    <Breadcrumb>
+      <BreadcrumbList>
+        {head.map((item, idx) => {
+          const isLast = !isCollapsed && idx === head.length - 1
+          return (
+            <Fragment key={item.href}>
+              <BreadcrumbItem>
+                {isLast ? (
+                  <BreadcrumbPage>{item.label}</BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
+                )}
+              </BreadcrumbItem>
+              {!isLast ? <BreadcrumbSeparator /> : null}
+            </Fragment>
+          )
+        })}
+
+        {isCollapsed ? (
+          <>
+            <BreadcrumbItem>
+              <Adaptive
+                overlay={overlay}
+                base={
+                  <Drawer
+                    {...overlay.root}
+                    swipeDirection="down"
+                    showSwipeHandle
+                  >
+                    <DrawerTrigger
+                      {...overlay.trigger}
+                      render={
+                        <button
+                          type="button"
+                          aria-label="Show collapsed breadcrumbs"
+                          className="inline-flex items-center justify-center rounded-sm hover:text-foreground"
+                        />
+                      }
+                    >
+                      <BreadcrumbEllipsis />
+                    </DrawerTrigger>
+                    <DrawerContent {...overlay.content}>
+                      <DrawerHeader>
+                        <DrawerTitle>Navigate to</DrawerTitle>
+                        <DrawerDescription>
+                          Choose a collapsed breadcrumb level.
+                        </DrawerDescription>
+                      </DrawerHeader>
+                      <div className="px-4 pb-4">
+                        <MenuList onClose={overlay.close}>
+                          {collapsedMenuItems}
+                        </MenuList>
+                      </div>
+                    </DrawerContent>
+                  </Drawer>
+                }
+                md={
+                  <DropdownMenu {...overlay.root}>
+                    <DropdownMenuTrigger
+                      {...overlay.trigger}
+                      render={
+                        <button
+                          type="button"
+                          aria-label="Show collapsed breadcrumbs"
+                          className="inline-flex items-center justify-center rounded-sm hover:text-foreground"
+                        />
+                      }
+                    >
+                      <BreadcrumbEllipsis />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent {...overlay.content} align="start">
+                      {collapsedMenuItems}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
+              />
+            </BreadcrumbItem>
+            {tail.length > 0 ? <BreadcrumbSeparator /> : null}
+          </>
+        ) : null}
+
+        {tail.map((item, idx) => {
+          const isLast = idx === tail.length - 1
+          return (
+            <Fragment key={item.href}>
+              <BreadcrumbItem>
+                {isLast ? (
+                  <BreadcrumbPage>{item.label}</BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink href={item.href}>{item.label}</BreadcrumbLink>
+                )}
+              </BreadcrumbItem>
+              {!isLast ? <BreadcrumbSeparator /> : null}
+            </Fragment>
+          )
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
+}
+```
+
+Also exports `compileBreadcrumbCollapseTable` and `sliceBreadcrumbItems` for pre-compiled breakpoint tables and pure server/unit slicing.
+
+<auto-type-table
+  path="registry/core/hooks/use-breadcrumb-collapse.ts"
+  name="ResolvedBreadcrumbCollapseRule"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-breadcrumb-collapse.ts"
+  name="CollapsedBreadcrumbResult"
 />
 
 ---

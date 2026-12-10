@@ -2,9 +2,11 @@ import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
   BUILDER_BREAKPOINTS,
+  componentSupportsBreadcrumbTrail,
   componentSupportsDrilldown,
   componentSupportsOverlayContent,
   configSupportsOverlayContent,
+  configUsesBreadcrumbCollapse,
   configUsesDrilldown,
   configUsesOverlay,
   configUsesSelection,
@@ -70,6 +72,145 @@ function getOverlayBodyExpr(
       return `{comboboxInline}`
     case "bulk-actions":
       return `{bulkActionsContent}`
+    case "breadcrumb-trail":
+      return `<MenuList${flags.syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`
+  }
+}
+
+function renderBreadcrumbTrailOverlayJsx(
+  assignment: BuilderSlotAssignment,
+  indent: string,
+  flags: CodegenFlags,
+): string {
+  const i1 = `${indent}  `
+  const i2 = `${indent}    `
+  const i3 = `${indent}      `
+  const { syncOverlay } = flags
+  const rootSpread = syncOverlay ? " {...overlay.root}" : ""
+  const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
+  const contentSpread = syncOverlay ? " {...overlay.content}" : ""
+  const ellipsisBtnRender =
+    'render={<button type="button" aria-label="Show collapsed breadcrumbs" />}'
+  const menuListExpr = `<MenuList${syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`
+
+  switch (assignment.component) {
+    case "drawer": {
+      const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
+      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
+        `${i2}<DrawerTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</DrawerTrigger>`,
+        `${i2}<DrawerContent${contentSpread}>`,
+        `${i3}<DrawerHeader>`,
+        `${i3}  <DrawerTitle>Navigate to</DrawerTitle>`,
+        `${i3}  <DrawerDescription>Choose a collapsed breadcrumb level.</DrawerDescription>`,
+        `${i3}</DrawerHeader>`,
+        `${i3}<div className="px-4 pb-4">${menuListExpr}</div>`,
+        `${i2}</DrawerContent>`,
+        `${i1}</Drawer>`,
+        `${indent})`,
+      ].join("\n")
+    }
+    case "drawer-keyboard-shell": {
+      const edge = assignment.edge ?? "bottom"
+      const dir = edgeToSwipeDirection(edge)
+      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
+        `${i2}<DrawerTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</DrawerTrigger>`,
+        `${i2}<DrawerKeyboardShell${contentSpread} edge="${edge}">`,
+        `${i3}<DrawerHeader>`,
+        `${i3}  <DrawerTitle>Navigate to</DrawerTitle>`,
+        `${i3}  <DrawerDescription>Choose a collapsed breadcrumb level.</DrawerDescription>`,
+        `${i3}</DrawerHeader>`,
+        `${i3}<DrawerKeyboardShellBody>${menuListExpr}</DrawerKeyboardShellBody>`,
+        `${i2}</DrawerKeyboardShell>`,
+        `${i1}</Drawer>`,
+        `${indent})`,
+      ].join("\n")
+    }
+    case "sheet": {
+      const side = assignment.edge ?? "right"
+      const closeProp =
+        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<Sheet${rootSpread}>`,
+        `${i2}<SheetTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</SheetTrigger>`,
+        `${i2}<SheetContent${contentSpread} side="${side}"${closeProp}>`,
+        `${i3}<SheetHeader>`,
+        `${i3}  <SheetTitle>Navigate to</SheetTitle>`,
+        `${i3}  <SheetDescription>Choose a collapsed breadcrumb level.</SheetDescription>`,
+        `${i3}</SheetHeader>`,
+        `${i3}<div className="px-4 pb-4">${menuListExpr}</div>`,
+        `${i2}</SheetContent>`,
+        `${i1}</Sheet>`,
+        `${indent})`,
+      ].join("\n")
+    }
+    case "dialog": {
+      const closeProp =
+        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<Dialog${rootSpread}>`,
+        `${i2}<DialogTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</DialogTrigger>`,
+        `${i2}<DialogContent${contentSpread}${closeProp}>`,
+        `${i3}<DialogHeader>`,
+        `${i3}  <DialogTitle>Navigate to</DialogTitle>`,
+        `${i3}  <DialogDescription>Choose a collapsed breadcrumb level.</DialogDescription>`,
+        `${i3}</DialogHeader>`,
+        `${i3}${menuListExpr}`,
+        `${i2}</DialogContent>`,
+        `${i1}</Dialog>`,
+        `${indent})`,
+      ].join("\n")
+    }
+    case "popover": {
+      const side = assignment.edge ?? "bottom"
+      const align = assignment.align ?? "start"
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<Popover${rootSpread}>`,
+        `${i2}<PopoverTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</PopoverTrigger>`,
+        `${i2}<PopoverContent${contentSpread} side="${side}" align="${align}">`,
+        `${i3}<PopoverHeader>`,
+        `${i3}  <PopoverTitle>Navigate to</PopoverTitle>`,
+        `${i3}  <PopoverDescription>Choose a collapsed breadcrumb level.</PopoverDescription>`,
+        `${i3}</PopoverHeader>`,
+        `${i3}${menuListExpr}`,
+        `${i2}</PopoverContent>`,
+        `${i1}</Popover>`,
+        `${indent})`,
+      ].join("\n")
+    }
+    case "dropdown-menu":
+      return [
+        `renderBreadcrumbTrail(`,
+        `${i1}<DropdownMenu${rootSpread}>`,
+        `${i2}<DropdownMenuTrigger${triggerSpread} ${ellipsisBtnRender}>`,
+        `${i3}<BreadcrumbEllipsis />`,
+        `${i2}</DropdownMenuTrigger>`,
+        `${i2}<DropdownMenuContent${contentSpread} align="start">`,
+        `${i3}{collapsedItems}`,
+        `${i2}</DropdownMenuContent>`,
+        `${i1}</DropdownMenu>`,
+        `${indent})`,
+      ].join("\n")
+    default:
+      return "renderBreadcrumbTrail()"
   }
 }
 
@@ -100,6 +241,12 @@ function renderComponentBranchJsx(
   const i1 = `${indent}  `
   const i2 = `${indent}    `
   const { syncOverlay, useDrilldownFlow, useStagedFlow } = flags
+  if (
+    flags.overlayContent === "breadcrumb-trail" &&
+    componentSupportsBreadcrumbTrail(assignment.component)
+  ) {
+    return renderBreadcrumbTrailOverlayJsx(assignment, indent, flags)
+  }
   const bindDrilldown =
     useDrilldownFlow && componentSupportsDrilldown(assignment.component)
   const overlayRef = useStagedFlow && syncOverlay ? "stagedOverlay" : "overlay"
@@ -398,6 +545,9 @@ function renderComponentBranchJsx(
         `${indent}</NavigationMenu>`,
       ].join("\n")
 
+    case "breadcrumb":
+      return "renderBreadcrumbTrail()"
+
     case "action-bar": {
       const position = assignment.actionBarPosition ?? "bottom"
       const anchor = assignment.actionBarAnchor ?? "center"
@@ -672,14 +822,30 @@ export function generateAdaptiveRuntimeCode(
     navMode,
   }
 
-  const usesDrawerCornerClose = explicitTiers.some(
-    ({ assignment }) =>
-      (assignment.component === "drawer" ||
-        assignment.component === "drawer-keyboard-shell") &&
-      assignment.showCloseButton === true,
-  )
+  const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
+  const usesBreadcrumbTrailOverlay =
+    overlayContent === "breadcrumb-trail" &&
+    explicitTiers.some(({ assignment }) =>
+      componentSupportsBreadcrumbTrail(assignment.component),
+    )
+  const usesBreadcrumbMenuList =
+    usesBreadcrumbTrailOverlay &&
+    explicitTiers.some(
+      ({ assignment }) =>
+        componentSupportsBreadcrumbTrail(assignment.component) &&
+        assignment.component !== "dropdown-menu",
+    )
+
+  const usesDrawerCornerClose =
+    !usesBreadcrumbTrailOverlay &&
+    explicitTiers.some(
+      ({ assignment }) =>
+        (assignment.component === "drawer" ||
+          assignment.component === "drawer-keyboard-shell") &&
+        assignment.showCloseButton === true,
+    )
   const usesMenuItems =
-    usedComponents.has("dropdown-menu") ||
+    (usedComponents.has("dropdown-menu") && !usesBreadcrumbTrailOverlay) ||
     usedComponents.has("context-menu") ||
     usedComponents.has("menubar") ||
     (hasOverlayContentHost && overlayContent === "menu-list")
@@ -724,19 +890,23 @@ export function generateAdaptiveRuntimeCode(
     usesFacetedFilter ||
     usesBulkSelection ||
     usesMenuItems ||
-    usesNavItems
+    usesNavItems ||
+    usesBreadcrumbCollapse
   const needsReactUseRef = usesScrollContainer
+  const needsReactFragment = usesBreadcrumbCollapse
+  const needsReactNodeType = usesBreadcrumbTrailOverlay
 
   const needsButton =
-    usedComponents.has("drawer") ||
-    usedComponents.has("drawer-keyboard-shell") ||
-    usedComponents.has("sheet") ||
-    usedComponents.has("dialog") ||
-    usedComponents.has("popover") ||
+    (!usesBreadcrumbTrailOverlay &&
+      (usedComponents.has("drawer") ||
+        usedComponents.has("drawer-keyboard-shell") ||
+        usedComponents.has("sheet") ||
+        usedComponents.has("dialog") ||
+        usedComponents.has("popover") ||
+        usedComponents.has("dropdown-menu"))) ||
     usedComponents.has("hover-card") ||
     usedComponents.has("alert-dialog") ||
     usedComponents.has("alert-drawer") ||
-    usedComponents.has("dropdown-menu") ||
     usedComponents.has("inline-panel") ||
     usedComponents.has("by-input") ||
     (hasOverlayContentHost && overlayContent === "bulk-actions")
@@ -746,10 +916,17 @@ export function generateAdaptiveRuntimeCode(
     usedComponents.has("inline-panel")
 
   const imports: string[] = []
-  if (needsReactUseState || needsReactUseRef) {
+  if (
+    needsReactFragment ||
+    needsReactUseState ||
+    needsReactUseRef ||
+    needsReactNodeType
+  ) {
     const reactImports = [
+      ...(needsReactFragment ? ["Fragment"] : []),
       ...(needsReactUseRef ? ["useRef"] : []),
       ...(needsReactUseState ? ["useState"] : []),
+      ...(needsReactNodeType ? ["type ReactNode"] : []),
     ]
     imports.push(`import { ${reactImports.join(", ")} } from "react"`)
   }
@@ -784,6 +961,11 @@ export function generateAdaptiveRuntimeCode(
   }
   if (usedComponents.has("data-table")) {
     imports.push('import { Badge } from "@/components/ui/badge"')
+  }
+  if (usesBreadcrumbCollapse) {
+    imports.push(
+      'import {\n  Breadcrumb,\n  BreadcrumbEllipsis,\n  BreadcrumbItem,\n  BreadcrumbLink,\n  BreadcrumbList,\n  BreadcrumbPage,\n  BreadcrumbSeparator,\n} from "@/components/ui/breadcrumb"',
+    )
   }
   if (needsButton) {
     imports.push('import { Button } from "@/components/ui/button"')
@@ -842,27 +1024,38 @@ export function generateAdaptiveRuntimeCode(
     )
   }
   if (usedComponents.has("dialog")) {
+    const dialogParts = [
+      "Dialog",
+      "DialogContent",
+      "DialogDescription",
+      ...(!usesBreadcrumbTrailOverlay ? ["DialogFooter"] : []),
+      "DialogHeader",
+      "DialogTitle",
+      "DialogTrigger",
+    ]
     imports.push(
-      'import {\n  Dialog,\n  DialogContent,\n  DialogDescription,\n  DialogFooter,\n  DialogHeader,\n  DialogTitle,\n  DialogTrigger,\n} from "@/components/ui/dialog"',
+      `import {\n  ${dialogParts.join(",\n  ")},\n} from "@/components/ui/dialog"`,
     )
   }
   if (
     usedComponents.has("drawer") ||
     usedComponents.has("drawer-keyboard-shell")
   ) {
-    const usesDrawerClose = explicitTiers.some(
-      ({ assignment }) =>
-        (assignment.component === "drawer" ||
-          assignment.component === "drawer-keyboard-shell") &&
-        ((!useStagedFlow && (assignment.showFooterClose ?? true)) ||
-          assignment.showCloseButton === true),
-    )
+    const usesDrawerClose =
+      !usesBreadcrumbTrailOverlay &&
+      explicitTiers.some(
+        ({ assignment }) =>
+          (assignment.component === "drawer" ||
+            assignment.component === "drawer-keyboard-shell") &&
+          ((!useStagedFlow && (assignment.showFooterClose ?? true)) ||
+            assignment.showCloseButton === true),
+      )
     const drawerParts = [
       "Drawer",
       ...(usesDrawerClose ? ["DrawerClose"] : []),
       ...(usedComponents.has("drawer") ? ["DrawerContent"] : []),
       "DrawerDescription",
-      "DrawerFooter",
+      ...(!usesBreadcrumbTrailOverlay ? ["DrawerFooter"] : []),
       "DrawerHeader",
       "DrawerTitle",
       "DrawerTrigger",
@@ -899,6 +1092,14 @@ export function generateAdaptiveRuntimeCode(
   if (usesMenuItems) {
     imports.push(
       'import {\n  MenuCheckboxItem,\n  MenuGroup,\n  MenuItem,\n  MenuLabel,\n  MenuList,\n  MenuRadioGroup,\n  MenuRadioItem,\n  MenuSeparator,\n  MenuSub,\n  MenuSubContent,\n  MenuSubTrigger,\n} from "@/components/ui/menu-list"',
+    )
+  } else if (usesBreadcrumbTrailOverlay) {
+    const breadcrumbMenuParts = [
+      "MenuItem",
+      ...(usesBreadcrumbMenuList ? ["MenuList"] : []),
+    ]
+    imports.push(
+      `import { ${breadcrumbMenuParts.join(", ")} } from "@/components/ui/menu-list"`,
     )
   }
   if (usedComponents.has("menubar")) {
@@ -937,18 +1138,20 @@ export function generateAdaptiveRuntimeCode(
     )
   }
   if (usedComponents.has("sheet")) {
-    const usesSheetClose = explicitTiers.some(
-      ({ assignment }) =>
-        assignment.component === "sheet" &&
-        !useStagedFlow &&
-        (assignment.showFooterClose ?? true),
-    )
+    const usesSheetClose =
+      !usesBreadcrumbTrailOverlay &&
+      explicitTiers.some(
+        ({ assignment }) =>
+          assignment.component === "sheet" &&
+          !useStagedFlow &&
+          (assignment.showFooterClose ?? true),
+      )
     const sheetParts = [
       "Sheet",
       ...(usesSheetClose ? ["SheetClose"] : []),
       "SheetContent",
       "SheetDescription",
-      "SheetFooter",
+      ...(!usesBreadcrumbTrailOverlay ? ["SheetFooter"] : []),
       "SheetHeader",
       "SheetTitle",
       "SheetTrigger",
@@ -980,6 +1183,11 @@ export function generateAdaptiveRuntimeCode(
   if (hasSelection) {
     imports.push(
       'import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"',
+    )
+  }
+  if (usesBreadcrumbCollapse) {
+    imports.push(
+      'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
     )
   }
   if (useDrilldownFlow) {
@@ -1047,6 +1255,23 @@ export function generateAdaptiveRuntimeCode(
   }
   if (usesNavItems) {
     hooks.push('  const [activePath, setActivePath] = useState("#analytics")')
+  }
+  if (usesBreadcrumbCollapse) {
+    hooks.push(
+      [
+        "  const BREADCRUMB_ITEMS = [",
+        '    { id: "home", label: "Home", href: "/" },',
+        '    { id: "workspace", label: "Workspace", href: "/workspace" },',
+        '    { id: "design-system", label: "Design System", href: "/workspace/design-system" },',
+        '    { id: "components", label: "Components", href: "/workspace/design-system/components" },',
+        '    { id: "breadcrumb", label: "Breadcrumb", href: "/workspace/design-system/components/breadcrumb" },',
+        "  ] as const",
+      ].join("\n"),
+    )
+    hooks.push('  const [activeCrumb, setActiveCrumb] = useState("breadcrumb")')
+    hooks.push(
+      "  const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(BREADCRUMB_ITEMS, { base: 2, sm: 3, md: 4, lg: Infinity })",
+    )
   }
 
   if (useStagedFlow) {
@@ -1200,6 +1425,51 @@ export function generateAdaptiveRuntimeCode(
   if (hasOverlayContentHost && overlayContent === "bulk-actions") {
     hooks.push(
       `  const bulkActionsContent = <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => runBulkAction("Archived")}>Archive ({selectedCount})</Button><Button size="sm" variant="destructive" onClick={() => runBulkAction("Deleted")}>Delete</Button></div>`,
+    )
+  }
+  if (usesBreadcrumbTrailOverlay) {
+    hooks.push(
+      [
+        "  const collapsedItems = collapsed.map((item) => (",
+        `    <MenuItem key={item.id} onClick={() => { setActiveCrumb(item.id)${syncOverlay ? "; overlay.close()" : ""} }}>`,
+        "      {item.label}",
+        "    </MenuItem>",
+        "  ))",
+      ].join("\n"),
+    )
+  }
+  if (usesBreadcrumbCollapse) {
+    hooks.push(
+      [
+        `  const renderBreadcrumbTrail = (${usesBreadcrumbTrailOverlay ? "ellipsisOverlay?: ReactNode" : ""}) => (`,
+        "    <Breadcrumb>",
+        "      <BreadcrumbList>",
+        "        {head.map((item, idx) => (",
+        "          <Fragment key={item.id}>",
+        "            <BreadcrumbItem>",
+        "              {item.id === activeCrumb ? <BreadcrumbPage>{item.label}</BreadcrumbPage> : <BreadcrumbLink href={item.href} onClick={(e) => { e.preventDefault(); setActiveCrumb(item.id) }}>{item.label}</BreadcrumbLink>}",
+        "            </BreadcrumbItem>",
+        "            {isCollapsed || idx < head.length - 1 ? <BreadcrumbSeparator /> : null}",
+        "          </Fragment>",
+        "        ))}",
+        "        {isCollapsed ? (",
+        "          <>",
+        `            <BreadcrumbItem>{${usesBreadcrumbTrailOverlay ? "ellipsisOverlay ?? <BreadcrumbEllipsis />" : "<BreadcrumbEllipsis />"}}</BreadcrumbItem>`,
+        "            {tail.length > 0 ? <BreadcrumbSeparator /> : null}",
+        "          </>",
+        "        ) : null}",
+        "        {tail.map((item, idx) => (",
+        "          <Fragment key={item.id}>",
+        "            <BreadcrumbItem>",
+        "              {item.id === activeCrumb ? <BreadcrumbPage>{item.label}</BreadcrumbPage> : <BreadcrumbLink href={item.href} onClick={(e) => { e.preventDefault(); setActiveCrumb(item.id) }}>{item.label}</BreadcrumbLink>}",
+        "            </BreadcrumbItem>",
+        "            {idx < tail.length - 1 ? <BreadcrumbSeparator /> : null}",
+        "          </Fragment>",
+        "        ))}",
+        "      </BreadcrumbList>",
+        "    </Breadcrumb>",
+        "  )",
+      ].join("\n"),
     )
   }
 
