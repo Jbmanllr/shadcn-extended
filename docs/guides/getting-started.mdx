@@ -7,12 +7,12 @@ description: Three simple ways to build adaptive UIs on unmodified shadcn/ui Bas
 
 ## Choose Your Level
 
-| Need                                                     | Tool                                                                                                                                                                                                           |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                                               |
-| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                                            |
-| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection)                             |
-| **Case 3 — Ready-made `Adaptive*` kits**                 | 15 `Adaptive*` menus, pickers & navigation kits (e.g. [`AdaptiveDropdownMenu`](/docs/components/adaptive-dropdown-menu), [`AdaptiveSelect`](/docs/components/adaptive-select)) with `0 B` **Sheet** by default |
+| Need                                                     | Tool                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                                                                                                                                                                     |
+| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                                                                                                                                                                  |
+| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection), plus polymorphic [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list), and [`Drilldown`](/docs/components/drilldown) |
+| **Case 3 — Ready-made `Adaptive*` kits**                 | 11 `Adaptive*` pickers, command dialog & action bar kits (e.g. [`AdaptiveSelect`](/docs/components/adaptive-select), [`AdaptiveDatePicker`](/docs/components/adaptive-date-picker)) with `0 B` **Sheet** by default                                                                                                                  |
 
 ---
 
@@ -153,15 +153,15 @@ export function AccountSections() {
 
 ---
 
-## Case 3 — Ready-Made `Adaptive*` Kits
+## Case 3 — Ready-Made `Adaptive*` Kits & Polymorphic Lists
 
-Install a single component when you want Action Sheet menus, **Staged Draft** pickers, command palettes, or multi-edge navigation bars with built-in adaptation out of the box:
+Install a single component when you want polymorphic touch-friendly menus ([`MenuList`](/docs/components/menu-list)), polymorphic navigation ([`NavList`](/docs/components/nav-list)), **Staged Draft** pickers, command palettes, or multi-edge navigation bars with built-in adaptation out of the box:
 
-<InstallTabs name="adaptive-dropdown-menu" />
+<InstallTabs name="menu-list" />
 
-By default, `AdaptiveDropdownMenu` adapts between a bottom **Drawer** Action Sheet and a floating `DropdownMenu` with `0 B` **Sheet**. Add `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface` only when you want a 3-way **Sheet** tier on tablets:
+`MenuList` lets one shared `<Menu*>` subtree render natively inside stock `DropdownMenu`, `ContextMenu`, or `Menubar` on desktop and inside `Drawer`, `Sheet`, `Dialog`, or inline layouts on mobile with your choice of `subMode="drilldown"` or `subMode="nested-drawer"`:
 
-<ComponentPreview name="adaptive-dropdown-menu-demo" />
+<ComponentPreview name="menu-list-demo" />
 
 ## Core Concepts
 

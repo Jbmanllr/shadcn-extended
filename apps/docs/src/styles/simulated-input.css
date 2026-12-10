@@ -34,7 +34,7 @@ html[data-simulated-input="coarse"]
 html[data-simulated-input="coarse"] [data-slot="dropdown-menu-shortcut"],
 html[data-simulated-input="coarse"] [data-slot="context-menu-shortcut"],
 html[data-simulated-input="coarse"] [data-slot="menubar-shortcut"],
-html[data-simulated-input="coarse"] [data-slot="action-sheet-shortcut"] {
+html[data-simulated-input="coarse"] [data-slot="menu-shortcut"] {
   display: none;
 }
 
@@ -51,15 +51,6 @@ html[data-simulated-input="coarse"] [data-slot="menubar-checkbox-item"],
 html[data-simulated-input="coarse"] [data-slot="menubar-radio-item"],
 html[data-simulated-input="coarse"] [data-slot="menubar-sub-trigger"],
 html[data-simulated-input="coarse"] [data-slot="menubar-trigger"] {
-  min-height: 2.75rem;
-}
-
-html[data-simulated-input="coarse"]
-  [data-slot="context-menu-mobile-trigger"][data-visibility="auto"],
-html[data-simulated-input="coarse"]
-  [data-slot="context-menu-mobile-trigger"][data-visibility="coarse"] {
-  display: inline-flex;
-  min-width: 2.75rem;
   min-height: 2.75rem;
 }
 
@@ -85,7 +76,7 @@ html[data-simulated-input="fine"]
 html[data-simulated-input="fine"] [data-slot="dropdown-menu-shortcut"],
 html[data-simulated-input="fine"] [data-slot="context-menu-shortcut"],
 html[data-simulated-input="fine"] [data-slot="menubar-shortcut"],
-html[data-simulated-input="fine"] [data-slot="action-sheet-shortcut"] {
+html[data-simulated-input="fine"] [data-slot="menu-shortcut"] {
   display: inline;
 }
 
@@ -103,11 +94,4 @@ html[data-simulated-input="fine"] [data-slot="menubar-radio-item"],
 html[data-simulated-input="fine"] [data-slot="menubar-sub-trigger"],
 html[data-simulated-input="fine"] [data-slot="menubar-trigger"] {
   min-height: 0;
-}
-
-html[data-simulated-input="fine"]
-  [data-slot="context-menu-mobile-trigger"][data-visibility="auto"],
-html[data-simulated-input="fine"]
-  [data-slot="context-menu-mobile-trigger"][data-visibility="coarse"] {
-  display: none;
 }

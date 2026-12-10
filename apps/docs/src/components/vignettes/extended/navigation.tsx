@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "adaptive-action-bar",
-  "adaptive-navigation-menu",
+  "nav-list",
   "scroll-progress",
 ] as const
 
@@ -59,35 +59,29 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "adaptive-navigation-menu": () => (
+  "nav-list": () => (
     <div className="flex w-[90%] flex-col items-start gap-1.5">
-      <div className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-0.5 shadow-2xs">
-        <span className="rounded-sm bg-accent px-2 py-0.5 text-[9.5px] font-medium text-accent-foreground">
-          Components ▾
-        </span>
-        <span className="px-2 py-0.5 text-[9.5px] text-muted-foreground">
-          Guides
-        </span>
-        <span className="px-2 py-0.5 text-[9.5px] text-muted-foreground">
-          API
+      <div className="flex w-full items-center justify-between gap-1">
+        <div className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-0.5 shadow-2xs">
+          <span className="rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
+            Products ▾
+          </span>
+          <span className="px-1.5 py-0.5 text-[9px] text-muted-foreground">
+            Pricing
+          </span>
+        </div>
+        <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[8px] text-muted-foreground">
+          3 modes
         </span>
       </div>
-      <div className="cn-popover-content grid w-full grid-cols-2 gap-1.5 p-2 shadow-sm">
-        <div className="rounded-sm bg-muted/60 p-1.5">
-          <div className="text-[9px] font-semibold text-foreground">
-            Overlays
-          </div>
-          <div className="mt-0.5 text-[8px] text-muted-foreground">
-            Dialog, Sheet, Drawer
-          </div>
+      <div className="cn-popover-content flex w-full flex-col gap-1 p-1.5 shadow-sm">
+        <div className="flex items-center justify-between rounded-sm bg-muted/60 px-2 py-1 text-[9px] font-medium text-foreground">
+          <span>Analytics</span>
+          <span className="size-1.5 rounded-full bg-primary" />
         </div>
-        <div className="rounded-sm p-1.5">
-          <div className="text-[9px] font-semibold text-foreground">
-            Pickers
-          </div>
-          <div className="mt-0.5 text-[8px] text-muted-foreground">
-            Date, Time, Facets
-          </div>
+        <div className="flex items-center justify-between rounded-sm px-2 py-1 text-[9px] text-foreground">
+          <span>Developer SDKs</span>
+          <span className="text-muted-foreground">›</span>
         </div>
       </div>
     </div>

@@ -34,7 +34,7 @@ related:
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `badge`, `button`, `input-group`, `separator`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed only when you add `sheet-surface` and pass `sheetSurface={sheetSurface}`).
-- **Strictly capability-isolated**: installing `adaptive-faceted-filter` standalone never pulls `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.
+- **Strictly capability-isolated**: installing `adaptive-faceted-filter` standalone never pulls `adaptive-filters`, `menu-list`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.
 - **Optional zero-dependency hooks** for remote async search or 1,000+ item virtualization:
 
 <InstallTabs name="use-async-facet-items" />
@@ -467,7 +467,7 @@ export function ResponsiveFacetExamples() {
 
 ### Capability Isolation & Inherited Host Primitive Boundaries
 
-- **Strict capability isolation**: `adaptive-faceted-filter` excludes `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph while composing internal `adaptive-picker-overlay` with `0 B` `sheet-surface` by default.
+- **Strict capability isolation**: `adaptive-faceted-filter` excludes `adaptive-filters`, `menu-list`, `command-panel`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph while composing internal `adaptive-picker-overlay` with `0 B` `sheet-surface` by default.
 - **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/badge`, `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/separator`) untouched.
 - **State-agnostic**: zero coupling to TanStack Table, TanStack Query, TanStack Virtual, or URL routers; wire `value` and `onValueChange` to React state, URL search params, or table column filters as needed.
 

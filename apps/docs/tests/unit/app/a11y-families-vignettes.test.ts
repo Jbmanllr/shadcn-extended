@@ -192,7 +192,7 @@ describe("astra:F21 — LiveVignette defers offscreen chunk loading until Inters
   it("renders VignetteSkeleton for offscreen (non-eager) LiveVignette without invoking lazy chunk import, and activates on intersection", () => {
     // Non-eager LiveVignette renders skeleton synchronously without kicking off chunk download
     const deferredHtml = renderToStaticMarkup(
-      createElement(LiveVignette, { name: "adaptive-dropdown-menu" }),
+      createElement(LiveVignette, { name: "menu-list" }),
     )
     expect(deferredHtml).toContain('data-slot="vignette-frame"')
     expect(deferredHtml).toContain('data-slot="vignette-skeleton"')

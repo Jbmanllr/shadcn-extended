@@ -1,0 +1,233 @@
+---
+title: Nav List
+description: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested-drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing NavSection and NavLink with desktop stock NavigationMenu.
+component: nav-list
+related:
+  - adaptive
+  - drilldown
+  - navbar
+  - scroll-progress
+status: new
+---
+
+<ComponentPreview name="nav-list-demo" />
+
+## When to use
+
+### Use when
+
+- You want a single shared navigation tree (`<NavSection>` and `<NavLink>`) that renders natively inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList>` within a stock `Drawer`, `Sheet`, `Dialog`, or inline sidebar on mobile.
+- You want explicit choice between three mobile navigation patterns—`mode="accordion"` (default), `mode="drilldown"` (in-place multi-level stack), and `mode="nested-drawer"` (stacked Base UI drawers)—without rewriting your route markup.
+- You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `<Navbar>` so live **Surface Swaps** across **Breakpoints** preserve navigation state and keep mobile **Retraction Lock** behavior clean.
+
+### Avoid when
+
+- You are building an action menu with checkboxes, radio groups, and keyboard shortcuts—use [`MenuList`](/docs/components/menu-list) instead.
+- You only need a flat tab or segmented control bar—use stock `Tabs` or `ToggleGroup` instead.
+
+## Installation
+
+<InstallTabs name="nav-list" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown)—zero icon-library dependencies.
+
+Runnable demo:
+
+<InstallTabs name="nav-list-demo" />
+
+## Usage
+
+### Adaptive `Drawer` ↔ Stock `NavigationMenu`
+
+Declare your `<NavSection>` and `<NavLink>` hierarchy once and pass it into stock `<NavigationMenuList>` on desktop and into `<NavList>` inside a stock `Drawer` (or `Sheet`) on mobile. Switch `mode` between `"accordion"`, `"drilldown"`, and `"nested-drawer"`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  NavLink,
+  NavList,
+  NavSection,
+  type NavListMode,
+} from "@/components/ui/nav-list"
+import {
+  NavigationMenu,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+
+export function AdaptiveSiteNav({
+  mode = "accordion",
+}: {
+  mode?: NavListMode
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: { base: "drawer", md: "navigation-menu" },
+  })
+  const drilldown = useDrilldown({ defaultView: "root" })
+  const [activePath, setActivePath] = useState("#analytics")
+
+  const drawerRootProps =
+    mode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
+
+  const items = (
+    <>
+      <NavSection
+        value="products"
+        title="Products"
+        description="Analytics dashboards and developer SDKs."
+      >
+        <NavLink
+          href="#analytics"
+          active={activePath === "#analytics"}
+          onClick={() => setActivePath("#analytics")}
+        >
+          Analytics
+        </NavLink>
+        <NavSection
+          value="sdks"
+          title="Developer SDKs"
+          description="Client libraries and CLI tooling."
+        >
+          <NavLink
+            href="#react-sdk"
+            active={activePath === "#react-sdk"}
+            onClick={() => setActivePath("#react-sdk")}
+          >
+            React SDK
+          </NavLink>
+        </NavSection>
+      </NavSection>
+      <NavLink
+        href="#pricing"
+        active={activePath === "#pricing"}
+        onClick={() => setActivePath("#pricing")}
+      >
+        Pricing
+      </NavLink>
+    </>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...drawerRootProps}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Menu
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Navigation</DrawerTitle>
+            </DrawerHeader>
+            <div className="p-4 pt-2">
+              <NavList
+                mode={mode}
+                drilldown={drilldown}
+                onNavigate={overlay.close}
+              >
+                {items}
+              </NavList>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <NavigationMenu aria-label="Main navigation">
+          <NavigationMenuList>{items}</NavigationMenuList>
+        </NavigationMenu>
+      }
+    />
+  )
+}
+```
+
+### Inline Sidebar or `Sheet` With Custom Router Links
+
+`<NavList>` works without any overlay inside a sidebar, `Card`, `Sheet`, or `Dialog`. Pass Base UI's `render` prop on `<NavLink>` to integrate client-side router links (such as Next.js `<Link>` or React Router `<Link>`):
+
+```tsx
+"use client"
+
+import { NavLink, NavList, NavSection } from "@/components/ui/nav-list"
+
+export function SidebarNav() {
+  return (
+    <aside aria-label="Documentation navigation" className="w-64">
+      <NavList mode="accordion" defaultValue={["guides"]}>
+        <NavSection value="guides" title="Guides">
+          <NavLink href="/docs/guides/getting-started" active>
+            Getting Started
+          </NavLink>
+          <NavLink href="/docs/guides/installation">Installation</NavLink>
+        </NavSection>
+        <NavLink href="/components">Components</NavLink>
+      </NavList>
+    </aside>
+  )
+}
+```
+
+## API Reference
+
+### `NavList`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/nav-list.tsx"
+  name="NavListProps"
+/>
+
+### `NavSection`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/nav-list.tsx"
+  name="NavSectionProps"
+/>
+
+### `NavLink`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/nav-list.tsx"
+  name="NavLinkProps"
+/>
+
+## Accessibility & Keyboard Interactions
+
+| Key / Interaction        | Behavior                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop `NavigationMenu` | Outside `<NavList>`, `<NavSection>` and `<NavLink>` delegate directly to stock Base UI `NavigationMenuItem`/`Trigger`/`Content`/`Link` semantics. |
+| `mode="accordion"`       | Uses stock Base UI `Accordion` triggers and panels (`Space`/`Enter` toggles sections; supports controlled/uncontrolled `value` and `multiple`).   |
+| `mode="drilldown"`       | Pushes nested `<NavSection>` views onto `<Drilldown>` with sticky Back headers, focus restoration, and level-by-level `Escape` via `bindOverlay`. |
+| `mode="nested-drawer"`   | Opens nested `<NavSection>` panels as stacked Base UI `Drawer` layers with native `--nested-drawers` depth animations.                            |
+| Active Route & Touch     | `active` sets `aria-current="page"` and `data-active`; links and section triggers enforce `min-h-11` coarse-pointer targets and RTL chevrons.     |
+
+## Source
+
+<ComponentSource name="nav-list" />
+
+## Related
+
+<RelatedComponents />

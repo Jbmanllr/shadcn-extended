@@ -48,12 +48,12 @@ The **MCP & llms.txt** modal inside the **Copy Page** dropdown on every document
 
 Every documentation route has an accompanying clean Markdown artifact emitted statically at build time with all interactive tags expanded into fenced code blocks and GFM tables:
 
-| Endpoint                              | Contents                                                                                                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/llms.txt`                           | Compact site index, all 104 registry items across Tiers 1–3, all 27 components, all 11 hooks, `GLOSSARY.md` terms, and ADR links                     |
-| `/llms-full.txt`                      | Full concatenated Markdown across all guide, `@systheme/time`, and component documentation pages                                                     |
-| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/guides/installation.md`, `/docs/packages/time/dst.md`, `/docs/components/adaptive-dropdown-menu.md`) |
-| `/r/registry.json` & `/r/<item>.json` | Static `shadcn` registry index and per-item JSON payloads                                                                                            |
+| Endpoint                              | Contents                                                                                                                                |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `/llms.txt`                           | Compact site index, all 96 registry items across Tiers 1–3, all 25 components, all 11 hooks, `GLOSSARY.md` terms, and ADR links         |
+| `/llms-full.txt`                      | Full concatenated Markdown across all guide, `@systheme/time`, and component documentation pages                                        |
+| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/guides/installation.md`, `/docs/packages/time/dst.md`, `/docs/components/menu-list.md`) |
+| `/r/registry.json` & `/r/<item>.json` | Static `shadcn` registry index and per-item JSON payloads                                                                               |
 
 ## One-Click AI Handoff
 
@@ -63,6 +63,4 @@ Use the **Copy Page** split button at the top right of any documentation page to
 - Open the current page in **Claude**, **ChatGPT**, **Cursor**, or **v0**: component pages send both the page's `.md` URL and its `/r/<slug>.json` payload to **Claude**, **ChatGPT**, and **Cursor** (and open `/r/<slug>.json` directly in **v0**), while guide and `@systheme/time` pages send the page's `.md` prompt.
 - Open the **MCP & llms.txt** modal to view the live `/llms.txt`, `/llms-full.txt`, and current `.md` endpoints alongside copyable local `components.json` registry and `shadcn mcp` client configuration snippets.
 
-<RelatedComponents
-  names={["command-panel", "adaptive-dropdown-menu", "time-picker"]}
-/>
+<RelatedComponents names={["command-panel", "menu-list", "time-picker"]} />

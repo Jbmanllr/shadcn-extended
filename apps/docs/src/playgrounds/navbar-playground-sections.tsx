@@ -571,7 +571,7 @@ const PRICING_TIERS = [
     cadence: "verified",
     summary: "Direct composition with menus, tooltips, and stock Sidebar.",
     highlights: [
-      "AdaptiveNavigationMenu Retraction Lock",
+      "NavList + NavigationMenu Retraction Lock",
       "HybridActionTooltip along layout.popupSide",
       "3 zero-coupling stock Sidebar patterns",
     ],

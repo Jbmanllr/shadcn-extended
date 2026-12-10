@@ -1,0 +1,332 @@
+---
+title: Menu List
+description: Overlay-agnostic touch-friendly menu list and polymorphic Menu* parts that render natively inside stock DropdownMenu, ContextMenu, and Menubar on desktop and as Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.
+component: menu-list
+related:
+  - adaptive
+  - drilldown
+  - by-input
+  - adaptive-action-bar
+status: new
+---
+
+<ComponentPreview name="menu-list-demo" />
+
+## When to use
+
+### Use when
+
+- You want a single shared menu subtree (`<MenuGroup>`, `<MenuLabel>`, `<MenuItem>`, `<MenuCheckboxItem>`, `<MenuRadioGroup>`, `<MenuRadioItem>`, `<MenuSeparator>`, `<MenuShortcut>`, `<MenuSub>`) that works natively inside stock `DropdownMenu`, `ContextMenu`, or `Menubar` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on mobile and touch viewports.
+- You want explicit choice between in-place multi-level drilldown (`subMode="drilldown"`, default) and stacked Base UI drawers (`subMode="nested-drawer"`) without maintaining parallel mobile and desktop item trees.
+- You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `useDrilldown()` so live **Surface Swaps** across **Breakpoints** preserve open state, focus, and selection.
+
+### Avoid when
+
+- You are building a structured site navigation tree with expandable sections and route links—use [`NavList`](/docs/components/nav-list) instead.
+- You need searchable single- or multi-select value pickers with staged drafts—use [`AdaptiveSelect`](/docs/components/adaptive-select) or [`AdaptiveCombobox`](/docs/components/adaptive-combobox) instead.
+
+## Installation
+
+<InstallTabs name="menu-list" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps only unmodified stock `button`, `drawer`, `dropdown-menu`, and `separator` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown)—zero icon-library dependencies.
+
+Runnable demo:
+
+<InstallTabs name="menu-list-demo" />
+
+## Usage
+
+### Adaptive `Drawer` ↔ Stock `DropdownMenu`
+
+Declare your `<Menu*>` items once and render them directly inside stock `<DropdownMenuContent>` on desktop and inside `<MenuList>` within `<Drawer>` (or `<Sheet>` / `<Dialog>`) on mobile. Switch `subMode` between `"drilldown"` and `"nested-drawer"` at any time:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuItem,
+  MenuLabel,
+  MenuList,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  type MenuListSubMode,
+} from "@/components/ui/menu-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+
+export function AdaptiveDocumentMenu({
+  subMode = "drilldown",
+}: {
+  subMode?: MenuListSubMode
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer", md: "dropdown" },
+  })
+  const drilldown = useDrilldown<string>({ defaultView: "root" })
+  const [pinned, setPinned] = useState(true)
+  const [density, setDensity] = useState("comfortable")
+
+  const drawerRootProps =
+    subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
+
+  const items = (
+    <>
+      <MenuGroup>
+        <MenuLabel>Document</MenuLabel>
+        <MenuItem onClick={() => console.log("Rename")}>
+          Rename
+          <MenuShortcut>⌘R</MenuShortcut>
+        </MenuItem>
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem onClick={() => console.log("Copy link")}>
+              Copy link
+            </MenuItem>
+            <MenuItem onClick={() => console.log("Export PDF")}>
+              Export PDF
+            </MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+      </MenuGroup>
+      <MenuSeparator />
+      <MenuCheckboxItem checked={pinned} onCheckedChange={setPinned}>
+        Pin to sidebar
+      </MenuCheckboxItem>
+      <MenuSeparator />
+      <MenuRadioGroup
+        value={density}
+        onValueChange={(next) => {
+          if (typeof next === "string") setDensity(next)
+        }}
+      >
+        <MenuRadioItem value="compact">Compact</MenuRadioItem>
+        <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
+      </MenuRadioGroup>
+    </>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...drawerRootProps}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Actions
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Actions</DrawerTitle>
+            </DrawerHeader>
+            <div className="p-3 pt-2">
+              <MenuList
+                subMode={subMode}
+                drilldown={drilldown}
+                onClose={overlay.close}
+              >
+                {items}
+              </MenuList>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+          <DropdownMenuTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Actions
+          </DropdownMenuTrigger>
+          <DropdownMenuContent {...overlay.content} align="start">
+            {items}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
+    />
+  )
+}
+```
+
+### Stock `ContextMenu` and `Menubar` Composition
+
+Outside `<MenuList>`, every polymorphic `<Menu*>` part reads `useMenuListContext() === null` and delegates directly to stock Base UI menu primitives—working identically inside stock `DropdownMenuContent`, `ContextMenuContent`, and `MenubarContent`:
+
+```tsx
+"use client"
+
+import { ByInput } from "@/components/ui/by-input"
+import { Button } from "@/components/ui/button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  MenuItem,
+  MenuList,
+  MenuSeparator,
+  MenuShortcut,
+} from "@/components/ui/menu-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function AdaptiveRowContextMenu() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "context-menu",
+    responsive: { base: "context-menu" },
+  })
+
+  const items = (
+    <>
+      <MenuItem onClick={() => console.log("Inspect")}>
+        Inspect
+        <MenuShortcut>⌘I</MenuShortcut>
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem variant="destructive" onClick={() => console.log("Remove")}>
+        Remove
+      </MenuItem>
+    </>
+  )
+
+  return (
+    <div className="flex items-center justify-between rounded-lg border p-3">
+      <ContextMenu>
+        <ContextMenuTrigger className="flex-1 text-sm">
+          Right-click this row on desktop
+        </ContextMenuTrigger>
+        <ContextMenuContent>{items}</ContextMenuContent>
+      </ContextMenu>
+
+      <ByInput
+        coarse={
+          <Drawer {...overlay.root} showSwipeHandle>
+            <DrawerTrigger
+              {...overlay.trigger}
+              render={
+                <Button variant="ghost" size="icon" aria-label="Row actions" />
+              }
+            >
+              ⋯
+            </DrawerTrigger>
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>Row actions</DrawerTitle>
+              </DrawerHeader>
+              <div className="p-3 pt-2">
+                <MenuList onClose={overlay.close}>{items}</MenuList>
+              </div>
+            </DrawerContent>
+          </Drawer>
+        }
+      />
+    </div>
+  )
+}
+```
+
+### Inside `Sheet`, `Dialog`, or Inline
+
+`<MenuList>` is completely overlay-agnostic: render it inside a stock `Sheet`, `Dialog`, or inline `Card` with `subMode="drilldown"` or `subMode="nested-drawer"`. Pass `drilldown.bindOverlay(...)` to the host overlay when using `subMode="drilldown"` so `Escape` and Android Back pop one submenu level at a time.
+
+## API Reference
+
+### `MenuList`
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuListProps"
+/>
+
+### `MenuSub`
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuSubProps"
+/>
+
+### `MenuItem`
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuItemProps"
+/>
+
+### `MenuCheckboxItem`
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuCheckboxItemProps"
+/>
+
+### `MenuRadioGroup` & `MenuRadioItem`
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuRadioGroupProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuRadioItemProps"
+/>
+
+## Accessibility & Keyboard Interactions
+
+| Key / Interaction         | Behavior                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ArrowDown` / `ArrowUp`   | Moves roving focus across enabled items within the active `<MenuList>` level while ignoring nested portals and editable inputs.                |
+| `Home` / `End`            | Jumps focus to the first or last enabled item in the active `<MenuList>` level.                                                                |
+| `ArrowRight` / `Enter`    | Opens the focused `<MenuSubTrigger>` into its drilldown view (`subMode="drilldown"`) or nested Base UI `Drawer` (`subMode="nested-drawer"`).   |
+| `Escape` / Android Back   | When `drilldown.bindOverlay()` is bound on the host overlay, pops one submenu level while `depth > 0` and closes the overlay at `depth === 0`. |
+| Touch & Pointer Restraint | Every `<MenuList>` item enforces `min-h-11` coarse-pointer hit targets; `<MenuShortcut>` hides automatically under `[@media(any-hover:none)]`. |
+
+## Source
+
+<ComponentSource name="menu-list" />
+
+## Related
+
+<RelatedComponents />

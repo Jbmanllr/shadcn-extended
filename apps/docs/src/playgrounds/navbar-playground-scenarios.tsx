@@ -43,12 +43,7 @@ import {
   type NavbarHandle,
   type NavbarProviderProps,
 } from "@/components/ui/navbar"
-import {
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuLink,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
+import { NavLink, NavSection } from "@/components/ui/nav-list"
 import {
   Sidebar,
   SidebarContent,
@@ -97,9 +92,9 @@ export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
   {
     id: "2",
     badge: "top · retractable",
-    title: "2 · SaaS / Docs top bar + AdaptiveNavigationMenu",
+    title: "2 · SaaS / Docs top bar + NavList",
     summary:
-      "Retractable top banner composing AdaptiveNavigationMenu with automatic Retraction Lock and fixed popups.",
+      "Retractable top banner composing NavList, stock NavigationMenu, and Adaptive with Retraction Lock.",
   },
   {
     id: "3",
@@ -782,27 +777,18 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
             <CompassIcon aria-hidden="true" />
             <NavbarLabel>Docs</NavbarLabel>
           </NavbarBrand>
-          <PlaygroundResponsiveNavMenu ariaLabel="Primary" indicator>
-            <AdaptiveNavigationMenuItem value="guides">
-              <AdaptiveNavigationMenuTrigger>
-                <NavbarLabel>Guides</NavbarLabel>
-              </AdaptiveNavigationMenuTrigger>
-              <AdaptiveNavigationMenuContent>
-                <div className="grid w-64 gap-1 p-2">
-                  <AdaptiveNavigationMenuLink href="#hero">
-                    Quickstart
-                  </AdaptiveNavigationMenuLink>
-                  <AdaptiveNavigationMenuLink href="#features">
-                    4-Edge Architecture
-                  </AdaptiveNavigationMenuLink>
-                </div>
-              </AdaptiveNavigationMenuContent>
-            </AdaptiveNavigationMenuItem>
-            <AdaptiveNavigationMenuItem>
-              <AdaptiveNavigationMenuLink href="#pricing">
-                <NavbarLabel>Pricing</NavbarLabel>
-              </AdaptiveNavigationMenuLink>
-            </AdaptiveNavigationMenuItem>
+          <PlaygroundResponsiveNavMenu ariaLabel="Primary" title="Docs">
+            <NavSection
+              value="guides"
+              title="Guides"
+              description="Quickstart and 4-edge architecture."
+            >
+              <NavLink href="#hero">Quickstart</NavLink>
+              <NavLink href="#features">4-Edge Architecture</NavLink>
+            </NavSection>
+            <NavLink href="#pricing">
+              <NavbarLabel>Pricing</NavbarLabel>
+            </NavLink>
           </PlaygroundResponsiveNavMenu>
         </>
       ),
