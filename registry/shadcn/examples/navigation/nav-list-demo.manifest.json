@@ -1,0 +1,30 @@
+{
+  "name": "nav-list-demo",
+  "type": "registry:component",
+  "title": "Nav List Demo",
+  "description": "Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.",
+  "dependencies": [],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "drawer",
+    "navigation-menu",
+    "toggle-group",
+    "Jbmanllr/systheme/adaptive",
+    "Jbmanllr/systheme/nav-list",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-drilldown"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/nav-list-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["navigation", "overlay", "responsive", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating polymorphic `<NavSection>` and `<NavLink>` composed inside `<Adaptive overlay={overlay} />` with stock `<NavigationMenu>` on desktop and `<Drawer>` + `<NavList>` (`accordion`, `drilldown`, `nested-drawer`) on mobile.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

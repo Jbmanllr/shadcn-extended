@@ -1,0 +1,29 @@
+{
+  "name": "nav-list",
+  "type": "registry:ui",
+  "title": "Nav List",
+  "description": "Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.",
+  "dependencies": ["cn"],
+  "registryDependencies": [
+    "accordion",
+    "button",
+    "drawer",
+    "navigation-menu",
+    "Jbmanllr/systheme/drilldown",
+    "Jbmanllr/systheme/use-drilldown",
+    "Jbmanllr/systheme/react-utils"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/nav-list.tsx",
+      "type": "registry:ui",
+      "target": "@ui/nav-list.tsx"
+    }
+  ],
+  "categories": ["navigation", "overlay", "responsive"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, and `useNavListContext` with zero icon-library dependencies. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
