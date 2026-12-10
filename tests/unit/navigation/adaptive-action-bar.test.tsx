@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { createRef } from "react"
+import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -262,8 +263,8 @@ describe("AdaptiveActionBar SSR", () => {
           />
           {/* @ts-expect-error -- Overflow supports only "dropdown" | "drawer" */}
           <AdaptiveActionBarOverflow responsive={{ base: "sheet" }} />
-          {/* @ts-expect-error -- Overflow does not accept sheetProps */}
           <AdaptiveActionBarOverflow
+            // @ts-expect-error -- Overflow does not accept sheetProps
             sheetProps={{ disablePointerDismissal: true }}
           />
           {/* @ts-expect-error -- Overflow does not accept sheetSurface */}
@@ -441,9 +442,11 @@ describe("AdaptiveActionBar SSR", () => {
             open
             responsive={{ base: "drawer-top", md: "drawer-top" }}
           >
-            <AdaptiveActionBarOverflow>
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow>
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -460,9 +463,11 @@ describe("AdaptiveActionBar SSR", () => {
             open
             responsive={{ base: "drawer-top", md: "drawer-top" }}
           >
-            <AdaptiveActionBarOverflow>
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow>
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -474,11 +479,13 @@ describe("AdaptiveActionBar SSR", () => {
       const bareDrawerHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
-            <AdaptiveActionBarOverflow
-              responsive={{ base: "drawer", lg: "dropdown" }}
-            >
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow
+                responsive={{ base: "drawer", lg: "dropdown" }}
+              >
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -490,11 +497,13 @@ describe("AdaptiveActionBar SSR", () => {
       const overrideDrawerHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
-            <AdaptiveActionBarOverflow
-              responsive={{ base: "drawer-bottom", lg: "dropdown" }}
-            >
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow
+                responsive={{ base: "drawer-bottom", lg: "dropdown" }}
+              >
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -509,15 +518,17 @@ describe("AdaptiveActionBar SSR", () => {
       const explicitInvalidNativeHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="base">
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
-            <AdaptiveActionBarOverflow
-              responsive={
-                {
-                  base: "native",
-                } as unknown as AdaptiveActionBarOverflowProps["responsive"]
-              }
-            >
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow
+                responsive={
+                  {
+                    base: "native",
+                  } as unknown as AdaptiveActionBarOverflowProps["responsive"]
+                }
+              >
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -551,9 +562,11 @@ describe("AdaptiveActionBar SSR", () => {
               md: "drawer-top",
             }}
           >
-            <AdaptiveActionBarOverflow>
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow>
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -574,9 +587,11 @@ describe("AdaptiveActionBar SSR", () => {
           }
         >
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
-            <AdaptiveActionBarOverflow>
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow>
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
@@ -597,16 +612,18 @@ describe("AdaptiveActionBar SSR", () => {
             open
             responsive={{ base: "drawer-top", sm: "drawer-top" }}
           >
-            <AdaptiveActionBarOverflow
-              responsive={
-                {
-                  base: "drawer-bottom",
-                  sm: "bogus-f3-explicit",
-                } as unknown as AdaptiveActionBarOverflowProps["responsive"]
-              }
-            >
-              <AdaptiveActionBarOverflowTrigger />
-            </AdaptiveActionBarOverflow>
+            <ToolbarPrimitive.Root>
+              <AdaptiveActionBarOverflow
+                responsive={
+                  {
+                    base: "drawer-bottom",
+                    sm: "bogus-f3-explicit",
+                  } as unknown as AdaptiveActionBarOverflowProps["responsive"]
+                }
+              >
+                <AdaptiveActionBarOverflowTrigger />
+              </AdaptiveActionBarOverflow>
+            </ToolbarPrimitive.Root>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )

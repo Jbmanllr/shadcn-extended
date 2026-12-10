@@ -222,20 +222,6 @@ export default defineConfig(
     },
   },
   {
-    // `AdaptiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
-    // class constants imported from `@/components/ui/nav-indicator-classes` onto host
-    // `NavigationMenuList` when `indicator` is enabled.
-    files: ["registry/shadcn/ui/navigation/adaptive-navigation-menu-core.tsx"],
-    rules: {
-      "shadcn/require-static-classes": [
-        "error",
-        {
-          ignoreImports: ["@/components/ui/navigation-menu"],
-        },
-      ],
-    },
-  },
-  {
     // `SheetSurfaceContent` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
     files: ["registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx"],
     rules: {

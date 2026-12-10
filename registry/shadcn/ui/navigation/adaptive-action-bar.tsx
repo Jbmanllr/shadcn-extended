@@ -77,6 +77,7 @@ import {
   isVerticalEdge,
   type OverlayDrawerOptions,
   type OverlayDrawerSnapPointsConfig,
+  type OverlaySurfaceRenderProp,
 } from "@/lib/overlay-surface-contract"
 import {
   renderInOptionalSlot,
@@ -537,10 +538,7 @@ export interface AdaptiveActionBarOverflowContentProps extends Omit<
   readonly showCloseButton?: boolean | undefined
   readonly className?: string | undefined
   readonly children?: ReactNode | undefined
-  readonly render?:
-    | MenuPrimitive.Popup.Props["render"]
-    | DrawerPrimitive.Popup.Props["render"]
-    | undefined
+  readonly render?: OverlaySurfaceRenderProp | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
@@ -590,8 +588,10 @@ export function AdaptiveActionBarOverflowContent({
         align={align}
         sideOffset={sideOffset}
         alignOffset={alignOffset}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
+        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : null)}
+        {...(ariaLabelledBy !== undefined
+          ? { "aria-labelledby": ariaLabelledBy }
+          : null)}
         render={render as MenuPrimitive.Popup.Props["render"]}
         className={className}
         {...props}
@@ -616,8 +616,12 @@ export function AdaptiveActionBarOverflowContent({
       data-non-modal={overflow.contentNonModal}
       data-surface="drawer"
       data-edge={overflow.edge}
-      aria-label={fallbackAriaLabel}
-      aria-labelledby={ariaLabelledBy}
+      {...(fallbackAriaLabel !== undefined
+        ? { "aria-label": fallbackAriaLabel }
+        : null)}
+      {...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : null)}
       render={render as DrawerPrimitive.Popup.Props["render"]}
       className={className}
       {...(props as Omit<
@@ -662,7 +666,7 @@ export function AdaptiveActionBarOverflowContent({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="absolute top-3 end-3 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+              className="absolute top-3 end-3 z-20 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
             />
           }
         >

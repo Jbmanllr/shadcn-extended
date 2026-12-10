@@ -27,12 +27,11 @@ interface DrilldownInternalContextValue {
   readonly registerViewElement: (node: HTMLDivElement | null) => () => void
 }
 
-const DrilldownContext = createContext<UseDrilldownResult<string> | null>(null)
-DrilldownContext.displayName = "<Drilldown>"
+const DrilldownContext =
+  /*#__PURE__*/ createContext<UseDrilldownResult<string> | null>(null)
 
 const DrilldownInternalContext =
-  createContext<DrilldownInternalContextValue | null>(null)
-DrilldownInternalContext.displayName = "<Drilldown>"
+  /*#__PURE__*/ createContext<DrilldownInternalContextValue | null>(null)
 
 function areStacksEqual(
   prev: readonly string[],

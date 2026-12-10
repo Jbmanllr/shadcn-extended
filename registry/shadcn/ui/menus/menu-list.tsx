@@ -104,14 +104,17 @@ type GroupLabelSetter = (
     string | undefined | ((prev: string | undefined) => string | undefined),
 ) => void
 
-const MenuListContext = createContext<MenuListContextValue | null>(null)
-MenuListContext.displayName = "<MenuList>"
-const MenuViewContext = createContext<MenuViewContextValue | null>(null)
-const MenuSubContext = createContext<MenuSubContextValue | null>(null)
-const MenuGroupLabelContext = createContext<GroupLabelSetter | null>(null)
-const MenuRadioGroupContext = createContext<MenuRadioGroupContextValue | null>(
+const MenuListContext =
+  /*#__PURE__*/ createContext<MenuListContextValue | null>(null)
+const MenuViewContext =
+  /*#__PURE__*/ createContext<MenuViewContextValue | null>(null)
+const MenuSubContext = /*#__PURE__*/ createContext<MenuSubContextValue | null>(
   null,
 )
+const MenuGroupLabelContext =
+  /*#__PURE__*/ createContext<GroupLabelSetter | null>(null)
+const MenuRadioGroupContext =
+  /*#__PURE__*/ createContext<MenuRadioGroupContextValue | null>(null)
 
 const MENU_ITEM_SELECTOR =
   '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
@@ -843,7 +846,12 @@ export type MenuShortcutProps = ComponentProps<typeof DropdownMenuShortcut>
 export function MenuShortcut({ className, ...props }: MenuShortcutProps) {
   const menuList = use(MenuListContext)
   if (menuList === null) {
-    return <DropdownMenuShortcut className={className} {...props} />
+    return (
+      <DropdownMenuShortcut
+        className={cn("[@media(any-hover:none)]:hidden", className)}
+        {...props}
+      />
+    )
   }
   return (
     <span

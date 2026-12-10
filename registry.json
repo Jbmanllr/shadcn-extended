@@ -436,7 +436,7 @@
         "responsive",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across ActionSheet menus and pickers.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across MenuList and pickers.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -871,182 +871,31 @@
       }
     },
     {
-      "name": "action-sheet-core",
-      "type": "registry:ui",
-      "title": "Action Sheet Core Foundation",
-      "description": "Shared Action Sheet menu context, surface adapter contracts, slot portal coordination, and DOM/keyboard utilities with zero Drawer, Sheet, Drilldown, Separator, or icon imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/action-sheet-core.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet core layer providing menu context, adapter interfaces, slot coordination, and DOM helpers with literal `0 B` `Drawer`, `Sheet`, `responsive-drilldown`, `Separator`, and icon dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "action-sheet-drawer-surface",
-      "type": "registry:ui",
-      "title": "Action Sheet Drawer Surface Foundation",
-      "description": "Default Drawer Action Sheet Surface module with native nested Base UI Drawer submenu stacking, separate named submenu/chrome exports for zero flat-menu retention, and zero Sheet or responsive-drilldown imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "drawer",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/action-sheet-items",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-drawer-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/action-sheet-drawer-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Default Drawer Action Sheet surface adapter (`actionSheetDrawerSurface`) plus separate named `ActionSheetDrawer*` chrome and nested Drawer submenu exports (`0 B` `sheet.tsx`, `0 B` `responsive-drilldown.tsx`).",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "action-sheet-items",
-      "type": "registry:ui",
-      "title": "Action Sheet Items Foundation",
-      "description": "Shared Action Sheet list, roving tabindex, accent-insensitive typeahead, groups, labels, selectable items, separators, and shortcuts with zero Drawer, Sheet, or Drilldown imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "separator",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/roving-core",
-        "Jbmanllr/systheme/runtime-primitives"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-items.tsx",
-          "type": "registry:ui",
-          "target": "@ui/action-sheet-items.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet item primitives (`ActionSheetList`, `ActionSheetItem`, `ActionSheetCheckboxItem`, `ActionSheetRadioGroup`, `ActionSheetRadioItem`, `ActionSheetGroup`, `ActionSheetLabel`, `ActionSheetSeparator`, `ActionSheetShortcut`) tree-shakeable per export with zero `Drawer`, `Sheet`, or `responsive-drilldown` imports.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "action-sheet-sheet-surface",
-      "type": "registry:ui",
-      "title": "Action Sheet Sheet Surface Foundation",
-      "description": "Opt-in Sheet Action Sheet Surface module owning stock Sheet, single-portal responsive-drilldown submenu navigation, and Escape level-pop interception with zero Drawer cross-imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "sheet",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/action-sheet-items",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-drilldown",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/action-sheet-sheet-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in Sheet Action Sheet surface adapter (`actionSheetSheetSurface`) passed via `sheetSurface={actionSheetSheetSurface}` to unlock `\"sheet\"` / `\"sheet-*\"` and single-portal drill-down navigation on adaptive menus.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-action-bar",
       "type": "registry:ui",
       "title": "Adaptive Action Bar",
-      "description": "Responsive adaptive action bar across bar and non-modal Drawer by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={sheetSurface} and Overflow menu composing AdaptiveDropdownMenu with opt-in sheetSurface={actionSheetSheetSurface}, encapsulating @base-ui/react/toolbar with a hoisted zero-listener default.",
+      "description": "Responsive adaptive action bar across bar and non-modal Drawer by default (0 B Sheet, 0 B responsive-drilldown) with opt-in sheetSurface={sheetSurface} and Overflow menu composing Adaptive, MenuList, and stock DropdownMenu/Drawer, encapsulating @base-ui/react/toolbar with a hoisted zero-listener default.",
       "dependencies": [
         "@base-ui/react",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
-        "button",
         "badge",
+        "button",
+        "drawer",
+        "dropdown-menu",
         "input",
-        "Jbmanllr/systheme/action-sheet-core",
+        "Jbmanllr/systheme/adaptive",
         "Jbmanllr/systheme/drawer-surface",
         "Jbmanllr/systheme/keyboard-shortcut-store",
+        "Jbmanllr/systheme/menu-list",
         "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/adaptive-dropdown-menu",
         "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-drilldown",
         "Jbmanllr/systheme/use-responsive-surface",
         "Jbmanllr/systheme/use-virtual-keyboard"
       ],
@@ -1068,7 +917,7 @@
         "toolbar",
         "action-bar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners) with `0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default, composes Overflow (`\"dropdown\" | \"drawer\"` by default, opt-in `sheetSurface={actionSheetSheetSurface}` for `\"sheet\"`) directly onto `AdaptiveDropdownMenu` with strict portal `CompositeList` isolation and flat-literal Drawer edge inheritance, supports opt-in `sheetSurface={sheetSurface}` on `AdaptiveActionBar` for zero-backdrop non-modal Sheet, and delegates fixed bottom `bar` virtual-keyboard inset tracking (`--action-bar-keyboard-inset`) to standalone `use-virtual-keyboard` with zero React re-renders. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners) with `0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default, composes Overflow (`\"dropdown\" | \"drawer\"`) via `<Adaptive>`, `useAdaptiveOverlay`, stock `DropdownMenu` / `Drawer`, and polymorphic `<MenuList>` with flat-literal Drawer edge inheritance and Escape suppression while open, supports opt-in `sheetSurface={sheetSurface}` on `AdaptiveActionBar` for zero-backdrop non-modal Sheet, and delegates fixed bottom `bar` virtual-keyboard inset tracking (`--action-bar-keyboard-inset`) to standalone `use-virtual-keyboard` with zero React re-renders. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1174,54 +1023,6 @@
         "picker"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with stock `Dialog`, `DrawerSurface`, and `useAdaptiveOverlay` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-context-menu",
-      "type": "registry:ui",
-      "title": "Adaptive Context Menu",
-      "description": "Responsive adaptive context menu across ContextMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface}, 2-stage Breakpoint x Input Capability arbitration, zero long-press default, universal right-click, CSS-first MobileTrigger with non-remounting Action Sheet portal, and full 15-part plus Action Sheet helper parity.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "context-menu",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/action-sheet-drawer-surface",
-        "Jbmanllr/systheme/action-sheet-items",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/menus/adaptive-context-menu-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-context-menu-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/menus/adaptive-context-menu.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-context-menu.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "context-menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, and `Button` primitives with split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` across `responsive` and `coarseSurface` via `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()`, `WebkitTouchCallout: \"default\"`, `select-auto`, and touch `contextmenu` guard), preserves right-click across all three Surfaces, provides a CSS-first `AdaptiveContextMenuMobileTrigger` (`>= 44x44px` touch hit area) that opens a non-remounting Action Sheet portal on `context-menu`, keeps `context-menu` unconditionally modal per Base UI while `modal` governs adapted `drawer` and `sheet` Surfaces (default `true`), and hides `AdaptiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1357,45 +1158,6 @@
       }
     },
     {
-      "name": "adaptive-dropdown-menu",
-      "type": "registry:ui",
-      "title": "Adaptive Dropdown Menu",
-      "description": "Responsive adaptive dropdown menu across DropdownMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface} for single-portal Sheet drill-down, full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, CSS-gated shortcuts, and detached handle support.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "dropdown-menu",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/action-sheet-drawer-surface",
-        "Jbmanllr/systheme/action-sheet-items",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/menus/adaptive-dropdown-menu.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-dropdown-menu.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "dropdown-menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu` and `Drawer` primitives with split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` and single-portal Sheet drill-down by passing `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Action Sheet Content (superseded whenever `AdaptiveDropdownMenuTitle` mounts), hides `AdaptiveDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-faceted-filter",
       "type": "registry:ui",
       "title": "Adaptive Faceted Filter",
@@ -1486,102 +1248,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-menubar",
-      "type": "registry:ui",
-      "title": "Adaptive Menubar",
-      "description": "Responsive adaptive menubar across Menubar and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface} for 2-level single-portal Sheet drill-down, full 16-export host Menubar parity, composable AdaptiveMenubarMobileTrigger, 5 opt-in Action Sheet helpers, cascading disabled state, and pure-CSS Input Capability adaptation.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "menubar",
-        "button",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/action-sheet-drawer-surface",
-        "Jbmanllr/systheme/action-sheet-items",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/roving-core",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/menus/adaptive-menubar.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-menubar.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "menubar"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, and `Button` primitives using split Action Sheet modules (`0 B` stock `Sheet` and `0 B` `responsive-drilldown` by default). Opt into `\"sheet\"` / `\"sheet-*\"` and 2-level single-portal Sheet drill-down by passing `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface`. Exports composable `AdaptiveMenubarMobileTrigger` (returning `null` on `menubar`, rendering host `DrawerTrigger`/`SheetTrigger` on Drawer/Sheet with an automatic `menuLabel` fallback when omitted) and derives `AdaptiveMenubar`, `AdaptiveMenubarTrigger`, and `AdaptiveMenubarContent` from host `Menubar` prop contracts. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `AdaptiveMenubarMenu` to prevent Base UI nested-menu warnings, hides `AdaptiveMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-navigation-menu",
-      "type": "registry:ui",
-      "title": "Adaptive Navigation Menu",
-      "description": "Responsive adaptive navigation menu across NavigationMenu, Drawer, and Sheet with decoupled Accordion (AdaptiveNavigationMenu) and tree-shakable Drilldown (AdaptiveNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "navigation-menu",
-        "accordion",
-        "button",
-        "drawer",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/responsive-drilldown",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface",
-        "Jbmanllr/systheme/bar-retraction-lock-context",
-        "Jbmanllr/systheme/nav-indicator-classes",
-        "Jbmanllr/systheme/use-nav-indicator"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-navigation-menu-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-navigation-menu-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-navigation-menu-parts.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-navigation-menu-parts.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-navigation-menu.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-navigation-menu.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "navigation-menu"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<AdaptiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<AdaptiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `DrilldownProvider` on Sheet.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {
@@ -2248,10 +1914,47 @@
       }
     },
     {
+      "name": "menu-list",
+      "type": "registry:ui",
+      "title": "Menu List",
+      "description": "Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "dropdown-menu",
+        "separator",
+        "Jbmanllr/systheme/dom-utils",
+        "Jbmanllr/systheme/drilldown",
+        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/systheme/roving-core",
+        "Jbmanllr/systheme/use-drilldown"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/menus/menu-list.tsx",
+          "type": "registry:ui",
+          "target": "@ui/menu-list.tsx"
+        }
+      ],
+      "categories": [
+        "menu",
+        "overlay",
+        "responsive"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext` with zero icon-library dependencies. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "nav-indicator-classes",
       "type": "registry:ui",
       "title": "Nav Indicator Classes",
-      "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling shared by Navbar and AdaptiveNavigationMenu.",
+      "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling used by Navbar.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -2265,10 +1968,45 @@
         "responsive",
         "navigation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) shared by `Navbar` and `AdaptiveNavigationMenu`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) used by `Navbar`.",
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "nav-list",
+      "type": "registry:ui",
+      "title": "Nav List",
+      "description": "Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "accordion",
+        "button",
+        "drawer",
+        "navigation-menu",
+        "Jbmanllr/systheme/drilldown",
+        "Jbmanllr/systheme/use-drilldown",
+        "Jbmanllr/systheme/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/navigation/nav-list.tsx",
+          "type": "registry:ui",
+          "target": "@ui/nav-list.tsx"
+        }
+      ],
+      "categories": [
+        "navigation",
+        "overlay",
+        "responsive"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, and `useNavListContext` with zero icon-library dependencies. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -2382,7 +2120,7 @@
         "navigation",
         "navbar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarTrigger`, `NavbarClose`, `createNavbarHandle`, `NavbarAccessory`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, on-demand `toggleable` lifecycle with global LIFO `Escape` and opt-in shortcuts (`keyboard-shortcut-store`), iOS 26 scroll-minimizable bottom bars (`minimizable`), 4-edge dual-scope `NavbarAccessory`, bottom virtual-keyboard handling (`keyboardBehavior` via `use-virtual-keyboard`), Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `AdaptiveNavigationMenu`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarTrigger`, `NavbarClose`, `createNavbarHandle`, `NavbarAccessory`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, on-demand `toggleable` lifecycle with global LIFO `Escape` and opt-in shortcuts (`keyboard-shortcut-store`), iOS 26 scroll-minimizable bottom bars (`minimizable`), 4-edge dual-scope `NavbarAccessory`, bottom virtual-keyboard handling (`keyboardBehavior` via `use-virtual-keyboard`), Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and `BarRetractionLockContext` coordination with nested navigation overlays.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -2977,40 +2715,6 @@
       }
     },
     {
-      "name": "adaptive-context-menu-demo",
-      "type": "registry:component",
-      "title": "Adaptive Context Menu Demo",
-      "description": "Runnable 2-stage AdaptiveContextMenu demo showcasing a SaaS row card with selectable text, universal right-click, explicit MobileTrigger, checkbox and radio items, and nested submenus.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "card",
-        "Jbmanllr/systheme/action-sheet-sheet-surface",
-        "Jbmanllr/systheme/adaptive-context-menu"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/menus/adaptive-context-menu-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "context-menu",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveContextMenu` showcasing selectable text, universal right-click, explicit `MobileTrigger`, and 2-stage Breakpoint x Input Capability adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "adaptive-date-picker-demo",
       "type": "registry:component",
       "title": "Adaptive Date Picker Demo",
@@ -3143,38 +2847,6 @@
       }
     },
     {
-      "name": "adaptive-dropdown-menu-demo",
-      "type": "registry:component",
-      "title": "Adaptive Dropdown Menu Demo",
-      "description": "Runnable 3-way AdaptiveDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/action-sheet-sheet-surface",
-        "Jbmanllr/systheme/adaptive-dropdown-menu"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/menus/adaptive-dropdown-menu-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "dropdown-menu",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-faceted-filter-demo",
       "type": "registry:component",
       "title": "Adaptive Faceted Filter Demo",
@@ -3241,67 +2913,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-menubar-demo",
-      "type": "registry:component",
-      "title": "Adaptive Menubar Demo",
-      "description": "Runnable 3-way AdaptiveMenubar demo showcasing File, Edit, and View application menus with CheckboxItem, RadioGroup/RadioItem, nested Sub menus, shortcuts, and disabled items.",
-      "dependencies": [],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/action-sheet-sheet-surface",
-        "Jbmanllr/systheme/adaptive-menubar"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/menus/adaptive-menubar-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "menu",
-        "menubar",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveMenubar` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-navigation-menu-demo",
-      "type": "registry:component",
-      "title": "Adaptive Navigation Menu Demo",
-      "description": "Runnable AdaptiveNavigationMenu and AdaptiveNavigationMenuDrilldown demo showcasing Accordion and Drilldown roots, top-level links, multi-level nested mega-menus, and opt-in Panel, Header, Title, Description, and Footer shells.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-navigation-menu"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/navigation/adaptive-navigation-menu-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "navigation-menu",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveNavigationMenu` (Accordion) and `AdaptiveNavigationMenuDrilldown` across Drawer, Sheet, and NavigationMenu Surfaces.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {
@@ -3632,20 +3243,94 @@
       }
     },
     {
+      "name": "menu-list-demo",
+      "type": "registry:component",
+      "title": "Menu List Demo",
+      "description": "Runnable MenuList demo rendering one shared polymorphic Menu* subtree across stock DropdownMenu on desktop, MenuList in Drawer (with live drilldown vs nested-drawer toggle), and MenuList in stock Dialog.",
+      "dependencies": [],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "dialog",
+        "drawer",
+        "dropdown-menu",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/menu-list",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-drilldown"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/menus/menu-list-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "menu",
+        "overlay",
+        "responsive",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example composing `<MenuList>` and polymorphic `<Menu*>` parts inside `<Adaptive overlay={overlay} />` (Drawer + DropdownMenu) and stock `<Dialog>`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "nav-list-demo",
+      "type": "registry:component",
+      "title": "Nav List Demo",
+      "description": "Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.",
+      "dependencies": [],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "drawer",
+        "navigation-menu",
+        "toggle-group",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/nav-list",
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-drilldown"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/navigation/nav-list-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "navigation",
+        "overlay",
+        "responsive",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating polymorphic `<NavSection>` and `<NavLink>` composed inside `<Adaptive overlay={overlay} />` with stock `<NavigationMenu>` on desktop and `<Drawer>` + `<NavList>` (`accordion`, `drilldown`, `nested-drawer`) on mobile.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "navbar-demo",
       "type": "registry:component",
       "title": "Navbar Demo",
-      "description": "Runnable 5-view Navbar demo covering scenarios 1-11 from the unified 4-edge matrix: hero morph-pill & SaaS AdaptiveNavigationMenu top bars, iOS 26 floating/retractable/minimizable bottom pills with NavbarAccessory, NavbarBadge, and NavbarSeparator, on-demand toggleable & floating lateral bars, anchored & single-tree adaptive Navigation Rails, and dual Navbar instances with cross-bar createNavbarHandle().",
+      "description": "Runnable 5-view Navbar demo covering scenarios 1-11 from the unified 4-edge matrix: hero morph-pill & SaaS NavList top bars, iOS 26 floating/retractable/minimizable bottom pills with NavbarAccessory, NavbarBadge, and NavbarSeparator, on-demand toggleable & floating lateral bars, anchored & single-tree adaptive Navigation Rails, and dual Navbar instances with cross-bar createNavbarHandle().",
       "dependencies": [
         "lucide-react"
       ],
       "registryDependencies": [
         "badge",
         "button",
+        "drawer",
+        "navigation-menu",
         "toggle-group",
+        "Jbmanllr/systheme/adaptive",
+        "Jbmanllr/systheme/bar-retraction-lock-context",
+        "Jbmanllr/systheme/nav-list",
         "Jbmanllr/systheme/navbar",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-navigation-menu"
+        "Jbmanllr/systheme/use-adaptive-overlay"
       ],
       "files": [
         {
@@ -3659,7 +3344,7 @@
         "navbar",
         "demo"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Self-contained scrollable 5-view demo for `Navbar` showcasing scenarios 1-11 across `top`, `bottom`, `left`, and `right` Edge Directions, `NavbarBadge`, `NavbarSeparator`, `NavbarAccessory`, `createNavbarHandle()`, and `AdaptiveNavigationMenu` composition.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Self-contained scrollable 5-view demo for `Navbar` showcasing scenarios 1-11 across `top`, `bottom`, `left`, and `right` Edge Directions, `NavbarBadge`, `NavbarSeparator`, `NavbarAccessory`, `createNavbarHandle()`, and polymorphic `NavList` composition inside `<Adaptive>`.",
       "meta": {
         "base": "base",
         "tier": 3

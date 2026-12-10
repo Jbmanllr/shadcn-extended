@@ -59,14 +59,14 @@ interface NavDrilldownScope {
   readonly backLabel: string | undefined
 }
 
-const NavListContext = createContext<NavListContextValue | null>(null)
-NavListContext.displayName = "<NavList>"
+const NavListContext = /*#__PURE__*/ createContext<NavListContextValue | null>(
+  null,
+)
 
-const NavSectionInsideContext = createContext<boolean>(false)
-NavSectionInsideContext.displayName = "<NavSection>"
+const NavSectionInsideContext = /*#__PURE__*/ createContext<boolean>(false)
 
-const NavDrilldownScopeContext = createContext<NavDrilldownScope | null>(null)
-NavDrilldownScopeContext.displayName = "<NavList mode='drilldown'>"
+const NavDrilldownScopeContext =
+  /*#__PURE__*/ createContext<NavDrilldownScope | null>(null)
 
 function ChevronRightIcon({ className }: { readonly className?: string }) {
   return (

@@ -524,7 +524,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Packages",
       "Families",
       "Overlays 3",
-      "Menus 3",
+      "Menus 1",
       "Navigation 4",
       "Layout 2",
       "Pickers 15",
@@ -1557,7 +1557,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain('data-sidebar-variant-option="inset"')
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
-    expect(html).toContain("Adaptive Dropdown Menu")
+    expect(html).toContain("Menu List")
   })
 
   it("extracts plain text from ReactNode TOC headings and preloads MDX without calling serializePageTree in clientLoader", async () => {
