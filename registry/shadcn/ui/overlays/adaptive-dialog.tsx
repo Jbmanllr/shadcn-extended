@@ -502,15 +502,21 @@ function AdaptiveDialog<
         ? overlay.activeTriggerId
         : undefined
 
+  const activeTriggerIdRef = useRef(overlay.activeTriggerId)
+  useIsomorphicLayoutEffect(() => {
+    activeTriggerIdRef.current = overlay.activeTriggerId
+  })
+
   const getDismissTriggerElement = useCallback((): HTMLElement | null => {
-    if (handle !== undefined && overlay.activeTriggerId !== null) {
-      const registeredEl = handle.getTrigger(overlay.activeTriggerId)?.element
+    const currentTriggerId = activeTriggerIdRef.current
+    if (handle !== undefined && currentTriggerId !== null) {
+      const registeredEl = handle.getTrigger(currentTriggerId)?.element
       if (registeredEl != null && registeredEl.isConnected) {
         return registeredEl
       }
     }
     return overlay.triggerRef.current
-  }, [handle, overlay.activeTriggerId, overlay.triggerRef])
+  }, [handle, overlay.triggerRef])
 
   const rootOnOpenChangeRef = useRef(rootProps.onOpenChange)
   useIsomorphicLayoutEffect(() => {
