@@ -31,7 +31,7 @@ State-agnostic single-date picker (`Date | undefined`) adapting across **Popover
 <InstallTabs name="adaptive-date-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.1.0` (consumed strictly via subpath `@systheme/time/*` imports; `date-fns/*` is demo-only).
-- **Unmodified host primitives**: Official host primitives (`calendar`, `popover`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`calendar`, `popover`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed only when you add `sheet-surface` and pass `sheetSurface={sheetSurface}`).
 
 Runnable demo:
 
@@ -39,11 +39,14 @@ Runnable demo:
 
 ## Usage
 
+### Default (Popover + Drawer, 0 B Sheet)
+
+Adapts between a bottom **Drawer** below `md` and a **Popover** at `md+` with `0 B` stock `Sheet` in your bundle.
+
 ```tsx
 "use client"
 
 import { useState } from "react"
-import { addDays } from "date-fns/addDays"
 import { CalendarIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -51,18 +54,55 @@ import {
   AdaptiveDatePicker,
   AdaptiveDatePickerCalendar,
   AdaptiveDatePickerContent,
-  AdaptiveDatePickerDescription,
   AdaptiveDatePickerFooter,
   AdaptiveDatePickerHeader,
-  AdaptiveDatePickerPreset,
-  AdaptiveDatePickerPresets,
   AdaptiveDatePickerTitle,
+  AdaptiveDatePickerTrigger,
+  AdaptiveDatePickerValue,
+} from "@/components/ui/adaptive-date-picker"
+
+export function ScheduleDatePicker() {
+  const [date, setDate] = useState<Date | undefined>(undefined)
+
+  return (
+    <AdaptiveDatePicker value={date} onValueChange={setDate}>
+      <AdaptiveDatePickerTrigger render={<Button variant="outline" />}>
+        <CalendarIcon data-icon="inline-start" aria-hidden="true" />
+        <AdaptiveDatePickerValue placeholder="Pick a date" />
+      </AdaptiveDatePickerTrigger>
+      <AdaptiveDatePickerContent align="start">
+        <AdaptiveDatePickerHeader>
+          <AdaptiveDatePickerTitle>Schedule date</AdaptiveDatePickerTitle>
+        </AdaptiveDatePickerHeader>
+        <AdaptiveDatePickerCalendar />
+        <AdaptiveDatePickerFooter />
+      </AdaptiveDatePickerContent>
+    </AdaptiveDatePicker>
+  )
+}
+```
+
+### With Opt-In Sheet (3-Way Adaptation)
+
+Install `sheet-surface` and pass `sheetSurface={sheetSurface}` to unlock `"sheet"` tiers in `responsive`.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { CalendarIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveDatePicker,
+  AdaptiveDatePickerCalendar,
+  AdaptiveDatePickerContent,
   AdaptiveDatePickerTrigger,
   AdaptiveDatePickerValue,
 } from "@/components/ui/adaptive-date-picker"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 
-export function Example() {
+export function ThreeWayDatePicker() {
   const [date, setDate] = useState<Date | undefined>(undefined)
 
   return (
@@ -73,37 +113,72 @@ export function Example() {
       onValueChange={setDate}
     >
       <AdaptiveDatePickerTrigger render={<Button variant="outline" />}>
-        <CalendarIcon data-icon="inline-start" />
+        <CalendarIcon data-icon="inline-start" aria-hidden="true" />
         <AdaptiveDatePickerValue placeholder="Pick a date" />
       </AdaptiveDatePickerTrigger>
       <AdaptiveDatePickerContent align="start">
-        <AdaptiveDatePickerHeader>
-          <AdaptiveDatePickerTitle>Schedule date</AdaptiveDatePickerTitle>
-          <AdaptiveDatePickerDescription>
-            Choose a target date or pick a quick preset.
-          </AdaptiveDatePickerDescription>
-        </AdaptiveDatePickerHeader>
-        <AdaptiveDatePickerPresets aria-label="Quick presets">
-          <AdaptiveDatePickerPreset value={(today) => today}>
-            Today
-          </AdaptiveDatePickerPreset>
-          <AdaptiveDatePickerPreset value={(today) => addDays(today, 1)}>
-            Tomorrow
-          </AdaptiveDatePickerPreset>
-          <AdaptiveDatePickerPreset value={(today) => addDays(today, 7)}>
-            In 7 days
-          </AdaptiveDatePickerPreset>
-        </AdaptiveDatePickerPresets>
-        <AdaptiveDatePickerCalendar
-          captionLayout="dropdown"
-          navLayout="after"
-        />
-        <AdaptiveDatePickerFooter />
+        <AdaptiveDatePickerCalendar />
       </AdaptiveDatePickerContent>
     </AdaptiveDatePicker>
   )
 }
 ```
+
+### Static Inline & Stock Composition
+
+Render stock `<Calendar mode="single" />` directly for `0 B` overlay overhead, or compose it inside unmodified stock `Drawer` and `Popover` with `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockComposedDatePicker() {
+  const [date, setDate] = useState<Date | undefined>(undefined)
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = (
+    <Button variant="outline">
+      {date ? date.toLocaleDateString() : "Pick a date"}
+    </Button>
+  )
+  const calendar = <Calendar mode="single" selected={date} onSelect={setDate} />
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick a date">
+            {calendar}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-auto p-0">
+            {calendar}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you add text inputs inside a stock bottom `Drawer`, swap `<DrawerContent>` for `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
 
 ## Composition
 

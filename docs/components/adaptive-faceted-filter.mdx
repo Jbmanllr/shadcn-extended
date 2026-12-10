@@ -34,7 +34,7 @@ related:
 <InstallTabs name="adaptive-faceted-filter" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `badge`, `button`, `input-group`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `badge`, `button`, `input-group`, `separator`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed only when you add `sheet-surface` and pass `sheetSurface={sheetSurface}`).
 - **Strictly capability-isolated**: installing `adaptive-faceted-filter` standalone never pulls `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.
 - **Optional zero-dependency hooks** for remote async search or 1,000+ item virtualization:
 
@@ -44,94 +44,187 @@ related:
 
 ## Usage
 
+### Default (Popover + Drawer, 0 B Sheet)
+
+Adapts between a bottom **Drawer** below `md` and a **Popover** at `md+` with `0 B` stock `Sheet` in your bundle.
+
 ```tsx
 "use client"
 
 import { useState } from "react"
-import {
-  CheckCircle2Icon,
-  CircleDashedIcon,
-  CircleIcon,
-  ClockIcon,
-} from "lucide-react"
 
 import {
   AdaptiveFacetedFilter,
   AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterDescription,
-  AdaptiveFacetedFilterEmpty,
   AdaptiveFacetedFilterFooter,
-  AdaptiveFacetedFilterHeader,
   AdaptiveFacetedFilterInput,
   AdaptiveFacetedFilterItem,
   AdaptiveFacetedFilterList,
-  AdaptiveFacetedFilterSelectAll,
-  AdaptiveFacetedFilterTitle,
   AdaptiveFacetedFilterTrigger,
-  AdaptiveFacetedFilterTriggerClear,
-  AdaptiveFacetedFilterTriggerGroup,
   createFacetItems,
 } from "@/components/ui/adaptive-faceted-filter"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 
-const STATUS_ITEMS = createFacetItems([
-  { value: "backlog", label: "Backlog", count: 14, icon: <CircleDashedIcon /> },
-  { value: "todo", label: "Todo", count: 9, icon: <CircleIcon /> },
-  { value: "in-progress", label: "In Progress", count: 6, icon: <ClockIcon /> },
-  { value: "done", label: "Done", count: 23, icon: <CheckCircle2Icon /> },
+const ITEMS = createFacetItems([
+  { value: "todo", label: "Todo", count: 9 },
+  { value: "done", label: "Done", count: 23 },
 ])
 
-export function Example() {
-  const [statuses, setStatuses] = useState<string[]>(["todo"])
+export function StatusFilter() {
+  const [value, setValue] = useState<string[]>(["todo"])
 
   return (
     <AdaptiveFacetedFilter
       title="Status"
-      items={STATUS_ITEMS}
-      value={statuses}
-      onValueChange={setStatuses}
-      resetValue={["todo"]}
-      maxSelection={3}
-      selectedOrder="pinned-on-open"
-      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
-      sheetSurface={sheetSurface}
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
     >
-      <AdaptiveFacetedFilterTriggerGroup>
-        <AdaptiveFacetedFilterTrigger maxBadges={2} />
-        <AdaptiveFacetedFilterTriggerClear aria-label="Clear Status" />
-      </AdaptiveFacetedFilterTriggerGroup>
+      <AdaptiveFacetedFilterTrigger maxBadges={2} />
       <AdaptiveFacetedFilterContent>
-        <AdaptiveFacetedFilterHeader>
-          <AdaptiveFacetedFilterTitle>
-            Filter by status
-          </AdaptiveFacetedFilterTitle>
-          <AdaptiveFacetedFilterDescription>
-            Select up to 3 workflow statuses.
-          </AdaptiveFacetedFilterDescription>
-        </AdaptiveFacetedFilterHeader>
         <AdaptiveFacetedFilterInput placeholder="Filter status..." />
-        <AdaptiveFacetedFilterSelectAll />
         <AdaptiveFacetedFilterList>
           {(item) => (
-            <AdaptiveFacetedFilterItem
-              key={item.value}
-              value={item.value}
-              icon={item.icon}
-              count={item.count}
-            >
+            <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
               {item.label}
             </AdaptiveFacetedFilterItem>
           )}
         </AdaptiveFacetedFilterList>
-        <AdaptiveFacetedFilterEmpty>
-          No matching statuses.
-        </AdaptiveFacetedFilterEmpty>
         <AdaptiveFacetedFilterFooter />
       </AdaptiveFacetedFilterContent>
     </AdaptiveFacetedFilter>
   )
 }
 ```
+
+### With Opt-In Sheet (3-Way Adaptation)
+
+Install `sheet-surface` and pass `sheetSurface={sheetSurface}` to unlock `"sheet"` tiers in `responsive`.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterFooter,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
+  AdaptiveFacetedFilterTrigger,
+  createFacetItems,
+} from "@/components/ui/adaptive-faceted-filter"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+const ITEMS = createFacetItems([
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+])
+
+export function ThreeWayStatusFilter() {
+  const [value, setValue] = useState<string[]>([])
+
+  return (
+    <AdaptiveFacetedFilter
+      title="Status"
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveFacetedFilterTrigger />
+      <AdaptiveFacetedFilterContent>
+        <AdaptiveFacetedFilterList>
+          {(item) => (
+            <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </AdaptiveFacetedFilterItem>
+          )}
+        </AdaptiveFacetedFilterList>
+        <AdaptiveFacetedFilterFooter />
+      </AdaptiveFacetedFilterContent>
+    </AdaptiveFacetedFilter>
+  )
+}
+```
+
+### Static Inline & Stock Composition
+
+Render [FacetedFilterInline](/docs/components/faceted-filter) standalone for `0 B` overlay overhead, or compose it inside stock `Drawer` and `Popover` with `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  FacetedFilterInline,
+  FacetedFilterItem,
+  FacetedFilterList,
+  createFacetItems,
+} from "@/components/ui/faceted-filter"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const ITEMS = createFacetItems([
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+])
+
+export function ComposedStatusFilter() {
+  const [value, setValue] = useState<string[]>([])
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = <Button variant="outline">Status ({value.length})</Button>
+  const body = (
+    <FacetedFilterInline
+      title="Status"
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
+    >
+      <FacetedFilterList>
+        {(item) => (
+          <FacetedFilterItem key={item.value} value={item.value}>
+            {item.label}
+          </FacetedFilterItem>
+        )}
+      </FacetedFilterList>
+    </FacetedFilterInline>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Status">
+            {body}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-64 p-0">
+            {body}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you include `<FacetedFilterInput>` inside a stock bottom `Drawer`, swap `<DrawerContent>` for `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
 
 ## Composition
 
