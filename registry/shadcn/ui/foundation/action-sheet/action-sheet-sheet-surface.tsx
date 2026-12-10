@@ -271,7 +271,6 @@ export function ActionSheetSheetContent({
   const titleStore = titleStoreProp ?? ownTitleStore
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const mergedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
   const mergedLeadingSlotRef = useMergedRefs<HTMLDivElement>(
@@ -288,23 +287,44 @@ export function ActionSheetSheetContent({
       ? defaultAriaLabel
       : undefined
 
-  useIsomorphicLayoutEffect(() => {
-    const syncTitleAria = () => {
-      const snapshot = titleStore.getSnapshot()
-      syncActionSheetTitleAria({
-        popup: popupRef.current,
-        list: listRef.current,
-        hasMountedTitle: snapshot.hasMountedTitle,
-        titleId: snapshot.titleId,
-        ariaLabel,
-        ariaLabelledBy,
-        fallbackAriaLabel,
-      })
-    }
+  const syncTitleAria = useCallback(() => {
+    const snapshot = titleStore.getSnapshot()
+    syncActionSheetTitleAria({
+      popup: popupRef.current,
+      list: listRef.current,
+      hasMountedTitle: snapshot.hasMountedTitle,
+      titleId: snapshot.titleId,
+      ariaLabel,
+      ariaLabelledBy,
+      fallbackAriaLabel,
+    })
+  }, [ariaLabel, ariaLabelledBy, fallbackAriaLabel, titleStore])
 
+  const syncTitleAriaRef = useRef(syncTitleAria)
+  useIsomorphicLayoutEffect(() => {
+    syncTitleAriaRef.current = syncTitleAria
+  }, [syncTitleAria])
+
+  const attachPopupRef = useCallback((node: HTMLDivElement | null) => {
+    popupRef.current = node
+    if (node !== null) {
+      syncTitleAriaRef.current()
+    }
+  }, [])
+
+  const attachListRef = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node
+    if (node !== null) {
+      syncTitleAriaRef.current()
+    }
+  }, [])
+
+  const mergedPopupRef = useMergedRefs<HTMLDivElement>(attachPopupRef, ref)
+
+  useIsomorphicLayoutEffect(() => {
     syncTitleAria()
     return titleStore.subscribe(syncTitleAria)
-  }, [ariaLabel, ariaLabelledBy, fallbackAriaLabel, resolvedOpen, titleStore])
+  }, [resolvedOpen, syncTitleAria, titleStore])
 
   const initialPopupAriaLabel =
     ariaLabel ?? (ariaLabelledBy === undefined ? fallbackAriaLabel : undefined)
@@ -332,7 +352,7 @@ export function ActionSheetSheetContent({
     listAriaProps = { "aria-label": fallbackAriaLabel }
   }
 
-  return (
+  const surfaceContent = (
     <ActionSheetSlotsProvider
       leadingSlot={leadingSlot}
       trailingSlot={trailingSlot}
@@ -383,7 +403,7 @@ export function ActionSheetSheetContent({
           />
           <SheetSurfaceBody dataSlot={bodyDataSlot} edge={resolvedEdge}>
             <ActionSheetList
-              ref={listRef}
+              ref={attachListRef}
               loopFocus={resolvedLoopFocus}
               rovingStore={rovingStore}
               listRuntimeRef={listRuntimeRef}
@@ -402,6 +422,20 @@ export function ActionSheetSheetContent({
       </SheetSurfaceContent>
     </ActionSheetSlotsProvider>
   )
+
+  return menuContext === null ? (
+    <ActionSheetMenuProvider
+      surface="sheet"
+      edge={resolvedEdge}
+      open={resolvedOpen}
+      modal={resolvedModal}
+      loopFocus={resolvedLoopFocus}
+    >
+      {surfaceContent}
+    </ActionSheetMenuProvider>
+  ) : (
+    surfaceContent
+  )
 }
 
 export function ActionSheetSheetHeader({
@@ -413,16 +447,7 @@ export function ActionSheetSheetHeader({
 }: ActionSheetChromeHeaderProps) {
   const edge = useResolvedSheetEdge(edgeProp)
   const slotElements = useActionSheetSlotElements()
-  const slotActions = useActionSheetSlotActions()
   const slotShowClose = useActionSheetShowCloseButton()
-  const registerLeading = slotActions?.registerLeading
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerLeading === undefined) {
-      return
-    }
-    return registerLeading()
-  }, [registerLeading])
 
   const content = (
     <ActionSheetInsideHeaderContext value={true}>
@@ -460,7 +485,6 @@ export function ActionSheetSheetTitle({
   const localRef = useRef<HTMLHeadingElement | null>(null)
 
   const registerTitle = slotActions?.registerTitle
-  const registerLeading = slotActions?.registerLeading
   const needsSlotPortal = !insideHeader && slotElements !== null
   const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
   const {
@@ -510,18 +534,7 @@ export function ActionSheetSheetTitle({
         element.setAttribute("data-action-sheet-leading", "")
       }
     }
-    if (registerLeading === undefined || hiddenChrome) {
-      return
-    }
-    return registerLeading()
-  }, [
-    canRender,
-    insideHeader,
-    props.hidden,
-    registerLeading,
-    render,
-    resolvedClassName,
-  ])
+  }, [canRender, insideHeader, props.hidden, render, resolvedClassName])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetTitle",
@@ -564,11 +577,9 @@ export function ActionSheetSheetDescription({
 }: ActionSheetChromeDescriptionProps) {
   const edge = useResolvedSheetEdge(edgeProp)
   const insideHeader = use(ActionSheetInsideHeaderContext)
-  const slotActions = useActionSheetSlotActions()
   const slotElements = useActionSheetSlotElements(!insideHeader)
   const localRef = useRef<HTMLParagraphElement | null>(null)
   const mergedRef = useMergedRefs<HTMLParagraphElement>(localRef, ref)
-  const registerLeading = slotActions?.registerLeading
   const needsSlotPortal = !insideHeader && slotElements !== null
   const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
   const resolvedClassName = resolveEmptyStateClassName(className)
@@ -599,18 +610,7 @@ export function ActionSheetSheetDescription({
         element.setAttribute("data-action-sheet-leading", "")
       }
     }
-    if (registerLeading === undefined || hiddenChrome) {
-      return
-    }
-    return registerLeading()
-  }, [
-    canRender,
-    insideHeader,
-    props.hidden,
-    registerLeading,
-    render,
-    resolvedClassName,
-  ])
+  }, [canRender, insideHeader, props.hidden, render, resolvedClassName])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetDescription",
@@ -653,15 +653,6 @@ export function ActionSheetSheetFooter({
 }: ActionSheetChromeFooterProps) {
   const edge = useResolvedSheetEdge(edgeProp)
   const slotElements = useActionSheetSlotElements()
-  const slotActions = useActionSheetSlotActions()
-  const registerTrailing = slotActions?.registerTrailing
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerTrailing === undefined) {
-      return
-    }
-    return registerTrailing()
-  }, [registerTrailing])
 
   const content = (
     <ActionSheetInsideFooterContext value={true}>
@@ -1499,7 +1490,8 @@ export function ActionSheetSheetSubContent({
         data-slot="action-sheet-sub-content"
         data-active={subState.isActive ? "" : undefined}
         hidden={!subState.isActive}
-        className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+        // eslint-disable-next-line shadcn/no-arbitrary-values -- ActionSheetSheetSubContent narrows Sheet drill-down transitions explicitly to translate,opacity
+        className="flex min-h-0 flex-1 flex-col transition-[translate,opacity] duration-150 ease-out starting:translate-x-2 rtl:starting:-translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
         onKeyDown={handleSubContainerKeyDown}
       >
         <DrilldownSubHeader
