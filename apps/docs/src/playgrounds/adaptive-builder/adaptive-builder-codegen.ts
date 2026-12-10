@@ -2,1504 +2,1708 @@ import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
   BUILDER_BREAKPOINTS,
-  componentSupportsBreadcrumbTrail,
-  componentSupportsDrilldown,
-  componentSupportsOverlayContent,
-  configSupportsOverlayContent,
   configUsesBreadcrumbCollapse,
-  configUsesDrilldown,
   configUsesOverlay,
-  configUsesSelection,
-  configUsesStagedValue,
   edgeToSwipeDirection,
-  resolveOverlayContent,
+  getEffectiveBreadcrumbCollapseMap,
+  pairUsesDrilldown,
+  pairUsesStagedValueHook,
+  resolveBuilderCascade,
   type AdaptiveBuilderConfig,
-  type BuilderComponentId,
-  type BuilderMenuSubMode,
-  type BuilderNavMode,
-  type BuilderOverlayContentId,
-  type BuilderSlotAssignment,
+  type BuilderContainerAssignment,
+  type BuilderContentId,
+  type EffectiveBuilderPair,
+  type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 
-interface CodegenFlags {
+type StagedStateKey =
+  | "faceted-filter"
+  | "framework"
+  | "calendar"
+  | "calendar-range"
+  | "time-picker"
+  | "time-range-picker"
+  | "date-time-picker"
+
+type TemporalContentId =
+  "time-picker" | "time-range-picker" | "date-time-picker"
+
+type GenericOverlayId =
+  | "drawer"
+  | "drawer-keyboard-shell"
+  | "sheet"
+  | "dialog"
+  | "popover"
+  | "hover-card"
+
+type HelperId =
+  | "facet-items"
+  | "frameworks"
+  | "command"
+  | "drilldown-hook"
+  | "drilldown-body"
+  | "selection"
+  | "menu-items"
+  | "nav-items"
+  | "bulk-rows"
+  | "breadcrumb-trail"
+  | "breadcrumb-overlay"
+  | "scroll-ref"
+
+interface StateSpec {
+  readonly stateVar: string
+  readonly setVar: string
+  readonly multiVar: string
+  readonly tsType: string
+  readonly init: string
+  readonly extType?: readonly [string, string]
+}
+
+const STATE_SPECS: Readonly<Record<StagedStateKey, StateSpec>> = Object.freeze({
+  "faceted-filter": {
+    stateVar: "selectedFacets",
+    setVar: "setSelectedFacets",
+    multiVar: "stagedFacets",
+    tsType: "string[]",
+    init: '["todo"]',
+  },
+  framework: {
+    stateVar: "framework",
+    setVar: "setFramework",
+    multiVar: "stagedFramework",
+    tsType: "string | null",
+    init: '"React Router"',
+  },
+  calendar: {
+    stateVar: "date",
+    setVar: "setDate",
+    multiVar: "stagedDate",
+    tsType: "Date | undefined",
+    init: '() => new Date("2026-06-15T12:00:00.000Z")',
+  },
+  "calendar-range": {
+    stateVar: "dateRange",
+    setVar: "setDateRange",
+    multiVar: "stagedDateRange",
+    tsType: "DateRange | undefined",
+    init: '() => ({ from: new Date("2026-06-15T12:00:00.000Z"), to: new Date("2026-06-18T12:00:00.000Z") })',
+    extType: ["react-day-picker", "type DateRange"],
+  },
+  "time-picker": {
+    stateVar: "time",
+    setVar: "setTime",
+    multiVar: "stagedTime",
+    tsType: "string | null",
+    init: '"09:30"',
+  },
+  "time-range-picker": {
+    stateVar: "timeRange",
+    setVar: "setTimeRange",
+    multiVar: "stagedTimeRange",
+    tsType: "{ readonly from: string; readonly to: string } | null",
+    init: '{ from: "09:00", to: "10:30" }',
+  },
+  "date-time-picker": {
+    stateVar: "dateTime",
+    setVar: "setDateTime",
+    multiVar: "stagedDateTime",
+    tsType: "Date | undefined",
+    init: '() => new Date("2026-06-15T14:30:00.000Z")',
+  },
+})
+
+const CONTENT_STATE_KEY: Readonly<
+  Partial<Record<BuilderContentId, StagedStateKey>>
+> = Object.freeze({
+  "faceted-filter": "faceted-filter",
+  combobox: "framework",
+  select: "framework",
+  calendar: "calendar",
+  "calendar-range": "calendar-range",
+  "time-picker": "time-picker",
+  "time-range-picker": "time-range-picker",
+  "date-time-picker": "date-time-picker",
+})
+
+const isTemporal = (id: BuilderContentId): id is TemporalContentId =>
+  id === "time-picker" ||
+  id === "time-range-picker" ||
+  id === "date-time-picker"
+
+class ImportCollector {
+  private readonly mods = new Map<string, Set<string>>()
+
+  add(spec: string, ...syms: readonly string[]): void {
+    let set = this.mods.get(spec)
+    if (!set) {
+      set = new Set<string>()
+      this.mods.set(spec, set)
+    }
+    for (const s of syms) if (s.length > 0) set.add(s)
+  }
+
+  format(): string[] {
+    const ext: string[] = []
+    const int: string[] = []
+    for (const s of this.mods.keys()) (s.startsWith("@/") ? int : ext).push(s)
+    ext.sort((a, b) =>
+      a === "react" ? -1 : b === "react" ? 1 : a.localeCompare(b),
+    )
+    int.sort((a, b) => a.localeCompare(b))
+    const out = ext.map((s) => this.fmt(s))
+    if (ext.length > 0 && int.length > 0) out.push("")
+    for (const s of int) out.push(this.fmt(s))
+    return out
+  }
+
+  private fmt(spec: string): string {
+    const syms = [...(this.mods.get(spec) ?? [])].sort((a, b) => {
+      const aT = a.startsWith("type ")
+      const bT = b.startsWith("type ")
+      return aT !== bT ? (aT ? 1 : -1) : a.localeCompare(b)
+    })
+    return syms.length === 1 || spec === "react"
+      ? `import { ${syms.join(", ")} } from "${spec}"`
+      : `import {\n  ${syms.join(",\n  ")},\n} from "${spec}"`
+  }
+}
+
+interface ValueBinding {
+  readonly valueExpr: string
+  readonly onChangeExpr: string
+  readonly triggerReadExpr: string
+  readonly stagedVar: string | null
+  readonly useHookStaging: boolean
+  readonly useNativeStaging: boolean
+}
+
+interface CodegenContext {
   readonly syncOverlay: boolean
-  readonly overlayContent: BuilderOverlayContentId
-  readonly useDrilldownFlow: boolean
-  readonly useStagedFlow: boolean
-  readonly menuSubMode: BuilderMenuSubMode
-  readonly navMode: BuilderNavMode
+  readonly imports: ImportCollector
+  readonly stagedHookVars: ReadonlyMap<StagedStateKey, string>
+  readonly stagedHookOrder: readonly StagedStateKey[]
+  readonly usedStateKeys: Set<StagedStateKey>
+  readonly helpers: Set<HelperId>
+  readonly breadcrumbCollapseRule: string
 }
 
-function getOverlayBodyExpr(
-  component: BuilderComponentId,
-  flags: CodegenFlags,
-): string | null {
-  if (!componentSupportsOverlayContent(component)) {
-    return null
-  }
-  const { overlayContent, useDrilldownFlow, menuSubMode, navMode } = flags
-  switch (overlayContent) {
-    case "form":
-      return null
-    case "drilldown":
-      return useDrilldownFlow && componentSupportsDrilldown(component)
-        ? "{drilldownContent}"
-        : null
-    case "menu-list":
-      return menuSubMode === "drilldown" &&
-        componentSupportsDrilldown(component)
-        ? `<MenuList subMode="drilldown" drilldown={drilldown}${flags.syncOverlay ? " onClose={overlay.close}" : ""}>{menuItems}</MenuList>`
-        : `<MenuList subMode="${menuSubMode}"${flags.syncOverlay ? " onClose={overlay.close}" : ""}>{menuItems}</MenuList>`
-    case "nav-list":
-      return navMode === "drilldown" && componentSupportsDrilldown(component)
-        ? `<NavList mode="drilldown" drilldown={drilldown}${flags.syncOverlay ? " onNavigate={overlay.close}" : ""}>{navItems}</NavList>`
-        : `<NavList mode="${navMode}"${flags.syncOverlay ? " onNavigate={overlay.close}" : ""}>{navItems}</NavList>`
-    case "command-panel":
-      return "{commandPalette}"
-    case "calendar":
-      return `{calendarContent}`
-    case "calendar-range":
-      return `{calendarRangeContent}`
-    case "time-picker":
-      return `{timePickerPanel}`
-    case "time-range-picker":
-      return `{timeRangePickerPanel}`
-    case "date-time-picker":
-      return `{dateTimePickerPanel}`
-    case "faceted-filter":
-      return `{facetedFilterInline}`
-    case "combobox-inline":
-      return `{comboboxInline}`
-    case "bulk-actions":
-      return `{bulkActionsContent}`
-    case "breadcrumb-trail":
-      return `<MenuList${flags.syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`
-  }
-}
+const ui = (ctx: CodegenContext, pkg: string, names: string) =>
+  ctx.imports.add(`@/components/ui/${pkg}`, ...names.split(" "))
 
-function renderBreadcrumbTrailOverlayJsx(
-  assignment: BuilderSlotAssignment,
-  indent: string,
-  flags: CodegenFlags,
-): string {
-  const i1 = `${indent}  `
-  const i2 = `${indent}    `
-  const i3 = `${indent}      `
-  const { syncOverlay } = flags
-  const rootSpread = syncOverlay ? " {...overlay.root}" : ""
-  const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
-  const contentSpread = syncOverlay ? " {...overlay.content}" : ""
-  const ellipsisBtnRender =
-    'render={<button type="button" aria-label="Show collapsed breadcrumbs" />}'
-  const menuListExpr = `<MenuList${syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`
+const uiP = (ctx: CodegenContext, pkg: string, prefix: string, parts: string) =>
+  ctx.imports.add(
+    `@/components/ui/${pkg}`,
+    ...parts.split(" ").map((p) => (p === "." ? prefix : `${prefix}${p}`)),
+  )
 
-  switch (assignment.component) {
-    case "drawer": {
-      const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
-      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
-        `${i2}<DrawerTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</DrawerTrigger>`,
-        `${i2}<DrawerContent${contentSpread}>`,
-        `${i3}<DrawerHeader>`,
-        `${i3}  <DrawerTitle>Navigate to</DrawerTitle>`,
-        `${i3}  <DrawerDescription>Choose a collapsed breadcrumb level.</DrawerDescription>`,
-        `${i3}</DrawerHeader>`,
-        `${i3}<div className="px-4 pb-4">${menuListExpr}</div>`,
-        `${i2}</DrawerContent>`,
-        `${i1}</Drawer>`,
-        `${indent})`,
-      ].join("\n")
+const indent = (lines: readonly string[], pad: string) =>
+  lines.map((l) => (l.length === 0 ? "" : `${pad}${l}`))
+
+const splitBlock = (raw: string) => raw.split("\n")
+
+const EMPTY_BINDING: ValueBinding = Object.freeze({
+  valueExpr: "",
+  onChangeExpr: "",
+  triggerReadExpr: "",
+  stagedVar: null,
+  useHookStaging: false,
+  useNativeStaging: false,
+})
+
+function resolveBinding(
+  pair: EffectiveBuilderPair,
+  ctx: CodegenContext,
+): ValueBinding {
+  const key = CONTENT_STATE_KEY[pair.content.id]
+  if (key === undefined) return EMPTY_BINDING
+  ctx.usedStateKeys.add(key)
+  const spec = STATE_SPECS[key]
+  const sv = ctx.stagedHookVars.get(key) ?? null
+  if (sv !== null) {
+    return {
+      valueExpr: pair.staged ? `${sv}.draft` : `${sv}.committed`,
+      onChangeExpr: pair.staged ? `${sv}.setDraft` : `${sv}.commit`,
+      triggerReadExpr: `${sv}.committed`,
+      stagedVar: sv,
+      useHookStaging: pair.staged,
+      useNativeStaging: false,
     }
-    case "drawer-keyboard-shell": {
-      const edge = assignment.edge ?? "bottom"
-      const dir = edgeToSwipeDirection(edge)
-      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
-        `${i2}<DrawerTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</DrawerTrigger>`,
-        `${i2}<DrawerKeyboardShell${contentSpread} edge="${edge}">`,
-        `${i3}<DrawerHeader>`,
-        `${i3}  <DrawerTitle>Navigate to</DrawerTitle>`,
-        `${i3}  <DrawerDescription>Choose a collapsed breadcrumb level.</DrawerDescription>`,
-        `${i3}</DrawerHeader>`,
-        `${i3}<DrawerKeyboardShellBody>${menuListExpr}</DrawerKeyboardShellBody>`,
-        `${i2}</DrawerKeyboardShell>`,
-        `${i1}</Drawer>`,
-        `${indent})`,
-      ].join("\n")
-    }
-    case "sheet": {
-      const side = assignment.edge ?? "right"
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<Sheet${rootSpread}>`,
-        `${i2}<SheetTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</SheetTrigger>`,
-        `${i2}<SheetContent${contentSpread} side="${side}"${closeProp}>`,
-        `${i3}<SheetHeader>`,
-        `${i3}  <SheetTitle>Navigate to</SheetTitle>`,
-        `${i3}  <SheetDescription>Choose a collapsed breadcrumb level.</SheetDescription>`,
-        `${i3}</SheetHeader>`,
-        `${i3}<div className="px-4 pb-4">${menuListExpr}</div>`,
-        `${i2}</SheetContent>`,
-        `${i1}</Sheet>`,
-        `${indent})`,
-      ].join("\n")
-    }
-    case "dialog": {
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<Dialog${rootSpread}>`,
-        `${i2}<DialogTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</DialogTrigger>`,
-        `${i2}<DialogContent${contentSpread}${closeProp}>`,
-        `${i3}<DialogHeader>`,
-        `${i3}  <DialogTitle>Navigate to</DialogTitle>`,
-        `${i3}  <DialogDescription>Choose a collapsed breadcrumb level.</DialogDescription>`,
-        `${i3}</DialogHeader>`,
-        `${i3}${menuListExpr}`,
-        `${i2}</DialogContent>`,
-        `${i1}</Dialog>`,
-        `${indent})`,
-      ].join("\n")
-    }
-    case "popover": {
-      const side = assignment.edge ?? "bottom"
-      const align = assignment.align ?? "start"
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<Popover${rootSpread}>`,
-        `${i2}<PopoverTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</PopoverTrigger>`,
-        `${i2}<PopoverContent${contentSpread} side="${side}" align="${align}">`,
-        `${i3}<PopoverHeader>`,
-        `${i3}  <PopoverTitle>Navigate to</PopoverTitle>`,
-        `${i3}  <PopoverDescription>Choose a collapsed breadcrumb level.</PopoverDescription>`,
-        `${i3}</PopoverHeader>`,
-        `${i3}${menuListExpr}`,
-        `${i2}</PopoverContent>`,
-        `${i1}</Popover>`,
-        `${indent})`,
-      ].join("\n")
-    }
-    case "dropdown-menu":
-      return [
-        `renderBreadcrumbTrail(`,
-        `${i1}<DropdownMenu${rootSpread}>`,
-        `${i2}<DropdownMenuTrigger${triggerSpread} ${ellipsisBtnRender}>`,
-        `${i3}<BreadcrumbEllipsis />`,
-        `${i2}</DropdownMenuTrigger>`,
-        `${i2}<DropdownMenuContent${contentSpread} align="start">`,
-        `${i3}{collapsedItems}`,
-        `${i2}</DropdownMenuContent>`,
-        `${i1}</DropdownMenu>`,
-        `${indent})`,
-      ].join("\n")
-    default:
-      return "renderBreadcrumbTrail()"
+  }
+  return {
+    valueExpr: spec.stateVar,
+    onChangeExpr: spec.setVar,
+    triggerReadExpr: spec.stateVar,
+    stagedVar: null,
+    useHookStaging: false,
+    useNativeStaging:
+      pair.staged && pair.usesNativePopup && isTemporal(pair.content.id),
   }
 }
 
-function renderOverlayFooterActions(
-  flags: CodegenFlags,
-  closeControl: string | null,
-  indent: string,
-  buttonSize?: string,
-): string[] {
-  const sizeAttr = buttonSize !== undefined ? ` size="${buttonSize}"` : ""
-  if (flags.useStagedFlow) {
-    return [
-      `${indent}<Button variant="outline"${sizeAttr} onClick={() => { staged.discard()${flags.syncOverlay ? "; overlay.close()" : ""} }}>Cancel</Button>`,
-      `${indent}<Button${sizeAttr} onClick={() => { staged.commit()${flags.syncOverlay ? "; overlay.close()" : ""} }}>Apply</Button>`,
-    ]
-  }
+function formatCollapseRule(map: Partial<Record<Breakpoint, number>>): string {
+  const entries = BUILDER_BREAKPOINTS.flatMap((bp) => {
+    const v = map[bp]
+    if (v === undefined) return []
+    const k = bp === "2xl" ? '"2xl"' : bp
+    return [`${k}: ${Number.isFinite(v) ? String(v) : "Infinity"}`]
+  })
+  return entries.length === 0 ? "{ base: 2 }" : `{ ${entries.join(", ")} }`
+}
+
+function stagedButtons(sv: string, sync: boolean, sizeAttr: string): string[] {
+  const c = sync ? "; overlay.close()" : ""
   return [
-    ...(closeControl !== null ? [`${indent}${closeControl}`] : []),
-    `${indent}<Button${sizeAttr}>Save</Button>`,
+    `<Button variant="outline"${sizeAttr} onClick={() => { ${sv}.discard()${c} }}>Cancel</Button>`,
+    `<Button${sizeAttr} onClick={() => { ${sv}.commit()${c} }}>Apply</Button>`,
   ]
 }
 
-function renderComponentBranchJsx(
-  assignment: BuilderSlotAssignment,
-  indent: string,
-  flags: CodegenFlags,
+function popupStagedFooter(b: ValueBinding, ctx: CodegenContext): string[] {
+  if (!b.useHookStaging || b.stagedVar === null) return []
+  ui(ctx, "button", "Button")
+  return [
+    '    <div className="flex justify-end gap-2 border-t p-2">',
+    ...indent(
+      stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'),
+      "      ",
+    ),
+    "    </div>",
+  ]
+}
+
+const dateRangeLabel = (r: string) =>
+  `{${r}?.from ? (${r}.to ? \`\${format(${r}.from, "MMM d")} – \${format(${r}.to, "MMM d")}\` : format(${r}.from, "MMM d")) : "Pick date range"}`
+
+const FACET_INNER = [
+  '<FacetedFilterInput placeholder="Filter status..." />',
+  "<FacetedFilterSelectAll />",
+  "<FacetedFilterList>",
+  "  {(item) => <FacetedFilterItem key={item.value} value={item.value} count={item.count}>{item.label}</FacetedFilterItem>}",
+  "</FacetedFilterList>",
+  "<FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>",
+]
+
+function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
+  ctx.helpers.add("facet-items")
+  uiP(
+    ctx,
+    "faceted-filter",
+    "FacetedFilter",
+    "Clear Empty Footer Inline Input Item List SelectAll",
+  )
+  return [
+    `<FacetedFilterInline title="Status" items={FACET_ITEMS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+    ...indent(FACET_INNER, "  "),
+    "  <FacetedFilterFooter><FacetedFilterClear /></FacetedFilterFooter>",
+    "</FacetedFilterInline>",
+  ]
+}
+
+function comboboxInlineLines(
+  b: ValueBinding,
+  closeOnSelect: boolean,
+  ctx: CodegenContext,
+): string[] {
+  ctx.helpers.add("frameworks")
+  uiP(ctx, "combobox", "Combobox", ". Empty Input Item List")
+  const onChange = closeOnSelect
+    ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+    : b.onChangeExpr
+  return [
+    `<Combobox inline open items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${onChange}}>`,
+    '  <ComboboxInput placeholder="Search frameworks..." />',
+    '  <ComboboxEmpty className="flex">No framework found.</ComboboxEmpty>',
+    "  <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
+    "</Combobox>",
+  ]
+}
+
+function selectListLines(
+  b: ValueBinding,
+  closeOnSelect: boolean,
+  ctx: CodegenContext,
+): string[] {
+  ctx.helpers.add("frameworks")
+  ui(ctx, "button", "Button")
+  const c = closeOnSelect ? "; overlay.close()" : ""
+  return [
+    '<div role="radiogroup" aria-label="Choose framework" className="grid gap-1">',
+    "  {FRAMEWORK_OPTIONS.map((option) => (",
+    `    <Button key={option} type="button" variant={${b.valueExpr} === option ? "secondary" : "ghost"} className="justify-start" onClick={() => { ${b.onChangeExpr}(option)${c} }}>{option}</Button>`,
+    "  ))}",
+    "</div>",
+  ]
+}
+
+function bulkButtonLines(closeOverlay: boolean, ctx: CodegenContext): string[] {
+  ui(ctx, "button", "Button")
+  const c = closeOverlay ? "; overlay.close()" : ""
+  return [
+    '<div className="flex flex-wrap gap-2">',
+    `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Archived")${c} }}>Archive ({selectedCount})</Button>`,
+    `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Exported")${c} }}>Export</Button>`,
+    `  <Button size="sm" variant="destructive" onClick={() => { runBulkAction("Deleted")${c} }}>Delete</Button>`,
+    `  <Button size="sm" variant="ghost" onClick={() => { clearSelection()${c} }}>Clear</Button>`,
+    "</div>",
+  ]
+}
+
+interface TemporalSpec {
+  readonly prefix: string
+  readonly popupParts: string
+  readonly inlineParts: string
+  readonly overlayParts: string
+  readonly popupExtra: string
+  readonly panelExtra: string
+  readonly triggerW: string
+  readonly placeholder: string
+  readonly title: string
+  readonly popupBody: readonly string[]
+  readonly inlineBody: readonly string[]
+  readonly overlayBody: readonly string[]
+  readonly lead: string
+  readonly leadSingle: string
+}
+
+const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
+  Object.freeze({
+    "time-picker": {
+      prefix: "TimePicker",
+      popupParts: ". Columns Content Footer Header Now Title Trigger Value",
+      inlineParts: ". Columns Footer Header Now Panel Title",
+      overlayParts: ". Columns Panel",
+      popupExtra: " hourCycle={12} minuteStep={5}",
+      panelExtra: " hourCycle={12} minuteStep={15}",
+      triggerW: "w-44",
+      placeholder: "Pick time",
+      title: "Meeting time",
+      popupBody: [
+        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
+        "    <TimePickerColumns />",
+      ],
+      inlineBody: [
+        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
+        "    <TimePickerColumns />",
+        '    <TimePickerFooter visibility="always"><TimePickerNow className="me-auto" /></TimePickerFooter>',
+      ],
+      overlayBody: ["    <TimePickerColumns />"],
+      lead: '<TimePickerNow className="me-auto" />',
+      leadSingle: '<TimePickerNow className="me-auto" />',
+    },
+    "time-range-picker": {
+      prefix: "TimeRangePicker",
+      popupParts: ". Content Duration Footer Header Slots Title Trigger Value",
+      inlineParts: ". Duration Footer Header Panel Slots Title",
+      overlayParts: ". Duration Footer Panel Slots",
+      popupExtra: ' min="08:00" max="18:00" minuteStep={15}',
+      panelExtra: ' min="08:00" max="18:00" minuteStep={30}',
+      triggerW: "w-56",
+      placeholder: "Pick range",
+      title: "Focus block",
+      popupBody: [
+        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
+        '    <TimeRangePickerSlots className="grid-cols-4" />',
+      ],
+      inlineBody: [
+        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
+        '    <TimeRangePickerSlots className="grid-cols-4" />',
+        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
+      ],
+      overlayBody: [
+        '    <TimeRangePickerSlots className="grid-cols-4" />',
+        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
+      ],
+      lead: '<TimeRangePickerDuration className="me-auto" />',
+      leadSingle: "<TimeRangePickerDuration />",
+    },
+    "date-time-picker": {
+      prefix: "DateTimePicker",
+      popupParts: ". Calendar Content Footer Now TimeColumns Trigger Value",
+      inlineParts: ". Calendar Footer Now Panel TimeColumns",
+      overlayParts: ". Calendar Panel TimeColumns",
+      popupExtra: ' timeZone="America/New_York" minuteStep={15}',
+      panelExtra: ' timeZone="America/New_York" minuteStep={15}',
+      triggerW: "w-60",
+      placeholder: "Pick date & time",
+      title: "Schedule event",
+      popupBody: [
+        '    <div className="flex flex-col sm:flex-row">',
+        "      <DateTimePickerCalendar />",
+        "      <DateTimePickerTimeColumns />",
+        "    </div>",
+      ],
+      inlineBody: [
+        '    <div className="flex flex-col sm:flex-row">',
+        "      <DateTimePickerCalendar />",
+        "      <DateTimePickerTimeColumns />",
+        "    </div>",
+        '    <DateTimePickerFooter visibility="always"><DateTimePickerNow className="me-auto" /></DateTimePickerFooter>',
+      ],
+      overlayBody: [
+        "    <DateTimePickerCalendar />",
+        "    <DateTimePickerTimeColumns />",
+      ],
+      lead: '<DateTimePickerNow className="me-auto" />',
+      leadSingle: '<DateTimePickerNow className="me-auto" />',
+    },
+  })
+
+function temporalPanelLines(
+  kind: TemporalContentId,
+  b: ValueBinding,
+  inOverlay: boolean,
+  ctx: CodegenContext,
+): string[] {
+  const s = TEMPORAL_SPECS[kind]
+  const P = s.prefix
+  uiP(ctx, kind, P, inOverlay ? s.overlayParts : s.inlineParts)
+  return [
+    `<${P} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.panelExtra}>`,
+    `  <${P}Panel${inOverlay ? ' className="border-0 shadow-none"' : ""}>`,
+    ...(inOverlay ? s.overlayBody : s.inlineBody),
+    `  </${P}Panel>`,
+    `</${P}>`,
+  ]
+}
+
+function menuOrNavLine(
+  pair: EffectiveBuilderPair,
+  isMenu: boolean,
+  inOverlay: boolean,
+  ctx: CodegenContext,
 ): string {
-  const i1 = `${indent}  `
-  const i2 = `${indent}    `
-  const { syncOverlay, useDrilldownFlow, useStagedFlow } = flags
-  if (
-    flags.overlayContent === "breadcrumb-trail" &&
-    componentSupportsBreadcrumbTrail(assignment.component)
-  ) {
-    return renderBreadcrumbTrailOverlayJsx(assignment, indent, flags)
+  const usesDrill = pairUsesDrilldown(pair)
+  if (usesDrill) ctx.helpers.add("drilldown-hook")
+  const d = usesDrill ? " drilldown={drilldown}" : ""
+  if (isMenu) {
+    ctx.helpers.add("menu-items")
+    ui(ctx, "menu-list", "MenuList")
+    const c = inOverlay && ctx.syncOverlay ? " onClose={overlay.close}" : ""
+    return `<MenuList subMode="${pair.content.menuSubMode ?? "drilldown"}"${d}${c}>{menuItems}</MenuList>`
   }
-  const bindDrilldown =
-    useDrilldownFlow && componentSupportsDrilldown(assignment.component)
-  const overlayRef = useStagedFlow && syncOverlay ? "stagedOverlay" : "overlay"
-  const rootSpread = bindDrilldown
-    ? syncOverlay
-      ? ` {...drilldown.bindOverlay(${overlayRef}.root)}`
-      : " {...drilldown.bindOverlay({})}"
-    : syncOverlay
-      ? ` {...${overlayRef}.root}`
-      : ""
-  const triggerSpread = syncOverlay ? ` {...${overlayRef}.trigger}` : ""
-  const contentSpread = syncOverlay ? ` {...${overlayRef}.content}` : ""
-  const hoverCardContentSpread = syncOverlay
-    ? ` {...${overlayRef}.hoverCardContent}`
-    : ""
-  const bodyExpr = getOverlayBodyExpr(assignment.component, flags)
+  ctx.helpers.add("nav-items")
+  ui(ctx, "nav-list", "NavList")
+  const n = inOverlay && ctx.syncOverlay ? " onNavigate={overlay.close}" : ""
+  return `<NavList mode="${pair.content.navMode ?? "drilldown"}"${d}${n}>{navItems}</NavList>`
+}
 
-  switch (assignment.component) {
-    case "drawer": {
-      const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
-      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
-      const showCloseButton = assignment.showCloseButton === true
-      const showFooterClose = assignment.showFooterClose ?? true
-      const footerActions = renderOverlayFooterActions(
-        flags,
-        showFooterClose
-          ? '<DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>'
-          : null,
-        `${i2}  `,
-      )
-      return [
-        `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
-        `${i1}<DrawerTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</DrawerTrigger>`,
-        `${i1}<DrawerContent${contentSpread}>`,
-        ...(showCloseButton
-          ? [
-              `${i2}<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>`,
-            ]
-          : []),
-        `${i2}<DrawerHeader>`,
-        `${i2}  <DrawerTitle>Edit profile</DrawerTitle>`,
-        `${i2}  <DrawerDescription>Changes sync across breakpoints.</DrawerDescription>`,
-        `${i2}</DrawerHeader>`,
-        ...(bodyExpr !== null
-          ? [`${i2}<div className="px-4">${bodyExpr}</div>`]
-          : []),
-        `${i2}<DrawerFooter>`,
-        ...footerActions,
-        `${i2}</DrawerFooter>`,
-        `${i1}</DrawerContent>`,
-        `${indent}</Drawer>`,
-      ].join("\n")
-    }
+function renderInlineContentLines(
+  pair: EffectiveBuilderPair,
+  ctx: CodegenContext,
+): string[] {
+  const { content } = pair
+  const b = resolveBinding(pair, ctx)
 
-    case "drawer-keyboard-shell": {
-      const edge = assignment.edge ?? "bottom"
-      const dir = edgeToSwipeDirection(edge)
-      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
-      const showCloseButton = assignment.showCloseButton === true
-      const showFooterClose = assignment.showFooterClose ?? true
-      const footerActions = renderOverlayFooterActions(
-        flags,
-        showFooterClose
-          ? '<DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>'
-          : null,
-        `${i2}  `,
-      )
-      return [
-        `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
-        `${i1}<DrawerTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Open keyboard drawer`,
-        `${i1}</DrawerTrigger>`,
-        `${i1}<DrawerKeyboardShell${contentSpread} edge="${edge}">`,
-        ...(showCloseButton
-          ? [
-              `${i2}<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>`,
-            ]
-          : []),
-        `${i2}<DrawerHeader>`,
-        `${i2}  <DrawerTitle>Quick input</DrawerTitle>`,
-        `${i2}  <DrawerDescription>Virtual-keyboard safe drawer shell.</DrawerDescription>`,
-        `${i2}</DrawerHeader>`,
-        `${i2}<DrawerKeyboardShellBody>`,
-        `${i2}  ${bodyExpr ?? "<p>Keyboard-safe form fields</p>"}`,
-        `${i2}</DrawerKeyboardShellBody>`,
-        `${i2}<DrawerFooter>`,
-        ...footerActions,
-        `${i2}</DrawerFooter>`,
-        `${i1}</DrawerKeyboardShell>`,
-        `${indent}</Drawer>`,
-      ].join("\n")
-    }
+  switch (content.id) {
+    case "form":
+      uiP(ctx, "card", "Card", ". Content Description Footer Header Title")
+      ui(ctx, "button", "Button")
+      return splitBlock(`<Card size="sm">
+  <CardHeader>
+    <CardTitle>Edit profile</CardTitle>
+    <CardDescription>Rendered inline with 0 B overlay.</CardDescription>
+  </CardHeader>
+  <CardContent>Profile fields stay synced across breakpoints.</CardContent>
+  <CardFooter><Button size="sm">Save changes</Button></CardFooter>
+</Card>`)
 
-    case "sheet": {
-      const side = assignment.edge ?? "right"
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      const showFooterClose = assignment.showFooterClose ?? true
-      const footerActions = renderOverlayFooterActions(
-        flags,
-        showFooterClose
-          ? '<SheetClose render={<Button variant="outline" />}>Close</SheetClose>'
-          : null,
-        `${i2}  `,
-      )
-      return [
-        `<Sheet${rootSpread}>`,
-        `${i1}<SheetTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</SheetTrigger>`,
-        `${i1}<SheetContent${contentSpread} side="${side}"${closeProp}>`,
-        `${i2}<SheetHeader>`,
-        `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
-        `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
-        `${i2}</SheetHeader>`,
-        ...(bodyExpr !== null
-          ? [`${i2}<div className="px-4">${bodyExpr}</div>`]
-          : []),
-        `${i2}<SheetFooter>`,
-        ...footerActions,
-        `${i2}</SheetFooter>`,
-        `${i1}</SheetContent>`,
-        `${indent}</Sheet>`,
-      ].join("\n")
-    }
+    case "drilldown":
+      ctx.helpers.add("drilldown-hook")
+      ctx.helpers.add("drilldown-body")
+      return ['<div className="rounded-lg border p-3">{drilldownContent}</div>']
 
-    case "dialog": {
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      const footerCloseProp =
-        !useStagedFlow && (assignment.showFooterClose ?? true)
-          ? " showCloseButton"
-          : ""
-      const footerLines = useStagedFlow
-        ? renderOverlayFooterActions(flags, null, `${i2}  `)
-        : [`${i2}  <Button>Save</Button>`]
-      return [
-        `<Dialog${rootSpread}>`,
-        `${i1}<DialogTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</DialogTrigger>`,
-        `${i1}<DialogContent${contentSpread}${closeProp}>`,
-        `${i2}<DialogHeader>`,
-        `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
-        `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
-        `${i2}</DialogHeader>`,
-        ...(bodyExpr !== null ? [`${i2}${bodyExpr}`] : []),
-        `${i2}<DialogFooter${footerCloseProp}>`,
-        ...footerLines,
-        `${i2}</DialogFooter>`,
-        `${i1}</DialogContent>`,
-        `${indent}</Dialog>`,
-      ].join("\n")
-    }
+    case "command-panel":
+      ctx.helpers.add("command")
+      return ["commandPalette"]
 
-    case "popover": {
-      const side = assignment.edge ?? "bottom"
-      const align = assignment.align ?? "start"
-      const showFooterClose =
-        syncOverlay && (assignment.showFooterClose ?? true)
-      const footerActions = renderOverlayFooterActions(
-        flags,
-        showFooterClose
-          ? `<Button variant="outline" size="sm" onClick={${overlayRef}.close}>Close</Button>`
-          : null,
-        `${i2}  `,
-        "sm",
-      )
-      return [
-        `<Popover${rootSpread}>`,
-        `${i1}<PopoverTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Quick settings`,
-        `${i1}</PopoverTrigger>`,
-        `${i1}<PopoverContent${contentSpread} side="${side}" align="${align}">`,
-        `${i2}<PopoverHeader>`,
-        `${i2}  <PopoverTitle>Quick settings</PopoverTitle>`,
-        `${i2}  <PopoverDescription>Anchored to the trigger.</PopoverDescription>`,
-        `${i2}</PopoverHeader>`,
-        ...(bodyExpr !== null ? [`${i2}${bodyExpr}`] : []),
-        `${i2}<div className="mt-3 flex justify-end gap-2 border-t pt-3">`,
-        ...footerActions,
-        `${i2}</div>`,
-        `${i1}</PopoverContent>`,
-        `${indent}</Popover>`,
-      ].join("\n")
-    }
+    case "alert-confirm":
+      uiP(ctx, "card", "Card", ". Description Footer Header Title")
+      ui(ctx, "button", "Button")
+      return splitBlock(`<Card size="sm">
+  <CardHeader>
+    <CardTitle>Delete project?</CardTitle>
+    <CardDescription>This action cannot be undone.</CardDescription>
+  </CardHeader>
+  <CardFooter><Button variant="destructive" size="sm">Delete</Button></CardFooter>
+</Card>`)
 
-    case "hover-card": {
-      const side = assignment.edge ?? "bottom"
-      const align = assignment.align ?? "start"
-      return [
-        `<HoverCard${rootSpread}>`,
-        `${i1}<HoverCardTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Preview project`,
-        `${i1}</HoverCardTrigger>`,
-        `${i1}<HoverCardContent${hoverCardContentSpread} side="${side}" align="${align}">`,
-        ...(bodyExpr !== null
-          ? [`${i2}${bodyExpr}`]
-          : [
-              `${i2}<p className="text-sm font-medium">Systheme Studio</p>`,
-              `${i2}<p className="text-xs text-muted-foreground">Hover preview synced across breakpoints.</p>`,
-            ]),
-        `${i1}</HoverCardContent>`,
-        `${indent}</HoverCard>`,
-      ].join("\n")
-    }
-
-    case "alert-dialog":
-      return [
-        `<AlertDialog${rootSpread}>`,
-        `${i1}<AlertDialogTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
-        `${i2}Delete project`,
-        `${i1}</AlertDialogTrigger>`,
-        `${i1}<AlertDialogContent${contentSpread}>`,
-        `${i2}<AlertDialogHeader>`,
-        `${i2}  <AlertDialogTitle>Delete project?</AlertDialogTitle>`,
-        `${i2}  <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>`,
-        `${i2}</AlertDialogHeader>`,
-        `${i2}<AlertDialogFooter>`,
-        `${i2}  <AlertDialogCancel>Cancel</AlertDialogCancel>`,
-        `${i2}  <AlertDialogAction>Delete</AlertDialogAction>`,
-        `${i2}</AlertDialogFooter>`,
-        `${i1}</AlertDialogContent>`,
-        `${indent}</AlertDialog>`,
-      ].join("\n")
-
-    case "alert-drawer": {
-      const edge = assignment.edge ?? "bottom"
-      return [
-        `<AlertDrawer${rootSpread} edge="${edge}">`,
-        `${i1}<AlertDrawerTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
-        `${i2}Delete project`,
-        `${i1}</AlertDrawerTrigger>`,
-        `${i1}<AlertDrawerContent${contentSpread} edge="${edge}">`,
-        `${i2}<AlertDrawerHeader>`,
-        `${i2}  <AlertDrawerTitle>Delete project?</AlertDrawerTitle>`,
-        `${i2}  <AlertDrawerDescription>This action cannot be undone.</AlertDrawerDescription>`,
-        `${i2}</AlertDrawerHeader>`,
-        `${i2}<AlertDrawerFooter>`,
-        `${i2}  <AlertDrawerCancel>Cancel</AlertDrawerCancel>`,
-        `${i2}  <AlertDrawerAction>Delete</AlertDrawerAction>`,
-        `${i2}</AlertDrawerFooter>`,
-        `${i1}</AlertDrawerContent>`,
-        `${indent}</AlertDrawer>`,
-      ].join("\n")
-    }
-
-    case "dropdown-menu":
-      return [
-        `<DropdownMenu${syncOverlay ? ` {...${overlayRef}.root}` : ""}>`,
-        `${i1}<DropdownMenuTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Document actions`,
-        `${i1}</DropdownMenuTrigger>`,
-        `${i1}<DropdownMenuContent${contentSpread} align="start" className="w-56">`,
-        `${i2}{menuItems}`,
-        `${i1}</DropdownMenuContent>`,
-        `${indent}</DropdownMenu>`,
-      ].join("\n")
-
-    case "context-menu":
-      return [
-        `<ContextMenu>`,
-        `${i1}<ContextMenuTrigger>`,
-        `${i2}<div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click here</div>`,
-        `${i1}</ContextMenuTrigger>`,
-        `${i1}<ContextMenuContent className="w-56">`,
-        `${i2}{menuItems}`,
-        `${i1}</ContextMenuContent>`,
-        `${indent}</ContextMenu>`,
-      ].join("\n")
-
-    case "menubar":
-      return [
-        `<Menubar>`,
-        `${i1}<MenubarMenu>`,
-        `${i2}<MenubarTrigger>File</MenubarTrigger>`,
-        `${i2}<MenubarContent>{menuItems}</MenubarContent>`,
-        `${i1}</MenubarMenu>`,
-        `${i1}<MenubarMenu>`,
-        `${i2}<MenubarTrigger>Edit</MenubarTrigger>`,
-        `${i2}<MenubarContent><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></MenubarContent>`,
-        `${i1}</MenubarMenu>`,
-        `${i1}<MenubarMenu>`,
-        `${i2}<MenubarTrigger>View</MenubarTrigger>`,
-        `${i2}<MenubarContent><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></MenubarContent>`,
-        `${i1}</MenubarMenu>`,
-        `${indent}</Menubar>`,
-      ].join("\n")
-
-    case "navigation-menu":
-      return [
-        `<NavigationMenu aria-label="Workspace navigation">`,
-        `${i1}<NavigationMenuList>{navItems}</NavigationMenuList>`,
-        `${indent}</NavigationMenu>`,
-      ].join("\n")
-
-    case "breadcrumb":
-      return "renderBreadcrumbTrail()"
-
-    case "action-bar": {
-      const position = assignment.actionBarPosition ?? "bottom"
-      const anchor = assignment.actionBarAnchor ?? "center"
-      return [
-        `<ActionBar open={selectedCount > 0} onOpenChange={(open) => { if (!open) clearSelection() }} position="${position}" anchor="${anchor}">`,
-        `${i1}<ActionBarContent aria-label="Selection actions">`,
-        `${i2}<ActionBarCount count={selectedCount}>{selectedCount} selected</ActionBarCount>`,
-        `${i2}<ActionBarSeparator />`,
-        `${i2}<ActionBarGroup>`,
-        `${i2}  <ActionBarAction onClick={() => runBulkAction("Archived")}>Archive</ActionBarAction>`,
-        `${i2}  <ActionBarAction onClick={() => runBulkAction("Deleted")}>Delete</ActionBarAction>`,
-        `${i2}</ActionBarGroup>`,
-        `${i2}<ActionBarSeparator />`,
-        `${i2}<ActionBarClear />`,
-        `${i1}</ActionBarContent>`,
-        `${indent}</ActionBar>`,
-      ].join("\n")
-    }
-
-    case "navbar":
-      return [
-        `<NavbarProvider container={scrollContainerRef} edge="top" behavior="retractable" chrome="pill">`,
-        `${i1}<NavbarLayout>`,
-        `${i2}<Navbar aria-label="Studio preview navbar">`,
-        `${i2}  <NavbarContent>`,
-        `${i2}    <NavbarBrand>Systheme</NavbarBrand>`,
-        `${i2}    <NavbarNav><NavbarList><NavbarItem><NavbarLink active href="#overview"><NavbarLabel>Overview</NavbarLabel></NavbarLink></NavbarItem></NavbarList></NavbarNav>`,
-        `${i2}  </NavbarContent>`,
-        `${i2}</Navbar>`,
-        `${i2}<NavbarInset>Scrollable page content</NavbarInset>`,
-        `${i1}</NavbarLayout>`,
-        `${indent}</NavbarProvider>`,
-      ].join("\n")
-
-    case "scroll-progress": {
-      const edge = assignment.edge ?? "top"
-      return [
-        `<ScrollProgress container={scrollContainerRef}>`,
-        `${i1}<ScrollProgressBar edge="${edge}" position="sticky" size="sm" aria-label="Reading progress" />`,
-        `${i1}<ScrollProgressRing size="sm" aria-label="Reading ring"><ScrollProgressValue /></ScrollProgressRing>`,
-        `${i1}<div ref={scrollContainerRef} className="h-48 overflow-y-auto">Scrollable chapters</div>`,
-        `${indent}</ScrollProgress>`,
-      ].join("\n")
-    }
+    case "faceted-filter":
+      return facetedInlineLines(b, ctx)
 
     case "combobox":
       return [
-        `<Combobox items={FRAMEWORK_OPTIONS} value={framework} onValueChange={setFramework}>`,
-        `${i1}<ComboboxInput placeholder="Search frameworks..." className="w-64" />`,
-        `${i1}<ComboboxContent>`,
-        `${i2}<ComboboxEmpty>No framework found.</ComboboxEmpty>`,
-        `${i2}<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`,
-        `${i1}</ComboboxContent>`,
-        `${indent}</Combobox>`,
-      ].join("\n")
+        '<div className="rounded-lg border p-3">',
+        ...indent(comboboxInlineLines(b, false, ctx), "  "),
+        "</div>",
+      ]
 
     case "select":
       return [
-        `<Select value={framework ?? "React Router"} onValueChange={(next) => setFramework(next)}>`,
-        `${i1}<SelectTrigger className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
-        `${i1}<SelectContent>`,
-        `${i2}<SelectItem value="React Router">React Router</SelectItem>`,
-        `${i2}<SelectItem value="Next.js">Next.js</SelectItem>`,
-        `${i2}<SelectItem value="TanStack Start">TanStack Start</SelectItem>`,
-        `${i1}</SelectContent>`,
-        `${indent}</Select>`,
-      ].join("\n")
+        '<div className="rounded-lg border p-2">',
+        ...indent(selectListLines(b, false, ctx), "  "),
+        "</div>",
+      ]
 
     case "calendar":
-      return `<Calendar mode="single" selected={date} onSelect={setDate} className="rounded-lg border" />`
+    case "calendar-range":
+      ui(ctx, "calendar", "Calendar")
+      return [
+        `<Calendar mode="${content.id === "calendar-range" ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${b.onChangeExpr}} className="rounded-lg border" />`,
+      ]
 
     case "time-picker":
-      return [
-        `<TimePicker value={time} onValueChange={setTime} hourCycle={12} minuteStep={5}>`,
-        `${i1}<TimePickerTrigger className="w-44"><TimePickerValue placeholder="Pick time" /></TimePickerTrigger>`,
-        `${i1}<TimePickerContent align="start">`,
-        `${i2}<TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>`,
-        `${i2}<TimePickerColumns />`,
-        `${i2}<TimePickerFooter visibility="always"><TimePickerNow className="me-auto" /></TimePickerFooter>`,
-        `${i1}</TimePickerContent>`,
-        `${indent}</TimePicker>`,
-      ].join("\n")
-
     case "time-range-picker":
-      return [
-        `<TimeRangePicker value={timeRange} onValueChange={setTimeRange} min="08:00" max="18:00" minuteStep={15}>`,
-        `${i1}<TimeRangePickerTrigger className="w-56"><TimeRangePickerValue placeholder="Pick range" /></TimeRangePickerTrigger>`,
-        `${i1}<TimeRangePickerContent align="start">`,
-        `${i2}<TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>`,
-        `${i2}<TimeRangePickerSlots className="grid-cols-4" />`,
-        `${i2}<TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>`,
-        `${i1}</TimeRangePickerContent>`,
-        `${indent}</TimeRangePicker>`,
-      ].join("\n")
-
     case "date-time-picker":
-      return [
-        `<DateTimePicker value={dateTime} onValueChange={setDateTime} timeZone="America/New_York" minuteStep={15}>`,
-        `${i1}<DateTimePickerTrigger className="w-60"><DateTimePickerValue placeholder="Pick date & time" /></DateTimePickerTrigger>`,
-        `${i1}<DateTimePickerContent align="start">`,
-        `${i2}<div className="flex flex-col sm:flex-row">`,
-        `${i2}  <DateTimePickerCalendar />`,
-        `${i2}  <DateTimePickerTimeColumns />`,
-        `${i2}</div>`,
-        `${i2}<DateTimePickerFooter visibility="always"><DateTimePickerNow className="me-auto" /></DateTimePickerFooter>`,
-        `${i1}</DateTimePickerContent>`,
-        `${indent}</DateTimePicker>`,
-      ].join("\n")
+      return temporalPanelLines(content.id, b, false, ctx)
 
-    case "faceted-filter":
+    case "menu-list":
+      return [menuOrNavLine(pair, true, false, ctx)]
+
+    case "nav-list":
+      return [menuOrNavLine(pair, false, false, ctx)]
+
+    case "breadcrumb":
+      ctx.helpers.add("breadcrumb-trail")
+      return ["renderBreadcrumbTrail()"]
+
+    case "bulk-actions":
+      ctx.helpers.add("bulk-rows")
       return [
-        `<FacetedFilter title="Status" items={FACET_ITEMS} value={selectedFacets} onValueChange={setSelectedFacets}>`,
-        `${i1}<FacetedFilterTrigger />`,
-        `${i1}<FacetedFilterContent className="w-64">`,
-        `${i2}<FacetedFilterInput placeholder="Filter status..." />`,
-        `${i2}<FacetedFilterSelectAll />`,
-        `${i2}<FacetedFilterList>{(item) => <FacetedFilterItem key={item.value} value={item.value} count={item.count}>{item.label}</FacetedFilterItem>}</FacetedFilterList>`,
-        `${i2}<FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>`,
-        `${i2}<FacetedFilterFooter><FacetedFilterClear /></FacetedFilterFooter>`,
-        `${i1}</FacetedFilterContent>`,
-        `${indent}</FacetedFilter>`,
-      ].join("\n")
+        '<div className="space-y-3">',
+        "  {selectableRows}",
+        '  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5">',
+        '    <span className="text-sm font-medium">{selectedCount} selected</span>',
+        ...indent(bulkButtonLines(false, ctx), "    "),
+        "  </div>",
+        "</div>",
+      ]
 
     case "accordion":
-      return [
-        `<Accordion {...section.accordion}>`,
-        `${i1}<AccordionItem value="overview">`,
-        `${i2}<AccordionTrigger>Overview</AccordionTrigger>`,
-        `${i2}<AccordionContent>Project summary and status.</AccordionContent>`,
-        `${i1}</AccordionItem>`,
-        `${i1}<AccordionItem value="members">`,
-        `${i2}<AccordionTrigger>Members</AccordionTrigger>`,
-        `${i2}<AccordionContent>Active collaborators and roles.</AccordionContent>`,
-        `${i1}</AccordionItem>`,
-        `${indent}</Accordion>`,
-      ].join("\n")
+      ctx.helpers.add("selection")
+      uiP(ctx, "accordion", "Accordion", ". Content Item Trigger")
+      return splitBlock(`<Accordion {...section.accordion}>
+  <AccordionItem value="overview">
+    <AccordionTrigger>Overview</AccordionTrigger>
+    <AccordionContent>Project summary and status.</AccordionContent>
+  </AccordionItem>
+  <AccordionItem value="members">
+    <AccordionTrigger>Members</AccordionTrigger>
+    <AccordionContent>Active collaborators and roles.</AccordionContent>
+  </AccordionItem>
+</Accordion>`)
 
     case "tabs": {
-      const orientationProp =
-        assignment.orientation === "vertical" ? ' orientation="vertical"' : ""
-      return [
-        `<Tabs {...section.tabs}${orientationProp}>`,
-        `${i1}<TabsList>`,
-        `${i2}<TabsTrigger value="overview">Overview</TabsTrigger>`,
-        `${i2}<TabsTrigger value="members">Members</TabsTrigger>`,
-        `${i1}</TabsList>`,
-        `${i1}<TabsContent value="overview">Project summary and status.</TabsContent>`,
-        `${i1}<TabsContent value="members">Active collaborators and roles.</TabsContent>`,
-        `${indent}</Tabs>`,
-      ].join("\n")
+      const o =
+        content.orientation === "vertical" ? ' orientation="vertical"' : ""
+      ctx.helpers.add("selection")
+      uiP(ctx, "tabs", "Tabs", ". Content List Trigger")
+      return splitBlock(`<Tabs {...section.tabs}${o}>
+  <TabsList>
+    <TabsTrigger value="overview">Overview</TabsTrigger>
+    <TabsTrigger value="members">Members</TabsTrigger>
+  </TabsList>
+  <TabsContent value="overview">Project summary and status.</TabsContent>
+  <TabsContent value="members">Active collaborators and roles.</TabsContent>
+</Tabs>`)
     }
 
     case "card-list":
-      return [
-        `<div className="grid gap-3">`,
-        `${i1}<Card size="sm">`,
-        `${i2}<CardHeader>`,
-        `${i2}  <CardTitle>Design System</CardTitle>`,
-        `${i2}  <CardDescription>3 active milestones</CardDescription>`,
-        `${i2}</CardHeader>`,
-        `${i2}<CardFooter>Updated 2m ago</CardFooter>`,
-        `${i1}</Card>`,
-        `${indent}</div>`,
-      ].join("\n")
+      uiP(ctx, "card", "Card", ". Description Footer Header Title")
+      return splitBlock(`<div className="grid gap-3">
+  <Card size="sm">
+    <CardHeader><CardTitle>Design System</CardTitle><CardDescription>3 active milestones</CardDescription></CardHeader>
+    <CardFooter>Updated 2m ago</CardFooter>
+  </Card>
+</div>`)
 
     case "data-table":
-      return [
-        `<div className="overflow-x-auto rounded-lg border">`,
-        `${i1}<table className="w-full text-left text-sm">`,
-        `${i2}<thead>`,
-        `${i2}  <tr className="border-b bg-muted/40">`,
-        `${i2}    <th className="px-3 py-2 font-medium">Project</th>`,
-        `${i2}    <th className="px-3 py-2 font-medium">Status</th>`,
-        `${i2}  </tr>`,
-        `${i2}</thead>`,
-        `${i2}<tbody>`,
-        `${i2}  <tr>`,
-        `${i2}    <td className="px-3 py-2">Design System</td>`,
-        `${i2}    <td className="px-3 py-2"><Badge variant="secondary">Active</Badge></td>`,
-        `${i2}  </tr>`,
-        `${i2}</tbody>`,
-        `${i2}<tfoot>`,
-        `${i2}  <tr className="border-t bg-muted/30 text-xs text-muted-foreground">`,
-        `${i2}    <td colSpan={2} className="px-3 py-2">Showing 1 project</td>`,
-        `${i2}  </tr>`,
-        `${i2}</tfoot>`,
-        `${i1}</table>`,
-        `${indent}</div>`,
-      ].join("\n")
+      ui(ctx, "badge", "Badge")
+      return splitBlock(`<div className="overflow-x-auto rounded-lg border">
+  <table className="w-full text-left text-sm">
+    <thead><tr className="border-b bg-muted/40"><th className="px-3 py-2 font-medium">Project</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
+    <tbody><tr><td className="px-3 py-2">Design System</td><td className="px-3 py-2"><Badge variant="secondary">Active</Badge></td></tr></tbody>
+  </table>
+</div>`)
 
     case "split-workbench":
-      return [
-        `<div className="grid grid-cols-[220px_1fr] gap-4">`,
-        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Sidebar list</CardContent></Card>`,
-        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent><CardFooter>Updated 2m ago</CardFooter></Card>`,
-        `${indent}</div>`,
-      ].join("\n")
+      uiP(ctx, "card", "Card", ". Content Footer")
+      return splitBlock(`<div className="grid grid-cols-[220px_1fr] gap-4">
+  <Card size="sm"><CardContent className="p-3 text-sm">Sidebar list</CardContent></Card>
+  <Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent><CardFooter>Updated 2m ago</CardFooter></Card>
+</div>`)
 
-    case "inline-panel":
-      return [
-        `<Card size="sm">`,
-        `${i1}<CardHeader>`,
-        `${i2}<CardTitle>Project settings</CardTitle>`,
-        `${i2}<CardDescription>Rendered inline with 0 B overlay.</CardDescription>`,
-        `${i1}</CardHeader>`,
-        `${i1}<CardContent>Workspace configuration fields</CardContent>`,
-        `${i1}<CardFooter>`,
-        `${i2}<Button size="sm">Save changes</Button>`,
-        `${i1}</CardFooter>`,
-        `${indent}</Card>`,
-      ].join("\n")
+    case "navbar":
+      ctx.helpers.add("scroll-ref")
+      uiP(
+        ctx,
+        "navbar",
+        "Navbar",
+        ". Brand Content Inset Item Label Layout Link List Nav Provider",
+      )
+      return splitBlock(`<NavbarProvider container={scrollContainerRef} edge="top" behavior="retractable" chrome="pill">
+  <NavbarLayout>
+    <Navbar aria-label="Studio preview navbar">
+      <NavbarContent>
+        <NavbarBrand>Systheme</NavbarBrand>
+        <NavbarNav><NavbarList><NavbarItem><NavbarLink active href="#overview"><NavbarLabel>Overview</NavbarLabel></NavbarLink></NavbarItem></NavbarList></NavbarNav>
+      </NavbarContent>
+    </Navbar>
+    <NavbarInset><div ref={scrollContainerRef} className="h-48 overflow-y-auto p-4">Scrollable page content</div></NavbarInset>
+  </NavbarLayout>
+</NavbarProvider>`)
 
-    case "command-panel":
-      return [
-        `<CommandPanel items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>`,
-        `${i1}<CommandPanelInput placeholder="Jump to..." />`,
-        `${i1}<CommandPanelList>`,
-        `${i2}<CommandPanelEmpty>No matches.</CommandPanelEmpty>`,
-        `${i2}<CommandPanelCollection>`,
-        `${i2}  {(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}`,
-        `${i2}</CommandPanelCollection>`,
-        `${i1}</CommandPanelList>`,
-        `${indent}</CommandPanel>`,
-      ].join("\n")
+    case "scroll-progress": {
+      const edge = content.scrollProgressEdge ?? "top"
+      ctx.helpers.add("scroll-ref")
+      uiP(ctx, "scroll-progress", "ScrollProgress", ". Bar Ring Value")
+      return splitBlock(`<ScrollProgress container={scrollContainerRef}>
+  <ScrollProgressBar edge="${edge}" position="sticky" size="sm" aria-label="Reading progress" />
+  <ScrollProgressRing size="sm" aria-label="Reading ring"><ScrollProgressValue /></ScrollProgressRing>
+  <div ref={scrollContainerRef} className="h-48 overflow-y-auto">Scrollable chapters</div>
+</ScrollProgress>`)
+    }
 
     case "by-input":
+      ui(ctx, "by-input", "ByInput")
+      ui(ctx, "button", "Button")
+      ui(ctx, "kbd", "Kbd")
+      return splitBlock(`<ByInput
+  fine={<Button variant="outline" size="sm">Save draft <Kbd>⌘S</Kbd></Button>}
+  coarse={<Button className="min-h-11 w-full">Tap to save draft</Button>}
+/>`)
+
+    default: {
+      const _exhaustive: never = content.id
+      return _exhaustive
+    }
+  }
+}
+
+function renderNativePopupLines(
+  pair: EffectiveBuilderPair,
+  ctx: CodegenContext,
+): string[] {
+  const { container, content } = pair
+  const side = container.edge ?? "bottom"
+  const align = container.align ?? "start"
+  const b = resolveBinding(pair, ctx)
+  const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
+  const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
+  const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
+
+  if (content.id === "faceted-filter") {
+    ctx.helpers.add("facet-items")
+    uiP(
+      ctx,
+      "faceted-filter",
+      "FacetedFilter",
+      ". Clear Content Empty Footer Input Item List SelectAll Trigger",
+    )
+    const acts =
+      b.useHookStaging && b.stagedVar !== null
+        ? (ui(ctx, "button", "Button"),
+          stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'))
+        : []
+    return [
+      `<FacetedFilter${rootS} title="Status" items={FACET_ITEMS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `  <FacetedFilterTrigger${trigS} />`,
+      `  <FacetedFilterContent${contS} side="${side}" align="${align}" className="w-64">`,
+      ...indent(FACET_INNER, "    "),
+      ...(acts.length > 0
+        ? [
+            "    <FacetedFilterFooter>",
+            '      <FacetedFilterClear className="me-auto" />',
+            ...indent(acts, "      "),
+            "    </FacetedFilterFooter>",
+          ]
+        : [
+            "    <FacetedFilterFooter><FacetedFilterClear /></FacetedFilterFooter>",
+          ]),
+      "  </FacetedFilterContent>",
+      "</FacetedFilter>",
+    ]
+  }
+
+  if (content.id === "combobox") {
+    ctx.helpers.add("frameworks")
+    uiP(ctx, "combobox", "Combobox", ". Content Empty Input Item List")
+    return [
+      `<Combobox${rootS} modal={false} items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `  <ComboboxInput${trigS} placeholder="Search frameworks..." className="w-64" />`,
+      `  <ComboboxContent${contS} side="${side}" align="${align}">`,
+      "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
+      "    <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
+      ...popupStagedFooter(b, ctx),
+      "  </ComboboxContent>",
+      "</Combobox>",
+    ]
+  }
+
+  if (content.id === "select") {
+    ctx.helpers.add("frameworks")
+    uiP(ctx, "select", "Select", ". Content Item Trigger Value")
+    const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
+    return [
+      `<Select${rootS}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `  <SelectTrigger${trigS} className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
+      `  <SelectContent${contS} side="${side}" align="${align}">`,
+      "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
+      ...popupStagedFooter(b, ctx),
+      "  </SelectContent>",
+      "</Select>",
+    ]
+  }
+
+  if (isTemporal(content.id)) {
+    const s = TEMPORAL_SPECS[content.id]
+    const P = s.prefix
+    uiP(ctx, content.id, P, s.popupParts)
+    const commitAttr = b.useNativeStaging
+      ? ' commitMode="staged"'
+      : b.useHookStaging
+        ? " closeOnSelect={false}"
+        : ""
+    let acts: string[] = []
+    if (b.useNativeStaging) {
+      uiP(ctx, content.id, P, "Apply Cancel")
+      acts = [`<${P}Cancel />`, `<${P}Apply />`]
+    } else if (b.useHookStaging && b.stagedVar !== null) {
+      ui(ctx, "button", "Button")
+      acts = stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"')
+    }
+    return [
+      `<${P}${rootS}${commitAttr} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.popupExtra}>`,
+      `  <${P}Trigger${trigS} className="${s.triggerW}"><${P}Value placeholder="${s.placeholder}" /></${P}Trigger>`,
+      `  <${P}Content${contS} side="${side}" align="${align}">`,
+      ...s.popupBody,
+      ...(acts.length > 0
+        ? [
+            `    <${P}Footer visibility="always">`,
+            `      ${s.lead}`,
+            ...indent(acts, "      "),
+            `    </${P}Footer>`,
+          ]
+        : [`    <${P}Footer visibility="always">${s.leadSingle}</${P}Footer>`]),
+      `  </${P}Content>`,
+      `</${P}>`,
+    ]
+  }
+
+  return renderOverlayShellLines(pair, "popover", ctx)
+}
+
+interface OverlayDesc {
+  readonly triggerLabel: string
+  readonly triggerRender: string
+  readonly title: string
+  readonly description: string
+  readonly bodyLines: readonly string[]
+  readonly primaryAction?: {
+    readonly label: string
+    readonly variant?: "destructive"
+  }
+  readonly omitFooter?: boolean
+  readonly binding: ValueBinding
+}
+
+function describeOverlay(
+  pair: EffectiveBuilderPair,
+  cid: GenericOverlayId,
+  ctx: CodegenContext,
+): OverlayDesc {
+  const { content } = pair
+  const b = resolveBinding(pair, ctx)
+  const closeImm = !b.useHookStaging && ctx.syncOverlay
+  const outline = 'render={<Button variant="outline" />}'
+  if (content.id !== "breadcrumb") ui(ctx, "button", "Button")
+
+  const mk = (
+    triggerLabel: string,
+    title: string,
+    description: string,
+    bodyLines: readonly string[],
+    extra?: Partial<OverlayDesc>,
+  ): OverlayDesc => ({
+    triggerLabel,
+    triggerRender: outline,
+    title,
+    description,
+    bodyLines,
+    binding: b,
+    ...extra,
+  })
+
+  switch (content.id) {
+    case "form": {
+      const kb = cid === "drawer-keyboard-shell"
+      const hc = cid === "hover-card"
+      return mk(
+        kb ? "Open keyboard drawer" : hc ? "Preview project" : "Edit profile",
+        kb ? "Quick input" : "Edit profile",
+        kb
+          ? "Virtual-keyboard safe drawer shell."
+          : "Changes sync across breakpoints.",
+        hc
+          ? [
+              '<p className="text-sm font-medium">Systheme Studio</p>',
+              '<p className="text-xs text-muted-foreground">Hover preview synced across breakpoints.</p>',
+            ]
+          : kb
+            ? [
+                '<p className="text-sm text-muted-foreground">Keyboard-safe form fields</p>',
+              ]
+            : [],
+        { primaryAction: { label: "Save" } },
+      )
+    }
+
+    case "drilldown":
+      ctx.helpers.add("drilldown-hook")
+      ctx.helpers.add("drilldown-body")
+      return mk(
+        "Workspace settings",
+        "Workspace settings",
+        "Drilldown stack persists across breakpoints.",
+        ["{drilldownContent}"],
+      )
+
+    case "command-panel":
+      ctx.helpers.add("command")
+      return mk(
+        "Command palette",
+        "Command palette",
+        "Search workspace actions.",
+        ["{commandPalette}"],
+      )
+
+    case "alert-confirm":
+      return mk(
+        "Delete project",
+        "Delete project?",
+        "This action cannot be undone.",
+        [],
+        {
+          triggerRender: 'render={<Button variant="destructive" />}',
+          primaryAction: { label: "Delete", variant: "destructive" },
+        },
+      )
+
+    case "faceted-filter":
+      return mk(
+        `Status ({${b.triggerReadExpr}.length})`,
+        "Filter status",
+        "Choose matching statuses.",
+        facetedInlineLines(b, ctx),
+      )
+
+    case "combobox":
+      return mk(
+        `{${b.triggerReadExpr} ?? "Select framework"}`,
+        "Select framework",
+        "Search and select a framework.",
+        comboboxInlineLines(b, closeImm, ctx),
+      )
+
+    case "select":
+      return mk(
+        `{${b.triggerReadExpr} ?? "Choose framework"}`,
+        "Choose framework",
+        "Pick one framework.",
+        selectListLines(b, closeImm, ctx),
+      )
+
+    case "calendar":
+    case "calendar-range": {
+      const isRange = content.id === "calendar-range"
+      ctx.imports.add("date-fns/format", "format")
+      ui(ctx, "calendar", "Calendar")
+      const onSel =
+        !isRange && closeImm
+          ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+          : b.onChangeExpr
+      return mk(
+        isRange
+          ? dateRangeLabel(b.triggerReadExpr)
+          : `{${b.triggerReadExpr} ? format(${b.triggerReadExpr}, "PPP") : "Pick a date"}`,
+        isRange ? "Pick date range" : "Pick a date",
+        isRange ? "Choose start and end dates." : "Choose a calendar date.",
+        [
+          '<div className="flex justify-center">',
+          `  <Calendar mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
+          "</div>",
+        ],
+      )
+    }
+
+    case "time-picker":
+    case "time-range-picker":
+    case "date-time-picker": {
+      const r = b.triggerReadExpr
+      if (content.id === "date-time-picker") {
+        ctx.imports.add("date-fns/format", "format")
+      }
+      const label =
+        content.id === "time-picker"
+          ? `{${r} ?? "Pick time"}`
+          : content.id === "time-range-picker"
+            ? `{${r} ? \`\${${r}.from} – \${${r}.to}\` : "Pick time range"}`
+            : `{${r} ? format(${r}, "PP p") : "Pick date & time"}`
+      return mk(
+        label,
+        TEMPORAL_SPECS[content.id].title,
+        "Select a value.",
+        temporalPanelLines(content.id, b, true, ctx),
+      )
+    }
+
+    case "menu-list":
+      return mk(
+        "Document actions",
+        "Document actions",
+        "Actions sync across menus and drawers.",
+        [menuOrNavLine(pair, true, true, ctx)],
+      )
+
+    case "nav-list":
+      return mk("Navigation", "Workspace navigation", "Browse sections.", [
+        menuOrNavLine(pair, false, true, ctx),
+      ])
+
+    case "breadcrumb":
+      ctx.helpers.add("breadcrumb-trail")
+      ctx.helpers.add("breadcrumb-overlay")
+      ui(ctx, "menu-list", "MenuList")
+      return mk(
+        "<BreadcrumbEllipsis />",
+        "Navigate to",
+        "Choose a collapsed breadcrumb level.",
+        [
+          `<MenuList${ctx.syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`,
+        ],
+        {
+          triggerRender:
+            'render={<button type="button" aria-label="Show collapsed breadcrumbs" />}',
+          omitFooter: true,
+        },
+      )
+
+    case "bulk-actions":
+      ctx.helpers.add("bulk-rows")
+      return mk(
+        "Actions ({selectedCount})",
+        "Bulk actions",
+        "{selectedCount} documents selected.",
+        bulkButtonLines(ctx.syncOverlay, ctx),
+        {
+          triggerRender:
+            'render={<Button variant="outline" disabled={selectedCount === 0} />}',
+        },
+      )
+
+    default:
+      return mk(
+        "Open panel",
+        "Workspace panel",
+        "Rendered inside the active overlay.",
+        renderInlineContentLines(pair, ctx),
+      )
+  }
+}
+
+function renderPopoverCalendar(
+  pair: EffectiveBuilderPair,
+  ctx: CodegenContext,
+): string[] {
+  const { container, content } = pair
+  const b = resolveBinding(pair, ctx)
+  const isRange = content.id === "calendar-range"
+  ctx.imports.add("date-fns/format", "format")
+  ui(ctx, "button", "Button")
+  ui(ctx, "calendar", "Calendar")
+  uiP(ctx, "popover", "Popover", ". Content Trigger")
+
+  const label = isRange
+    ? dateRangeLabel(b.triggerReadExpr)
+    : `{${b.triggerReadExpr} ? format(${b.triggerReadExpr}, "PPP") : "Pick a date"}`
+  const onSel =
+    !isRange && !b.useHookStaging && ctx.syncOverlay
+      ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+      : b.onChangeExpr
+
+  return [
+    `<Popover${ctx.syncOverlay ? " {...overlay.root}" : ""}>`,
+    `  <PopoverTrigger${ctx.syncOverlay ? " {...overlay.trigger}" : ""} render={<Button variant="outline" />}>${label}</PopoverTrigger>`,
+    `  <PopoverContent${ctx.syncOverlay ? " {...overlay.content}" : ""} side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}" className="w-auto p-0">`,
+    `    <Calendar mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
+    ...popupStagedFooter(b, ctx),
+    "  </PopoverContent>",
+    "</Popover>",
+  ]
+}
+
+const SHELL_PKG: Readonly<
+  Record<Exclude<GenericOverlayId, "hover-card">, readonly [string, string]>
+> = Object.freeze({
+  drawer: ["drawer", "Drawer"],
+  "drawer-keyboard-shell": ["drawer", "Drawer"],
+  sheet: ["sheet", "Sheet"],
+  dialog: ["dialog", "Dialog"],
+  popover: ["popover", "Popover"],
+})
+
+function buildOverlayFooter(
+  container: BuilderContainerAssignment,
+  cid: Exclude<GenericOverlayId, "hover-card">,
+  desc: OverlayDesc,
+  ctx: CodegenContext,
+): string[] {
+  if (desc.omitFooter) return []
+  const { binding: b, primaryAction } = desc
+  const [pkg, P] = SHELL_PKG[cid]
+  const isPop = cid === "popover"
+
+  if (b.useHookStaging && b.stagedVar !== null) {
+    ui(ctx, "button", "Button")
+    const btns = stagedButtons(
+      b.stagedVar,
+      ctx.syncOverlay,
+      isPop ? ' size="sm"' : "",
+    )
+    if (isPop) {
       return [
-        `<ByInput`,
-        `${i1}fine={<Button variant="outline" size="sm">Save draft <Kbd>⌘S</Kbd></Button>}`,
-        `${i1}coarse={<Button className="min-h-11 w-full">Tap to save draft</Button>}`,
-        `${indent}/>`,
-      ].join("\n")
+        '<div className="mt-2 flex justify-end gap-2 border-t pt-2">',
+        ...indent(btns, "  "),
+        "</div>",
+      ]
+    }
+    uiP(ctx, pkg, P, "Footer")
+    return [`<${P}Footer>`, ...indent(btns, "  "), `</${P}Footer>`]
+  }
+
+  const wantsClose = isPop
+    ? ctx.syncOverlay && (container.showFooterClose ?? true)
+    : (container.showFooterClose ?? true)
+  if (!wantsClose && !primaryAction) return []
+
+  const primary = primaryAction
+    ? (ui(ctx, "button", "Button"),
+      `<Button${primaryAction.variant ? ` variant="${primaryAction.variant}"` : ""}${isPop ? ' size="sm"' : ""}>${primaryAction.label}</Button>`)
+    : null
+
+  if (cid === "dialog") {
+    ui(ctx, "dialog", "DialogFooter")
+    const attr = wantsClose ? " showCloseButton" : ""
+    return primary
+      ? [`<DialogFooter${attr}>`, `  ${primary}`, "</DialogFooter>"]
+      : [`<DialogFooter${attr} />`]
+  }
+
+  if (isPop) {
+    ui(ctx, "button", "Button")
+    const items = [
+      ...(wantsClose
+        ? [
+            '<Button variant="outline" size="sm" onClick={overlay.close}>Close</Button>',
+          ]
+        : []),
+      ...(primary ? [primary] : []),
+    ]
+    return [
+      '<div className="mt-2 flex justify-end gap-2 border-t pt-2">',
+      ...indent(items, "  "),
+      "</div>",
+    ]
+  }
+
+  uiP(ctx, pkg, P, "Footer")
+  const items: string[] = []
+  if (wantsClose) {
+    uiP(ctx, pkg, P, "Close")
+    ui(ctx, "button", "Button")
+    items.push(
+      `<${P}Close render={<Button variant="outline" />}>Close</${P}Close>`,
+    )
+  }
+  if (primary) items.push(primary)
+  return [`<${P}Footer>`, ...indent(items, "  "), `</${P}Footer>`]
+}
+
+function renderOverlayShellLines(
+  pair: EffectiveBuilderPair,
+  cid: GenericOverlayId,
+  ctx: CodegenContext,
+): string[] {
+  const { container, content } = pair
+  if (
+    cid === "popover" &&
+    (content.id === "calendar" || content.id === "calendar-range")
+  ) {
+    return renderPopoverCalendar(pair, ctx)
+  }
+
+  const desc = describeOverlay(pair, cid, ctx)
+  const bindDrill = pairUsesDrilldown(pair) && cid !== "hover-card"
+  if (bindDrill) ctx.helpers.add("drilldown-hook")
+
+  const rootS = bindDrill
+    ? ctx.syncOverlay
+      ? " {...drilldown.bindOverlay(overlay.root)}"
+      : " {...drilldown.bindOverlay({})}"
+    : ctx.syncOverlay
+      ? " {...overlay.root}"
+      : ""
+  const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
+  const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
+
+  let shell: string[]
+
+  if (cid === "hover-card") {
+    const hcS = ctx.syncOverlay ? " {...overlay.hoverCardContent}" : ""
+    uiP(ctx, "hover-card", "HoverCard", ". Content Trigger")
+    shell = [
+      `<HoverCard${rootS}>`,
+      `  <HoverCardTrigger${trigS} ${desc.triggerRender}>${desc.triggerLabel}</HoverCardTrigger>`,
+      `  <HoverCardContent${hcS} side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}">`,
+      ...indent(desc.bodyLines, "    "),
+      "  </HoverCardContent>",
+      "</HoverCard>",
+    ]
+  } else {
+    const footer = buildOverlayFooter(container, cid, desc, ctx)
+    const [pkg, P] = SHELL_PKG[cid]
+    const isDrawer = pkg === "drawer"
+    const isKb = cid === "drawer-keyboard-shell"
+    uiP(
+      ctx,
+      pkg,
+      P,
+      `. Description Header Title Trigger${isKb ? "" : " Content"}`,
+    )
+
+    const rootExtra = isDrawer
+      ? ` swipeDirection="${edgeToSwipeDirection(container.edge ?? "bottom")}"${(container.showSwipeHandle ?? true) ? " showSwipeHandle" : ""}`
+      : ""
+    const cornerClose =
+      isDrawer && !desc.omitFooter && container.showCloseButton === true
+    if (cornerClose) {
+      ui(ctx, "drawer", "DrawerClose")
+      ui(ctx, "button", "Button")
+      ctx.imports.add("lucide-react", "XIcon")
+    }
+    if (isKb) uiP(ctx, "drawer-keyboard-shell", "DrawerKeyboardShell", ". Body")
+
+    const cTag = isKb ? "DrawerKeyboardShell" : `${P}Content`
+    const noClose =
+      container.showCloseButton === false ? " showCloseButton={false}" : ""
+    const cExtra = isKb
+      ? ` edge="${container.edge ?? "bottom"}"`
+      : cid === "sheet"
+        ? ` side="${container.edge ?? "right"}"${noClose}`
+        : cid === "dialog"
+          ? noClose
+          : cid === "popover"
+            ? ` side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}"`
+            : ""
+
+    const pad = footer.length === 0 ? "px-4 pb-4" : "px-4"
+    const body = isKb
+      ? [
+          "    <DrawerKeyboardShellBody>",
+          ...indent(
+            desc.bodyLines.length > 0
+              ? desc.bodyLines
+              : [
+                  '<p className="text-sm text-muted-foreground">Keyboard-safe content</p>',
+                ],
+            "      ",
+          ),
+          "    </DrawerKeyboardShellBody>",
+        ]
+      : desc.bodyLines.length === 0
+        ? []
+        : cid === "drawer" || cid === "sheet"
+          ? [
+              `    <div className="${pad}">`,
+              ...indent(desc.bodyLines, "      "),
+              "    </div>",
+            ]
+          : indent(desc.bodyLines, "    ")
+
+    shell = [
+      `<${P}${rootS}${rootExtra}>`,
+      `  <${P}Trigger${trigS} ${desc.triggerRender}>`,
+      `    ${desc.triggerLabel}`,
+      `  </${P}Trigger>`,
+      `  <${cTag}${contS}${cExtra}>`,
+      ...(cornerClose
+        ? [
+            '    <DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
+          ]
+        : []),
+      `    <${P}Header>`,
+      `      <${P}Title>${desc.title}</${P}Title>`,
+      `      <${P}Description>${desc.description}</${P}Description>`,
+      `    </${P}Header>`,
+      ...body,
+      ...indent(footer, "    "),
+      `  </${cTag}>`,
+      `</${P}>`,
+    ]
+  }
+
+  if (content.id === "breadcrumb") {
+    return ["renderBreadcrumbTrail(", ...indent(shell, "  "), ")"]
+  }
+  if (content.id === "bulk-actions") {
+    return [
+      '<div className="space-y-3">',
+      "  {selectableRows}",
+      ...indent(shell, "  "),
+      "</div>",
+    ]
+  }
+  return shell
+}
+
+function renderAlertLines(
+  container: BuilderContainerAssignment,
+  isDrawer: boolean,
+  ctx: CodegenContext,
+): string[] {
+  const P = isDrawer ? "AlertDrawer" : "AlertDialog"
+  const edge = isDrawer ? ` edge="${container.edge ?? "bottom"}"` : ""
+  const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
+  const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
+  const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
+  ui(ctx, "button", "Button")
+  uiP(
+    ctx,
+    isDrawer ? "alert-drawer" : "alert-dialog",
+    P,
+    ". Action Cancel Content Description Footer Header Title Trigger",
+  )
+  return splitBlock(`<${P}${rootS}${edge}>
+  <${P}Trigger${trigS} render={<Button variant="destructive" />}>Delete project</${P}Trigger>
+  <${P}Content${contS}${edge}>
+    <${P}Header>
+      <${P}Title>Delete project?</${P}Title>
+      <${P}Description>This action cannot be undone.</${P}Description>
+    </${P}Header>
+    <${P}Footer>
+      <${P}Cancel>Cancel</${P}Cancel>
+      <${P}Action variant="destructive">Delete</${P}Action>
+    </${P}Footer>
+  </${P}Content>
+</${P}>`)
+}
+
+function renderPairLines(
+  pair: EffectiveBuilderPair,
+  ctx: CodegenContext,
+): string[] {
+  const { container, content } = pair
+  if (container.id === "inline") return renderInlineContentLines(pair, ctx)
+  if (pair.usesNativePopup) return renderNativePopupLines(pair, ctx)
+
+  const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
+  const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
+  const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
+
+  switch (container.id) {
+    case "drawer":
+    case "drawer-keyboard-shell":
+    case "sheet":
+    case "dialog":
+    case "popover":
+    case "hover-card":
+      return renderOverlayShellLines(pair, container.id, ctx)
+
+    case "alert-drawer":
+    case "alert-dialog":
+      return renderAlertLines(container, container.id === "alert-drawer", ctx)
+
+    case "dropdown-menu": {
+      const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
+      uiP(ctx, "dropdown-menu", "DropdownMenu", ". Content Trigger")
+      if (content.id === "breadcrumb") {
+        ctx.helpers.add("breadcrumb-trail")
+        ctx.helpers.add("breadcrumb-overlay")
+        return splitBlock(`renderBreadcrumbTrail(
+  <DropdownMenu${rootS}${modal}>
+    <DropdownMenuTrigger${trigS} render={<button type="button" aria-label="Show collapsed breadcrumbs" />}>
+      <BreadcrumbEllipsis />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent${contS} align="start">{collapsedItems}</DropdownMenuContent>
+  </DropdownMenu>
+)`)
+      }
+      ctx.helpers.add("menu-items")
+      ui(ctx, "button", "Button")
+      return splitBlock(`<DropdownMenu${rootS}${modal}>
+  <DropdownMenuTrigger${trigS} render={<Button variant="outline" />}>Document actions</DropdownMenuTrigger>
+  <DropdownMenuContent${contS} align="start" className="w-56">{menuItems}</DropdownMenuContent>
+</DropdownMenu>`)
+    }
+
+    case "context-menu":
+      ctx.helpers.add("menu-items")
+      uiP(ctx, "context-menu", "ContextMenu", ". Content Trigger")
+      return splitBlock(`<ContextMenu>
+  <ContextMenuTrigger>
+    <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click here</div>
+  </ContextMenuTrigger>
+  <ContextMenuContent className="w-56">{menuItems}</ContextMenuContent>
+</ContextMenu>`)
+
+    case "menubar":
+      ctx.helpers.add("menu-items")
+      uiP(ctx, "menubar", "Menubar", ". Content Menu Trigger")
+      return splitBlock(`<Menubar>
+  <MenubarMenu><MenubarTrigger>File</MenubarTrigger><MenubarContent>{menuItems}</MenubarContent></MenubarMenu>
+  <MenubarMenu><MenubarTrigger>Edit</MenubarTrigger><MenubarContent><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></MenubarContent></MenubarMenu>
+  <MenubarMenu><MenubarTrigger>View</MenubarTrigger><MenubarContent><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></MenubarContent></MenubarMenu>
+</Menubar>`)
+
+    case "navigation-menu":
+      ctx.helpers.add("nav-items")
+      uiP(ctx, "navigation-menu", "NavigationMenu", ". List")
+      return splitBlock(`<NavigationMenu aria-label="Workspace navigation">
+  <NavigationMenuList>{navItems}</NavigationMenuList>
+</NavigationMenu>`)
+
+    case "action-bar": {
+      const pos = container.actionBarPosition ?? "bottom"
+      const anchor = container.actionBarAnchor ?? "center"
+      ctx.helpers.add("bulk-rows")
+      uiP(
+        ctx,
+        "action-bar",
+        "ActionBar",
+        ". Action Clear Content Count Group Separator",
+      )
+      return splitBlock(`<div className="space-y-3">
+  {selectableRows}
+  <ActionBar open={selectedCount > 0} onOpenChange={(open) => { if (!open) clearSelection() }} position="${pos}" anchor="${anchor}">
+    <ActionBarContent aria-label="Selection actions">
+      <ActionBarCount count={selectedCount}>{selectedCount} selected</ActionBarCount>
+      <ActionBarSeparator />
+      <ActionBarGroup>
+        <ActionBarAction onClick={() => runBulkAction("Archived")}>Archive</ActionBarAction>
+        <ActionBarAction onClick={() => runBulkAction("Deleted")}>Delete</ActionBarAction>
+      </ActionBarGroup>
+      <ActionBarSeparator />
+      <ActionBarClear />
+    </ActionBarContent>
+  </ActionBar>
+</div>`)
+    }
 
     case "none":
-      return "null"
+      return ["null"]
+
+    default: {
+      const _exhaustive: never = container.id
+      return _exhaustive
+    }
   }
+}
+
+function buildDeclarations(ctx: CodegenContext): string[] {
+  const out: string[] = []
+  const has = (id: HelperId) => ctx.helpers.has(id)
+
+  if (has("facet-items")) {
+    ui(ctx, "faceted-filter", "createFacetItems")
+    out.push(
+      '  const FACET_ITEMS = createFacetItems([{ value: "todo", label: "Todo", count: 9 }, { value: "in-progress", label: "In Progress", count: 6 }, { value: "done", label: "Done", count: 23 }])',
+    )
+  }
+  if (has("frameworks")) {
+    out.push(
+      '  const FRAMEWORK_OPTIONS = ["React Router", "Next.js", "TanStack Start", "Astro"]',
+    )
+  }
+  if (has("scroll-ref")) {
+    ctx.imports.add("react", "useRef")
+    out.push("  const scrollContainerRef = useRef<HTMLDivElement>(null)")
+  }
+
+  for (const key of ctx.usedStateKeys) {
+    const s = STATE_SPECS[key]
+    if (s.extType) ctx.imports.add(s.extType[0], s.extType[1])
+    ctx.imports.add("react", "useState")
+    out.push(
+      `  const [${s.stateVar}, ${s.setVar}] = useState<${s.tsType}>(${s.init})`,
+    )
+    const sv = ctx.stagedHookVars.get(key)
+    if (sv !== undefined) {
+      ctx.imports.add("@/hooks/use-staged-value", "useStagedValue")
+      out.push(
+        `  const ${sv} = useStagedValue({ value: ${s.stateVar}, onValueChange: ${s.setVar} })`,
+      )
+    }
+  }
+
+  if (ctx.syncOverlay) {
+    ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
+    let expr = "useAdaptiveOverlay()"
+    for (const key of ctx.stagedHookOrder) {
+      const sv = ctx.stagedHookVars.get(key)
+      if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
+    }
+    out.push(`  const overlay = ${expr}`)
+  }
+
+  if (has("selection")) {
+    ctx.imports.add("@/hooks/use-adaptive-selection", "useAdaptiveSelection")
+    out.push('  const section = useAdaptiveSelection("overview")')
+  }
+  if (has("drilldown-hook")) {
+    ctx.imports.add("@/hooks/use-drilldown", "useDrilldown")
+    out.push("  const drilldown = useDrilldown()")
+  }
+
+  if (has("bulk-rows")) {
+    ctx.imports.add("react", "useState")
+    ui(ctx, "checkbox", "Checkbox")
+    ui(ctx, "label", "Label")
+    out.push(`  const SELECTABLE_DOCS = [
+    { id: "doc-1", name: "Q4 Launch Plan" },
+    { id: "doc-2", name: "Design Tokens Spec" },
+    { id: "doc-3", name: "Accessibility Audit" },
+  ] as const
+  const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
+  const selectedCount = selectedIds.length
+  const toggleDoc = (id: string) => setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])
+  const clearSelection = () => setSelectedIds([])
+  const runBulkAction = (_action: string) => clearSelection()
+  const selectableRows = (
+    <ul className="divide-y rounded-lg border">
+      {SELECTABLE_DOCS.map((doc) => (
+        <li key={doc.id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
+          <Checkbox id={doc.id} checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleDoc(doc.id)} />
+          <Label htmlFor={doc.id}>{doc.name}</Label>
+        </li>
+      ))}
+    </ul>
+  )`)
+  }
+
+  if (has("menu-items")) {
+    ctx.imports.add("react", "useState")
+    uiP(
+      ctx,
+      "menu-list",
+      "Menu",
+      "CheckboxItem Group Item Label RadioGroup RadioItem Separator Sub SubContent SubTrigger",
+    )
+    out.push(`  const [pinned, setPinned] = useState(true)
+  const [density, setDensity] = useState("comfortable")
+  const menuItems = (
+    <>
+      <MenuGroup>
+        <MenuLabel>Document</MenuLabel>
+        <MenuItem>Rename</MenuItem>
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem>Copy link</MenuItem>
+            <MenuItem>Export PDF</MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+      </MenuGroup>
+      <MenuSeparator />
+      <MenuCheckboxItem checked={pinned} onCheckedChange={setPinned}>Pin to sidebar</MenuCheckboxItem>
+      <MenuRadioGroup value={density} onValueChange={(value) => { if (typeof value === "string") setDensity(value) }}>
+        <MenuRadioItem value="compact">Compact</MenuRadioItem>
+        <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
+      </MenuRadioGroup>
+    </>
+  )`)
+  }
+
+  if (has("nav-items")) {
+    ctx.imports.add("react", "useState")
+    ui(ctx, "nav-list", "NavLink NavSection")
+    out.push(`  const [activePath, setActivePath] = useState("#analytics")
+  const navItems = (
+    <>
+      <NavSection value="products" title="Products">
+        <NavLink href="#analytics" active={activePath === "#analytics"} onClick={() => setActivePath("#analytics")}>Analytics</NavLink>
+        <NavLink href="#sdk" active={activePath === "#sdk"} onClick={() => setActivePath("#sdk")}>React SDK</NavLink>
+      </NavSection>
+      <NavLink href="#pricing" active={activePath === "#pricing"} onClick={() => setActivePath("#pricing")}>Pricing</NavLink>
+    </>
+  )`)
+  }
+
+  if (has("drilldown-body")) {
+    uiP(ctx, "drilldown", "Drilldown", ". Trigger View")
+    out.push(`  const drilldownContent = (
+    <Drilldown controller={drilldown}>
+      <DrilldownView id="root">
+        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
+        <DrilldownTrigger to="security">Security</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView id="notifications" title="Notifications" backLabel="Edit project">
+        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView id="quiet-hours" title="Quiet hours" backLabel="Notifications">
+        <p className="px-3 text-sm text-muted-foreground">Silence non-urgent alerts overnight.</p>
+      </DrilldownView>
+      <DrilldownView id="security" title="Security" backLabel="Edit project">
+        <DrilldownTrigger to="two-factor">Two-factor auth</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView id="two-factor" title="Two-factor auth" backLabel="Security">
+        <p className="px-3 text-sm text-muted-foreground">Authenticator app enabled.</p>
+      </DrilldownView>
+    </Drilldown>
+  )`)
+  }
+
+  if (has("command")) {
+    uiP(
+      ctx,
+      "command-panel",
+      "CommandPanel",
+      ". Collection Empty Input Item List",
+    )
+    out.push(`  const commandPalette = (
+    <CommandPanel items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>
+      <CommandPanelInput placeholder="Jump to..." />
+      <CommandPanelList>
+        <CommandPanelEmpty>No matches.</CommandPanelEmpty>
+        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>
+      </CommandPanelList>
+    </CommandPanel>
+  )`)
+  }
+
+  if (has("breadcrumb-trail")) {
+    const withOverlay = has("breadcrumb-overlay")
+    ctx.imports.add("react", "Fragment", "useState")
+    uiP(
+      ctx,
+      "breadcrumb",
+      "Breadcrumb",
+      ". Ellipsis Item Link List Page Separator",
+    )
+    ctx.imports.add("@/hooks/use-breadcrumb-collapse", "useBreadcrumbCollapse")
+    const fields = withOverlay
+      ? "{ head, collapsed, tail, isCollapsed }"
+      : "{ head, tail, isCollapsed }"
+    out.push(`  const BREADCRUMB_ITEMS = [
+    { id: "home", label: "Home", href: "/" },
+    { id: "workspace", label: "Workspace", href: "/workspace" },
+    { id: "design-system", label: "Design System", href: "/workspace/design-system" },
+    { id: "components", label: "Components", href: "/workspace/design-system/components" },
+    { id: "breadcrumb", label: "Breadcrumb", href: "/workspace/design-system/components/breadcrumb" },
+  ] as const
+  const [activeCrumb, setActiveCrumb] = useState("breadcrumb")
+  const ${fields} = useBreadcrumbCollapse(BREADCRUMB_ITEMS, ${ctx.breadcrumbCollapseRule})`)
+    if (withOverlay) {
+      ctx.imports.add("react", "type ReactNode")
+      ui(ctx, "menu-list", "MenuItem")
+      out.push(`  const collapsedItems = collapsed.map((item) => (
+    <MenuItem key={item.id} onClick={() => { setActiveCrumb(item.id)${ctx.syncOverlay ? "; overlay.close()" : ""} }}>{item.label}</MenuItem>
+  ))`)
+    }
+    const crumbItem =
+      "{item.id === activeCrumb ? <BreadcrumbPage>{item.label}</BreadcrumbPage> : <BreadcrumbLink href={item.href} onClick={(event) => { event.preventDefault(); setActiveCrumb(item.id) }}>{item.label}</BreadcrumbLink>}"
+    out.push(`  const renderBreadcrumbTrail = (${withOverlay ? "ellipsisOverlay?: ReactNode" : ""}) => (
+    <Breadcrumb>
+      <BreadcrumbList>
+        {head.map((item, idx) => (
+          <Fragment key={item.id}>
+            <BreadcrumbItem>${crumbItem}</BreadcrumbItem>
+            {isCollapsed || idx < head.length - 1 ? <BreadcrumbSeparator /> : null}
+          </Fragment>
+        ))}
+        {isCollapsed ? (
+          <>
+            <BreadcrumbItem>{${withOverlay ? "ellipsisOverlay ?? <BreadcrumbEllipsis />" : "<BreadcrumbEllipsis />"}}</BreadcrumbItem>
+            {tail.length > 0 ? <BreadcrumbSeparator /> : null}
+          </>
+        ) : null}
+        {tail.map((item, idx) => (
+          <Fragment key={item.id}>
+            <BreadcrumbItem>${crumbItem}</BreadcrumbItem>
+            {idx < tail.length - 1 ? <BreadcrumbSeparator /> : null}
+          </Fragment>
+        ))}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )`)
+  }
+
+  return out
+}
+
+function collectStagedPlan(tiers: readonly ResolvedBuilderTier[]) {
+  const order: StagedStateKey[] = []
+  const seen = new Set<StagedStateKey>()
+  for (const tier of tiers) {
+    const pair = tier.effectivePair
+    if (pair === null || !pairUsesStagedValueHook(pair)) continue
+    const key = CONTENT_STATE_KEY[pair.content.id]
+    if (key !== undefined && !seen.has(key)) {
+      seen.add(key)
+      order.push(key)
+    }
+  }
+  const vars = new Map<StagedStateKey, string>()
+  for (const key of order) {
+    vars.set(key, order.length === 1 ? "staged" : STATE_SPECS[key].multiVar)
+  }
+  return { stagedHookOrder: order, stagedHookVars: vars }
+}
+
+function formatBranchProp(bp: Breakpoint, lines: readonly string[]): string {
+  if (lines.length === 1 && lines[0] === "null") {
+    return bp === "2xl" ? '      {...{ "2xl": null }}' : `      ${bp}={null}`
+  }
+  if (bp === "2xl") {
+    return `      {...{\n        "2xl": (\n${indent(lines, "          ").join("\n")}\n        ),\n      }}`
+  }
+  return `      ${bp}={\n${indent(lines, "        ").join("\n")}\n      }`
 }
 
 export function generateAdaptiveRuntimeCode(
   config: AdaptiveBuilderConfig,
 ): string {
-  const usedComponents = new Set<BuilderComponentId>()
-  const explicitTiers: Array<{
-    readonly bp: Breakpoint
-    readonly assignment: BuilderSlotAssignment
-  }> = []
+  const resolved = resolveBuilderCascade(config)
+  const transitionTiers = BUILDER_BREAKPOINTS.map((bp) => resolved[bp]).filter(
+    (tier) => tier.isTransition,
+  )
+  const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
+  const { stagedHookOrder, stagedHookVars } = collectStagedPlan(transitionTiers)
 
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const entry = config.tiers[bp]
-    if (entry !== null) {
-      usedComponents.add(entry.component)
-      explicitTiers.push({ bp, assignment: entry })
-    }
-  }
+  const imports = new ImportCollector()
+  imports.add("@/components/ui/adaptive", "Adaptive")
 
-  const hasOverlay = configUsesOverlay(config)
-  const syncOverlay = hasOverlay && config.includeOverlaySync
-  const hasOverlayContentHost = configSupportsOverlayContent(config)
-  const overlayContent = resolveOverlayContent(config)
-  const useDrilldownFlow = configUsesDrilldown(config)
-  const useStagedFlow = configUsesStagedValue(config)
-  const hasSelection = configUsesSelection(config)
-  const menuSubMode = config.menuSubMode ?? "drilldown"
-  const navMode = config.navMode ?? "drilldown"
-
-  const flags: CodegenFlags = {
+  const ctx: CodegenContext = {
     syncOverlay,
-    overlayContent,
-    useDrilldownFlow,
-    useStagedFlow,
-    menuSubMode,
-    navMode,
+    imports,
+    stagedHookVars,
+    stagedHookOrder,
+    usedStateKeys: new Set<StagedStateKey>(),
+    helpers: new Set<HelperId>(),
+    breadcrumbCollapseRule: configUsesBreadcrumbCollapse(config)
+      ? formatCollapseRule(getEffectiveBreadcrumbCollapseMap(config))
+      : "{ base: 2 }",
   }
 
-  const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
-  const usesBreadcrumbTrailOverlay =
-    overlayContent === "breadcrumb-trail" &&
-    explicitTiers.some(({ assignment }) =>
-      componentSupportsBreadcrumbTrail(assignment.component),
-    )
-  const usesBreadcrumbMenuList =
-    usesBreadcrumbTrailOverlay &&
-    explicitTiers.some(
-      ({ assignment }) =>
-        componentSupportsBreadcrumbTrail(assignment.component) &&
-        assignment.component !== "dropdown-menu",
-    )
-
-  const usesDrawerCornerClose =
-    !usesBreadcrumbTrailOverlay &&
-    explicitTiers.some(
-      ({ assignment }) =>
-        (assignment.component === "drawer" ||
-          assignment.component === "drawer-keyboard-shell") &&
-        assignment.showCloseButton === true,
-    )
-  const usesMenuItems =
-    (usedComponents.has("dropdown-menu") && !usesBreadcrumbTrailOverlay) ||
-    usedComponents.has("context-menu") ||
-    usedComponents.has("menubar") ||
-    (hasOverlayContentHost && overlayContent === "menu-list")
-  const usesNavItems =
-    usedComponents.has("navigation-menu") ||
-    (hasOverlayContentHost && overlayContent === "nav-list")
-  const usesCommandPanel =
-    usedComponents.has("command-panel") ||
-    (hasOverlayContentHost && overlayContent === "command-panel")
-  const usesCalendar =
-    usedComponents.has("calendar") ||
-    (hasOverlayContentHost &&
-      (overlayContent === "calendar" || overlayContent === "calendar-range"))
-  const usesTimePicker =
-    usedComponents.has("time-picker") ||
-    (hasOverlayContentHost && overlayContent === "time-picker")
-  const usesTimeRangePicker =
-    usedComponents.has("time-range-picker") ||
-    (hasOverlayContentHost && overlayContent === "time-range-picker")
-  const usesDateTimePicker =
-    usedComponents.has("date-time-picker") ||
-    (hasOverlayContentHost && overlayContent === "date-time-picker")
-  const usesFacetedFilter =
-    usedComponents.has("faceted-filter") ||
-    (hasOverlayContentHost && overlayContent === "faceted-filter")
-  const usesCombobox =
-    usedComponents.has("combobox") ||
-    (hasOverlayContentHost && overlayContent === "combobox-inline")
-  const usesBulkSelection =
-    usedComponents.has("action-bar") ||
-    (hasOverlayContentHost && overlayContent === "bulk-actions")
-  const usesScrollContainer =
-    usedComponents.has("navbar") || usedComponents.has("scroll-progress")
-
-  const needsReactUseState =
-    usesCombobox ||
-    usedComponents.has("select") ||
-    usesCalendar ||
-    usesTimePicker ||
-    usesTimeRangePicker ||
-    usesDateTimePicker ||
-    usesFacetedFilter ||
-    usesBulkSelection ||
-    usesMenuItems ||
-    usesNavItems ||
-    usesBreadcrumbCollapse
-  const needsReactUseRef = usesScrollContainer
-  const needsReactFragment = usesBreadcrumbCollapse
-  const needsReactNodeType = usesBreadcrumbTrailOverlay
-
-  const needsButton =
-    (!usesBreadcrumbTrailOverlay &&
-      (usedComponents.has("drawer") ||
-        usedComponents.has("drawer-keyboard-shell") ||
-        usedComponents.has("sheet") ||
-        usedComponents.has("dialog") ||
-        usedComponents.has("popover") ||
-        usedComponents.has("dropdown-menu"))) ||
-    usedComponents.has("hover-card") ||
-    usedComponents.has("alert-dialog") ||
-    usedComponents.has("alert-drawer") ||
-    usedComponents.has("inline-panel") ||
-    usedComponents.has("by-input") ||
-    (hasOverlayContentHost && overlayContent === "bulk-actions")
-  const needsCard =
-    usedComponents.has("card-list") ||
-    usedComponents.has("split-workbench") ||
-    usedComponents.has("inline-panel")
-
-  const imports: string[] = []
-  if (
-    needsReactFragment ||
-    needsReactUseState ||
-    needsReactUseRef ||
-    needsReactNodeType
-  ) {
-    const reactImports = [
-      ...(needsReactFragment ? ["Fragment"] : []),
-      ...(needsReactUseRef ? ["useRef"] : []),
-      ...(needsReactUseState ? ["useState"] : []),
-      ...(needsReactNodeType ? ["type ReactNode"] : []),
-    ]
-    imports.push(`import { ${reactImports.join(", ")} } from "react"`)
-  }
-  if (usesDrawerCornerClose) {
-    imports.push('import { XIcon } from "lucide-react"')
-  }
-  if (imports.length > 0) {
-    imports.push("")
+  const propLines: string[] = syncOverlay ? ["      overlay={overlay}"] : []
+  for (const tier of transitionTiers) {
+    const lines =
+      tier.effectivePair === null
+        ? ["null"]
+        : renderPairLines(tier.effectivePair, ctx)
+    propLines.push(formatBranchProp(tier.breakpoint, lines))
   }
 
-  imports.push('import { Adaptive } from "@/components/ui/adaptive"')
-
-  if (usedComponents.has("accordion")) {
-    imports.push(
-      'import {\n  Accordion,\n  AccordionContent,\n  AccordionItem,\n  AccordionTrigger,\n} from "@/components/ui/accordion"',
-    )
-  }
-  if (usedComponents.has("action-bar")) {
-    imports.push(
-      'import {\n  ActionBar,\n  ActionBarAction,\n  ActionBarClear,\n  ActionBarContent,\n  ActionBarCount,\n  ActionBarGroup,\n  ActionBarSeparator,\n} from "@/components/ui/action-bar"',
-    )
-  }
-  if (usedComponents.has("alert-dialog")) {
-    imports.push(
-      'import {\n  AlertDialog,\n  AlertDialogAction,\n  AlertDialogCancel,\n  AlertDialogContent,\n  AlertDialogDescription,\n  AlertDialogFooter,\n  AlertDialogHeader,\n  AlertDialogTitle,\n  AlertDialogTrigger,\n} from "@/components/ui/alert-dialog"',
-    )
-  }
-  if (usedComponents.has("alert-drawer")) {
-    imports.push(
-      'import {\n  AlertDrawer,\n  AlertDrawerAction,\n  AlertDrawerCancel,\n  AlertDrawerContent,\n  AlertDrawerDescription,\n  AlertDrawerFooter,\n  AlertDrawerHeader,\n  AlertDrawerTitle,\n  AlertDrawerTrigger,\n} from "@/components/ui/alert-drawer"',
-    )
-  }
-  if (usedComponents.has("data-table")) {
-    imports.push('import { Badge } from "@/components/ui/badge"')
-  }
-  if (usesBreadcrumbCollapse) {
-    imports.push(
-      'import {\n  Breadcrumb,\n  BreadcrumbEllipsis,\n  BreadcrumbItem,\n  BreadcrumbLink,\n  BreadcrumbList,\n  BreadcrumbPage,\n  BreadcrumbSeparator,\n} from "@/components/ui/breadcrumb"',
-    )
-  }
-  if (needsButton) {
-    imports.push('import { Button } from "@/components/ui/button"')
-  }
-  if (usedComponents.has("by-input")) {
-    imports.push('import { ByInput } from "@/components/ui/by-input"')
-    imports.push('import { Kbd } from "@/components/ui/kbd"')
-  }
-  if (usesCalendar) {
-    imports.push('import { Calendar } from "@/components/ui/calendar"')
-  }
-  if (needsCard) {
-    const cardParts = new Set<string>(["Card"])
-    if (usedComponents.has("card-list") || usedComponents.has("inline-panel")) {
-      cardParts.add("CardDescription")
-      cardParts.add("CardHeader")
-      cardParts.add("CardTitle")
-    }
-    if (
-      usedComponents.has("split-workbench") ||
-      usedComponents.has("inline-panel")
-    ) {
-      cardParts.add("CardContent")
-    }
-    cardParts.add("CardFooter")
-    imports.push(
-      `import {\n  ${[...cardParts].sort().join(",\n  ")},\n} from "@/components/ui/card"`,
-    )
-  }
-  if (usesCombobox) {
-    const comboboxParts = [
-      "Combobox",
-      ...(usedComponents.has("combobox") ? ["ComboboxContent"] : []),
-      "ComboboxEmpty",
-      "ComboboxInput",
-      "ComboboxItem",
-      "ComboboxList",
-    ]
-    imports.push(
-      `import {\n  ${comboboxParts.join(",\n  ")},\n} from "@/components/ui/combobox"`,
-    )
-  }
-  if (usesCommandPanel) {
-    imports.push(
-      'import {\n  CommandPanel,\n  CommandPanelCollection,\n  CommandPanelEmpty,\n  CommandPanelInput,\n  CommandPanelItem,\n  CommandPanelList,\n} from "@/components/ui/command-panel"',
-    )
-  }
-  if (usedComponents.has("context-menu")) {
-    imports.push(
-      'import {\n  ContextMenu,\n  ContextMenuContent,\n  ContextMenuTrigger,\n} from "@/components/ui/context-menu"',
-    )
-  }
-  if (usesDateTimePicker) {
-    imports.push(
-      'import {\n  DateTimePicker,\n  DateTimePickerCalendar,\n  DateTimePickerContent,\n  DateTimePickerFooter,\n  DateTimePickerNow,\n  DateTimePickerPanel,\n  DateTimePickerTimeColumns,\n  DateTimePickerTimeSlots,\n  DateTimePickerTrigger,\n  DateTimePickerValue,\n} from "@/components/ui/date-time-picker"',
-    )
-  }
-  if (usedComponents.has("dialog")) {
-    const dialogParts = [
-      "Dialog",
-      "DialogContent",
-      "DialogDescription",
-      ...(!usesBreadcrumbTrailOverlay ? ["DialogFooter"] : []),
-      "DialogHeader",
-      "DialogTitle",
-      "DialogTrigger",
-    ]
-    imports.push(
-      `import {\n  ${dialogParts.join(",\n  ")},\n} from "@/components/ui/dialog"`,
-    )
-  }
-  if (
-    usedComponents.has("drawer") ||
-    usedComponents.has("drawer-keyboard-shell")
-  ) {
-    const usesDrawerClose =
-      !usesBreadcrumbTrailOverlay &&
-      explicitTiers.some(
-        ({ assignment }) =>
-          (assignment.component === "drawer" ||
-            assignment.component === "drawer-keyboard-shell") &&
-          ((!useStagedFlow && (assignment.showFooterClose ?? true)) ||
-            assignment.showCloseButton === true),
-      )
-    const drawerParts = [
-      "Drawer",
-      ...(usesDrawerClose ? ["DrawerClose"] : []),
-      ...(usedComponents.has("drawer") ? ["DrawerContent"] : []),
-      "DrawerDescription",
-      ...(!usesBreadcrumbTrailOverlay ? ["DrawerFooter"] : []),
-      "DrawerHeader",
-      "DrawerTitle",
-      "DrawerTrigger",
-    ]
-    imports.push(
-      `import {\n  ${drawerParts.join(",\n  ")},\n} from "@/components/ui/drawer"`,
-    )
-  }
-  if (usedComponents.has("drawer-keyboard-shell")) {
-    imports.push(
-      'import {\n  DrawerKeyboardShell,\n  DrawerKeyboardShellBody,\n} from "@/components/ui/drawer-keyboard-shell"',
-    )
-  }
-  if (useDrilldownFlow && overlayContent === "drilldown") {
-    imports.push(
-      'import {\n  Drilldown,\n  DrilldownTrigger,\n  DrilldownView,\n} from "@/components/ui/drilldown"',
-    )
-  }
-  if (usedComponents.has("dropdown-menu")) {
-    imports.push(
-      'import {\n  DropdownMenu,\n  DropdownMenuContent,\n  DropdownMenuTrigger,\n} from "@/components/ui/dropdown-menu"',
-    )
-  }
-  if (usesFacetedFilter) {
-    imports.push(
-      'import {\n  FacetedFilter,\n  FacetedFilterClear,\n  FacetedFilterContent,\n  FacetedFilterEmpty,\n  FacetedFilterFooter,\n  FacetedFilterInline,\n  FacetedFilterInput,\n  FacetedFilterItem,\n  FacetedFilterList,\n  FacetedFilterSelectAll,\n  FacetedFilterTrigger,\n  createFacetItems,\n} from "@/components/ui/faceted-filter"',
-    )
-  }
-  if (usedComponents.has("hover-card")) {
-    imports.push(
-      'import {\n  HoverCard,\n  HoverCardContent,\n  HoverCardTrigger,\n} from "@/components/ui/hover-card"',
-    )
-  }
-  if (usesMenuItems) {
-    imports.push(
-      'import {\n  MenuCheckboxItem,\n  MenuGroup,\n  MenuItem,\n  MenuLabel,\n  MenuList,\n  MenuRadioGroup,\n  MenuRadioItem,\n  MenuSeparator,\n  MenuSub,\n  MenuSubContent,\n  MenuSubTrigger,\n} from "@/components/ui/menu-list"',
-    )
-  } else if (usesBreadcrumbTrailOverlay) {
-    const breadcrumbMenuParts = [
-      "MenuItem",
-      ...(usesBreadcrumbMenuList ? ["MenuList"] : []),
-    ]
-    imports.push(
-      `import { ${breadcrumbMenuParts.join(", ")} } from "@/components/ui/menu-list"`,
-    )
-  }
-  if (usedComponents.has("menubar")) {
-    imports.push(
-      'import {\n  Menubar,\n  MenubarContent,\n  MenubarMenu,\n  MenubarTrigger,\n} from "@/components/ui/menubar"',
-    )
-  }
-  if (usesNavItems) {
-    imports.push(
-      'import {\n  NavLink,\n  NavList,\n  NavSection,\n} from "@/components/ui/nav-list"',
-    )
-  }
-  if (usedComponents.has("navbar")) {
-    imports.push(
-      'import {\n  Navbar,\n  NavbarBrand,\n  NavbarContent,\n  NavbarInset,\n  NavbarItem,\n  NavbarLabel,\n  NavbarLayout,\n  NavbarLink,\n  NavbarList,\n  NavbarNav,\n  NavbarProvider,\n} from "@/components/ui/navbar"',
-    )
-  }
-  if (usedComponents.has("navigation-menu")) {
-    imports.push(
-      'import {\n  NavigationMenu,\n  NavigationMenuList,\n} from "@/components/ui/navigation-menu"',
-    )
-  }
-  if (usedComponents.has("popover")) {
-    imports.push(
-      'import {\n  Popover,\n  PopoverContent,\n  PopoverDescription,\n  PopoverHeader,\n  PopoverTitle,\n  PopoverTrigger,\n} from "@/components/ui/popover"',
-    )
-  }
-  if (usedComponents.has("scroll-progress")) {
-    imports.push(
-      'import {\n  ScrollProgress,\n  ScrollProgressBar,\n  ScrollProgressRing,\n  ScrollProgressValue,\n} from "@/components/ui/scroll-progress"',
-    )
-  }
-  if (usedComponents.has("select")) {
-    imports.push(
-      'import {\n  Select,\n  SelectContent,\n  SelectItem,\n  SelectTrigger,\n  SelectValue,\n} from "@/components/ui/select"',
-    )
-  }
-  if (usedComponents.has("sheet")) {
-    const usesSheetClose =
-      !usesBreadcrumbTrailOverlay &&
-      explicitTiers.some(
-        ({ assignment }) =>
-          assignment.component === "sheet" &&
-          !useStagedFlow &&
-          (assignment.showFooterClose ?? true),
-      )
-    const sheetParts = [
-      "Sheet",
-      ...(usesSheetClose ? ["SheetClose"] : []),
-      "SheetContent",
-      "SheetDescription",
-      ...(!usesBreadcrumbTrailOverlay ? ["SheetFooter"] : []),
-      "SheetHeader",
-      "SheetTitle",
-      "SheetTrigger",
-    ]
-    imports.push(
-      `import {\n  ${sheetParts.join(",\n  ")},\n} from "@/components/ui/sheet"`,
-    )
-  }
-  if (usedComponents.has("tabs")) {
-    imports.push(
-      'import {\n  Tabs,\n  TabsContent,\n  TabsList,\n  TabsTrigger,\n} from "@/components/ui/tabs"',
-    )
-  }
-  if (usesTimePicker) {
-    imports.push(
-      'import {\n  TimePicker,\n  TimePickerColumns,\n  TimePickerContent,\n  TimePickerFooter,\n  TimePickerHeader,\n  TimePickerNow,\n  TimePickerPanel,\n  TimePickerSlots,\n  TimePickerTitle,\n  TimePickerTrigger,\n  TimePickerValue,\n} from "@/components/ui/time-picker"',
-    )
-  }
-  if (usesTimeRangePicker) {
-    imports.push(
-      'import {\n  TimeRangePicker,\n  TimeRangePickerContent,\n  TimeRangePickerDuration,\n  TimeRangePickerFooter,\n  TimeRangePickerHeader,\n  TimeRangePickerPanel,\n  TimeRangePickerSlots,\n  TimeRangePickerTitle,\n  TimeRangePickerTrigger,\n  TimeRangePickerValue,\n} from "@/components/ui/time-range-picker"',
-    )
-  }
-  if (syncOverlay) {
-    imports.push(
-      'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
-    )
-  }
-  if (hasSelection) {
-    imports.push(
-      'import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"',
-    )
-  }
-  if (usesBreadcrumbCollapse) {
-    imports.push(
-      'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
-    )
-  }
-  if (useDrilldownFlow) {
-    imports.push('import { useDrilldown } from "@/hooks/use-drilldown"')
-  }
-  if (useStagedFlow) {
-    imports.push('import { useStagedValue } from "@/hooks/use-staged-value"')
-  }
-
-  const hooks: string[] = []
-  if (syncOverlay) {
-    hooks.push("  const overlay = useAdaptiveOverlay()")
-  }
-  if (hasSelection) {
-    hooks.push('  const section = useAdaptiveSelection("overview")')
-  }
-  if (useDrilldownFlow) {
-    hooks.push('  const drilldown = useDrilldown({ defaultView: "root" })')
-  }
-  if (usesScrollContainer) {
-    hooks.push("  const scrollContainerRef = useRef<HTMLDivElement>(null)")
-  }
-  if (usesCombobox || usedComponents.has("select")) {
-    hooks.push(
-      '  const FRAMEWORK_OPTIONS = ["React Router", "Next.js", "TanStack Start", "Astro"]',
-    )
-    hooks.push(
-      '  const [framework, setFramework] = useState<string | null>("React Router")',
-    )
-  }
-  if (usesCalendar) {
-    hooks.push(
-      "  const [date, setDate] = useState<Date | undefined>(new Date())",
-    )
-  }
-  if (usesTimePicker) {
-    hooks.push('  const [time, setTime] = useState<string | null>("09:30")')
-  }
-  if (usesTimeRangePicker) {
-    hooks.push(
-      '  const [timeRange, setTimeRange] = useState<{ from: string; to: string } | null>({ from: "09:00", to: "10:30" })',
-    )
-  }
-  if (usesDateTimePicker) {
-    hooks.push(
-      '  const [dateTime, setDateTime] = useState<Date | undefined>(new Date("2026-06-15T14:30:00.000Z"))',
-    )
-  }
-  if (usesFacetedFilter) {
-    hooks.push(
-      '  const FACET_ITEMS = createFacetItems([{ value: "todo", label: "Todo", count: 9 }, { value: "in-progress", label: "In Progress", count: 6 }, { value: "done", label: "Done", count: 23 }])',
-    )
-    hooks.push(
-      '  const [selectedFacets, setSelectedFacets] = useState<readonly string[]>(["todo"])',
-    )
-  }
-  if (usesBulkSelection) {
-    hooks.push("  const [selectedCount, setSelectedCount] = useState(2)")
-    hooks.push("  const clearSelection = () => setSelectedCount(0)")
-    hooks.push("  const runBulkAction = (_action: string) => clearSelection()")
-  }
-  if (usesMenuItems) {
-    hooks.push("  const [pinned, setPinned] = useState(true)")
-    hooks.push('  const [density, setDensity] = useState("comfortable")')
-  }
-  if (usesNavItems) {
-    hooks.push('  const [activePath, setActivePath] = useState("#analytics")')
-  }
-  if (usesBreadcrumbCollapse) {
-    hooks.push(
-      [
-        "  const BREADCRUMB_ITEMS = [",
-        '    { id: "home", label: "Home", href: "/" },',
-        '    { id: "workspace", label: "Workspace", href: "/workspace" },',
-        '    { id: "design-system", label: "Design System", href: "/workspace/design-system" },',
-        '    { id: "components", label: "Components", href: "/workspace/design-system/components" },',
-        '    { id: "breadcrumb", label: "Breadcrumb", href: "/workspace/design-system/components/breadcrumb" },',
-        "  ] as const",
-      ].join("\n"),
-    )
-    hooks.push('  const [activeCrumb, setActiveCrumb] = useState("breadcrumb")')
-    hooks.push(
-      "  const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(BREADCRUMB_ITEMS, { base: 2, sm: 3, md: 4, lg: Infinity })",
-    )
-  }
-
-  if (useStagedFlow) {
-    const stagedBinding = (() => {
-      switch (overlayContent) {
-        case "calendar":
-          return "value: date, onValueChange: setDate"
-        case "calendar-range":
-          return "defaultValue: { from: date, to: date }"
-        case "time-picker":
-          return "value: time, onValueChange: setTime"
-        case "time-range-picker":
-          return "value: timeRange, onValueChange: setTimeRange"
-        case "date-time-picker":
-          return "value: dateTime, onValueChange: setDateTime"
-        case "faceted-filter":
-          return "value: selectedFacets, onValueChange: setSelectedFacets"
-        case "combobox-inline":
-          return "value: framework, onValueChange: setFramework"
-        default:
-          return "defaultValue: undefined"
-      }
-    })()
-    hooks.push(`  const staged = useStagedValue({ ${stagedBinding} })`)
-    if (syncOverlay) {
-      hooks.push("  const stagedOverlay = staged.bindOverlay(overlay)")
-    }
-  }
-
-  if (useDrilldownFlow && overlayContent === "drilldown") {
-    hooks.push(
-      [
-        "  const drilldownContent = (",
-        "    <Drilldown controller={drilldown}>",
-        '      <DrilldownView id="root">',
-        '        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>',
-        '        <DrilldownTrigger to="security">Security</DrilldownTrigger>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="notifications" title="Notifications" backLabel="Edit project">',
-        '        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="quiet-hours" title="Quiet hours" backLabel="Notifications">',
-        '        <p className="px-3 text-sm text-muted-foreground">Silence non-urgent alerts overnight.</p>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="security" title="Security" backLabel="Edit project">',
-        '        <DrilldownTrigger to="two-factor">Two-factor auth</DrilldownTrigger>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="two-factor" title="Two-factor auth" backLabel="Security">',
-        '        <p className="px-3 text-sm text-muted-foreground">Authenticator app enabled.</p>',
-        "      </DrilldownView>",
-        "    </Drilldown>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-
-  if (usesMenuItems) {
-    hooks.push(
-      [
-        "  const menuItems = (",
-        "    <>",
-        "      <MenuGroup>",
-        "        <MenuLabel>Document</MenuLabel>",
-        "        <MenuItem>Rename</MenuItem>",
-        '        <MenuSub id="share" label="Share">',
-        "          <MenuSubTrigger>Share</MenuSubTrigger>",
-        "          <MenuSubContent>",
-        "            <MenuItem>Copy link</MenuItem>",
-        "            <MenuItem>Export PDF</MenuItem>",
-        "          </MenuSubContent>",
-        "        </MenuSub>",
-        "      </MenuGroup>",
-        "      <MenuSeparator />",
-        "      <MenuCheckboxItem checked={pinned} onCheckedChange={setPinned}>Pin to sidebar</MenuCheckboxItem>",
-        "      <MenuRadioGroup value={density} onValueChange={(v) => { if (typeof v === 'string') setDensity(v) }}>",
-        '        <MenuRadioItem value="compact">Compact</MenuRadioItem>',
-        '        <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>',
-        "      </MenuRadioGroup>",
-        "    </>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-
-  if (usesNavItems) {
-    hooks.push(
-      [
-        "  const navItems = (",
-        "    <>",
-        '      <NavSection value="products" title="Products">',
-        '        <NavLink href="#analytics" active={activePath === "#analytics"} onClick={() => setActivePath("#analytics")}>Analytics</NavLink>',
-        '        <NavLink href="#sdk" active={activePath === "#sdk"} onClick={() => setActivePath("#sdk")}>React SDK</NavLink>',
-        "      </NavSection>",
-        '      <NavLink href="#pricing" active={activePath === "#pricing"} onClick={() => setActivePath("#pricing")}>Pricing</NavLink>',
-        "    </>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-
-  if (hasOverlayContentHost && overlayContent === "command-panel") {
-    hooks.push(
-      [
-        "  const commandPalette = (",
-        '    <CommandPanel items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>',
-        '      <CommandPanelInput placeholder="Jump to..." />',
-        "      <CommandPanelList>",
-        "        <CommandPanelEmpty>No matches.</CommandPanelEmpty>",
-        "        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>",
-        "      </CommandPanelList>",
-        "    </CommandPanel>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "calendar") {
-    hooks.push(
-      `  const calendarContent = <Calendar mode="single" selected={${useStagedFlow ? "staged.draft" : "date"}} onSelect={${useStagedFlow ? "staged.setDraft" : "setDate"}} />`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "calendar-range") {
-    hooks.push(
-      `  const calendarRangeContent = <Calendar mode="range" selected={${useStagedFlow ? "staged.draft" : "{ from: date, to: date }"}} onSelect={${useStagedFlow ? "staged.setDraft" : "() => {}"}} />`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "time-picker") {
-    hooks.push(
-      `  const timePickerPanel = <TimePicker value={${useStagedFlow ? "staged.draft" : "time"}} onValueChange={${useStagedFlow ? "staged.setDraft" : "setTime"}} min="09:00" max="14:30" minuteStep={30}><TimePickerPanel><TimePickerSlots className="grid-cols-3" /></TimePickerPanel></TimePicker>`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "time-range-picker") {
-    hooks.push(
-      `  const timeRangePickerPanel = <TimeRangePicker value={${useStagedFlow ? "staged.draft" : "timeRange"}} onValueChange={${useStagedFlow ? "staged.setDraft" : "setTimeRange"}} min="09:00" max="14:30" minuteStep={30}><TimeRangePickerPanel><TimeRangePickerSlots className="grid-cols-3" /></TimeRangePickerPanel></TimeRangePicker>`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "date-time-picker") {
-    hooks.push(
-      `  const dateTimePickerPanel = <DateTimePicker value={${useStagedFlow ? "staged.draft" : "dateTime"}} onValueChange={${useStagedFlow ? "staged.setDraft" : "setDateTime"}} timeZone="America/New_York" minuteStep={30}><DateTimePickerPanel><DateTimePickerCalendar /><DateTimePickerTimeSlots className="grid-cols-2" /></DateTimePickerPanel></DateTimePicker>`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "faceted-filter") {
-    hooks.push(
-      `  const facetedFilterInline = <FacetedFilterInline title="Status" items={FACET_ITEMS} value={${useStagedFlow ? "staged.draft" : "selectedFacets"}} onValueChange={${useStagedFlow ? "staged.setDraft" : "setSelectedFacets"}}><FacetedFilterInput placeholder="Filter status..." /><FacetedFilterSelectAll /><FacetedFilterList>{(item) => <FacetedFilterItem key={item.value} value={item.value} count={item.count}>{item.label}</FacetedFilterItem>}</FacetedFilterList></FacetedFilterInline>`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "combobox-inline") {
-    hooks.push(
-      `  const comboboxInline = <Combobox inline open items={FRAMEWORK_OPTIONS} value={${useStagedFlow ? "staged.draft" : "framework"}} onValueChange={${useStagedFlow ? "staged.setDraft" : "setFramework"}}><ComboboxInput placeholder="Search frameworks..." /><ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList></Combobox>`,
-    )
-  }
-  if (hasOverlayContentHost && overlayContent === "bulk-actions") {
-    hooks.push(
-      `  const bulkActionsContent = <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => runBulkAction("Archived")}>Archive ({selectedCount})</Button><Button size="sm" variant="destructive" onClick={() => runBulkAction("Deleted")}>Delete</Button></div>`,
-    )
-  }
-  if (usesBreadcrumbTrailOverlay) {
-    hooks.push(
-      [
-        "  const collapsedItems = collapsed.map((item) => (",
-        `    <MenuItem key={item.id} onClick={() => { setActiveCrumb(item.id)${syncOverlay ? "; overlay.close()" : ""} }}>`,
-        "      {item.label}",
-        "    </MenuItem>",
-        "  ))",
-      ].join("\n"),
-    )
-  }
-  if (usesBreadcrumbCollapse) {
-    hooks.push(
-      [
-        `  const renderBreadcrumbTrail = (${usesBreadcrumbTrailOverlay ? "ellipsisOverlay?: ReactNode" : ""}) => (`,
-        "    <Breadcrumb>",
-        "      <BreadcrumbList>",
-        "        {head.map((item, idx) => (",
-        "          <Fragment key={item.id}>",
-        "            <BreadcrumbItem>",
-        "              {item.id === activeCrumb ? <BreadcrumbPage>{item.label}</BreadcrumbPage> : <BreadcrumbLink href={item.href} onClick={(e) => { e.preventDefault(); setActiveCrumb(item.id) }}>{item.label}</BreadcrumbLink>}",
-        "            </BreadcrumbItem>",
-        "            {isCollapsed || idx < head.length - 1 ? <BreadcrumbSeparator /> : null}",
-        "          </Fragment>",
-        "        ))}",
-        "        {isCollapsed ? (",
-        "          <>",
-        `            <BreadcrumbItem>{${usesBreadcrumbTrailOverlay ? "ellipsisOverlay ?? <BreadcrumbEllipsis />" : "<BreadcrumbEllipsis />"}}</BreadcrumbItem>`,
-        "            {tail.length > 0 ? <BreadcrumbSeparator /> : null}",
-        "          </>",
-        "        ) : null}",
-        "        {tail.map((item, idx) => (",
-        "          <Fragment key={item.id}>",
-        "            <BreadcrumbItem>",
-        "              {item.id === activeCrumb ? <BreadcrumbPage>{item.label}</BreadcrumbPage> : <BreadcrumbLink href={item.href} onClick={(e) => { e.preventDefault(); setActiveCrumb(item.id) }}>{item.label}</BreadcrumbLink>}",
-        "            </BreadcrumbItem>",
-        "            {idx < tail.length - 1 ? <BreadcrumbSeparator /> : null}",
-        "          </Fragment>",
-        "        ))}",
-        "      </BreadcrumbList>",
-        "    </Breadcrumb>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-
-  const propLines: string[] = []
-  if (syncOverlay) {
-    propLines.push(
-      `      overlay={${useStagedFlow ? "stagedOverlay" : "overlay"}}`,
-    )
-  }
-  for (const { bp, assignment } of explicitTiers) {
-    const propName = bp === "2xl" ? '"2xl"' : bp
-    if (assignment.component === "none") {
-      if (bp === "2xl") {
-        propLines.push('      {...{ "2xl": null }}')
-      } else {
-        propLines.push(`      ${propName}={null}`)
-      }
-      continue
-    }
-    const jsx = renderComponentBranchJsx(assignment, "        ", flags)
-    if (bp === "2xl") {
-      propLines.push(
-        `      {...{\n        "2xl": (\n          ${jsx.replace(/\n/g, "\n  ")}\n        ),\n      }}`,
-      )
-    } else {
-      propLines.push(`      ${propName}={\n        ${jsx}\n      }`)
-    }
-  }
-
-  const adaptiveElement =
+  const decls = buildDeclarations(ctx)
+  const adaptiveEl =
     propLines.length === 0
       ? "    <Adaptive />"
       : `    <Adaptive\n${propLines.join("\n")}\n    />`
@@ -1507,12 +1711,12 @@ export function generateAdaptiveRuntimeCode(
   return [
     '"use client"',
     "",
-    ...imports,
+    ...imports.format(),
     "",
     "export function AdaptiveExample() {",
-    ...(hooks.length > 0 ? [...hooks, ""] : []),
+    ...(decls.length > 0 ? [...decls, ""] : []),
     "  return (",
-    adaptiveElement,
+    adaptiveEl,
     "  )",
     "}",
   ].join("\n")
