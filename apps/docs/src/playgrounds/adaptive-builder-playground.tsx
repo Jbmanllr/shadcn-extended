@@ -305,8 +305,9 @@ export function AdaptiveBuilderPlayground({
                     }}
                     className="size-3.5 accent-primary"
                   />
-                  <span className="font-mono text-xs text-foreground">
-                    overlay=&#123;overlay&#125;
+                  <span className="text-xs text-foreground">
+                    Sync open state (
+                    <code className="font-mono">useAdaptiveOverlay</code>)
                   </span>
                 </label>
               ) : null}
@@ -678,10 +679,11 @@ export function AdaptiveBuilderPlayground({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {!hasOverlay && !hasSelection ? (
-                  <Badge variant="outline">0 B overlay · stateless</Badge>
+                {(!hasOverlay || !config.includeOverlaySync) &&
+                !hasSelection ? (
+                  <Badge variant="outline">0 B overlay hook · stateless</Badge>
                 ) : null}
-                {hasOverlay ? (
+                {hasOverlay && config.includeOverlaySync ? (
                   <Badge variant="secondary">useAdaptiveOverlay()</Badge>
                 ) : null}
                 {hasSelection ? (
@@ -703,6 +705,9 @@ export function AdaptiveBuilderPlayground({
                   config={config}
                   simulationMode={simulationMode}
                   simulatedBreakpoint={activeBreakpoint}
+                  onSwitchBreakpoint={(bp) => {
+                    setSimulatedWidthPx(BREAKPOINT_PREVIEW_WIDTH_PX[bp])
+                  }}
                 />
               </div>
             </div>

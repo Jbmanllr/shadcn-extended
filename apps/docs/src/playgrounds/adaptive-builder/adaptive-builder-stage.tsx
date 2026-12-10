@@ -156,6 +156,10 @@ interface OverlayFormBodyProps {
   readonly onProjectNameChange: (value: string) => void
   readonly savedCount: number
   readonly onSave: () => void
+  readonly syncOverlay: boolean
+  readonly activeBreakpoint: Breakpoint
+  readonly explicitOverlayBreakpoints: readonly Breakpoint[]
+  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
 function OverlayFormBody({
@@ -163,6 +167,10 @@ function OverlayFormBody({
   onProjectNameChange,
   savedCount,
   onSave,
+  syncOverlay,
+  activeBreakpoint,
+  explicitOverlayBreakpoints,
+  onSwitchBreakpoint,
 }: OverlayFormBodyProps) {
   return (
     <div className="flex flex-col gap-3 py-2">
@@ -176,8 +184,38 @@ function OverlayFormBody({
           }}
         />
       </div>
+
+      {onSwitchBreakpoint !== undefined &&
+      explicitOverlayBreakpoints.length > 1 ? (
+        <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-2.5">
+          <span className="text-xs font-medium text-foreground">
+            {syncOverlay
+              ? "Swap breakpoint while open (stays open):"
+              : "Swap breakpoint while open (closes without hook):"}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {explicitOverlayBreakpoints.map((bp) => (
+              <Button
+                key={bp}
+                size="xs"
+                variant={bp === activeBreakpoint ? "default" : "outline"}
+                onClick={() => {
+                  onSwitchBreakpoint(bp)
+                }}
+              >
+                {bp}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        <span>State persists live across swaps</span>
+        <span>
+          {syncOverlay
+            ? "Synced with useAdaptiveOverlay()"
+            : "Stateless (no overlay hook)"}
+        </span>
         {savedCount > 0 ? (
           <span className="inline-flex items-center gap-1 font-medium text-foreground">
             <CheckCircle2Icon aria-hidden="true" className="size-3.5" />
@@ -197,6 +235,7 @@ function renderStageBranch(
   assignment: BuilderSlotAssignment,
   ctx: {
     readonly overlay: ReturnType<typeof useAdaptiveOverlay>
+    readonly syncOverlay: boolean
     readonly section: ReturnType<typeof useAdaptiveSelection<string>>
     readonly projectName: string
     readonly onProjectNameChange: (value: string) => void
@@ -206,15 +245,25 @@ function renderStageBranch(
     readonly onSelectProject: (id: string) => void
     readonly lastCommand: string | null
     readonly onSelectCommand: (label: string) => void
+    readonly activeBreakpoint: Breakpoint
+    readonly explicitOverlayBreakpoints: readonly Breakpoint[]
+    readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
   },
 ): ReactNode {
-  const { overlay, section } = ctx
+  const { overlay, syncOverlay, section } = ctx
+  const rootProps = syncOverlay ? overlay.root : {}
+  const triggerProps = syncOverlay ? overlay.trigger : {}
+  const contentProps = syncOverlay ? overlay.content : {}
   const formBody = (
     <OverlayFormBody
       projectName={ctx.projectName}
       onProjectNameChange={ctx.onProjectNameChange}
       savedCount={ctx.savedCount}
       onSave={ctx.onSave}
+      syncOverlay={syncOverlay}
+      activeBreakpoint={ctx.activeBreakpoint}
+      explicitOverlayBreakpoints={ctx.explicitOverlayBreakpoints}
+      onSwitchBreakpoint={ctx.onSwitchBreakpoint}
     />
   )
 
@@ -224,22 +273,21 @@ function renderStageBranch(
       const swipeDirection = edgeToSwipeDirection(edge)
       return (
         <Drawer
-          {...overlay.root}
+          {...rootProps}
           swipeDirection={swipeDirection}
           showSwipeHandle={assignment.showSwipeHandle ?? true}
         >
           <DrawerTrigger
-            {...overlay.trigger}
+            {...triggerProps}
             render={<Button variant="outline" />}
           >
             Edit project ({edge} Drawer)
           </DrawerTrigger>
-          <DrawerContent {...overlay.content}>
+          <DrawerContent {...contentProps}>
             <DrawerHeader>
               <DrawerTitle>Edit project</DrawerTitle>
               <DrawerDescription>
-                Stock Drawer anchored to the {edge} edge. Scrub the viewport
-                slider while open to test live swaps.
+                Stock Drawer anchored to the {edge} edge.
               </DrawerDescription>
             </DrawerHeader>
             <div className="px-4">{formBody}</div>
@@ -257,19 +305,15 @@ function renderStageBranch(
     case "sheet": {
       const side = assignment.edge ?? "right"
       return (
-        <Sheet {...overlay.root}>
-          <SheetTrigger
-            {...overlay.trigger}
-            render={<Button variant="outline" />}
-          >
+        <Sheet {...rootProps}>
+          <SheetTrigger {...triggerProps} render={<Button variant="outline" />}>
             Edit project ({side} Sheet)
           </SheetTrigger>
-          <SheetContent {...overlay.content} side={side}>
+          <SheetContent {...contentProps} side={side}>
             <SheetHeader>
               <SheetTitle>Edit project</SheetTitle>
               <SheetDescription>
-                Stock Sheet sliding from the {side} edge. Keep scrubbing to swap
-                into another surface while open.
+                Stock Sheet sliding from the {side} edge.
               </SheetDescription>
             </SheetHeader>
             <div className="px-4">{formBody}</div>
@@ -286,20 +330,17 @@ function renderStageBranch(
 
     case "dialog":
       return (
-        <Dialog {...overlay.root}>
+        <Dialog {...rootProps}>
           <DialogTrigger
-            {...overlay.trigger}
+            {...triggerProps}
             render={<Button variant="outline" />}
           >
             Edit project (Dialog)
           </DialogTrigger>
-          <DialogContent {...overlay.content}>
+          <DialogContent {...contentProps}>
             <DialogHeader>
               <DialogTitle>Edit project</DialogTitle>
-              <DialogDescription>
-                Centered stock Dialog sharing live open state with every other
-                overlay tier.
-              </DialogDescription>
+              <DialogDescription>Centered stock Dialog.</DialogDescription>
             </DialogHeader>
             {formBody}
             <DialogFooter showCloseButton>
@@ -313,15 +354,15 @@ function renderStageBranch(
       const side = assignment.edge ?? "bottom"
       const align = assignment.align ?? "start"
       return (
-        <Popover {...overlay.root}>
+        <Popover {...rootProps}>
           <PopoverTrigger
-            {...overlay.trigger}
+            {...triggerProps}
             render={<Button variant="outline" />}
           >
             Quick settings ({side}/{align})
           </PopoverTrigger>
           <PopoverContent
-            {...overlay.content}
+            {...contentProps}
             side={side}
             align={align}
             className="w-80"
@@ -341,15 +382,15 @@ function renderStageBranch(
 
     case "alert-dialog":
       return (
-        <AlertDialog {...overlay.root}>
+        <AlertDialog {...rootProps}>
           <AlertDialogTrigger
-            {...overlay.trigger}
+            {...triggerProps}
             render={<Button variant="destructive" />}
           >
             <ShieldAlertIcon aria-hidden="true" data-icon="inline-start" />
             Delete project (AlertDialog)
           </AlertDialogTrigger>
-          <AlertDialogContent {...overlay.content}>
+          <AlertDialogContent {...contentProps}>
             <AlertDialogHeader>
               <AlertDialogTitle>
                 Delete &ldquo;{ctx.projectName}&rdquo;?
@@ -370,20 +411,24 @@ function renderStageBranch(
       const edge = assignment.edge ?? "bottom"
       return (
         <AlertDrawer
-          open={overlay.root.open}
-          actionsRef={overlay.root.actionsRef}
-          onOpenChange={overlay.root.onOpenChange}
-          onOpenChangeComplete={overlay.root.onOpenChangeComplete}
+          {...(syncOverlay
+            ? {
+                open: overlay.root.open,
+                actionsRef: overlay.root.actionsRef,
+                onOpenChange: overlay.root.onOpenChange,
+                onOpenChangeComplete: overlay.root.onOpenChangeComplete,
+              }
+            : {})}
           edge={edge}
         >
           <AlertDrawerTrigger
-            {...overlay.trigger}
+            {...triggerProps}
             render={<Button variant="destructive" />}
           >
             <ShieldAlertIcon aria-hidden="true" data-icon="inline-start" />
             Delete project ({edge} AlertDrawer)
           </AlertDrawerTrigger>
-          <AlertDrawerContent {...overlay.content} edge={edge}>
+          <AlertDrawerContent {...contentProps} edge={edge}>
             <AlertDrawerHeader>
               <AlertDrawerTitle>
                 Delete &ldquo;{ctx.projectName}&rdquo;?
@@ -634,9 +679,15 @@ function renderStageBranch(
 
 interface AdaptiveBuilderInnerStageProps {
   readonly config: AdaptiveBuilderConfig
+  readonly activeBreakpoint: Breakpoint
+  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
-function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
+function AdaptiveBuilderInnerStage({
+  config,
+  activeBreakpoint,
+  onSwitchBreakpoint,
+}: AdaptiveBuilderInnerStageProps) {
   const responsiveMap = useMemo(
     () => buildOverlayResponsiveMap(config),
     [config],
@@ -649,10 +700,21 @@ function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
   const [lastCommand, setLastCommand] = useState<string | null>(null)
 
   const hasOverlay = configUsesOverlay(config)
+  const syncOverlay = hasOverlay && config.includeOverlaySync
   const hasSelection = configUsesSelection(config)
+
+  const explicitOverlayBreakpoints = useMemo(
+    () =>
+      BUILDER_BREAKPOINTS.filter((bp) => {
+        const entry = config.tiers[bp]
+        return entry !== null
+      }),
+    [config.tiers],
+  )
 
   const ctx = {
     overlay,
+    syncOverlay,
     section,
     projectName,
     onProjectNameChange: setProjectName,
@@ -664,6 +726,9 @@ function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
     onSelectProject: setSelectedProject,
     lastCommand,
     onSelectCommand: setLastCommand,
+    activeBreakpoint,
+    explicitOverlayBreakpoints,
+    onSwitchBreakpoint,
   }
 
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
@@ -676,7 +741,7 @@ function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
 
   const rendered = (
     <Adaptive
-      overlay={hasOverlay && config.includeOverlaySync ? overlay : undefined}
+      overlay={syncOverlay ? overlay : undefined}
       base={branchProps.base}
       sm={branchProps.sm}
       md={branchProps.md}
@@ -704,9 +769,9 @@ function AdaptiveBuilderInnerStage({ config }: AdaptiveBuilderInnerStageProps) {
         )}
       </div>
 
-      {hasOverlay || hasSelection ? (
+      {syncOverlay || hasSelection ? (
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-          {hasOverlay ? (
+          {syncOverlay ? (
             <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono">
               overlay.open: {String(overlay.open)}
             </span>
@@ -726,12 +791,14 @@ export interface AdaptiveBuilderStageProps {
   readonly config: AdaptiveBuilderConfig
   readonly simulationMode: "simulated" | "window"
   readonly simulatedBreakpoint: Breakpoint
+  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
 export function AdaptiveBuilderStage({
   config,
   simulationMode,
   simulatedBreakpoint,
+  onSwitchBreakpoint,
 }: AdaptiveBuilderStageProps) {
   const providerBreakpoints = useMemo(
     () =>
@@ -746,7 +813,13 @@ export function AdaptiveBuilderStage({
       breakpoints={providerBreakpoints}
       ssrBreakpoint={simulatedBreakpoint}
     >
-      <AdaptiveBuilderInnerStage config={config} />
+      <AdaptiveBuilderInnerStage
+        config={config}
+        activeBreakpoint={simulatedBreakpoint}
+        onSwitchBreakpoint={
+          simulationMode === "simulated" ? onSwitchBreakpoint : undefined
+        }
+      />
     </ResponsiveProvider>
   )
 }

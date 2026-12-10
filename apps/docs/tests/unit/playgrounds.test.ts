@@ -461,6 +461,18 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(customCode).toContain('side="top" align="end"')
     expect(customCode).toContain("overlay={overlay}")
     expect(customCode).toContain('{...{ "2xl": null }}')
+
+    const unsyncedConfig: AdaptiveBuilderConfig = {
+      ...custom2xlConfig,
+      includeOverlaySync: false,
+    }
+    const unsyncedCode = generateAdaptiveRuntimeCode(unsyncedConfig)
+    expect(unsyncedCode).not.toContain("useAdaptiveOverlay")
+    expect(unsyncedCode).not.toContain("overlay={overlay}")
+    expect(unsyncedCode).not.toContain("{...overlay.root}")
+    expect(generateInstallCommand(unsyncedConfig)).not.toContain(
+      "@systheme/use-adaptive-overlay",
+    )
   })
 
   it("renders AdaptiveBuilderPlayground cleanly without router context and without extra landmarks", () => {

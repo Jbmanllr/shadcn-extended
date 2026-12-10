@@ -487,7 +487,7 @@ export function formatAssignmentSummary(
 
 export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   const pkgs = new Set<string>(["@systheme/adaptive"])
-  if (configUsesOverlay(config)) {
+  if (configUsesOverlay(config) && config.includeOverlaySync) {
     pkgs.add("@systheme/use-adaptive-overlay")
   }
   if (configUsesSelection(config)) {
@@ -509,19 +509,23 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
 function renderComponentBranchJsx(
   assignment: BuilderSlotAssignment,
   indent: string,
+  syncOverlay: boolean,
 ): string {
   const i1 = `${indent}  `
   const i2 = `${indent}    `
+  const rootSpread = syncOverlay ? " {...overlay.root}" : ""
+  const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
+  const contentSpread = syncOverlay ? " {...overlay.content}" : ""
   switch (assignment.component) {
     case "drawer": {
       const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
       const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
       return [
-        `<Drawer {...overlay.root} swipeDirection="${dir}"${handleProp}>`,
-        `${i1}<DrawerTrigger {...overlay.trigger} render={<Button variant="outline" />}>`,
+        `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
+        `${i1}<DrawerTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Edit profile`,
         `${i1}</DrawerTrigger>`,
-        `${i1}<DrawerContent {...overlay.content}>`,
+        `${i1}<DrawerContent${contentSpread}>`,
         `${i2}<DrawerHeader>`,
         `${i2}  <DrawerTitle>Edit profile</DrawerTitle>`,
         `${i2}  <DrawerDescription>Changes sync across breakpoints.</DrawerDescription>`,
@@ -536,11 +540,11 @@ function renderComponentBranchJsx(
     case "sheet": {
       const side = assignment.edge ?? "right"
       return [
-        `<Sheet {...overlay.root}>`,
-        `${i1}<SheetTrigger {...overlay.trigger} render={<Button variant="outline" />}>`,
+        `<Sheet${rootSpread}>`,
+        `${i1}<SheetTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Edit profile`,
         `${i1}</SheetTrigger>`,
-        `${i1}<SheetContent {...overlay.content} side="${side}">`,
+        `${i1}<SheetContent${contentSpread} side="${side}">`,
         `${i2}<SheetHeader>`,
         `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
         `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
@@ -551,11 +555,11 @@ function renderComponentBranchJsx(
     }
     case "dialog":
       return [
-        `<Dialog {...overlay.root}>`,
-        `${i1}<DialogTrigger {...overlay.trigger} render={<Button variant="outline" />}>`,
+        `<Dialog${rootSpread}>`,
+        `${i1}<DialogTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Edit profile`,
         `${i1}</DialogTrigger>`,
-        `${i1}<DialogContent {...overlay.content}>`,
+        `${i1}<DialogContent${contentSpread}>`,
         `${i2}<DialogHeader>`,
         `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
         `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
@@ -567,11 +571,11 @@ function renderComponentBranchJsx(
       const side = assignment.edge ?? "bottom"
       const align = assignment.align ?? "start"
       return [
-        `<Popover {...overlay.root}>`,
-        `${i1}<PopoverTrigger {...overlay.trigger} render={<Button variant="outline" />}>`,
+        `<Popover${rootSpread}>`,
+        `${i1}<PopoverTrigger${triggerSpread} render={<Button variant="outline" />}>`,
         `${i2}Quick settings`,
         `${i1}</PopoverTrigger>`,
-        `${i1}<PopoverContent {...overlay.content} side="${side}" align="${align}">`,
+        `${i1}<PopoverContent${contentSpread} side="${side}" align="${align}">`,
         `${i2}<PopoverHeader>`,
         `${i2}  <PopoverTitle>Quick settings</PopoverTitle>`,
         `${i2}  <PopoverDescription>Anchored to the trigger.</PopoverDescription>`,
@@ -582,11 +586,11 @@ function renderComponentBranchJsx(
     }
     case "alert-dialog":
       return [
-        `<AlertDialog {...overlay.root}>`,
-        `${i1}<AlertDialogTrigger {...overlay.trigger} render={<Button variant="destructive" />}>`,
+        `<AlertDialog${rootSpread}>`,
+        `${i1}<AlertDialogTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
         `${i2}Delete project`,
         `${i1}</AlertDialogTrigger>`,
-        `${i1}<AlertDialogContent {...overlay.content}>`,
+        `${i1}<AlertDialogContent${contentSpread}>`,
         `${i2}<AlertDialogHeader>`,
         `${i2}  <AlertDialogTitle>Delete project?</AlertDialogTitle>`,
         `${i2}  <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>`,
@@ -600,18 +604,23 @@ function renderComponentBranchJsx(
       ].join("\n")
     case "alert-drawer": {
       const edge = assignment.edge ?? "bottom"
+      const openTag = syncOverlay
+        ? [
+            `<AlertDrawer`,
+            `${i1}open={overlay.root.open}`,
+            `${i1}actionsRef={overlay.root.actionsRef}`,
+            `${i1}onOpenChange={overlay.root.onOpenChange}`,
+            `${i1}onOpenChangeComplete={overlay.root.onOpenChangeComplete}`,
+            `${i1}edge="${edge}"`,
+            `${indent}>`,
+          ].join("\n")
+        : `<AlertDrawer edge="${edge}">`
       return [
-        `<AlertDrawer`,
-        `${i1}open={overlay.root.open}`,
-        `${i1}actionsRef={overlay.root.actionsRef}`,
-        `${i1}onOpenChange={overlay.root.onOpenChange}`,
-        `${i1}onOpenChangeComplete={overlay.root.onOpenChangeComplete}`,
-        `${i1}edge="${edge}"`,
-        `${indent}>`,
-        `${i1}<AlertDrawerTrigger {...overlay.trigger} render={<Button variant="destructive" />}>`,
+        openTag,
+        `${i1}<AlertDrawerTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
         `${i2}Delete project`,
         `${i1}</AlertDrawerTrigger>`,
-        `${i1}<AlertDrawerContent {...overlay.content} edge="${edge}">`,
+        `${i1}<AlertDrawerContent${contentSpread} edge="${edge}">`,
         `${i2}<AlertDrawerHeader>`,
         `${i2}  <AlertDrawerTitle>Delete project?</AlertDrawerTitle>`,
         `${i2}  <AlertDrawerDescription>This action cannot be undone.</AlertDrawerDescription>`,
@@ -735,6 +744,7 @@ export function generateAdaptiveRuntimeCode(
   }
 
   const hasOverlay = configUsesOverlay(config)
+  const syncOverlay = hasOverlay && config.includeOverlaySync
   const hasSelection = configUsesSelection(config)
   const needsButton =
     usedComponents.has("drawer") ||
@@ -821,7 +831,7 @@ export function generateAdaptiveRuntimeCode(
       'import {\n  Tabs,\n  TabsContent,\n  TabsList,\n  TabsTrigger,\n} from "@/components/ui/tabs"',
     )
   }
-  if (hasOverlay) {
+  if (syncOverlay) {
     imports.push(
       'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
     )
@@ -833,7 +843,7 @@ export function generateAdaptiveRuntimeCode(
   }
 
   const hooks: string[] = []
-  if (hasOverlay) {
+  if (syncOverlay) {
     const responsiveMap = buildOverlayResponsiveMap(config)
     if (typeof responsiveMap === "string") {
       hooks.push("  const overlay = useAdaptiveOverlay()")
@@ -851,7 +861,7 @@ export function generateAdaptiveRuntimeCode(
   }
 
   const propLines: string[] = []
-  if (hasOverlay && config.includeOverlaySync) {
+  if (syncOverlay) {
     propLines.push("      overlay={overlay}")
   }
   for (const { bp, assignment } of explicitTiers) {
@@ -864,7 +874,7 @@ export function generateAdaptiveRuntimeCode(
       }
       continue
     }
-    const jsx = renderComponentBranchJsx(assignment, "        ")
+    const jsx = renderComponentBranchJsx(assignment, "        ", syncOverlay)
     if (bp === "2xl") {
       propLines.push(
         `      {...{\n        "2xl": (\n          ${jsx.replace(/\n/g, "\n  ")}\n        ),\n      }}`,
