@@ -214,14 +214,14 @@ describe("63-item stock @shadcn Base UI catalog", () => {
   })
 })
 
-describe("97-item unified catalog partition", () => {
-  it("partitions all 34 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
-    // Generated extended catalog holds 34 public components across 5 extended categories.
-    expect(CATALOG_COMPONENTS).toHaveLength(34)
+describe("89-item unified catalog partition", () => {
+  it("partitions all 26 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
+    // Generated extended catalog holds 26 public components across 5 extended categories.
+    expect(CATALOG_COMPONENTS).toHaveLength(26)
 
-    expect(UNIFIED_COUNTS).toEqual({ total: 97, extended: 34, stock: 63 })
-    expect(UNIFIED_COMPONENTS).toHaveLength(97)
-    expect(UNIFIED_COMPONENT_MAP.size).toBe(97)
+    expect(UNIFIED_COUNTS).toEqual({ total: 89, extended: 26, stock: 63 })
+    expect(UNIFIED_COMPONENTS).toHaveLength(89)
+    expect(UNIFIED_COMPONENT_MAP.size).toBe(89)
 
     const seenNames = new Set<string>()
     for (const item of UNIFIED_COMPONENTS) {
@@ -257,9 +257,9 @@ describe("97-item unified catalog partition", () => {
         total: summary.total,
       })),
     ).toEqual([
-      { slug: "overlays", extended: 8, stock: 7, total: 15 },
+      { slug: "overlays", extended: 2, stock: 7, total: 9 },
       { slug: "menus", extended: 3, stock: 3, total: 6 },
-      { slug: "navigation", extended: 6, stock: 5, total: 11 },
+      { slug: "navigation", extended: 4, stock: 5, total: 9 },
       { slug: "layout", extended: 2, stock: 8, total: 10 },
       { slug: "pickers", extended: 15, stock: 4, total: 19 },
       { slug: "forms", extended: 0, stock: 14, total: 14 },
@@ -272,7 +272,7 @@ describe("97-item unified catalog partition", () => {
       (sum, summary) => sum + summary.total,
       0,
     )
-    expect(totalFromSummaries).toBe(97)
+    expect(totalFromSummaries).toBe(89)
 
     for (const slug of FAMILY_ORDER) {
       const summary = getFamilySummary(slug)
@@ -406,7 +406,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html).toContain("97")
+    expect(html).toContain("89")
     for (const slug of FAMILY_ORDER) {
       expect(html).toContain(`href="/families/${slug}"`)
       expect(html).toContain(`data-family-overview-card="${slug}"`)
@@ -496,8 +496,8 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
           },
           createElement(
             FamilyShowcaseCard,
-            { slug: "adaptive-dialog", fullWidth: true },
-            createElement(ExtendedDemoCanvas, { name: "adaptive-dialog" }),
+            { slug: "alert-drawer", fullWidth: true },
+            createElement(ExtendedDemoCanvas, { name: "alert-drawer" }),
           ),
         ),
       ),
@@ -505,10 +505,10 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
 
     expect(html).toContain("<h2")
     expect(html).toContain("<h3")
-    expect(html).toContain('id="adaptive-dialog"')
+    expect(html).toContain('id="alert-drawer"')
     expect(html).toContain('data-action="copy-cli"')
-    expect(html).toContain('href="/docs/components/adaptive-dialog"')
-    expect(html).toContain('data-extended-demo="adaptive-dialog-demo"')
+    expect(html).toContain('href="/docs/components/alert-drawer"')
+    expect(html).toContain('data-extended-demo="alert-drawer-demo"')
     expect(html).toContain("docs-preview-surface")
   })
 })

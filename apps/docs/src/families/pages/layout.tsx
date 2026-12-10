@@ -77,7 +77,7 @@ const SCROLL_AREA_RELEASES = [
   { version: "v0.9.1", summary: "ScrollArea overlay thumb transitions" },
   { version: "v0.9.0", summary: "Unified 9-family catalog routes" },
   { version: "v0.8.8", summary: "Adaptive Drawer and Sheet surfaces" },
-  { version: "v0.8.7", summary: "HybridTooltip Input Capability detection" },
+  { version: "v0.8.7", summary: "ByInput Input Capability branching" },
   { version: "v0.8.6", summary: "Wall Time and DST Disambiguation" },
   { version: "v0.8.5", summary: "Staged Draft Selection Commit controls" },
   { version: "v0.8.4", summary: "Action Sheet nested drill-down views" },

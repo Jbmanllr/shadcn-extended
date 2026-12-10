@@ -136,7 +136,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .click()
       await expect
         .poll(async () => (await frame.locator("body").textContent()) ?? "")
-        .toContain("Coarse Touch promoted HybridTooltip")
+        .toContain("Coarse Touch switched ByInput")
       await frame
         .getByRole("button", { name: "Resolution Cascade details" })
         .click()
@@ -176,7 +176,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 2 (/components): 97-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
+  it("Journey 2 (/components): 89-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
     const session = await createMonitoredPage(browser, { grantClipboard: true })
     try {
       const { page } = session
@@ -194,19 +194,21 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         { inspectBodies: true },
       )
 
-      // Default view shows all 97 items with adaptive-dialog visible
+      // Default view shows all 89 items with adaptive-dropdown-menu visible
       await expect
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(UNIFIED_COUNTS.total)
       await expect(
-        page.locator('[data-component-card="adaptive-dialog"]').isVisible(),
+        page
+          .locator('[data-component-card="adaptive-dropdown-menu"]')
+          .isVisible(),
       ).resolves.toBe(true)
 
       await runAxeAudit(page, {
         label: "Catalog (/components)",
       })
 
-      // Source filtering: Extended (34) / Stock (63) / All (97)
+      // Source filtering: Extended (26) / Stock (63) / All (89)
       const sourceGroup = page.locator('[aria-label="Filter by source"]')
       await sourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
       await expect
@@ -251,12 +253,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "visible" })
       const searchInput = searchDialog.getByRole("combobox")
       await expect.poll(async () => searchInput.inputValue()).toBe("")
-      await searchInput.fill("responsive dialog")
+      await searchInput.fill("responsive select")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
-        .toContain("Adaptive Dialog")
+        .toContain("Adaptive Select")
 
-      // Query prose unique to @systheme/time/dst (not in 97-item component/family catalog) to verify /api/search.json
+      // Query prose unique to @systheme/time/dst (not in 89-item component/family catalog) to verify /api/search.json
       await searchInput.fill("TimeClip")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
@@ -270,7 +272,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "hidden" })
 
       // Live 5-style swap with CLS = 0 (counting click-driven input shifts outside
-      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 97 items
+      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 89 items
       const readStableGeometry = () =>
         page.evaluate(() => {
           const snap = (selector: string) => {
@@ -291,9 +293,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             snap('[data-slot="navbar-content"]'),
             snap('[data-docs-host-chrome="true"] [data-slot="toggle"]'),
             snap('[data-slot="catalog-status-readout"]'),
-            snap('[data-component-card="adaptive-dialog"]'),
+            snap('[data-component-card="adaptive-dropdown-menu"]'),
             snap(
-              '[data-component-card="adaptive-dialog"] [data-slot="vignette-frame"]',
+              '[data-component-card="adaptive-dropdown-menu"] [data-slot="vignette-frame"]',
             ),
             snap('[data-component-card="badge"]'),
             snap('[data-component-card="navbar"]'),
@@ -356,7 +358,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       // PM-aware Copy CLI: Extended card matches exact formatRegistryAddCommand (full origin in URL mode, exact prefix in namespace mode)
       const siteConfig = resolveSiteConfigFromEnv(process.env)
       const expectedCliCommand = formatRegistryAddCommand(
-        "adaptive-dialog",
+        "adaptive-dropdown-menu",
         "npm",
         {},
         siteConfig,
@@ -364,8 +366,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.evaluate(() => {
         window.localStorage.setItem("systheme:pm", "npm")
       })
-      const dialogCard = page.locator('[data-component-card="adaptive-dialog"]')
-      const copyBtn = dialogCard.locator('[data-action="copy-cli"]')
+      const menuCard = page.locator(
+        '[data-component-card="adaptive-dropdown-menu"]',
+      )
+      const copyBtn = menuCard.locator('[data-action="copy-cli"]')
       await copyBtn.click()
       await expect
         .poll(async () => copyBtn.getAttribute("data-copied"))
@@ -402,7 +406,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       expect(copiedStockCli).toBe("npx shadcn@latest add badge")
 
       // localStorage bookmarks persistence & filter
-      const bookmarkBtn = dialogCard.locator('[data-action="toggle-bookmark"]')
+      const bookmarkBtn = menuCard.locator('[data-action="toggle-bookmark"]')
       await bookmarkBtn.click()
       await expect
         .poll(async () => bookmarkBtn.getAttribute("aria-pressed"))
@@ -410,7 +414,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       const savedRaw = await page.evaluate(() =>
         window.localStorage.getItem("systheme:bookmarks"),
       )
-      expect(savedRaw).toBe('["adaptive-dialog"]')
+      expect(savedRaw).toBe('["adaptive-dropdown-menu"]')
 
       await page.reload({ waitUntil: "networkidle" })
       const savedToggle = page.getByRole("button", { name: /Saved \(1\)/ })
@@ -440,14 +444,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 3 (/docs/components/adaptive-dialog & staged draft): Breakpoint Drawer↔Sheet↔Dialog, narrow-column scaling, postMessage overlay/draft preservation, Reset preview, and /preview/* HTTP headers", async () => {
+  it("Journey 3 (/docs/components/adaptive-dropdown-menu & staged draft): Breakpoint Drawer↔Sheet↔DropdownMenu, narrow-column scaling, postMessage overlay/draft preservation, Reset preview, and /preview/* HTTP headers", async () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
 
       // Verify /preview/* security headers and CORS headers on /r/*.json, /docs/*.md, and /llms.txt directly from wrangler dev
       const previewRes = await page.request.get(
-        `${baseUrl}/preview/adaptive-dialog-demo`,
+        `${baseUrl}/preview/adaptive-dropdown-menu-demo`,
       )
       expect(previewRes.status()).toBe(200)
       const previewHeaders = previewRes.headers()
@@ -458,7 +462,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
 
       const registryItemRes = await page.request.get(
-        `${baseUrl}/r/adaptive-dialog.json`,
+        `${baseUrl}/r/adaptive-dropdown-menu.json`,
       )
       expect(registryItemRes.status()).toBe(200)
       expect(registryItemRes.headers()["access-control-allow-origin"]).toBe("*")
@@ -470,7 +474,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
 
       const docMdRes = await page.request.get(
-        `${baseUrl}/docs/components/adaptive-dialog.md`,
+        `${baseUrl}/docs/components/adaptive-dropdown-menu.md`,
       )
       expect(docMdRes.status()).toBe(200)
       expect(docMdRes.headers()["access-control-allow-origin"]).toBe("*")
@@ -482,41 +486,37 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       expect(llmsTxtRes.headers()["content-type"]).toContain("text/plain")
 
       const response = await page.goto(
-        `${baseUrl}/docs/components/adaptive-dialog`,
+        `${baseUrl}/docs/components/adaptive-dropdown-menu`,
         { waitUntil: "networkidle" },
       )
       expect(response?.status()).toBe(200)
 
       const preview = page.locator(
-        '[data-slot="component-preview"][data-demo="adaptive-dialog-demo"]',
+        '[data-slot="component-preview"][data-demo="adaptive-dropdown-menu-demo"]',
       )
       await waitForPreviewReady(preview)
 
       await runAxeAudit(page, {
-        label: "Docs (/docs/components/adaptive-dialog)",
+        label: "Docs (/docs/components/adaptive-dropdown-menu)",
       })
 
       // Dark-mode axe-core audit on docs layout (including live preview iframe) before switching back to light
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
-        label: "Docs (/docs/components/adaptive-dialog) dark",
+        label: "Docs (/docs/components/adaptive-dropdown-menu) dark",
       })
       await setColorTheme(page, "light")
 
       const frame = page.frameLocator(
-        '[data-slot="component-preview"][data-demo="adaptive-dialog-demo"] iframe',
+        '[data-slot="component-preview"][data-demo="adaptive-dropdown-menu-demo"] iframe',
       )
 
       // Breakpoint resize: base -> Drawer, sm -> Sheet, lg -> Native Surface
       await preview.locator('[data-breakpoint-preset="base"]').click()
-      await frame.getByRole("button", { name: "Edit Profile" }).click()
+      await frame.getByRole("button", { name: "Actions" }).click()
       await frame
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "visible" })
-
-      // Mutate input inside open Drawer and send postMessage style + dir sync
-      const nameInput = frame.getByLabel("Display name")
-      await nameInput.fill("Ada Lovelace")
 
       await preview.locator('[data-slot="preview-overrides-trigger"]').click()
       await page.locator('[data-override-style="lyra"]').click()
@@ -532,24 +532,23 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         )
         .toEqual({ style: "lyra", dir: "rtl" })
 
-      // Drawer stayed open & edited value survived postMessage sync
+      // Drawer stayed open across postMessage sync
       await frame
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "visible" })
-      expect(await nameInput.inputValue()).toBe("Ada Lovelace")
 
-      // Resize across sm (Sheet) and lg (Dialog)
+      // Resize across sm (Sheet) and lg (DropdownMenu)
       await preview.locator('[data-breakpoint-preset="sm"]').click()
       await frame
         .locator('[data-slot="sheet-content"]')
         .waitFor({ state: "visible" })
       await preview.locator('[data-breakpoint-preset="lg"]').click()
       await frame
-        .locator('[data-slot="dialog-content"]')
+        .locator('[data-slot="dropdown-menu-content"]')
         .waitFor({ state: "visible" })
-      await frame.getByRole("button", { name: "Cancel" }).click()
+      await page.keyboard.press("Escape")
       await frame
-        .locator('[data-slot="dialog-content"]')
+        .locator('[data-slot="dropdown-menu-content"]')
         .waitFor({ state: "hidden" })
 
       // Reset preview restores defaults cleanly
@@ -569,11 +568,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           })),
         )
         .toEqual({ style: "nova", dir: "ltr" })
-      await frame.getByRole("button", { name: "Edit Profile" }).click()
-      expect(await frame.getByLabel("Display name").inputValue()).toBe(
-        "Jean-Baptiste",
-      )
-      await frame.getByRole("button", { name: "Cancel" }).click()
 
       // Narrow-column scaling preserves media query (lg) with zero horizontal overflow
       await page.setViewportSize({ width: 420, height: 900 })
@@ -661,7 +655,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       expect((await replicaTrigger.textContent()) ?? "").not.toContain("Dublin")
 
       session.assertZeroErrors(
-        "Docs (/docs/components/adaptive-dialog & staged draft)",
+        "Docs (/docs/components/adaptive-dropdown-menu & staged draft)",
       )
     } finally {
       await session.close()
@@ -875,28 +869,30 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
       }
 
-      // Client-side navigation /components -> /docs/components/adaptive-dialog
+      // Client-side navigation /components -> /docs/components/adaptive-dropdown-menu
       await page
         .locator(
-          '[data-component-card="adaptive-dialog"] a[href="/docs/components/adaptive-dialog"]',
+          '[data-component-card="adaptive-dropdown-menu"] a[href="/docs/components/adaptive-dropdown-menu"]',
         )
         .click()
-      await page.waitForURL("**/docs/components/adaptive-dialog")
+      await page.waitForURL("**/docs/components/adaptive-dropdown-menu")
       await page.locator("#nd-page h1").waitFor({ state: "visible" })
       await assertDocsLayoutGeometry(page, {
         desktop: true,
-        label: "wrangler desktop client-nav /docs/components/adaptive-dialog",
+        label:
+          "wrangler desktop client-nav /docs/components/adaptive-dropdown-menu",
       })
 
-      // Direct load on /docs/components/adaptive-dialog at 1280x900
+      // Direct load on /docs/components/adaptive-dropdown-menu at 1280x900
       const docsDesktopRes = await page.goto(
-        `${baseUrl}/docs/components/adaptive-dialog`,
+        `${baseUrl}/docs/components/adaptive-dropdown-menu`,
         { waitUntil: "networkidle" },
       )
       expect(docsDesktopRes?.status()).toBe(200)
       await assertDocsLayoutGeometry(page, {
         desktop: true,
-        label: "wrangler desktop direct /docs/components/adaptive-dialog",
+        label:
+          "wrangler desktop direct /docs/components/adaptive-dropdown-menu",
       })
 
       // Intermediate tight-desktop (1024x900) and tablet (854x900) navbar checks
@@ -953,13 +949,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       }
 
       const docsMobileRes = await page.goto(
-        `${baseUrl}/docs/components/adaptive-dialog`,
+        `${baseUrl}/docs/components/adaptive-dropdown-menu`,
         { waitUntil: "networkidle" },
       )
       expect(docsMobileRes?.status()).toBe(200)
       await assertDocsLayoutGeometry(page, {
         desktop: false,
-        label: "wrangler mobile /docs/components/adaptive-dialog",
+        label: "wrangler mobile /docs/components/adaptive-dropdown-menu",
       })
 
       session.assertZeroErrors("Wrangler geometry & client-side navigation")

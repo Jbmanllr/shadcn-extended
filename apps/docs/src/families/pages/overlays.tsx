@@ -539,8 +539,8 @@ export default function OverlaysFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={8}
-        description="Adaptive Systheme overlay components and additive stock Drawer shells transitioning across Native Surface, Drawer, and Sheet by Breakpoint or Input Capability."
+        count={2}
+        description="Additive stock Drawer bricks (AlertDrawer and DrawerKeyboardShell). Pair <Adaptive overlay={overlay}> with useAdaptiveOverlay() to compose unmodified stock Dialog, Drawer, Sheet, Popover, AlertDialog, and HoverCard—or <ByInput> for Tooltip and Popover—across Breakpoints and Input Capabilities."
       >
         <FamilyShowcaseCard slug="alert-drawer">
           <ExtendedDemoCanvas name="alert-drawer" />
@@ -548,36 +548,6 @@ export default function OverlaysFamilyPage() {
 
         <FamilyShowcaseCard slug="drawer-keyboard-shell">
           <ExtendedDemoCanvas name="drawer-keyboard-shell" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="hybrid-tooltip" fullWidth>
-          <ExtendedDemoCanvas
-            name="hybrid-tooltip"
-            className="flex-col items-stretch"
-          />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-alert-dialog">
-          <ExtendedDemoCanvas name="adaptive-alert-dialog" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-dialog">
-          <ExtendedDemoCanvas name="adaptive-dialog" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-hover-card" fullWidth>
-          <ExtendedDemoCanvas
-            name="adaptive-hover-card"
-            className="flex-col items-stretch"
-          />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-popover">
-          <ExtendedDemoCanvas name="adaptive-popover" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-sheet">
-          <ExtendedDemoCanvas name="adaptive-sheet" />
         </FamilyShowcaseCard>
       </FamilySection>
 

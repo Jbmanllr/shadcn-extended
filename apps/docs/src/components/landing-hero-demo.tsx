@@ -9,29 +9,55 @@ import {
 } from "lucide-react"
 import { useId, useState, useSyncExternalStore } from "react"
 
-import {
-  AdaptiveDialog,
-  AdaptiveDialogBody,
-  AdaptiveDialogClose,
-  AdaptiveDialogContent,
-  AdaptiveDialogDescription,
-  AdaptiveDialogFooter,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-  AdaptiveDialogTrigger,
-} from "@/components/ui/adaptive-dialog"
+import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { ByInput } from "@/components/ui/by-input"
 import {
-  HybridTooltip,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-  HybridTooltipTrigger,
-} from "@/components/ui/hybrid-tooltip"
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { sheetSurface } from "@/components/ui/sheet-surface"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,
@@ -61,10 +87,6 @@ const THREE_WAY_RESPONSIVE = {
   base: "drawer",
   sm: "sheet",
   lg: "dialog",
-} as const
-
-const HERO_DRAWER_PROPS = {
-  showSwipeHandle: true,
 } as const
 
 const BREAKPOINT_TIERS: readonly Breakpoint[] = [
@@ -128,7 +150,7 @@ function BreakpointIcon({ breakpoint }: { readonly breakpoint: string }) {
   return <MonitorIcon aria-hidden="true" className="size-3.5" />
 }
 
-function HeroHybridTooltipCard({
+function HeroByInputCard({
   inputOverride,
   onInputOverrideChange,
 }: {
@@ -139,7 +161,7 @@ function HeroHybridTooltipCard({
   const isCoarse = capability === "coarse"
 
   return (
-    <HybridTooltipProvider delay={150} closeDelay={0}>
+    <TooltipProvider delay={150} closeDelay={0}>
       <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-card-foreground shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -148,7 +170,7 @@ function HeroHybridTooltipCard({
               className="size-3.5 text-muted-foreground"
             />
             <span className="text-xs font-semibold text-foreground">
-              HybridTooltip
+              ByInput
             </span>
             <Badge variant={isCoarse ? "default" : "secondary"}>
               {isCoarse ? "Popover" : "Tooltip"}
@@ -194,29 +216,51 @@ function HeroHybridTooltipCard({
               ? "Coarse Touch active — tap opens a Popover."
               : "Fine Pointer active — hover/focus opens a Tooltip."}
           </p>
-          <HybridTooltip>
-            <HybridTooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${isCoarse ? "Tap info" : "Hover info"}: Resolution Cascade details`}
-                  className={cn(isCoarse && "min-h-11 min-w-11")}
-                />
-              }
-            >
-              <InfoIcon aria-hidden="true" data-icon="inline-start" />
-              <span>{isCoarse ? "Tap info" : "Hover info"}</span>
-            </HybridTooltipTrigger>
-            <HybridTooltipContent>
-              {isCoarse
-                ? "Coarse Touch promoted HybridTooltip to a tap-to-toggle Popover."
-                : "Fine Pointer keeps HybridTooltip on a lightweight Tooltip."}
-            </HybridTooltipContent>
-          </HybridTooltip>
+          <ByInput
+            fine={
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label="Hover info: Resolution Cascade details"
+                    />
+                  }
+                >
+                  <InfoIcon aria-hidden="true" data-icon="inline-start" />
+                  <span>Hover info</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Fine Pointer keeps ByInput on a lightweight stock Tooltip.
+                </TooltipContent>
+              </Tooltip>
+            }
+            coarse={
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label="Tap info: Resolution Cascade details"
+                      className="min-h-11 min-w-11"
+                    />
+                  }
+                >
+                  <InfoIcon aria-hidden="true" data-icon="inline-start" />
+                  <span>Tap info</span>
+                </PopoverTrigger>
+                <PopoverContent>
+                  Coarse Touch switched ByInput to a tap-to-toggle stock
+                  Popover.
+                </PopoverContent>
+              </Popover>
+            }
+          />
         </div>
       </div>
-    </HybridTooltipProvider>
+    </TooltipProvider>
   )
 }
 
@@ -258,6 +302,33 @@ export function LandingHeroDemo() {
       stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS,
     })
   }
+
+  const overlay = useAdaptiveOverlay({
+    open: dialogOpen,
+    onOpenChange: handleDialogOpenChange,
+  })
+
+  const profileForm = (
+    <form
+      id={formId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        setCommittedName(draftName)
+        overlay.close()
+      }}
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={`${formId}-name`}>Display name</FieldLabel>
+          <Input
+            id={`${formId}-name`}
+            value={draftName}
+            onChange={(event) => setDraftName(event.target.value)}
+          />
+        </Field>
+      </FieldGroup>
+    </form>
+  )
 
   return (
     <div
@@ -325,10 +396,10 @@ export function LandingHeroDemo() {
         </span>
       </div>
 
-      {/* Main split stage: AdaptiveDialog + HybridTooltip on left, live telemetry + 5-style switcher on right */}
+      {/* Main split stage: Adaptive overlay + ByInput on left, live telemetry + 5-style switcher on right */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
-          {/* 3-way AdaptiveDialog card */}
+          {/* 3-way Adaptive overlay card */}
           <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border bg-muted/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -337,7 +408,7 @@ export function LandingHeroDemo() {
                   className="size-3.5 text-muted-foreground"
                 />
                 <span className="text-xs font-semibold text-foreground">
-                  AdaptiveDialog
+                  Adaptive Overlay
                 </span>
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">
@@ -354,80 +425,143 @@ export function LandingHeroDemo() {
                 <strong>Native Surface</strong> at <code>lg</code>.
               </p>
 
-              <AdaptiveDialog
-                open={dialogOpen}
-                onOpenChange={handleDialogOpenChange}
-                responsive={THREE_WAY_RESPONSIVE}
-                sheetSurface={sheetSurface}
-                drawerProps={HERO_DRAWER_PROPS}
-              >
-                <AdaptiveDialogTrigger
-                  render={
-                    <Button
-                      variant="default"
-                      size="sm"
-                      className="active:scale-[0.97] motion-reduce:active:transform-none"
-                    />
-                  }
-                >
-                  Open {resolvedDialog.surface}
-                </AdaptiveDialogTrigger>
-                <AdaptiveDialogContent>
-                  <AdaptiveDialogHeader>
-                    <AdaptiveDialogTitle>Edit Profile</AdaptiveDialogTitle>
-                    <AdaptiveDialogDescription>
-                      Single component tree adapting across base Drawer, sm
-                      Sheet, and lg Native Surface dialog.
-                    </AdaptiveDialogDescription>
-                  </AdaptiveDialogHeader>
-                  <AdaptiveDialogBody>
-                    <form
-                      id={formId}
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        setCommittedName(draftName)
-                        setDialogOpen(false)
-                      }}
+              <Adaptive
+                overlay={overlay}
+                base={
+                  <Drawer
+                    {...overlay.root}
+                    swipeDirection="down"
+                    showSwipeHandle
+                  >
+                    <DrawerTrigger
+                      {...overlay.trigger}
+                      render={
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="active:scale-[0.97] motion-reduce:active:transform-none"
+                        />
+                      }
                     >
-                      <FieldGroup>
-                        <Field>
-                          <FieldLabel htmlFor={`${formId}-name`}>
-                            Display name
-                          </FieldLabel>
-                          <Input
-                            id={`${formId}-name`}
-                            value={draftName}
-                            onChange={(event) =>
-                              setDraftName(event.target.value)
-                            }
-                          />
-                        </Field>
-                      </FieldGroup>
-                    </form>
-                  </AdaptiveDialogBody>
-                  <AdaptiveDialogFooter>
-                    <AdaptiveDialogClose
-                      render={<Button variant="outline" />}
-                      onClick={() => setDraftName(committedName)}
+                      Open drawer
+                    </DrawerTrigger>
+                    <DrawerContent
+                      {...overlay.content}
+                      data-surface="drawer"
+                      data-edge="bottom"
                     >
-                      Cancel
-                    </AdaptiveDialogClose>
-                    <Button type="submit" form={formId}>
-                      Save Changes
-                    </Button>
-                  </AdaptiveDialogFooter>
-                </AdaptiveDialogContent>
-              </AdaptiveDialog>
+                      <DrawerHeader>
+                        <DrawerTitle>Edit Profile</DrawerTitle>
+                        <DrawerDescription>
+                          Stock Drawer, Sheet, and Dialog coordinated by
+                          Adaptive and useAdaptiveOverlay.
+                        </DrawerDescription>
+                      </DrawerHeader>
+                      <div className="p-4">{profileForm}</div>
+                      <DrawerFooter>
+                        <DrawerClose
+                          render={<Button variant="outline" />}
+                          onClick={() => setDraftName(committedName)}
+                        >
+                          Cancel
+                        </DrawerClose>
+                        <Button type="submit" form={formId}>
+                          Save Changes
+                        </Button>
+                      </DrawerFooter>
+                    </DrawerContent>
+                  </Drawer>
+                }
+                sm={
+                  <Sheet {...overlay.root}>
+                    <SheetTrigger
+                      {...overlay.trigger}
+                      render={
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="active:scale-[0.97] motion-reduce:active:transform-none"
+                        />
+                      }
+                    >
+                      Open sheet
+                    </SheetTrigger>
+                    <SheetContent
+                      {...overlay.content}
+                      side="right"
+                      data-surface="sheet"
+                      data-edge="right"
+                    >
+                      <SheetHeader>
+                        <SheetTitle>Edit Profile</SheetTitle>
+                        <SheetDescription>
+                          Stock Drawer, Sheet, and Dialog coordinated by
+                          Adaptive and useAdaptiveOverlay.
+                        </SheetDescription>
+                      </SheetHeader>
+                      <div className="px-4">{profileForm}</div>
+                      <SheetFooter>
+                        <SheetClose
+                          render={<Button variant="outline" />}
+                          onClick={() => setDraftName(committedName)}
+                        >
+                          Cancel
+                        </SheetClose>
+                        <Button type="submit" form={formId}>
+                          Save Changes
+                        </Button>
+                      </SheetFooter>
+                    </SheetContent>
+                  </Sheet>
+                }
+                lg={
+                  <Dialog {...overlay.root}>
+                    <DialogTrigger
+                      {...overlay.trigger}
+                      render={
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="active:scale-[0.97] motion-reduce:active:transform-none"
+                        />
+                      }
+                    >
+                      Open dialog
+                    </DialogTrigger>
+                    <DialogContent {...overlay.content} data-surface="dialog">
+                      <DialogHeader>
+                        <DialogTitle>Edit Profile</DialogTitle>
+                        <DialogDescription>
+                          Stock Drawer, Sheet, and Dialog coordinated by
+                          Adaptive and useAdaptiveOverlay.
+                        </DialogDescription>
+                      </DialogHeader>
+                      {profileForm}
+                      <DialogFooter>
+                        <DialogClose
+                          render={<Button variant="outline" />}
+                          onClick={() => setDraftName(committedName)}
+                        >
+                          Cancel
+                        </DialogClose>
+                        <Button type="submit" form={formId}>
+                          Save Changes
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                }
+              />
             </div>
           </div>
 
-          {/* HybridTooltip Input Capability card */}
+          {/* ByInput Input Capability card */}
           <ResponsiveProvider
             inputCapability={
               inputOverride === "auto" ? undefined : inputOverride
             }
           >
-            <HeroHybridTooltipCard
+            <HeroByInputCard
               inputOverride={inputOverride}
               onInputOverrideChange={setInputOverride}
             />

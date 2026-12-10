@@ -3,13 +3,13 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react"
 import { BookmarkIcon, MenuIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
 import {
-  HybridActionTooltip,
-  HybridActionTooltipTrigger,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-} from "@/components/ui/hybrid-tooltip"
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+} from "@/components/ui/adaptive-navigation-menu"
+import { Button } from "@/components/ui/button"
 import {
   NavbarBadge,
   NavbarIndicator,
@@ -23,11 +23,11 @@ import {
 } from "@/components/ui/navbar"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  AdaptiveNavigationMenu,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuMobileTrigger,
-  AdaptiveNavigationMenuPanel,
-} from "@/components/ui/adaptive-navigation-menu"
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 import { SECTION_LINKS, type SectionId } from "./navbar-playground-sections"
@@ -130,7 +130,7 @@ export function PlaygroundTooltipNav({
   }
 
   return (
-    <HybridTooltipProvider>
+    <TooltipProvider>
       <NavbarNav
         aria-label={ariaLabel}
         indicator={indicator}
@@ -141,8 +141,8 @@ export function PlaygroundTooltipNav({
         <NavbarList>
           {SECTION_LINKS.map((item) => (
             <NavbarItem key={item.value}>
-              <HybridActionTooltip>
-                <HybridActionTooltipTrigger
+              <Tooltip>
+                <TooltipTrigger
                   render={
                     <NavbarLink
                       href={`#${item.value}`}
@@ -153,17 +153,15 @@ export function PlaygroundTooltipNav({
                 >
                   <item.Icon aria-hidden="true" />
                   <NavbarLabel>{item.label}</NavbarLabel>
-                </HybridActionTooltipTrigger>
-                <HybridTooltipContent side={tooltipSide}>
-                  {item.label}
-                </HybridTooltipContent>
-              </HybridActionTooltip>
+                </TooltipTrigger>
+                <TooltipContent side={tooltipSide}>{item.label}</TooltipContent>
+              </Tooltip>
             </NavbarItem>
           ))}
           {extraItems}
         </NavbarList>
       </NavbarNav>
-    </HybridTooltipProvider>
+    </TooltipProvider>
   )
 }
 

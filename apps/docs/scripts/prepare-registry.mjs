@@ -91,22 +91,16 @@ const TOP_ALIGNED_COMPONENTS = new Set([
   "scroll-progress",
   "adaptive-navigation-menu",
   "adaptive-menubar",
-  "adaptive-breadcrumb",
 ])
 
 const SMALL_HEIGHT_COMPONENTS = new Set([
-  "hybrid-tooltip",
-  "adaptive-popover",
-  "adaptive-hover-card",
   "scroll-progress",
-  "adaptive-breadcrumb",
   "adaptive-action-bar",
 ])
 
 const LARGE_HEIGHT_COMPONENTS = new Set([
   "navbar",
   "adaptive-navigation-menu",
-  "adaptive-inspector",
   "adaptive-filters",
   "adaptive-date-range-picker",
   "adaptive-date-time-picker",

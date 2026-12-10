@@ -20,11 +20,13 @@ Welcome to **Systheme** (`shadcn-systheme`) — an open-source modular adaptive 
 
 ## Architecture Overview
 
-- **34 Extended Registry Components** partitioned across five primary categories: **Overlays** (8), **Menus** (3), **Navigation** (6), **Layout** (2), and **Pickers** (15).
-- **97-Component Unified Catalog** in [/components](/components) combining all 34 extended components and 63 stock `shadcn/ui` Base UI primitives across 9 families.
+- **26 Extended Registry Components** partitioned across five primary categories: **Overlays** (2), **Menus** (3), **Navigation** (4), **Layout** (2), and **Pickers** (15).
+- **89-Component Unified Catalog** in [/components](/components) combining all 26 extended components and 63 stock `shadcn/ui` Base UI primitives across 9 families.
 - **Live Family Showcases** under [/families](/families) presenting side-by-side interactive previews of every extended and stock component across all 9 families and 5 Base UI styles.
 - **10 Public Hooks** exported as standalone `registry:hook` items—including `useAdaptiveOverlay`, `useAdaptiveSelection`, and `useOverlayOutsideDismiss` for composing unmodified stock primitives directly.
 - **`@systheme/time`** published as a zero-dependency pure TypeScript workspace package with four strict subpath exports (`./grid`, `./range`, `./format`, `./dst`).
 - **Interactive Playgrounds** under [/playgrounds](/playgrounds) covering 4-edge `Navbar`, Time & Date-Time Pickers, Faceted Filter, and **Resolution Cascade** inspection.
 
-<RelatedComponents names={["adaptive-dialog", "adaptive", "command-panel"]} />
+<RelatedComponents
+  names={["adaptive", "adaptive-dropdown-menu", "command-panel"]}
+/>

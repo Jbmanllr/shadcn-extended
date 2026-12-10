@@ -63,14 +63,14 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(drawerSurfaceDeps.npmDependencies).toContain("@base-ui/react")
 
     const demoDeps = resolveRegistryItemDependencies(
-      "adaptive-dialog-demo",
+      "adaptive-select-demo",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(demoDeps.internalDependencies).toContain("adaptive-dialog")
+    expect(demoDeps.internalDependencies).toContain("adaptive-select")
     expect(demoDeps.internalDependencies).toContain("drawer-surface")
     expect(demoDeps.internalDependencies).toContain("sheet-surface")
-    expect(demoDeps.hostDependencies).toContain("dialog")
+    expect(demoDeps.hostDependencies).toContain("select")
   })
 
   it("formats manifest CSS trees into readable CSS blocks", () => {
@@ -91,11 +91,11 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
   })
 
   it("emits internal prerequisites and manifest CSS in remark-expand-mdx for hooks and overlay components", async () => {
-    const dialogSurfaceManifest = JSON.parse(
+    const keyboardShellManifest = JSON.parse(
       fs.readFileSync(
         path.resolve(
           docsRoot,
-          "../../registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+          "../../registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
         ),
         "utf8",
       ),
@@ -103,9 +103,9 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
 
     const sourcesWithCss = {
       ...REGISTRY_SOURCES,
-      "dialog-surface": {
-        ...REGISTRY_SOURCES["dialog-surface"]!,
-        css: dialogSurfaceManifest.css,
+      "drawer-keyboard-shell": {
+        ...REGISTRY_SOURCES["drawer-keyboard-shell"]!,
+        css: keyboardShellManifest.css,
       },
     }
 
@@ -151,16 +151,15 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(hookResult.markdown).toContain("`media-query-store`")
     expect(hookResult.markdown).toContain("`input-capability-context`")
 
-    const dialogResult = await runInstallTabs("adaptive-dialog")
-    expect(dialogResult.markdown).toContain("internal registry items")
-    expect(dialogResult.markdown).toContain("`dialog-surface`")
-    expect(dialogResult.markdown).toContain("`drawer-surface`")
-    expect(dialogResult.markdown).not.toContain("`sheet-surface`")
-    expect(dialogResult.markdown).toContain("### Manual CSS")
-    expect(dialogResult.markdown).toContain("data-non-modal")
-    expect(dialogResult.markdown).toContain("prefers-reduced-motion")
+    const alertDrawerResult = await runInstallTabs("alert-drawer")
+    expect(alertDrawerResult.markdown).toContain("internal registry items")
+    expect(alertDrawerResult.markdown).toContain("`drawer-keyboard-shell`")
+    expect(alertDrawerResult.markdown).not.toContain("`sheet-surface`")
+    expect(alertDrawerResult.markdown).toContain("### Manual CSS")
+    expect(alertDrawerResult.markdown).toContain("data-non-modal")
+    expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
     expect(
-      dialogResult.node.attributes.some((a) => a.name === "cssBlocksJson"),
+      alertDrawerResult.node.attributes.some((a) => a.name === "cssBlocksJson"),
     ).toBe(true)
   })
 

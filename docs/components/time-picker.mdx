@@ -7,7 +7,6 @@ related:
   - adaptive-time-picker
   - time-range-picker
   - date-time-picker
-  - adaptive-popover
 ---
 
 Standalone static **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built over unmodified host `shadcn/ui` `Popover`, `Button`, and `InputGroup` primitives with inline `TimePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission and reset, and `useTimePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see also [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** with calendar dates).
@@ -35,7 +34,7 @@ Standalone static **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built ove
 <InstallTabs name="time-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `AdaptivePopover`), `Tabs`, `Calendar`, `date-fns`, or `react-day-picker`.
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `adaptive-picker-overlay`), `Tabs`, `Calendar`, `date-fns`, or `react-day-picker`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:

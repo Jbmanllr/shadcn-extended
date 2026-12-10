@@ -8,7 +8,7 @@ related:
   - adaptive-navigation-menu
   - scroll-progress
   - adaptive-action-bar
-  - adaptive-breadcrumb
+  - adaptive-menubar
 ---
 
 <ComponentPreview name="navbar-demo" />
@@ -26,7 +26,7 @@ related:
 ### Avoid when
 
 - Displaying a contextual row of bulk-selection actions for table rows or canvas items — use **Adaptive Action Bar**.
-- Rendering hierarchical path segments with middle-item collapsing — use **Adaptive Breadcrumb**.
+- Rendering hierarchical path segments — use stock `Breadcrumb` (paired with `AdaptiveDropdownMenu` for collapsed segments).
 - Rendering a standalone scroll-progress bar, ring, or segmented readout without bar chrome — use **Scroll Progress**.
 
 ## Installation
@@ -226,37 +226,37 @@ NavbarProvider
 
 ## Examples
 
-### Icon-Only Rail Tooltips (`HybridActionTooltip`)
+### Icon-Only Rail Tooltips (`Tooltip`)
 
-Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
+Wrap icon-only `NavbarLink` items in stock `Tooltip` + `TooltipTrigger` (`render={<NavbarLink href="..." />}`) with `TooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
 
 ```tsx
 "use client"
 
 import { Compass } from "lucide-react"
 import {
-  HybridActionTooltip,
-  HybridActionTooltipTrigger,
-  HybridTooltipContent,
-} from "@/components/ui/hybrid-tooltip"
-import {
   NavbarItem,
   NavbarLabel,
   NavbarLink,
   useNavbarLayout,
 } from "@/components/ui/navbar"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 export function RailDestination() {
   const { popupSide } = useNavbarLayout()
   return (
     <NavbarItem>
-      <HybridActionTooltip>
-        <HybridActionTooltipTrigger render={<NavbarLink href="/explore" />}>
+      <Tooltip>
+        <TooltipTrigger render={<NavbarLink href="/explore" />}>
           <Compass aria-hidden="true" />
           <NavbarLabel>Explore</NavbarLabel>
-        </HybridActionTooltipTrigger>
-        <HybridTooltipContent side={popupSide}>Explore</HybridTooltipContent>
-      </HybridActionTooltip>
+        </TooltipTrigger>
+        <TooltipContent side={popupSide}>Explore</TooltipContent>
+      </Tooltip>
     </NavbarItem>
   )
 }
