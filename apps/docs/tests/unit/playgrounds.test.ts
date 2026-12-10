@@ -376,7 +376,8 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       )
       expect(adaptiveHtml).toContain("Adaptive Composer Studio")
       expect(adaptiveHtml).toContain("Back to Playgrounds")
-      expect(adaptiveHtml).toContain("Generated runtime TSX")
+      expect(adaptiveHtml).toContain('data-slot="component-preview"')
+      expect(adaptiveHtml).toContain("adaptive-builder")
 
       const cascadeHtml = await renderSlug("resolution-cascade")
       expect(cascadeHtml.match(/<header\b/g) ?? []).toHaveLength(1)

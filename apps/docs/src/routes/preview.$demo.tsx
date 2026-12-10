@@ -115,6 +115,20 @@ const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
       })),
     ),
   },
+  "adaptive-builder": {
+    title: "Adaptive Composer Live Preview",
+    description:
+      "Live resizable viewport preview for the Adaptive Composer Studio.",
+    align: "center",
+    surfaceProbe: true,
+    component: lazy(() =>
+      import("../playgrounds/adaptive-builder/adaptive-builder-stage").then(
+        (mod) => ({
+          default: mod.AdaptiveBuilderPreviewFrame,
+        }),
+      ),
+    ),
+  },
 }
 
 export function hasPreviewDemo(demoName: string): boolean {

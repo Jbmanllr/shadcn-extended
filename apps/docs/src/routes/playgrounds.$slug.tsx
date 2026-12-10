@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 
 import type { Route } from "./+types/playgrounds.$slug"
+import { ComponentPreview } from "../components/component-preview"
 import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
@@ -105,6 +106,26 @@ export default function PlaygroundSlugPage() {
             onBackToShowcase={handleBackToPlaygrounds}
             backLabel="Back to Playgrounds"
             asMain={false}
+            renderPreview={({
+              config,
+              code,
+              codeBlock,
+              onActiveBreakpointChange,
+            }) => (
+              <ComponentPreview
+                name="adaptive-builder"
+                title="Adaptive Composer Live Preview"
+                code={code}
+                codeBlock={codeBlock}
+                heightTier="lg"
+                eager
+                showCodePeek
+                customPayload={config}
+                onTelemetryChange={(telemetry) => {
+                  onActiveBreakpointChange(telemetry.breakpoint)
+                }}
+              />
+            )}
           />
         </Suspense>
       </ShowcaseShell>

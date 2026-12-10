@@ -77,6 +77,9 @@ export interface ComponentPreviewProps {
   readonly showCodePeek?: boolean | undefined
   readonly eager?: boolean | undefined
   readonly className?: string | undefined
+  readonly customPayload?: unknown | undefined
+  readonly onTelemetryChange?:
+    ((telemetry: PreviewStateMessage) => void) | undefined
 }
 
 function findCatalogEntry(name: string): CatalogComponentEntry | undefined {
@@ -201,6 +204,8 @@ export function ComponentPreview({
   showCodePeek = false,
   eager = false,
   className,
+  customPayload,
+  onTelemetryChange,
 }: ComponentPreviewProps) {
   const catalogEntry = findCatalogEntry(name)
   const demoName = catalogEntry?.demoName ?? name
@@ -369,14 +374,31 @@ export function ComponentPreview({
     }),
   )
 
+  const postCustomPayload = useCallback((payload: unknown) => {
+    const win = iframeRef.current?.contentWindow
+    if (!win || typeof window === "undefined" || payload === undefined) {
+      return
+    }
+    win.postMessage(
+      { type: "systheme:preview-custom-payload", payload },
+      window.location.origin,
+    )
+  }, [])
+
   // Receive discrete PreviewHostMessage events strictly from this preview's iframe
   const onHostWindowMessage = useEffectEvent((event: MessageEvent) => {
     handlePreviewHostMessageEvent(event, {
       iframeWindow: iframeRef.current?.contentWindow,
       expectedOrigin: window.location.origin,
       getLatestSyncMessage: () => getLatestSyncMessage(),
-      onReady: () => setPreviewReady(true),
-      onState: (stateMsg) => setTelemetry(stateMsg),
+      onReady: () => {
+        setPreviewReady(true)
+        postCustomPayload(customPayload)
+      },
+      onState: (stateMsg) => {
+        setTelemetry(stateMsg)
+        onTelemetryChange?.(stateMsg)
+      },
       postSync: postSyncToIframe,
     })
   })
@@ -410,7 +432,16 @@ export function ComponentPreview({
       resetNonce,
       ping: true,
     })
+    postCustomPayload(customPayload)
   }
+
+  // Push live custom payload changes (e.g. Adaptive Composer config) into the iframe
+  useEffect(() => {
+    if (!previewReady || customPayload === undefined) {
+      return
+    }
+    postCustomPayload(customPayload)
+  }, [customPayload, postCustomPayload, previewReady])
 
   // Push live style/theme/dir/input/reset changes over postMessage without mutating iframe.src
   useEffect(() => {

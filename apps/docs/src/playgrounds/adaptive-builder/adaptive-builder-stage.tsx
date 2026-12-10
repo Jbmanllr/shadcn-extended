@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { CheckCircle2Icon, ShieldAlertIcon, SparklesIcon } from "lucide-react"
 
 import {
@@ -102,6 +102,7 @@ import {
   configUsesSelection,
   edgeToSwipeDirection,
   getRealBreakpoints,
+  INITIAL_ADAPTIVE_BUILDER_CONFIG,
   type AdaptiveBuilderConfig,
   type BuilderSlotAssignment,
 } from "./adaptive-builder-model"
@@ -792,6 +793,68 @@ export interface AdaptiveBuilderStageProps {
   readonly simulationMode: "simulated" | "window"
   readonly simulatedBreakpoint: Breakpoint
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
+}
+
+function isAdaptiveBuilderConfig(
+  value: unknown,
+): value is AdaptiveBuilderConfig {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.includeOverlaySync === "boolean" &&
+    typeof candidate.tiers === "object" &&
+    candidate.tiers !== null
+  )
+}
+
+/**
+ * Live iframe stage rendered at `/preview/adaptive-builder`.
+ * Uses the real iframe viewport (`window.matchMedia` via parent `ResponsiveProvider`)
+ * and syncs `AdaptiveBuilderConfig` live over same-origin `postMessage`.
+ */
+export function AdaptiveBuilderPreviewFrame() {
+  const [config, setConfig] = useState<AdaptiveBuilderConfig>(
+    INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  )
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return
+    }
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) {
+        return
+      }
+      if (window.parent !== window && event.source !== window.parent) {
+        return
+      }
+      const data = event.data as
+        | { readonly type?: unknown; readonly payload?: unknown }
+        | null
+        | undefined
+      if (
+        data?.type === "systheme:preview-custom-payload" &&
+        isAdaptiveBuilderConfig(data.payload)
+      ) {
+        setConfig(data.payload)
+      }
+    }
+
+    window.addEventListener("message", handleMessage)
+    return () => {
+      window.removeEventListener("message", handleMessage)
+    }
+  }, [])
+
+  return (
+    <AdaptiveBuilderInnerStage
+      config={config}
+      activeBreakpoint="base"
+      onSwitchBreakpoint={undefined}
+    />
+  )
 }
 
 export function AdaptiveBuilderStage({
