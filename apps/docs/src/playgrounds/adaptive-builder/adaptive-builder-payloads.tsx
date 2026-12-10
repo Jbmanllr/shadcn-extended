@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
-import { format } from "date-fns"
+import { format } from "date-fns/format"
 import {
   ArchiveIcon,
   CheckCircle2Icon,
