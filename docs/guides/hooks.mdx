@@ -3,15 +3,15 @@ title: Standalone Hooks
 description: Reference for all 10 standalone public hooks across responsive surfaces, stock composition, input capability, facets, scroll, and keyboard insets.
 ---
 
-`shadcn-systheme` exports **10 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components—including Brick 2 hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useOverlayOutsideDismiss`) for composing unmodified stock `@/components/ui/*` primitives directly.
+`shadcn-systheme` exports **10 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                          | Tier   | Responsibility                                                                                        |
 | ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| `use-responsive-surface`      | Tier 1 | Compiles **Resolution Cascade** tables, `useBreakpointValue`, and minimal media-query subscriptions   |
+| `use-responsive-surface`      | Tier 1 | Resolves **Surface**/**Edge Direction** and `useBreakpointValue` with minimal media-query listeners   |
 | `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`      |
-| `use-adaptive-overlay`        | Tier 1 | Hardened two-phase **Surface Swap** controller with prop-getters for unmodified stock overlays        |
-| `use-adaptive-selection`      | Tier 1 | Strictly typed **Selection Reconciliation** hook for unmodified stock `Tabs ↔ Accordion` pairs        |
-| `use-overlay-outside-dismiss` | Tier 1 | Opt-in `O(depth)` outside-press dismissal hook guarding mixed `Dialog` / `Drawer` `trap-focus` stacks |
+| `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays |
+| `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                |
+| `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
 | `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
 | `use-virtual-facet-list`      | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options                   |
 | `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars         |
@@ -88,81 +88,71 @@ export function PointerSummary() {
 
 ## `use-adaptive-overlay`
 
-Brick 2 hardened two-phase **Surface Swap** controller (`0 B` UI primitives) for composing directly with unmodified stock `@/components/ui/*` overlays (`Dialog`, `Drawer`, `Sheet`, `Popover`, `AlertDialog`) plus additive bricks (`DrawerKeyboardShell`, `AlertDrawer`):
+Preserves open state, focus restoration, and clean exit/reopen transitions when swapping unmodified stock `shadcn/ui` overlays (`Drawer`, `Dialog`, `Sheet`, `Popover`, `AlertDialog`) across **Breakpoints** with `<Adaptive overlay={overlay} ...>`:
 
-- Exposes composable prop-getters (`getRootProps()`, `getTriggerProps()`, `getContentProps()`) that merge consumer event handlers and refs cleanly.
-- Suppresses the departing root's `FloatingFocusManager` `returnFocus` microtask before unmount and stamps `data-adaptive-swapped` to prevent enter-animation replay across live **Surface Swaps**.
-- Tracks monotonic `{ hostGeneration, transitionGeneration }` lifecycles so `onOpenChangeComplete(true)` never duplicates on live swaps and `onOpenChangeComplete(false)` flushes cleanly when a swap or reopen interrupts an in-flight exit.
-- Consumes `createAdaptiveOverlayHandle` via inverted external-store subscription, bundling **`0 B`** `adaptive-handle` automatically whenever `handle` is not imported.
+- Spread `overlay.root`, `overlay.trigger`, and `overlay.content` directly onto stock primitives.
+- Handles pre-paint focus withdrawal during live **Surface Swaps** so closing returns focus to the trigger.
+- Supports optional `createAdaptiveOverlayHandle` (`0 B` when unused).
 
 <InstallTabs name="use-adaptive-overlay" />
 
 ```tsx
 "use client"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
 import {
   Drawer,
-  DrawerDescription,
-  DrawerHeader,
+  DrawerContent,
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 
 export function CustomStockDialogDrawer() {
-  const { surface, edge } = useResponsiveSurface("md", "dialog")
-  const overlay = useAdaptiveOverlay({ surface })
-
-  if (surface === "drawer") {
-    return (
-      <Drawer {...overlay.getRootProps()} swipeDirection="down" showSwipeHandle>
-        <DrawerTrigger
-          {...overlay.getTriggerProps()}
-          render={<Button variant="outline" />}
-        >
-          Edit Profile
-        </DrawerTrigger>
-        <DrawerKeyboardShell {...overlay.getContentProps()} edge={edge}>
-          <DrawerHeader>
-            <DrawerTitle>Edit Profile</DrawerTitle>
-            <DrawerDescription>
-              Stock Drawer + DrawerKeyboardShell.
-            </DrawerDescription>
-          </DrawerHeader>
-        </DrawerKeyboardShell>
-      </Drawer>
-    )
-  }
+  const overlay = useAdaptiveOverlay()
 
   return (
-    <Dialog {...overlay.getRootProps()}>
-      <DialogTrigger
-        {...overlay.getTriggerProps()}
-        render={<Button variant="outline" />}
-      >
-        Edit Profile
-      </DialogTrigger>
-      <DialogContent {...overlay.getContentProps()}>
-        <DialogHeader>
-          <DialogTitle>Edit Profile</DialogTitle>
-          <DialogDescription>Unmodified stock Dialog.</DialogDescription>
-        </DialogHeader>
-      </DialogContent>
-    </Dialog>
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Edit profile</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Edit profile</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      }
+    />
   )
 }
 ```
+
+Swap `<DrawerContent>` for [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell) on mobile forms with text inputs, or use [`<AlertDrawer>`](/docs/components/alert-drawer) for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`, `overlay.getTriggerProps(...)`, or `overlay.getContentProps(...)`.
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-overlay.ts"
@@ -178,11 +168,10 @@ export function CustomStockDialogDrawer() {
 
 ## `use-adaptive-selection`
 
-Brick 2 strictly typed **Selection Reconciliation** hook (`T extends string | number`, `0 B` UI primitives) for pairing unmodified stock `@/components/ui/tabs` and `@/components/ui/accordion` across **Breakpoints** (for example with `<Adaptive>`):
+Keeps unmodified stock `Accordion` (`T[]`) and `Tabs` (`T`) in sync across **Breakpoints** when paired with `<Adaptive>`:
 
-- Exposes composable `getTabsProps()` and `getAccordionProps()` prop-getters.
-- Enforces `defaultValue` or `fallbackValue` when uncontrolled so Base UI `Tabs` never flips from uncontrolled to controlled mid-session.
-- Supports `emptyPolicy: "keep-last" | "allow-null"` (default `"keep-last"`) and `multiPolicy: "single" | "preserve-on-return"` (default `"single"`) alongside synchronous cancelable `details.isCanceled` vetoes.
+- Pass a default value directly (`useAdaptiveSelection("infos")`) or an options object for controlled state, `emptyPolicy` (`"keep-last"` | `"allow-null"`), or `multiPolicy` (`"single"` | `"preserve-on-return"`).
+- Spread `section.accordion` and `section.tabs` directly onto stock primitives.
 
 <InstallTabs name="use-adaptive-selection" />
 
@@ -199,22 +188,16 @@ import { Adaptive } from "@/components/ui/adaptive"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 
-type SectionId = "account" | "billing" | "security"
-
 export function ResponsiveSettings() {
-  const selection = useAdaptiveSelection<SectionId>({
-    defaultValue: "account",
-    emptyPolicy: "keep-last",
-    multiPolicy: "preserve-on-return",
-  })
+  const section = useAdaptiveSelection("infos")
 
   return (
     <Adaptive
       base={
-        <Accordion multiple {...selection.getAccordionProps()}>
-          <AccordionItem value="account">
-            <AccordionTrigger>Account</AccordionTrigger>
-            <AccordionContent>Profile settings</AccordionContent>
+        <Accordion {...section.accordion}>
+          <AccordionItem value="infos">
+            <AccordionTrigger>Infos</AccordionTrigger>
+            <AccordionContent>Profile details</AccordionContent>
           </AccordionItem>
           <AccordionItem value="billing">
             <AccordionTrigger>Billing</AccordionTrigger>
@@ -223,12 +206,12 @@ export function ResponsiveSettings() {
         </Accordion>
       }
       md={
-        <Tabs {...selection.getTabsProps()}>
+        <Tabs {...section.tabs}>
           <TabsList>
-            <TabsTrigger value="account">Account</TabsTrigger>
+            <TabsTrigger value="infos">Infos</TabsTrigger>
             <TabsTrigger value="billing">Billing</TabsTrigger>
           </TabsList>
-          <TabsContent value="account">Profile settings</TabsContent>
+          <TabsContent value="infos">Profile details</TabsContent>
           <TabsContent value="billing">Plan and invoices</TabsContent>
         </Tabs>
       }
@@ -236,6 +219,8 @@ export function ResponsiveSettings() {
   )
 }
 ```
+
+Need custom `onValueChange` handlers or `multiple` overrides? Use `section.getAccordionProps({ onValueChange })` and `section.getTabsProps({ onValueChange })`.
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-selection.ts"

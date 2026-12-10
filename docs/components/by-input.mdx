@@ -41,13 +41,22 @@ Runnable demo:
 ## Usage
 
 ```tsx
+import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
 
 export function ToolbarActions() {
   return (
     <ByInput
-      fine={<CompactKeyboardToolbar />}
-      coarse={<TouchActionButtons />}
+      fine={
+        <Button variant="outline" size="sm">
+          Archive (E)
+        </Button>
+      }
+      coarse={
+        <Button variant="outline" size="lg">
+          Archive
+        </Button>
+      }
     />
   )
 }

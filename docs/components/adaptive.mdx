@@ -22,7 +22,7 @@ status: new
 ### Avoid when
 
 - **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
-- **You need a live overlay Surface Swap:** Use a ready-made adaptive overlay (`AdaptiveDialog`, `AdaptivePopover`, `AdaptiveSheet`) rather than swapping open overlays with stateless `<Adaptive>`.
+- **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()`, or use a ready-made `Adaptive*` component (`AdaptiveDialog`, `AdaptivePopover`, `AdaptiveSheet`).
 - **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
 
 ## Installation
@@ -40,15 +40,130 @@ Runnable demo:
 
 ## Usage
 
+### Layout Switch
+
 ```tsx
 import { Adaptive } from "@/components/ui/adaptive"
 
+function CardList() {
+  return <div className="grid gap-3">Mobile cards</div>
+}
+
+function Table() {
+  return <div className="rounded-lg border p-4">Desktop table</div>
+}
+
 export function OrdersView() {
+  return <Adaptive base={<CardList />} md={<Table />} />
+}
+```
+
+### Stock Overlays (`useAdaptiveOverlay`)
+
+Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` to swap unmodified stock `shadcn/ui` overlays across **Breakpoints** without losing open state or focus:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function EditProfileOverlay() {
+  const overlay = useAdaptiveOverlay()
+
   return (
     <Adaptive
-      base={<OrdersCardList />}
-      md={<OrdersDataTable />}
-      xl={<OrdersSplitWorkbench />}
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Edit profile</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Edit profile</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, or use `<AlertDrawer>` for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+
+### Stock Selection (`useAdaptiveSelection`)
+
+Pair `<Adaptive>` with `useAdaptiveSelection()` to keep stock `Accordion` and `Tabs` in sync across **Breakpoints**:
+
+```tsx
+"use client"
+
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+
+export function AccountSections() {
+  const section = useAdaptiveSelection("infos")
+
+  return (
+    <Adaptive
+      base={
+        <Accordion {...section.accordion}>
+          <AccordionItem value="infos">
+            <AccordionTrigger>Infos</AccordionTrigger>
+            <AccordionContent>Profile details</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="billing">
+            <AccordionTrigger>Billing</AccordionTrigger>
+            <AccordionContent>Plan and invoices</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      }
+      md={
+        <Tabs {...section.tabs}>
+          <TabsList>
+            <TabsTrigger value="infos">Infos</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
+          </TabsList>
+          <TabsContent value="infos">Profile details</TabsContent>
+          <TabsContent value="billing">Plan and invoices</TabsContent>
+        </Tabs>
+      }
     />
   )
 }

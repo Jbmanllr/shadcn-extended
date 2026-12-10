@@ -32,7 +32,8 @@ related:
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`popover`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`popover`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- `sheet` is **opt-in** (`0 B` by default) via `@systheme/sheet-surface` when you want a 3-way **Sheet** tier.
 
 Base UI recommends adding the following peer CSS rules to your application's global stylesheet for reliable iOS Safari stacking and backdrop isolation:
 
@@ -52,6 +53,8 @@ Runnable demo:
 
 ## Usage
 
+### Default (Popover + Drawer, 0 B Sheet)
+
 ```tsx
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -66,14 +69,10 @@ import {
   AdaptivePopoverTitle,
   AdaptivePopoverTrigger,
 } from "@/components/ui/adaptive-popover"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 
 export function Example() {
   return (
-    <AdaptivePopover
-      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
-      sheetSurface={sheetSurface}
-    >
+    <AdaptivePopover>
       <AdaptivePopoverTrigger render={<Button variant="outline" />}>
         Dimensions
       </AdaptivePopoverTrigger>
@@ -97,6 +96,102 @@ export function Example() {
   )
 }
 ```
+
+### 3-Way with Opt-In Sheet
+
+Install `@systheme/sheet-surface` and pass `sheetSurface={sheetSurface}` to add a tablet **Sheet** tier:
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  AdaptivePopover,
+  AdaptivePopoverContent,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function ThreeWayPopover() {
+  return (
+    <AdaptivePopover
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptivePopoverTrigger render={<Button variant="outline" />}>
+        Dimensions
+      </AdaptivePopoverTrigger>
+      <AdaptivePopoverContent>
+        <AdaptivePopoverHeader>
+          <AdaptivePopoverTitle>Dimensions</AdaptivePopoverTitle>
+        </AdaptivePopoverHeader>
+      </AdaptivePopoverContent>
+    </AdaptivePopover>
+  )
+}
+```
+
+### Stock Composition (`Adaptive` + `useAdaptiveOverlay`)
+
+Prefer composing directly with unmodified stock `Popover` and `Drawer`? Wire them with `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockPopoverDrawer() {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Dimensions
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Dimensions</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Dimensions
+          </PopoverTrigger>
+          <PopoverContent {...overlay.content}>
+            <PopoverTitle>Dimensions</PopoverTitle>
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` when the drawer holds form inputs on mobile, and use `overlay.getRootProps({ onOpenChange })` to merge custom handlers.
 
 ## Composition
 
@@ -294,7 +389,7 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach
 - **Modal `"popover"` close control**: `AdaptivePopoverClose` renders Base UI's `Popover.Close` on `"popover"` (and `DrawerClose` / `SheetClose` on adapted **Surfaces**). When `modal !== false` on `"popover"`, mount `AdaptivePopoverClose` inside `AdaptivePopoverContent` (a dev-only warning fires if omitted).
 - **Detached handle anchor safety**: `createAdaptiveOverlayHandle<Payload>()` supports anchored `handle.open(triggerId)` across all 3 **Surfaces**. On the anchored `"popover"` **Native Surface**, unanchored calls (`open(null)` / `openWithPayload(payload)`) fall back to a lone mounted trigger or close gracefully with a dev warning rather than throwing.
 - **Mobile Drawer hygiene**: when resolved to `"drawer"`, `AdaptivePopover` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable inner container (`min-h-0 flex-1`) and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`).
-- **Unmodified host wrapping & missing stock sub-part fill (ADR-0002)**: wraps `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched, importing `Popover.Close` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export a close wrapper. `Portal`, `Overlay`, and `Arrow` are intentionally omitted.
+- **Unmodified host wrapping & missing stock sub-part fill (ADR-0002)**: wraps `@/components/ui/popover`, `@/components/ui/drawer`, and opt-in `@/components/ui/sheet` untouched, importing `Popover.Close` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export a close wrapper. `Portal`, `Overlay`, and `Arrow` are intentionally omitted.
 - **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015 / ADR-0018)**: opt-in **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `sheet-surface`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.
 

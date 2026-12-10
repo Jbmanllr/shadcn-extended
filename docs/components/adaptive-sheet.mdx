@@ -52,6 +52,8 @@ Runnable demo:
 
 ## Usage
 
+### Default (Sheet + Drawer)
+
 ```tsx
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,11 +62,10 @@ import {
   AdaptiveSheetBody,
   AdaptiveSheetClose,
   AdaptiveSheetContent,
-  AdaptiveSheetDescription,
-  AdaptiveSheetFooter,
   AdaptiveSheetHeader,
   AdaptiveSheetTitle,
   AdaptiveSheetTrigger,
+  AdaptiveSheetFooter,
 } from "@/components/ui/adaptive-sheet"
 
 export function Example() {
@@ -76,25 +77,83 @@ export function Example() {
       <AdaptiveSheetContent>
         <AdaptiveSheetHeader>
           <AdaptiveSheetTitle>Edit profile</AdaptiveSheetTitle>
-          <AdaptiveSheetDescription>
-            Renders as a bottom Drawer below md and a right Sheet at md and
-            above.
-          </AdaptiveSheetDescription>
         </AdaptiveSheetHeader>
         <AdaptiveSheetBody>
           <Input defaultValue="Alex Morgan" aria-label="Name" />
         </AdaptiveSheetBody>
         <AdaptiveSheetFooter>
-          <AdaptiveSheetClose render={<Button />}>Save</AdaptiveSheetClose>
           <AdaptiveSheetClose render={<Button variant="outline" />}>
             Cancel
           </AdaptiveSheetClose>
+          <AdaptiveSheetClose render={<Button />}>Save</AdaptiveSheetClose>
         </AdaptiveSheetFooter>
       </AdaptiveSheetContent>
     </AdaptiveSheet>
   )
 }
 ```
+
+### Stock Composition (`Adaptive` + `useAdaptiveOverlay`)
+
+Prefer composing directly with unmodified stock `Sheet` and `Drawer`? Wire them with `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockSheetDrawer() {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "sheet" })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Edit profile</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Sheet {...overlay.root}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </SheetTrigger>
+          <SheetContent {...overlay.content}>
+            <SheetTitle>Edit profile</SheetTitle>
+          </SheetContent>
+        </Sheet>
+      }
+    />
+  )
+}
+```
+
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` when the drawer holds form inputs on mobile, and use `overlay.getRootProps({ onOpenChange })` to merge custom handlers.
 
 ## Composition
 

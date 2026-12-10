@@ -1,57 +1,183 @@
 ---
 title: Getting Started
-description: 3-brick adaptive architecture decision model, core mental model, and first-component setup for shadcn-systheme.
+description: Three simple ways to build adaptive UIs on unmodified shadcn/ui Base UI primitives with shadcn-systheme.
 ---
 
-`shadcn-systheme` extends a Base UI (`base-*`) `shadcn/ui` project with a **three-brick adaptive architecture** that wraps your existing host primitives under `@/components/ui/*` unmodified—never duplicating or restyling them—while keeping default bundles strictly `0 B` stock `Sheet` and `0 B` `responsive-drilldown`.
+`shadcn-systheme` extends a Base UI (`base-*`) `shadcn/ui` project without modifying or duplicating your `@/components/ui/*` components. Pick the simplest approach that fits your case.
 
-## 3-Brick Decision Model
+## Choose Your Level
 
-Pick the lightest layer that matches what you are adapting:
+| Need                                                     | Tool                                                                                                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                   |
+| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                |
+| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection) |
+| **Case 3 — Ready-made `Adaptive*` kits**                 | 22 `Adaptive*` components (e.g. [`AdaptiveDialog`](/docs/components/adaptive-dialog)) with `0 B` **Sheet** by default                                                              |
 
-| Layer                                              | Use When                                                                                                                                                           | Primary Building Blocks                                                                                                                                                                                                                                                                                                         | Bundle / Runtime Cost                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| **Pure CSS (`md:hidden` / `@container`)**          | Lightweight, passive visual chrome where hiding inert DOM nodes causes no duplicate form field names, focus, media-playback, or stateful-component conflict        | Tailwind `md:hidden`, `hidden md:block`, `@container` queries                                                                                                                                                                                                                                                                   | `0 B` JS, zero `"use client"` boundary, zero mobile hydration shift          |
-| **Brick 1 — Stateless Core Branch Primitives**     | You must guarantee a single mounted branch across **Breakpoints** (card list ↔ data table, form fields, charts) or branch JSX strictly by **Input Capability**     | [`Adaptive`](/docs/components/adaptive), [`ByInput`](/docs/components/by-input), `useBreakpointValue`                                                                                                                                                                                                                           | `0 B` UI primitives, zero wrapper DOM, shared `createBreakpointConfigCache`  |
-| **Brick 2 — Stock Composition Hooks & Bricks**     | You compose directly with unmodified stock `@/components/ui/*` (`Dialog`, `Drawer`, `Sheet`, `Tabs`, `Accordion`) and want hardened lifecycle or drawer ergonomics | [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay), [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection), `useOverlayOutsideDismiss`, [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell), [`AlertDrawer`](/docs/components/alert-drawer)                                               | `0 B` stock shadowing, automatic `0 B` `adaptive-handle` when unused         |
-| **Brick 3 — Surface-Split `Adaptive*` Components** | You want ready-made adaptive overlays, menus, navigation, and pickers with normalized parts, **Selection Commit**, and opt-in 3-way `sheetSurface` adaptation      | 22 `Adaptive*` components (e.g. [`AdaptiveDialog`](/docs/components/adaptive-dialog), [`AdaptiveDropdownMenu`](/docs/components/adaptive-dropdown-menu)) + 8 standalone unprefixed components (`CommandPanel`, `HybridTooltip`, `Navbar`, `ScrollProgress`, `TimePicker`, `TimeRangePicker`, `DateTimePicker`, `FacetedFilter`) | `0 B` stock `Sheet` & `0 B` drill-down by default; opt in via `sheetSurface` |
+---
 
-## Core Mental Model
+## Case 1 — Layout Switch
 
-`shadcn-systheme` separates **screen geometry** from **pointing modality**:
+Mount only the active branch per **Breakpoint** (no duplicate form field names, IDs, or effects):
 
-| Concept                      | Definition                                                                                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Surface**                  | The presentation rendered for a component at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.                                                     |
-| **Native Surface**           | A component's original, unadapted presentation (such as a dialog, popover, menu, or docked panel) independent of screen size.                                                  |
-| **Drawer**                   | An edge-anchored overlay **Surface** with gesture-driven dismissal and drag physics along its **Edge Direction**.                                                              |
-| **Sheet**                    | An edge-anchored dialog **Surface** anchored along its **Edge Direction** without swipe-to-dismiss gestures.                                                                   |
-| **Surface Swap**             | A live transition replacing one **Surface** with another across a **Breakpoint** or **Input Capability** change while preserving the open session and focus restoration.       |
-| **Selection Reconciliation** | The policy mapping single-value, empty, and multi-item selection states across mismatched controls when switching **Breakpoints** (such as `Tabs ↔ Accordion`).                |
-| **Breakpoint**               | A named viewport-width tier (`"base"`, `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`, or custom tiers) used to resolve the active **Surface**, **Edge Direction**, or layout branch. |
-| **Input Capability**         | Whether the primary pointing device supports hover and fine precision (`"fine"`) or coarse touch input (`"coarse"`), evaluated independently of **Breakpoint**.                |
-| **Hybrid Component**         | A component that adapts its interaction model to **Input Capability** rather than **Breakpoint**, without converting into a **Drawer** or **Sheet** (such as `HybridTooltip`). |
+```tsx
+import { Adaptive } from "@/components/ui/adaptive"
 
-## Quick Example
+function CardList() {
+  return <div className="grid gap-3">Mobile cards</div>
+}
 
-Install `AdaptiveDialog` directly with the `shadcn` CLI:
+function Table() {
+  return <div className="rounded-lg border p-4">Desktop table</div>
+}
+
+export function OrdersView() {
+  return <Adaptive base={<CardList />} md={<Table />} />
+}
+```
+
+Use [`<ByInput fine={...} coarse={...} />`](/docs/components/by-input) when you want to switch by pointer type (mouse vs touch) independently of **Breakpoint**.
+
+---
+
+## Case 2 — Free Composition on Stock `shadcn/ui`
+
+Keep writing 100% unmodified stock `shadcn/ui` markup while keeping open state, focus, and selection intact across **Breakpoints**.
+
+### Overlays (`Drawer ↔ Dialog` / `Popover` / `Sheet`)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function EditProfileOverlay() {
+  const overlay = useAdaptiveOverlay()
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Edit profile</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Edit profile</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+Swap `<DrawerContent>` for [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell) on mobile forms with text inputs, or use [`<AlertDrawer>`](/docs/components/alert-drawer) for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+
+### Selection (`Accordion ↔ Tabs`)
+
+```tsx
+"use client"
+
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+
+export function AccountSections() {
+  const section = useAdaptiveSelection("infos")
+
+  return (
+    <Adaptive
+      base={
+        <Accordion {...section.accordion}>
+          <AccordionItem value="infos">
+            <AccordionTrigger>Infos</AccordionTrigger>
+            <AccordionContent>Profile details</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="billing">
+            <AccordionTrigger>Billing</AccordionTrigger>
+            <AccordionContent>Plan and invoices</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      }
+      md={
+        <Tabs {...section.tabs}>
+          <TabsList>
+            <TabsTrigger value="infos">Infos</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
+          </TabsList>
+          <TabsContent value="infos">Profile details</TabsContent>
+          <TabsContent value="billing">Plan and invoices</TabsContent>
+        </Tabs>
+      }
+    />
+  )
+}
+```
+
+---
+
+## Case 3 — Ready-Made `Adaptive*` Kits
+
+Install a single component when you want normalized headers, scrollable bodies, keyboard clearance, and built-in adaptation out of the box:
 
 <InstallTabs name="adaptive-dialog" />
 
-By default, `AdaptiveDialog` adapts between a bottom **Drawer** and centered **Dialog** (**Native Surface**) with `0 B` stock `Sheet`. Pass opt-in `sheetSurface={sheetSurface}` when you also want a 3-way **Sheet** tier on tablet **Breakpoints**:
+By default, `AdaptiveDialog` adapts between a bottom **Drawer** and a centered **Dialog** with `0 B` **Sheet**. Add `sheetSurface={sheetSurface}` from `@systheme/sheet-surface` only when you want a 3-way **Sheet** tier on tablets:
 
 <ComponentPreview name="adaptive-dialog-demo" />
 
-## Behavioral Taxonomy & Three-Tier Registry Structure
+## Core Concepts
 
-Every component with the `Adaptive*` prefix genuinely adapts across **Breakpoints** (`22/22` exception-free). Non-Breakpoint and standalone components stay unprefixed (`Adaptive`, `ByInput`, `DrawerKeyboardShell`, `AlertDrawer`, `CommandPanel`, `HybridTooltip`, `Navbar`, `ScrollProgress`, `TimePicker`, `TimeRangePicker`, `DateTimePicker`, `FacetedFilter`):
-
-1. **Tier 1 — Core Layout, Stock Composition & Overlays**: `Adaptive`, `ByInput`, `DrawerKeyboardShell`, `AlertDrawer`, `AdaptiveDialog`, `AdaptivePopover`, `AdaptiveDropdownMenu`, `AdaptiveSheet`, plus `use-responsive-surface`, `use-input-capability`, `use-adaptive-overlay`, `use-adaptive-selection`, `use-overlay-outside-dismiss`, and `@/lib/responsive-config.ts`.
-2. **Tier 2 — SaaS Pickers & Menus**: `AdaptiveSelect`, `AdaptiveCombobox`, `CommandPanel`, `AdaptiveCommandDialog`, `AdaptiveContextMenu`, `FacetedFilter`, `AdaptiveFacetedFilter`, `AdaptiveFilters`, and the date/time/date-time picker suite backed by [`@systheme/time`](/docs/packages/time).
-3. **Tier 3 — Contextual, Navigation & Hybrid Components**: `HybridTooltip`, `AdaptiveAlertDialog`, `AdaptiveHoverCard`, `AdaptiveBreadcrumb`, `AdaptiveNavigationMenu`, `AdaptiveMenubar`, `AdaptiveActionBar`, `AdaptiveInspector`, `Navbar`, and `ScrollProgress`.
+| Concept                      | Meaning                                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Surface**                  | What renders at a given **Breakpoint**: the component's **Native Surface**, a **Drawer**, or a **Sheet**. |
+| **Native Surface**           | The unadapted presentation (`Dialog`, `Popover`, `DropdownMenu`, `Select`, etc.).                         |
+| **Drawer**                   | Edge-anchored overlay with swipe-to-dismiss gestures.                                                     |
+| **Sheet**                    | Edge-anchored overlay without swipe gestures (`0 B` opt-in on most `Adaptive*` overlays).                 |
+| **Surface Swap**             | Switching **Surface** live across a **Breakpoint** change while keeping open state and focus.             |
+| **Selection Reconciliation** | Keeping single-item (`Tabs`) and array (`Accordion`) selection in sync across **Breakpoints**.            |
+| **Breakpoint**               | Viewport-width tier (`"base"`, `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`, or custom tiers).                 |
+| **Input Capability**         | Primary pointer type (`"fine"` mouse/trackpad vs `"coarse"` touch), independent of **Breakpoint**.        |
 
 ## Next Steps
 
-- Configure CLI addressing, Next.js App Router RSC slots, and `@systheme/time` in [Installation](/docs/guides/installation).
-- Learn how mobile-first **Resolution Cascade**, opt-in `sheetSurface`, and **Input Capability** work together in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
-- Browse all 97 components (34 extended + 63 stock) in the [Visual Catalog](/components), inspect live side-by-side showcases in [Families](/families), or experiment in [Playgrounds](/playgrounds).
+- Set up CLI addressing and Next.js App Router RSC tips in [Installation](/docs/guides/installation).
+- Learn how `responsive` maps, **Resolution Cascade**, and opt-in `sheetSurface` work in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+- Explore all 10 standalone hooks in [Standalone Hooks](/docs/guides/hooks) or browse the [Visual Catalog](/components).

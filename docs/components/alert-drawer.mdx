@@ -40,6 +40,8 @@ Runnable demo:
 
 ## Usage
 
+### Standalone Alert Drawer
+
 ```tsx
 "use client"
 
@@ -66,7 +68,7 @@ export function Example() {
         <AlertDrawerHeader>
           <AlertDrawerTitle>Delete workspace?</AlertDrawerTitle>
           <AlertDrawerDescription>
-            This action permanently removes all projects and cannot be undone.
+            This permanently removes all projects and cannot be undone.
           </AlertDrawerDescription>
         </AlertDrawerHeader>
         <AlertDrawerFooter>
@@ -78,6 +80,86 @@ export function Example() {
   )
 }
 ```
+
+### Paired with `Adaptive` + `useAdaptiveOverlay`
+
+Combine `<AlertDrawer>` with stock `<AlertDialog>` using `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerFooter,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import { Button } from "@/components/ui/button"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function AdaptiveConfirmOverlay() {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "alert-dialog" })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <AlertDrawer {...overlay.root}>
+          <AlertDrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="destructive" />}
+          >
+            Delete
+          </AlertDrawerTrigger>
+          <AlertDrawerContent {...overlay.content}>
+            <AlertDrawerTitle>Delete workspace?</AlertDrawerTitle>
+            <AlertDrawerFooter>
+              <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+              <AlertDrawerAction variant="destructive">
+                Delete
+              </AlertDrawerAction>
+            </AlertDrawerFooter>
+          </AlertDrawerContent>
+        </AlertDrawer>
+      }
+      md={
+        <AlertDialog {...overlay.root}>
+          <AlertDialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="destructive" />}
+          >
+            Delete
+          </AlertDialogTrigger>
+          <AlertDialogContent {...overlay.content}>
+            <AlertDialogTitle>Delete workspace?</AlertDialogTitle>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive">
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      }
+    />
+  )
+}
+```
+
+Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
 
 ## Examples
 

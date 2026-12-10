@@ -39,6 +39,8 @@ Runnable demo:
 
 ## Usage
 
+### Infotip & Action Tooltip
+
 ```tsx
 import { ArchiveIcon, InfoIcon } from "lucide-react"
 
@@ -54,15 +56,10 @@ import {
 export function Example() {
   return (
     <HybridTooltipProvider delay={200} closeDelay={0}>
-      {/* Dedicated infotip: adapts by Input Capability */}
       <HybridTooltip>
         <HybridTooltipTrigger
           render={
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Billing cycle details"
-            />
+            <Button variant="outline" size="icon-sm" aria-label="Billing" />
           }
         >
           <InfoIcon />
@@ -72,7 +69,6 @@ export function Example() {
         </HybridTooltipContent>
       </HybridTooltip>
 
-      {/* Action button: stays on Tooltip so coarse taps invoke onClick directly */}
       <HybridActionTooltip>
         <HybridTooltipTrigger render={<Button variant="outline" size="sm" />}>
           <ArchiveIcon data-icon="inline-start" />
@@ -83,6 +79,61 @@ export function Example() {
         </HybridTooltipContent>
       </HybridActionTooltip>
     </HybridTooltipProvider>
+  )
+}
+```
+
+### Stock Composition (`ByInput`)
+
+Prefer composing directly with unmodified stock `Tooltip` and `Popover`? Switch by **Input Capability** with `<ByInput>`:
+
+```tsx
+"use client"
+
+import { InfoIcon } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { ByInput } from "@/components/ui/by-input"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+
+export function StockHybridInfotip() {
+  const trigger = (
+    <Button variant="outline" size="icon-sm" aria-label="Billing" />
+  )
+
+  return (
+    <ByInput
+      fine={
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger render={trigger}>
+              <InfoIcon />
+            </TooltipTrigger>
+            <TooltipContent>Invoices renew monthly.</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      }
+      coarse={
+        <Popover>
+          <PopoverTrigger render={trigger}>
+            <InfoIcon />
+          </PopoverTrigger>
+          <PopoverContent className="w-fit max-w-xs">
+            Invoices renew monthly.
+          </PopoverContent>
+        </Popover>
+      }
+    />
   )
 }
 ```
