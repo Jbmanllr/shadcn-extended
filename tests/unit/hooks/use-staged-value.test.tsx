@@ -123,11 +123,15 @@ function createFakeDom(): {
   readonly container: FakeDomElement
   readonly restore: () => void
 } {
-  const prevWindow = globalThis.window
-  const prevDocument = globalThis.document
-  const prevActEnv = (
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT
+  const prevWindowDesc = Object.getOwnPropertyDescriptor(globalThis, "window")
+  const prevDocumentDesc = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "document",
+  )
+  const prevActEnvDesc = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "IS_REACT_ACT_ENVIRONMENT",
+  )
 
   class FakeHTMLElement {}
   class FakeHTMLIFrameElement {}
@@ -171,35 +175,45 @@ function createFakeDom(): {
     },
   }
 
-  ;(globalThis as unknown as { window: typeof window }).window = fakeWin
-  ;(globalThis as unknown as { document: FakeDocument }).document = fakeDoc
-  ;(
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true
+  Object.defineProperty(globalThis, "window", {
+    value: fakeWin,
+    configurable: true,
+    writable: true,
+  })
+  Object.defineProperty(globalThis, "document", {
+    value: fakeDoc,
+    configurable: true,
+    writable: true,
+  })
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    value: true,
+    configurable: true,
+    writable: true,
+  })
 
   const container = createFakeElement("div", fakeDoc)
 
   return {
     container,
     restore() {
-      if (prevWindow === undefined) {
+      if (prevWindowDesc === undefined) {
         Reflect.deleteProperty(globalThis, "window")
       } else {
-        ;(globalThis as unknown as { window: typeof window }).window =
-          prevWindow
+        Object.defineProperty(globalThis, "window", prevWindowDesc)
       }
-      if (prevDocument === undefined) {
+      if (prevDocumentDesc === undefined) {
         Reflect.deleteProperty(globalThis, "document")
       } else {
-        ;(globalThis as unknown as { document: Document }).document =
-          prevDocument
+        Object.defineProperty(globalThis, "document", prevDocumentDesc)
       }
-      if (prevActEnv === undefined) {
+      if (prevActEnvDesc === undefined) {
         Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT")
       } else {
-        ;(
-          globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
-        ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+        Object.defineProperty(
+          globalThis,
+          "IS_REACT_ACT_ENVIRONMENT",
+          prevActEnvDesc,
+        )
       }
     },
   }
