@@ -744,6 +744,7 @@ export function buildIsolatedCapabilityFixtures({
       itemsByName,
     ),
     forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+    installHostIconLibraryForTypecheck: true,
     smokeSourceFactory: buildNavbarNavListSmokeSource,
   }
 
@@ -822,6 +823,7 @@ export function buildIsolatedCapabilityFixtures({
           forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: ["menu-list.tsx"],
+          installHostIconLibraryForTypecheck: true,
           smokeSourceFactory: buildMenuListSmokeSource,
         })
       }
@@ -847,6 +849,7 @@ export function buildIsolatedCapabilityFixtures({
           forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: ["nav-list.tsx"],
+          installHostIconLibraryForTypecheck: true,
           smokeSourceFactory: buildNavListSmokeSource,
         })
       }
