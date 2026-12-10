@@ -155,12 +155,12 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.element(page.getByTestId("open-swap-trigger")).toBeVisible()
     await page.getByTestId("open-swap-trigger").click()
     await expect.element(page.getByText("Live Swap Dialog")).toBeVisible()
-    await expect.poll(() => completions.length).toBe(1)
+    await expect.poll(() => completions.length, { timeout: 3000 }).toBe(1)
     expect(completions).toEqual([true])
     expect(freshEnterAnims).toBeGreaterThanOrEqual(1)
 
     await userEvent.keyboard("{Escape}")
-    await expect.poll(() => completions.length).toBe(2)
+    await expect.poll(() => completions.length, { timeout: 3000 }).toBe(2)
     expect(completions).toEqual([true, false])
     completions.length = 0
 

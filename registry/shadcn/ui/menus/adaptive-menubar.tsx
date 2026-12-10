@@ -47,6 +47,7 @@ import {
   useActionSheetMenuDisabled,
   useActionSheetSnapPointsDevWarning,
   useOptionalActionSheetMenuStable,
+  useActionSheetSlotElements,
   useOptionalActionSheetSheetSurface,
   warnDroppedMenuPortalProps,
   type ActionSheetChromeCloseProps,
@@ -1953,11 +1954,16 @@ function useMenubarAdaptedSheetSurface():
   ActionSheetSheetSurfaceAdapter | null | undefined {
   const surface = useActionSheetMenu<AdaptiveMenubarSurface>().state.surface
   const sheetSurface = useOptionalActionSheetSheetSurface()
-  return surface === "menubar"
-    ? undefined
-    : surface === "sheet"
-      ? sheetSurface
-      : null
+  const slots = useActionSheetSlotElements()
+  if (
+    surface === "menubar" ||
+    (slots !== null &&
+      slots.leadingSlot === null &&
+      slots.trailingSlot === null)
+  ) {
+    return undefined
+  }
+  return surface === "sheet" ? sheetSurface : null
 }
 
 export function AdaptiveMenubarHeader(props: AdaptiveMenubarHeaderProps) {
@@ -1966,14 +1972,12 @@ export function AdaptiveMenubarHeader(props: AdaptiveMenubarHeaderProps) {
   const Part = sheet?.Header ?? ActionSheetDrawerHeader
   return <Part {...props} />
 }
-
 export function AdaptiveMenubarTitle(props: AdaptiveMenubarTitleProps) {
   const sheet = useMenubarAdaptedSheetSurface()
   if (sheet === undefined) return null
   const Part = sheet?.Title ?? ActionSheetDrawerTitle
   return <Part {...props} />
 }
-
 export function AdaptiveMenubarDescription(
   props: AdaptiveMenubarDescriptionProps,
 ) {
@@ -1982,14 +1986,12 @@ export function AdaptiveMenubarDescription(
   const Part = sheet?.Description ?? ActionSheetDrawerDescription
   return <Part {...props} />
 }
-
 export function AdaptiveMenubarFooter(props: AdaptiveMenubarFooterProps) {
   const sheet = useMenubarAdaptedSheetSurface()
   if (sheet === undefined) return null
   const Part = sheet?.Footer ?? ActionSheetDrawerFooter
   return <Part {...props} />
 }
-
 export function AdaptiveMenubarClose(props: AdaptiveMenubarCloseProps) {
   const sheet = useMenubarAdaptedSheetSurface()
   if (sheet === undefined) return null
