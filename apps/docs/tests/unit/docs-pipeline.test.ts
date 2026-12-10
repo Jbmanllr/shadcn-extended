@@ -699,7 +699,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(68)
+    expect(CATALOG_ITEMS).toHaveLength(69)
     expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(15)
 
     const plugin = remarkExpandMdx({
@@ -848,7 +848,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 68 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 69 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([

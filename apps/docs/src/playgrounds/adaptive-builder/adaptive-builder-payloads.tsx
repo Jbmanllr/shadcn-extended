@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { format } from "date-fns/format"
 import {
@@ -16,6 +16,15 @@ import {
 import type { DateRange } from "react-day-picker"
 
 import { Badge } from "@/components/ui/badge"
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
 import { Calendar } from "@/components/ui/calendar"
@@ -120,6 +129,7 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
+import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
 import type { UseDrilldownResult } from "@/hooks/use-drilldown"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
@@ -204,6 +214,39 @@ export const SELECTABLE_DOCS: readonly SelectableDoc[] = [
   { id: "doc-3", name: "Accessibility Audit", owner: "Linus" },
 ] as const
 
+export interface StudioBreadcrumbSegment {
+  readonly id: string
+  readonly label: string
+  readonly href: string
+}
+
+export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
+  { id: "home", label: "Home", href: "/" },
+  { id: "workspace", label: "Workspace", href: "/workspace" },
+  {
+    id: "design-system",
+    label: "Design System",
+    href: "/workspace/design-system",
+  },
+  {
+    id: "components",
+    label: "Components",
+    href: "/workspace/design-system/components",
+  },
+  {
+    id: "breadcrumb",
+    label: "Breadcrumb",
+    href: "/workspace/design-system/components/breadcrumb",
+  },
+] as const
+
+export const STUDIO_BREADCRUMB_COLLAPSE_RULES = {
+  base: 2,
+  sm: 3,
+  md: 4,
+  lg: Infinity,
+} as const
+
 export const STUDIO_TIME_ZONE = "America/New_York"
 export const INITIAL_STUDIO_DATE = new Date("2026-06-15T12:00:00.000Z")
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
@@ -267,6 +310,10 @@ export interface StudioPayloadContext {
   readonly navMode: BuilderNavMode
   readonly activePath: string
   readonly onActivePathChange: (path: string) => void
+
+  // Breadcrumb
+  readonly activeBreadcrumbId: string
+  readonly onSelectBreadcrumb: (id: string) => void
 
   // Command
   readonly lastCommand: string | null
@@ -413,6 +460,12 @@ export function getOverlayHeaderCopy(
         triggerLabel: "Bulk actions",
         title: "Selected documents",
         description: "Mobile bulk drawer synced with desktop ActionBar.",
+      }
+    case "breadcrumb-trail":
+      return {
+        triggerLabel: "Show collapsed breadcrumbs",
+        title: "Navigate to",
+        description: "Collapsed middle segments from useBreadcrumbCollapse().",
       }
   }
 }
@@ -1248,7 +1301,169 @@ export function StudioOverlayPayloadBody({
           {swapper}
         </div>
       )
+
+    case "breadcrumb-trail":
+      return (
+        <StudioCollapsedBreadcrumbOverlayBody ctx={ctx} swapper={swapper} />
+      )
   }
+}
+
+export function StudioCollapsedBreadcrumbMenuList({
+  collapsed,
+  activeId,
+  onSelectSegment,
+  onCloseOverlay,
+  swapper,
+}: {
+  readonly collapsed: readonly StudioBreadcrumbSegment[]
+  readonly activeId: string
+  readonly onSelectSegment: (id: string) => void
+  readonly onCloseOverlay: () => void
+  readonly swapper?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 py-1">
+      <MenuList onClose={onCloseOverlay}>
+        {collapsed.map((item) => (
+          <MenuItem
+            key={item.id}
+            onClick={() => {
+              onSelectSegment(item.id)
+            }}
+          >
+            <span>{item.label}</span>
+            {item.id === activeId ? (
+              <Badge variant="secondary" className="ms-auto">
+                Current
+              </Badge>
+            ) : null}
+          </MenuItem>
+        ))}
+      </MenuList>
+      {swapper}
+    </div>
+  )
+}
+
+function StudioCollapsedBreadcrumbOverlayBody({
+  ctx,
+  swapper,
+}: {
+  readonly ctx: StudioPayloadContext
+  readonly swapper: ReactNode
+}) {
+  const { collapsed } = useBreadcrumbCollapse(
+    STUDIO_BREADCRUMB_ITEMS,
+    STUDIO_BREADCRUMB_COLLAPSE_RULES,
+  )
+  const items = collapsed.length > 0 ? collapsed : STUDIO_BREADCRUMB_ITEMS
+  return (
+    <StudioCollapsedBreadcrumbMenuList
+      collapsed={items}
+      activeId={ctx.activeBreadcrumbId}
+      onSelectSegment={ctx.onSelectBreadcrumb}
+      onCloseOverlay={ctx.onCloseOverlay}
+      swapper={swapper}
+    />
+  )
+}
+
+export function StudioBreadcrumbTrailHost({
+  activeId,
+  onSelectSegment,
+  renderEllipsisOverlay,
+}: {
+  readonly activeId: string
+  readonly onSelectSegment: (id: string) => void
+  readonly renderEllipsisOverlay?:
+    ((collapsed: readonly StudioBreadcrumbSegment[]) => ReactNode) | undefined
+}) {
+  const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(
+    STUDIO_BREADCRUMB_ITEMS,
+    STUDIO_BREADCRUMB_COLLAPSE_RULES,
+  )
+  const activeItem =
+    STUDIO_BREADCRUMB_ITEMS.find((item) => item.id === activeId) ??
+    STUDIO_BREADCRUMB_ITEMS[STUDIO_BREADCRUMB_ITEMS.length - 1]!
+
+  const renderSegment = (item: StudioBreadcrumbSegment) =>
+    item.id === activeId ? (
+      <BreadcrumbPage>{item.label}</BreadcrumbPage>
+    ) : (
+      <BreadcrumbLink
+        href={item.href}
+        onClick={(event) => {
+          event.preventDefault()
+          onSelectSegment(item.id)
+        }}
+      >
+        {item.label}
+      </BreadcrumbLink>
+    )
+
+  return (
+    <div
+      data-testid="studio-breadcrumb-trail"
+      data-collapsed={String(isCollapsed)}
+      data-collapsed-count={String(collapsed.length)}
+      className="flex w-full max-w-xl flex-col items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3.5"
+    >
+      <Breadcrumb aria-label="Studio breadcrumb trail">
+        <BreadcrumbList>
+          {head.map((item, idx) => {
+            const isLast = !isCollapsed && idx === head.length - 1
+            return (
+              <Fragment key={item.id}>
+                <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
+                {!isLast ? <BreadcrumbSeparator /> : null}
+              </Fragment>
+            )
+          })}
+
+          {isCollapsed ? (
+            <>
+              <BreadcrumbItem>
+                {renderEllipsisOverlay !== undefined ? (
+                  renderEllipsisOverlay(collapsed)
+                ) : (
+                  <BreadcrumbEllipsis />
+                )}
+              </BreadcrumbItem>
+              {tail.length > 0 ? <BreadcrumbSeparator /> : null}
+            </>
+          ) : null}
+
+          {tail.map((item, idx) => {
+            const isLast = idx === tail.length - 1
+            return (
+              <Fragment key={item.id}>
+                <BreadcrumbItem>{renderSegment(item)}</BreadcrumbItem>
+                {!isLast ? <BreadcrumbSeparator /> : null}
+              </Fragment>
+            )
+          })}
+        </BreadcrumbList>
+      </Breadcrumb>
+
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+        <Badge variant="outline">
+          Active: {activeItem.label} ({activeItem.href})
+        </Badge>
+        {isCollapsed ? (
+          <span>
+            {collapsed.length} segment{collapsed.length === 1 ? "" : "s"}{" "}
+            collapsed in …
+          </span>
+        ) : (
+          <span>
+            All 5 segments fit at lg — resize to md/sm/base to collapse middle
+            items into …
+          </span>
+        )}
+      </div>
+    </div>
+  )
 }
 
 const PREVIEW_CHAPTERS = [

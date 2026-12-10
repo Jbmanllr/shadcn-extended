@@ -643,10 +643,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(html).not.toContain("<header")
   })
 
-  it("exposes all 31 catalog components, 13 overlay payloads, and generates accurate TSX + CLI for menus, nav, action-bar, pickers, staged drafts, and ByInput", () => {
-    expect(BUILDER_COMPONENT_CATALOG).toHaveLength(31)
-    expect(BUILDER_OVERLAY_CONTENT_CATALOG).toHaveLength(13)
-    expect(ADAPTIVE_BUILDER_PRESETS.length).toBeGreaterThanOrEqual(16)
+  it("exposes all 32 catalog components, 14 overlay payloads, 21 presets, and generates accurate TSX + CLI for menus, nav, breadcrumb collapse, action-bar, pickers, staged drafts, and ByInput", () => {
+    expect(BUILDER_COMPONENT_CATALOG).toHaveLength(32)
+    expect(BUILDER_OVERLAY_CONTENT_CATALOG).toHaveLength(14)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(21)
 
     // MenuList -> DropdownMenu / ContextMenu / Menubar
     const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -782,6 +782,57 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(navbarProgressCode).toContain("<NavbarProvider")
     expect(navbarProgressCode).toContain("<ScrollProgress ")
 
+    // Responsive Breadcrumb Collapse preset (Drawer -> DropdownMenu -> standalone Breadcrumb)
+    const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "breadcrumb-collapse",
+    )!
+    expect(breadcrumbPreset).toBeDefined()
+    expect(breadcrumbPreset.category).toBe("menus-nav")
+    expect(breadcrumbPreset.config.overlayContent).toBe("breadcrumb-trail")
+    expect(breadcrumbPreset.config.includeOverlaySync).toBe(true)
+
+    const breadcrumbCode = generateAdaptiveRuntimeCode(breadcrumbPreset.config)
+    expect(breadcrumbCode).toContain(
+      'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
+    )
+    expect(breadcrumbCode).toContain('from "@/components/ui/breadcrumb"')
+    expect(breadcrumbCode).toContain("<BreadcrumbEllipsis />")
+    expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
+    expect(breadcrumbCode).toContain("<Drawer {...overlay.root}")
+    expect(breadcrumbCode).toContain("<DropdownMenu {...overlay.root}>")
+    expect(breadcrumbCode).toContain("<MenuList onClose={overlay.close}>")
+    expect(breadcrumbCode).toContain(
+      "lg={\n        renderBreadcrumbTrail()\n      }",
+    )
+
+    const breadcrumbCli = generateInstallCommand(breadcrumbPreset.config)
+    expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
+    expect(breadcrumbCli).toContain("breadcrumb")
+    expect(breadcrumbCli).toContain("@systheme/menu-list")
+
+    const standaloneBreadcrumbConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: createDefaultAssignment("breadcrumb"),
+        sm: null,
+        md: null,
+        lg: null,
+        xl: null,
+        "2xl": null,
+      },
+      includeOverlaySync: false,
+    }
+    const standaloneBreadcrumbCode = generateAdaptiveRuntimeCode(
+      standaloneBreadcrumbConfig,
+    )
+    expect(standaloneBreadcrumbCode).toContain("useBreadcrumbCollapse(")
+    expect(standaloneBreadcrumbCode).not.toContain("useAdaptiveOverlay")
+    expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
+      "@systheme/use-breadcrumb-collapse",
+    )
+    expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
+      "breadcrumb",
+    )
+
     // Backward-compat: includeDrilldown: true resolves overlayContent to "drilldown"
     expect(
       resolveOverlayContent({
@@ -861,6 +912,71 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         html,
         `Overlay payload ${payloadMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
+    }
+  })
+
+  it("renders live Breadcrumb Collapse preset across base, sm, md, and lg breakpoints with real useBreadcrumbCollapse slicing", () => {
+    const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "breadcrumb-collapse",
+    )!
+
+    const baseHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: breadcrumbPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(baseHtml).toContain('data-testid="studio-breadcrumb-trail"')
+    expect(baseHtml).toContain('data-collapsed="true"')
+    expect(baseHtml).toContain('data-collapsed-count="3"')
+    expect(baseHtml).toContain('data-slot="breadcrumb-ellipsis"')
+    expect(baseHtml).toContain("3 segments collapsed in …")
+
+    const smHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: breadcrumbPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "sm",
+      }),
+    )
+    expect(smHtml).toContain('data-collapsed="true"')
+    expect(smHtml).toContain('data-collapsed-count="2"')
+    expect(smHtml).toContain("2 segments collapsed in …")
+
+    const mdHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: breadcrumbPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "md",
+      }),
+    )
+    expect(mdHtml).toContain('data-collapsed="true"')
+    expect(mdHtml).toContain('data-collapsed-count="1"')
+    expect(mdHtml).toContain('data-slot="breadcrumb-ellipsis"')
+    expect(mdHtml).toContain("1 segment collapsed in …")
+
+    const lgHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: breadcrumbPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "lg",
+      }),
+    )
+    expect(lgHtml).toContain('data-collapsed="false"')
+    expect(lgHtml).toContain('data-collapsed-count="0"')
+    expect(lgHtml).not.toContain('data-slot="breadcrumb-ellipsis"')
+    expect(lgHtml).toContain(
+      "All 5 segments fit at lg — resize to md/sm/base to collapse middle items into …",
+    )
+    for (const label of [
+      "Home",
+      "Workspace",
+      "Design System",
+      "Components",
+      "Breadcrumb",
+    ]) {
+      expect(lgHtml).toContain(label)
     }
   })
 })

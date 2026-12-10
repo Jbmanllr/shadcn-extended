@@ -121,7 +121,7 @@ All branch props passed from a Server Component to `<Adaptive>` are evaluated on
 Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a top-level `"use client"` directive while calling `React.createContext` at module evaluation. Importing `@/components/ui/drawer` directly inside a Server Component (`page.tsx` or `layout.tsx`) crashes `next build` with `TypeError: r.createContext is not a function`.
 
 - Systheme's overlay shells (`DrawerKeyboardShell`, `AlertDrawer`) and polymorphic lists (`MenuList`, `NavList`) include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
-- When composing hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, or `Accordion`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
+- When composing hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useBreadcrumbCollapse`, `useDrilldown`, `useStagedValue`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, `Accordion`, or `Breadcrumb`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
 
 ### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
 
