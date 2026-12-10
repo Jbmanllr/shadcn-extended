@@ -22,14 +22,6 @@ import {
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base"
 import {
-  AdaptiveDateTimePicker,
-  AdaptiveDateTimePickerTab,
-  AdaptiveDateTimePickerTabPanel,
-  AdaptiveDateTimePickerTabs,
-  AdaptiveDateTimePickerTabsList,
-  AdaptiveDateTimePickerTimeInput,
-} from "@/components/ui/adaptive-date-time-picker"
-import {
   TimePickerContainerContext,
   useTimePickerActions,
   type TimePickerActionsContextValue,
@@ -1076,78 +1068,6 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
     await renderForm("form-b")
     expect(input1.validationMessage).toBe("")
     expect(input2.validationMessage).toBe("")
-    expect(proxy.validationMessage).toBe("Select both date and time")
-
-    await env.unmount()
-  })
-
-  it("neon:F4 — resyncs Partial Selection validity off an inert keepMounted tab-panel TimeInput onto the form proxy when switching tabs", async () => {
-    const env = createFakeDomEnv()
-    let internalActions: DateTimePickerActionsContextValue | null = null
-
-    function Probe() {
-      internalActions = useDateTimePickerActions()
-      return null
-    }
-
-    function findAllByTag(node: FakeElement, tag: string): FakeElement[] {
-      const results: FakeElement[] = []
-      if (node.tagName === tag) results.push(node)
-      for (const child of node.childNodes) {
-        results.push(...findAllByTag(child, tag))
-      }
-      return results
-    }
-
-    const renderTabs = async (activeTab: "date" | "time") => {
-      await env.render(
-        <form id="tabs-form">
-          <AdaptiveDateTimePicker
-            timeZone="UTC"
-            commitMode="immediate"
-            name="scheduledAt"
-            activeTab={activeTab}
-          >
-            <Probe />
-            <DateTimePickerPanelBase>
-              <AdaptiveDateTimePickerTabs layout="tabs" value={activeTab}>
-                <AdaptiveDateTimePickerTabsList>
-                  <AdaptiveDateTimePickerTab value="date" />
-                  <AdaptiveDateTimePickerTab value="time" />
-                </AdaptiveDateTimePickerTabsList>
-                <AdaptiveDateTimePickerTabPanel value="date">
-                  <span>Date Panel</span>
-                </AdaptiveDateTimePickerTabPanel>
-                <AdaptiveDateTimePickerTabPanel value="time">
-                  <AdaptiveDateTimePickerTimeInput data-testid="tab-time-input" />
-                </AdaptiveDateTimePickerTabPanel>
-              </AdaptiveDateTimePickerTabs>
-            </DateTimePickerPanelBase>
-          </AdaptiveDateTimePicker>
-        </form>,
-      )
-    }
-
-    await renderTabs("time")
-
-    // Enter date-only Partial Selection while on the active "time" tab
-    await act(async () => {
-      internalActions!.selectDate(new Date("2026-06-15T12:00:00.000Z"))
-    })
-
-    const inputs = findAllByTag(env.container, "INPUT")
-    const timeInput = inputs.find(
-      (i) => i.getAttribute("data-testid") === "tab-time-input",
-    )!
-    const proxy = inputs.find(
-      (i) => i.getAttribute("data-slot") === "date-time-picker-field",
-    )!
-    expect(timeInput.validationMessage).toBe("Select both date and time")
-    expect(proxy.validationMessage).toBe("")
-
-    // Switch back to "date" tab -> "time" tab panel is now inert; validity MUST move to proxy and clear on inert TimeInput
-    await renderTabs("date")
-    expect(timeInput.validationMessage).toBe("")
     expect(proxy.validationMessage).toBe("Select both date and time")
 
     await env.unmount()

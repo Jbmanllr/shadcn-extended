@@ -2,31 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveTimePicker,
-  AdaptiveTimePickerContent,
-  AdaptiveTimePickerHeader,
-  AdaptiveTimePickerList,
-  AdaptiveTimePickerTitle,
-  AdaptiveTimePickerTrigger,
-  AdaptiveTimePickerValue,
-} from "@/components/ui/adaptive-time-picker"
-import {
-  AdaptiveTimeRangePicker,
-  AdaptiveTimeRangePickerApply,
-  AdaptiveTimeRangePickerClear,
-  AdaptiveTimeRangePickerContent,
-  AdaptiveTimeRangePickerFooter,
-  AdaptiveTimeRangePickerHeader,
-  AdaptiveTimeRangePickerList,
-  AdaptiveTimeRangePickerTabPanel,
-  AdaptiveTimeRangePickerTabs,
-  AdaptiveTimeRangePickerTabsList,
-  AdaptiveTimeRangePickerTitle,
-  AdaptiveTimeRangePickerTrigger,
-  AdaptiveTimeRangePickerValue,
-} from "@/components/ui/adaptive-time-range-picker"
 import {
   TimePicker,
   TimePickerApply,
@@ -54,47 +29,10 @@ import {
 import {
   emulateFineDesktop,
   nextFrames,
-  parsePx,
   resetEmulation,
   scrollElementTo,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
-
-async function waitForPopupSettled(
-  selector = '[data-slot="drawer-popup"]',
-): Promise<HTMLElement> {
-  await expect
-    .poll(() => document.querySelector<HTMLElement>(selector))
-    .not.toBeNull()
-  const popup = document.querySelector<HTMLElement>(selector)!
-  await expect
-    .poll(() => {
-      if (
-        !popup.isConnected ||
-        popup.hasAttribute("data-starting-style") ||
-        popup.hasAttribute("data-ending-style")
-      ) {
-        return false
-      }
-      const style = getComputedStyle(popup)
-      if (style.opacity !== "1") return false
-      if (style.transform !== "none") {
-        const m = new DOMMatrixReadOnly(style.transform)
-        if (Math.abs(m.a - 1) > 0.005 || Math.abs(m.d - 1) > 0.005) return false
-      }
-      return popup.getBoundingClientRect().height > 0
-    })
-    .toBe(true)
-  await nextFrames(3)
-  return popup
-}
-
-async function waitForPopupClosed(): Promise<void> {
-  await expect
-    .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
-    .toBeNull()
-  await waitForNoEndingOverlays()
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -309,157 +247,6 @@ describe("TimePicker WebKit parity", () => {
     expect(timeList.hasAttribute("data-overflow-start")).toBe(true)
 
     expect(renderCount).toBe(rendersBeforeScroll)
-
-    await view.unmount()
-  })
-
-  it("enforces 48px adapted List rows and --time-picker-list-row-height override in Drawer", async () => {
-    await page.viewport(390, 844)
-    await nextFrames(2)
-
-    const view = await render(
-      <AdaptiveTimePicker
-        responsive={{ base: "drawer" }}
-        defaultOpen
-        defaultValue="09:00"
-        min="09:00"
-        max="11:00"
-        minuteStep={30}
-      >
-        <AdaptiveTimePickerTrigger>
-          <AdaptiveTimePickerValue />
-        </AdaptiveTimePickerTrigger>
-        <AdaptiveTimePickerContent>
-          <AdaptiveTimePickerHeader>
-            <AdaptiveTimePickerTitle>Adapted list</AdaptiveTimePickerTitle>
-          </AdaptiveTimePickerHeader>
-          <AdaptiveTimePickerList aria-label="Drawer list" />
-        </AdaptiveTimePickerContent>
-      </AdaptiveTimePicker>,
-    )
-
-    const popup = await waitForPopupSettled('[data-slot="drawer-popup"]')
-    expect(
-      popup.querySelector('[data-slot="responsive-picker-scroll-body"]'),
-    ).not.toBeNull()
-
-    const listEl = popup.querySelector<HTMLElement>(
-      '[data-slot="time-picker-list"]',
-    )!
-    const listItem = popup.querySelector<HTMLElement>(
-      '[data-slot="time-picker-list-item"]',
-    )!
-    expect(listEl.hasAttribute("data-base-ui-swipe-ignore")).toBe(false)
-    expect(parsePx(getComputedStyle(listItem).minHeight)).toBeCloseTo(48, 0)
-    expect(listItem.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
-
-    listEl.style.setProperty("--time-picker-list-row-height", "56px")
-    await nextFrames(2)
-    expect(parsePx(getComputedStyle(listItem).minHeight)).toBeCloseTo(56, 0)
-    expect(listItem.getBoundingClientRect().height).toBeGreaterThanOrEqual(56)
-
-    await view.unmount()
-  })
-
-  it("keeps 44px adapted TimeRange PickerTabs and focus-before-hidden auto-advance", async () => {
-    const onValueChange = vi.fn()
-    await page.viewport(390, 844)
-    await nextFrames(2)
-
-    const view = await render(
-      <AdaptiveTimeRangePicker
-        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
-        sheetSurface={sheetSurface}
-        defaultValue={null}
-        min="09:00"
-        max="12:00"
-        minuteStep={30}
-        onValueChange={onValueChange}
-      >
-        <AdaptiveTimeRangePickerTrigger>
-          <AdaptiveTimeRangePickerValue placeholder="Select window" />
-        </AdaptiveTimeRangePickerTrigger>
-        <AdaptiveTimeRangePickerContent>
-          <AdaptiveTimeRangePickerHeader>
-            <AdaptiveTimeRangePickerTitle>
-              Shift range
-            </AdaptiveTimeRangePickerTitle>
-          </AdaptiveTimeRangePickerHeader>
-          <AdaptiveTimeRangePickerTabs>
-            <AdaptiveTimeRangePickerTabsList />
-            <AdaptiveTimeRangePickerTabPanel bound="from">
-              <AdaptiveTimeRangePickerList aria-label="Start list" />
-            </AdaptiveTimeRangePickerTabPanel>
-            <AdaptiveTimeRangePickerTabPanel bound="to">
-              <AdaptiveTimeRangePickerList aria-label="End list" />
-            </AdaptiveTimeRangePickerTabPanel>
-          </AdaptiveTimeRangePickerTabs>
-          <AdaptiveTimeRangePickerFooter>
-            <AdaptiveTimeRangePickerClear className="mr-auto" />
-            <AdaptiveTimeRangePickerApply />
-          </AdaptiveTimeRangePickerFooter>
-        </AdaptiveTimeRangePickerContent>
-      </AdaptiveTimeRangePicker>,
-    )
-
-    await page.getByRole("button", { name: "Select window" }).click()
-    const drawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
-
-    const tabsList = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tabs-list"]',
-    )!
-    const fromTab = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab"][data-bound="from"]',
-    )!
-    const toTab = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab"][data-bound="to"]',
-    )!
-    expect(tabsList.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    expect(fromTab.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    expect(toTab.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-
-    const fromPanel = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="from"]',
-    )!
-    const toPanel = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
-    )!
-    expect(fromPanel.hidden).toBe(false)
-    expect(fromPanel.hasAttribute("data-hidden")).toBe(false)
-    expect(toPanel.hidden).toBe(false)
-    expect(toPanel.hasAttribute("data-hidden")).toBe(true)
-    expect(getComputedStyle(toPanel).visibility).toBe("hidden")
-    expect(toPanel.inert).toBe(true)
-
-    const fromOption = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="from"] [data-slot="time-range-picker-list-item"][data-list-value="09:00"]',
-    )!
-    await userEvent.click(fromOption)
-    await nextFrames(3)
-
-    // Focus-before-hidden auto-advance hands focus into "to" panel before "from" turns inert
-    expect(fromPanel.hidden).toBe(false)
-    expect(fromPanel.hasAttribute("data-hidden")).toBe(true)
-    expect(getComputedStyle(fromPanel).visibility).toBe("hidden")
-    expect(fromPanel.inert).toBe(true)
-    expect(toPanel.hidden).toBe(false)
-    expect(toPanel.hasAttribute("data-hidden")).toBe(false)
-    expect(toPanel.inert).toBe(false)
-    expect(toPanel.contains(document.activeElement)).toBe(true)
-
-    const toOption = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="to"] [data-slot="time-range-picker-list-item"][data-list-value="09:30"]',
-    )!
-    await userEvent.click(toOption)
-    await nextFrames(2)
-    expect(toOption.getAttribute("aria-selected")).toBe("true")
-
-    await page.getByRole("button", { name: "Apply" }).click()
-    await waitForPopupClosed()
-    expect(onValueChange).toHaveBeenLastCalledWith({
-      from: "09:00",
-      to: "09:30",
-    })
 
     await view.unmount()
   })

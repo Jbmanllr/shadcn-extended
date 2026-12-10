@@ -4,23 +4,6 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
-  AdaptiveTimeRangePicker,
-  AdaptiveTimeRangePickerApply,
-  AdaptiveTimeRangePickerCancel,
-  AdaptiveTimeRangePickerContent,
-  AdaptiveTimeRangePickerDuration,
-  AdaptiveTimeRangePickerFooter,
-  AdaptiveTimeRangePickerInput,
-  AdaptiveTimeRangePickerList,
-  AdaptiveTimeRangePickerSlots,
-  AdaptiveTimeRangePickerTab,
-  AdaptiveTimeRangePickerTabPanel,
-  AdaptiveTimeRangePickerTabs,
-  AdaptiveTimeRangePickerTabsList,
-  AdaptiveTimeRangePickerTrigger,
-  AdaptiveTimeRangePickerValue,
-} from "@/components/ui/adaptive-time-range-picker"
-import {
   TimeRangePicker,
   TimeRangePickerApply,
   TimeRangePickerCancel,
@@ -29,6 +12,7 @@ import {
   TimeRangePickerDurationPreset,
   TimeRangePickerFooter,
   TimeRangePickerInput,
+  TimeRangePickerList,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
   TimeRangePickerTab,
@@ -46,7 +30,6 @@ import {
 import type { TimeRangeValue } from "@systheme/time/range"
 import { runAxe } from "../../../setup/axe"
 import {
-  emulateCoarseTouch,
   emulateFineDesktop,
   nextFrames,
   resetEmulation,
@@ -64,7 +47,7 @@ afterEach(async () => {
 })
 
 describe("TimeRangePicker Hardening (#243)", () => {
-  it("isolates external TimeRangePickerInput values from Staged Draft edits until Apply on both TimeRangePicker and AdaptiveTimeRangePicker", async () => {
+  it("isolates external TimeRangePickerInput values from Staged Draft edits until Apply on TimeRangePicker", async () => {
     const onRangeChange = vi.fn()
     const view = await render(
       <main>
@@ -170,81 +153,6 @@ describe("TimeRangePicker Hardening (#243)", () => {
       expect(onRangeChange).toHaveBeenCalledWith({ from: "10:00", to: "12:30" })
     } finally {
       await view.unmount()
-    }
-
-    // AdaptiveTimeRangePicker adapted Drawer (default staged) also isolates external inputs
-    await emulateCoarseTouch(390, 844)
-    const onResponsiveChange = vi.fn()
-    const view2 = await render(
-      <main>
-        <AdaptiveTimeRangePicker
-          defaultValue={{ from: "09:00", to: "11:00" }}
-          min="08:00"
-          max="14:00"
-          minuteStep={60}
-          onValueChange={onResponsiveChange}
-        >
-          <AdaptiveTimeRangePickerInput
-            bound="from"
-            aria-label="Mobile staged start"
-          />
-          <AdaptiveTimeRangePickerInput
-            bound="to"
-            aria-label="Mobile staged end"
-          />
-          <AdaptiveTimeRangePickerTrigger aria-label="Open mobile staged range">
-            <AdaptiveTimeRangePickerValue />
-          </AdaptiveTimeRangePickerTrigger>
-          <AdaptiveTimeRangePickerContent aria-label="Mobile staged range">
-            <AdaptiveTimeRangePickerTabs>
-              <AdaptiveTimeRangePickerTabsList>
-                <AdaptiveTimeRangePickerTab bound="from" />
-                <AdaptiveTimeRangePickerTab bound="to" />
-              </AdaptiveTimeRangePickerTabsList>
-              <AdaptiveTimeRangePickerTabPanel bound="from">
-                <AdaptiveTimeRangePickerSlots aria-label="Mobile from slots" />
-              </AdaptiveTimeRangePickerTabPanel>
-              <AdaptiveTimeRangePickerTabPanel bound="to">
-                <AdaptiveTimeRangePickerSlots aria-label="Mobile to slots" />
-              </AdaptiveTimeRangePickerTabPanel>
-            </AdaptiveTimeRangePickerTabs>
-            <AdaptiveTimeRangePickerFooter>
-              <AdaptiveTimeRangePickerCancel />
-              <AdaptiveTimeRangePickerApply />
-            </AdaptiveTimeRangePickerFooter>
-          </AdaptiveTimeRangePickerContent>
-        </AdaptiveTimeRangePicker>
-      </main>,
-    )
-
-    try {
-      const mobileStart = document.querySelector<HTMLInputElement>(
-        'input[aria-label="Mobile staged start"]',
-      )!
-      const mobileEnd = document.querySelector<HTMLInputElement>(
-        'input[aria-label="Mobile staged end"]',
-      )!
-
-      await page
-        .getByRole("button", { name: /Open mobile staged range/i })
-        .click()
-      await waitForSelector('[data-slot="drawer-content"]')
-
-      await page
-        .getByRole("group", { name: "Mobile from slots" })
-        .getByRole("button", { name: "10:00" })
-        .click()
-      await nextFrames(2)
-      expect(mobileStart.value).toBe("09:00")
-      expect(mobileEnd.value).toBe("11:00")
-      expect(onResponsiveChange).not.toHaveBeenCalled()
-
-      await page.getByRole("button", { name: "Cancel" }).click()
-      await nextFrames(2)
-      expect(mobileStart.value).toBe("09:00")
-      expect(mobileEnd.value).toBe("11:00")
-    } finally {
-      await view2.unmount()
     }
   })
 
@@ -440,25 +348,25 @@ describe("TimeRangePicker Hardening (#243)", () => {
           <button type="reset">Reset Form B</button>
         </form>
 
-        <section aria-label="Responsive sticky overnight">
-          <AdaptiveTimeRangePicker
+        <section aria-label="Sticky overnight">
+          <TimeRangePicker
             defaultValue={{ from: "22:00", to: "23:30" }}
             minuteStep={30}
             allowOvernight
             durationPolicy="preserve"
             commitMode="immediate"
           >
-            <AdaptiveTimeRangePickerTrigger aria-label="Responsive overnight summary">
-              <AdaptiveTimeRangePickerValue />
-              <AdaptiveTimeRangePickerDuration />
-            </AdaptiveTimeRangePickerTrigger>
-            <AdaptiveTimeRangePickerContent aria-label="Responsive overnight dialog">
-              <AdaptiveTimeRangePickerList
+            <TimeRangePickerTrigger aria-label="Overnight summary">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerContent aria-label="Overnight dialog">
+              <TimeRangePickerList
                 bound="from"
-                aria-label="Responsive overnight from list"
+                aria-label="Overnight from list"
               />
-            </AdaptiveTimeRangePickerContent>
-          </AdaptiveTimeRangePicker>
+            </TimeRangePickerContent>
+          </TimeRangePicker>
         </section>
       </main>,
     )
@@ -523,33 +431,31 @@ describe("TimeRangePicker Hardening (#243)", () => {
       await page.getByRole("button", { name: "Reset Form B" }).click()
       await expect.poll(() => liveB.textContent).toBe("")
 
-      // Spec 1 verification: AdaptiveTimeRangePicker Sticky Duration + allowOvernight rolls past midnight to +1d
-      const responsiveSection = document.querySelector<HTMLElement>(
-        'section[aria-label="Responsive sticky overnight"]',
+      // Spec 1 verification: TimeRangePicker Sticky Duration + allowOvernight rolls past midnight to +1d
+      const overnightSection = document.querySelector<HTMLElement>(
+        'section[aria-label="Sticky overnight"]',
       )!
-      await page
-        .getByRole("button", { name: /Responsive overnight summary/i })
-        .click()
+      await page.getByRole("button", { name: /Overnight summary/i }).click()
       await waitForSelector('[data-slot="popover-content"]')
       await page
-        .getByRole("listbox", { name: "Responsive overnight from list" })
+        .getByRole("listbox", { name: "Overnight from list" })
         .getByRole("option", { name: "23:00" })
         .click()
       await nextFrames(2)
 
       const summaryBtn = page.getByRole("button", {
-        name: /Responsive overnight summary/i,
+        name: /Overnight summary/i,
       })
       expect(summaryBtn.element().textContent).toContain("23:00")
       expect(summaryBtn.element().textContent).toContain("00:30")
       expect(summaryBtn.element().textContent).toContain("+1d")
       expect(summaryBtn.element().textContent).toContain("1 h 30 min")
-      const responsiveLive = responsiveSection.querySelector<HTMLElement>(
+      const overnightLive = overnightSection.querySelector<HTMLElement>(
         '[data-slot="time-range-picker-live-region"]',
       )!
-      expect(responsiveLive.textContent).toContain("23:00")
-      expect(responsiveLive.textContent).toContain("00:30")
-      expect(responsiveLive.textContent).toContain("next day")
+      expect(overnightLive.textContent).toContain("23:00")
+      expect(overnightLive.textContent).toContain("00:30")
+      expect(overnightLive.textContent).toContain("next day")
     } finally {
       await view.unmount()
     }
@@ -882,20 +788,6 @@ describe("TimeRangePicker Hardening (#243)", () => {
             <TimeRangePickerSlots aria-label="Contrast slots" />
           </TimeRangePickerPanel>
         </TimeRangePicker>
-
-        <AdaptiveTimeRangePicker
-          defaultValue={{ from: "09:00", to: "11:00" }}
-          required
-        >
-          <AdaptiveTimeRangePickerTrigger>
-            <AdaptiveTimeRangePickerValue />
-          </AdaptiveTimeRangePickerTrigger>
-          <AdaptiveTimeRangePickerInput bound="from" />
-          <AdaptiveTimeRangePickerInput bound="to" />
-          <AdaptiveTimeRangePickerContent aria-label="Responsive shift picker">
-            <AdaptiveTimeRangePickerSlots aria-label="Responsive overlay slots" />
-          </AdaptiveTimeRangePickerContent>
-        </AdaptiveTimeRangePicker>
       </main>,
     )
 
@@ -943,8 +835,8 @@ describe("TimeRangePicker Hardening (#243)", () => {
       const endClockButtons = document.querySelectorAll<HTMLButtonElement>(
         '[data-slot="time-range-picker-input-trigger"][data-bound="to"]',
       )
-      expect(startClockButtons.length).toBe(2)
-      expect(endClockButtons.length).toBe(2)
+      expect(startClockButtons.length).toBe(1)
+      expect(endClockButtons.length).toBe(1)
       for (const btn of startClockButtons) {
         expect(btn.getAttribute("aria-label")).toBe("Open time picker (Start)")
       }

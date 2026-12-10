@@ -7,13 +7,13 @@ import { render } from "vitest-browser-react"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
-  DrawerSurfaceContent,
-  DrawerSurfaceDescription,
-  DrawerSurfaceHeader,
-  DrawerSurfaceRoot,
-  DrawerSurfaceTitle,
-  DrawerSurfaceTrigger,
-} from "@/components/ui/drawer-surface"
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   PickerFormField,
   usePickerFormField,
@@ -47,25 +47,20 @@ import {
 } from "@/components/ui/popover"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import {
-  SheetSurfaceContent,
-  SheetSurfaceDescription,
-  SheetSurfaceHeader,
-  SheetSurfaceRoot,
-  SheetSurfaceTitle,
-  SheetSurfaceTrigger,
-} from "@/components/ui/sheet-surface"
-import {
-  AdaptiveTimePicker,
-  AdaptiveTimePickerColumns,
-  AdaptiveTimePickerContent,
-  AdaptiveTimePickerHeader,
-  AdaptiveTimePickerTitle,
-  AdaptiveTimePickerTrigger,
-  AdaptiveTimePickerValue,
-} from "@/components/ui/adaptive-time-picker"
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import {
   TimePicker,
+  TimePickerColumns,
+  TimePickerContent,
+  TimePickerHeader,
   TimePickerPreset,
+  TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/time-picker"
@@ -438,7 +433,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
     expect(panelEl.getAttribute("aria-describedby")).toBe("inline-fn-desc-2")
     inlineScreen.unmount()
 
-    // 2. PickerShell renderOverlay + <Adaptive overlay={overlay}> across stock Popover, DrawerSurface, and SheetSurface
+    // 2. PickerShell renderOverlay + <Adaptive overlay={overlay}> across stock Popover, Drawer, and Sheet
     function AdaptiveSurfaceOverlayHost({
       surface,
       open,
@@ -462,9 +457,9 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           <Adaptive
             overlay={overlay}
             base={
-              <DrawerSurfaceRoot {...rootProps} edge="bottom">
+              <Drawer {...rootProps} swipeDirection="down">
                 {children}
-              </DrawerSurfaceRoot>
+              </Drawer>
             }
           />
         )
@@ -473,9 +468,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
         return (
           <Adaptive
             overlay={overlay}
-            base={
-              <SheetSurfaceRoot {...rootProps}>{children}</SheetSurfaceRoot>
-            }
+            base={<Sheet {...rootProps}>{children}</Sheet>}
           />
         )
       }
@@ -519,50 +512,41 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
         >
           {surface === "drawer" ? (
             <>
-              <DrawerSurfaceTrigger
-                edge="bottom"
-                render={<Button variant="outline" />}
-              >
+              <DrawerTrigger render={<Button variant="outline" />}>
                 Open {surface}
-              </DrawerSurfaceTrigger>
-              <DrawerSurfaceContent edge="bottom">
-                <DrawerSurfaceHeader edge="bottom">
-                  <DrawerSurfaceTitle
-                    edge="bottom"
-                    render={(props) => <h2 {...props} id={titleId} />}
+              </DrawerTrigger>
+              <DrawerContent>
+                <DrawerHeader>
+                  <DrawerTitle
+                    id={titleId}
+                    render={(props) => <h2 {...props} />}
                   >
                     {surface} Title
-                  </DrawerSurfaceTitle>
-                  <DrawerSurfaceDescription
-                    edge="bottom"
-                    render={(props) => <p {...props} id={descId} />}
+                  </DrawerTitle>
+                  <DrawerDescription
+                    id={descId}
+                    render={(props) => <p {...props} />}
                   >
                     {surface} Description
-                  </DrawerSurfaceDescription>
-                </DrawerSurfaceHeader>
-              </DrawerSurfaceContent>
+                  </DrawerDescription>
+                </DrawerHeader>
+              </DrawerContent>
             </>
           ) : surface === "sheet" ? (
             <>
-              <SheetSurfaceTrigger
-                edge="right"
-                render={<Button variant="outline" />}
-              >
+              <SheetTrigger render={<Button variant="outline" />}>
                 Open {surface}
-              </SheetSurfaceTrigger>
-              <SheetSurfaceContent edge="right">
-                <SheetSurfaceHeader edge="right">
-                  <SheetSurfaceTitle edge="right" render={<h2 id={titleId} />}>
+              </SheetTrigger>
+              <SheetContent side="right">
+                <SheetHeader>
+                  <SheetTitle id={titleId} render={<h2 />}>
                     {surface} Title
-                  </SheetSurfaceTitle>
-                  <SheetSurfaceDescription
-                    edge="right"
-                    render={<p id={descId} />}
-                  >
+                  </SheetTitle>
+                  <SheetDescription id={descId} render={<p />}>
                     {surface} Description
-                  </SheetSurfaceDescription>
-                </SheetSurfaceHeader>
-              </SheetSurfaceContent>
+                  </SheetDescription>
+                </SheetHeader>
+              </SheetContent>
             </>
           ) : (
             <>
@@ -782,48 +766,6 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
     expect(explicitValueRenders).toBe(valueBefore)
     expect(clickOnlyPresetRenders).toBe(presetBefore)
     await screen.unmount()
-
-    // Verify AdaptiveTimePicker stabilizes inline responsive maps without JSON serialization
-    const stringifySpy = vi.spyOn(JSON, "stringify")
-    const parseSpy = vi.spyOn(JSON, "parse")
-    function TimePickerStabilizeHarness() {
-      const [tick, setTick] = useState(0)
-      return (
-        <div>
-          <button
-            type="button"
-            data-testid="rerender-tp"
-            onClick={() => setTick((t) => t + 1)}
-          >
-            Tick {tick}
-          </button>
-          <AdaptiveTimePicker
-            responsive={{ base: "popover" }}
-            defaultValue="09:00"
-          >
-            <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
-              <AdaptiveTimePickerValue placeholder="Pick time" />
-            </AdaptiveTimePickerTrigger>
-            <AdaptiveTimePickerContent>
-              <AdaptiveTimePickerHeader>
-                <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
-              </AdaptiveTimePickerHeader>
-              <AdaptiveTimePickerColumns />
-            </AdaptiveTimePickerContent>
-          </AdaptiveTimePicker>
-        </div>
-      )
-    }
-
-    const tpScreen = await render(<TimePickerStabilizeHarness />)
-    await userEvent.click(tpScreen.getByTestId("rerender-tp"))
-    const serializedResponsiveCalls = stringifySpy.mock.calls.filter(([arg]) =>
-      JSON.stringify(arg)?.includes("popover"),
-    )
-    expect(serializedResponsiveCalls).toHaveLength(0)
-    expect(parseSpy).not.toHaveBeenCalled()
-    stringifySpy.mockRestore()
-    parseSpy.mockRestore()
   })
 
   it("computes 0px flex gap on standalone PickerShellContent (overriding stock PopoverContent gap-2.5)", async () => {
@@ -1076,24 +1018,23 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
 
     window.ResizeObserver = TrackingResizeObserver
     const screen = await render(
-      <AdaptiveTimePicker
-        responsive={{ base: "popover" }}
+      <TimePicker
         granularity="second"
         hourCycle={12}
         locale="en-US"
         defaultValue="14:30:45"
         defaultOpen
       >
-        <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
-          <AdaptiveTimePickerValue placeholder="Pick time" />
-        </AdaptiveTimePickerTrigger>
-        <AdaptiveTimePickerContent>
-          <AdaptiveTimePickerHeader>
-            <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
-          </AdaptiveTimePickerHeader>
-          <AdaptiveTimePickerColumns />
-        </AdaptiveTimePickerContent>
-      </AdaptiveTimePicker>,
+        <TimePickerTrigger render={<Button variant="outline" />}>
+          <TimePickerValue placeholder="Pick time" />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerHeader>
+            <TimePickerTitle>Pick time</TimePickerTitle>
+          </TimePickerHeader>
+          <TimePickerColumns />
+        </TimePickerContent>
+      </TimePicker>,
     )
 
     try {

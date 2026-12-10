@@ -51,17 +51,17 @@ afterEach(async () => {
 })
 
 describe("TimePickersPlayground workbench (#246)", () => {
-  it("keeps CLS <= 0.001 and zero section shift when canceling a staged AdaptiveTimeRangePicker edit", async () => {
+  it("keeps CLS <= 0.001 and zero section shift when canceling a staged TimeRangePicker edit", async () => {
     await emulateFineDesktop(1280, 900)
 
     await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
 
-    // Switch to AdaptiveTimeRangePicker + Staged + Allow overnight (+1d)
+    // Switch to TimeRangePicker + Staged + Allow overnight (+1d)
     const familyGroup = page.getByRole("group", {
       name: "Time Pickers Playground picker family",
     })
     await userEvent.click(
-      familyGroup.getByRole("button", { name: "AdaptiveTimeRangePicker" }),
+      familyGroup.getByRole("button", { name: "TimeRangePicker" }),
     )
 
     const commitGroup = page.getByRole("group", {
@@ -91,7 +91,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
     const baselineReadoutLeft = getDocumentLeft(liveReadout)
     const baselineReadoutTop = getDocumentTop(liveReadout)
 
-    // Open AdaptiveTimeRangePicker popover
+    // Open TimeRangePicker popover
     const stage = page.getByTestId("time-playground-stage")
     const trigger = stage.getByRole("button").first()
     await userEvent.click(trigger)
@@ -195,7 +195,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
 
     // Presets must display 12-hour labels while Hour Cycle is 12h
     const presetsGroup12 = popupEl.querySelector<HTMLElement>(
-      '[aria-label="Time Pickers Playground AdaptiveTimePicker presets"]',
+      '[aria-label="Time Pickers Playground TimePicker presets"]',
     )!
     expect(presetsGroup12).not.toBeNull()
     const presetButtons12 = Array.from(
@@ -216,7 +216,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
     await userEvent.click(stage.getByRole("button").first())
     const popupEl24 = await waitForPopupSettled('[data-slot="popover-content"]')
     const presetsGroup24 = popupEl24.querySelector<HTMLElement>(
-      '[aria-label="Time Pickers Playground AdaptiveTimePicker presets"]',
+      '[aria-label="Time Pickers Playground TimePicker presets"]',
     )!
     const presetButtons24 = Array.from(
       presetsGroup24.querySelectorAll<HTMLButtonElement>("button"),
@@ -319,28 +319,6 @@ describe("TimePickersPlayground workbench (#246)", () => {
     expect(darkContrast.violations).toEqual([])
     expect(darkContrast.passes.some((p) => p.id === "color-contrast")).toBe(
       true,
-    )
-
-    // Sheet Surface (640px, fine pointer) also keeps >= 44 px height on adapted Surface
-    document.documentElement.classList.remove("dark")
-    await emulateFineDesktop(640, 812)
-    await nextFrames(3)
-
-    const sheetInspector = document.querySelector<HTMLElement>(
-      '[data-testid="datetime-playground-dst-inspector"]',
-    )!
-    expect(sheetInspector.textContent).toContain("Surface: sheet")
-    const sheetEarlierBtn = Array.from(
-      sheetInspector.querySelectorAll<HTMLButtonElement>("button"),
-    ).find((btn) => btn.textContent?.trim() === "Earlier")!
-    const sheetLaterBtn = Array.from(
-      sheetInspector.querySelectorAll<HTMLButtonElement>("button"),
-    ).find((btn) => btn.textContent?.trim() === "Later")!
-    expect(
-      sheetEarlierBtn.getBoundingClientRect().height,
-    ).toBeGreaterThanOrEqual(44)
-    expect(sheetLaterBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44,
     )
   })
 

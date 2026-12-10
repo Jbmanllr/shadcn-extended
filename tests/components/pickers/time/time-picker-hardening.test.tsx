@@ -5,14 +5,6 @@ import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
 
 import {
-  AdaptiveTimePicker,
-  AdaptiveTimePickerColumns,
-  AdaptiveTimePickerContent,
-  AdaptiveTimePickerNow,
-  AdaptiveTimePickerTrigger,
-  AdaptiveTimePickerValue,
-} from "@/components/ui/adaptive-time-picker"
-import {
   TimePicker,
   TimePickerColumns,
   TimePickerContent,
@@ -47,7 +39,7 @@ afterEach(async () => {
   await emulateFineDesktop(1280, 800)
 })
 
-describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
+describe("TimePicker Hardening (#242)", () => {
   it("keeps PickerFormField as single committed-value required validator when visible TimePickerInput text is cleared", async () => {
     const view = await render(
       <main>
@@ -295,7 +287,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
 
   it("keeps TimePickerConfigContext stable across inline callback props, avoids extra label mount rerenders, and skips unchanged TimeColumnOption rerenders on hour change", async () => {
     const tpConfigs: TimePickerConfigContextValue[] = []
-    const rtpConfigs: TimePickerConfigContextValue[] = []
     const baseConfigs: TimePickerConfigContextValue[] = []
     const invalidCalls: string[] = []
     let nowHour = 10
@@ -381,22 +372,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
             </TimePickerPanel>
           </TimePicker>
 
-          <AdaptiveTimePicker
-            responsive={{ base: "popover" }}
-            defaultValue="09:00"
-            getNow={() => ({ hour: nowHour, minute: 0, second: 0 })}
-            onInvalidInput={(raw) => invalidCalls.push(`rtp:${tick}:${raw}`)}
-          >
-            <ConfigObserver bucket={rtpConfigs} />
-            <AdaptiveTimePickerTrigger>
-              <AdaptiveTimePickerValue />
-            </AdaptiveTimePickerTrigger>
-            <AdaptiveTimePickerContent>
-              <AdaptiveTimePickerColumns />
-              <AdaptiveTimePickerNow />
-            </AdaptiveTimePickerContent>
-          </AdaptiveTimePicker>
-
           <TimePickerRootBase
             defaultValue="09:00"
             getNow={() => ({ hour: nowHour, minute: 0, second: 0 })}
@@ -417,7 +392,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
     try {
       await nextFrames(2)
       const tpBefore = tpConfigs[tpConfigs.length - 1]
-      const rtpBefore = rtpConfigs[rtpConfigs.length - 1]
       const baseBefore = baseConfigs[baseConfigs.length - 1]
       const labeledInput = document.getElementById(
         "labeled-mount-input",
@@ -436,7 +410,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
       )
       await nextFrames(1)
       expect(tpConfigs[tpConfigs.length - 1]).toBe(tpBefore)
-      expect(rtpConfigs[rtpConfigs.length - 1]).toBe(rtpBefore)
       expect(baseConfigs[baseConfigs.length - 1]).toBe(baseBefore)
       expect(memoConfigCommits).toBe(memoConfigBeforeParentTick)
       expect(memoColumnsCommits).toBe(memoColumnsBeforeParentTick)
@@ -691,7 +664,7 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
     }
   })
 
-  it("forwards root ARIA attributes on TimePicker and AdaptiveTimePicker without duplicating aria-label on co-mounted Panel and passes axe-core on required triggers", async () => {
+  it("forwards root ARIA attributes on TimePicker without duplicating aria-label on co-mounted Panel and passes axe-core on required triggers", async () => {
     const view = await render(
       <main>
         <p id="co-time-hint">Choose departure window</p>
@@ -720,21 +693,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
             <TimePickerColumns />
           </TimePickerPanel>
         </TimePicker>
-
-        <AdaptiveTimePicker
-          responsive={{ base: "popover" }}
-          defaultValue="14:00"
-          required
-          aria-label="Responsive alarm: 14:00"
-          aria-describedby="co-time-hint"
-        >
-          <AdaptiveTimePickerTrigger data-testid="rtp-trigger">
-            <AdaptiveTimePickerValue />
-          </AdaptiveTimePickerTrigger>
-          <AdaptiveTimePickerContent>
-            <AdaptiveTimePickerColumns />
-          </AdaptiveTimePickerContent>
-        </AdaptiveTimePicker>
       </main>,
     )
 
@@ -748,9 +706,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
       )!
       const soloPanel = document.querySelector<HTMLElement>(
         '[data-testid="tp-solo-panel"]',
-      )!
-      const rtpTrigger = document.querySelector<HTMLButtonElement>(
-        '[data-testid="rtp-trigger"]',
       )!
 
       expect(coTrigger.getAttribute("aria-label")).toBe("Departure time: 09:00")
@@ -766,13 +721,6 @@ describe("TimePicker & AdaptiveTimePicker Hardening (#242)", () => {
       )
       expect(soloPanel.getAttribute("aria-labelledby")).toBe("solo-time-label")
       expect(soloPanel.getAttribute("aria-describedby")).toBe("co-time-hint")
-
-      expect(rtpTrigger.getAttribute("aria-label")).toBe(
-        "Responsive alarm: 14:00",
-      )
-      expect(rtpTrigger.getAttribute("aria-describedby")).toBe("co-time-hint")
-      expect(rtpTrigger.hasAttribute("data-required")).toBe(true)
-      expect(rtpTrigger.hasAttribute("aria-required")).toBe(false)
 
       const axeResults = await runAxe(view.container)
       expect(axeResults.violations).toEqual([])

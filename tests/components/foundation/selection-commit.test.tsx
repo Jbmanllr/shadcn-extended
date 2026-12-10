@@ -5,13 +5,13 @@ import { cdp, page, userEvent } from "vitest/browser"
 
 import { Adaptive } from "@/components/ui/adaptive"
 import {
-  DrawerSurfaceContent,
-  DrawerSurfaceDescription,
-  DrawerSurfaceHeader,
-  DrawerSurfaceRoot,
-  DrawerSurfaceTitle,
-  DrawerSurfaceTrigger,
-} from "@/components/ui/drawer-surface"
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   Popover,
   PopoverContent,
@@ -21,20 +21,16 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  ResponsivePickerFrame,
-  ResponsivePickerHeader,
-  ResponsivePickerScrollBody,
-} from "@/components/ui/responsive-picker-frame"
-import {
-  SheetSurfaceContent,
-  SheetSurfaceDescription,
-  SheetSurfaceHeader,
-  SheetSurfaceRoot,
-  SheetSurfaceTitle,
-  SheetSurfaceTrigger,
-} from "@/components/ui/sheet-surface"
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import { edgeToDrawerSwipeDirection } from "@/lib/overlay-surface-contract"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitApply,
@@ -180,12 +176,9 @@ function MultiSelectPickerHarness({
   })
 
   const renderPickerBody = (header: ReactNode) => (
-    <ResponsivePickerFrame
-      surface={commit.meta.activeSurface}
-      edge={commit.meta.edge}
-    >
-      <ResponsivePickerHeader>{header}</ResponsivePickerHeader>
-      <ResponsivePickerScrollBody>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0">{header}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-1 p-3">
           {OPTIONS.map((option) => {
             const selected = commit.state.value.includes(option)
@@ -226,7 +219,7 @@ function MultiSelectPickerHarness({
             Programmatic clear
           </button>
         </div>
-      </ResponsivePickerScrollBody>
+      </div>
       {showAllActions ? (
         <SelectionCommitFooter visibility={footerVisibility}>
           <SelectionCommitClear />
@@ -237,7 +230,7 @@ function MultiSelectPickerHarness({
       ) : (
         <SelectionCommitFooter visibility={footerVisibility} />
       )}
-    </ResponsivePickerFrame>
+    </div>
   )
 
   const renderSurfaceBranch = (token: string): ReactNode => {
@@ -247,46 +240,37 @@ function MultiSelectPickerHarness({
     if (parsed.surface === "drawer") {
       const drawerEdge = parsed.edge ?? "bottom"
       return (
-        <DrawerSurfaceRoot {...rootProps} edge={drawerEdge}>
-          <DrawerSurfaceTrigger {...triggerProps} edge={drawerEdge}>
-            {triggerLabel}
-          </DrawerSurfaceTrigger>
-          <DrawerSurfaceContent {...contentProps} edge={drawerEdge}>
+        <Drawer
+          {...rootProps}
+          swipeDirection={edgeToDrawerSwipeDirection(drawerEdge)}
+        >
+          <DrawerTrigger {...triggerProps}>{triggerLabel}</DrawerTrigger>
+          <DrawerContent {...contentProps}>
             {renderPickerBody(
-              <DrawerSurfaceHeader edge={drawerEdge}>
-                <DrawerSurfaceTitle edge={drawerEdge}>
-                  Select tags
-                </DrawerSurfaceTitle>
-                <DrawerSurfaceDescription edge={drawerEdge}>
-                  Choose one or more tags.
-                </DrawerSurfaceDescription>
-              </DrawerSurfaceHeader>,
+              <DrawerHeader>
+                <DrawerTitle>Select tags</DrawerTitle>
+                <DrawerDescription>Choose one or more tags.</DrawerDescription>
+              </DrawerHeader>,
             )}
-          </DrawerSurfaceContent>
-        </DrawerSurfaceRoot>
+          </DrawerContent>
+        </Drawer>
       )
     }
 
     if (parsed.surface === "sheet") {
       const sheetEdge = parsed.edge ?? "right"
       return (
-        <SheetSurfaceRoot {...rootProps}>
-          <SheetSurfaceTrigger {...triggerProps} edge={sheetEdge}>
-            {triggerLabel}
-          </SheetSurfaceTrigger>
-          <SheetSurfaceContent {...contentProps} edge={sheetEdge}>
+        <Sheet {...rootProps}>
+          <SheetTrigger {...triggerProps}>{triggerLabel}</SheetTrigger>
+          <SheetContent {...contentProps} side={sheetEdge}>
             {renderPickerBody(
-              <SheetSurfaceHeader edge={sheetEdge}>
-                <SheetSurfaceTitle edge={sheetEdge}>
-                  Select tags
-                </SheetSurfaceTitle>
-                <SheetSurfaceDescription edge={sheetEdge}>
-                  Choose one or more tags.
-                </SheetSurfaceDescription>
-              </SheetSurfaceHeader>,
+              <SheetHeader>
+                <SheetTitle>Select tags</SheetTitle>
+                <SheetDescription>Choose one or more tags.</SheetDescription>
+              </SheetHeader>,
             )}
-          </SheetSurfaceContent>
-        </SheetSurfaceRoot>
+          </SheetContent>
+        </Sheet>
       )
     }
 
@@ -413,12 +397,9 @@ function DateRangeImmediateHarness({
   })
 
   const renderRangeBody = (header: ReactNode) => (
-    <ResponsivePickerFrame
-      surface={commit.meta.activeSurface}
-      edge={commit.meta.edge}
-    >
-      <ResponsivePickerHeader>{header}</ResponsivePickerHeader>
-      <ResponsivePickerScrollBody>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0">{header}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex gap-2 p-3">
           <button
             type="button"
@@ -439,9 +420,9 @@ function DateRangeImmediateHarness({
             Pick end
           </button>
         </div>
-      </ResponsivePickerScrollBody>
+      </div>
       <SelectionCommitFooter />
-    </ResponsivePickerFrame>
+    </div>
   )
 
   return (
@@ -450,20 +431,16 @@ function DateRangeImmediateHarness({
       <Adaptive
         overlay={overlay}
         base={
-          <DrawerSurfaceRoot {...rootProps} edge="bottom">
-            <DrawerSurfaceTrigger {...triggerProps} edge="bottom">
-              Open Range
-            </DrawerSurfaceTrigger>
-            <DrawerSurfaceContent {...contentProps} edge="bottom">
+          <Drawer {...rootProps} swipeDirection="down">
+            <DrawerTrigger {...triggerProps}>Open Range</DrawerTrigger>
+            <DrawerContent {...contentProps}>
               {renderRangeBody(
-                <DrawerSurfaceHeader edge="bottom">
-                  <DrawerSurfaceTitle edge="bottom">
-                    Date range
-                  </DrawerSurfaceTitle>
-                </DrawerSurfaceHeader>,
+                <DrawerHeader>
+                  <DrawerTitle>Date range</DrawerTitle>
+                </DrawerHeader>,
               )}
-            </DrawerSurfaceContent>
-          </DrawerSurfaceRoot>
+            </DrawerContent>
+          </Drawer>
         }
         lg={
           <Popover {...popoverRootProps} modal={false}>

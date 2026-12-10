@@ -30,21 +30,9 @@ import {
   useFacetedFilterVirtualSync,
   type FacetOption,
 } from "@/components/ui/faceted-filter"
-import {
-  AdaptiveFacetedFilter,
-  AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterFooter,
-  AdaptiveFacetedFilterHeader,
-  AdaptiveFacetedFilterInput,
-  AdaptiveFacetedFilterTitle,
-  AdaptiveFacetedFilterTrigger,
-} from "@/components/ui/adaptive-faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
-import { runAxe } from "../../../setup/axe"
 import {
-  dispatchTouchDrag,
-  dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
@@ -72,263 +60,6 @@ afterEach(async () => {
 })
 
 describe("FacetedFilter large-list adapted", () => {
-  it("Scenario 4: mobile Drawer AdaptiveFacetedFilter virtualized + paginated single scroll, swipe-dismiss, sticky footer, and axe", async () => {
-    await emulateCoarseTouch(390, 844)
-    const onValueChange = vi.fn()
-    const openReasons: string[] = []
-    let capturedScrollElement: HTMLDivElement | null = null
-
-    function DrawerVirtualBody() {
-      const { meta } = useFacetedFilter()
-      const filteredItems = useFacetedFilterFilteredItems()
-      const virtual = useVirtualFacetList({
-        items: filteredItems,
-        getScrollElement: () => {
-          const el = meta.getScrollElement()
-          capturedScrollElement = el
-          return el
-        },
-        estimateItemHeight: 44,
-        overscan: 6,
-      })
-
-      useFacetedFilterVirtualSync({
-        ...virtual,
-        estimateItemHeight: 44,
-      })
-
-      return (
-        <FacetedFilterViewport data-testid="drawer-virtual-viewport">
-          <FacetedFilterList
-            data-testid="drawer-virtual-list"
-            className="block p-0"
-          >
-            <div
-              role="presentation"
-              className="relative w-full"
-              style={{ height: virtual.totalSize }}
-            >
-              {virtual.virtualRows.map((entry) =>
-                entry.row.kind === "item" ? (
-                  <div
-                    key={entry.key}
-                    role="presentation"
-                    className="absolute inset-x-0 top-0 px-1"
-                    style={{
-                      transform: `translateY(${entry.start}px)`,
-                      height: entry.size,
-                    }}
-                  >
-                    <FacetedFilterItem
-                      value={entry.row.item.value}
-                      index={entry.row.leafIndex}
-                      count={entry.row.item.count}
-                    >
-                      {entry.row.item.label}
-                    </FacetedFilterItem>
-                  </div>
-                ) : null,
-              )}
-            </div>
-          </FacetedFilterList>
-          <FacetedFilterLoadMore mode="load-more" />
-        </FacetedFilterViewport>
-      )
-    }
-
-    function MobileDrawerLargeListHarness() {
-      const [items, setItems] = useState<readonly FacetOption[]>(() =>
-        buildFlatOptions(1000, 0),
-      )
-      const [hasMore, setHasMore] = useState(true)
-      const [selected, setSelected] = useState<string[]>(["opt-0"])
-
-      const handleLoadMore = useCallback(() => {
-        setItems((prev) => [...prev, ...buildFlatOptions(50, prev.length)])
-        setHasMore(false)
-      }, [])
-
-      return (
-        <main className="p-4">
-          <AdaptiveFacetedFilter
-            title="Catalog"
-            items={items}
-            filter={null}
-            value={selected}
-            onValueChange={(next) => {
-              setSelected(next)
-              onValueChange(next)
-            }}
-            onOpenChange={(nextOpen, details) => {
-              if (!nextOpen) {
-                openReasons.push(details.reason)
-              }
-            }}
-            virtualized
-            totalCount={1050}
-            hasMore={hasMore}
-            onLoadMore={handleLoadMore}
-            responsive={{
-              base: "drawer-bottom",
-              lg: "popover",
-            }}
-          >
-            <AdaptiveFacetedFilterTrigger data-testid="drawer-large-trigger" />
-            <AdaptiveFacetedFilterContent>
-              <AdaptiveFacetedFilterHeader>
-                <AdaptiveFacetedFilterTitle>
-                  Catalog items
-                </AdaptiveFacetedFilterTitle>
-              </AdaptiveFacetedFilterHeader>
-              <AdaptiveFacetedFilterInput placeholder="Filter 1,000+ items..." />
-              <DrawerVirtualBody />
-              <AdaptiveFacetedFilterFooter />
-            </AdaptiveFacetedFilterContent>
-          </AdaptiveFacetedFilter>
-          <output data-testid="drawer-large-output">
-            {selected.join(",")}
-          </output>
-        </main>
-      )
-    }
-
-    const view = await render(<MobileDrawerLargeListHarness />)
-    await userEvent.click(view.getByTestId("drawer-large-trigger"))
-    await expect
-      .poll(() =>
-        document
-          .querySelector('[data-faceted-filter-part="content"]')
-          ?.getAttribute("data-surface"),
-      )
-      .toBe("drawer")
-    await nextFrames(5)
-
-    // 1. Single Zone 2 scroll container: ResponsivePickerScrollBody wired to FacetedFilterViewport.
-    const viewports = document.querySelectorAll<HTMLElement>(
-      '[data-slot="faceted-filter-viewport"]',
-    )
-    expect(viewports.length).toBe(1)
-    const viewport = viewports[0]!
-    expect(viewport.hasAttribute("data-responsive-overlay-body")).toBe(true)
-    expect(viewport.getAttribute("data-picker-zone")).toBe("body")
-    expect(capturedScrollElement).toBe(viewport)
-
-    // 2. Bounded virtual DOM (< 40 options mounted out of 1,000) & accurate totalCount aria-setsize="1050".
-    const list = document.querySelector<HTMLElement>(
-      '[data-testid="drawer-virtual-list"]',
-    )!
-    const mountedOptions = list.querySelectorAll<HTMLElement>('[role="option"]')
-    expect(mountedOptions.length).toBeGreaterThan(3)
-    expect(mountedOptions.length).toBeLessThan(40)
-    expect(mountedOptions[0]?.getAttribute("aria-setsize")).toBe("1050")
-    expect(mountedOptions[0]?.getAttribute("aria-posinset")).toBe("1")
-
-    // 3. Sticky Zone 3 SelectionCommitFooter settles anchored inside viewport and stays fixed when scrolled deep!
-    const footer = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-faceted-filter-footer"]',
-    )!
-    await expect
-      .poll(() => footer.getBoundingClientRect().bottom)
-      .toBeLessThanOrEqual(845)
-    const footerRectInitial = footer.getBoundingClientRect()
-    expect(footerRectInitial.top).toBeGreaterThan(400)
-
-    // Zero axe violations in open mobile Drawer virtualized + paginated state!
-    expect((await runAxe(document.body)).violations).toEqual([])
-
-    // 4. Scroll down into the virtualized list (scrollTop > 0) -> downward touch drag MUST NOT dismiss Drawer!
-    viewport.scrollTop = 12000
-    viewport.dispatchEvent(new Event("scroll"))
-    await nextFrames(4)
-    expect(viewport.scrollTop).toBeGreaterThan(5000)
-    const footerRectDeep = footer.getBoundingClientRect()
-    expect(
-      Math.abs(footerRectDeep.bottom - footerRectInitial.bottom),
-    ).toBeLessThanOrEqual(2)
-
-    // eslint-disable-next-line no-restricted-syntax -- intentional fixed-distance non-dismissal drag while scrolled down
-    await dispatchTouchDrag(viewport, 0, 360, { maxStartYOffset: 32 })
-    await nextFrames(5)
-    expect(
-      document.querySelector('[data-faceted-filter-part="content"]'),
-    ).not.toBeNull()
-    expect(openReasons).not.toContain("swipe")
-
-    // 5. Paginate inside Drawer via Load more (appends 50 more items -> 1,050 total, scrollHeight grows).
-    viewport.scrollTop = viewport.scrollHeight
-    viewport.dispatchEvent(new Event("scroll"))
-    await nextFrames(4)
-    const loadMoreBtn = document.querySelector<HTMLButtonElement>(
-      '[data-slot="faceted-filter-load-more-button"]',
-    )!
-    expect(loadMoreBtn).not.toBeNull()
-    await userEvent.click(loadMoreBtn)
-    await vi.waitFor(() => {
-      expect(
-        document.querySelector('[data-slot="faceted-filter-load-more"]'),
-      ).toBeNull()
-    })
-    await nextFrames(4)
-    expect(viewport.scrollHeight).toBeGreaterThan(1050 * 44 - 50)
-
-    // 6. Scroll back to top, toggle an option in Staged Draft, and commit atomically via sticky Apply!
-    viewport.scrollTop = 0
-    viewport.dispatchEvent(new Event("scroll"))
-    await nextFrames(4)
-    const secondOption = list.querySelector<HTMLElement>(
-      '[role="option"][data-faceted-filter-index="1"]',
-    )!
-    expect(secondOption).not.toBeNull()
-    await userEvent.click(secondOption)
-    expect(onValueChange).not.toHaveBeenCalled()
-    expect(view.getByTestId("drawer-large-output").element().textContent).toBe(
-      "opt-0",
-    )
-
-    await userEvent.click(view.getByRole("button", { name: "Apply" }))
-    await expect
-      .poll(() =>
-        document.querySelector('[data-faceted-filter-part="content"]'),
-      )
-      .toBeNull()
-    expect(onValueChange).toHaveBeenCalledTimes(1)
-    expect(onValueChange).toHaveBeenLastCalledWith(["opt-0", "opt-1"])
-    expect(view.getByTestId("drawer-large-output").element().textContent).toBe(
-      "opt-0,opt-1",
-    )
-
-    // 7. Reopen Drawer at scrollTop === 0 -> downward swipe drag dismisses the Drawer cleanly!
-    await userEvent.click(view.getByTestId("drawer-large-trigger"))
-    await expect
-      .poll(() =>
-        document.querySelector('[data-faceted-filter-part="content"]'),
-      )
-      .not.toBeNull()
-    const reopenedFooter = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-faceted-filter-footer"]',
-    )!
-    await expect
-      .poll(() => reopenedFooter.getBoundingClientRect().bottom)
-      .toBeLessThanOrEqual(845)
-    await nextFrames(4)
-
-    const reopenedViewport = document.querySelector<HTMLElement>(
-      '[data-slot="faceted-filter-viewport"]',
-    )!
-    expect(reopenedViewport.scrollTop).toBe(0)
-    await dispatchVerticalSwipeDismiss(reopenedViewport, {
-      maxStartYOffset: 32,
-    })
-    await expect
-      .poll(() =>
-        document.querySelector('[data-faceted-filter-part="content"]'),
-      )
-      .toBeNull()
-    expect(openReasons).toContain("swipe")
-
-    await view.unmount()
-  })
-
   it("Scenario 5: coarse-pointer virtualized keyboard nav, typeahead, and LoadMore highlight sync keep touch hover off", async () => {
     await emulateCoarseTouch(1024, 800)
 
@@ -368,7 +99,7 @@ describe("FacetedFilter large-list adapted", () => {
       return (
         <>
           {!searchless ? (
-            <AdaptiveFacetedFilterInput placeholder="Search coarse..." />
+            <FacetedFilterInput placeholder="Search coarse..." />
           ) : null}
           <FacetedFilterViewport
             data-testid="coarse-kb-viewport"
@@ -429,20 +160,19 @@ describe("FacetedFilter large-list adapted", () => {
 
       return (
         <main className="p-4">
-          <AdaptiveFacetedFilter
+          <FacetedFilter
             title="Coarse KB"
-            responsive={{ base: "popover" }}
             items={items}
             virtualized
             hasMore={hasMore}
             onLoadMore={handleLoadMore}
             defaultOpen
           >
-            <AdaptiveFacetedFilterTrigger data-testid="coarse-kb-trigger" />
-            <AdaptiveFacetedFilterContent className="w-80">
+            <FacetedFilterTrigger data-testid="coarse-kb-trigger" />
+            <FacetedFilterContent className="w-80">
               <CoarseKeyboardVirtualBody showLoadMore />
-            </AdaptiveFacetedFilterContent>
-          </AdaptiveFacetedFilter>
+            </FacetedFilterContent>
+          </FacetedFilter>
         </main>
       )
     }
@@ -532,18 +262,17 @@ describe("FacetedFilter large-list adapted", () => {
     // 4. Searchless coarse-pointer virtualized typeahead highlights target option ("Zebra Target" at index 35)
     const searchlessView = await render(
       <main className="p-4">
-        <AdaptiveFacetedFilter
+        <FacetedFilter
           title="Coarse Searchless"
-          responsive={{ base: "popover" }}
           items={alphaItems}
           virtualized
           defaultOpen
         >
-          <AdaptiveFacetedFilterTrigger />
-          <AdaptiveFacetedFilterContent className="w-80">
+          <FacetedFilterTrigger />
+          <FacetedFilterContent className="w-80">
             <CoarseKeyboardVirtualBody searchless />
-          </AdaptiveFacetedFilterContent>
-        </AdaptiveFacetedFilter>
+          </FacetedFilterContent>
+        </FacetedFilter>
       </main>,
     )
     await nextFrames(4)
@@ -968,18 +697,17 @@ describe("FacetedFilter large-list adapted", () => {
     // 1. Default omitted estimateItemHeight on coarse-pointer "popover" Surface
     const autoView = await render(
       <main className="p-4">
-        <AdaptiveFacetedFilter
+        <FacetedFilter
           title="Coarse Auto Popover"
-          responsive={{ base: "popover" }}
           items={items}
           virtualized
           defaultOpen
         >
-          <AdaptiveFacetedFilterTrigger />
-          <AdaptiveFacetedFilterContent className="w-72">
+          <FacetedFilterTrigger />
+          <FacetedFilterContent className="w-72">
             <AutoMeasuredVirtualBody />
-          </AdaptiveFacetedFilterContent>
-        </AdaptiveFacetedFilter>
+          </FacetedFilterContent>
+        </FacetedFilter>
       </main>,
     )
     await nextFrames(4)

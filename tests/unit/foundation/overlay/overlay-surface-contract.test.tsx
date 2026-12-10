@@ -1,16 +1,5 @@
-import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import {
-  DrawerSurfaceHeader,
-  DrawerSurfaceRoot,
-  DrawerSurfaceTitle,
-} from "@/components/ui/drawer-surface"
-import {
-  SheetSurfaceHeader,
-  SheetSurfaceRoot,
-  SheetSurfaceTitle,
-} from "@/components/ui/sheet-surface"
 import {
   getOverlayPrimitiveHandle,
   resolveOverlayDrawerSnapPoints,
@@ -25,6 +14,7 @@ import {
   resolveOverlayChildren,
   resolveOverlayFinalFocusTarget,
   resolveOverlayShowCloseButton,
+  resolveSheetSurfaceFallback,
   type AdaptiveOverlaySurfaceHandleLike,
 } from "@/lib/overlay-surface-contract"
 
@@ -337,39 +327,24 @@ describe("overlay-surface-contract pure helpers", () => {
       resolveOverlayDrawerSnapPoints(true, "dialog", undefined, drawerOpts),
     ).toBe(EMPTY_SNAP_POINTS)
   })
-})
 
-describe("split Surface header close clearance hardening", () => {
-  it("applies edge-specific close clearance on DrawerSurfaceHeader and SheetSurfaceHeader", () => {
-    for (const edge of ["bottom", "top", "left", "right"] as const) {
-      const drawerHtml = renderToString(
-        <DrawerSurfaceRoot open edge={edge}>
-          <DrawerSurfaceHeader edge={edge} clearCloseButton>
-            <DrawerSurfaceTitle>Drawer {edge}</DrawerSurfaceTitle>
-          </DrawerSurfaceHeader>
-        </DrawerSurfaceRoot>,
-      )
-
-      if (edge === "left") {
-        expect(drawerHtml).toContain("pe-14")
-      } else if (edge === "right") {
-        expect(drawerHtml).toContain("pe-12")
-      } else {
-        expect(drawerHtml).toContain("px-12")
-      }
-      expect(drawerHtml).toContain('data-has-close=""')
-    }
-
-    const sheetHtml = renderToString(
-      <SheetSurfaceRoot open>
-        <SheetSurfaceHeader edge="right" clearCloseButton>
-          <SheetSurfaceTitle>Sheet right</SheetSurfaceTitle>
-        </SheetSurfaceHeader>
-      </SheetSurfaceRoot>,
+  it("falls back 'sheet' to 'drawer' when allowSheet is false and preserves 'sheet' when allowSheet is true", () => {
+    const fallbackResult = resolveSheetSurfaceFallback<"dialog">(
+      { surface: "sheet", edge: "left" },
+      { allowSheet: false, defaultDrawerEdge: "bottom" },
     )
+    expect(fallbackResult.didFallback).toBe(true)
+    expect(fallbackResult.resolved).toEqual({
+      surface: "drawer",
+      edge: "bottom",
+      swipeDirection: "down",
+    })
 
-    expect(sheetHtml).toContain("shrink-0")
-    expect(sheetHtml).toContain("pe-12")
-    expect(sheetHtml).toContain('data-has-close=""')
+    const allowedResult = resolveSheetSurfaceFallback<"dialog">(
+      { surface: "sheet", edge: "left" },
+      { allowSheet: true, defaultDrawerEdge: "bottom" },
+    )
+    expect(allowedResult.didFallback).toBe(false)
+    expect(allowedResult.resolved).toEqual({ surface: "sheet", edge: "left" })
   })
 })

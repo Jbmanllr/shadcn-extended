@@ -14,19 +14,9 @@ import {
   AlertDrawerTitle,
 } from "@/components/ui/alert-drawer"
 import {
-  DrawerSurfaceContent,
-  DrawerSurfaceRoot,
-  DrawerSurfaceTitle,
-} from "@/components/ui/drawer-surface"
-import {
   ResponsiveProvider,
   useResponsiveConfig,
 } from "@/components/ui/responsive-provider"
-import {
-  SheetSurfaceContent,
-  SheetSurfaceRoot,
-  SheetSurfaceTitle,
-} from "@/components/ui/sheet-surface"
 import {
   useSlotPresence,
   useSlotRegistrationCounter,
@@ -800,23 +790,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     }
 
     await assertSyncedTitleLifecycle(
-      "drawer",
-      (mode) => (
-        <DrawerSurfaceRoot defaultOpen edge="bottom">
-          <DrawerSurfaceContent edge="bottom">
-            <DrawerSurfaceTitle
-              edge="bottom"
-              render={makeTitleRender(mode, "drawer")}
-            >
-              drawer heading
-            </DrawerSurfaceTitle>
-          </DrawerSurfaceContent>
-        </DrawerSurfaceRoot>
-      ),
-      '[data-slot="drawer-popup"]',
-    )
-
-    await assertSyncedTitleLifecycle(
       "alert-drawer",
       (mode) => (
         <AlertDrawer defaultOpen edge="bottom">
@@ -828,23 +801,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
         </AlertDrawer>
       ),
       '[data-slot="drawer-popup"]',
-    )
-
-    await assertSyncedTitleLifecycle(
-      "sheet",
-      (mode) => (
-        <SheetSurfaceRoot defaultOpen>
-          <SheetSurfaceContent edge="right">
-            <SheetSurfaceTitle
-              edge="right"
-              render={makeTitleRender(mode, "sheet")}
-            >
-              sheet heading
-            </SheetSurfaceTitle>
-          </SheetSurfaceContent>
-        </SheetSurfaceRoot>
-      ),
-      '[data-slot="sheet-content"]',
     )
   })
 
