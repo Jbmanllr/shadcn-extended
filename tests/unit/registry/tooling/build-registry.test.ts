@@ -1118,8 +1118,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 101-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 101-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 104-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 104-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1134,8 +1134,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 101
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(101)
-    expect(checkedIn.items).toHaveLength(101)
+    expect(assembled.items).toHaveLength(104)
+    expect(checkedIn.items).toHaveLength(104)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1144,9 +1144,9 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 101
       }
     }
     expect(countsByType.get("registry:lib")).toBe(19)
-    expect(countsByType.get("registry:hook")).toBe(10)
-    expect(countsByType.get("registry:ui")).toBe(46)
-    expect(countsByType.get("registry:component")).toBe(26)
+    expect(countsByType.get("registry:hook")).toBe(11)
+    expect(countsByType.get("registry:ui")).toBe(47)
+    expect(countsByType.get("registry:component")).toBe(27)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1154,7 +1154,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 101
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(26)
+    expect(publicUiCount).toBe(27)
     expect(INTERNAL_UI_ITEMS.size).toBe(20)
 
     const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)

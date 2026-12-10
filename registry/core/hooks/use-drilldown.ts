@@ -1,0 +1,358 @@
+"use client"
+
+import { useCallback, useMemo, useRef, useState } from "react"
+
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+
+export type DrilldownDirection = "forward" | "back" | "idle"
+
+export interface DrilldownOverlayChangeEventDetails {
+  readonly reason?: string | undefined
+  readonly cancel?: (() => void) | undefined
+}
+
+type DrilldownOverlayOpenChangeHandler = {
+  bivarianceHack(
+    open: boolean,
+    details?: DrilldownOverlayChangeEventDetails,
+  ): void
+}["bivarianceHack"]
+
+/**
+ * Structural prop shape shared by `useAdaptiveOverlay().root` and stock
+ * `Dialog`, `Sheet`, and `Drawer` roots without importing any overlay module.
+ */
+export interface DrilldownOverlayBindableProps {
+  readonly onOpenChange?: DrilldownOverlayOpenChangeHandler | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+}
+
+export interface UseDrilldownOptions<TView extends string = string> {
+  /** Initial root view identifier. Defaults to `"root"`. */
+  readonly defaultView?: TView | undefined
+  /** Controlled navigation stack (root first; always normalized non-empty). */
+  readonly stack?: readonly TView[] | undefined
+  /** Called whenever the navigation stack changes. */
+  readonly onStackChange?: ((next: readonly TView[]) => void) | undefined
+  /**
+   * Whether `bindOverlay` resets the stack back to the root view inside
+   * `onOpenChangeComplete(false)` after the overlay exit animation completes.
+   * Defaults to `true`.
+   */
+  readonly resetOnClose?: boolean | undefined
+}
+
+export interface UseDrilldownResult<TView extends string = string> {
+  /** Non-empty view stack with the root view at index `0`. */
+  readonly stack: readonly TView[]
+  /** Currently active top-of-stack view identifier. */
+  readonly currentView: TView
+  /** Zero-based nesting depth (`stack.length - 1`). */
+  readonly depth: number
+  /** Whether the stack can pop back at least one level (`depth > 0`). */
+  readonly canGoBack: boolean
+  /** Direction of the most recent navigation transition. */
+  readonly direction: DrilldownDirection
+  /** Pushes `view` onto the stack (no-op if already `currentView`) and records its trigger element for return focus. */
+  readonly push: (view: TView, triggerElement?: HTMLElement | null) => void
+  /** Pops one level off the stack. Returns `false` when already at root. */
+  readonly pop: () => boolean
+  /** Pops back to a specific zero-based stack index (no-op if already at or below `index`). */
+  readonly popTo: (index: number) => void
+  /** Resets the stack back to the root view with `"idle"` direction. */
+  readonly reset: () => void
+  /** Returns and clears the saved trigger element for the most recently popped level. */
+  readonly consumeReturnFocusElement: () => HTMLElement | null
+  /**
+   * Composes drilldown Escape/CloseWatcher interception and post-exit reset
+   * onto `useAdaptiveOverlay().root` or raw `Dialog`, `Sheet`, or `Drawer` root props.
+   */
+  readonly bindOverlay: <TProps extends DrilldownOverlayBindableProps>(
+    rootProps: TProps,
+  ) => TProps
+}
+
+function isDrilldownBackDismissReason(reason: string | undefined): boolean {
+  return reason === "escape-key" || reason === "close-watcher"
+}
+
+/**
+ * Overlay-agnostic navigation stack controller hook for multi-level drilldown
+ * flows inside stock `Dialog`, `Sheet`, `Drawer`, `<Adaptive>` overlays, or
+ * inline containers.
+ */
+export function useDrilldown<TView extends string = string>(
+  options: UseDrilldownOptions<TView> = {},
+): UseDrilldownResult<TView> {
+  const {
+    defaultView,
+    stack: stackProp,
+    onStackChange,
+    resetOnClose = true,
+  } = options
+
+  const rootView = (defaultView ?? "root") as TView
+  const fallbackRootStack = useMemo<readonly TView[]>(
+    () => Object.freeze([rootView]),
+    [rootView],
+  )
+
+  const [uncontrolledStack, setUncontrolledStack] = useState<readonly TView[]>(
+    () => fallbackRootStack,
+  )
+  const [uncontrolledDirection, setUncontrolledDirection] =
+    useState<DrilldownDirection>("idle")
+
+  const isControlled = stackProp !== undefined
+  const activeStack: readonly TView[] = isControlled
+    ? stackProp.length > 0
+      ? stackProp
+      : fallbackRootStack
+    : uncontrolledStack
+
+  const currentView = activeStack[activeStack.length - 1] ?? rootView
+  const depth = activeStack.length - 1
+  const canGoBack = depth > 0
+
+  const [controlledTracking, setControlledTracking] = useState<{
+    readonly prevLen: number
+    readonly prevTop: TView
+    readonly direction: DrilldownDirection
+  }>(() => ({
+    prevLen: activeStack.length,
+    prevTop: currentView,
+    direction: "idle",
+  }))
+  const [pendingControlledReset, setPendingControlledReset] = useState(false)
+
+  let direction: DrilldownDirection = uncontrolledDirection
+  if (isControlled) {
+    if (
+      activeStack.length !== controlledTracking.prevLen ||
+      currentView !== controlledTracking.prevTop
+    ) {
+      let nextDir: DrilldownDirection
+      if (activeStack.length > controlledTracking.prevLen) {
+        nextDir = "forward"
+      } else if (activeStack.length < controlledTracking.prevLen) {
+        nextDir =
+          pendingControlledReset &&
+          activeStack.length === 1 &&
+          currentView === rootView
+            ? "idle"
+            : "back"
+      } else {
+        nextDir = "forward"
+      }
+      if (pendingControlledReset) {
+        setPendingControlledReset(false)
+      }
+      setControlledTracking({
+        prevLen: activeStack.length,
+        prevTop: currentView,
+        direction: nextDir,
+      })
+      direction = nextDir
+    } else {
+      direction = controlledTracking.direction
+    }
+  }
+
+  const triggerElementsRef = useRef<Map<TView, HTMLElement>>(new Map())
+  const pendingReturnFocusRef = useRef<HTMLElement | null>(null)
+  const latestRef = useRef({
+    stack: activeStack,
+    depth,
+    rootView,
+    fallbackRootStack,
+    isControlled,
+    resetOnClose,
+    onStackChange,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    latestRef.current = {
+      stack: activeStack,
+      depth,
+      rootView,
+      fallbackRootStack,
+      isControlled,
+      resetOnClose,
+      onStackChange,
+    }
+  })
+
+  const push = useCallback(
+    (view: TView, triggerElement?: HTMLElement | null) => {
+      const latest = latestRef.current
+      const top = latest.stack[latest.stack.length - 1]
+      if (top === view) {
+        return
+      }
+      pendingReturnFocusRef.current = null
+      if (triggerElement != null) {
+        triggerElementsRef.current.set(view, triggerElement)
+      } else {
+        triggerElementsRef.current.delete(view)
+      }
+      const nextStack = Object.freeze([...latest.stack, view])
+      if (!latest.isControlled) {
+        latest.stack = nextStack
+        latest.depth = nextStack.length - 1
+        setUncontrolledStack(nextStack)
+        setUncontrolledDirection("forward")
+      } else {
+        setPendingControlledReset(false)
+      }
+      latest.onStackChange?.(nextStack)
+    },
+    [],
+  )
+
+  const pop = useCallback((): boolean => {
+    const latest = latestRef.current
+    if (latest.stack.length <= 1) {
+      return false
+    }
+    const poppedView = latest.stack[latest.stack.length - 1]
+    if (poppedView !== undefined) {
+      pendingReturnFocusRef.current =
+        triggerElementsRef.current.get(poppedView) ?? null
+      triggerElementsRef.current.delete(poppedView)
+    } else {
+      pendingReturnFocusRef.current = null
+    }
+    const nextStack = Object.freeze(latest.stack.slice(0, -1))
+    if (!latest.isControlled) {
+      latest.stack = nextStack
+      latest.depth = nextStack.length - 1
+      setUncontrolledStack(nextStack)
+      setUncontrolledDirection("back")
+    } else {
+      setPendingControlledReset(false)
+    }
+    latest.onStackChange?.(nextStack)
+    return true
+  }, [])
+
+  const popTo = useCallback((index: number) => {
+    if (!Number.isFinite(index)) {
+      return
+    }
+    const latest = latestRef.current
+    const targetIndex = Math.max(0, Math.floor(index))
+    if (targetIndex >= latest.stack.length - 1) {
+      return
+    }
+    const firstPoppedView = latest.stack[targetIndex + 1]
+    pendingReturnFocusRef.current =
+      firstPoppedView !== undefined
+        ? (triggerElementsRef.current.get(firstPoppedView) ?? null)
+        : null
+    for (let i = targetIndex + 1; i < latest.stack.length; i += 1) {
+      const removedView = latest.stack[i]
+      if (removedView !== undefined) {
+        triggerElementsRef.current.delete(removedView)
+      }
+    }
+    const nextStack = Object.freeze(latest.stack.slice(0, targetIndex + 1))
+    if (!latest.isControlled) {
+      latest.stack = nextStack
+      latest.depth = nextStack.length - 1
+      setUncontrolledStack(nextStack)
+      setUncontrolledDirection("back")
+    } else {
+      setPendingControlledReset(false)
+    }
+    latest.onStackChange?.(nextStack)
+  }, [])
+
+  const reset = useCallback(() => {
+    const latest = latestRef.current
+    pendingReturnFocusRef.current = null
+    triggerElementsRef.current.clear()
+    const alreadyAtRoot =
+      latest.stack.length === 1 && latest.stack[0] === latest.rootView
+    if (alreadyAtRoot) {
+      if (!latest.isControlled) {
+        setUncontrolledDirection("idle")
+      }
+      return
+    }
+    const nextStack = latest.fallbackRootStack
+    if (!latest.isControlled) {
+      latest.stack = nextStack
+      latest.depth = 0
+      setUncontrolledStack(nextStack)
+      setUncontrolledDirection("idle")
+    } else {
+      setPendingControlledReset(true)
+    }
+    latest.onStackChange?.(nextStack)
+  }, [])
+
+  const consumeReturnFocusElement = useCallback((): HTMLElement | null => {
+    const element = pendingReturnFocusRef.current
+    pendingReturnFocusRef.current = null
+    return element
+  }, [])
+
+  const bindOverlay = useCallback(
+    <TProps extends DrilldownOverlayBindableProps>(
+      rootProps: TProps,
+    ): TProps => {
+      const bound: DrilldownOverlayBindableProps = {
+        ...rootProps,
+        onOpenChange(nextOpen, details) {
+          if (
+            !nextOpen &&
+            latestRef.current.depth > 0 &&
+            isDrilldownBackDismissReason(details?.reason)
+          ) {
+            details?.cancel?.()
+            pop()
+            return
+          }
+          rootProps.onOpenChange?.(nextOpen, details)
+        },
+        onOpenChangeComplete(completedOpen) {
+          rootProps.onOpenChangeComplete?.(completedOpen)
+          if (!completedOpen && latestRef.current.resetOnClose) {
+            reset()
+          }
+        },
+      }
+      return bound as TProps
+    },
+    [pop, reset],
+  )
+
+  return useMemo<UseDrilldownResult<TView>>(
+    () => ({
+      stack: activeStack,
+      currentView,
+      depth,
+      canGoBack,
+      direction,
+      push,
+      pop,
+      popTo,
+      reset,
+      consumeReturnFocusElement,
+      bindOverlay,
+    }),
+    [
+      activeStack,
+      bindOverlay,
+      canGoBack,
+      consumeReturnFocusElement,
+      currentView,
+      depth,
+      direction,
+      pop,
+      popTo,
+      push,
+      reset,
+    ],
+  )
+}

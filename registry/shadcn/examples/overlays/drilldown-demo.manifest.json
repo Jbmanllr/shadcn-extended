@@ -1,0 +1,32 @@
+{
+  "name": "drilldown-demo",
+  "type": "registry:component",
+  "title": "Drilldown Demo",
+  "description": "Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.",
+  "dependencies": [],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "dialog",
+    "drawer",
+    "label",
+    "sheet",
+    "switch",
+    "Jbmanllr/systheme/adaptive",
+    "Jbmanllr/systheme/drilldown",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-drilldown"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/overlays/drilldown-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["overlay", "navigation", "drilldown", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating multi-level Drilldown navigation inside `<Adaptive overlay={overlay} />` across Drawer, Sheet, and Dialog.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

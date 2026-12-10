@@ -1845,5 +1845,109 @@ describe(
         ).toBe(true)
       }
     })
+
+    it("enforces Tier 1 overlay-agnostic isolation for use-drilldown and drilldown", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("drilldown")).toBe(false)
+      expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty("use-drilldown")
+      expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty("drilldown")
+
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const hookGraph = resolveTransitiveRegistryGraph(
+        "use-drilldown",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(hookGraph.found).toBe(true)
+      expect(Array.from(hookGraph.registryDependencies).sort()).toEqual([
+        "react-utils",
+      ])
+      expect(
+        Array.from(hookGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual(["react", "react-dom"])
+
+      const uiGraph = resolveTransitiveRegistryGraph(
+        "drilldown",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(uiGraph.found).toBe(true)
+      expect(Array.from(uiGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "react-utils",
+        "use-drilldown",
+      ])
+      for (const forbidden of [
+        "dialog",
+        "drawer",
+        "sheet",
+        "alert-dialog",
+        "responsive-engine",
+        "use-adaptive-overlay",
+        "use-input-capability",
+      ]) {
+        expect(uiGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+      expect(uiGraph.transitiveDependencies.has("lucide-react")).toBe(false)
+
+      const poisoned = [
+        {
+          name: "use-drilldown",
+          type: "registry:hook",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "dialog",
+            "Jbmanllr/systheme/use-adaptive-overlay",
+            "Jbmanllr/systheme/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "drilldown",
+          type: "registry:ui",
+          dependencies: ["lucide-react", "vaul"],
+          registryDependencies: [
+            "dialog",
+            "drawer",
+            "sheet",
+            "alert-dialog",
+            "Jbmanllr/systheme/use-adaptive-overlay",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+      const errors = validateCapabilityIsolation(poisoned)
+      for (const [itemName, forbidden] of [
+        ["use-drilldown", "cn"],
+        ["use-drilldown", "@base-ui/react"],
+        ["use-drilldown", "dialog"],
+        ["use-drilldown", "use-adaptive-overlay"],
+        ["use-drilldown", "responsive-engine"],
+        ["drilldown", "lucide-react"],
+        ["drilldown", "vaul"],
+        ["drilldown", "dialog"],
+        ["drilldown", "drawer"],
+        ["drilldown", "sheet"],
+        ["drilldown", "alert-dialog"],
+        ["drilldown", "use-adaptive-overlay"],
+        ["drilldown", "responsive-engine"],
+        ["drilldown", "use-input-capability"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
   },
 )

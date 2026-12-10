@@ -1,0 +1,25 @@
+{
+  "name": "drilldown",
+  "type": "registry:ui",
+  "title": "Drilldown",
+  "description": "Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.",
+  "dependencies": ["cn"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/use-drilldown",
+    "Jbmanllr/systheme/react-utils"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/drilldown.tsx",
+      "type": "registry:ui",
+      "target": "@ui/drilldown.tsx"
+    }
+  ],
+  "categories": ["overlay", "navigation", "drilldown"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `Drilldown`, `DrilldownView`, `DrilldownHeader`, `DrilldownBack`, `DrilldownTitle`, `DrilldownDescription`, `DrilldownTrigger`, and `useDrilldownContext` with zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies. Compose directly inside stock `Dialog`, `Sheet`, `Drawer`, `<Adaptive overlay={overlay} />`, or inline inside a `Card`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

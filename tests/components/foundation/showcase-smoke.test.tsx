@@ -54,6 +54,7 @@ import { AdaptiveNavigationMenuDemo } from "../../../registry/shadcn/examples/na
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/alert-drawer-demo"
 import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
+import { DrilldownDemo } from "../../../registry/shadcn/examples/overlays/drilldown-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { AdaptiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/adaptive-date-time-picker-demo"
 import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
@@ -188,6 +189,14 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Non-dismissible stock Drawer confirmation surface blocking swipe, outside-press, and focus-out across all 4 edges with role=alertdialog and Cancel-first focus.",
         surfaces: "Drawer · AlertDialog",
         Demo: AlertDrawerDemo,
+      },
+      {
+        id: "demo-drilldown",
+        title: "Drilldown",
+        description:
+          "Overlay-agnostic multi-level navigation stack composing inside Dialog, Sheet, Drawer, Adaptive, or inline cards with level-by-level Escape popping and focus restoration.",
+        surfaces: "Dialog · Sheet · Drawer",
+        Demo: DrilldownDemo,
       },
       {
         id: "demo-adaptive-dropdown-menu",
@@ -519,7 +528,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 26 registry demos.
+            Stock base-nova root smoke fixture across all 27 registry demos.
           </p>
         </header>
 
@@ -584,8 +593,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 26-demo showcase smoke fixture", () => {
-  it("mounts all 26 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 27-demo showcase smoke fixture", () => {
+  it("mounts all 27 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -605,7 +614,7 @@ describe("Root 26-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(26)
+    ).toHaveLength(27)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -737,7 +746,7 @@ describe("Root 26-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 26 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 27 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
