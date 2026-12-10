@@ -214,14 +214,14 @@ describe("63-item stock @shadcn Base UI catalog", () => {
   })
 })
 
-describe("88-item unified catalog partition", () => {
-  it("partitions all 25 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
-    // Generated extended catalog holds 25 public components across 5 extended categories.
-    expect(CATALOG_COMPONENTS).toHaveLength(25)
+describe("78-item unified catalog partition", () => {
+  it("partitions all 15 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
+    // Generated extended catalog holds 15 public components across 5 extended categories.
+    expect(CATALOG_COMPONENTS).toHaveLength(15)
 
-    expect(UNIFIED_COUNTS).toEqual({ total: 88, extended: 25, stock: 63 })
-    expect(UNIFIED_COMPONENTS).toHaveLength(88)
-    expect(UNIFIED_COMPONENT_MAP.size).toBe(88)
+    expect(UNIFIED_COUNTS).toEqual({ total: 78, extended: 15, stock: 63 })
+    expect(UNIFIED_COMPONENTS).toHaveLength(78)
+    expect(UNIFIED_COMPONENT_MAP.size).toBe(78)
 
     const seenNames = new Set<string>()
     for (const item of UNIFIED_COMPONENTS) {
@@ -244,9 +244,7 @@ describe("88-item unified catalog partition", () => {
 
     // Command components remain in pickers (1:1 embedding with zero registry/shadcn churn).
     expect(UNIFIED_COMPONENT_MAP.get("command-panel")?.family).toBe("pickers")
-    expect(UNIFIED_COMPONENT_MAP.get("adaptive-command-dialog")?.family).toBe(
-      "pickers",
-    )
+    expect(UNIFIED_COMPONENT_MAP.get("action-bar")?.family).toBe("navigation")
 
     expect(ALL_FAMILY_SUMMARIES).toHaveLength(9)
     expect(
@@ -261,7 +259,7 @@ describe("88-item unified catalog partition", () => {
       { slug: "menus", extended: 1, stock: 3, total: 4 },
       { slug: "navigation", extended: 4, stock: 5, total: 9 },
       { slug: "layout", extended: 2, stock: 8, total: 10 },
-      { slug: "pickers", extended: 15, stock: 4, total: 19 },
+      { slug: "pickers", extended: 5, stock: 4, total: 9 },
       { slug: "forms", extended: 0, stock: 14, total: 14 },
       { slug: "data-display", extended: 0, stock: 7, total: 7 },
       { slug: "feedback", extended: 0, stock: 7, total: 7 },
@@ -272,7 +270,7 @@ describe("88-item unified catalog partition", () => {
       (sum, summary) => sum + summary.total,
       0,
     )
-    expect(totalFromSummaries).toBe(88)
+    expect(totalFromSummaries).toBe(78)
 
     for (const slug of FAMILY_ORDER) {
       const summary = getFamilySummary(slug)
@@ -406,7 +404,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html).toContain("88")
+    expect(html).toContain("78")
     for (const slug of FAMILY_ORDER) {
       expect(html).toContain(`href="/families/${slug}"`)
       expect(html).toContain(`data-family-overview-card="${slug}"`)

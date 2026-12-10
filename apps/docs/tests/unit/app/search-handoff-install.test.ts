@@ -48,29 +48,31 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(hookDeps.internalDependencies).toContain("input-capability-context")
     expect(hookDeps.internalDependencies).toContain("runtime-primitives")
 
-    const drawerSurfaceDeps = resolveRegistryItemDependencies(
-      "drawer-surface",
+    const keyboardShellDeps = resolveRegistryItemDependencies(
+      "drawer-keyboard-shell",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(drawerSurfaceDeps.hostDependencies).toEqual(
-      expect.arrayContaining(["drawer", "button"]),
+    expect(keyboardShellDeps.hostDependencies).toEqual(
+      expect.arrayContaining(["drawer"]),
     )
-    expect(drawerSurfaceDeps.hostDependencies).not.toContain("sheet")
-    expect(drawerSurfaceDeps.internalDependencies).toContain(
-      "use-responsive-surface",
+    expect(keyboardShellDeps.hostDependencies).not.toContain("sheet")
+    expect(keyboardShellDeps.internalDependencies).toContain(
+      "runtime-primitives",
     )
-    expect(drawerSurfaceDeps.npmDependencies).toContain("@base-ui/react")
+    expect(keyboardShellDeps.npmDependencies).toContain("@base-ui/react")
 
     const demoDeps = resolveRegistryItemDependencies(
-      "adaptive-select-demo",
+      "action-bar-demo",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(demoDeps.internalDependencies).toContain("adaptive-select")
-    expect(demoDeps.internalDependencies).toContain("drawer-surface")
-    expect(demoDeps.internalDependencies).toContain("sheet-surface")
-    expect(demoDeps.hostDependencies).toContain("select")
+    expect(demoDeps.internalDependencies).toContain("action-bar")
+    expect(demoDeps.internalDependencies).toContain("adaptive")
+    expect(demoDeps.internalDependencies).toContain("menu-list")
+    expect(demoDeps.internalDependencies).toContain("use-adaptive-overlay")
+    expect(demoDeps.hostDependencies).toContain("drawer")
+    expect(demoDeps.hostDependencies).toContain("dropdown-menu")
   })
 
   it("formats manifest CSS trees into readable CSS blocks", () => {
@@ -154,7 +156,7 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     const alertDrawerResult = await runInstallTabs("alert-drawer")
     expect(alertDrawerResult.markdown).toContain("internal registry items")
     expect(alertDrawerResult.markdown).toContain("`drawer-keyboard-shell`")
-    expect(alertDrawerResult.markdown).not.toContain("`sheet-surface`")
+    expect(alertDrawerResult.markdown).not.toContain("`sheet`")
     expect(alertDrawerResult.markdown).toContain("### Manual CSS")
     expect(alertDrawerResult.markdown).toContain("data-non-modal")
     expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
@@ -233,9 +235,9 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
     expect(
       renderToStaticMarkup(
         createElement(AIHandoffMenu, {
-          title: "Adaptive Dialog",
-          pathname: "/docs/components/adaptive-dialog",
-          componentSlug: "adaptive-dialog",
+          title: "Alert Drawer",
+          pathname: "/docs/components/alert-drawer",
+          componentSlug: "alert-drawer",
         }),
       ),
     ).toContain('data-slot="ai-handoff-control"')
@@ -245,13 +247,13 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
 describe("astra:F18 — SiteSearchDialog stale query gating and index error visibility", () => {
   it("suppresses stale doc hits when data.query !== search or error is present", () => {
     const staleData = {
-      query: "dialog",
+      query: "drawer",
       items: [
         {
           id: "1",
           type: "page" as const,
-          url: "/docs/components/adaptive-dialog",
-          content: "Adaptive Dialog",
+          url: "/docs/components/alert-drawer",
+          content: "Alert Drawer",
         },
       ],
     }
@@ -259,7 +261,7 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
     // Matching query + no error -> returns hits
     expect(
       selectFreshStaticSearchHits({
-        search: "dialog",
+        search: "drawer",
         data: staleData,
         error: undefined,
       }),
@@ -277,7 +279,7 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
     // Error after previous successful query -> stale hits hidden
     expect(
       selectFreshStaticSearchHits({
-        search: "dialog",
+        search: "drawer",
         data: staleData,
         error: new Error("Failed to fetch /api/search.json"),
       }),
@@ -295,19 +297,18 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
   })
 })
 
-describe("astra:F19 — /families/pickers disables conflicting mod+k on inline AdaptiveCommandDialogDemo", () => {
-  it("passes shortcut: false through ExtendedDemoCanvas on PickersFamilyPage", () => {
+describe("astra:F19 — /families/pickers mounts standalone picker demos without conflicting global mod+k bindings", () => {
+  it("keeps global mod+k exclusively in SiteSearchDialog while PickersFamilyPage renders standalone pickers", () => {
     const pickersSrc = fs.readFileSync(
       path.join(docsRoot, "src/families/pages/pickers.tsx"),
       "utf8",
     )
-    const sectionSrc = fs.readFileSync(
-      path.join(docsRoot, "src/families/family-section.tsx"),
+    const searchSrc = fs.readFileSync(
+      path.join(docsRoot, "src/components/site-search.tsx"),
       "utf8",
     )
-    expect(pickersSrc).toContain("adaptive-command-dialog")
-    expect(pickersSrc).toContain("shortcut: false")
-    expect(sectionSrc).toContain("demoProps")
+    expect(pickersSrc).not.toContain("useCommandShortcut")
+    expect(searchSrc).toContain('useCommandShortcut("mod+k"')
   })
 })
 

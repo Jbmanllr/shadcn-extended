@@ -1,9 +1,9 @@
 ---
 title: Standalone Hooks
-description: Reference for all 11 standalone public hooks across responsive surfaces, overlays, drilldown stacks, input capability, facets, scroll, and keyboard.
+description: Reference for all 12 standalone public hooks across responsive surfaces, overlays, staged drafts, drilldowns, input capability, facets, scroll, and keyboard.
 ---
 
-`shadcn-systheme` exports **11 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **12 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                          | Tier   | Responsibility                                                                                        |
 | ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,7 @@ description: Reference for all 11 standalone public hooks across responsive surf
 | `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays |
 | `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                |
 | `use-drilldown`               | Tier 1 | Overlay-agnostic navigation stack controller with `bindOverlay()` Escape/Back interception            |
+| `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`       |
 | `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
 | `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
 | `use-virtual-facet-list`      | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options                   |
@@ -277,6 +278,111 @@ export function useSettingsDrilldown() {
 
 ---
 
+## `use-staged-value`
+
+Buffers draft edits inside any `Drawer`, `Sheet`, `Dialog`, or `Popover` with explicit `commit()` (Apply), `discard()` (Cancel), and `reset()` semantics, plus non-destructive `bindOverlay()` wrapping so uncommitted drafts automatically discard after exit animations complete and re-sync on open.
+
+<InstallTabs name="use-staged-value" />
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
+
+export function ResponsiveDatePicker() {
+  const staged = useStagedValue<Date | undefined>({ defaultValue: undefined })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({ nativeSurface: "popover" }),
+  )
+  const trigger = (
+    <Button variant="outline">
+      {staged.committed ? staged.committed.toLocaleDateString() : "Pick a date"}
+    </Button>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Pick a date</DrawerTitle>
+            </DrawerHeader>
+            <div className="flex justify-center px-4">
+              <Calendar
+                mode="single"
+                selected={staged.draft}
+                onSelect={staged.setDraft}
+              />
+            </div>
+            <DrawerFooter className="flex-row justify-end gap-2">
+              <Button variant="outline" onClick={overlay.close}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!staged.isDirty}
+                onClick={() => {
+                  staged.commit()
+                  overlay.close()
+                }}
+              >
+                Apply
+              </Button>
+            </DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-auto p-0">
+            <Calendar
+              mode="single"
+              selected={staged.committed}
+              onSelect={(next) => {
+                staged.commit(next)
+                overlay.close()
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+<auto-type-table
+  path="registry/core/hooks/use-staged-value.ts"
+  name="UseStagedValueOptions"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-staged-value.ts"
+  name="UseStagedValueResult"
+/>
+
+---
+
 ## `use-overlay-outside-dismiss`
 
 Opt-in capture-phase outside-press dismissal hook (`0 B` when unused) for `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting—zero `document.querySelectorAll` scans on `pointerdown`.
@@ -292,7 +398,7 @@ Opt-in capture-phase outside-press dismissal hook (`0 B` when unused) for `modal
 
 ## `use-async-facet-items`
 
-Manages async (or sync) option loading for `FacetedFilter` and `AdaptiveFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
+Manages async (or sync) option loading for `FacetedFilter` and `FacetedFilterInline` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
 
 <InstallTabs name="use-async-facet-items" />
 

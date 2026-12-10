@@ -1,6 +1,6 @@
 ---
 title: Resolution Cascade & Input Capability
-description: Mobile-first Breakpoint inheritance, opt-in sheetSurface, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration.
+description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration across stock and Systheme components.
 ---
 
 Every adaptive component in `shadcn-systheme` resolves its active **Surface**, **Edge Direction**, or layout branch through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
@@ -14,7 +14,7 @@ By default, `shadcn-systheme` aligns with Tailwind CSS v4's six ascending tiers 
 3. Any unspecified **Breakpoint** inherits the active **Surface** and **Edge Direction** from the nearest lower configured tier.
 4. When a tier explicitly switches **Surface** without an explicit **Edge Direction** suffix (for example bare `"sheet"` instead of `"sheet-left"`), it resets to that **Surface**'s own default **Edge Direction** (`drawer` → `"bottom"`, `sheet` → `"right"`) rather than inheriting across **Surfaces**.
 
-For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` (with opt-in `sheetSurface={sheetSurface}`) produces:
+For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` on `useAdaptiveOverlay()` produces:
 
 | Viewport Tier | Width      | Resolved Surface              | Resolved Edge Direction                                               |
 | ------------- | ---------- | ----------------------------- | --------------------------------------------------------------------- |
@@ -28,30 +28,19 @@ Passing a single **Breakpoint** shorthand such as `responsive="lg"` is equivalen
 To pin an explicit **Edge Direction** (`"bottom" | "top" | "left" | "right"`) on **Drawer** or **Sheet**, use canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`):
 
 ```tsx
-import { AdaptiveSelect } from "@/components/ui/adaptive-select"
-import { sheetSurface } from "@/components/ui/sheet-surface"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
-;<AdaptiveSelect
-  responsive={{ base: "drawer-bottom", sm: "sheet-left", lg: "select" }}
-  sheetSurface={sheetSurface}
-/>
+const overlay = useAdaptiveOverlay({
+  nativeSurface: "dialog",
+  responsive: { base: "drawer-bottom", sm: "sheet-left", lg: "dialog" },
+})
 ```
 
-Bare `"drawer"` and `"sheet"` track `defaultEdge`, while explicit hyphenated literals pin the chosen **Edge Direction** regardless of `defaultEdge`. **Edge Direction** suffixes attach exclusively to `"drawer"` and `"sheet"` (TypeScript rejects attaching an edge to **Native Surfaces** such as `"select"` or `"dropdown"`).
+Bare `"drawer"` and `"sheet"` track `defaultEdge`, while explicit hyphenated literals pin the chosen **Edge Direction** regardless of `defaultEdge`. **Edge Direction** suffixes attach exclusively to `"drawer"` and `"sheet"` (TypeScript rejects attaching an edge to **Native Surfaces** such as `"dialog"` or `"dropdown"`).
 
-## Opt-In Flat `sheetSurface` (`0 B` Sheet Default)
+## Zero-Bloat Surface Composition (`0 B` Unused Overlays)
 
-Every ready-made `Adaptive*` component imports only its **Native Surface** and **Drawer** by default—shipping **`0 B` stock `Sheet`** (and **`0 B` `responsive-drilldown`** on flat menus and `AdaptiveFilters`).
-
-To enable 3-way adaptation (`Native` + **Drawer** + **Sheet**), pass the matching flat `sheetSurface` prop on the root component:
-
-| Component Family                                                                                  | Opt-In Registry Item    | Import & Prop                                                                                                        |
-| ------------------------------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Pickers, command dialog & action bar (`AdaptiveSelect`, `AdaptiveDatePicker`, `CommandDialog`...) | `sheet-surface`         | `import { sheetSurface } from "@/components/ui/sheet-surface"` → `sheetSurface={sheetSurface}`                       |
-| Multi-facet filter hub (`AdaptiveFilters`)                                                        | `sheet-filters-surface` | `import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"` → `sheetSurface={sheetFiltersSurface}` |
-
-- **Compile-time discriminated union narrowing:** When `sheetSurface` is omitted, TypeScript rejects `"sheet"` / `"sheet-*"` in `responsive` and `coarseSurface` **and** rejects `sheetProps`. Passing `sheetSurface` unlocks `"sheet"` / `"sheet-*"` and `sheetProps`.
-- **Safe runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` / `"sheet-*"` without `sheetSurface`, the component emits one deduplicated `[systheme]` dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+Because `<Adaptive overlay={overlay} />` composes unmodified stock `Drawer`, `Sheet`, `Dialog`, `Popover`, and `DropdownMenu` directly in your JSX, your bundle includes **only** the overlay primitives you explicitly render—shipping **`0 B` stock `Sheet`** whenever a component only swaps between `Drawer` and `Dialog` or `Popover`.
 
 ## Global Config & `<ResponsiveProvider>`
 

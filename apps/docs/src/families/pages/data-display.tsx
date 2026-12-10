@@ -91,7 +91,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
     title: "Native, Drawer, and Sheet",
     description:
       "Responsive wrappers preserve Base UI semantics across every Breakpoint.",
-    metric: "25 extended components",
+    metric: "15 extended components",
   },
   {
     id: "a11y",

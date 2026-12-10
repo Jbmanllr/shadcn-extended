@@ -155,8 +155,7 @@ function createSyntheticDocEntries() {
   const libDomPath = "/workspace/node_modules/typescript/lib/lib.dom.d.ts"
   const baseUiPath =
     "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
-  const authoredPath =
-    "/workspace/registry/shadcn/ui/overlays/adaptive-dialog.tsx"
+  const authoredPath = "/workspace/registry/shadcn/ui/overlays/alert-drawer.tsx"
 
   const domNoiseNames = Array.from({ length: 260 }, (_, idx) => {
     if (idx < 60) {
@@ -229,9 +228,9 @@ function createSyntheticDocEntries() {
   return {
     domNoiseNames,
     entriesByName: {
-      AdaptiveDialogContentProps: [buildEntry("AdaptiveDialogContentProps")],
+      AlertDrawerProps: [buildEntry("AlertDrawerProps")],
       NavbarProps: [buildEntry("NavbarProps")],
-      AdaptiveComboboxProps: [buildEntry("AdaptiveComboboxProps")],
+      ActionBarProps: [buildEntry("ActionBarProps")],
     } as Record<string, ReturnType<typeof buildEntry>[]>,
   }
 }
@@ -279,7 +278,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
       ),
     ).toBe(false)
     expect(
-      isDomNoiseOrigin("/repo/registry/shadcn/ui/overlays/adaptive-dialog.tsx"),
+      isDomNoiseOrigin("/repo/registry/shadcn/ui/overlays/alert-drawer.tsx"),
     ).toBe(false)
 
     for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
@@ -340,8 +339,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
       }) => {
         return {
           generateDocumentation: vi.fn(async (_file, name, opts) => {
-            const rawDocs =
-              entriesByName[name ?? "AdaptiveDialogContentProps"] ?? []
+            const rawDocs = entriesByName[name ?? "AlertDrawerProps"] ?? []
             const transform = opts?.transform
             if (transform) {
               for (const doc of rawDocs) {
@@ -359,7 +357,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
             return rawDocs as never
           }),
           generateTypeTable: vi.fn(async (props, opts) => {
-            const key = props.name ?? "AdaptiveDialogContentProps"
+            const key = props.name ?? "AlertDrawerProps"
             const rawDocs = entriesByName[key] ?? []
             const transform = opts?.transform
             if (transform) {
@@ -404,16 +402,16 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 
     const targets = [
       {
-        path: "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
-        name: "AdaptiveDialogContentProps",
+        path: "registry/shadcn/ui/overlays/alert-drawer.tsx",
+        name: "AlertDrawerProps",
       },
       {
         path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         name: "NavbarProps",
       },
       {
-        path: "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
-        name: "AdaptiveComboboxProps",
+        path: "registry/shadcn/ui/navigation/action-bar.tsx",
+        name: "ActionBarProps",
       },
     ]
 
@@ -527,7 +525,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Menus 1",
       "Navigation 4",
       "Layout 2",
-      "Pickers 15",
+      "Pickers 5",
     ])
 
     const familiesFolder = ordered.children.find(
@@ -701,8 +699,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(96)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(25)
+    expect(CATALOG_ITEMS).toHaveLength(68)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(15)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -739,7 +737,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     // Non-demo registry items (hooks, internal UI, libs) must fail fast instead of falling back to non-demo source
     for (const nonDemoName of [
       "use-responsive-surface",
-      "drawer-surface",
+      "selection-commit",
       "responsive-engine",
     ]) {
       await expect(
@@ -850,7 +848,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 96 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 68 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -891,7 +889,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 25 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 15 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -966,7 +964,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       "Reference `<ComponentPreview />` inline.",
       "",
       "```mdx",
-      '<InstallTabs name="adaptive-dialog" />',
+      '<InstallTabs name="alert-drawer" />',
       "```",
     ].join("\n")
     expect(findUnexpandedCustomTags(clean)).toEqual([])
@@ -1015,15 +1013,15 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
           title: "Installation",
           description: "Install guide.",
           getText: async () =>
-            "```bash\npnpm dlx shadcn@latest add adaptive-dialog\n```",
+            "```bash\npnpm dlx shadcn@latest add alert-drawer\n```",
         },
       },
       {
-        url: "/docs/components/adaptive-dialog",
-        slugs: ["components", "adaptive-dialog"],
+        url: "/docs/components/alert-drawer",
+        slugs: ["components", "alert-drawer"],
         data: {
-          title: "Adaptive Dialog",
-          description: "Adaptive dialog/drawer/sheet.",
+          title: "Alert Drawer",
+          description: "Mobile confirmation drawer.",
           getText: async () =>
             "```tsx\nexport function Demo() { return null }\n```",
         },
@@ -1077,27 +1075,27 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     const llmsTxt = await fsPromises.readFile(emitResult.llmsTxtPath, "utf8")
     expect(llmsTxt).toContain("https://ui.systheme.dev/llms.txt")
     expect(llmsTxt).toContain("## Hosted Documentation & Registry Index")
-    expect(llmsTxt).toContain("/docs/components/adaptive-dialog")
+    expect(llmsTxt).toContain("/docs/components/alert-drawer")
 
     const llmsFullTxt = await fsPromises.readFile(
       emitResult.llmsFullTxtPath,
       "utf8",
     )
-    expect(llmsFullTxt).toContain("# Adaptive Dialog")
+    expect(llmsFullTxt).toContain("# Alert Drawer")
     expect(llmsFullTxt).toContain("export function Demo()")
 
     const nestedMd = await fsPromises.readFile(
-      path.join(clientDir, "docs/components/adaptive-dialog.md"),
+      path.join(clientDir, "docs/components/alert-drawer.md"),
       "utf8",
     )
-    expect(nestedMd).toContain("# Adaptive Dialog")
+    expect(nestedMd).toContain("# Alert Drawer")
     await expect(
       fsPromises.access(path.join(clientDir, "docs/stale.md.data")),
     ).rejects.toThrow()
 
     // Dev middleware serves the exact same bundle parity.
     const { req, res, getBody, getHeaders } = createMockHttpPair(
-      "/docs/components/adaptive-dialog.md",
+      "/docs/components/alert-drawer.md",
     )
     const next = vi.fn()
     await handleDevLlmsRequest(req, res, next, {
@@ -1108,7 +1106,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(getHeaders().get("content-type")).toBe(
       "text/markdown; charset=utf-8",
     )
-    expect(getBody()).toContain("# Adaptive Dialog")
+    expect(getBody()).toContain("# Alert Drawer")
     expect(next).not.toHaveBeenCalled()
 
     const { req: missingReq, res: missingRes } = createMockHttpPair(
@@ -1275,29 +1273,29 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs", () => {
   it("builds Claude/ChatGPT/Cursor/v0 URLs pointing to CORS-enabled /r/<slug>.json and renders AIHandoffMenu", () => {
     expect(getMarkdownPath("/docs")).toBe("/docs.md")
-    expect(getMarkdownPath("/docs/components/adaptive-dialog/")).toBe(
-      "/docs/components/adaptive-dialog.md",
+    expect(getMarkdownPath("/docs/components/alert-drawer/")).toBe(
+      "/docs/components/alert-drawer.md",
     )
     expect(
-      getRegistryItemJsonUrl("adaptive-dialog", "https://ui.systheme.dev/"),
-    ).toBe("https://ui.systheme.dev/r/adaptive-dialog.json")
+      getRegistryItemJsonUrl("alert-drawer", "https://ui.systheme.dev/"),
+    ).toBe("https://ui.systheme.dev/r/alert-drawer.json")
 
     const links = buildAiHandoffLinks({
-      title: "Adaptive Dialog",
-      pathname: "/docs/components/adaptive-dialog",
-      componentSlug: "adaptive-dialog",
+      title: "Alert Drawer",
+      pathname: "/docs/components/alert-drawer",
+      componentSlug: "alert-drawer",
       siteConfig: {
         siteUrl: "https://ui.systheme.dev",
         registryOrigin: "https://ui.systheme.dev",
       },
     })
-    expect(links.markdownPath).toBe("/docs/components/adaptive-dialog.md")
+    expect(links.markdownPath).toBe("/docs/components/alert-drawer.md")
     expect(links.claudeUrl).toContain("https://claude.ai/new?q=")
     expect(links.chatgptUrl).toContain("https://chatgpt.com/?prompt=")
     expect(links.chatgptUrl).toContain("hints=search")
     expect(links.cursorUrl).toContain("https://cursor.com/link/prompt?text=")
     expect(links.v0Url).toContain(
-      encodeURIComponent("https://ui.systheme.dev/r/adaptive-dialog.json"),
+      encodeURIComponent("https://ui.systheme.dev/r/alert-drawer.json"),
     )
 
     expect(
@@ -1360,9 +1358,9 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
 
     const html = renderToStaticMarkup(
       createElement(AIHandoffMenu, {
-        title: "Adaptive Dialog",
-        pathname: "/docs/components/adaptive-dialog",
-        componentSlug: "adaptive-dialog",
+        title: "Alert Drawer",
+        pathname: "/docs/components/alert-drawer",
+        componentSlug: "alert-drawer",
       }),
     )
     expect(html).toContain('data-slot="ai-handoff-control"')
@@ -1390,7 +1388,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
             Record<string, unknown>
           >,
           {
-            name: "adaptive-dialog",
+            name: "alert-drawer",
             package: "@systheme/time",
           },
         ),
@@ -1416,13 +1414,13 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         null,
         createElement(
           MdxPageContext,
-          { value: { related: ["navbar", "adaptive-combobox"] } },
+          { value: { related: ["navbar", "action-bar"] } },
           createElement(RelatedComponents),
         ),
       ),
     )
     expect(relatedHtml).toContain("Navbar")
-    expect(relatedHtml).toContain("Adaptive Combobox")
+    expect(relatedHtml).toContain("Action Bar")
 
     const mdxComponents = getMdxComponents()
     const TableComp = mdxComponents.table!
@@ -1589,12 +1587,12 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       data: { preload },
     } as never)
 
-    const sentinel = { kind: "mdx", title: "Adaptive Dialog" }
+    const sentinel = { kind: "mdx", title: "Alert Drawer" }
     const serverLoader = vi.fn(async () => sentinel)
 
     expect(docsClientLoader.hydrate).toBe(true)
     const result = await docsClientLoader({
-      params: { "*": "components/adaptive-dialog" },
+      params: { "*": "components/alert-drawer" },
       serverLoader,
     } as never)
 
@@ -1607,9 +1605,9 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
   it("guards decodeURIComponent for malformed /docs/%ZZ paths in entry.client preload helpers", async () => {
     expect(parseDocsPathnameSlugs("/components")).toBeNull()
     expect(parseDocsPathnameSlugs("/docs")).toEqual([])
-    expect(parseDocsPathnameSlugs("/docs/components/adaptive-dialog")).toEqual([
+    expect(parseDocsPathnameSlugs("/docs/components/alert-drawer")).toEqual([
       "components",
-      "adaptive-dialog",
+      "alert-drawer",
     ])
     expect(parseDocsPathnameSlugs("/docs/%ZZ")).toBeNull()
 

@@ -27,7 +27,7 @@ const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript(
   LAZY_STYLE_STYLESHEET_URLS,
 )
 
-// Disable Fumadocs' built-in window hotkey listener so AdaptiveCommandDialog's
+// Disable Fumadocs' built-in window hotkey listener so SiteSearchDialog's
 // IME- and editable-aware keyboard-shortcut-store is the single mod+k handler.
 const DISABLED_FUMADOCS_HOTKEY = [{ key: () => false, display: "" }]
 

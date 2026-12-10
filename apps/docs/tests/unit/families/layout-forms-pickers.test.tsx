@@ -44,19 +44,9 @@ const FORMS_STOCK_SLUGS = [
 ] as const
 
 const PICKERS_EXTENDED_SLUGS = [
+  "command-panel",
   "date-time-picker",
   "faceted-filter",
-  "adaptive-combobox",
-  "command-panel",
-  "adaptive-command-dialog",
-  "adaptive-date-picker",
-  "adaptive-date-range-picker",
-  "adaptive-date-time-picker",
-  "adaptive-faceted-filter",
-  "adaptive-filters",
-  "adaptive-select",
-  "adaptive-time-picker",
-  "adaptive-time-range-picker",
   "time-picker",
   "time-range-picker",
 ] as const
@@ -211,7 +201,7 @@ describe("Forms family showcase page (/families/forms)", () => {
 
 describe("Pickers & Filters family showcase page (/families/pickers)", () => {
   it(
-    "renders all 15 extended demos and 4 stock pickers live with anchors, unique IDs, valid headings, and unique landmarks",
+    "renders all 5 extended demos and 4 stock pickers live with anchors, unique IDs, valid headings, and unique landmarks",
     { timeout: 15_000 },
     async () => {
       const html = await renderFamilyPage(

@@ -25,7 +25,7 @@ Try assigning any component and position to any breakpoint with live code genera
 ### Avoid when
 
 - **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
-- **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` on unmodified stock `Dialog`/`Drawer`/`Sheet`/`Popover`/`AlertDialog`/`HoverCard` (or polymorphic `MenuList`/`NavList`), or use a ready-made `Adaptive*` picker kit (`AdaptiveSelect`, `AdaptiveDatePicker`, `AdaptiveCommandDialog`).
+- **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` on unmodified stock `Dialog`/`Drawer`/`Sheet`/`Popover`/`AlertDialog`/`HoverCard` (or polymorphic `MenuList`/`NavList`), and add `useStagedValue()` when overlays need explicit Apply/Cancel draft staging.
 - **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
 
 ## Installation

@@ -133,7 +133,7 @@ describe("Menus family showcase page", () => {
 describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
-    "adaptive-action-bar",
+    "action-bar",
     "nav-list",
     "scroll-progress",
   ] as const

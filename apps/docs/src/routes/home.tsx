@@ -31,7 +31,7 @@ export const CURATED_LANDING_SLUGS: readonly string[] = [
   "menu-list",
   "nav-list",
   "drilldown",
-  "adaptive-time-picker",
+  "action-bar",
 ]
 
 const ARCHITECTURE_PILLARS: ReadonlyArray<{

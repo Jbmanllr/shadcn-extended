@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
-  "adaptive-action-bar",
+  "action-bar",
   "nav-list",
   "scroll-progress",
 ] as const
@@ -39,7 +39,7 @@ const NAVIGATION_VIGNETTES: Readonly<
     </div>
   ),
 
-  "adaptive-action-bar": () => (
+  "action-bar": () => (
     <div className="flex w-[92%] items-center justify-between gap-2 rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-sm">
       <div className="flex items-center gap-1.5">
         <span className="cn-badge cn-badge-variant-default text-[8.5px]">

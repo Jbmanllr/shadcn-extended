@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 96 registry items across Tiers 1–3: 25 public UI components, 11 public hooks, and 25 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 68 registry items across Tiers 1–3: 15 public UI components, 12 public hooks, and 15 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,16 +12,16 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive
 ```
 
-Run the `@systheme/docs` public site, 88-component visual catalog (25 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
+Run the `@systheme/docs` public site, 78-component visual catalog (15 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (25 Public UI Components · 96 Registry Items)
+## Components (15 Public UI Components · 68 Registry Items)
 
-### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine (33 items)
+### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
@@ -31,37 +31,28 @@ pnpm dev
 - [MenuList](./docs/components/menu-list.mdx) (`menu-list`)
 - [NavList](./docs/components/nav-list.mdx) (`nav-list`)
 
-### Tier 2 — SaaS Pickers (52 items)
+### Tier 2 — SaaS Pickers
 
-- [AdaptiveCombobox](./docs/components/adaptive-combobox.mdx) (`adaptive-combobox`)
 - [CommandPanel](./docs/components/command-panel.mdx) (`command-panel`)
-- [AdaptiveCommandDialog](./docs/components/adaptive-command-dialog.mdx) (`adaptive-command-dialog`)
-- [AdaptiveDatePicker](./docs/components/adaptive-date-picker.mdx) (`adaptive-date-picker`)
-- [AdaptiveDateRangePicker](./docs/components/adaptive-date-range-picker.mdx) (`adaptive-date-range-picker`)
 - [TimePicker](./docs/components/time-picker.mdx) (`time-picker`)
-- [AdaptiveTimePicker](./docs/components/adaptive-time-picker.mdx) (`adaptive-time-picker`)
 - [TimeRangePicker](./docs/components/time-range-picker.mdx) (`time-range-picker`)
-- [AdaptiveTimeRangePicker](./docs/components/adaptive-time-range-picker.mdx) (`adaptive-time-range-picker`)
 - [DateTimePicker](./docs/components/date-time-picker.mdx) (`date-time-picker`)
-- [AdaptiveDateTimePicker](./docs/components/adaptive-date-time-picker.mdx) (`adaptive-date-time-picker`)
-- [AdaptiveSelect](./docs/components/adaptive-select.mdx) (`adaptive-select`)
 - [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.mdx) (`faceted-filter`)
-- [AdaptiveFacetedFilter](./docs/components/adaptive-faceted-filter.mdx) (`adaptive-faceted-filter`)
-- [AdaptiveFilters](./docs/components/adaptive-filters.mdx) (`adaptive-filters`)
 
-### Tier 3 — Specialized, Contextual & Navigation Components (11 items)
+### Tier 3 — Specialized, Contextual & Navigation Components
 
-- [AdaptiveActionBar](./docs/components/adaptive-action-bar.mdx) (`adaptive-action-bar`)
+- [ActionBar](./docs/components/action-bar.mdx) (`action-bar`)
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
-### Public Hooks (11 hooks)
+### Public Hooks (12 hooks)
 
 - `use-responsive-surface` (Tier 1)
 - `use-input-capability` (Tier 1)
 - `use-adaptive-overlay` (Tier 1)
 - `use-adaptive-selection` (Tier 1)
 - `use-drilldown` (Tier 1)
+- `use-staged-value` (Tier 1)
 - `use-overlay-outside-dismiss` (Tier 1)
 - `use-async-facet-items` (Tier 2)
 - `use-virtual-facet-list` (Tier 2)

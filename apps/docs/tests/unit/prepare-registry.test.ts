@@ -82,11 +82,11 @@ describe("site-config and CLI addressing guards", () => {
     expect(customNsCfg.registryCliAddressing).toBe("namespace")
     expect(customNsCfg.registryDepPrefix).toBe("@custom")
     expect(
-      formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, customNsCfg),
-    ).toBe("pnpm dlx shadcn@latest add @custom/adaptive-dialog")
+      formatRegistryAddCommand("alert-drawer", "pnpm", {}, customNsCfg),
+    ).toBe("pnpm dlx shadcn@latest add @custom/alert-drawer")
     expect(
-      formatRegistryAddCommand("adaptive-dialog", "npm", {}, customNsCfg),
-    ).toBe("npx shadcn@latest add @custom/adaptive-dialog")
+      formatRegistryAddCommand("alert-drawer", "npm", {}, customNsCfg),
+    ).toBe("npx shadcn@latest add @custom/alert-drawer")
   })
 
   it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", () => {
@@ -150,8 +150,8 @@ describe("site-config and CLI addressing guards", () => {
       registryCliAddressing: "url",
       registryDepPrefix: "https://cdn.systheme.dev/r",
     })
-    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/adaptive-dialog.json",
+    expect(formatRegistryAddCommand("alert-drawer", "pnpm", {}, cfg)).toBe(
+      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/alert-drawer.json",
     )
 
     expect(() => resolveSiteConfig({ SITE_URL: "ftp://bad.example" })).toThrow(
@@ -209,28 +209,24 @@ describe("site-config and CLI addressing guards", () => {
     const urlCfg = resolveSiteConfig({
       SITE_URL: "https://docs.example.com",
     })
-    expect(
-      formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, urlCfg),
-    ).toBe(
-      "pnpm dlx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
+    expect(formatRegistryAddCommand("alert-drawer", "pnpm", {}, urlCfg)).toBe(
+      "pnpm dlx shadcn@latest add https://docs.example.com/r/alert-drawer.json",
     )
-    expect(formatRegistryAddCommand("adaptive-dialog", "npm", {}, urlCfg)).toBe(
-      "npx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
+    expect(formatRegistryAddCommand("alert-drawer", "npm", {}, urlCfg)).toBe(
+      "npx shadcn@latest add https://docs.example.com/r/alert-drawer.json",
     )
-    expect(
-      formatRegistryAddCommand("adaptive-dialog", "yarn", {}, urlCfg),
-    ).toBe(
-      "yarn dlx shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
+    expect(formatRegistryAddCommand("alert-drawer", "yarn", {}, urlCfg)).toBe(
+      "yarn dlx shadcn@latest add https://docs.example.com/r/alert-drawer.json",
     )
-    expect(formatRegistryAddCommand("adaptive-dialog", "bun", {}, urlCfg)).toBe(
-      "bunx --bun shadcn@latest add https://docs.example.com/r/adaptive-dialog.json",
+    expect(formatRegistryAddCommand("alert-drawer", "bun", {}, urlCfg)).toBe(
+      "bunx --bun shadcn@latest add https://docs.example.com/r/alert-drawer.json",
     )
 
     const nsCfg = resolveSiteConfig({
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
-    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, nsCfg)).toBe(
-      "pnpm dlx shadcn@latest add @systheme/adaptive-dialog",
+    expect(formatRegistryAddCommand("alert-drawer", "pnpm", {}, nsCfg)).toBe(
+      "pnpm dlx shadcn@latest add @systheme/alert-drawer",
     )
 
     expect(formatPackageInstallCommand("@systheme/time", "pnpm")).toBe(
@@ -302,7 +298,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         "description: Responsive navigation bar.",
         "component: navbar",
         "related:",
-        "  - adaptive-sheet",
+        "  - drilldown",
         "playground: /playgrounds/navbar",
         "status: stable",
         "---",
@@ -436,9 +432,9 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "adaptive-combobox",
+          name: "custom-picker",
           type: "registry:ui",
-          title: "Adaptive Combobox",
+          title: "Custom Picker",
           description: "Picker with both breakpoint and input capability",
           categories: ["picker"],
           dependencies: ["@base-ui/react"],
@@ -449,16 +445,16 @@ describe("prepare-registry single-pass orchestrator", () => {
           ],
           files: [
             {
-              path: "registry/shadcn/ui/pickers/combobox/adaptive-combobox-core.tsx",
+              path: "registry/shadcn/ui/pickers/custom/custom-picker-core.tsx",
               type: "registry:ui",
-              target: "@ui/adaptive-combobox-core.tsx",
+              target: "@ui/custom-picker-core.tsx",
               content: "export const core = 1\n",
             },
             {
-              path: "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
+              path: "registry/shadcn/ui/pickers/custom/custom-picker.tsx",
               type: "registry:ui",
-              target: "@ui/adaptive-combobox.tsx",
-              content: "export function AdaptiveCombobox() { return null }\n",
+              target: "@ui/custom-picker.tsx",
+              content: "export function CustomPicker() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -498,19 +494,18 @@ describe("prepare-registry single-pass orchestrator", () => {
           meta: { base: "base", tier: 1 },
         },
         {
-          name: "adaptive-combobox-demo",
+          name: "custom-picker-demo",
           type: "registry:component",
-          title: "Adaptive Combobox Demo",
+          title: "Custom Picker Demo",
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/adaptive-combobox"],
+          registryDependencies: ["Jbmanllr/systheme/custom-picker"],
           files: [
             {
-              path: "registry/shadcn/examples/pickers/adaptive-combobox-demo.tsx",
+              path: "registry/shadcn/examples/pickers/custom-picker-demo.tsx",
               type: "registry:component",
-              content:
-                "export function AdaptiveComboboxDemo() { return null }\n",
+              content: "export function CustomPickerDemo() { return null }\n",
             },
           ],
           meta: { base: "base", tier: 2 },
@@ -602,7 +597,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       usesInputCapability: false,
       demoName: "navbar-demo",
       demoExportName: "NavbarDemo",
-      related: ["adaptive-sheet"],
+      related: ["drilldown"],
       playground: "/playgrounds/navbar",
       status: "stable",
     })
@@ -617,16 +612,15 @@ describe("prepare-registry single-pass orchestrator", () => {
       demoExportName: "HybridTooltipDemo",
     })
 
-    const comboboxEntry = result.catalogComponents.find(
-      (c) => c.name === "adaptive-combobox",
+    const customPickerEntry = result.catalogComponents.find(
+      (c) => c.name === "custom-picker",
     )
-    expect(comboboxEntry).toMatchObject({
+    expect(customPickerEntry).toMatchObject({
       primaryCategory: "pickers",
-      entryFilePath:
-        "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
+      entryFilePath: "registry/shadcn/ui/pickers/custom/custom-picker.tsx",
       adaptation: "breakpoint",
       usesInputCapability: true,
-      demoExportName: "AdaptiveComboboxDemo",
+      demoExportName: "CustomPickerDemo",
     })
 
     const generatedDir = path.join(docsDir, "src", ".generated")
@@ -680,26 +674,27 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (13 Breakpoint-adaptive, 25 extended across 5 categories, 11 hooks, 96 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(25)
-    expect(CATALOG_STATS.hooks).toBe(11)
-    expect(CATALOG_STATS.totalItems).toBe(96)
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 15 extended across 5 categories, 12 hooks, 68 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(15)
+    expect(CATALOG_STATS.hooks).toBe(12)
+    expect(CATALOG_STATS.totalItems).toBe(68)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 4,
       layout: 2,
-      pickers: 15,
+      pickers: 5,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(25)
-    expect(CATALOG_HOOKS).toHaveLength(11)
-    expect(CATALOG_ITEMS).toHaveLength(96)
+    expect(CATALOG_COMPONENTS).toHaveLength(15)
+    expect(CATALOG_HOOKS).toHaveLength(12)
+    expect(CATALOG_ITEMS).toHaveLength(68)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
-    ).toHaveLength(13)
+    ).toHaveLength(2)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.name.startsWith("adaptive-")),
-    ).toHaveLength(11)
+    ).toHaveLength(0)
+    expect(CATALOG_COMPONENTS.some((c) => c.name === "action-bar")).toBe(true)
     expect(CATALOG_COMPONENTS.some((c) => c.name === "command-panel")).toBe(
       true,
     )
@@ -741,13 +736,16 @@ describe("prepare-registry single-pass orchestrator", () => {
     )
     expect(surfaceHookItem?.internalDependencies).toContain("responsive-engine")
 
-    const selectDemoItem = CATALOG_ITEMS_BY_NAME["adaptive-select-demo"]
-    expect(selectDemoItem?.internalDependencies).toContain("adaptive-select")
-    expect(selectDemoItem?.internalDependencies).toContain("drawer-surface")
-    expect(selectDemoItem?.internalDependencies).toContain("sheet-surface")
-    expect(selectDemoItem?.hostDependencies).toContain("select")
-    expect(selectDemoItem?.hostDependencies).toContain("drawer")
-    expect(selectDemoItem?.hostDependencies).toContain("sheet")
+    const actionBarDemoItem = CATALOG_ITEMS_BY_NAME["action-bar-demo"]
+    expect(actionBarDemoItem?.internalDependencies).toContain("action-bar")
+    expect(actionBarDemoItem?.internalDependencies).toContain("adaptive")
+    expect(actionBarDemoItem?.internalDependencies).toContain("menu-list")
+    expect(actionBarDemoItem?.internalDependencies).toContain(
+      "use-adaptive-overlay",
+    )
+    expect(actionBarDemoItem?.hostDependencies).toContain("button")
+    expect(actionBarDemoItem?.hostDependencies).toContain("drawer")
+    expect(actionBarDemoItem?.hostDependencies).toContain("dropdown-menu")
 
     const keyboardShellItem = CATALOG_ITEMS_BY_NAME["drawer-keyboard-shell"]
     expect(keyboardShellItem?.css).toBeDefined()

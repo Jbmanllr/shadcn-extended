@@ -672,8 +672,8 @@ function renderStageBranch(
             <AccordionItem value="overview">
               <AccordionTrigger>Overview</AccordionTrigger>
               <AccordionContent>
-                Workspace <strong>{ctx.projectName}</strong> ships 25 adaptive
-                components with 0 B unused Sheet defaults.
+                Workspace <strong>{ctx.projectName}</strong> ships 15 adaptive
+                components with 0 B unused overlay defaults.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="members">
@@ -732,7 +732,7 @@ function renderStageBranch(
                 <span className="font-medium text-foreground">
                   {ctx.projectName}
                 </span>{" "}
-                ships 25 adaptive components with 0 B unused Sheet defaults.
+                ships 15 adaptive components with 0 B unused overlay defaults.
               </div>
             </TabsContent>
             <TabsContent value="members">

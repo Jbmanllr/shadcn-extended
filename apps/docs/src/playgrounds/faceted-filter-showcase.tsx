@@ -3,8 +3,18 @@
 import { memo, useCallback, useState, type CSSProperties } from "react"
 import { RefreshCwIcon, SparklesIcon } from "lucide-react"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   FacetedFilter,
   FacetedFilterClear,
@@ -15,6 +25,7 @@ import {
   FacetedFilterFooter,
   FacetedFilterGroupLabel,
   FacetedFilterHeader,
+  FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
@@ -37,28 +48,30 @@ import {
   type FacetedFilterLoadMoreMode,
   type FacetedFilterSelectionLimitEvent,
 } from "@/components/ui/faceted-filter"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  AdaptiveFacetedFilter,
-  AdaptiveFacetedFilterApply,
-  AdaptiveFacetedFilterCancel,
-  AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterDescription,
-  AdaptiveFacetedFilterEmpty,
-  AdaptiveFacetedFilterFooter,
-  AdaptiveFacetedFilterHeader,
-  AdaptiveFacetedFilterInput,
-  AdaptiveFacetedFilterTitle,
-  AdaptiveFacetedFilterTrigger,
-} from "@/components/ui/adaptive-faceted-filter"
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { Toggle } from "@/components/ui/toggle"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
   useAsyncFacetItems,
   type AsyncFacetFetchParams,
   type AsyncFacetPage,
 } from "@/hooks/use-async-facet-items"
 import { useHasCoarsePointer } from "@/hooks/use-input-capability"
+import { useStagedValue } from "@/hooks/use-staged-value"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
@@ -88,7 +101,7 @@ const VIRTUAL_DATASET_OPTIONS: readonly OptionGroupItem<VirtualDatasetMode>[] =
 
 const BOUNDS_SURFACE_OPTIONS: readonly OptionGroupItem<BoundsSurfaceMode>[] = [
   { value: "immediate", label: "Immediate (FacetedFilter)" },
-  { value: "staged", label: "Staged (AdaptiveFacetedFilter)" },
+  { value: "staged", label: "Staged (useStagedValue)" },
 ]
 
 const BOUNDS_PRESET_OPTIONS: readonly OptionGroupItem<BoundsPreset>[] = [
@@ -599,9 +612,72 @@ function VirtualizationShowcase() {
   const [responsiveSelected, setResponsiveSelected] = useState<string[]>([
     "v-opt-10",
   ])
+  const staged = useStagedValue<string[]>({
+    value: responsiveSelected,
+    onValueChange: setResponsiveSelected,
+  })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({
+      nativeSurface: "popover",
+      responsive: THREE_WAY_RESPONSIVE,
+    }),
+  )
 
   const activeItems =
     dataset === "flat" ? VIRTUAL_FLAT_ITEMS : VIRTUAL_GROUPED_ITEMS
+
+  const responsiveTrigger = (
+    <Button type="button" variant="outline" size="sm">
+      Virtual (Responsive)
+      {staged.committed.length > 0 ? (
+        <Badge variant="secondary" className="ms-1.5">
+          {staged.committed.length}
+        </Badge>
+      ) : null}
+    </Button>
+  )
+
+  const responsiveBody = (
+    <FacetedFilterInline
+      key={`virtual-responsive-${dataset}`}
+      title="Virtual (Responsive)"
+      items={activeItems}
+      value={staged.draft}
+      onValueChange={staged.setDraft}
+      virtualized
+    >
+      <FacetedFilterInput placeholder="Filter 1,000+ items…" />
+      <VirtualFacetBody viewportClassName="h-64" />
+      <FacetedFilterEmpty>No matching items.</FacetedFilterEmpty>
+    </FacetedFilterInline>
+  )
+
+  const stagedActions = (
+    <div className="flex w-full items-center justify-end gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          staged.discard()
+          overlay.close()
+        }}
+      >
+        Cancel
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        disabled={!staged.isDirty}
+        onClick={() => {
+          staged.commit()
+          overlay.close()
+        }}
+      >
+        Apply
+      </Button>
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
@@ -621,7 +697,8 @@ function VirtualizationShowcase() {
           Scroll and search 1,000+ flat or grouped items with keyboard{" "}
           <code>Home</code>/<code>End</code>/<code>PageUp</code>/
           <code>PageDown</code> navigation in both standalone Popover and
-          responsive mobile <strong>Drawer</strong>.
+          composable responsive <strong>Drawer</strong> / <strong>Sheet</strong>{" "}
+          overlays.
         </p>
       </div>
 
@@ -665,34 +742,56 @@ function VirtualizationShowcase() {
           </FacetedFilterContent>
         </FacetedFilter>
 
-        <AdaptiveFacetedFilter
-          key={`virtual-responsive-${dataset}`}
-          title="Virtual (Responsive)"
-          items={activeItems}
-          value={responsiveSelected}
-          onValueChange={setResponsiveSelected}
-          virtualized
-          responsive={THREE_WAY_RESPONSIVE}
-          sheetSurface={sheetSurface}
-        >
-          <AdaptiveFacetedFilterTrigger maxBadges={2} />
-          <AdaptiveFacetedFilterContent className="lg:w-72">
-            <AdaptiveFacetedFilterHeader>
-              <AdaptiveFacetedFilterTitle>
-                Responsive Virtualized List
-              </AdaptiveFacetedFilterTitle>
-              <AdaptiveFacetedFilterDescription>
-                Single-scroll Drawer body with sticky SelectionCommitFooter.
-              </AdaptiveFacetedFilterDescription>
-            </AdaptiveFacetedFilterHeader>
-            <AdaptiveFacetedFilterInput placeholder="Filter 1,000+ items…" />
-            <VirtualFacetBody />
-            <AdaptiveFacetedFilterEmpty>
-              No matching items.
-            </AdaptiveFacetedFilterEmpty>
-            <AdaptiveFacetedFilterFooter />
-          </AdaptiveFacetedFilterContent>
-        </AdaptiveFacetedFilter>
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer
+              {...overlay.root}
+              swipeDirection={overlay.drawerSwipeDirection}
+              showSwipeHandle
+            >
+              <DrawerTrigger {...overlay.trigger} render={responsiveTrigger} />
+              <DrawerContent {...overlay.content}>
+                <DrawerHeader>
+                  <DrawerTitle>Responsive Virtualized List</DrawerTitle>
+                  <DrawerDescription>
+                    Composable Drawer hosting FacetedFilterInline with
+                    useStagedValue.
+                  </DrawerDescription>
+                </DrawerHeader>
+                <div className="px-4">{responsiveBody}</div>
+                <DrawerFooter>{stagedActions}</DrawerFooter>
+              </DrawerContent>
+            </Drawer>
+          }
+          sm={
+            <Sheet {...overlay.root}>
+              <SheetTrigger {...overlay.trigger} render={responsiveTrigger} />
+              <SheetContent {...overlay.content} side="right">
+                <SheetHeader>
+                  <SheetTitle>Responsive Virtualized List</SheetTitle>
+                  <SheetDescription>
+                    Composable Sheet hosting FacetedFilterInline with
+                    useStagedValue.
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="px-4">{responsiveBody}</div>
+                <SheetFooter>{stagedActions}</SheetFooter>
+              </SheetContent>
+            </Sheet>
+          }
+          lg={
+            <Popover {...overlay.root}>
+              <PopoverTrigger {...overlay.trigger} render={responsiveTrigger} />
+              <PopoverContent {...overlay.content} className="w-72">
+                {responsiveBody}
+                <div className="border-t border-border pt-2">
+                  {stagedActions}
+                </div>
+              </PopoverContent>
+            </Popover>
+          }
+        />
       </div>
     </div>
   )
@@ -708,6 +807,20 @@ function SelectionBoundsShowcase() {
   const maxSelection =
     preset === "exact-2" ? 2 : preset === "range-1-3" ? 3 : undefined
 
+  const staged = useStagedValue<string[]>({
+    value: regions,
+    onValueChange: setRegions,
+  })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({
+      nativeSurface: "popover",
+      responsive: THREE_WAY_RESPONSIVE,
+    }),
+  )
+  const isDraftValid =
+    staged.draft.length >= minSelection &&
+    (maxSelection === undefined || staged.draft.length <= maxSelection)
+
   const handleLimit = useCallback((event: FacetedFilterSelectionLimitEvent) => {
     switch (event.reason) {
       case "max-reached":
@@ -720,6 +833,90 @@ function SelectionBoundsShowcase() {
         break
     }
   }, [])
+
+  const stagedTrigger = (
+    <Button type="button" variant="outline" size="sm">
+      <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+      Regions (Staged)
+      {staged.committed.length > 0 ? (
+        <Badge variant="secondary" className="ms-1.5">
+          {staged.committed.length}
+        </Badge>
+      ) : null}
+    </Button>
+  )
+
+  const stagedBody = (
+    <FacetedFilterInline
+      title="Regions (Staged)"
+      items={BOUNDS_ITEMS}
+      value={staged.draft}
+      onValueChange={staged.setDraft}
+      resetValue={BOUNDS_DEFAULT_VALUES}
+      minSelection={minSelection}
+      maxSelection={maxSelection}
+      onSelectionLimit={handleLimit}
+    >
+      <FacetedFilterList>
+        {(item) => (
+          <FacetedFilterItem
+            key={item.value}
+            value={item.value}
+            count={item.count}
+          >
+            {item.label}
+          </FacetedFilterItem>
+        )}
+      </FacetedFilterList>
+    </FacetedFilterInline>
+  )
+
+  const stagedBoundsFooter = (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => staged.setDraft([])}
+        >
+          Clear
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => staged.setDraft([...BOUNDS_DEFAULT_VALUES])}
+        >
+          Reset
+        </Button>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            staged.discard()
+            overlay.close()
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!staged.isDirty || !isDraftValid}
+          onClick={() => {
+            staged.commit()
+            overlay.close()
+          }}
+        >
+          Apply
+        </Button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
@@ -738,8 +935,9 @@ function SelectionBoundsShowcase() {
         </div>
         <p className="text-xs text-muted-foreground">
           Compare immediate editing against <strong>Staged Draft</strong>{" "}
-          validation, plus <strong>Clear</strong>, <strong>Reset</strong> to the
-          default regions, and <strong>Cancel</strong>.
+          validation via <code>useStagedValue</code>, plus{" "}
+          <strong>Clear</strong>, <strong>Reset</strong> to the default regions,
+          and <strong>Cancel</strong>.
         </p>
       </div>
 
@@ -807,50 +1005,62 @@ function SelectionBoundsShowcase() {
             </FacetedFilterContent>
           </FacetedFilter>
         ) : (
-          <AdaptiveFacetedFilter
-            title="Regions (Staged)"
-            icon={<SparklesIcon aria-hidden="true" data-icon="inline-start" />}
-            items={BOUNDS_ITEMS}
-            value={regions}
-            onValueChange={setRegions}
-            resetValue={BOUNDS_DEFAULT_VALUES}
-            minSelection={minSelection}
-            maxSelection={maxSelection}
-            commitMode="staged"
-            onSelectionLimit={handleLimit}
-            responsive={THREE_WAY_RESPONSIVE}
-            sheetSurface={sheetSurface}
-          >
-            <AdaptiveFacetedFilterTrigger maxBadges={2} />
-            <AdaptiveFacetedFilterContent className="lg:w-72">
-              <AdaptiveFacetedFilterHeader>
-                <AdaptiveFacetedFilterTitle>
-                  Select Regions (Staged)
-                </AdaptiveFacetedFilterTitle>
-                <AdaptiveFacetedFilterDescription>
-                  Staged Draft gates Apply until min={minSelection}
-                  {maxSelection !== undefined ? `, max=${maxSelection}` : ""}.
-                </AdaptiveFacetedFilterDescription>
-              </AdaptiveFacetedFilterHeader>
-              <FacetedFilterList>
-                {(item) => (
-                  <FacetedFilterItem
-                    key={item.value}
-                    value={item.value}
-                    count={item.count}
-                  >
-                    {item.label}
-                  </FacetedFilterItem>
-                )}
-              </FacetedFilterList>
-              <AdaptiveFacetedFilterFooter>
-                <FacetedFilterClear />
-                <FacetedFilterReset>Reset</FacetedFilterReset>
-                <AdaptiveFacetedFilterCancel />
-                <AdaptiveFacetedFilterApply />
-              </AdaptiveFacetedFilterFooter>
-            </AdaptiveFacetedFilterContent>
-          </AdaptiveFacetedFilter>
+          <Adaptive
+            overlay={overlay}
+            base={
+              <Drawer
+                {...overlay.root}
+                swipeDirection={overlay.drawerSwipeDirection}
+                showSwipeHandle
+              >
+                <DrawerTrigger {...overlay.trigger} render={stagedTrigger} />
+                <DrawerContent {...overlay.content}>
+                  <DrawerHeader>
+                    <DrawerTitle>Select Regions (Staged)</DrawerTitle>
+                    <DrawerDescription>
+                      Staged Draft gates Apply until min={minSelection}
+                      {maxSelection !== undefined
+                        ? `, max=${maxSelection}`
+                        : ""}
+                      .
+                    </DrawerDescription>
+                  </DrawerHeader>
+                  <div className="px-4">{stagedBody}</div>
+                  <DrawerFooter>{stagedBoundsFooter}</DrawerFooter>
+                </DrawerContent>
+              </Drawer>
+            }
+            sm={
+              <Sheet {...overlay.root}>
+                <SheetTrigger {...overlay.trigger} render={stagedTrigger} />
+                <SheetContent {...overlay.content} side="right">
+                  <SheetHeader>
+                    <SheetTitle>Select Regions (Staged)</SheetTitle>
+                    <SheetDescription>
+                      Staged Draft gates Apply until min={minSelection}
+                      {maxSelection !== undefined
+                        ? `, max=${maxSelection}`
+                        : ""}
+                      .
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="px-4">{stagedBody}</div>
+                  <SheetFooter>{stagedBoundsFooter}</SheetFooter>
+                </SheetContent>
+              </Sheet>
+            }
+            lg={
+              <Popover {...overlay.root}>
+                <PopoverTrigger {...overlay.trigger} render={stagedTrigger} />
+                <PopoverContent {...overlay.content} className="w-72">
+                  {stagedBody}
+                  <div className="border-t border-border pt-2">
+                    {stagedBoundsFooter}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            }
+          />
         )}
       </div>
     </div>
