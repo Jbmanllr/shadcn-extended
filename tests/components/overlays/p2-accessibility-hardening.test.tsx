@@ -3,37 +3,38 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarContent,
-  SysthemeActionBarDescription,
-  SysthemeActionBarTitle,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarDescription,
+  AdaptiveActionBarTitle,
+} from "@/components/ui/adaptive-action-bar"
 import {
-  SysthemeBreadcrumb,
-  SysthemeBreadcrumbEllipsisTrigger,
-  SysthemeBreadcrumbItem,
-  SysthemeBreadcrumbItems,
-  SysthemeBreadcrumbList,
-  SysthemeBreadcrumbMenu,
-  SysthemeBreadcrumbMenuContent,
-  SysthemeBreadcrumbMenuItem,
-} from "@/components/ui/systheme-breadcrumb"
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbEllipsisTrigger,
+  AdaptiveBreadcrumbItem,
+  AdaptiveBreadcrumbItems,
+  AdaptiveBreadcrumbList,
+  AdaptiveBreadcrumbMenu,
+  AdaptiveBreadcrumbMenuContent,
+  AdaptiveBreadcrumbMenuItem,
+} from "@/components/ui/adaptive-breadcrumb"
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuCheckboxItem,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuRadioGroup,
-  SysthemeDropdownMenuRadioItem,
-  SysthemeDropdownMenuSub,
-  SysthemeDropdownMenuSubContent,
-  SysthemeDropdownMenuSubTrigger,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuCheckboxItem,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuRadioGroup,
+  AdaptiveDropdownMenuRadioItem,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { SysthemeHoverCardDemo } from "../../../registry/shadcn/examples/overlays/systheme-hover-card-demo"
+import { AdaptiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/adaptive-hover-card-demo"
 import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -60,30 +61,30 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
 
     const view = await render(
       <div className="p-8">
-        <SysthemeDropdownMenu defaultOpen responsive="md">
-          <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
+        <AdaptiveDropdownMenu defaultOpen responsive="md">
+          <AdaptiveDropdownMenuTrigger render={<Button variant="outline" />}>
             Menu
-          </SysthemeDropdownMenuTrigger>
-          <SysthemeDropdownMenuContent>
-            <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
-            <SysthemeDropdownMenuCheckboxItem defaultChecked>
+          </AdaptiveDropdownMenuTrigger>
+          <AdaptiveDropdownMenuContent>
+            <AdaptiveDropdownMenuItem>Edit</AdaptiveDropdownMenuItem>
+            <AdaptiveDropdownMenuCheckboxItem defaultChecked>
               Pin item
-            </SysthemeDropdownMenuCheckboxItem>
-            <SysthemeDropdownMenuRadioGroup defaultValue="a">
-              <SysthemeDropdownMenuRadioItem value="a">
+            </AdaptiveDropdownMenuCheckboxItem>
+            <AdaptiveDropdownMenuRadioGroup defaultValue="a">
+              <AdaptiveDropdownMenuRadioItem value="a">
                 Alpha
-              </SysthemeDropdownMenuRadioItem>
-            </SysthemeDropdownMenuRadioGroup>
-            <SysthemeDropdownMenuSub defaultOpen>
-              <SysthemeDropdownMenuSubTrigger>
+              </AdaptiveDropdownMenuRadioItem>
+            </AdaptiveDropdownMenuRadioGroup>
+            <AdaptiveDropdownMenuSub defaultOpen>
+              <AdaptiveDropdownMenuSubTrigger>
                 Share
-              </SysthemeDropdownMenuSubTrigger>
-              <SysthemeDropdownMenuSubContent>
-                <SysthemeDropdownMenuItem>Copy link</SysthemeDropdownMenuItem>
-              </SysthemeDropdownMenuSubContent>
-            </SysthemeDropdownMenuSub>
-          </SysthemeDropdownMenuContent>
-        </SysthemeDropdownMenu>
+              </AdaptiveDropdownMenuSubTrigger>
+              <AdaptiveDropdownMenuSubContent>
+                <AdaptiveDropdownMenuItem>Copy link</AdaptiveDropdownMenuItem>
+              </AdaptiveDropdownMenuSubContent>
+            </AdaptiveDropdownMenuSub>
+          </AdaptiveDropdownMenuContent>
+        </AdaptiveDropdownMenu>
       </div>,
     )
 
@@ -151,16 +152,16 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
 
       for (const edge of ["left", "right"] as const) {
         const drawerView = await render(
-          <SysthemeActionBar open responsive={{ base: `drawer-${edge}` }}>
-            <SysthemeActionBarContent>
-              <SysthemeActionBarTitle>Actions</SysthemeActionBarTitle>
-              <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-            </SysthemeActionBarContent>
-          </SysthemeActionBar>,
+          <AdaptiveActionBar open responsive={{ base: `drawer-${edge}` }}>
+            <AdaptiveActionBarContent>
+              <AdaptiveActionBarTitle>Actions</AdaptiveActionBarTitle>
+              <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+            </AdaptiveActionBarContent>
+          </AdaptiveActionBar>,
         )
         await nextFrames(4)
         const inner = document.querySelector<HTMLElement>(
-          '[data-slot="systheme-action-bar-inner"]',
+          '[data-slot="adaptive-action-bar-inner"]',
         )!
         expect(
           parsePx(getComputedStyle(inner).paddingBottom),
@@ -178,35 +179,36 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         for (const titled of [false, true] as const) {
           const onLastAction = vi.fn()
           const view = await render(
-            <SysthemeActionBar
+            <AdaptiveActionBar
               defaultOpen
               modal={modal}
               responsive={{ base: "sheet-bottom" }}
+              sheetSurface={sheetSurface}
             >
-              <SysthemeActionBarContent showCloseButton>
+              <AdaptiveActionBarContent showCloseButton>
                 {titled ? (
                   <>
-                    <SysthemeActionBarTitle>
+                    <AdaptiveActionBarTitle>
                       {dir === "rtl"
                         ? "إجراءات التحديد المتعددة"
                         : "Bulk Selection Actions"}
-                    </SysthemeActionBarTitle>
-                    <SysthemeActionBarDescription>
+                    </AdaptiveActionBarTitle>
+                    <AdaptiveActionBarDescription>
                       {dir === "rtl"
                         ? "تعديل العناصر المحددة"
                         : "Modify selected rows"}
-                    </SysthemeActionBarDescription>
+                    </AdaptiveActionBarDescription>
                   </>
                 ) : null}
-                <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-                <SysthemeActionBarAction
+                <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+                <AdaptiveActionBarAction
                   className="ms-auto"
                   onClick={onLastAction}
                 >
                   Delete
-                </SysthemeActionBarAction>
-              </SysthemeActionBarContent>
-            </SysthemeActionBar>,
+                </AdaptiveActionBarAction>
+              </AdaptiveActionBarContent>
+            </AdaptiveActionBar>,
           )
 
           await waitForSettledOpacity('[data-slot="sheet-content"]')
@@ -237,7 +239,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
             }
           } else {
             const toolbarEl = sheetEl.querySelector<HTMLElement>(
-              '[data-slot="systheme-action-bar-toolbar"]',
+              '[data-slot="adaptive-action-bar-toolbar"]',
             )!
             const lastBtn = page
               .getByRole("button", { name: "Delete" })
@@ -274,50 +276,50 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     const view = await render(
       <main className="p-8">
         <span id="ext-crumb-heading">Hidden ancestors</span>
-        <SysthemeBreadcrumb aria-label="Ellipsis triggers">
-          <SysthemeBreadcrumbList>
-            <SysthemeBreadcrumbItem>
-              <SysthemeBreadcrumbMenu>
-                <SysthemeBreadcrumbEllipsisTrigger>
+        <AdaptiveBreadcrumb aria-label="Ellipsis triggers">
+          <AdaptiveBreadcrumbList>
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbMenu>
+                <AdaptiveBreadcrumbEllipsisTrigger>
                   <span>More</span>
-                </SysthemeBreadcrumbEllipsisTrigger>
-                <SysthemeBreadcrumbMenuContent>
-                  <SysthemeBreadcrumbMenuItem>Alpha</SysthemeBreadcrumbMenuItem>
-                </SysthemeBreadcrumbMenuContent>
-              </SysthemeBreadcrumbMenu>
-            </SysthemeBreadcrumbItem>
-            <SysthemeBreadcrumbItem>
-              <SysthemeBreadcrumbMenu>
-                <SysthemeBreadcrumbEllipsisTrigger />
-                <SysthemeBreadcrumbMenuContent>
-                  <SysthemeBreadcrumbMenuItem>Beta</SysthemeBreadcrumbMenuItem>
-                </SysthemeBreadcrumbMenuContent>
-              </SysthemeBreadcrumbMenu>
-            </SysthemeBreadcrumbItem>
-            <SysthemeBreadcrumbItem>
-              <SysthemeBreadcrumbMenu>
-                <SysthemeBreadcrumbEllipsisTrigger aria-labelledby="ext-crumb-heading" />
-                <SysthemeBreadcrumbMenuContent>
-                  <SysthemeBreadcrumbMenuItem>Gamma</SysthemeBreadcrumbMenuItem>
-                </SysthemeBreadcrumbMenuContent>
-              </SysthemeBreadcrumbMenu>
-            </SysthemeBreadcrumbItem>
-            <SysthemeBreadcrumbItem>
-              <SysthemeBreadcrumbMenu>
-                <SysthemeBreadcrumbEllipsisTrigger aria-label="Show path">
+                </AdaptiveBreadcrumbEllipsisTrigger>
+                <AdaptiveBreadcrumbMenuContent>
+                  <AdaptiveBreadcrumbMenuItem>Alpha</AdaptiveBreadcrumbMenuItem>
+                </AdaptiveBreadcrumbMenuContent>
+              </AdaptiveBreadcrumbMenu>
+            </AdaptiveBreadcrumbItem>
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbMenu>
+                <AdaptiveBreadcrumbEllipsisTrigger />
+                <AdaptiveBreadcrumbMenuContent>
+                  <AdaptiveBreadcrumbMenuItem>Beta</AdaptiveBreadcrumbMenuItem>
+                </AdaptiveBreadcrumbMenuContent>
+              </AdaptiveBreadcrumbMenu>
+            </AdaptiveBreadcrumbItem>
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbMenu>
+                <AdaptiveBreadcrumbEllipsisTrigger aria-labelledby="ext-crumb-heading" />
+                <AdaptiveBreadcrumbMenuContent>
+                  <AdaptiveBreadcrumbMenuItem>Gamma</AdaptiveBreadcrumbMenuItem>
+                </AdaptiveBreadcrumbMenuContent>
+              </AdaptiveBreadcrumbMenu>
+            </AdaptiveBreadcrumbItem>
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbMenu>
+                <AdaptiveBreadcrumbEllipsisTrigger aria-label="Show path">
                   <span>Path</span>
-                </SysthemeBreadcrumbEllipsisTrigger>
-                <SysthemeBreadcrumbMenuContent>
-                  <SysthemeBreadcrumbMenuItem>Delta</SysthemeBreadcrumbMenuItem>
-                </SysthemeBreadcrumbMenuContent>
-              </SysthemeBreadcrumbMenu>
-            </SysthemeBreadcrumbItem>
-          </SysthemeBreadcrumbList>
-        </SysthemeBreadcrumb>
+                </AdaptiveBreadcrumbEllipsisTrigger>
+                <AdaptiveBreadcrumbMenuContent>
+                  <AdaptiveBreadcrumbMenuItem>Delta</AdaptiveBreadcrumbMenuItem>
+                </AdaptiveBreadcrumbMenuContent>
+              </AdaptiveBreadcrumbMenu>
+            </AdaptiveBreadcrumbItem>
+          </AdaptiveBreadcrumbList>
+        </AdaptiveBreadcrumb>
 
-        <SysthemeBreadcrumb aria-label="Collapsed path breadcrumb">
-          <SysthemeBreadcrumbList>
-            <SysthemeBreadcrumbItems
+        <AdaptiveBreadcrumb aria-label="Collapsed path breadcrumb">
+          <AdaptiveBreadcrumbList>
+            <AdaptiveBreadcrumbItems
               collapse={2}
               ellipsisLabel="Collapsed path"
               items={[
@@ -336,8 +338,8 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
                 { key: "current", label: "Current Page" },
               ]}
             />
-          </SysthemeBreadcrumbList>
-        </SysthemeBreadcrumb>
+          </AdaptiveBreadcrumbList>
+        </AdaptiveBreadcrumb>
       </main>,
     )
 
@@ -377,12 +379,12 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     await view.unmount()
   })
 
-  it("displays HoverCard and Tap navigates directly truthfully in SysthemeHoverCardDemo below md and under Always Drawer", async () => {
+  it("displays HoverCard and Tap navigates directly truthfully in AdaptiveHoverCardDemo below md and under Always Drawer", async () => {
     // 1. Narrow viewport (390x844) + fine pointer -> Row 2 stays "HoverCard" (never "Drawer")
     await page.viewport(390, 844)
     const narrowFine = await render(
       <ResponsiveProvider inputCapability="fine">
-        <SysthemeHoverCardDemo />
+        <AdaptiveHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2Fine = page
@@ -399,7 +401,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
     // 2. Narrow viewport (390x844) + coarse pointer -> Row 2 displays "Tap navigates directly" (never "Drawer")
     const narrowCoarse = await render(
       <ResponsiveProvider inputCapability="coarse">
-        <SysthemeHoverCardDemo />
+        <AdaptiveHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2Coarse = page
@@ -417,7 +419,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         inputCapability="fine"
         defaultResponsive={{ base: "drawer" }}
       >
-        <SysthemeHoverCardDemo />
+        <AdaptiveHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2AlwaysFine = page
@@ -435,7 +437,7 @@ describe("Residual P2 accessibility & layout hardening (#203)", () => {
         inputCapability="coarse"
         defaultResponsive={{ base: "drawer" }}
       >
-        <SysthemeHoverCardDemo />
+        <AdaptiveHoverCardDemo />
       </ResponsiveProvider>,
     )
     const row2AlwaysCoarse = page

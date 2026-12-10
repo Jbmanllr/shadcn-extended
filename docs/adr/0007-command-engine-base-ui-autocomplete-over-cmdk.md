@@ -1,9 +1,9 @@
 # ADR-0007: Command Engine — `@base-ui/react/autocomplete` over `cmdk`
 
-- **Status:** Accepted (amended by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md): embedded command core split from command dialog to preserve zero host `command.tsx` collision, and `virtualized` wired to `Autocomplete.Root` `items`/`filteredItems`; amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): rebranded to `SysthemeCommand` (`systheme-command`) as the sole documented standalone exception to Rule `1A`'s Breakpoint-adaptive prefix policy, paired with `SysthemeCommandDialog` (`systheme-command-dialog`))
+- **Status:** Accepted (amended by [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md): embedded command core split from command dialog to preserve zero host `command.tsx` collision, and `virtualized` wired to `Autocomplete.Root` `items`/`filteredItems`; amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): rebranded to `SysthemeCommand` (`systheme-command`) as the sole documented standalone exception to Rule `1A`'s Breakpoint-adaptive prefix policy, paired with `SysthemeCommandDialog` (`systheme-command-dialog`); amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): renames standalone `SysthemeCommand` to **`CommandPanel`** (`command-panel`, eliminating the sole Rule `1A` exception) and pairs it with **`AdaptiveCommandDialog`** (`adaptive-command-dialog`, composing `AdaptiveDialog` with default `0 B Sheet` and opt-in `sheetSurface`))
 - **Date:** 2026-12-01
 - **Source:** [Issue #17](https://github.com/Jbmanllr/shadcn-extended/issues/17), [Issue #9](https://github.com/Jbmanllr/shadcn-extended/issues/9)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)
 
 ## Context
 
@@ -27,3 +27,10 @@ Stock `shadcn/ui` `command.tsx` wraps `cmdk@1.1.1`, which pulls 4 non-tree-shaka
 ## ADR-0017 Amendments
 
 Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), `ResponsiveCommand` (`responsive-command`) is rebranded to **`SysthemeCommand`** (`systheme-command`, targeting `@ui/systheme-command*.tsx`, emitting `data-slot="systheme-command*"`, exporting `useSysthemeCommand`) as the sole documented standalone exception to Rule `1A`'s **Breakpoint**-adaptive prefix rule—preventing collisions with host `command.tsx` while pairing cleanly with **`SysthemeCommandDialog`** (`systheme-command-dialog`, composing `SysthemeDialog`), with a front-loaded `"Standalone Base UI Autocomplete command list (zero cmdk/Radix)..."` manifest description. The semantic boundary with `SysthemeFacetedFilter` remains unchanged.
+
+## ADR-0018 Amendments
+
+Per [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), the command engine adopts exception-free behavioral naming and surface-split defaults:
+
+- **Standalone `CommandPanel` (`command-panel`):** Replaces `SysthemeCommand` (`@ui/command-panel.tsx`, `@ui/command-panel-core.tsx`, `command-panel-demo`, `data-slot="command-panel*"`, exporting `useCommandPanel`), aligning with unprefixed standalone components (`TimePicker`, `FacetedFilter`, `Navbar`) while preserving zero `cmdk`, zero `@radix-ui/*`, and zero host `command.tsx` collision.
+- **Adaptive overlay `AdaptiveCommandDialog` (`adaptive-command-dialog`):** Replaces `SysthemeCommandDialog` (`data-slot="adaptive-command-dialog*"`, including `adaptive-command-dialog-page-trigger` and `adaptive-command-dialog-breadcrumb*`), composing `AdaptiveDialog` with default `0 B Sheet` and opt-in `sheetSurface`. The semantic boundary with `AdaptiveFacetedFilter` remains unchanged.

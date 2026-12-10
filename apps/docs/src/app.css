@@ -285,7 +285,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors responsive-overlay.manifest.json "css") */
+/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors sheet-surface & dialog-surface manifest "css") */
 @media (any-pointer: coarse) {
   :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
     content: "";
@@ -312,7 +312,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors responsive-overlay.manifest.json "css") */
+/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors surface manifest "css") */
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-overlay"],
   [data-slot="alert-dialog-overlay"] {
@@ -321,6 +321,14 @@ html[data-docs-scope="root"] {
     transition: none;
     transition-duration: 0s;
   }
+}
+
+/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018) */
+[data-adaptive-swapped][data-open],
+[data-adaptive-swapped][data-starting-style] {
+  animation: none;
+  animation-duration: 0s;
+  transition-duration: 0s;
 }
 
 /* Zero open/close animation on global ⌘K site search dialog and its backdrop */

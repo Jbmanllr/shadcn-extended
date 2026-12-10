@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 98 registry items across Tiers 1–3: 30 public UI components, 7 public hooks, and 30 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 119 registry items across Tiers 1–3: 34 public UI components, 10 public hooks, and 34 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -9,61 +9,68 @@ An open-source modular [Base UI](https://base-ui.com) adaptive component ecosyst
 Install any item directly via the `shadcn` CLI:
 
 ```bash
-pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog
+pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog
 ```
 
-Run the `@systheme/docs` public site, 93-component visual catalog (30 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
+Run the `@systheme/docs` public site, 97-component visual catalog (34 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (30 Public UI Components · 98 Registry Items)
+## Components (34 Public UI Components · 119 Registry Items)
 
-### Tier 1 — Core Overlays & Shared Responsive Engine (21 items)
+### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (41 items)
 
-- [SysthemeDialog](./docs/components/systheme-dialog.mdx) (`systheme-dialog`)
-- [SysthemePopover](./docs/components/systheme-popover.mdx) (`systheme-popover`)
-- [SysthemeDropdownMenu](./docs/components/systheme-dropdown-menu.mdx) (`systheme-dropdown-menu`)
-- [SysthemeSheet](./docs/components/systheme-sheet.mdx) (`systheme-sheet`)
+- [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
+- [ByInput](./docs/components/by-input.mdx) (`by-input`)
+- [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
+- [AlertDrawer](./docs/components/alert-drawer.mdx) (`alert-drawer`)
+- [AdaptiveDialog](./docs/components/adaptive-dialog.mdx) (`adaptive-dialog`)
+- [AdaptivePopover](./docs/components/adaptive-popover.mdx) (`adaptive-popover`)
+- [AdaptiveDropdownMenu](./docs/components/adaptive-dropdown-menu.mdx) (`adaptive-dropdown-menu`)
+- [AdaptiveSheet](./docs/components/adaptive-sheet.mdx) (`adaptive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (52 items)
+### Tier 2 — SaaS Pickers & Menus (53 items)
 
-- [SysthemeCombobox](./docs/components/systheme-combobox.mdx) (`systheme-combobox`)
-- [SysthemeCommand](./docs/components/systheme-command.mdx) (`systheme-command`)
-- [SysthemeCommandDialog](./docs/components/systheme-command-dialog.mdx) (`systheme-command-dialog`)
-- [SysthemeDatePicker](./docs/components/systheme-date-picker.mdx) (`systheme-date-picker`)
-- [SysthemeDateRangePicker](./docs/components/systheme-date-range-picker.mdx) (`systheme-date-range-picker`)
+- [AdaptiveCombobox](./docs/components/adaptive-combobox.mdx) (`adaptive-combobox`)
+- [CommandPanel](./docs/components/command-panel.mdx) (`command-panel`)
+- [AdaptiveCommandDialog](./docs/components/adaptive-command-dialog.mdx) (`adaptive-command-dialog`)
+- [AdaptiveDatePicker](./docs/components/adaptive-date-picker.mdx) (`adaptive-date-picker`)
+- [AdaptiveDateRangePicker](./docs/components/adaptive-date-range-picker.mdx) (`adaptive-date-range-picker`)
 - [TimePicker](./docs/components/time-picker.mdx) (`time-picker`)
-- [SysthemeTimePicker](./docs/components/systheme-time-picker.mdx) (`systheme-time-picker`)
+- [AdaptiveTimePicker](./docs/components/adaptive-time-picker.mdx) (`adaptive-time-picker`)
 - [TimeRangePicker](./docs/components/time-range-picker.mdx) (`time-range-picker`)
-- [SysthemeTimeRangePicker](./docs/components/systheme-time-range-picker.mdx) (`systheme-time-range-picker`)
+- [AdaptiveTimeRangePicker](./docs/components/adaptive-time-range-picker.mdx) (`adaptive-time-range-picker`)
 - [DateTimePicker](./docs/components/date-time-picker.mdx) (`date-time-picker`)
-- [SysthemeDateTimePicker](./docs/components/systheme-date-time-picker.mdx) (`systheme-date-time-picker`)
-- [SysthemeSelect](./docs/components/systheme-select.mdx) (`systheme-select`)
-- [SysthemeContextMenu](./docs/components/systheme-context-menu.mdx) (`systheme-context-menu`)
+- [AdaptiveDateTimePicker](./docs/components/adaptive-date-time-picker.mdx) (`adaptive-date-time-picker`)
+- [AdaptiveSelect](./docs/components/adaptive-select.mdx) (`adaptive-select`)
+- [AdaptiveContextMenu](./docs/components/adaptive-context-menu.mdx) (`adaptive-context-menu`)
 - [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.mdx) (`faceted-filter`)
-- [SysthemeFacetedFilter](./docs/components/systheme-faceted-filter.mdx) (`systheme-faceted-filter`)
-- [SysthemeFilters](./docs/components/systheme-filters.mdx) (`systheme-filters`)
+- [AdaptiveFacetedFilter](./docs/components/adaptive-faceted-filter.mdx) (`adaptive-faceted-filter`)
+- [AdaptiveFilters](./docs/components/adaptive-filters.mdx) (`adaptive-filters`)
 
 ### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (25 items)
 
 - [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.mdx) (`hybrid-tooltip`)
-- [SysthemeAlertDialog](./docs/components/systheme-alert-dialog.mdx) (`systheme-alert-dialog`)
-- [SysthemeHoverCard & SysthemeLinkHoverCard](./docs/components/systheme-hover-card.mdx) (`systheme-hover-card`)
-- [SysthemeBreadcrumb](./docs/components/systheme-breadcrumb.mdx) (`systheme-breadcrumb`)
-- [SysthemeNavigationMenu](./docs/components/systheme-navigation-menu.mdx) (`systheme-navigation-menu`)
-- [SysthemeMenubar](./docs/components/systheme-menubar.mdx) (`systheme-menubar`)
-- [SysthemeActionBar](./docs/components/systheme-action-bar.mdx) (`systheme-action-bar`)
-- [SysthemeInspector](./docs/components/systheme-inspector.mdx) (`systheme-inspector`)
+- [AdaptiveAlertDialog](./docs/components/adaptive-alert-dialog.mdx) (`adaptive-alert-dialog`)
+- [AdaptiveHoverCard & AdaptiveLinkHoverCard](./docs/components/adaptive-hover-card.mdx) (`adaptive-hover-card`)
+- [AdaptiveBreadcrumb](./docs/components/adaptive-breadcrumb.mdx) (`adaptive-breadcrumb`)
+- [AdaptiveNavigationMenu](./docs/components/adaptive-navigation-menu.mdx) (`adaptive-navigation-menu`)
+- [AdaptiveMenubar](./docs/components/adaptive-menubar.mdx) (`adaptive-menubar`)
+- [AdaptiveActionBar](./docs/components/adaptive-action-bar.mdx) (`adaptive-action-bar`)
+- [AdaptiveInspector](./docs/components/adaptive-inspector.mdx) (`adaptive-inspector`)
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 
-### Public Hooks (7 hooks)
+### Public Hooks (10 hooks)
 
 - `use-responsive-surface` (Tier 1)
 - `use-input-capability` (Tier 1)
+- `use-adaptive-overlay` (Tier 1)
+- `use-adaptive-selection` (Tier 1)
+- `use-overlay-outside-dismiss` (Tier 1)
 - `use-async-facet-items` (Tier 2)
 - `use-virtual-facet-list` (Tier 2)
 - `use-scroll-state` (Tier 3)
@@ -76,7 +83,7 @@ pnpm dev
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0017](./docs/adr/0017-systheme-modular-architecture-and-rebrand.md), proposed [ADR-0018](./docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0018](./docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md))
 - Repository: [Jbmanllr/systheme](https://github.com/Jbmanllr/systheme)
 
 ## Verification

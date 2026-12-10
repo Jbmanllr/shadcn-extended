@@ -56,7 +56,7 @@
     }
   ],
   "categories": ["overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `SysthemeDateTimePicker`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `AdaptiveDateTimePicker`.",
   "meta": {
     "base": "base",
     "tier": 2

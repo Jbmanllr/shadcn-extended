@@ -15,6 +15,7 @@ import {
   areResponsiveInputsEqual,
   buildTransitionQueries,
   cloneAndFreezeResponsiveInput,
+  compileBreakpointTierTable,
   compileResponsiveTable,
   getResolvedSurfaceEdge,
   resolveAdaptedSurfaceVariant,
@@ -265,7 +266,7 @@ describe("compileResponsiveTable Resolution Cascade", () => {
     expect(compiled.table.lg).toEqual({ surface: "popover" })
   })
 
-  it("handles 2-way SysthemeSheet and same-Surface Edge Direction morphing", () => {
+  it("handles 2-way AdaptiveSheet and same-Surface Edge Direction morphing", () => {
     const shorthand = compileResponsiveTable<"sheet" | "drawer">("md", "sheet")
     expect(shorthand.transitions).toEqual(["md"])
     expect(shorthand.table.base).toEqual({
@@ -612,7 +613,8 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
 
     // Repeated call reuses cached :root values with zero additional getComputedStyle / getPropertyValue calls.
     const second = buildTransitionQueries(["md", "lg"], responsiveBreakpoints)
-    expect(second).toEqual(first)
+    expect(second).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
     expect(getComputedStyle).toHaveBeenCalledTimes(1)
     expect(getPropertyValue).toHaveBeenCalledTimes(2)
     expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
@@ -1382,6 +1384,97 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdapte
     // Prototype keys must not leak from plain breakpoints objects into buildTransitionQueries
     const queries = buildTransitionQueries(["toString"], { sm: "40rem" })
     expect(queries).toEqual([{ tier: "toString", query: "(min-width: 0px)" }])
+  })
+
+  it("compiles and caches shared frozen tier-name tables via compileBreakpointTierTable (undefined inherits, null is explicit, below lowest is null)", () => {
+    const first = compileBreakpointTierTable({ base: "cards", md: "table" })
+    const second = compileBreakpointTierTable({
+      base: 1,
+      sm: undefined,
+      md: null,
+    })
+
+    // Same present tiers share one frozen table object regardless of values
+    expect(second).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+    expect(Object.isFrozen(first.table)).toBe(true)
+    expect(Object.isFrozen(first.transitions)).toBe(true)
+    expect(first.transitions).toEqual(["md"])
+    expect(first.table).toEqual({
+      base: "base",
+      sm: "base",
+      md: "md",
+      lg: "md",
+      xl: "md",
+      "2xl": "md",
+    })
+
+    // Below lowest configured Breakpoint resolves to null (no Drawer fallback)
+    const desktopOnly = compileBreakpointTierTable({
+      md: "desktop",
+      xl: "wide",
+    })
+    expect(desktopOnly.transitions).toEqual(["md", "xl"])
+    expect(desktopOnly.table).toEqual({
+      base: null,
+      sm: null,
+      md: "md",
+      lg: "md",
+      xl: "xl",
+      "2xl": "xl",
+    })
+
+    // Empty map has zero transitions and resolves to null everywhere
+    const empty = compileBreakpointTierTable({})
+    expect(empty.transitions).toEqual([])
+    expect(empty.table).toEqual({
+      base: null,
+      sm: null,
+      md: null,
+      lg: null,
+      xl: null,
+      "2xl": null,
+    })
+
+    // Custom Breakpoints cache independently per breakpoints config object
+    const customBreakpoints = Object.freeze({ xs: "30rem", wide: "80rem" })
+    const customFirst = compileBreakpointTierTable(
+      { base: "compact", wide: "full" },
+      customBreakpoints,
+    )
+    const customSecond = compileBreakpointTierTable(
+      { base: "other", xs: undefined, wide: null },
+      customBreakpoints,
+    )
+    expect(customSecond).toBe(customFirst)
+    expect(customFirst.transitions).toEqual(["wide"])
+    expect(customFirst.table).toEqual({
+      base: "base",
+      xs: "base",
+      wide: "wide",
+    })
+
+    // SSR buildTransitionQueries caches frozen results by (breakpoints, transitions)
+    const ssrFirst = buildTransitionQueries(
+      customFirst.transitions,
+      customBreakpoints,
+    )
+    const ssrSecond = buildTransitionQueries(["wide"], customBreakpoints)
+    expect(ssrSecond).toBe(ssrFirst)
+    expect(Object.isFrozen(ssrFirst)).toBe(true)
+    expect(ssrFirst).toEqual([{ tier: "wide", query: "(min-width: 80rem)" }])
+
+    // Unknown Breakpoint keys emit a deduplicated dev warning and are ignored
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    compileBreakpointTierTable({ base: "ok", bogusTier: "ignored" })
+    compileBreakpointTierTable({ base: "ok", bogusTier: "ignored" })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogusTier")
+
+    warnSpy.mockClear()
+    vi.stubEnv("NODE_ENV", "production")
+    compileBreakpointTierTable({ base: "ok", prodBogusTier: "ignored" })
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 
   it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {

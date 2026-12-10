@@ -8,14 +8,15 @@ import {
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
 } from "@/components/ui/responsive-picker-frame"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemePopover,
-  SysthemePopoverContent,
-  SysthemePopoverDescription,
-  SysthemePopoverHeader,
-  SysthemePopoverTitle,
-  SysthemePopoverTrigger,
-} from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -134,8 +135,9 @@ function MultiSelectPickerHarness({
         data-draft={commit.state.value.join(",")}
         data-open={String(open)}
       />
-      <SysthemePopover
+      <AdaptivePopover
         responsive={responsive}
+        sheetSurface={sheetSurface}
         open={open}
         onOpenChange={(nextOpen, details) => {
           commit.handleOpenChange(nextOpen, details)
@@ -144,10 +146,10 @@ function MultiSelectPickerHarness({
           }
         }}
       >
-        <SysthemePopoverTrigger data-testid="open-picker">
+        <AdaptivePopoverTrigger data-testid="open-picker">
           Open Picker ({commit.state.committedValue.length})
-        </SysthemePopoverTrigger>
-        <SysthemePopoverContent
+        </AdaptivePopoverTrigger>
+        <AdaptivePopoverContent
           ref={popupRef}
           className="p-0"
           data-testid="picker-content"
@@ -157,12 +159,12 @@ function MultiSelectPickerHarness({
             edge={commit.meta.edge}
           >
             <ResponsivePickerHeader>
-              <SysthemePopoverHeader>
-                <SysthemePopoverTitle>Select tags</SysthemePopoverTitle>
-                <SysthemePopoverDescription>
+              <AdaptivePopoverHeader>
+                <AdaptivePopoverTitle>Select tags</AdaptivePopoverTitle>
+                <AdaptivePopoverDescription>
                   Choose one or more tags.
-                </SysthemePopoverDescription>
-              </SysthemePopoverHeader>
+                </AdaptivePopoverDescription>
+              </AdaptivePopoverHeader>
             </ResponsivePickerHeader>
             <ResponsivePickerScrollBody>
               <div className="flex flex-col gap-1 p-3">
@@ -217,8 +219,8 @@ function MultiSelectPickerHarness({
               <SelectionCommitFooter visibility={footerVisibility} />
             )}
           </ResponsivePickerFrame>
-        </SysthemePopoverContent>
-      </SysthemePopover>
+        </AdaptivePopoverContent>
+      </AdaptivePopover>
     </SelectionCommitProvider>
   )
 }
@@ -280,8 +282,9 @@ function DateRangeImmediateHarness({
   return (
     <SelectionCommitProvider value={commit.contextValue}>
       <ContextConsumerReadout />
-      <SysthemePopover
+      <AdaptivePopover
         responsive={responsive}
+        sheetSurface={sheetSurface}
         open={open}
         onOpenChange={(nextOpen, details) => {
           commit.handleOpenChange(nextOpen, details)
@@ -290,18 +293,18 @@ function DateRangeImmediateHarness({
           }
         }}
       >
-        <SysthemePopoverTrigger data-testid="open-range">
+        <AdaptivePopoverTrigger data-testid="open-range">
           Open Range
-        </SysthemePopoverTrigger>
-        <SysthemePopoverContent className="p-0">
+        </AdaptivePopoverTrigger>
+        <AdaptivePopoverContent className="p-0">
           <ResponsivePickerFrame
             surface={commit.meta.activeSurface}
             edge={commit.meta.edge}
           >
             <ResponsivePickerHeader>
-              <SysthemePopoverHeader>
-                <SysthemePopoverTitle>Date range</SysthemePopoverTitle>
-              </SysthemePopoverHeader>
+              <AdaptivePopoverHeader>
+                <AdaptivePopoverTitle>Date range</AdaptivePopoverTitle>
+              </AdaptivePopoverHeader>
             </ResponsivePickerHeader>
             <ResponsivePickerScrollBody>
               <div className="flex gap-2 p-3">
@@ -327,8 +330,8 @@ function DateRangeImmediateHarness({
             </ResponsivePickerScrollBody>
             <SelectionCommitFooter />
           </ResponsivePickerFrame>
-        </SysthemePopoverContent>
-      </SysthemePopover>
+        </AdaptivePopoverContent>
+      </AdaptivePopover>
     </SelectionCommitProvider>
   )
 }

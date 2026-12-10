@@ -15,16 +15,17 @@ import {
 } from "./lib/core-purity-invariants.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
+  SINGLE_INSET_SHELL_OWNERS,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
 import {
@@ -75,7 +76,6 @@ export {
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
   validateNoMergePropsUndefinedKeys,
-  validateNonModalHasCssSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -84,6 +84,7 @@ export {
   validatePickerZoneNoInsetOverride,
   validateRegistryJsonFreshness,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 }
 
@@ -113,10 +114,7 @@ const VALID_MANIFEST_ITEM_TYPES = new Set([
 
 const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
-const SHARED_INTERNAL_UI_ALLOWLIST = new Set([
-  "responsive-menu-parts",
-  "faceted-filter-core",
-])
+const SHARED_INTERNAL_UI_ALLOWLIST = new Set(["faceted-filter-core"])
 
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/
@@ -1499,37 +1497,52 @@ export function runRegistryInvariants() {
     }
   }
 
-  const responsiveOverlayManifest = loadedManifestByRelPath.get(
-    "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-  )
-  const responsiveOverlaySource = registrySourceByRelPath.get(
-    "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-  )
-  const systhemeDialogSource = registrySourceByRelPath.get(
-    "registry/shadcn/ui/overlays/systheme-dialog.tsx",
-  )
-  if (
-    responsiveOverlayManifest !== undefined &&
-    responsiveOverlaySource !== undefined &&
-    systhemeDialogSource !== undefined
-  ) {
-    errors.push(
-      ...validateNonModalHasCssSync(
-        responsiveOverlayManifest,
-        responsiveOverlaySource,
-        systhemeDialogSource,
-        indexCssSource,
-        {
-          parsedOverlaySource: parsedSourceByRelPath.get(
-            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          ),
-          parsedDialogSource: parsedSourceByRelPath.get(
-            "registry/shadcn/ui/overlays/systheme-dialog.tsx",
-          ),
-        },
-      ),
-    )
+  for (const ownerRelPath of SINGLE_INSET_SHELL_OWNERS.keys()) {
+    if (!registrySourceByRelPath.has(ownerRelPath)) {
+      errors.push(
+        `[single-inset-padding-owner] Missing required split single-inset owner module ${ownerRelPath}.`,
+      )
+    }
   }
+
+  errors.push(
+    ...validateSplitSurfaceCssGovernance({
+      drawerManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+      ),
+      sheetManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+      ),
+      dialogManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+      ),
+      popoverManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+      ),
+      alertDrawerManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+      ),
+      drawerKeyboardShellManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+      ),
+      alertDrawerOverlayManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+      ),
+      sheetSource: registrySourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      ),
+      dialogSource: registrySourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+      ),
+      indexCssSource,
+      parsedSheetSource: parsedSourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+      ),
+      parsedDialogSource: parsedSourceByRelPath.get(
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+      ),
+    }),
+  )
 
   errors.push(
     ...validateCrossTargetIsolation(loadedManifestEntries, {
@@ -1550,6 +1563,10 @@ export function runRegistryInvariants() {
   if (typeof indexCssSource === "string") {
     errors.push(
       ...validateManifestCssMirrorSync(loadedManifestEntries, indexCssSource),
+    )
+  } else {
+    errors.push(
+      `[non-modal-has-css-sync] Missing required stylesheet src/index.css for manifest CSS mirror sync.`,
     )
   }
 

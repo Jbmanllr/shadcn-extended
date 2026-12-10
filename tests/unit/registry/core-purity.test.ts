@@ -8,7 +8,11 @@ import {
   validateCoreTargetAgnosticPurity,
   validateCrossTargetIsolation,
 } from "../../../scripts/lib/core-purity-invariants.mjs"
-import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  validateCapabilityIsolation,
+} from "../../../scripts/lib/capability-isolation.mjs"
+import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
   REGISTRY_CORE_DIR,
   registryPathToConsumerAlias,
@@ -102,7 +106,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     // Capability isolation also rejects the 3 canonical icon libraries on icon-free items
     const iconIsolationErrors = validateCapabilityIsolation([
       {
-        name: "responsive-overlay",
+        name: "drawer-surface",
         type: "registry:ui",
         dependencies: [
           "@hugeicons/core-free-icons",
@@ -112,7 +116,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         registryDependencies: [],
         files: [
           {
-            path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+            path: "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
             content: [
               'import { SearchIcon } from "@hugeicons/core-free-icons"',
               'import { RiSearchLine } from "@remixicon/react"',
@@ -405,7 +409,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         files: [
           { path: "registry/core/hooks/bad-core.ts", type: "registry:hook" },
           {
-            path: "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+            path: "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
             type: "registry:ui",
           },
         ],
@@ -669,14 +673,14 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     ).toBe("@/hooks/use-responsive-surface")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+        "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
       ),
-    ).toBe("@/components/ui/systheme-dialog")
+    ).toBe("@/components/ui/adaptive-dialog")
     expect(
       registryPathToConsumerAlias(
-        "registry/shadcn/examples/overlays/systheme-dialog-demo.tsx",
+        "registry/shadcn/examples/overlays/adaptive-dialog-demo.tsx",
       ),
-    ).toBe("@/components/systheme-dialog-demo")
+    ).toBe("@/components/adaptive-dialog-demo")
     expect(
       registryPathToConsumerAlias("registry/base/lib/responsive-engine.ts"),
     ).toBeNull()
@@ -784,5 +788,104 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       allErrors.push(...validateCoreTargetAgnosticPurity(src, rel))
     }
     expect(allErrors).toEqual([])
+  })
+
+  it("enforces Brick 1 capability isolation: adaptive has 0 Input Capability / UI deps and by-input has 0 responsive-engine / Breakpoint / UI deps", () => {
+    const assembled = assembleRegistryObject()
+    const itemsByName = new Map(
+      assembled.items.map((item) => [String(item.name), item] as const),
+    )
+
+    expect(
+      validateCapabilityIsolation(itemsByName, {
+        rootDir: ROOT_DIR,
+        strictRuleKeys: true,
+      }),
+    ).toEqual([])
+
+    const adaptiveGraph = resolveTransitiveRegistryGraph(
+      "adaptive",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(adaptiveGraph.found).toBe(true)
+    expect(
+      adaptiveGraph.registryDependencies.has("use-responsive-surface"),
+    ).toBe(true)
+    for (const forbidden of [
+      "use-input-capability",
+      "responsive-overlay",
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+    ]) {
+      expect(adaptiveGraph.registryDependencies.has(forbidden)).toBe(false)
+    }
+
+    const byInputGraph = resolveTransitiveRegistryGraph(
+      "by-input",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(byInputGraph.found).toBe(true)
+    expect(byInputGraph.registryDependencies.has("use-input-capability")).toBe(
+      true,
+    )
+    for (const forbidden of [
+      "responsive-engine",
+      "use-responsive-surface",
+      "responsive-overlay",
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+    ]) {
+      expect(byInputGraph.registryDependencies.has(forbidden)).toBe(false)
+    }
+
+    // Negative controls: poisoned adaptive / by-input graphs must fail loud
+    const poisoned = [
+      {
+        name: "adaptive",
+        type: "registry:ui",
+        dependencies: ["cn"],
+        registryDependencies: [
+          "Jbmanllr/systheme/use-input-capability",
+          "dialog",
+          "drawer",
+        ],
+        files: [],
+      },
+      {
+        name: "by-input",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react"],
+        registryDependencies: [
+          "Jbmanllr/systheme/responsive-engine",
+          "Jbmanllr/systheme/use-responsive-surface",
+          "sheet",
+        ],
+        files: [],
+      },
+    ]
+    const errors = validateCapabilityIsolation(poisoned)
+    for (const token of ["use-input-capability", "dialog", "drawer", "cn"]) {
+      expect(
+        errors.some((e) => e.includes('"adaptive"') && e.includes(token)),
+        `Expected adaptive isolation violation for ${token}`,
+      ).toBe(true)
+    }
+    for (const token of [
+      "responsive-engine",
+      "use-responsive-surface",
+      "sheet",
+      "@base-ui/react",
+    ]) {
+      expect(
+        errors.some((e) => e.includes('"by-input"') && e.includes(token)),
+        `Expected by-input isolation violation for ${token}`,
+      ).toBe(true)
+    }
   })
 })

@@ -1,0 +1,34 @@
+{
+  "name": "command-panel",
+  "type": "registry:ui",
+  "title": "Command Panel",
+  "description": "Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "input-group",
+    "kbd",
+    "separator",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/picker-value-utils",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/command-panel-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/command-panel-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/command-panel.tsx",
+      "type": "registry:ui",
+      "target": "@ui/command-panel.tsx"
+    }
+  ],
+  "categories": ["command", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Install `adaptive-command-dialog` when you need a 3-way modal command palette (`Dialog`/`Drawer`/`Sheet`), global shortcuts, or nested sub-pages.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -30,9 +30,9 @@ import {
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
-  validateNonModalHasCssSync,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
+  validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import {
   validateManifestCssMirrorSync,
@@ -900,48 +900,58 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
   })
 })
 
+function loadSplitSurfaceManifests() {
+  const read = (relPath: string) =>
+    JSON.parse(fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")) as Record<
+      string,
+      unknown
+    >
+  return {
+    drawerManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+    ),
+    sheetManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+    ),
+    dialogManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+    ),
+    popoverManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
+    ),
+    alertDrawerManifest: read(
+      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+    ),
+    drawerKeyboardShellManifest: read(
+      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+    ),
+    alertDrawerOverlayManifest: read(
+      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+    ),
+  }
+}
+
 describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
-  it("verifies real responsive-overlay.manifest.json and navbar.manifest.json css entries are mirrored in src/index.css", () => {
-    const overlayManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as Record<string, unknown>
-    const navbarManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as Record<string, unknown>
+  it("verifies real split surface manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
+    const splitSurfacePaths = [
+      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
+      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
+      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+      "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
+    ] as const
+    const manifestEntries = splitSurfacePaths.map((relPath) => ({
+      relPath,
+      item: JSON.parse(
+        fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
+      ) as Record<string, unknown>,
+    }))
     const indexCss = fs.readFileSync(
       path.join(ROOT_DIR, "src/index.css"),
       "utf8",
     )
 
-    expect(
-      validateManifestCssMirrorSync(
-        [
-          {
-            relPath:
-              "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
-            item: overlayManifest,
-          },
-          {
-            relPath:
-              "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
-            item: navbarManifest,
-          },
-        ],
-        indexCss,
-      ),
-    ).toEqual([])
+    expect(validateManifestCssMirrorSync(manifestEntries, indexCss)).toEqual([])
   })
 
   it("rejects missing, commented-out, at-rule-mismatched, or declaration-drifted manifest css rules in src/index.css", () => {
@@ -1026,12 +1036,12 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
         }
       }
     `
-    const syncErrors = validateNonModalHasCssSync(
-      unlayeredManifest,
-      `export function A() { return null }`,
-      `export function B() { return null }`,
-      layeredIndexCss,
-    )
+    const syncErrors = validateSplitSurfaceCssGovernance({
+      ...loadSplitSurfaceManifests(),
+      sheetSource: `export function A() { return null }`,
+      dialogSource: `export function B() { return null }`,
+      indexCssSource: layeredIndexCss,
+    })
     expect(syncErrors).toHaveLength(1)
     expect(syncErrors[0]).toContain("[non-modal-has-css-sync]")
 
@@ -1155,14 +1165,22 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       ),
     ).toEqual([])
 
-    // validateNonModalHasCssSync owns non-modal :has(~) sync and raw Dialog checks only (no duplicate :root/.dark errors).
+    // validateSplitSurfaceCssGovernance owns non-modal :has(~) sync and raw Dialog checks only (no duplicate :root/.dark errors).
+    const splitManifests = loadSplitSurfaceManifests()
     expect(
-      validateNonModalHasCssSync(
-        manifestWithThemeSelectors,
-        `export function A() { return null }`,
-        `export function B() { return null }`,
-        `[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }`,
-      ),
+      validateSplitSurfaceCssGovernance({
+        ...splitManifests,
+        sheetManifest: {
+          ...splitManifests.sheetManifest,
+          css: {
+            ":root": { "--custom": "1" },
+            ...(splitManifests.sheetManifest.css as Record<string, unknown>),
+          },
+        },
+        sheetSource: `export function A() { return null }`,
+        dialogSource: `export function B() { return null }`,
+        indexCssSource: `[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }`,
+      }),
     ).toEqual([])
   })
 })
@@ -1235,9 +1253,9 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
       "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
       "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
-      "registry/shadcn/ui/pickers/time/systheme-time-range-picker.tsx",
+      "registry/shadcn/ui/pickers/time/adaptive-time-range-picker.tsx",
       "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-      "registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo.tsx",
+      "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
       "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {
@@ -1917,29 +1935,43 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       })
       expect(capErrors.some((err) => err.includes("lucide-react"))).toBe(true)
 
-      // validateNonModalHasCssSync reuses pre-parsed ASTs directly
+      // validateSplitSurfaceCssGovernance reuses pre-parsed ASTs directly
       const preParsedBadDialog = parseWithParents(
         'import { Dialog } from "@base-ui/react/dialog"\nexport const X = () => <Dialog.Portal />\n',
-        "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
       )
-      const nonModalErrors = validateNonModalHasCssSync(
-        {
-          css: {
-            '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])':
-              { display: "none" },
-          },
-        },
-        "",
-        "",
-        undefined,
-        {
-          parsedOverlaySource: parseWithParents(
-            "export const ok = 1\n",
-            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          ),
-          parsedDialogSource: preParsedBadDialog,
-        },
-      )
+      const nonModalErrors = validateSplitSurfaceCssGovernance({
+        drawerManifest: assembled.items.find(
+          (item) => item.name === "drawer-surface",
+        ) as Record<string, unknown> | undefined,
+        sheetManifest: assembled.items.find(
+          (item) => item.name === "sheet-surface",
+        ) as Record<string, unknown> | undefined,
+        dialogManifest: assembled.items.find(
+          (item) => item.name === "dialog-surface",
+        ) as Record<string, unknown> | undefined,
+        popoverManifest: assembled.items.find(
+          (item) => item.name === "popover-surface",
+        ) as Record<string, unknown> | undefined,
+        alertDrawerManifest: assembled.items.find(
+          (item) => item.name === "alert-drawer-surface",
+        ) as Record<string, unknown> | undefined,
+        drawerKeyboardShellManifest: assembled.items.find(
+          (item) => item.name === "drawer-keyboard-shell",
+        ) as Record<string, unknown> | undefined,
+        alertDrawerOverlayManifest: assembled.items.find(
+          (item) => item.name === "alert-drawer",
+        ) as Record<string, unknown> | undefined,
+        sheetSource: "",
+        dialogSource: "",
+        indexCssSource:
+          '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
+        parsedSheetSource: parseWithParents(
+          "export const ok = 1\n",
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+        ),
+        parsedDialogSource: preParsedBadDialog,
+      })
       expect(nonModalErrors.some((err) => err.includes("Dialog.Portal"))).toBe(
         true,
       )

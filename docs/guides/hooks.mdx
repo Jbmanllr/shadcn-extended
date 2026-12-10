@@ -1,40 +1,46 @@
 ---
 title: Standalone Hooks
-description: Reference for all 7 standalone public hooks across responsive surfaces, pointer capability, facets, scroll, and keyboard insets.
+description: Reference for all 10 standalone public hooks across responsive surfaces, stock composition, input capability, facets, scroll, and keyboard insets.
 ---
 
-`shadcn-systheme` exports **7 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **10 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components—including Brick 2 hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useOverlayOutsideDismiss`) for composing unmodified stock `@/components/ui/*` primitives directly.
 
-| Hook                     | Tier   | Responsibility                                                                                   |
-| ------------------------ | ------ | ------------------------------------------------------------------------------------------------ |
-| `use-responsive-surface` | Tier 1 | Compiles **Resolution Cascade** tables and subscribes to minimal media-query transitions         |
-| `use-input-capability`   | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)` |
-| `use-async-facet-items`  | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection           |
-| `use-virtual-facet-list` | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options              |
-| `use-scroll-state`       | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars    |
-| `use-nav-indicator`      | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties    |
-| `use-virtual-keyboard`   | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards       |
+| Hook                          | Tier   | Responsibility                                                                                        |
+| ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| `use-responsive-surface`      | Tier 1 | Compiles **Resolution Cascade** tables, `useBreakpointValue`, and minimal media-query subscriptions   |
+| `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`      |
+| `use-adaptive-overlay`        | Tier 1 | Hardened two-phase **Surface Swap** controller with prop-getters for unmodified stock overlays        |
+| `use-adaptive-selection`      | Tier 1 | Strictly typed **Selection Reconciliation** hook for unmodified stock `Tabs ↔ Accordion` pairs        |
+| `use-overlay-outside-dismiss` | Tier 1 | Opt-in `O(depth)` outside-press dismissal hook guarding mixed `Dialog` / `Drawer` `trap-focus` stacks |
+| `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
+| `use-virtual-facet-list`      | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options                   |
+| `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars         |
+| `use-nav-indicator`           | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties         |
+| `use-virtual-keyboard`        | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards            |
 
 ---
 
 ## `use-responsive-surface`
 
-Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes.
+Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes. Also exports `useBreakpointValue(map)` for arbitrary typed non-JSX responsive values backed by the shared `createBreakpointConfigCache`.
 
 <InstallTabs name="use-responsive-surface" />
 
 ```tsx
 "use client"
 
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  useBreakpointValue,
+  useResponsiveSurface,
+} from "@/hooks/use-responsive-surface"
 
 export function CustomPanel() {
   const resolved = useResponsiveSurface(
     { base: "drawer", sm: "sheet-left", lg: "dialog" },
     "dialog",
   )
-  // resolved: { surface: "drawer" | "sheet" | "dialog", edge?, swipeDirection? }
-  return <div data-surface={resolved.surface} />
+  const columns = useBreakpointValue({ base: 1, sm: 2, lg: 4 })
+  return <div data-surface={resolved.surface} data-columns={columns} />
 }
 ```
 
@@ -80,9 +86,185 @@ export function PointerSummary() {
 
 ---
 
+## `use-adaptive-overlay`
+
+Brick 2 hardened two-phase **Surface Swap** controller (`0 B` UI primitives) for composing directly with unmodified stock `@/components/ui/*` overlays (`Dialog`, `Drawer`, `Sheet`, `Popover`, `AlertDialog`) plus additive bricks (`DrawerKeyboardShell`, `AlertDrawer`):
+
+- Exposes composable prop-getters (`getRootProps()`, `getTriggerProps()`, `getContentProps()`) that merge consumer event handlers and refs cleanly.
+- Suppresses the departing root's `FloatingFocusManager` `returnFocus` microtask before unmount and stamps `data-adaptive-swapped` to prevent enter-animation replay across live **Surface Swaps**.
+- Tracks monotonic `{ hostGeneration, transitionGeneration }` lifecycles so `onOpenChangeComplete(true)` never duplicates on live swaps and `onOpenChangeComplete(false)` flushes cleanly when a swap or reopen interrupts an in-flight exit.
+- Consumes `createAdaptiveOverlayHandle` via inverted external-store subscription, bundling **`0 B`** `adaptive-handle` automatically whenever `handle` is not imported.
+
+<InstallTabs name="use-adaptive-overlay" />
+
+```tsx
+"use client"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+
+export function CustomStockDialogDrawer() {
+  const { surface, edge } = useResponsiveSurface("md", "dialog")
+  const overlay = useAdaptiveOverlay({ surface })
+
+  if (surface === "drawer") {
+    return (
+      <Drawer {...overlay.getRootProps()} swipeDirection="down" showSwipeHandle>
+        <DrawerTrigger
+          {...overlay.getTriggerProps()}
+          render={<Button variant="outline" />}
+        >
+          Edit Profile
+        </DrawerTrigger>
+        <DrawerKeyboardShell {...overlay.getContentProps()} edge={edge}>
+          <DrawerHeader>
+            <DrawerTitle>Edit Profile</DrawerTitle>
+            <DrawerDescription>
+              Stock Drawer + DrawerKeyboardShell.
+            </DrawerDescription>
+          </DrawerHeader>
+        </DrawerKeyboardShell>
+      </Drawer>
+    )
+  }
+
+  return (
+    <Dialog {...overlay.getRootProps()}>
+      <DialogTrigger
+        {...overlay.getTriggerProps()}
+        render={<Button variant="outline" />}
+      >
+        Edit Profile
+      </DialogTrigger>
+      <DialogContent {...overlay.getContentProps()}>
+        <DialogHeader>
+          <DialogTitle>Edit Profile</DialogTitle>
+          <DialogDescription>Unmodified stock Dialog.</DialogDescription>
+        </DialogHeader>
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+<auto-type-table
+  path="registry/core/hooks/use-adaptive-overlay.ts"
+  name="UseAdaptiveOverlayOptions"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-adaptive-overlay.ts"
+  name="UseAdaptiveOverlayResult"
+/>
+
+---
+
+## `use-adaptive-selection`
+
+Brick 2 strictly typed **Selection Reconciliation** hook (`T extends string | number`, `0 B` UI primitives) for pairing unmodified stock `@/components/ui/tabs` and `@/components/ui/accordion` across **Breakpoints** (for example with `<Adaptive>`):
+
+- Exposes composable `getTabsProps()` and `getAccordionProps()` prop-getters.
+- Enforces `defaultValue` or `fallbackValue` when uncontrolled so Base UI `Tabs` never flips from uncontrolled to controlled mid-session.
+- Supports `emptyPolicy: "keep-last" | "allow-null"` (default `"keep-last"`) and `multiPolicy: "single" | "preserve-on-return"` (default `"single"`) alongside synchronous cancelable `details.isCanceled` vetoes.
+
+<InstallTabs name="use-adaptive-selection" />
+
+```tsx
+"use client"
+
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+
+type SectionId = "account" | "billing" | "security"
+
+export function ResponsiveSettings() {
+  const selection = useAdaptiveSelection<SectionId>({
+    defaultValue: "account",
+    emptyPolicy: "keep-last",
+    multiPolicy: "preserve-on-return",
+  })
+
+  return (
+    <Adaptive
+      base={
+        <Accordion multiple {...selection.getAccordionProps()}>
+          <AccordionItem value="account">
+            <AccordionTrigger>Account</AccordionTrigger>
+            <AccordionContent>Profile settings</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="billing">
+            <AccordionTrigger>Billing</AccordionTrigger>
+            <AccordionContent>Plan and invoices</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      }
+      md={
+        <Tabs {...selection.getTabsProps()}>
+          <TabsList>
+            <TabsTrigger value="account">Account</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
+          </TabsList>
+          <TabsContent value="account">Profile settings</TabsContent>
+          <TabsContent value="billing">Plan and invoices</TabsContent>
+        </Tabs>
+      }
+    />
+  )
+}
+```
+
+<auto-type-table
+  path="registry/core/hooks/use-adaptive-selection.ts"
+  name="UseAdaptiveSelectionOptions"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-adaptive-selection.ts"
+  name="UseAdaptiveSelectionResult"
+/>
+
+---
+
+## `use-overlay-outside-dismiss`
+
+Opt-in capture-phase outside-press dismissal hook (`0 B` when unused) for `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting—zero `document.querySelectorAll` scans on `pointerdown`.
+
+<InstallTabs name="use-overlay-outside-dismiss" />
+
+<auto-type-table
+  path="registry/core/hooks/use-overlay-outside-dismiss.ts"
+  name="UseOverlayOutsideDismissOptions"
+/>
+
+---
+
 ## `use-async-facet-items`
 
-Manages async (or sync) option loading for `FacetedFilter` and `SysthemeFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
+Manages async (or sync) option loading for `FacetedFilter` and `AdaptiveFacetedFilter` with debounced querying, per-instance LRU + TTL caching, cursor pagination (`loadMore()`), stale-request cancellation via `AbortSignal`, SWR-style `keepPreviousData`, and a ready-to-spread `filterProps` bag.
 
 <InstallTabs name="use-async-facet-items" />
 
@@ -162,12 +344,12 @@ Drives `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-ind
 <InstallTabs name="use-nav-indicator" />
 
 <auto-type-table
-  path="registry/core/hooks/use-nav-indicator.ts"
+  path="registry/core/hooks/navigation/use-nav-indicator.ts"
   name="UseNavIndicatorOptions"
 />
 
 <auto-type-table
-  path="registry/core/hooks/use-nav-indicator.ts"
+  path="registry/core/hooks/navigation/use-nav-indicator.ts"
   name="UseNavIndicatorReturn"
 />
 
@@ -180,11 +362,11 @@ Tracks software keyboard occlusion via `window.visualViewport` and `resizes-cont
 <InstallTabs name="use-virtual-keyboard" />
 
 <auto-type-table
-  path="registry/core/hooks/use-virtual-keyboard.ts"
+  path="registry/core/hooks/navigation/use-virtual-keyboard.ts"
   name="UseVirtualKeyboardOptions"
 />
 
 <auto-type-table
-  path="registry/core/hooks/use-virtual-keyboard.ts"
+  path="registry/core/hooks/navigation/use-virtual-keyboard.ts"
   name="UseVirtualKeyboardReturn"
 />

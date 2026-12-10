@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["picker", "foundation"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `SysthemeSelect`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `AdaptiveSelect`.",
   "meta": {
     "base": "base",
     "tier": 2

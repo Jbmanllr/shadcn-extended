@@ -29,6 +29,8 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./src/components/ui/*",
       "./registry/core/providers/*",
       "./registry/shadcn/ui/foundation/*",
+      "./registry/shadcn/ui/foundation/surfaces/*",
+      "./registry/shadcn/ui/foundation/action-sheet/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
@@ -56,6 +58,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./src/lib/*",
       "./registry/core/lib/*",
       "./registry/core/lib/navigation/*",
+      "./registry/core/lib/overlay/*",
       "./registry/core/lib/pickers/*",
       "./registry/core/lib/runtime/*",
     ])
@@ -65,12 +68,17 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       path.resolve(ROOT_DIR, "src/lib"),
       path.resolve(ROOT_DIR, "registry/core/lib"),
       path.resolve(ROOT_DIR, "registry/core/lib/navigation"),
+      path.resolve(ROOT_DIR, "registry/core/lib/overlay"),
       path.resolve(ROOT_DIR, "registry/core/lib/pickers"),
       path.resolve(ROOT_DIR, "registry/core/lib/runtime"),
     ])
 
     const hooksPaths = tsconfig.compilerOptions.paths["@/hooks/*"] ?? []
-    expect(hooksPaths).toEqual(["./src/hooks/*", "./registry/core/hooks/*"])
+    expect(hooksPaths).toEqual([
+      "./src/hooks/*",
+      "./registry/core/hooks/*",
+      "./registry/core/hooks/navigation/*",
+    ])
 
     const resolveChunk = (moduleId: string) =>
       ROLLDOWN_CODE_SPLITTING_GROUPS.find((group) => group.test.test(moduleId))
@@ -92,10 +100,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "registry-foundation",
     )
     expect(
-      resolveChunk("registry/shadcn/ui/foundation/responsive-overlay.tsx"),
+      resolveChunk("registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx"),
     ).toBe("registry-foundation")
     expect(
-      resolveChunk("registry/shadcn/ui/overlays/systheme-dialog.tsx"),
+      resolveChunk("registry/shadcn/ui/overlays/adaptive-dialog.tsx"),
     ).toBe("registry-overlays-menus")
     expect(
       resolveChunk("registry/core/lib/navigation/bar-axis-engine.ts"),

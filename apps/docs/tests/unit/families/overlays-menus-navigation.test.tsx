@@ -15,12 +15,14 @@ import {
 
 describe("Overlays family showcase page", () => {
   const EXTENDED_OVERLAYS = [
+    "alert-drawer",
+    "drawer-keyboard-shell",
     "hybrid-tooltip",
-    "systheme-alert-dialog",
-    "systheme-dialog",
-    "systheme-hover-card",
-    "systheme-popover",
-    "systheme-sheet",
+    "adaptive-alert-dialog",
+    "adaptive-dialog",
+    "adaptive-hover-card",
+    "adaptive-popover",
+    "adaptive-sheet",
   ] as const
 
   const STOCK_OVERLAYS = [
@@ -34,7 +36,7 @@ describe("Overlays family showcase page", () => {
   ] as const
 
   it(
-    "renders all 6 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
+    "renders all 8 extended demos and 7 live stock overlay primitives with valid headings and unique IDs",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(
@@ -86,9 +88,9 @@ describe("Overlays family showcase page", () => {
 
 describe("Menus family showcase page", () => {
   const EXTENDED_MENUS = [
-    "systheme-context-menu",
-    "systheme-dropdown-menu",
-    "systheme-menubar",
+    "adaptive-context-menu",
+    "adaptive-dropdown-menu",
+    "adaptive-menubar",
   ] as const
 
   const STOCK_MENUS = ["context-menu", "dropdown-menu", "menubar"] as const
@@ -144,10 +146,10 @@ describe("Menus family showcase page", () => {
 describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
-    "systheme-action-bar",
-    "systheme-breadcrumb",
-    "systheme-inspector",
-    "systheme-navigation-menu",
+    "adaptive-action-bar",
+    "adaptive-breadcrumb",
+    "adaptive-inspector",
+    "adaptive-navigation-menu",
     "scroll-progress",
   ] as const
 

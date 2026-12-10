@@ -88,15 +88,15 @@ describe("astra:F30 — NavbarPlayground disables 'Accessory Input + OSK' in sce
   })
 })
 
-describe("astra:F31 — ResolutionCascadePlayground SysthemeDialog announces its own dialog Surface, not configurable nativeTarget", () => {
-  it("resolves useResponsiveSurface(undefined, 'dialog') separately for SysthemeDialogDescription", () => {
+describe("astra:F31 — ResolutionCascadePlayground AdaptiveDialog announces its own dialog Surface, not configurable nativeTarget", () => {
+  it("resolves useResponsiveSurface(undefined, 'dialog') separately for AdaptiveDialogDescription", () => {
     const src = fs.readFileSync(
       path.join(docsRoot, "src/playgrounds/resolution-cascade-playground.tsx"),
       "utf8",
     )
     expect(src).toContain('useResponsiveSurface(undefined, "dialog")')
     expect(src).toMatch(
-      /<SysthemeDialogDescription>[\s\S]*formatSurfaceLabel\(dialogSurface\.surface\)[\s\S]*<\/SysthemeDialogDescription>/,
+      /<AdaptiveDialogDescription>[\s\S]*formatSurfaceLabel\(dialogSurface\.surface\)[\s\S]*<\/AdaptiveDialogDescription>/,
     )
   })
 })

@@ -1,0 +1,26 @@
+{
+  "name": "adaptive-demo",
+  "type": "registry:component",
+  "title": "Adaptive Demo",
+  "description": "Runnable demo showcasing Adaptive Breakpoint switching between a compact card stack and a wide data table, explicit null hiding, and useBreakpointValue.",
+  "dependencies": [],
+  "registryDependencies": [
+    "badge",
+    "card",
+    "table",
+    "Jbmanllr/systheme/adaptive",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/adaptive-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "layout", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Adaptive` and `useBreakpointValue` using unmodified host `Card`, `Table`, and `Badge` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install shadcn-systheme via hosted registry URLs, the optional @systheme namespace, GitHub fallback, or @systheme/time.
+description: Install shadcn-systheme via hosted registry URLs, @systheme namespace, Next.js App Router RSC patterns, or @systheme/time.
 ---
 
 `shadcn-systheme` requires a `shadcn/ui` project configured with a Base UI style (`base-nova`, `base-vega`, `base-maia`, `base-lyra`, or `base-mira`) targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
@@ -29,15 +29,15 @@ body {
 }
 ```
 
-4. **React Server Components (`"use client"`):** Interactive `shadcn-systheme` components and React hooks rely on client state and browser APIs. Add `"use client"` at the top of any component module that renders interactive components or invokes hooks in RSC frameworks (such as Next.js App Router); pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
-
 ## Option 1: Hosted Registry URL (Zero Config)
 
-Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `systheme-dialog`:
+Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `adaptive-dialog`:
 
-<InstallTabs name="systheme-dialog" />
+<InstallTabs name="adaptive-dialog" />
 
-All `registryDependencies`—including stock `shadcn/ui` host primitives (`dialog`, `drawer`, `sheet`, `button`) and internal foundations—resolve automatically during `shadcn add`.
+All `registryDependencies`—including stock `shadcn/ui` host primitives (`dialog`, `drawer`, `button`) and surface-split foundations—resolve automatically during `shadcn add`. To opt into 3-way **Sheet** adaptation on overlays or pickers, also install `sheet-surface` (or `action-sheet-sheet-surface` for menus / `sheet-filters-surface` for `AdaptiveFilters`):
+
+<InstallTabs name="sheet-surface" />
 
 ## Option 2: `@systheme` Namespace (Optional)
 
@@ -55,7 +55,7 @@ To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the na
 Once configured, install items with short namespace syntax:
 
 ```bash
-pnpm dlx shadcn@latest add @systheme/systheme-dialog
+pnpm dlx shadcn@latest add @systheme/adaptive-dialog
 ```
 
 ## Option 3: GitHub Repository Fallback
@@ -63,8 +63,69 @@ pnpm dlx shadcn@latest add @systheme/systheme-dialog
 When working offline from the hosted site or targeting the [Systheme GitHub repository](https://github.com/Jbmanllr/systheme/blob/main/README.md#quickstart) directly, `shadcn` can fetch checked-in manifests straight from [GitHub `registry.json`](https://github.com/Jbmanllr/systheme/blob/main/registry.json) using `<owner>/<repo>/<item>` syntax (replace `<owner>/<repo>` with the repository path):
 
 ```bash
-pnpm dlx shadcn@latest add <owner>/<repo>/systheme-dialog
+pnpm dlx shadcn@latest add <owner>/<repo>/adaptive-dialog
 ```
+
+## Next.js App Router & React Server Components
+
+Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `Adaptive*`, `DrawerKeyboardShell`, `AlertDrawer`) and hooks declare `"use client"` and use React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with deterministic SSR snapshots (`ssrBreakpoint` and `ssrInputCapability`), hydrating cleanly with **zero hydration mismatch warnings** across mobile, desktop, and touch-tablet viewports. Pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
+
+### 1. Slot Server Components as `children`
+
+Prefer passing Server Component content once as `children` into Brick 3 `Adaptive*` overlays or Brick 2 `"use client"` shells (`<AdaptiveDialog>...</AdaptiveDialog>` or `<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
+
+### 2. Share One Server Component Across `<Adaptive>` Branches
+
+When rendering the same Server Component subtree inside multiple `<Adaptive>` (or `<ByInput>`) branches from a Server Component, **hoist the JSX element into a shared `const` variable**. React 19 Flight tracks element object identity and emits a path back-reference (`1×` server execution, `1×` Flight payload bytes), whereas duplicating the JSX expression executes and serializes it twice:
+
+```tsx
+// Good: 1x server execution, 1x Flight payload (React 19 back-reference)
+export default function OrderPage({ id }: { id: string }) {
+  const details = <ServerOrderDetails orderId={id} />
+
+  return (
+    <Adaptive
+      base={<MobileDrawerFrame>{details}</MobileDrawerFrame>}
+      md={<DesktopPanelFrame>{details}</DesktopPanelFrame>}
+    />
+  )
+}
+
+// Avoid: 2x server execution, 2x Flight payload bytes
+export default function DuplicatedOrderPage({ id }: { id: string }) {
+  return (
+    <Adaptive
+      base={
+        <MobileDrawerFrame>
+          <ServerOrderDetails orderId={id} />
+        </MobileDrawerFrame>
+      }
+      md={
+        <DesktopPanelFrame>
+          <ServerOrderDetails orderId={id} />
+        </DesktopPanelFrame>
+      }
+    />
+  )
+}
+```
+
+> Avoid `React.cloneElement(details, ...)` on shared Server Component elements—cloning creates a new element identity and breaks React 19 Flight deduplication.
+
+### 3. Deduplicate Shared Queries with `React.cache()` Across Distinct Branches
+
+All branch props passed from a Server Component to `<Adaptive>` are evaluated on the server so the client can resize across **Breakpoints** without a network round-trip. When two **distinct** Server Components (`<MobileCardList />` and `<DesktopDataTable />`) read the same data source, wrap the shared DB/API query in `React.cache()` (or fetch once in the parent Server Component) so I/O runs **1×** instead of **2×**.
+
+### 4. Keep Unmodified Stock `Drawer` Behind a `"use client"` Boundary
+
+Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a top-level `"use client"` directive while calling `React.createContext` at module evaluation. Importing `@/components/ui/drawer` directly inside a Server Component (`page.tsx` or `layout.tsx`) crashes `next build` with `TypeError: r.createContext is not a function`.
+
+- Systheme's Brick 2 (`DrawerKeyboardShell`, `AlertDrawer`) and Brick 3 (`drawer-surface`, `Adaptive*`) modules all include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
+- When composing Brick 2 hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, or `Accordion`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
+
+### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
+
+For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary altogether and produces zero client layout shift on mobile. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Brick 2 stock compositions).
 
 ## Standalone `@systheme/time` Package
 
@@ -76,5 +137,6 @@ Date, time, time-range, and date-time pickers depend on `@systheme/time` automat
 
 ## Next Steps
 
-- Customize global **Breakpoints**, default **Edge Directions**, and SSR defaults in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+- Customize global **Breakpoints**, opt-in `sheetSurface`, default **Edge Directions**, and SSR defaults in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+- Compose unmodified stock primitives with Brick 2 hooks in [Standalone Hooks](/docs/guides/hooks).
 - Review how unmodified host primitives inherit your style preset in [Base UI Styling & 5-Style Presets](/docs/guides/styling).

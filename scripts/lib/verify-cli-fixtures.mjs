@@ -41,14 +41,14 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "faceted-filter",
-  "systheme-faceted-filter",
-  "systheme-combobox",
+  "adaptive-faceted-filter",
+  "adaptive-combobox",
   "hybrid-tooltip",
-  "systheme-alert-dialog",
-  "systheme-hover-card",
+  "adaptive-alert-dialog",
+  "adaptive-hover-card",
   "navbar",
   "scroll-progress",
-  "systheme-navigation-menu",
+  "adaptive-navigation-menu",
   "time-picker",
   "time-range-picker",
   "date-time-picker",
@@ -61,9 +61,9 @@ const T2_ISOLATED_HOOK_TARGETS = [
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
-  "systheme-navigation-menu",
-  "systheme-time-picker",
-  "systheme-date-time-picker",
+  "adaptive-navigation-menu",
+  "adaptive-time-picker",
+  "adaptive-date-time-picker",
 ]
 
 const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
@@ -155,14 +155,14 @@ export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
     "  NavbarProvider,",
     `} from "${componentsJson.aliases.ui}/navbar"`,
     "import {",
-    "  SysthemeNavigationMenu,",
-    "  SysthemeNavigationMenuContent,",
-    "  SysthemeNavigationMenuItem,",
-    "  SysthemeNavigationMenuLink,",
-    "  SysthemeNavigationMenuList,",
-    "  SysthemeNavigationMenuMobileTrigger,",
-    "  SysthemeNavigationMenuTrigger,",
-    `} from "${componentsJson.aliases.ui}/systheme-navigation-menu"`,
+    "  AdaptiveNavigationMenu,",
+    "  AdaptiveNavigationMenuContent,",
+    "  AdaptiveNavigationMenuItem,",
+    "  AdaptiveNavigationMenuLink,",
+    "  AdaptiveNavigationMenuList,",
+    "  AdaptiveNavigationMenuMobileTrigger,",
+    "  AdaptiveNavigationMenuTrigger,",
+    `} from "${componentsJson.aliases.ui}/adaptive-navigation-menu"`,
     "",
     "export function NavbarNavigationMenuSmoke() {",
     "  return (",
@@ -171,23 +171,23 @@ export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
     "        <Navbar>",
     "          <NavbarContent>",
     "            <NavbarBrand>Brand</NavbarBrand>",
-    '            <SysthemeNavigationMenu aria-label="Primary">',
-    "              <SysthemeNavigationMenuMobileTrigger>",
+    '            <AdaptiveNavigationMenu aria-label="Primary">',
+    "              <AdaptiveNavigationMenuMobileTrigger>",
     "                Menu",
-    "              </SysthemeNavigationMenuMobileTrigger>",
-    "              <SysthemeNavigationMenuList indicator>",
-    '                <SysthemeNavigationMenuItem value="product">',
-    "                  <SysthemeNavigationMenuTrigger>",
+    "              </AdaptiveNavigationMenuMobileTrigger>",
+    "              <AdaptiveNavigationMenuList indicator>",
+    '                <AdaptiveNavigationMenuItem value="product">',
+    "                  <AdaptiveNavigationMenuTrigger>",
     "                    <NavbarLabel>Product</NavbarLabel>",
-    "                  </SysthemeNavigationMenuTrigger>",
-    "                  <SysthemeNavigationMenuContent>",
-    '                    <SysthemeNavigationMenuLink href="#overview">',
+    "                  </AdaptiveNavigationMenuTrigger>",
+    "                  <AdaptiveNavigationMenuContent>",
+    '                    <AdaptiveNavigationMenuLink href="#overview">',
     "                      Overview",
-    "                    </SysthemeNavigationMenuLink>",
-    "                  </SysthemeNavigationMenuContent>",
-    "                </SysthemeNavigationMenuItem>",
-    "              </SysthemeNavigationMenuList>",
-    "            </SysthemeNavigationMenu>",
+    "                    </AdaptiveNavigationMenuLink>",
+    "                  </AdaptiveNavigationMenuContent>",
+    "                </AdaptiveNavigationMenuItem>",
+    "              </AdaptiveNavigationMenuList>",
+    "            </AdaptiveNavigationMenu>",
     "            <NavbarActions>",
     '              <a href="#signup">Sign up</a>',
     "            </NavbarActions>",
@@ -326,49 +326,49 @@ export function buildTimeRangePickerSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildSysthemeTimePickerSmokeSource(componentsJson) {
+export function buildAdaptiveTimePickerSmokeSource(componentsJson) {
   return [
     "import {",
-    "  SysthemeTimePicker,",
-    "  SysthemeTimePickerApply,",
-    "  SysthemeTimePickerClear,",
-    "  SysthemeTimePickerColumns,",
-    "  SysthemeTimePickerContent,",
-    "  SysthemeTimePickerFooter,",
-    "  SysthemeTimePickerHeader,",
-    "  SysthemeTimePickerInput,",
-    "  SysthemeTimePickerList,",
-    "  SysthemeTimePickerNow,",
-    "  SysthemeTimePickerTitle,",
-    "  SysthemeTimePickerTrigger,",
-    "  SysthemeTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/systheme-time-picker"`,
+    "  AdaptiveTimePicker,",
+    "  AdaptiveTimePickerApply,",
+    "  AdaptiveTimePickerClear,",
+    "  AdaptiveTimePickerColumns,",
+    "  AdaptiveTimePickerContent,",
+    "  AdaptiveTimePickerFooter,",
+    "  AdaptiveTimePickerHeader,",
+    "  AdaptiveTimePickerInput,",
+    "  AdaptiveTimePickerList,",
+    "  AdaptiveTimePickerNow,",
+    "  AdaptiveTimePickerTitle,",
+    "  AdaptiveTimePickerTrigger,",
+    "  AdaptiveTimePickerValue,",
+    `} from "${componentsJson.aliases.ui}/adaptive-time-picker"`,
     "",
-    "export function SysthemeTimePickerSmoke() {",
+    "export function AdaptiveTimePickerSmoke() {",
     "  return (",
-    "    <SysthemeTimePicker",
-    '      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}',
-    '      commitMode={{ drawer: "staged", sheet: "staged" }}',
+    "    <AdaptiveTimePicker",
+    '      responsive={{ base: "drawer", lg: "popover" }}',
+    '      commitMode={{ drawer: "staged" }}',
     '      defaultValue="09:00"',
     "      minuteStep={15}",
     "    >",
-    "      <SysthemeTimePickerTrigger>",
-    '        <SysthemeTimePickerValue placeholder="Pick time" />',
-    "      </SysthemeTimePickerTrigger>",
-    "      <SysthemeTimePickerContent>",
-    "        <SysthemeTimePickerHeader>",
-    "          <SysthemeTimePickerTitle>Reminder time</SysthemeTimePickerTitle>",
-    '          <SysthemeTimePickerInput aria-label="Reminder input" />',
-    "        </SysthemeTimePickerHeader>",
-    "        <SysthemeTimePickerColumns />",
-    "        <SysthemeTimePickerList />",
-    "        <SysthemeTimePickerFooter>",
-    "          <SysthemeTimePickerNow />",
-    "          <SysthemeTimePickerClear />",
-    "          <SysthemeTimePickerApply />",
-    "        </SysthemeTimePickerFooter>",
-    "      </SysthemeTimePickerContent>",
-    "    </SysthemeTimePicker>",
+    "      <AdaptiveTimePickerTrigger>",
+    '        <AdaptiveTimePickerValue placeholder="Pick time" />',
+    "      </AdaptiveTimePickerTrigger>",
+    "      <AdaptiveTimePickerContent>",
+    "        <AdaptiveTimePickerHeader>",
+    "          <AdaptiveTimePickerTitle>Reminder time</AdaptiveTimePickerTitle>",
+    '          <AdaptiveTimePickerInput aria-label="Reminder input" />',
+    "        </AdaptiveTimePickerHeader>",
+    "        <AdaptiveTimePickerColumns />",
+    "        <AdaptiveTimePickerList />",
+    "        <AdaptiveTimePickerFooter>",
+    "          <AdaptiveTimePickerNow />",
+    "          <AdaptiveTimePickerClear />",
+    "          <AdaptiveTimePickerApply />",
+    "        </AdaptiveTimePickerFooter>",
+    "      </AdaptiveTimePickerContent>",
+    "    </AdaptiveTimePicker>",
     "  )",
     "}",
     "",
@@ -444,26 +444,26 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildSysthemeDateTimePickerSmokeSource(componentsJson) {
+export function buildAdaptiveDateTimePickerSmokeSource(componentsJson) {
   return [
     "import {",
-    "  SysthemeDateTimePicker,",
-    "  SysthemeDateTimePickerApply,",
-    "  SysthemeDateTimePickerCalendar,",
-    "  SysthemeDateTimePickerClear,",
-    "  SysthemeDateTimePickerContent,",
-    "  SysthemeDateTimePickerFooter,",
-    "  SysthemeDateTimePickerHeader,",
-    "  SysthemeDateTimePickerNow,",
-    "  SysthemeDateTimePickerTab,",
-    "  SysthemeDateTimePickerTabPanel,",
-    "  SysthemeDateTimePickerTabs,",
-    "  SysthemeDateTimePickerTabsList,",
-    "  SysthemeDateTimePickerTimeColumns,",
-    "  SysthemeDateTimePickerTitle,",
-    "  SysthemeDateTimePickerTrigger,",
-    "  SysthemeDateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/systheme-date-time-picker"`,
+    "  AdaptiveDateTimePicker,",
+    "  AdaptiveDateTimePickerApply,",
+    "  AdaptiveDateTimePickerCalendar,",
+    "  AdaptiveDateTimePickerClear,",
+    "  AdaptiveDateTimePickerContent,",
+    "  AdaptiveDateTimePickerFooter,",
+    "  AdaptiveDateTimePickerHeader,",
+    "  AdaptiveDateTimePickerNow,",
+    "  AdaptiveDateTimePickerTab,",
+    "  AdaptiveDateTimePickerTabPanel,",
+    "  AdaptiveDateTimePickerTabs,",
+    "  AdaptiveDateTimePickerTabsList,",
+    "  AdaptiveDateTimePickerTimeColumns,",
+    "  AdaptiveDateTimePickerTitle,",
+    "  AdaptiveDateTimePickerTrigger,",
+    "  AdaptiveDateTimePickerValue,",
+    `} from "${componentsJson.aliases.ui}/adaptive-date-time-picker"`,
     'import { resolveWallDateTime } from "@systheme/time/dst"',
     "",
     "const INITIAL_SCHEDULE = new Date(",
@@ -473,40 +473,40 @@ export function buildSysthemeDateTimePickerSmokeSource(componentsJson) {
     "  ).epochMs ?? Date.UTC(2026, 6, 15, 13, 30, 0),",
     ")",
     "",
-    "export function SysthemeDateTimePickerSmoke() {",
+    "export function AdaptiveDateTimePickerSmoke() {",
     "  return (",
-    "    <SysthemeDateTimePicker",
-    '      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}',
+    "    <AdaptiveDateTimePicker",
+    '      responsive={{ base: "drawer", lg: "popover" }}',
     "      defaultValue={INITIAL_SCHEDULE}",
     '      timeZone="America/New_York"',
     '      locale="en-US"',
     "    >",
-    "      <SysthemeDateTimePickerTrigger>",
-    '        <SysthemeDateTimePickerValue placeholder="Schedule" />',
-    "      </SysthemeDateTimePickerTrigger>",
-    "      <SysthemeDateTimePickerContent>",
-    "        <SysthemeDateTimePickerHeader>",
-    "          <SysthemeDateTimePickerTitle>Schedule</SysthemeDateTimePickerTitle>",
-    "        </SysthemeDateTimePickerHeader>",
-    '        <SysthemeDateTimePickerTabs layout="auto">',
-    "          <SysthemeDateTimePickerTabsList>",
-    '            <SysthemeDateTimePickerTab value="date" />',
-    '            <SysthemeDateTimePickerTab value="time" />',
-    "          </SysthemeDateTimePickerTabsList>",
-    '          <SysthemeDateTimePickerTabPanel value="date">',
-    "            <SysthemeDateTimePickerCalendar />",
-    "          </SysthemeDateTimePickerTabPanel>",
-    '          <SysthemeDateTimePickerTabPanel value="time">',
-    "            <SysthemeDateTimePickerTimeColumns />",
-    "          </SysthemeDateTimePickerTabPanel>",
-    "        </SysthemeDateTimePickerTabs>",
-    "        <SysthemeDateTimePickerFooter>",
-    "          <SysthemeDateTimePickerNow />",
-    "          <SysthemeDateTimePickerClear />",
-    "          <SysthemeDateTimePickerApply />",
-    "        </SysthemeDateTimePickerFooter>",
-    "      </SysthemeDateTimePickerContent>",
-    "    </SysthemeDateTimePicker>",
+    "      <AdaptiveDateTimePickerTrigger>",
+    '        <AdaptiveDateTimePickerValue placeholder="Schedule" />',
+    "      </AdaptiveDateTimePickerTrigger>",
+    "      <AdaptiveDateTimePickerContent>",
+    "        <AdaptiveDateTimePickerHeader>",
+    "          <AdaptiveDateTimePickerTitle>Schedule</AdaptiveDateTimePickerTitle>",
+    "        </AdaptiveDateTimePickerHeader>",
+    '        <AdaptiveDateTimePickerTabs layout="auto">',
+    "          <AdaptiveDateTimePickerTabsList>",
+    '            <AdaptiveDateTimePickerTab value="date" />',
+    '            <AdaptiveDateTimePickerTab value="time" />',
+    "          </AdaptiveDateTimePickerTabsList>",
+    '          <AdaptiveDateTimePickerTabPanel value="date">',
+    "            <AdaptiveDateTimePickerCalendar />",
+    "          </AdaptiveDateTimePickerTabPanel>",
+    '          <AdaptiveDateTimePickerTabPanel value="time">',
+    "            <AdaptiveDateTimePickerTimeColumns />",
+    "          </AdaptiveDateTimePickerTabPanel>",
+    "        </AdaptiveDateTimePickerTabs>",
+    "        <AdaptiveDateTimePickerFooter>",
+    "          <AdaptiveDateTimePickerNow />",
+    "          <AdaptiveDateTimePickerClear />",
+    "          <AdaptiveDateTimePickerApply />",
+    "        </AdaptiveDateTimePickerFooter>",
+    "      </AdaptiveDateTimePickerContent>",
+    "    </AdaptiveDateTimePicker>",
     "  )",
     "}",
     "",
@@ -681,14 +681,14 @@ export function buildIsolatedCapabilityFixtures({
   const fixtures = []
 
   const navbarCombinedBase = {
-    itemNames: ["navbar", "systheme-navigation-menu"],
+    itemNames: ["navbar", "adaptive-navigation-menu"],
     itemKind: "ui",
     requiredBasenames: deriveRequiredBasenames(
-      ["navbar", "systheme-navigation-menu"],
+      ["navbar", "adaptive-navigation-menu"],
       itemsByName,
     ),
     forbiddenBasenames: deriveForbiddenBasenames(
-      ["navbar", "systheme-navigation-menu"],
+      ["navbar", "adaptive-navigation-menu"],
       itemsByName,
     ),
     forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
@@ -760,38 +760,38 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("systheme-faceted-filter")) {
+    if (hasTargetOverlay("adaptive-faceted-filter")) {
       fixtures.push({
-        name: "systheme-faceted-filter",
-        itemName: "systheme-faceted-filter",
+        name: "adaptive-faceted-filter",
+        itemName: "adaptive-faceted-filter",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-faceted-filter"],
+          ["adaptive-faceted-filter"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-faceted-filter"],
+          ["adaptive-faceted-filter"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
       })
     }
 
-    if (hasTargetOverlay("systheme-combobox")) {
+    if (hasTargetOverlay("adaptive-combobox")) {
       fixtures.push({
-        name: "systheme-combobox",
-        itemName: "systheme-combobox",
+        name: "adaptive-combobox",
+        itemName: "adaptive-combobox",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-combobox"],
+          ["adaptive-combobox"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-combobox"],
+          ["adaptive-combobox"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
@@ -816,19 +816,19 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (hasTargetOverlay("systheme-alert-dialog")) {
+    if (hasTargetOverlay("adaptive-alert-dialog")) {
       fixtures.push({
-        name: "systheme-alert-dialog",
-        itemName: "systheme-alert-dialog",
+        name: "adaptive-alert-dialog",
+        itemName: "adaptive-alert-dialog",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-alert-dialog"],
+          ["adaptive-alert-dialog"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-alert-dialog"],
+          ["adaptive-alert-dialog"],
           itemsByName,
         ),
         forbidPackageJsonDeps: [
@@ -840,19 +840,19 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (hasTargetOverlay("systheme-hover-card")) {
+    if (hasTargetOverlay("adaptive-hover-card")) {
       fixtures.push({
-        name: "systheme-hover-card",
-        itemName: "systheme-hover-card",
+        name: "adaptive-hover-card",
+        itemName: "adaptive-hover-card",
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-hover-card"],
+          ["adaptive-hover-card"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-hover-card"],
+          ["adaptive-hover-card"],
           itemsByName,
         ),
         forbidPackageJsonDeps: [
@@ -943,7 +943,7 @@ export function buildIsolatedCapabilityFixtures({
 
     if (
       hasTargetOverlay("navbar") &&
-      hasTargetOverlay("systheme-navigation-menu")
+      hasTargetOverlay("adaptive-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -1039,7 +1039,7 @@ export function buildIsolatedCapabilityFixtures({
   } else if (mode === "multi-style") {
     if (
       hasTargetOverlay("navbar") &&
-      hasTargetOverlay("systheme-navigation-menu")
+      hasTargetOverlay("adaptive-navigation-menu")
     ) {
       for (const variant of [
         {
@@ -1060,43 +1060,43 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("systheme-time-picker")) {
+    if (hasTargetOverlay("adaptive-time-picker")) {
       fixtures.push({
-        name: "systheme-time-picker-multi-style-base-vega",
-        itemName: "systheme-time-picker",
+        name: "adaptive-time-picker-multi-style-base-vega",
+        itemName: "adaptive-time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-time-picker"],
+          ["adaptive-time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-time-picker"],
+          ["adaptive-time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildSysthemeTimePickerSmokeSource,
+        smokeSourceFactory: buildAdaptiveTimePickerSmokeSource,
       })
     }
 
-    if (hasTargetOverlay("systheme-date-time-picker")) {
+    if (hasTargetOverlay("adaptive-date-time-picker")) {
       fixtures.push({
-        name: "systheme-date-time-picker-multi-style-base-vega",
-        itemName: "systheme-date-time-picker",
+        name: "adaptive-date-time-picker-multi-style-base-vega",
+        itemName: "adaptive-date-time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["systheme-date-time-picker"],
+          ["adaptive-date-time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["systheme-date-time-picker"],
+          ["adaptive-date-time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildSysthemeDateTimePickerSmokeSource,
+        smokeSourceFactory: buildAdaptiveDateTimePickerSmokeSource,
       })
     }
   }

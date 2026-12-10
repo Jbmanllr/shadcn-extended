@@ -1,0 +1,24 @@
+{
+  "name": "adaptive-time-picker-demo",
+  "type": "registry:component",
+  "title": "Adaptive Time Picker Demo",
+  "description": "Runnable AdaptiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now, footerless immediate List (minuteStep={15}), and staged dismissPolicy commit/prevent examples.",
+  "dependencies": ["@systheme/time@^0.1.0", "lucide-react"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/adaptive-time-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/time/adaptive-time-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/adaptive-time-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "responsive", "overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveTimePicker` with 3-Surface staged `Columns` (`Footer`, `Presets`, `Now`) and immediate `List` (`minuteStep={15}`).",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

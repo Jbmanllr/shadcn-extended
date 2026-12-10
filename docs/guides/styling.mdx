@@ -1,6 +1,6 @@
 ---
 title: Base UI Styling & 5-Style Presets
-description: Stock-first host primitive wrapping, automatic Nova-to-Mira preset inheritance, non-modal CSS rules, and safe-area tokens.
+description: Stock-first host primitive wrapping, automatic Nova-to-Mira preset inheritance, distributed surface CSS rules, and safe-area tokens.
 ---
 
 `shadcn-systheme` targets `@base-ui/react` exclusively and follows a strict **stock-first, zero-restyle** contract: components wrap your unmodified `shadcn/ui` host primitives (`@/components/ui/*`) so every button, dialog, drawer, sheet, input, popover, and select automatically inherits your project's theme tokens and `shadcn/create` style preset.
@@ -19,9 +19,14 @@ Use the **Style** switcher in the top navigation bar on this site to inspect any
 
 Because `shadcn-systheme` does not fork stock `@/components/ui/dialog`, `@/components/ui/sheet`, `@/components/ui/drawer`, or `@/components/ui/button` class strings, switching presets or customizing your local host primitives applies uniformly across **Native Surfaces**, **Drawers**, and **Sheets**.
 
-## Non-Modal Overlays Without Host Forks
+## Non-Modal Overlays & Distributed Surface CSS
 
-When rendering non-modal (`modal={false}`) or focus-trapped (`modal="trap-focus"`) overlays through unmodified stock `<DialogContent>` and `<SheetContent>`, `responsive-overlay` stamps `data-non-modal=""` on the popup and ships a narrow unlayered functional CSS rule via its registry manifest:
+Each split **Surface** manifest owns strictly the minimal unlayered CSS required by its host primitive—so installing only `AdaptiveDialog` installs `dialog-surface` + `drawer-surface` CSS without pulling `sheet-surface` CSS:
+
+- `dialog-surface`: hides stock `[data-slot="dialog-overlay"]` when paired with `data-non-modal`, expands coarse close-button hit targets (`44×44 px`), and respects `prefers-reduced-motion`.
+- `sheet-surface`: hides stock `[data-slot="sheet-overlay"]` when paired with `data-non-modal` and expands coarse close-button hit targets.
+- `drawer-surface` & `drawer-keyboard-shell`: applies Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property safety.
+- `alert-drawer` & `adaptive-alert-dialog`: preserves `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]`.
 
 ```css
 [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
@@ -40,4 +45,4 @@ Using the general sibling combinator `~` (instead of adjacent `+`) handles Base 
 - **Logical RTL properties & physical Edge Directions:** Internal spacing, text alignment, and logical close-button offsets (`start`, `end`, `ps-*`, `pe-*`, `ms-*`, `me-*`) mirror automatically under `dir="rtl"` across **Sheets**, **Drawers**, **Action Sheets**, and `Navbar`. Physical `left` and `right` **Edge Directions** on **Drawers**, **Sheets**, and `Navbar` remain physical viewport edges and should be selected explicitly when RTL side flipping is desired.
 - **Coarse touch targets & reduced motion:** On `@media (any-pointer: coarse)`, close buttons expand hit areas to `44×44 px` (`2.75rem`) via `::after` pseudo-elements without altering desktop layout sizing, and `@media (prefers-reduced-motion: reduce)` removes transition durations on dialog backdrops.
 
-<RelatedComponents names={["systheme-sheet", "systheme-popover", "navbar"]} />
+<RelatedComponents names={["adaptive-sheet", "adaptive-popover", "navbar"]} />

@@ -1,0 +1,33 @@
+{
+  "name": "action-sheet-sheet-surface",
+  "type": "registry:ui",
+  "title": "Action Sheet Sheet Surface Foundation",
+  "description": "Opt-in Sheet Action Sheet Surface module owning stock Sheet, single-portal responsive-drilldown submenu navigation, and Escape level-pop interception with zero Drawer cross-imports.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "sheet",
+    "Jbmanllr/systheme/action-sheet-core",
+    "Jbmanllr/systheme/action-sheet-items",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-drilldown",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+      "type": "registry:ui",
+      "target": "@ui/action-sheet-sheet-surface.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in Sheet Action Sheet surface adapter (`actionSheetSheetSurface`) passed via `sheetSurface={actionSheetSheetSurface}` to unlock `\"sheet\"` / `\"sheet-*\"` and single-portal drill-down navigation on adaptive menus.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

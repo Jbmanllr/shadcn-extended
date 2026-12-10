@@ -1,0 +1,37 @@
+{
+  "name": "alert-drawer",
+  "type": "registry:ui",
+  "title": "Alert Drawer",
+  "description": "Non-dismissible stock Drawer confirmation surface with role=\"alertdialog\", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "drawer",
+    "Jbmanllr/systheme/drawer-keyboard-shell",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "css": {
+    "@media (prefers-reduced-motion: reduce)": {
+      "[data-slot=\"alert-dialog-overlay\"]": {
+        "animation": "none",
+        "animation-duration": "0s",
+        "transition": "none",
+        "transition-duration": "0s"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/alert-drawer.tsx",
+      "type": "registry:ui",
+      "target": "@ui/alert-drawer.tsx"
+    }
+  ],
+  "categories": ["overlay", "drawer", "alert-dialog"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `AlertDrawer`, `AlertDrawerTrigger`, `AlertDrawerContent`, `AlertDrawerHeader`, `AlertDrawerFooter`, `AlertDrawerTitle`, `AlertDrawerDescription`, `AlertDrawerAction`, and `AlertDrawerCancel` wrapping unmodified stock `@/components/ui/drawer` and `@/components/ui/button` primitives with zero stock `Sheet`, `Dialog`, or icon-library dependencies. Automatically installs `alert-dialog-overlay` `prefers-reduced-motion: reduce` CSS parity alongside `DrawerKeyboardShell`'s Chromium `#12665` drawer transition fix.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

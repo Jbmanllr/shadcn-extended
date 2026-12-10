@@ -3,12 +3,24 @@ import { renderToString } from "react-dom/server"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
-import * as ActionSheetModule from "@/components/ui/responsive-action-sheet"
+import {
+  ActionSheetMenuProvider,
+  ActionSheetSlotsProvider,
+  useActionSheetMenu,
+  useActionSheetMenuDisabled,
+  type ActionSheetItemChangeEventDetails,
+  type ActionSheetListRuntime,
+} from "@/components/ui/action-sheet-core"
+import * as ActionSheetCoreModule from "@/components/ui/action-sheet-core"
+import {
+  ActionSheetDrawerHeader,
+  ActionSheetDrawerSub,
+  ActionSheetDrawerSubContent,
+  ActionSheetDrawerSubTrigger,
+} from "@/components/ui/action-sheet-drawer-surface"
 import {
   ActionSheetCheckboxItem,
-  ActionSheetClose,
   ActionSheetGroup,
-  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetList,
@@ -17,85 +29,32 @@ import {
   ActionSheetRadioItem,
   ActionSheetSeparator,
   ActionSheetShortcut,
-  ActionSheetSub,
-  ActionSheetSubContent,
-  ActionSheetSubTrigger,
-  ResponsiveAdaptedMenuRoot,
-  ResponsiveMenuProvider,
-  useResponsiveMenu,
-  useResponsiveMenuDisabled,
-  type ActionSheetItemChangeEventDetails,
-  type ActionSheetListRuntime,
-} from "@/components/ui/responsive-action-sheet"
+} from "@/components/ui/action-sheet-items"
+import {
+  ActionSheetSheetHeader,
+  ActionSheetSheetSub,
+  ActionSheetSheetSubContent,
+  ActionSheetSheetSubTrigger,
+} from "@/components/ui/action-sheet-sheet-surface"
 import {
   DrilldownProvider,
   DrilldownStoreContext,
   DrilldownSubHeader,
   createDrilldownStore,
   interceptDrilldownEscapeDismiss,
-  useDrilldownController,
   type DrilldownStore,
 } from "@/components/ui/responsive-drilldown"
-import type {
-  SysthemeDropdownMenuCheckboxItemProps,
-  SysthemeDropdownMenuRadioGroupProps,
-} from "@/components/ui/systheme-dropdown-menu"
 import {
-  OverlaySlotsProvider,
-  ResponsiveOverlayProvider,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayContextValue,
-} from "@/components/ui/responsive-overlay"
-import {
-  createResponsiveMenuCheckboxItem,
-  createResponsiveMenuItem,
-  createResponsiveMenuPortal,
-  createResponsiveMenuRadioItem,
-  createResponsiveMenuSub,
-  createResponsiveMenuSubContent,
-  createResponsiveMenuSubTrigger,
-} from "@/components/ui/responsive-menu-parts"
+  AdaptiveDropdownMenuClose,
+  type AdaptiveDropdownMenuCheckboxItemProps,
+  type AdaptiveDropdownMenuRadioGroupProps,
+} from "@/components/ui/adaptive-dropdown-menu"
 import { isEditableEventTarget } from "@/lib/dom-utils"
+import type { OverlaySurfaceChangeEventDetails } from "@/lib/overlay-surface-contract"
 import { useSlotRegistrationCounter } from "@/lib/react-utils"
 import { createActiveOptionStore } from "@/lib/roving-core"
 
-function createMockOverlayContext(
-  overrides?: Partial<
-    ResponsiveOverlayContextValue<"drawer" | "sheet">["state"]
-  >,
-): ResponsiveOverlayContextValue<"drawer" | "sheet"> {
-  return {
-    state: {
-      resolved: {
-        surface: "drawer",
-        edge: "bottom",
-        swipeDirection: "down",
-      },
-      surface: "drawer",
-      open: true,
-      modal: true,
-      payload: undefined,
-      activeTriggerId: null,
-      openedWithoutTrigger: false,
-      ...overrides,
-    },
-    actions: {
-      setOpen: vi.fn(),
-      close: vi.fn(),
-      onOpenChange: vi.fn(),
-      setTriggerElement: vi.fn(),
-    },
-    meta: {
-      triggerRef: { current: null },
-      handle: undefined,
-      resolveFinalFocus: () => true,
-    },
-  }
-}
-
-function createFakeDetails(
-  reason: string,
-): ResponsiveOverlayChangeEventDetails {
+function createFakeDetails(reason: string): OverlaySurfaceChangeEventDetails {
   let canceled = false
   let propagationAllowed = false
   return {
@@ -117,7 +76,7 @@ function createFakeDetails(
 }
 
 function MenuContextProbe() {
-  const { state } = useResponsiveMenu()
+  const { state } = useActionSheetMenu()
   return (
     <output
       data-surface={state.surface}
@@ -125,49 +84,51 @@ function MenuContextProbe() {
       data-open={String(state.open)}
       data-submenu={String(state.isSubmenu)}
       data-loop-focus={String(state.loopFocus)}
+      data-disabled={String(useActionSheetMenuDisabled())}
     />
   )
 }
 
-describe("responsive-action-sheet unit contract", () => {
-  it("layers ResponsiveMenuContext over ResponsiveOverlayContext and supports nested submenu and loopFocus overrides", () => {
-    const overlayCtx = createMockOverlayContext({
-      resolved: {
-        surface: "sheet",
-        edge: "right",
-      },
-      surface: "sheet",
-      open: true,
-    })
-
+describe("action-sheet split foundation unit contract", () => {
+  it("layers ActionSheetMenuProvider and supports nested submenu, disabled, and loopFocus overrides", () => {
     const html = renderToString(
-      <ResponsiveOverlayProvider value={overlayCtx}>
-        <ResponsiveMenuProvider loopFocus={false}>
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="right"
+        open
+        loopFocus={false}
+        disabled
+      >
+        <MenuContextProbe />
+        <ActionSheetMenuProvider surface="sheet" edge="right" open isSubmenu>
           <MenuContextProbe />
-          <ResponsiveMenuProvider isSubmenu>
-            <MenuContextProbe />
-          </ResponsiveMenuProvider>
-          <ResponsiveMenuProvider isSubmenu loopFocus>
-            <MenuContextProbe />
-          </ResponsiveMenuProvider>
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>,
+        </ActionSheetMenuProvider>
+        <ActionSheetMenuProvider
+          surface="sheet"
+          edge="right"
+          open
+          isSubmenu
+          loopFocus
+        >
+          <MenuContextProbe />
+        </ActionSheetMenuProvider>
+      </ActionSheetMenuProvider>,
     )
 
     expect(html).toContain(
-      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="false" data-loop-focus="false"',
+      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="false" data-loop-focus="false" data-disabled="true"',
     )
     expect(html).toContain(
-      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="true" data-loop-focus="false"',
+      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="true" data-loop-focus="false" data-disabled="true"',
     )
     expect(html).toContain(
-      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="true" data-loop-focus="true"',
+      'data-surface="sheet" data-edge="right" data-open="true" data-submenu="true" data-loop-focus="true" data-disabled="true"',
     )
   })
 
   it("renders Action Sheet primitives SSR-safely with ARIA roles, auto surface/edge attrs, Shortcut null on Drawer, and Shortcut CSS hide on Sheet", () => {
     const drawerHtml = renderToString(
-      <ResponsiveMenuProvider surface="drawer" edge="bottom" open>
+      <ActionSheetMenuProvider surface="drawer" edge="bottom" open>
         <ActionSheetList aria-label="Drawer actions">
           <ActionSheetGroup>
             <ActionSheetLabel>Actions</ActionSheetLabel>
@@ -191,7 +152,7 @@ describe("responsive-action-sheet unit contract", () => {
             </ActionSheetRadioItem>
           </ActionSheetRadioGroup>
         </ActionSheetList>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(drawerHtml).toContain('role="menu"')
@@ -208,22 +169,22 @@ describe("responsive-action-sheet unit contract", () => {
     expect(drawerHtml).not.toContain("⌘O")
 
     const sheetHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <DrilldownProvider>
           <ActionSheetList aria-label="Sheet actions">
             <ActionSheetItem>
               Open
               <ActionSheetShortcut>⌘O</ActionSheetShortcut>
             </ActionSheetItem>
-            <ActionSheetSub id="more" disabled>
-              <ActionSheetSubTrigger>More</ActionSheetSubTrigger>
-              <ActionSheetSubContent>
+            <ActionSheetSheetSub id="more" disabled>
+              <ActionSheetSheetSubTrigger>More</ActionSheetSheetSubTrigger>
+              <ActionSheetSheetSubContent>
                 <ActionSheetItem>Nested</ActionSheetItem>
-              </ActionSheetSubContent>
-            </ActionSheetSub>
+              </ActionSheetSheetSubContent>
+            </ActionSheetSheetSub>
           </ActionSheetList>
         </DrilldownProvider>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(sheetHtml).toContain("⌘O")
@@ -235,7 +196,7 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("sets aria-hidden on ActionSheetLabel only when enclosed in a group and supports render props on selectable items", () => {
     const html = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <ActionSheetList aria-label="Render test">
           <ActionSheetLabel data-testid="orphan-label">Orphan</ActionSheetLabel>
           <ActionSheetGroup>
@@ -254,16 +215,16 @@ describe("responsive-action-sheet unit contract", () => {
               Custom Radio
             </ActionSheetRadioItem>
           </ActionSheetRadioGroup>
-          <ActionSheetSub id="custom-sub">
-            <ActionSheetSubTrigger render={<div />}>
+          <ActionSheetSheetSub id="custom-sub">
+            <ActionSheetSheetSubTrigger render={<div />}>
               Custom SubTrigger
-            </ActionSheetSubTrigger>
-            <ActionSheetSubContent>
+            </ActionSheetSheetSubTrigger>
+            <ActionSheetSheetSubContent>
               <ActionSheetItem>Child</ActionSheetItem>
-            </ActionSheetSubContent>
-          </ActionSheetSub>
+            </ActionSheetSheetSubContent>
+          </ActionSheetSheetSub>
         </ActionSheetList>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     // Orphan label omits aria-hidden="true" so screen readers can still read it
@@ -280,7 +241,7 @@ describe("responsive-action-sheet unit contract", () => {
 
     // Group, Label, RadioGroup, Separator, and List support render cleanly without DOM leakage
     const customRenderHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <ActionSheetList
           aria-label="Custom rendered menu"
           render={<section data-testid="custom-list" />}
@@ -310,7 +271,7 @@ describe("responsive-action-sheet unit contract", () => {
             <ActionSheetRadioItem value={99}>Ninety-Nine</ActionSheetRadioItem>
           </ActionSheetRadioGroup>
         </ActionSheetList>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(customRenderHtml).toMatch(/<section[^>]*data-testid="custom-list"/)
@@ -326,13 +287,13 @@ describe("responsive-action-sheet unit contract", () => {
     expect(customRenderHtml).not.toContain(" render=")
   })
 
-  it("returns null for ActionSheetClose on non-adapted surfaces and preserves Sheet DrilldownSubHeader heading parity", () => {
+  it("returns null for menu close chrome on non-adapted surfaces and preserves Sheet DrilldownSubHeader heading parity", () => {
     const closeHtml = renderToString(
-      <ResponsiveMenuProvider surface="dropdown" open>
-        <ActionSheetClose nativeButton={false} render={<span />}>
+      <ActionSheetMenuProvider surface="dropdown" open>
+        <AdaptiveDropdownMenuClose nativeButton={false} render={<span />}>
           Dismiss
-        </ActionSheetClose>
-      </ResponsiveMenuProvider>,
+        </AdaptiveDropdownMenuClose>
+      </ActionSheetMenuProvider>,
     )
 
     expect(closeHtml).toBe("")
@@ -354,7 +315,7 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("intercepts escape-key and close-watcher dismissals via details.cancel() only when drill-down depth > 0", () => {
     let depth = 2
-    const pop = vi.fn((_eventDetails?: ResponsiveOverlayChangeEventDetails) => {
+    const pop = vi.fn((_eventDetails?: OverlaySurfaceChangeEventDetails) => {
       if (depth > 0) {
         depth -= 1
         return true
@@ -425,93 +386,47 @@ describe("responsive-action-sheet unit contract", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false, outsideDetails)
   })
 
-  it("derives native Surface directly from useResponsiveOverlay() in per-part menu creators without useIsNativeSurface", () => {
-    function StubPrimitive({
-      children,
-      "data-surface": dataSurface,
-    }: Record<string, unknown> & {
-      readonly children?: React.ReactNode
-      readonly "data-surface"?: string
-    }) {
-      return (
-        <div data-stub-native="" data-surface={dataSurface}>
-          {children}
-        </div>
-      )
-    }
-
-    const StubItem = createResponsiveMenuItem(
-      { nativeSurface: "dropdown" },
-      StubPrimitive,
+  it("forwards explicit button type on ActionSheet SubTrigger across Drawer and Sheet", () => {
+    const drawerHtml = renderToString(
+      <ActionSheetMenuProvider surface="drawer" edge="bottom">
+        <ActionSheetDrawerSub>
+          <ActionSheetDrawerSubTrigger type="reset" inset>
+            More
+          </ActionSheetDrawerSubTrigger>
+          <ActionSheetDrawerSubContent>
+            <ActionSheetItem>Inner</ActionSheetItem>
+          </ActionSheetDrawerSubContent>
+        </ActionSheetDrawerSub>
+      </ActionSheetMenuProvider>,
     )
+    expect(drawerHtml).toContain('type="reset"')
+    expect(drawerHtml).toContain('data-inset=""')
 
-    const nativeOverlayCtx = createMockOverlayContext({
-      resolved: {
-        surface: "dropdown",
-      } as unknown as ResponsiveOverlayContextValue<
-        "drawer" | "sheet"
-      >["state"]["resolved"],
-      surface: "dropdown" as unknown as "drawer",
-    })
-    const nativeHtml = renderToString(
-      <ResponsiveOverlayProvider value={nativeOverlayCtx}>
-        <StubItem>Native item</StubItem>
-      </ResponsiveOverlayProvider>,
+    const sheetHtml = renderToString(
+      <ActionSheetMenuProvider surface="sheet" edge="right">
+        <ActionSheetSheetSub>
+          <ActionSheetSheetSubTrigger type="reset" inset>
+            More
+          </ActionSheetSheetSubTrigger>
+          <ActionSheetSheetSubContent>
+            <ActionSheetItem>Inner</ActionSheetItem>
+          </ActionSheetSheetSubContent>
+        </ActionSheetSheetSub>
+      </ActionSheetMenuProvider>,
     )
-    expect(nativeHtml).toContain('data-stub-native=""')
-    expect(nativeHtml).toContain('data-surface="dropdown"')
-
-    const drawerOverlayCtx = createMockOverlayContext({
-      surface: "drawer",
-    })
-    const adaptedHtml = renderToString(
-      <ResponsiveOverlayProvider value={drawerOverlayCtx}>
-        <ResponsiveMenuProvider surface="drawer" edge="bottom">
-          <StubItem>Adapted item</StubItem>
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>,
-    )
-    expect(adaptedHtml).toContain('data-slot="action-sheet-item"')
-    expect(adaptedHtml).toContain('data-surface="drawer"')
+    expect(sheetHtml).toContain('type="reset"')
+    expect(sheetHtml).toContain('data-inset=""')
   })
 
-  it("forwards explicit button type on ActionSheetSubTrigger across Drawer and Sheet", () => {
-    for (const surface of ["drawer", "sheet"] as const) {
-      const html = renderToString(
-        <ResponsiveMenuProvider
-          surface={surface}
-          edge={surface === "drawer" ? "bottom" : "right"}
-        >
-          <ActionSheetSub>
-            <ActionSheetSubTrigger type="reset" inset>
-              More
-            </ActionSheetSubTrigger>
-            <ActionSheetSubContent>
-              <ActionSheetItem>Inner</ActionSheetItem>
-            </ActionSheetSubContent>
-          </ActionSheetSub>
-        </ResponsiveMenuProvider>,
-      )
-      expect(html).toContain('type="reset"')
-      expect(html).toContain('data-inset=""')
-    }
-  })
-
-  it("lets inner ResponsiveMenuProvider surface take precedence over an enclosing Sheet overlay for ActionSheet chrome", () => {
-    const outerSheetCtx = createMockOverlayContext({
-      resolved: {
-        surface: "sheet",
-        edge: "right",
-      },
-      surface: "sheet",
-    })
-
+  it("lets inner ActionSheetMenuProvider surface take precedence for ActionSheet Drawer chrome", () => {
     const html = renderToString(
-      <ResponsiveOverlayProvider value={outerSheetCtx}>
-        <ResponsiveMenuProvider surface="drawer" edge="bottom">
-          <ActionSheetHeader>Nested drawer header</ActionSheetHeader>
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>,
+      <ActionSheetMenuProvider surface="sheet" edge="right">
+        <ActionSheetMenuProvider surface="drawer" edge="bottom">
+          <ActionSheetDrawerHeader>
+            Nested drawer header
+          </ActionSheetDrawerHeader>
+        </ActionSheetMenuProvider>
+      </ActionSheetMenuProvider>,
     )
 
     expect(html).toContain('data-slot="drawer-header"')
@@ -519,9 +434,9 @@ describe("responsive-action-sheet unit contract", () => {
     expect(html).not.toContain('data-surface="sheet"')
   })
 
-  it("deletes legacy drilldown, portal, and helper re-exports from responsive-action-sheet", () => {
+  it("omits legacy drilldown, portal, and helper re-exports from action-sheet-core", () => {
     expect(typeof useSlotRegistrationCounter).toBe("function")
-    const exportedKeys = new Set(Object.keys(ActionSheetModule))
+    const exportedKeys = new Set(Object.keys(ActionSheetCoreModule))
     for (const removed of [
       "ActionSheetDrilldownProvider",
       "useActionSheetDrilldownController",
@@ -538,7 +453,7 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("defaults native <button> custom renders to type='button' while preserving explicit type='submit' and avoiding non-button type leakage", () => {
     const html = renderToString(
-      <ResponsiveMenuProvider surface="drawer" edge="bottom">
+      <ActionSheetMenuProvider surface="drawer" edge="bottom">
         <ActionSheetList>
           <ActionSheetItem nativeButton render={<button form="demo-form" />}>
             Element button item
@@ -580,7 +495,7 @@ describe("responsive-action-sheet unit contract", () => {
             </ActionSheetRadioItem>
           </ActionSheetRadioGroup>
         </ActionSheetList>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(html).toContain('form="demo-form"')
@@ -590,12 +505,12 @@ describe("responsive-action-sheet unit contract", () => {
     expect(html).not.toMatch(/<a[^>]*type="button"/)
   })
 
-  it("widens ResponsiveMenuParts CheckboxItem and RadioGroup eventDetails unions", () => {
+  it("widens AdaptiveDropdownMenu CheckboxItem and RadioGroup eventDetails unions", () => {
     type CheckboxOnChange = NonNullable<
-      SysthemeDropdownMenuCheckboxItemProps["onCheckedChange"]
+      AdaptiveDropdownMenuCheckboxItemProps["onCheckedChange"]
     >
     type RadioOnChange = NonNullable<
-      SysthemeDropdownMenuRadioGroupProps["onValueChange"]
+      AdaptiveDropdownMenuRadioGroupProps["onValueChange"]
     >
 
     expectTypeOf<Parameters<CheckboxOnChange>[1]>().toEqualTypeOf<
@@ -686,21 +601,21 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("renders clean zero-restyle ActionSheet classes without dark: overrides, focus-visible duplicates, or SUB_BACK_BUTTON_CLASS spacing overrides", () => {
     const html = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <ActionSheetList aria-label="Style audit">
           <ActionSheetItem variant="destructive">
             Delete
             <ActionSheetShortcut>⌘⌫</ActionSheetShortcut>
           </ActionSheetItem>
-          <ActionSheetSub id="sub-style">
-            <ActionSheetSubTrigger>More</ActionSheetSubTrigger>
-            <ActionSheetSubContent>
+          <ActionSheetSheetSub id="sub-style">
+            <ActionSheetSheetSubTrigger>More</ActionSheetSheetSubTrigger>
+            <ActionSheetSheetSubContent>
               <ActionSheetItem>Inner</ActionSheetItem>
-            </ActionSheetSubContent>
-          </ActionSheetSub>
+            </ActionSheetSheetSubContent>
+          </ActionSheetSheetSub>
         </ActionSheetList>
         <DrilldownSubHeader surface="sheet" title="More" />
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     expect(html).toMatch(/data-slot="action-sheet-list"[^>]*outline-hidden/)
@@ -722,86 +637,6 @@ describe("responsive-action-sheet unit contract", () => {
     expect(html).not.toMatch(
       /data-drilldown-part="sub-back"[^>]*[\s"]px-2[\s"]/,
     )
-  })
-
-  it("cascades ResponsiveMenuProvider disabled and Sub disabled automatically through per-part menu creators and applies default nativeItemClassName", () => {
-    function StubPrimitive({
-      children,
-      className,
-      disabled,
-    }: Record<string, unknown> & {
-      readonly children?: React.ReactNode
-      readonly className?: string
-      readonly disabled?: boolean
-    }) {
-      return (
-        <div
-          data-stub=""
-          data-class={className ?? ""}
-          data-disabled-prop={String(Boolean(disabled))}
-        >
-          {children}
-        </div>
-      )
-    }
-
-    const config = {
-      nativeSurface: "context-menu",
-      nativeSubContentClassName: "shadow-lg",
-    } as const
-    const parts = {
-      Item: createResponsiveMenuItem(config, StubPrimitive),
-      CheckboxItem: createResponsiveMenuCheckboxItem(config, StubPrimitive),
-      RadioItem: createResponsiveMenuRadioItem(config, StubPrimitive),
-      Sub: createResponsiveMenuSub(config, StubPrimitive),
-      SubTrigger: createResponsiveMenuSubTrigger(config, StubPrimitive),
-      SubContent: createResponsiveMenuSubContent(config, StubPrimitive),
-    }
-
-    const sheetOverlayCtx = createMockOverlayContext({
-      resolved: { surface: "sheet", edge: "right" },
-      surface: "sheet",
-    })
-
-    const cascadedHtml = renderToString(
-      <ResponsiveOverlayProvider value={sheetOverlayCtx}>
-        <ResponsiveMenuProvider surface="sheet" edge="right" open>
-          <parts.Sub disabled>
-            <parts.SubTrigger>Locked Sub</parts.SubTrigger>
-            <parts.Item>Direct Disabled Child</parts.Item>
-          </parts.Sub>
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>,
-    )
-
-    expect(cascadedHtml).toMatch(
-      /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
-    )
-
-    const nativeOverlayCtx = createMockOverlayContext({
-      resolved: {
-        surface: "context-menu",
-      } as unknown as ResponsiveOverlayContextValue<
-        "drawer" | "sheet"
-      >["state"]["resolved"],
-      surface: "context-menu" as unknown as "drawer",
-    })
-
-    const nativeHtml = renderToString(
-      <ResponsiveOverlayProvider value={nativeOverlayCtx}>
-        <parts.Item>Native Item</parts.Item>
-        <parts.CheckboxItem>Native Checkbox</parts.CheckboxItem>
-        <parts.RadioItem value="a">Native Radio</parts.RadioItem>
-        <parts.SubTrigger>Native SubTrigger</parts.SubTrigger>
-        <parts.SubContent>Native SubContent</parts.SubContent>
-      </ResponsiveOverlayProvider>,
-    )
-
-    expect(nativeHtml).toContain("any-pointer-coarse:min-h-11")
-    expect(nativeHtml).not.toMatch(/(?:^|[\s"])pointer-coarse:min-h-11/)
-    expect(nativeHtml.match(/any-pointer-coarse:min-h-11/g)).toHaveLength(4)
-    expect(nativeHtml).toContain("shadow-lg")
-    expect(nativeHtml).toContain("motion-reduce:animate-none")
   })
 
   it("preserves Sheet drill-down depth on controlled handleSheetOpenChange dismissal and supports silent reset", () => {
@@ -842,7 +677,7 @@ describe("responsive-action-sheet unit contract", () => {
     }
 
     const html = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <ActionSheetList aria-label="Custom render nativeButton">
           <ActionSheetItem
             data-testid="router-link-item"
@@ -864,7 +699,7 @@ describe("responsive-action-sheet unit contract", () => {
             Custom Native Button
           </ActionSheetItem>
         </ActionSheetList>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     const routerLinkTag =
@@ -974,7 +809,7 @@ describe("responsive-action-sheet unit contract", () => {
 
     try {
       renderToString(
-        <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetMenuProvider surface="sheet" edge="right" open>
           <ActionSheetList
             aria-label="French actions"
             render={(props) => {
@@ -996,7 +831,7 @@ describe("responsive-action-sheet unit contract", () => {
               }}
             />
           </ActionSheetList>
-        </ResponsiveMenuProvider>,
+        </ActionSheetMenuProvider>,
       )
 
       expect(captured.runtime).not.toBeNull()
@@ -1167,7 +1002,7 @@ describe("responsive-action-sheet unit contract", () => {
 
     try {
       renderToString(
-        <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetMenuProvider surface="sheet" edge="right" open>
           <ActionSheetList
             aria-label="Document actions"
             render={(props) => {
@@ -1187,7 +1022,7 @@ describe("responsive-action-sheet unit contract", () => {
               Save As
             </ActionSheetItem>
           </ActionSheetList>
-        </ResponsiveMenuProvider>,
+        </ActionSheetMenuProvider>,
       )
 
       captured.ref?.(container as unknown as HTMLDivElement)
@@ -1414,7 +1249,7 @@ describe("responsive-action-sheet unit contract", () => {
 
     try {
       renderToString(
-        <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetMenuProvider surface="sheet" edge="right" open>
           <ActionSheetList
             aria-label="Portaled actions"
             render={(props) => {
@@ -1425,7 +1260,7 @@ describe("responsive-action-sheet unit contract", () => {
           >
             <RuntimeProbe />
           </ActionSheetList>
-        </ResponsiveMenuProvider>,
+        </ActionSheetMenuProvider>,
       )
 
       expect(runtime).not.toBeNull()
@@ -1513,52 +1348,60 @@ describe("responsive-action-sheet unit contract", () => {
     }
   })
 
-  it("wires ActionSheetHeader close clearance from shared OverlaySlotsProvider", () => {
+  it("wires ActionSheetSheetHeader close clearance from shared ActionSheetSlotsProvider", () => {
     const withCloseHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
-        <OverlaySlotsProvider showCloseButton={true}>
-          <ActionSheetHeader>Header With Close</ActionSheetHeader>
-        </OverlaySlotsProvider>
-      </ResponsiveMenuProvider>,
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetSlotsProvider
+          leadingSlot={null}
+          trailingSlot={null}
+          showCloseButton={true}
+        >
+          <ActionSheetSheetHeader>Header With Close</ActionSheetSheetHeader>
+        </ActionSheetSlotsProvider>
+      </ActionSheetMenuProvider>,
     )
     expect(withCloseHtml).toContain('data-has-close=""')
     expect(withCloseHtml).toContain("pe-12")
 
     const withoutCloseHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
-        <OverlaySlotsProvider showCloseButton={false}>
-          <ActionSheetHeader>Header Without Close</ActionSheetHeader>
-        </OverlaySlotsProvider>
-      </ResponsiveMenuProvider>,
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetSlotsProvider
+          leadingSlot={null}
+          trailingSlot={null}
+          showCloseButton={false}
+        >
+          <ActionSheetSheetHeader>Header Without Close</ActionSheetSheetHeader>
+        </ActionSheetSlotsProvider>
+      </ActionSheetMenuProvider>,
     )
     expect(withoutCloseHtml).not.toContain('data-has-close=""')
     expect(withoutCloseHtml).not.toContain("pe-12")
   })
 
-  it("composes overlay, menu, disabled, and adapted root state via ResponsiveAdaptedMenuRoot and reflects ActionSheetSub store slices", () => {
+  it("reflects ActionSheetSheetSub store slices and propagates ActionSheetMenuProvider disabled state", () => {
     const drilldownHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+      <ActionSheetMenuProvider surface="sheet" edge="right" open>
         <DrilldownProvider initialSectionId="sub-a">
           <ActionSheetList aria-label="Isolated subs">
-            <ActionSheetSub id="sub-a">
-              <ActionSheetSubTrigger data-testid="trigger-a">
+            <ActionSheetSheetSub id="sub-a">
+              <ActionSheetSheetSubTrigger data-testid="trigger-a">
                 Sub A
-              </ActionSheetSubTrigger>
-              <ActionSheetSubContent>
+              </ActionSheetSheetSubTrigger>
+              <ActionSheetSheetSubContent>
                 <ActionSheetItem>Inside A</ActionSheetItem>
-              </ActionSheetSubContent>
-            </ActionSheetSub>
-            <ActionSheetSub id="sub-b">
-              <ActionSheetSubTrigger data-testid="trigger-b">
+              </ActionSheetSheetSubContent>
+            </ActionSheetSheetSub>
+            <ActionSheetSheetSub id="sub-b">
+              <ActionSheetSheetSubTrigger data-testid="trigger-b">
                 Sub B
-              </ActionSheetSubTrigger>
-              <ActionSheetSubContent>
+              </ActionSheetSheetSubTrigger>
+              <ActionSheetSheetSubContent>
                 <ActionSheetItem>Inside B</ActionSheetItem>
-              </ActionSheetSubContent>
-            </ActionSheetSub>
+              </ActionSheetSheetSubContent>
+            </ActionSheetSheetSub>
           </ActionSheetList>
         </DrilldownProvider>
-      </ResponsiveMenuProvider>,
+      </ActionSheetMenuProvider>,
     )
 
     const triggerATag =
@@ -1570,32 +1413,9 @@ describe("responsive-action-sheet unit contract", () => {
     expect(triggerATag).toContain('aria-expanded="true"')
     expect(triggerBTag).toContain('aria-expanded="false"')
 
-    function AdaptedRootHarness() {
-      const drilldown = useDrilldownController()
-      const overlayCtx = createMockOverlayContext({
-        resolved: { surface: "sheet", edge: "left" },
-        surface: "sheet",
-        open: true,
-      })
-      return (
-        <ResponsiveAdaptedMenuRoot
-          overlayContextValue={overlayCtx}
-          surface="sheet"
-          edge="left"
-          open={true}
-          modal={true}
-          disabled={true}
-          loopFocus={false}
-          drilldownController={drilldown}
-        >
-          <MenuDisabledProbe />
-        </ResponsiveAdaptedMenuRoot>
-      )
-    }
-
     function MenuDisabledProbe() {
-      const menu = useResponsiveMenu()
-      const disabled = useResponsiveMenuDisabled()
+      const menu = useActionSheetMenu()
+      const disabled = useActionSheetMenuDisabled()
       return (
         <output
           data-surface={menu.state.surface}
@@ -1606,117 +1426,23 @@ describe("responsive-action-sheet unit contract", () => {
       )
     }
 
-    const rootHtml = renderToString(<AdaptedRootHarness />)
+    const rootHtml = renderToString(
+      <ActionSheetMenuProvider
+        surface="sheet"
+        edge="left"
+        open
+        disabled
+        loopFocus={false}
+      >
+        <MenuDisabledProbe />
+      </ActionSheetMenuProvider>,
+    )
     expect(rootHtml).toContain(
       'data-surface="sheet" data-edge="left" data-loop-focus="false" data-disabled="true"',
     )
   })
 
-  it("dispatches optional Portal with custom useIsNative override and strips native-only keys on adapted SubTrigger/SubContent", () => {
-    function StubPrimitive({
-      children,
-      "data-surface": dataSurface,
-      ...rest
-    }: Record<string, unknown> & {
-      readonly children?: React.ReactNode
-      readonly "data-surface"?: string
-    }) {
-      return (
-        <div
-          data-stub=""
-          data-surface={dataSurface}
-          data-keys={Object.keys(rest).sort().join(",")}
-        >
-          {children}
-        </div>
-      )
-    }
-
-    // Default Portal creator without type arg passes children through safely
-    const DefaultPortal = createResponsiveMenuPortal({
-      nativeSurface: "dropdown",
-    })
-    const nativeDropdownCtx = createMockOverlayContext({
-      resolved: {
-        surface: "dropdown",
-      } as unknown as ResponsiveOverlayContextValue<
-        "drawer" | "sheet"
-      >["state"]["resolved"],
-      surface: "dropdown" as unknown as "drawer",
-    })
-    expect(
-      renderToString(
-        <ResponsiveOverlayProvider value={nativeDropdownCtx}>
-          <DefaultPortal>
-            <span>passthrough</span>
-          </DefaultPortal>
-        </ResponsiveOverlayProvider>,
-      ),
-    ).toBe("<span>passthrough</span>")
-
-    // Portal with custom useIsNative override and typed portal props avoids
-    // double-portaling on Native Surface and passes children through on both sessions
-    let isNativeSession = true
-    const customConfig = {
-      nativeSurface: "context-menu",
-      useIsNative: () => isNativeSession,
-    } as const
-    const withPortal = {
-      Portal: createResponsiveMenuPortal<{
-        readonly children?: React.ReactNode
-        readonly container?: string | undefined
-      }>(customConfig),
-      Item: createResponsiveMenuItem(customConfig, StubPrimitive),
-      Sub: createResponsiveMenuSub(customConfig, StubPrimitive),
-      SubTrigger: createResponsiveMenuSubTrigger(customConfig, StubPrimitive),
-    }
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    try {
-      const nativePortalHtml = renderToString(
-        <withPortal.Portal container="body">
-          <span>inside</span>
-        </withPortal.Portal>,
-      )
-      expect(nativePortalHtml).toBe("<span>inside</span>")
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-
-      isNativeSession = false
-      const fallbackPortalHtml = renderToString(
-        <withPortal.Portal container="body">
-          <span>inside</span>
-        </withPortal.Portal>,
-      )
-      expect(fallbackPortalHtml).toBe("<span>inside</span>")
-      expect(warnSpy).toHaveBeenCalledTimes(2)
-    } finally {
-      warnSpy.mockRestore()
-    }
-
-    // Adapted Item maps label -> data-label; SubTrigger strips hover-only keys
-    const adaptedHtml = renderToString(
-      <ResponsiveMenuProvider surface="sheet" edge="right" open>
-        <withPortal.Item label="Édition">Edit</withPortal.Item>
-        <withPortal.Sub>
-          <withPortal.SubTrigger
-            label="Partager"
-            openOnHover
-            delay={100}
-            closeDelay={50}
-          >
-            Share
-          </withPortal.SubTrigger>
-        </withPortal.Sub>
-      </ResponsiveMenuProvider>,
-    )
-    expect(adaptedHtml).toContain('data-label="Édition"')
-    expect(adaptedHtml).toContain('data-label="Partager"')
-    expect(adaptedHtml).not.toContain("openOnHover")
-    expect(adaptedHtml).not.toContain("closeDelay")
-    expect(adaptedHtml).not.toContain(" label=")
-  })
-
-  it("preserves Sheet drilldown depth and nested Drawer open state on ActionSheetSubContent closeAll when isOpenControlled is true", () => {
+  it("preserves Sheet drilldown depth and nested Drawer open state on ActionSheet SubContent closeAll when isOpenControlled is true", () => {
     const fakeSlot = { nodeType: 1 } as unknown as HTMLDivElement
     function createSlottedStore(): DrilldownStore {
       const base = createDrilldownStore({ initialSectionId: "sub-a" })
@@ -1743,10 +1469,23 @@ describe("responsive-action-sheet unit contract", () => {
       }
     }
 
-    function InlineSubContent(
-      props: React.ComponentProps<typeof ActionSheetSubContent>,
+    function InlineSheetSubContent(
+      props: React.ComponentProps<typeof ActionSheetSheetSubContent>,
     ) {
-      const rendered = ActionSheetSubContent(props) as {
+      const rendered = ActionSheetSheetSubContent(props) as {
+        readonly children?: React.ReactNode
+        readonly props?: { readonly children?: React.ReactNode }
+      } | null
+      if (rendered === null) {
+        return null
+      }
+      return rendered.children ?? rendered.props?.children ?? null
+    }
+
+    function InlineDrawerSubContent(
+      props: React.ComponentProps<typeof ActionSheetDrawerSubContent>,
+    ) {
+      const rendered = ActionSheetDrawerSubContent(props) as {
         readonly children?: React.ReactNode
         readonly props?: { readonly children?: React.ReactNode }
       } | null
@@ -1762,18 +1501,18 @@ describe("responsive-action-sheet unit contract", () => {
     ) {
       const store = createSlottedStore()
       const captured: {
-        menu: ReturnType<typeof useResponsiveMenu> | null
+        menu: ReturnType<typeof useActionSheetMenu> | null
       } = { menu: null }
       function SubProbe({
         capture,
       }: {
-        readonly capture: (menu: ReturnType<typeof useResponsiveMenu>) => void
+        readonly capture: (menu: ReturnType<typeof useActionSheetMenu>) => void
       }) {
-        capture(useResponsiveMenu())
+        capture(useActionSheetMenu())
         return null
       }
       renderToString(
-        <ResponsiveMenuProvider
+        <ActionSheetMenuProvider
           surface="sheet"
           edge="right"
           open
@@ -1781,17 +1520,17 @@ describe("responsive-action-sheet unit contract", () => {
           closeAll={parentCloseAll}
         >
           <DrilldownStoreContext value={store}>
-            <ActionSheetSub id="sub-a">
-              <InlineSubContent>
+            <ActionSheetSheetSub id="sub-a">
+              <InlineSheetSubContent>
                 <SubProbe
                   capture={(menu) => {
                     captured.menu = menu
                   }}
                 />
-              </InlineSubContent>
-            </ActionSheetSub>
+              </InlineSheetSubContent>
+            </ActionSheetSheetSub>
           </DrilldownStoreContext>
-        </ResponsiveMenuProvider>,
+        </ActionSheetMenuProvider>,
       )
       return {
         store,
@@ -1830,68 +1569,57 @@ describe("responsive-action-sheet unit contract", () => {
     }: {
       readonly capture: (closeAll: () => boolean | void) => void
     }) {
-      capture(useResponsiveMenu().actions.closeAll)
+      capture(useActionSheetMenu().actions.closeAll)
       return null
     }
     renderToString(
-      <ResponsiveMenuProvider
+      <ActionSheetMenuProvider
         surface="drawer"
         edge="bottom"
         open
         isOpenControlled
         closeAll={drawerParentClose}
       >
-        <ActionSheetSub
+        <ActionSheetDrawerSub
           id="sub-drawer"
           defaultOpen
           onOpenChange={drawerSubOpenChange}
         >
-          <InlineSubContent>
+          <InlineDrawerSubContent>
             <DrawerSubProbe
               capture={(closeAll) => {
                 drawerCaptured.closeAll = closeAll
               }}
             />
-          </InlineSubContent>
-        </ActionSheetSub>
-      </ResponsiveMenuProvider>,
+          </InlineDrawerSubContent>
+        </ActionSheetDrawerSub>
+      </ActionSheetMenuProvider>,
     )
     expect(drawerCaptured.closeAll).not.toBeNull()
     expect(drawerCaptured.closeAll!()).toBe(true)
     expect(drawerParentClose).toHaveBeenCalledTimes(1)
     expect(drawerSubOpenChange).not.toHaveBeenCalled()
 
-    // ResponsiveAdaptedMenuRoot forwards isOpenControlled into ResponsiveMenuContext
-    function ControlledAdaptedRootHarness() {
-      const drilldown = useDrilldownController()
-      const overlayCtx = createMockOverlayContext({
-        resolved: { surface: "sheet", edge: "right" },
-        surface: "sheet",
-        open: true,
-      })
+    // ActionSheetMenuProvider forwards isOpenControlled into ActionSheetMenuContext
+    function ControlledStateProbe() {
       return (
-        <ResponsiveAdaptedMenuRoot
-          overlayContextValue={overlayCtx}
+        <output
+          data-controlled={String(useActionSheetMenu().state.isOpenControlled)}
+        />
+      )
+    }
+    expect(
+      renderToString(
+        <ActionSheetMenuProvider
           surface="sheet"
           edge="right"
           open
           isOpenControlled
-          drilldownController={drilldown}
         >
           <ControlledStateProbe />
-        </ResponsiveAdaptedMenuRoot>
-      )
-    }
-    function ControlledStateProbe() {
-      return (
-        <output
-          data-controlled={String(useResponsiveMenu().state.isOpenControlled)}
-        />
-      )
-    }
-    expect(renderToString(<ControlledAdaptedRootHarness />)).toContain(
-      'data-controlled="true"',
-    )
+        </ActionSheetMenuProvider>,
+      ),
+    ).toContain('data-controlled="true"')
   })
 
   it("uses RTL logical utilities and flips sub-trigger chevron across ActionSheet items", () => {
@@ -1902,9 +1630,9 @@ describe("responsive-action-sheet unit contract", () => {
           Copy<ActionSheetShortcut>⌘C</ActionSheetShortcut>
         </ActionSheetItem>
         <ActionSheetCheckboxItem checked>Pin</ActionSheetCheckboxItem>
-        <ActionSheetSub id="more">
-          <ActionSheetSubTrigger>More</ActionSheetSubTrigger>
-        </ActionSheetSub>
+        <ActionSheetSheetSub id="more">
+          <ActionSheetSheetSubTrigger>More</ActionSheetSheetSubTrigger>
+        </ActionSheetSheetSub>
       </ActionSheetList>,
     )
     expect(html).toContain("text-start")

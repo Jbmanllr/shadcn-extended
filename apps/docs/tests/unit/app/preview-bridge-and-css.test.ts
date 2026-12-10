@@ -173,7 +173,7 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
   it("guards DOM sync effect against initial SSR_PREVIEW_STATE hydration flush", () => {
     vi.stubGlobal("window", {
       location: {
-        pathname: "/preview/systheme-dialog-demo",
+        pathname: "/preview/adaptive-dialog-demo",
         search: "?style=vega&theme=dark",
       },
       localStorage: {

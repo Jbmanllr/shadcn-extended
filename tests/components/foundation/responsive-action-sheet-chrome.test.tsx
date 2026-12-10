@@ -6,73 +6,77 @@ import { page, userEvent } from "vitest/browser"
 import { Button } from "@/components/ui/button"
 import { Drawer } from "@/components/ui/drawer"
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarClear,
-  SysthemeActionBarContent,
-  SysthemeActionBarCount,
-  SysthemeActionBarGroup,
-  SysthemeActionBarOverflow,
-  SysthemeActionBarOverflowContent,
-  SysthemeActionBarOverflowItem,
-  SysthemeActionBarOverflowTrigger,
-  SysthemeActionBarSelection,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarClear,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarCount,
+  AdaptiveActionBarGroup,
+  AdaptiveActionBarOverflow,
+  AdaptiveActionBarOverflowContent,
+  AdaptiveActionBarOverflowItem,
+  AdaptiveActionBarOverflowTrigger,
+  AdaptiveActionBarSelection,
+} from "@/components/ui/adaptive-action-bar"
+import {
+  ActionSheetGroup,
+  ActionSheetItem,
+  ActionSheetLabel,
+  ActionSheetList,
+} from "@/components/ui/action-sheet-items"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { useDrilldownController } from "@/components/ui/responsive-drilldown"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
   ActionSheetClose,
   ActionSheetDescription,
   ActionSheetFooter,
-  ActionSheetGroup,
   ActionSheetHeader,
-  ActionSheetItem,
-  ActionSheetLabel,
-  ActionSheetList,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-} from "@/components/ui/responsive-action-sheet"
-import { useDrilldownController } from "@/components/ui/responsive-drilldown"
+} from "../../setup/action-sheet-test-wrappers"
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuCheckboxItem,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuRadioGroup,
-  SysthemeDropdownMenuRadioItem,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuCheckboxItem,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuRadioGroup,
+  AdaptiveDropdownMenuRadioItem,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 import {
-  SysthemeCombobox,
-  SysthemeComboboxChip,
-  SysthemeComboboxChips,
-  SysthemeComboboxValue,
+  AdaptiveCombobox,
+  AdaptiveComboboxChip,
+  AdaptiveComboboxChips,
+  AdaptiveComboboxValue,
   createComboboxItems,
-} from "@/components/ui/systheme-combobox"
+} from "@/components/ui/adaptive-combobox"
 import {
-  SysthemeFacetedFilter,
-  SysthemeFacetedFilterContent,
-  SysthemeFacetedFilterItem,
-  SysthemeFacetedFilterList,
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
   createFacetItems,
-} from "@/components/ui/systheme-faceted-filter"
+} from "@/components/ui/adaptive-faceted-filter"
 import {
-  SysthemeFilters,
-  SysthemeFiltersContent,
-  SysthemeFiltersHeader,
-  SysthemeFiltersList,
-  SysthemeFiltersTitle,
-  SysthemeFiltersTrigger,
-} from "@/components/ui/systheme-filters"
+  AdaptiveFilters,
+  AdaptiveFiltersContent,
+  AdaptiveFiltersHeader,
+  AdaptiveFiltersList,
+  AdaptiveFiltersTitle,
+  AdaptiveFiltersTrigger,
+} from "@/components/ui/adaptive-filters"
 import {
-  SysthemeInspector,
-  SysthemeInspectorBody,
-  SysthemeInspectorContent,
-  SysthemeInspectorHeader,
-  SysthemeInspectorTitle,
-} from "@/components/ui/systheme-inspector"
+  AdaptiveInspector,
+  AdaptiveInspectorBody,
+  AdaptiveInspectorContent,
+  AdaptiveInspectorHeader,
+  AdaptiveInspectorTitle,
+} from "@/components/ui/adaptive-inspector"
 import { Sheet } from "@/components/ui/sheet"
 import { runAxe } from "../../setup/axe"
 import {
@@ -453,29 +457,29 @@ describe("ActionSheet chrome", () => {
       }
     }
 
-    // 1. SysthemeActionBar Clear, Action, and OverflowTrigger (Drawer surface + fine bar off)
+    // 1. AdaptiveActionBar Clear, Action, and OverflowTrigger (Drawer surface + fine bar off)
     await page.viewport(1280, 800)
     const actionBarView = await render(
-      <SysthemeActionBar open responsive={{ base: "drawer", md: "bar" }}>
-        <SysthemeActionBarContent>
-          <SysthemeActionBarSelection>
-            <SysthemeActionBarCount>2 selected</SysthemeActionBarCount>
-            <SysthemeActionBarClear />
-          </SysthemeActionBarSelection>
-          <SysthemeActionBarGroup>
-            <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-            <SysthemeActionBarAction>Duplicate</SysthemeActionBarAction>
-          </SysthemeActionBarGroup>
-          <SysthemeActionBarOverflow>
-            <SysthemeActionBarOverflowTrigger />
-            <SysthemeActionBarOverflowContent>
-              <SysthemeActionBarOverflowItem>
+      <AdaptiveActionBar open responsive={{ base: "drawer", md: "bar" }}>
+        <AdaptiveActionBarContent>
+          <AdaptiveActionBarSelection>
+            <AdaptiveActionBarCount>2 selected</AdaptiveActionBarCount>
+            <AdaptiveActionBarClear />
+          </AdaptiveActionBarSelection>
+          <AdaptiveActionBarGroup>
+            <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+            <AdaptiveActionBarAction>Duplicate</AdaptiveActionBarAction>
+          </AdaptiveActionBarGroup>
+          <AdaptiveActionBarOverflow>
+            <AdaptiveActionBarOverflowTrigger />
+            <AdaptiveActionBarOverflowContent>
+              <AdaptiveActionBarOverflowItem>
                 Export
-              </SysthemeActionBarOverflowItem>
-            </SysthemeActionBarOverflowContent>
-          </SysthemeActionBarOverflow>
-        </SysthemeActionBarContent>
-      </SysthemeActionBar>,
+              </AdaptiveActionBarOverflowItem>
+            </AdaptiveActionBarOverflowContent>
+          </AdaptiveActionBarOverflow>
+        </AdaptiveActionBarContent>
+      </AdaptiveActionBar>,
     )
     try {
       // Fine desktop bar keeps ::after inactive
@@ -518,17 +522,17 @@ describe("ActionSheet chrome", () => {
       await resetEmulation()
     }
 
-    // 2. SysthemeInspector Panel (coarse) and Drawer (showCloseButton) close buttons
+    // 2. AdaptiveInspector Panel (coarse) and Drawer (showCloseButton) close buttons
     await emulateCoarseTouch(1280, 800)
     const inspectorView = await render(
-      <SysthemeInspector open responsive={{ base: "drawer", md: "panel" }}>
-        <SysthemeInspectorContent showCloseButton>
-          <SysthemeInspectorHeader>
-            <SysthemeInspectorTitle>Inspector</SysthemeInspectorTitle>
-          </SysthemeInspectorHeader>
-          <SysthemeInspectorBody>Body</SysthemeInspectorBody>
-        </SysthemeInspectorContent>
-      </SysthemeInspector>,
+      <AdaptiveInspector open responsive={{ base: "drawer", md: "panel" }}>
+        <AdaptiveInspectorContent showCloseButton>
+          <AdaptiveInspectorHeader>
+            <AdaptiveInspectorTitle>Inspector</AdaptiveInspectorTitle>
+          </AdaptiveInspectorHeader>
+          <AdaptiveInspectorBody>Body</AdaptiveInspectorBody>
+        </AdaptiveInspectorContent>
+      </AdaptiveInspector>,
     )
     try {
       await nextFrames(2)
@@ -547,44 +551,45 @@ describe("ActionSheet chrome", () => {
       await resetEmulation()
     }
 
-    // 3. ActionSheetSubHeader Back button (Sheet) & SysthemeFilters facet header Clear/Done buttons (Sheet)
+    // 3. ActionSheetSubHeader Back button (Sheet) & AdaptiveFilters facet header Clear/Done buttons (Sheet)
     await page.viewport(680, 844)
     const facetOptions = createFacetItems([
       { value: "todo", label: "Todo" },
       { value: "done", label: "Done" },
     ])
     const filtersView = await render(
-      <SysthemeFilters
+      <AdaptiveFilters
+        sheetSurface={sheetFiltersSurface}
         responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
         defaultValue={{ status: ["todo"] }}
       >
-        <SysthemeFiltersTrigger>Filters</SysthemeFiltersTrigger>
-        <SysthemeFiltersContent>
-          <SysthemeFiltersHeader>
-            <SysthemeFiltersTitle>Filters</SysthemeFiltersTitle>
-          </SysthemeFiltersHeader>
-          <SysthemeFiltersList>
-            <SysthemeFacetedFilter
+        <AdaptiveFiltersTrigger>Filters</AdaptiveFiltersTrigger>
+        <AdaptiveFiltersContent>
+          <AdaptiveFiltersHeader>
+            <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
+          </AdaptiveFiltersHeader>
+          <AdaptiveFiltersList>
+            <AdaptiveFacetedFilter
               name="status"
               title="Status"
               items={facetOptions}
             >
-              <SysthemeFacetedFilterContent>
-                <SysthemeFacetedFilterList>
+              <AdaptiveFacetedFilterContent>
+                <AdaptiveFacetedFilterList>
                   {(item) => (
-                    <SysthemeFacetedFilterItem
+                    <AdaptiveFacetedFilterItem
                       key={item.value}
                       value={item.value}
                     >
                       {item.label}
-                    </SysthemeFacetedFilterItem>
+                    </AdaptiveFacetedFilterItem>
                   )}
-                </SysthemeFacetedFilterList>
-              </SysthemeFacetedFilterContent>
-            </SysthemeFacetedFilter>
-          </SysthemeFiltersList>
-        </SysthemeFiltersContent>
-      </SysthemeFilters>,
+                </AdaptiveFacetedFilterList>
+              </AdaptiveFacetedFilterContent>
+            </AdaptiveFacetedFilter>
+          </AdaptiveFiltersList>
+        </AdaptiveFiltersContent>
+      </AdaptiveFilters>,
     )
     try {
       await page.getByRole("button", { name: /Filters/ }).click()
@@ -603,7 +608,7 @@ describe("ActionSheet chrome", () => {
       await filtersView.unmount()
     }
 
-    // 4. SysthemeCombobox ChipRemove button on adapted Drawer surface & coarse desktop
+    // 4. AdaptiveCombobox ChipRemove button on adapted Drawer surface & coarse desktop
     await page.viewport(390, 844)
     const comboboxItems = createComboboxItems(
       [
@@ -616,24 +621,24 @@ describe("ActionSheet chrome", () => {
       },
     )
     const comboboxView = await render(
-      <SysthemeCombobox
+      <AdaptiveCombobox
         multiple
         items={comboboxItems}
         defaultValue={["vite"]}
         responsive={{ base: "drawer", lg: "combobox" }}
       >
-        <SysthemeComboboxChips>
-          <SysthemeComboboxValue>
+        <AdaptiveComboboxChips>
+          <AdaptiveComboboxValue>
             {(values: readonly string[]) =>
               values.map((val) => (
-                <SysthemeComboboxChip key={val}>
+                <AdaptiveComboboxChip key={val}>
                   {val === "vite" ? "Vite" : "Next.js"}
-                </SysthemeComboboxChip>
+                </AdaptiveComboboxChip>
               ))
             }
-          </SysthemeComboboxValue>
-        </SysthemeComboboxChips>
-      </SysthemeCombobox>,
+          </AdaptiveComboboxValue>
+        </AdaptiveComboboxChips>
+      </AdaptiveCombobox>,
     )
     try {
       const chipRemove = page
@@ -749,44 +754,48 @@ describe("ActionSheet chrome", () => {
               submitCount += 1
             }}
           />
-          <SysthemeDropdownMenu responsive={{ base: surface }} defaultOpen>
-            <SysthemeDropdownMenuTrigger>
+          <AdaptiveDropdownMenu
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: surface }}
+            defaultOpen
+          >
+            <AdaptiveDropdownMenuTrigger>
               Open adapted menu
-            </SysthemeDropdownMenuTrigger>
-            <SysthemeDropdownMenuContent aria-label="Form menu">
-              <SysthemeDropdownMenuItem
+            </AdaptiveDropdownMenuTrigger>
+            <AdaptiveDropdownMenuContent aria-label="Form menu">
+              <AdaptiveDropdownMenuItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" />}
               >
                 Safe item button
-              </SysthemeDropdownMenuItem>
-              <SysthemeDropdownMenuCheckboxItem
+              </AdaptiveDropdownMenuItem>
+              <AdaptiveDropdownMenuCheckboxItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" />}
               >
                 Safe checkbox button
-              </SysthemeDropdownMenuCheckboxItem>
-              <SysthemeDropdownMenuRadioGroup defaultValue="a">
-                <SysthemeDropdownMenuRadioItem
+              </AdaptiveDropdownMenuCheckboxItem>
+              <AdaptiveDropdownMenuRadioGroup defaultValue="a">
+                <AdaptiveDropdownMenuRadioItem
                   value="b"
                   nativeButton
                   closeOnClick={false}
                   render={<button form="demo-action-sheet-form" />}
                 >
                   Safe radio button
-                </SysthemeDropdownMenuRadioItem>
-              </SysthemeDropdownMenuRadioGroup>
-              <SysthemeDropdownMenuItem
+                </AdaptiveDropdownMenuRadioItem>
+              </AdaptiveDropdownMenuRadioGroup>
+              <AdaptiveDropdownMenuItem
                 nativeButton
                 closeOnClick={false}
                 render={<button form="demo-action-sheet-form" type="submit" />}
               >
                 Explicit submit button
-              </SysthemeDropdownMenuItem>
-            </SysthemeDropdownMenuContent>
-          </SysthemeDropdownMenu>
+              </AdaptiveDropdownMenuItem>
+            </AdaptiveDropdownMenuContent>
+          </AdaptiveDropdownMenu>
         </main>,
       )
 

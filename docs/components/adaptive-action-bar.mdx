@@ -1,0 +1,418 @@
+---
+title: Adaptive Action Bar
+description: Bulk-selection action bar wrapping Base UI Toolbar across a bar Native Surface, non-modal Drawer, and non-modal Sheet with an adaptive Overflow menu.
+component: adaptive-action-bar
+status: stable
+related:
+  - navbar
+  - adaptive-dropdown-menu
+  - adaptive-sheet
+  - adaptive-alert-dialog
+---
+
+<ComponentPreview name="adaptive-action-bar-demo" />
+
+## When to use
+
+### Use when
+
+- Presenting contextual bulk actions (archive, tag, move, delete) when one or more rows, cards, or canvas items are selected.
+- Keeping the underlying table or canvas interactive via non-modal defaults (`modal={false}`) across `"bar"`, **Drawer**, and **Sheet**.
+- Overflowing secondary actions into an adaptive `AdaptiveActionBarOverflow` menu (**DropdownMenu** | **Action Sheet** **Drawer** | **Action Sheet** **Sheet**) without corrupting `@base-ui/react/toolbar` roving tabindex.
+
+### Avoid when
+
+- Building persistent site-wide or section-level navigation — use **Navbar** or **Adaptive Navigation Menu**.
+- Requiring a blocking confirmation step before destructive execution — compose **Adaptive Alert Dialog** via `render={<AdaptiveAlertDialogTrigger />}` on a toolbar action.
+
+## Installation
+
+<InstallTabs name="adaptive-action-bar" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Installs zero standalone `toolbar`, zero `adaptive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
+
+Runnable demo:
+
+<InstallTabs name="adaptive-action-bar-demo" />
+
+## Usage
+
+```tsx
+import { ArchiveIcon, Trash2Icon } from "lucide-react"
+
+import {
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarClear,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarCount,
+  AdaptiveActionBarGroup,
+  AdaptiveActionBarOverflow,
+  AdaptiveActionBarOverflowContent,
+  AdaptiveActionBarOverflowItem,
+  AdaptiveActionBarOverflowTitle,
+  AdaptiveActionBarOverflowTrigger,
+  AdaptiveActionBarSelection,
+  AdaptiveActionBarSeparator,
+  AdaptiveActionBarTitle,
+} from "@/components/ui/adaptive-action-bar"
+
+export function Example({
+  selectedCount,
+  onClear,
+}: {
+  readonly selectedCount: number
+  readonly onClear: () => void
+}) {
+  return (
+    <AdaptiveActionBar
+      open={selectedCount > 0}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClear()
+      }}
+    >
+      <AdaptiveActionBarContent position="sticky" anchor="bottom">
+        <AdaptiveActionBarTitle>Bulk Actions</AdaptiveActionBarTitle>
+        <AdaptiveActionBarSelection>
+          <AdaptiveActionBarCount>
+            {selectedCount} selected
+          </AdaptiveActionBarCount>
+          <AdaptiveActionBarClear />
+        </AdaptiveActionBarSelection>
+        <AdaptiveActionBarSeparator />
+        <AdaptiveActionBarGroup>
+          <AdaptiveActionBarAction>
+            <ArchiveIcon data-icon="inline-start" />
+            Archive
+          </AdaptiveActionBarAction>
+          <AdaptiveActionBarAction variant="destructive">
+            <Trash2Icon data-icon="inline-start" />
+            Delete
+          </AdaptiveActionBarAction>
+          <AdaptiveActionBarOverflow>
+            <AdaptiveActionBarOverflowTrigger />
+            <AdaptiveActionBarOverflowContent>
+              <AdaptiveActionBarOverflowTitle>
+                More Actions
+              </AdaptiveActionBarOverflowTitle>
+              <AdaptiveActionBarOverflowItem>
+                Export CSV
+              </AdaptiveActionBarOverflowItem>
+            </AdaptiveActionBarOverflowContent>
+          </AdaptiveActionBarOverflow>
+        </AdaptiveActionBarGroup>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
+  )
+}
+```
+
+## Composition
+
+```text
+AdaptiveActionBar (root controller + live-region announcements)
+└── AdaptiveActionBarContent ("bar" | non-modal Drawer | non-modal Sheet)
+    ├── AdaptiveActionBarTitle / AdaptiveActionBarDescription
+    ├── AdaptiveActionBarSelection
+    │   ├── AdaptiveActionBarCount
+    │   └── AdaptiveActionBarClear
+    ├── AdaptiveActionBarSeparator
+    └── AdaptiveActionBarGroup
+        ├── AdaptiveActionBarAction
+        ├── AdaptiveActionBarLink
+        ├── AdaptiveActionBarInput
+        └── AdaptiveActionBarOverflow ("dropdown" | Drawer | Sheet)
+            ├── AdaptiveActionBarOverflowTrigger
+            └── AdaptiveActionBarOverflowContent
+                ├── AdaptiveActionBarOverflowHeader / Title / Description
+                ├── AdaptiveActionBarOverflowGroup / Label / Item
+                ├── AdaptiveActionBarOverflowCheckboxItem / RadioGroup / RadioItem
+                ├── AdaptiveActionBarOverflowSub / SubTrigger / SubContent
+                └── AdaptiveActionBarOverflowFooter / Close
+```
+
+## Examples
+
+### Adaptive `Drawer` and `Sheet` Surfaces with Snap Points
+
+Opt into non-modal **Drawer** or **Sheet** adaptation explicitly via `responsive` and configure vertical `drawerProps.snapPoints`:
+
+```tsx
+import {
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarClear,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarCount,
+  AdaptiveActionBarGroup,
+  AdaptiveActionBarSelection,
+  AdaptiveActionBarTitle,
+} from "@/components/ui/adaptive-action-bar"
+
+export function AdaptiveActionBar({
+  selectedCount,
+  onClear,
+}: {
+  readonly selectedCount: number
+  readonly onClear: () => void
+}) {
+  return (
+    <AdaptiveActionBar
+      responsive="md"
+      open={selectedCount > 0}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClear()
+      }}
+      drawerProps={{ snapPoints: ["168px", 0.45], showSwipeHandle: true }}
+    >
+      <AdaptiveActionBarContent position="fixed" anchor="bottom">
+        <AdaptiveActionBarTitle>Selection</AdaptiveActionBarTitle>
+        <AdaptiveActionBarSelection>
+          <AdaptiveActionBarCount>
+            {selectedCount} selected
+          </AdaptiveActionBarCount>
+          <AdaptiveActionBarClear />
+        </AdaptiveActionBarSelection>
+        <AdaptiveActionBarGroup>
+          <AdaptiveActionBarAction>Duplicate</AdaptiveActionBarAction>
+          <AdaptiveActionBarAction variant="destructive">
+            Delete
+          </AdaptiveActionBarAction>
+        </AdaptiveActionBarGroup>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
+  )
+}
+```
+
+### Disabled Action Tooltips & Confirmation Triggers
+
+Wrap a disabled `<AdaptiveActionBarAction disabled>` inside `<HybridTooltipTrigger>` to keep it focusable during arrow navigation, and compose `<AdaptiveAlertDialogTrigger />` via `render` for destructive confirmations:
+
+```tsx
+import { Trash2Icon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  HybridTooltip,
+  HybridTooltipContent,
+  HybridTooltipTrigger,
+} from "@/components/ui/hybrid-tooltip"
+import {
+  AdaptiveAlertDialog,
+  AdaptiveAlertDialogAction,
+  AdaptiveAlertDialogCancel,
+  AdaptiveAlertDialogContent,
+  AdaptiveAlertDialogDescription,
+  AdaptiveAlertDialogFooter,
+  AdaptiveAlertDialogHeader,
+  AdaptiveAlertDialogTitle,
+  AdaptiveAlertDialogTrigger,
+} from "@/components/ui/adaptive-alert-dialog"
+import { AdaptiveActionBarAction } from "@/components/ui/adaptive-action-bar"
+
+export function GuardedActions({
+  hasLockedSelection,
+  onDelete,
+}: {
+  readonly hasLockedSelection: boolean
+  readonly onDelete: () => void
+}) {
+  return (
+    <>
+      <HybridTooltip>
+        <HybridTooltipTrigger
+          render={
+            <AdaptiveActionBarAction disabled={hasLockedSelection}>
+              Archive
+            </AdaptiveActionBarAction>
+          }
+        />
+        <HybridTooltipContent>
+          Locked items cannot be archived.
+        </HybridTooltipContent>
+      </HybridTooltip>
+
+      <AdaptiveAlertDialog>
+        <AdaptiveActionBarAction
+          variant="destructive"
+          render={<AdaptiveAlertDialogTrigger />}
+        >
+          <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+          Delete
+        </AdaptiveActionBarAction>
+        <AdaptiveAlertDialogContent>
+          <AdaptiveAlertDialogHeader>
+            <AdaptiveAlertDialogTitle>
+              Delete selected items?
+            </AdaptiveAlertDialogTitle>
+            <AdaptiveAlertDialogDescription>
+              This action permanently deletes the selected records.
+            </AdaptiveAlertDialogDescription>
+          </AdaptiveAlertDialogHeader>
+          <AdaptiveAlertDialogFooter>
+            <AdaptiveAlertDialogCancel render={<Button variant="outline" />}>
+              Cancel
+            </AdaptiveAlertDialogCancel>
+            <AdaptiveAlertDialogAction onClick={onDelete}>
+              Delete
+            </AdaptiveAlertDialogAction>
+          </AdaptiveAlertDialogFooter>
+        </AdaptiveAlertDialogContent>
+      </AdaptiveAlertDialog>
+    </>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolbar` across a **`"bar"` Native Surface** (hoisted zero-listener default), non-modal **Drawer**, and zero-backdrop non-modal **Sheet**, paired with a responsive `Overflow` menu (**DropdownMenu** | **Action Sheet** **Drawer** | **Action Sheet** **Sheet**) and standalone zero-dependency `use-virtual-keyboard` tracking.
+
+### The `responsive` Prop, Resolution Cascade & Overflow Adaptation
+
+- **Root `responsive` default (hoisted zero-listener `{ base: "bar" }`)**: omitting `responsive` locks the root bar to its `"bar"` **Native Surface** across all **Breakpoints** with zero root `MediaQueryStore` listeners. Opt into non-modal **Drawer** or **Sheet** adaptation explicitly (for example `responsive="md"` or `responsive={{ base: "sheet-bottom", lg: "bar" }}`).
+- **Non-modal canvas-safe defaults**: defaults to `modal={false}` across `"bar"`, **Drawer**, and **Sheet** so users can keep selecting table rows or canvas items while the bar is open. On **Sheet**, non-modal mode renders 100% unmodified host `SheetContent` with `data-non-modal=""` hiding stock `SheetOverlay` via CSS `:has(~)` (ADR-0015), and `showCloseButton` reserves logical inline-end clearance (`pe-12`) on `SheetHeader` when titled or on the inner toolbar when title-less so controls never overlap the corner close button in LTR or RTL layouts. On **Drawer**, `initialFocus={false}` prevents focus theft when selection appears, and `ResponsiveDrawerContentShell` owns bottom safe-area inset clearance across all four **Edge Directions** (`top`, `bottom`, `left`, `right`).
+- **Responsive `Overflow` menu**: `AdaptiveActionBarOverflow` adapts independently across `"dropdown" | "drawer" | "sheet"` using Tier 1 `responsive-action-sheet` (zero `adaptive-dropdown-menu` dependency) while strictly isolating portaled menu items from `@base-ui/react/toolbar`'s `CompositeList` so toolbar roving focus is never corrupted.
+- **Conditional Breakpoint mounting (never CSS-hide `Toolbar.Button`s)**: Base UI's `Toolbar` roving tabindex (`ArrowLeft` / `ArrowRight`) walks mounted `Toolbar.Button` items inside its `CompositeList`. To move secondary actions into `AdaptiveActionBarOverflow` at narrow **Breakpoints**, conditionally mount or unmount `<AdaptiveActionBarAction>` by **Breakpoint** rather than hiding buttons with CSS (`hidden sm:inline-flex`), which leaves invisible focusable stops in the roving arrow sequence.
+- **Cross-family composition**:
+  - **Disabled action tooltips**: wrap a disabled `<AdaptiveActionBarAction disabled>` inside `<HybridTooltipTrigger>` (inverted composition) to preserve `focusableWhenDisabled`, hover/coarse tooltips, and uninterrupted toolbar arrow roving focus.
+  - **Confirmation triggers**: pass `<AdaptiveActionBarAction render={<AdaptiveAlertDialogTrigger />} />` to open a locked **Adaptive Alert Dialog** directly from a toolbar slot with intact roving focus and focus restoration.
+
+### Inherited Host Primitive Boundaries & Platform Notes
+
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/input`, `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched while encapsulating `@base-ui/react/toolbar` directly.
+- **Capability isolation**: consumes only standalone zero-dependency `use-virtual-keyboard` for keyboard inset tracking; installs zero standalone `toolbar`, zero `adaptive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+- **Fixed bottom `visualViewport` tracking (`use-virtual-keyboard`)**: when `position="fixed"` and `anchor="bottom"` are active on `"bar"`, `AdaptiveActionBarContent` delegates virtual-keyboard tracking to the standalone zero-dependency `use-virtual-keyboard` hook configured with `--action-bar-keyboard-inset` (`subscribeKeyboardOpen` disabled), applying passive DOM-ref writes (`--action-bar-keyboard-inset` and `data-keyboard-open`) with pinch-zoom and orientation-change guards and zero React re-renders.
+- **Shared LIFO `Escape` dismissal (`keyboard-shortcut-store`)**: on the `"bar"` **Native Surface**, `Escape` dismissal registers on the shared `keyboard-shortcut-store` queue alongside `Navbar`, unwinding open surfaces in LIFO order while yielding to editable targets and already-handled (`defaultPrevented`) overlay keydowns.
+- **Base UI non-passive `touchmove` on persistent non-modal Drawers**: when opting `AdaptiveActionBar` into a persistent non-modal **Drawer**, Base UI attaches a non-passive `touchmove` listener to coordinate drag gestures against underlying scroll containers; keep touch-heavy drag regions outside the drawer popup or opt specific child drag controls out with `data-base-ui-swipe-ignore=""`.
+- **Android `CloseWatcher` behavior**: on Android Chrome hardware Back while open on **Drawer** or **Sheet**, `onOpenChange` receives `reason: "close-watcher"`; `details.cancel()` cancels a single Back gesture per Chromium's `CloseWatcher` activation rules.
+
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
+## API Reference
+
+### `AdaptiveActionBar`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarProps"
+/>
+
+### `AdaptiveActionBarContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarContentProps"
+/>
+
+### `AdaptiveActionBarAction` & `AdaptiveActionBarClear`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarActionProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarClearProps"
+/>
+
+### `AdaptiveActionBarOverflow`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarOverflowProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarOverflowTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-action-bar.tsx"
+  name="AdaptiveActionBarOverflowContentProps"
+/>
+
+### Composable Parts
+
+| Export                                                                           | Group    | Role                                                                                                                                                                          |
+| -------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdaptiveActionBar`                                                              | Root     | Manages `open`, `defaultOpen`, `onOpenChange`, `responsive`, and localizable `announcements?: false \| { opened?: string; closed?: string }`.                                 |
+| `AdaptiveActionBarContent`                                                       | Bar      | Renders `"bar"` (`position?: "fixed" \| "sticky"`, `anchor?: "bottom" \| "top"`), non-modal **Drawer**, or non-modal **Sheet**.                                               |
+| `AdaptiveActionBarTitle` / `Description`                                         | Bar      | Accessible heading and description (`sr-only` or visible on adapted headers).                                                                                                 |
+| `AdaptiveActionBarSelection` / `Count` / `Clear`                                 | Bar      | Selection counter badge and clear button (`onClick` or root close).                                                                                                           |
+| `AdaptiveActionBarGroup` / `Separator`                                           | Bar      | Visual action cluster and toolbar separator.                                                                                                                                  |
+| `AdaptiveActionBarAction` / `Link` / `Input`                                     | Bar      | Focusable toolbar button (`focusableWhenDisabled` enabled by default), link, and inline input.                                                                                |
+| `AdaptiveActionBarOverflow`                                                      | Overflow | Adapts across `"dropdown" \| "drawer" \| "sheet"` with `actionsRef`, `highlightItemOnHover`, `orientation`, `closeParentOnEsc`, `onItemHighlighted`, `loopFocus`, `disabled`. |
+| `AdaptiveActionBarOverflowTrigger` / `Content`                                   | Overflow | Overflow trigger button (`>= 44×44px` on coarse pointers) and menu/sheet surface.                                                                                             |
+| `AdaptiveActionBarOverflowHeader` / `Title` / `Description` / `Footer` / `Close` | Overflow | Adapted **Action Sheet** header and footer chrome.                                                                                                                            |
+| `AdaptiveActionBarOverflowGroup` / `Label` / `Item` / `Separator` / `Shortcut`   | Overflow | Menu items, labels, separators, and keyboard hints.                                                                                                                           |
+| `AdaptiveActionBarOverflowCheckboxItem` / `RadioGroup` / `RadioItem`             | Overflow | Toggleable checkbox and radio menu items.                                                                                                                                     |
+| `AdaptiveActionBarOverflowSub` / `SubTrigger` / `SubContent`                     | Overflow | Nested submenu / **Drawer** / **Sheet** drill-down levels.                                                                                                                    |
+
+## Data Attributes
+
+| Attribute                       | Element(s)                                                                  | Values / Description                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`                     | All parts                                                                   | `adaptive-action-bar-content`, `adaptive-action-bar-toolbar`, `adaptive-action-bar-live-region`, `adaptive-action-bar-selection`, `adaptive-action-bar-count`, `adaptive-action-bar-clear`, `adaptive-action-bar-group`, `adaptive-action-bar-action`, `adaptive-action-bar-link`, `adaptive-action-bar-input`, `adaptive-action-bar-separator`, `adaptive-action-bar-overflow-trigger`. |
+| `data-surface`                  | `Content`, `Toolbar`, `Clear`, `Action`, `Link`, `Input`, `OverflowTrigger` | Active bar **Surface** (`"bar" \| "drawer" \| "sheet"`) or overflow **Surface** (`"dropdown" \| "drawer" \| "sheet"`).                                                                                                                                                                                                                                                                   |
+| `data-edge`                     | `Toolbar`, `OverflowTrigger`                                                | Resolved **Edge Direction** when on **Drawer** or **Sheet**.                                                                                                                                                                                                                                                                                                                             |
+| `data-bar-surface`              | `OverflowTrigger`                                                           | Mirrors outer `AdaptiveActionBar` **Surface** for hit-target rules.                                                                                                                                                                                                                                                                                                                      |
+| `data-position` / `data-anchor` | `AdaptiveActionBarContent`                                                  | `"fixed" \| "sticky"` and `"bottom" \| "top"` on `"bar"`.                                                                                                                                                                                                                                                                                                                                |
+| `data-keyboard-open`            | `AdaptiveActionBarContent`                                                  | Present on fixed bottom `"bar"` when virtual keyboard is detected open.                                                                                                                                                                                                                                                                                                                  |
+| `data-non-modal`                | Adapted **Sheet**                                                           | Present when `modal !== true` to hide stock `SheetOverlay`.                                                                                                                                                                                                                                                                                                                              |
+| `data-disabled`                 | Interactive controls                                                        | Present when disabled (including `focusableWhenDisabled` actions).                                                                                                                                                                                                                                                                                                                       |
+
+## Keyboard Interactions
+
+| Key                        | Element                                                                 | Behavior                                                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ArrowLeft` / `ArrowRight` | Toolbar (`AdaptiveActionBarAction`, `Clear`, `Link`, `OverflowTrigger`) | Moves roving focus horizontally across mounted toolbar controls (automatically reversed in RTL).                                                                                     |
+| `Home` / `End`             | Toolbar                                                                 | Moves focus to the first or last focusable toolbar item.                                                                                                                             |
+| `Enter` / `Space`          | Action / `OverflowTrigger`                                              | Activates the focused button or opens the `AdaptiveActionBarOverflow` menu.                                                                                                          |
+| `Escape`                   | Document / Bar / Overflow                                               | Closes open `AdaptiveActionBarOverflow` first, or dismisses `"bar"` in LIFO order via `keyboard-shortcut-store` (yielding to editable inputs), or steps/closes **Drawer**/**Sheet**. |
+
+## Accessibility, Motion & RTL
+
+### Viewport Safe Area & Base UI Quick Start Peer CSS
+
+Include `viewport-fit=cover` in your HTML viewport meta tag so fixed bottom bars and bottom **Drawers** apply `env(safe-area-inset-bottom)` clearance on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Base UI recommends the following peer CSS rules in your application's global stylesheet for reliable iOS 26+ Safari modal **Drawer** backdrops and portal stacking:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+- **Live Region Announcements:** `AdaptiveActionBar` renders a polite `aria-live` region (`announcements`) announcing selection bar open/close transitions unless `announcements={false}` is passed.
+- **RTL Clearance & Roving Focus:** Sheet close buttons reserve logical inline-end clearance (`pe-12`) in both LTR and RTL, while Base UI `Toolbar` automatically reverses `ArrowLeft`/`ArrowRight` directionality in RTL.
+- **Coarse Touch Targets:** `AdaptiveActionBarOverflowTrigger` and adapted inputs enforce `>= 44×44px` hit areas on coarse pointers (`pointer-coarse:`) and inside **Drawer** / **Sheet** surfaces.
+
+## Related
+
+<RelatedComponents />

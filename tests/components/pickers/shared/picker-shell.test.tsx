@@ -29,24 +29,25 @@ import {
   usePickerShellOpen,
 } from "@/components/ui/picker-shell"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  ResponsivePickerShell,
-  ResponsivePickerShellContent,
-  ResponsivePickerShellDescription,
-  ResponsivePickerShellHeader,
-  ResponsivePickerShellTitle,
-  ResponsivePickerShellTrigger,
-} from "@/components/ui/responsive-picker-shell"
-import type { SysthemePopoverChangeEventDetails } from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+  type AdaptivePopoverChangeEventDetails,
+} from "@/components/ui/adaptive-popover"
 import {
-  SysthemeTimePicker,
-  SysthemeTimePickerColumns,
-  SysthemeTimePickerContent,
-  SysthemeTimePickerHeader,
-  SysthemeTimePickerTitle,
-  SysthemeTimePickerTrigger,
-  SysthemeTimePickerValue,
-} from "@/components/ui/systheme-time-picker"
+  AdaptiveTimePicker,
+  AdaptiveTimePickerColumns,
+  AdaptiveTimePickerContent,
+  AdaptiveTimePickerHeader,
+  AdaptiveTimePickerTitle,
+  AdaptiveTimePickerTrigger,
+  AdaptiveTimePickerValue,
+} from "@/components/ui/adaptive-time-picker"
 import {
   TimePicker,
   TimePickerPreset,
@@ -66,7 +67,7 @@ async function waitForTick() {
   })
 }
 
-describe("PickerShell & ResponsivePickerShell hardening", () => {
+describe("PickerShell & adaptive overlay seam hardening", () => {
   it("handles controlled open Scenarios 1-6 (W1-b) cleanly with zero spurious callbacks", async () => {
     await page.viewport(1280, 800)
 
@@ -123,8 +124,8 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
       const [open, setOpen] = useState(true)
       setExternalOpen = setOpen
       return (
-        <ResponsivePickerShell<string | null>
-          responsive={{ base: "popover" }}
+        <PickerShell<string | null>
+          surface="popover"
           emptyValue={null}
           defaultValue="09:00"
           commitMode="staged"
@@ -132,7 +133,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
           open={open}
           onOpenChange={(
             nextOpen: boolean,
-            details: SysthemePopoverChangeEventDetails,
+            details: AdaptivePopoverChangeEventDetails,
           ) => {
             if (!nextOpen && mode === "cancel-details") {
               details.cancel()
@@ -147,22 +148,20 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
           onCancel={onCancel}
           onDirtyDismissAttempt={onDirtyDismissAttempt}
         >
-          <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+          <PickerShellTrigger render={<Button variant="outline" />}>
             <PickerValue<string | null> placeholder="Pick" />
-          </ResponsivePickerShellTrigger>
-          <ResponsivePickerShellContent>
-            <ResponsivePickerShellHeader>
-              <ResponsivePickerShellTitle>
-                Controlled shell
-              </ResponsivePickerShellTitle>
-            </ResponsivePickerShellHeader>
+          </PickerShellTrigger>
+          <PickerShellContent>
+            <PickerShellHeader>
+              <PickerShellTitle>Controlled shell</PickerShellTitle>
+            </PickerShellHeader>
             <PendingInputProbe />
             <PickerFooter>
               <PickerCancel>Cancel</PickerCancel>
               <PickerApply>Apply</PickerApply>
             </PickerFooter>
-          </ResponsivePickerShellContent>
-        </ResponsivePickerShell>
+          </PickerShellContent>
+        </PickerShell>
       )
     }
 
@@ -265,24 +264,24 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
 
     function Harness() {
       return (
-        <ResponsivePickerShell<string | null>
-          responsive={{ base: "popover" }}
+        <PickerShell<string | null>
+          surface="popover"
           emptyValue={null}
           defaultValue="09:00"
           defaultOpen
           commitMode="immediate"
           onValueChange={onValueChange}
         >
-          <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+          <PickerShellTrigger render={<Button variant="outline" />}>
             <PickerValue<string | null> placeholder="Pick" />
-          </ResponsivePickerShellTrigger>
-          <ResponsivePickerShellContent>
-            <ResponsivePickerShellHeader>
-              <ResponsivePickerShellTitle>Veto test</ResponsivePickerShellTitle>
-            </ResponsivePickerShellHeader>
+          </PickerShellTrigger>
+          <PickerShellContent>
+            <PickerShellHeader>
+              <PickerShellTitle>Veto test</PickerShellTitle>
+            </PickerShellHeader>
             <PickerPreset<string | null> value="11:00">11:00</PickerPreset>
-          </ResponsivePickerShellContent>
-        </ResponsivePickerShell>
+          </PickerShellContent>
+        </PickerShell>
       )
     }
 
@@ -420,25 +419,40 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
     expect(panelEl.getAttribute("aria-describedby")).toBe("inline-fn-desc-2")
     inlineScreen.unmount()
 
-    // 2. ResponsivePickerShell across Popover, Drawer, and Sheet
+    // 2. PickerShell renderOverlay + AdaptivePopover across Popover, Drawer, and Sheet
     for (const surface of ["popover", "drawer", "sheet"] as const) {
       await page.viewport(surface === "popover" ? 1280 : 375, 812)
       const titleId = `resp-${surface}-title`
       const descId = `resp-${surface}-desc`
 
       const respScreen = await render(
-        <ResponsivePickerShell<string | null>
-          responsive={{ base: surface }}
+        <PickerShell<string | null>
+          surface={surface}
           emptyValue={null}
           defaultValue="09:00"
           defaultOpen
+          renderOverlay={({ open, onOpenChange, children }) => (
+            <AdaptivePopover
+              responsive={{ base: surface }}
+              sheetSurface={sheetSurface}
+              open={open}
+              onOpenChange={(nextOpen, details) =>
+                onOpenChange(
+                  nextOpen,
+                  details as Parameters<typeof onOpenChange>[1],
+                )
+              }
+            >
+              {children}
+            </AdaptivePopover>
+          )}
         >
-          <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+          <AdaptivePopoverTrigger render={<Button variant="outline" />}>
             Open {surface}
-          </ResponsivePickerShellTrigger>
-          <ResponsivePickerShellContent>
-            <ResponsivePickerShellHeader>
-              <ResponsivePickerShellTitle
+          </AdaptivePopoverTrigger>
+          <AdaptivePopoverContent>
+            <AdaptivePopoverHeader>
+              <AdaptivePopoverTitle
                 render={
                   surface === "drawer" ? (
                     (props) => <h2 {...props} id={titleId} />
@@ -448,8 +462,8 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
                 }
               >
                 {surface} Title
-              </ResponsivePickerShellTitle>
-              <ResponsivePickerShellDescription
+              </AdaptivePopoverTitle>
+              <AdaptivePopoverDescription
                 render={
                   surface === "sheet" ? (
                     <p id={descId} />
@@ -459,10 +473,10 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
                 }
               >
                 {surface} Description
-              </ResponsivePickerShellDescription>
-            </ResponsivePickerShellHeader>
-          </ResponsivePickerShellContent>
-        </ResponsivePickerShell>,
+              </AdaptivePopoverDescription>
+            </AdaptivePopoverHeader>
+          </AdaptivePopoverContent>
+        </PickerShell>,
       )
 
       const dialog = page.getByRole("dialog")
@@ -620,26 +634,26 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
     }
 
     const screen = await render(
-      <ResponsivePickerShell<string | null>
-        responsive={{ base: "popover" }}
+      <PickerShell<string | null>
+        surface="popover"
         emptyValue={null}
         defaultValue="09:00"
         commitMode="staged"
         defaultOpen
       >
-        <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+        <PickerShellTrigger render={<Button variant="outline" />}>
           <MemoExplicitValue />
-        </ResponsivePickerShellTrigger>
-        <ResponsivePickerShellContent>
-          <ResponsivePickerShellHeader>
-            <ResponsivePickerShellTitle>Isolation</ResponsivePickerShellTitle>
-          </ResponsivePickerShellHeader>
+        </PickerShellTrigger>
+        <PickerShellContent>
+          <PickerShellHeader>
+            <PickerShellTitle>Isolation</PickerShellTitle>
+          </PickerShellHeader>
           <MemoChromeProbe />
           <MemoClickOnlyPreset />
           <DraftMutator />
           <PickerFooter />
-        </ResponsivePickerShellContent>
-      </ResponsivePickerShell>,
+        </PickerShellContent>
+      </PickerShell>,
     )
 
     await expect.element(screen.getByTestId("chrome-probe")).toBeVisible()
@@ -661,7 +675,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
     expect(clickOnlyPresetRenders).toBe(presetBefore)
     await screen.unmount()
 
-    // Verify SysthemeTimePicker stabilizes inline responsive maps without JSON serialization
+    // Verify AdaptiveTimePicker stabilizes inline responsive maps without JSON serialization
     const stringifySpy = vi.spyOn(JSON, "stringify")
     const parseSpy = vi.spyOn(JSON, "parse")
     function TimePickerStabilizeHarness() {
@@ -675,20 +689,20 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
           >
             Tick {tick}
           </button>
-          <SysthemeTimePicker
+          <AdaptiveTimePicker
             responsive={{ base: "popover" }}
             defaultValue="09:00"
           >
-            <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
-              <SysthemeTimePickerValue placeholder="Pick time" />
-            </SysthemeTimePickerTrigger>
-            <SysthemeTimePickerContent>
-              <SysthemeTimePickerHeader>
-                <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
-              </SysthemeTimePickerHeader>
-              <SysthemeTimePickerColumns />
-            </SysthemeTimePickerContent>
-          </SysthemeTimePicker>
+            <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
+              <AdaptiveTimePickerValue placeholder="Pick time" />
+            </AdaptiveTimePickerTrigger>
+            <AdaptiveTimePickerContent>
+              <AdaptiveTimePickerHeader>
+                <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
+              </AdaptiveTimePickerHeader>
+              <AdaptiveTimePickerColumns />
+            </AdaptiveTimePickerContent>
+          </AdaptiveTimePicker>
         </div>
       )
     }
@@ -954,7 +968,7 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
 
     window.ResizeObserver = TrackingResizeObserver
     const screen = await render(
-      <SysthemeTimePicker
+      <AdaptiveTimePicker
         responsive={{ base: "popover" }}
         granularity="second"
         hourCycle={12}
@@ -962,16 +976,16 @@ describe("PickerShell & ResponsivePickerShell hardening", () => {
         defaultValue="14:30:45"
         defaultOpen
       >
-        <SysthemeTimePickerTrigger render={<Button variant="outline" />}>
-          <SysthemeTimePickerValue placeholder="Pick time" />
-        </SysthemeTimePickerTrigger>
-        <SysthemeTimePickerContent>
-          <SysthemeTimePickerHeader>
-            <SysthemeTimePickerTitle>Pick time</SysthemeTimePickerTitle>
-          </SysthemeTimePickerHeader>
-          <SysthemeTimePickerColumns />
-        </SysthemeTimePickerContent>
-      </SysthemeTimePicker>,
+        <AdaptiveTimePickerTrigger render={<Button variant="outline" />}>
+          <AdaptiveTimePickerValue placeholder="Pick time" />
+        </AdaptiveTimePickerTrigger>
+        <AdaptiveTimePickerContent>
+          <AdaptiveTimePickerHeader>
+            <AdaptiveTimePickerTitle>Pick time</AdaptiveTimePickerTitle>
+          </AdaptiveTimePickerHeader>
+          <AdaptiveTimePickerColumns />
+        </AdaptiveTimePickerContent>
+      </AdaptiveTimePicker>,
     )
 
     try {

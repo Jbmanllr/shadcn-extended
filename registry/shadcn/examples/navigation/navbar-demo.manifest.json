@@ -2,14 +2,15 @@
   "name": "navbar-demo",
   "type": "registry:component",
   "title": "Navbar Demo",
-  "description": "Runnable 5-view Navbar demo covering scenarios 1-11 from the unified 4-edge matrix: hero morph-pill & SaaS SysthemeNavigationMenu top bars, iOS 26 floating/retractable/minimizable bottom pills with NavbarAccessory, NavbarBadge, and NavbarSeparator, on-demand toggleable & floating lateral bars, anchored & single-tree adaptive Navigation Rails, and dual Navbar instances with cross-bar createNavbarHandle().",
+  "description": "Runnable 5-view Navbar demo covering scenarios 1-11 from the unified 4-edge matrix: hero morph-pill & SaaS AdaptiveNavigationMenu top bars, iOS 26 floating/retractable/minimizable bottom pills with NavbarAccessory, NavbarBadge, and NavbarSeparator, on-demand toggleable & floating lateral bars, anchored & single-tree adaptive Navigation Rails, and dual Navbar instances with cross-bar createNavbarHandle().",
   "dependencies": ["lucide-react"],
   "registryDependencies": [
     "badge",
     "button",
     "toggle-group",
     "Jbmanllr/systheme/navbar",
-    "Jbmanllr/systheme/systheme-navigation-menu"
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/adaptive-navigation-menu"
   ],
   "files": [
     {
@@ -18,7 +19,7 @@
     }
   ],
   "categories": ["responsive", "navigation", "navbar", "demo"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Self-contained scrollable 5-view demo for `Navbar` showcasing scenarios 1-11 across `top`, `bottom`, `left`, and `right` Edge Directions, `NavbarBadge`, `NavbarSeparator`, `NavbarAccessory`, `createNavbarHandle()`, and `SysthemeNavigationMenu` composition.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Self-contained scrollable 5-view demo for `Navbar` showcasing scenarios 1-11 across `top`, `bottom`, `left`, and `right` Edge Directions, `NavbarBadge`, `NavbarSeparator`, `NavbarAccessory`, `createNavbarHandle()`, and `AdaptiveNavigationMenu` composition.",
   "meta": {
     "base": "base",
     "tier": 3

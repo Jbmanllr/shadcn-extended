@@ -2,6 +2,7 @@ import { createElement, lazy, Suspense, useEffect, useState } from "react"
 
 import type { PrimaryCategory } from "../../.generated/catalog"
 import { FAMILY_ORDER, type FamilySlug } from "../../families/taxonomy"
+import type { LayoutVignetteSlug } from "./extended/layout"
 import type { MenuVignetteSlug } from "./extended/menus"
 import type { NavigationVignetteSlug } from "./extended/navigation"
 import type { OverlayVignetteSlug } from "./extended/overlays"
@@ -21,40 +22,43 @@ export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   overlays: [
+    "alert-drawer",
+    "drawer-keyboard-shell",
     "hybrid-tooltip",
-    "systheme-alert-dialog",
-    "systheme-dialog",
-    "systheme-hover-card",
-    "systheme-popover",
-    "systheme-sheet",
+    "adaptive-alert-dialog",
+    "adaptive-dialog",
+    "adaptive-hover-card",
+    "adaptive-popover",
+    "adaptive-sheet",
   ],
   menus: [
-    "systheme-context-menu",
-    "systheme-dropdown-menu",
-    "systheme-menubar",
+    "adaptive-context-menu",
+    "adaptive-dropdown-menu",
+    "adaptive-menubar",
   ],
   navigation: [
     "navbar",
-    "systheme-action-bar",
-    "systheme-breadcrumb",
-    "systheme-inspector",
-    "systheme-navigation-menu",
+    "adaptive-action-bar",
+    "adaptive-breadcrumb",
+    "adaptive-inspector",
+    "adaptive-navigation-menu",
     "scroll-progress",
   ],
+  layout: ["adaptive", "by-input"],
   pickers: [
     "date-time-picker",
     "faceted-filter",
-    "systheme-combobox",
-    "systheme-command",
-    "systheme-command-dialog",
-    "systheme-date-picker",
-    "systheme-date-range-picker",
-    "systheme-date-time-picker",
-    "systheme-faceted-filter",
-    "systheme-filters",
-    "systheme-select",
-    "systheme-time-picker",
-    "systheme-time-range-picker",
+    "adaptive-combobox",
+    "command-panel",
+    "adaptive-command-dialog",
+    "adaptive-date-picker",
+    "adaptive-date-range-picker",
+    "adaptive-date-time-picker",
+    "adaptive-faceted-filter",
+    "adaptive-filters",
+    "adaptive-select",
+    "adaptive-time-picker",
+    "adaptive-time-range-picker",
     "time-picker",
     "time-range-picker",
   ],
@@ -153,7 +157,10 @@ export const VIGNETTE_SLUGS_BY_FAMILY: Readonly<
     ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.navigation,
     ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.navigation,
   ],
-  layout: [...STOCK_VIGNETTE_SLUGS_BY_FAMILY.layout],
+  layout: [
+    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.layout,
+    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.layout,
+  ],
   pickers: [
     ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.pickers,
     ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.pickers,
@@ -203,6 +210,7 @@ const chunkLoaders: Readonly<Record<VignetteChunkKey, () => Promise<unknown>>> =
     "extended:overlays": () => import("./extended/overlays"),
     "extended:menus": () => import("./extended/menus"),
     "extended:navigation": () => import("./extended/navigation"),
+    "extended:layout": () => import("./extended/layout"),
     "extended:pickers": () => import("./extended/pickers"),
     "stock:overlays": () => import("./stock/overlays"),
     "stock:menus": () => import("./stock/menus"),
@@ -239,6 +247,11 @@ const LazyMenuVignette = lazy(() =>
 const LazyNavigationVignette = lazy(() =>
   import("./extended/navigation").then((mod) => ({
     default: mod.NavigationVignette,
+  })),
+)
+const LazyLayoutVignette = lazy(() =>
+  import("./extended/layout").then((mod) => ({
+    default: mod.LayoutVignette,
   })),
 )
 const LazyPickerVignette = lazy(() =>
@@ -388,6 +401,10 @@ function VignetteChunkSwitch({
     case "extended:navigation":
       return createElement(LazyNavigationVignette, {
         name: name as NavigationVignetteSlug,
+      })
+    case "extended:layout":
+      return createElement(LazyLayoutVignette, {
+        name: name as LayoutVignetteSlug,
       })
     case "extended:pickers":
       return createElement(LazyPickerVignette, {

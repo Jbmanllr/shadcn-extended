@@ -1,0 +1,28 @@
+{
+  "name": "alert-drawer-demo",
+  "type": "registry:component",
+  "title": "Alert Drawer Demo",
+  "description": "Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role=\"alertdialog\", Cancel-first focus, and keyboard-safe typed confirmation.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "field",
+    "input",
+    "toggle-group",
+    "Jbmanllr/systheme/alert-drawer",
+    "Jbmanllr/systheme/drawer-keyboard-shell",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/overlays/alert-drawer-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["overlay", "drawer", "alert-dialog", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating AlertDrawer non-dismissible confirmation across all four Edge Directions.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

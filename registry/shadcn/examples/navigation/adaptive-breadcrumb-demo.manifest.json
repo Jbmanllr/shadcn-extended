@@ -1,0 +1,24 @@
+{
+  "name": "adaptive-breadcrumb-demo",
+  "type": "registry:component",
+  "title": "Adaptive Breadcrumb Demo",
+  "description": "Runnable AdaptiveBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven AdaptiveBreadcrumbItems collapsing and router Link render prop parity.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/systheme/action-sheet-sheet-surface",
+    "Jbmanllr/systheme/adaptive-breadcrumb"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/adaptive-breadcrumb-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "navigation", "breadcrumb", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveBreadcrumb` and `AdaptiveBreadcrumbItems` across Drawer, Sheet, and DropdownMenu Surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

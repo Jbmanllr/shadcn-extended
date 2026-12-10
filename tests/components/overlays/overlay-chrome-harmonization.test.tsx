@@ -3,80 +3,81 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page } from "vitest/browser"
 
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import { Button } from "@/components/ui/button"
 import {
-  SysthemeAlertDialog,
-  SysthemeAlertDialogAction,
-  SysthemeAlertDialogCancel,
-  SysthemeAlertDialogContent,
-  SysthemeAlertDialogDescription,
-  SysthemeAlertDialogFooter,
-  SysthemeAlertDialogHeader,
-  SysthemeAlertDialogTitle,
-} from "@/components/ui/systheme-alert-dialog"
+  AdaptiveAlertDialog,
+  AdaptiveAlertDialogAction,
+  AdaptiveAlertDialogCancel,
+  AdaptiveAlertDialogContent,
+  AdaptiveAlertDialogDescription,
+  AdaptiveAlertDialogFooter,
+  AdaptiveAlertDialogHeader,
+  AdaptiveAlertDialogTitle,
+} from "@/components/ui/adaptive-alert-dialog"
 import {
-  SysthemeCommandInput,
-  SysthemeCommandItem,
-  SysthemeCommandList,
-} from "@/components/ui/systheme-command"
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
 import {
-  SysthemeCommandDialog,
-  SysthemeCommandDialogContent,
-} from "@/components/ui/systheme-command-dialog"
+  AdaptiveCommandDialog,
+  AdaptiveCommandDialogContent,
+} from "@/components/ui/adaptive-command-dialog"
 import {
-  SysthemeDialog,
-  SysthemeDialogContent,
-  SysthemeDialogDescription,
-  SysthemeDialogFooter,
-  SysthemeDialogHeader,
-  SysthemeDialogTitle,
-} from "@/components/ui/systheme-dialog"
+  AdaptiveDialog,
+  AdaptiveDialogContent,
+  AdaptiveDialogDescription,
+  AdaptiveDialogFooter,
+  AdaptiveDialogHeader,
+  AdaptiveDialogTitle,
+} from "@/components/ui/adaptive-dialog"
 import {
-  SysthemeFacetedFilter,
-  SysthemeFacetedFilterContent,
-  SysthemeFacetedFilterItem,
-  SysthemeFacetedFilterList,
-  SysthemeFacetedFilterTrigger,
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
+  AdaptiveFacetedFilterTrigger,
   createFacetItems,
-} from "@/components/ui/systheme-faceted-filter"
+} from "@/components/ui/adaptive-faceted-filter"
 import {
-  SysthemeFilters,
-  SysthemeFiltersContent,
-  SysthemeFiltersHeader,
-  SysthemeFiltersItem,
-  SysthemeFiltersList,
-  SysthemeFiltersTitle,
-} from "@/components/ui/systheme-filters"
+  AdaptiveFilters,
+  AdaptiveFiltersContent,
+  AdaptiveFiltersHeader,
+  AdaptiveFiltersItem,
+  AdaptiveFiltersList,
+  AdaptiveFiltersTitle,
+} from "@/components/ui/adaptive-filters"
 import {
-  SysthemeHoverCard,
-  SysthemeHoverCardContent,
-  SysthemeHoverCardHeader,
-  SysthemeHoverCardTitle,
-  SysthemeHoverCardTrigger,
-} from "@/components/ui/systheme-hover-card"
+  AdaptiveHoverCard,
+  AdaptiveHoverCardContent,
+  AdaptiveHoverCardHeader,
+  AdaptiveHoverCardTitle,
+  AdaptiveHoverCardTrigger,
+} from "@/components/ui/adaptive-hover-card"
 import {
-  SysthemeInspector,
-  SysthemeInspectorBody,
-  SysthemeInspectorContent,
-  SysthemeInspectorHeader,
-  SysthemeInspectorTitle,
-} from "@/components/ui/systheme-inspector"
+  AdaptiveInspector,
+  AdaptiveInspectorBody,
+  AdaptiveInspectorContent,
+  AdaptiveInspectorHeader,
+  AdaptiveInspectorTitle,
+} from "@/components/ui/adaptive-inspector"
 import {
-  SysthemePopover,
-  SysthemePopoverBody,
-  SysthemePopoverContent,
-  SysthemePopoverHeader,
-  SysthemePopoverTitle,
-  SysthemePopoverTrigger,
-} from "@/components/ui/systheme-popover"
+  AdaptivePopover,
+  AdaptivePopoverBody,
+  AdaptivePopoverContent,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
 import {
-  SysthemeSheet,
-  SysthemeSheetBody,
-  SysthemeSheetContent,
-  SysthemeSheetFooter,
-  SysthemeSheetHeader,
-  SysthemeSheetTitle,
-} from "@/components/ui/systheme-sheet"
+  AdaptiveSheet,
+  AdaptiveSheetBody,
+  AdaptiveSheetContent,
+  AdaptiveSheetFooter,
+  AdaptiveSheetHeader,
+  AdaptiveSheetTitle,
+} from "@/components/ui/adaptive-sheet"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -86,6 +87,7 @@ import {
   supportsCdp,
   waitForSettledOpacity,
 } from "../../setup/browser-helpers"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 const FACET_ITEMS = createFacetItems([
   { value: "open", label: "Open" },
@@ -169,14 +171,18 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
 
     const popoverDefault = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
-        <SysthemePopoverTrigger render={<Button variant="outline" />}>
+      <AdaptivePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
+        <AdaptivePopoverTrigger render={<Button variant="outline" />}>
           Open Popover
-        </SysthemePopoverTrigger>
-        <SysthemePopoverContent aria-label="Default popover drawer">
+        </AdaptivePopoverTrigger>
+        <AdaptivePopoverContent aria-label="Default popover drawer">
           <p>Popover body</p>
-        </SysthemePopoverContent>
-      </SysthemePopover>,
+        </AdaptivePopoverContent>
+      </AdaptivePopover>,
     )
     await waitForDrawerPopupSettled()
     expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
@@ -189,18 +195,19 @@ describe("Overlay chrome harmonization (#200)", () => {
 
     await page.viewport(390, 844)
     const hoverCardDefault = await render(
-      <SysthemeHoverCard
+      <AdaptiveHoverCard
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet" }}
       >
-        <SysthemeHoverCardTrigger>Hover trigger</SysthemeHoverCardTrigger>
-        <SysthemeHoverCardContent>
-          <SysthemeHoverCardHeader>
-            <SysthemeHoverCardTitle>Hover details</SysthemeHoverCardTitle>
-          </SysthemeHoverCardHeader>
+        <AdaptiveHoverCardTrigger>Hover trigger</AdaptiveHoverCardTrigger>
+        <AdaptiveHoverCardContent>
+          <AdaptiveHoverCardHeader>
+            <AdaptiveHoverCardTitle>Hover details</AdaptiveHoverCardTitle>
+          </AdaptiveHoverCardHeader>
           <p>Hover card body</p>
-        </SysthemeHoverCardContent>
-      </SysthemeHoverCard>,
+        </AdaptiveHoverCardContent>
+      </AdaptiveHoverCard>,
     )
     await waitForDrawerPopupSettled()
     expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
@@ -213,23 +220,24 @@ describe("Overlay chrome harmonization (#200)", () => {
 
     await page.viewport(390, 844)
     const facetedDefault = await render(
-      <SysthemeFacetedFilter
+      <AdaptiveFacetedFilter
         defaultOpen
         title="Status"
         items={FACET_ITEMS}
         responsive={{ base: "drawer", sm: "sheet" }}
+        sheetSurface={sheetSurface}
       >
-        <SysthemeFacetedFilterTrigger />
-        <SysthemeFacetedFilterContent>
-          <SysthemeFacetedFilterList>
+        <AdaptiveFacetedFilterTrigger />
+        <AdaptiveFacetedFilterContent>
+          <AdaptiveFacetedFilterList>
             {(item) => (
-              <SysthemeFacetedFilterItem key={item.value} value={item.value}>
+              <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
                 {item.label}
-              </SysthemeFacetedFilterItem>
+              </AdaptiveFacetedFilterItem>
             )}
-          </SysthemeFacetedFilterList>
-        </SysthemeFacetedFilterContent>
-      </SysthemeFacetedFilter>,
+          </AdaptiveFacetedFilterList>
+        </AdaptiveFacetedFilterContent>
+      </AdaptiveFacetedFilter>,
     )
     await waitForDrawerPopupSettled()
     expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
@@ -244,17 +252,18 @@ describe("Overlay chrome harmonization (#200)", () => {
     // and supports opt-in map + closeIcon.
     await page.viewport(1200, 800)
     const commandDefault = await render(
-      <SysthemeCommandDialog
+      <AdaptiveCommandDialog
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+        sheetSurface={sheetSurface}
       >
-        <SysthemeCommandDialogContent>
-          <SysthemeCommandInput placeholder="Search..." />
-          <SysthemeCommandList>
-            <SysthemeCommandItem value="open">Open</SysthemeCommandItem>
-          </SysthemeCommandList>
-        </SysthemeCommandDialogContent>
-      </SysthemeCommandDialog>,
+        <AdaptiveCommandDialogContent>
+          <CommandPanelInput placeholder="Search..." />
+          <CommandPanelList>
+            <CommandPanelItem value="open">Open</CommandPanelItem>
+          </CommandPanelList>
+        </AdaptiveCommandDialogContent>
+      </AdaptiveCommandDialog>,
     )
     await expect
       .element(page.getByRole("dialog", { name: "Command Palette" }))
@@ -270,22 +279,23 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 2. Opt-in { drawer: true } renders DrawerClose as a direct sibling of inner shell (never inside inner)
     await page.viewport(390, 844)
     const optInDialog = await render(
-      <SysthemeDialog
+      <AdaptiveDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
-        <SysthemeDialogContent showCloseButton={{ drawer: true, sheet: false }}>
-          <SysthemeDialogHeader>
-            <SysthemeDialogTitle>Opt-in Drawer Close</SysthemeDialogTitle>
-          </SysthemeDialogHeader>
+        <AdaptiveDialogContent showCloseButton={{ drawer: true, sheet: false }}>
+          <AdaptiveDialogHeader>
+            <AdaptiveDialogTitle>Opt-in Drawer Close</AdaptiveDialogTitle>
+          </AdaptiveDialogHeader>
           <p data-body-item="">Content paragraph</p>
-        </SysthemeDialogContent>
-      </SysthemeDialog>,
+        </AdaptiveDialogContent>
+      </AdaptiveDialog>,
     )
 
     const drawerPopup = await waitForDrawerPopupSettled()
     const drawerInner = drawerPopup.querySelector<HTMLElement>(
-      '[data-slot="systheme-dialog-inner"]',
+      '[data-slot="adaptive-dialog-inner"]',
     )!
     const drawerClose = drawerPopup.querySelector<HTMLElement>(
       '[data-slot="drawer-close"]',
@@ -319,21 +329,21 @@ describe("Overlay chrome harmonization (#200)", () => {
       .not.toBeInTheDocument()
     await optInDialog.unmount()
 
-    // 3. SysthemeSheet per-Surface map { sheet: false, drawer: true } and sibling placement
+    // 3. AdaptiveSheet per-Surface map { sheet: false, drawer: true } and sibling placement
     await page.viewport(390, 844)
     const optInSheet = await render(
-      <SysthemeSheet defaultOpen responsive={{ base: "drawer", md: "sheet" }}>
-        <SysthemeSheetContent showCloseButton={{ drawer: true, sheet: false }}>
-          <SysthemeSheetHeader>
-            <SysthemeSheetTitle>Mapped Sheet</SysthemeSheetTitle>
-          </SysthemeSheetHeader>
+      <AdaptiveSheet defaultOpen responsive={{ base: "drawer", md: "sheet" }}>
+        <AdaptiveSheetContent showCloseButton={{ drawer: true, sheet: false }}>
+          <AdaptiveSheetHeader>
+            <AdaptiveSheetTitle>Mapped Sheet</AdaptiveSheetTitle>
+          </AdaptiveSheetHeader>
           <p>Sheet content</p>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     const sheetDrawerPopup = await waitForDrawerPopupSettled()
     const sheetDrawerInner = sheetDrawerPopup.querySelector<HTMLElement>(
-      '[data-slot="systheme-sheet-inner"]',
+      '[data-slot="adaptive-sheet-inner"]',
     )!
     const sheetDrawerClose = sheetDrawerPopup.querySelector<HTMLElement>(
       '[data-slot="drawer-close"]',
@@ -351,14 +361,18 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 4. Scalar showCloseButton={false} hides close chrome on Drawer and Sheet
     await page.viewport(390, 844)
     const scalarFalse = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
-        <SysthemePopoverContent
+      <AdaptivePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
+        <AdaptivePopoverContent
           showCloseButton={false}
           aria-label="No close popover"
         >
           <p>No close</p>
-        </SysthemePopoverContent>
-      </SysthemePopover>,
+        </AdaptivePopoverContent>
+      </AdaptivePopover>,
     )
     await waitForDrawerPopupSettled()
     expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
@@ -377,16 +391,16 @@ describe("Overlay chrome harmonization (#200)", () => {
     function DrawerHitAreaHarness() {
       const [open, setOpen] = useState(true)
       return (
-        <SysthemeFilters<SimpleFilters>
+        <AdaptiveFilters<SimpleFilters>
           open={open}
           onOpenChange={setOpen}
           defaultValue={{ status: [] }}
           responsive={{ base: "drawer", lg: "bar" }}
         >
-          <SysthemeFiltersContent showCloseButton={{ drawer: true }}>
-            <SysthemeFiltersHeader>
+          <AdaptiveFiltersContent showCloseButton={{ drawer: true }}>
+            <AdaptiveFiltersHeader>
               <div className="flex items-center justify-between gap-2">
-                <SysthemeFiltersTitle>Filters</SysthemeFiltersTitle>
+                <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
                 <Button
                   type="button"
                   size="sm"
@@ -398,17 +412,17 @@ describe("Overlay chrome harmonization (#200)", () => {
                   Reset view
                 </Button>
               </div>
-            </SysthemeFiltersHeader>
-            <SysthemeFiltersList>
-              <SysthemeFiltersItem<SimpleFilters, "status">
+            </AdaptiveFiltersHeader>
+            <AdaptiveFiltersList>
+              <AdaptiveFiltersItem<SimpleFilters, "status">
                 name="status"
                 title="Status"
               >
                 <span>Status options</span>
-              </SysthemeFiltersItem>
-            </SysthemeFiltersList>
-          </SysthemeFiltersContent>
-        </SysthemeFilters>
+              </AdaptiveFiltersItem>
+            </AdaptiveFiltersList>
+          </AdaptiveFiltersContent>
+        </AdaptiveFilters>
       )
     }
 
@@ -461,14 +475,14 @@ describe("Overlay chrome harmonization (#200)", () => {
     // Non-modal Sheet ResponsiveOverlayCloseButton gates ::after strictly on pointer-coarse
     await page.viewport(1024, 768)
     const sheetView = await render(
-      <SysthemeSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
-        <SysthemeSheetContent>
-          <SysthemeSheetHeader>
-            <SysthemeSheetTitle>Coarse gated sheet</SysthemeSheetTitle>
-          </SysthemeSheetHeader>
+      <AdaptiveSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
+        <AdaptiveSheetContent>
+          <AdaptiveSheetHeader>
+            <AdaptiveSheetTitle>Coarse gated sheet</AdaptiveSheetTitle>
+          </AdaptiveSheetHeader>
           <p>Sheet content</p>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const sheetClose = document.querySelector<HTMLElement>(
@@ -492,16 +506,20 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 1. Modal Sheet (stock SheetContent + preset-aware RTL flip) & footer close preserved
     await page.viewport(1024, 768)
     const modalSheetView = await render(
-      <SysthemeDialog defaultOpen responsive={{ base: "sheet" }}>
-        <SysthemeDialogContent>
-          <SysthemeDialogHeader className="pe-12">
-            <SysthemeDialogTitle>
+      <AdaptiveDialog
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "sheet" }}
+      >
+        <AdaptiveDialogContent>
+          <AdaptiveDialogHeader className="pe-12">
+            <AdaptiveDialogTitle>
               عنوان اللوحة الجانبية الطويل جداً
-            </SysthemeDialogTitle>
-          </SysthemeDialogHeader>
-          <SysthemeDialogFooter showCloseButton />
-        </SysthemeDialogContent>
-      </SysthemeDialog>,
+            </AdaptiveDialogTitle>
+          </AdaptiveDialogHeader>
+          <AdaptiveDialogFooter showCloseButton />
+        </AdaptiveDialogContent>
+      </AdaptiveDialog>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const modalSheetEl = document.querySelector<HTMLElement>(
@@ -541,14 +559,14 @@ describe("Overlay chrome harmonization (#200)", () => {
 
     // 2. Non-modal Sheet (authored ResponsiveOverlayCloseButton with end-3)
     const nonModalSheetView = await render(
-      <SysthemeSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
-        <SysthemeSheetContent>
-          <SysthemeSheetHeader className="pe-12">
-            <SysthemeSheetTitle>لوحة غير مشروطة</SysthemeSheetTitle>
-          </SysthemeSheetHeader>
+      <AdaptiveSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
+        <AdaptiveSheetContent>
+          <AdaptiveSheetHeader className="pe-12">
+            <AdaptiveSheetTitle>لوحة غير مشروطة</AdaptiveSheetTitle>
+          </AdaptiveSheetHeader>
           <p>محتوى</p>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const nonModalSheetEl = document.querySelector<HTMLElement>(
@@ -574,25 +592,25 @@ describe("Overlay chrome harmonization (#200)", () => {
     // 3. Opt-in Drawer (bottom edge AND left edge with swipe-direction="left" end-5 clearance)
     await page.viewport(390, 844)
     const bottomDrawerRtl = await render(
-      <SysthemeFilters<SimpleFilters>
+      <AdaptiveFilters<SimpleFilters>
         defaultOpen
         defaultValue={{ status: [] }}
         responsive={{ base: "drawer-bottom" }}
       >
-        <SysthemeFiltersContent showCloseButton={{ drawer: true }}>
-          <SysthemeFiltersHeader>
-            <SysthemeFiltersTitle>عوامل التصفية</SysthemeFiltersTitle>
-          </SysthemeFiltersHeader>
-          <SysthemeFiltersList>
-            <SysthemeFiltersItem<SimpleFilters, "status">
+        <AdaptiveFiltersContent showCloseButton={{ drawer: true }}>
+          <AdaptiveFiltersHeader>
+            <AdaptiveFiltersTitle>عوامل التصفية</AdaptiveFiltersTitle>
+          </AdaptiveFiltersHeader>
+          <AdaptiveFiltersList>
+            <AdaptiveFiltersItem<SimpleFilters, "status">
               name="status"
               title="الحالة"
             >
               <span>خيارات</span>
-            </SysthemeFiltersItem>
-          </SysthemeFiltersList>
-        </SysthemeFiltersContent>
-      </SysthemeFilters>,
+            </AdaptiveFiltersItem>
+          </AdaptiveFiltersList>
+        </AdaptiveFiltersContent>
+      </AdaptiveFilters>,
     )
     const bottomDrawerEl = await waitForDrawerPopupSettled()
     const bottomDrawerClose = bottomDrawerEl.querySelector<HTMLElement>(
@@ -619,14 +637,14 @@ describe("Overlay chrome harmonization (#200)", () => {
     await bottomDrawerRtl.unmount()
 
     const leftDrawerRtl = await render(
-      <SysthemeSheet defaultOpen responsive={{ base: "drawer-left" }}>
-        <SysthemeSheetContent showCloseButton={{ drawer: true }}>
-          <SysthemeSheetHeader className="pe-12">
-            <SysthemeSheetTitle>درج جانبي</SysthemeSheetTitle>
-          </SysthemeSheetHeader>
+      <AdaptiveSheet defaultOpen responsive={{ base: "drawer-left" }}>
+        <AdaptiveSheetContent showCloseButton={{ drawer: true }}>
+          <AdaptiveSheetHeader className="pe-12">
+            <AdaptiveSheetTitle>درج جانبي</AdaptiveSheetTitle>
+          </AdaptiveSheetHeader>
           <p>محتوى</p>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     const leftDrawerEl = await waitForDrawerPopupSettled()
     expect(leftDrawerEl.getAttribute("data-swipe-direction")).toBe("left")
@@ -643,20 +661,20 @@ describe("Overlay chrome harmonization (#200)", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
     await leftDrawerRtl.unmount()
 
-    // 4. SysthemeDialog Native Surface ("dialog"): stock DialogContent RTL flip + custom closeIcon RTL end-2
+    // 4. AdaptiveDialog Native Surface ("dialog"): stock DialogContent RTL flip + custom closeIcon RTL end-2
     await page.viewport(1200, 800)
     const stockDialogRtl = await render(
-      <SysthemeDialog defaultOpen responsive={{ base: "dialog" }}>
-        <SysthemeDialogContent>
-          <SysthemeDialogHeader className="pe-8">
-            <SysthemeDialogTitle>تعديل الملف الشخصي</SysthemeDialogTitle>
-            <SysthemeDialogDescription>
+      <AdaptiveDialog defaultOpen responsive={{ base: "dialog" }}>
+        <AdaptiveDialogContent>
+          <AdaptiveDialogHeader className="pe-8">
+            <AdaptiveDialogTitle>تعديل الملف الشخصي</AdaptiveDialogTitle>
+            <AdaptiveDialogDescription>
               قم بتحديث بياناتك.
-            </SysthemeDialogDescription>
-          </SysthemeDialogHeader>
-          <SysthemeDialogFooter showCloseButton />
-        </SysthemeDialogContent>
-      </SysthemeDialog>,
+            </AdaptiveDialogDescription>
+          </AdaptiveDialogHeader>
+          <AdaptiveDialogFooter showCloseButton />
+        </AdaptiveDialogContent>
+      </AdaptiveDialog>,
     )
     await waitForSettledOpacity('[data-slot="dialog-content"]')
     const dialogEl = document.querySelector<HTMLElement>(
@@ -687,15 +705,15 @@ describe("Overlay chrome harmonization (#200)", () => {
     await stockDialogRtl.unmount()
 
     const customDialogRtl = await render(
-      <SysthemeDialog defaultOpen responsive={{ base: "dialog" }}>
-        <SysthemeDialogContent
+      <AdaptiveDialog defaultOpen responsive={{ base: "dialog" }}>
+        <AdaptiveDialogContent
           closeIcon={<span data-custom-dialog-close-icon="">✕</span>}
         >
-          <SysthemeDialogHeader className="pe-8">
-            <SysthemeDialogTitle>حوار مخصص</SysthemeDialogTitle>
-          </SysthemeDialogHeader>
-        </SysthemeDialogContent>
-      </SysthemeDialog>,
+          <AdaptiveDialogHeader className="pe-8">
+            <AdaptiveDialogTitle>حوار مخصص</AdaptiveDialogTitle>
+          </AdaptiveDialogHeader>
+        </AdaptiveDialogContent>
+      </AdaptiveDialog>,
     )
     await waitForSettledOpacity('[data-slot="dialog-content"]')
     const customDialogEl = document.querySelector<HTMLElement>(
@@ -715,27 +733,27 @@ describe("Overlay chrome harmonization (#200)", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
     await customDialogRtl.unmount()
 
-    // 5. SysthemeInspector "panel" in RTL
+    // 5. AdaptiveInspector "panel" in RTL
     const inspectorRtl = await render(
-      <SysthemeInspector defaultOpen responsive={{ base: "panel" }}>
-        <SysthemeInspectorContent>
-          <SysthemeInspectorHeader>
-            <SysthemeInspectorTitle>تفاصيل العنصر</SysthemeInspectorTitle>
-          </SysthemeInspectorHeader>
-          <SysthemeInspectorBody>
+      <AdaptiveInspector defaultOpen responsive={{ base: "panel" }}>
+        <AdaptiveInspectorContent>
+          <AdaptiveInspectorHeader>
+            <AdaptiveInspectorTitle>تفاصيل العنصر</AdaptiveInspectorTitle>
+          </AdaptiveInspectorHeader>
+          <AdaptiveInspectorBody>
             <p>بيانات العنصر</p>
-          </SysthemeInspectorBody>
-        </SysthemeInspectorContent>
-      </SysthemeInspector>,
+          </AdaptiveInspectorBody>
+        </AdaptiveInspectorContent>
+      </AdaptiveInspector>,
     )
     const panelEl = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-inspector-panel"]',
+      '[data-slot="adaptive-inspector-panel"]',
     )!
     const panelClose = panelEl.querySelector<HTMLElement>(
-      '[data-slot="systheme-inspector-close"]',
+      '[data-slot="adaptive-inspector-close"]',
     )!
     const panelTitle = panelEl.querySelector<HTMLElement>(
-      '[data-slot="systheme-inspector-title"]',
+      '[data-slot="adaptive-inspector-title"]',
     )!
     expect(
       panelClose.getBoundingClientRect().left -
@@ -755,22 +773,23 @@ describe("Overlay chrome harmonization (#200)", () => {
   it("applies custom closeIcon, innerClassName, unstructured Drawer gap-4, Sheet PopoverBody, and Drawer FiltersHeader clearance", async () => {
     const customIcon = <span data-custom-close-icon="">×</span>
 
-    // 1. Custom closeIcon across SysthemeDialog (dialog, drawer, sheet) and SysthemeInspector (panel, drawer, sheet)
+    // 1. Custom closeIcon across AdaptiveDialog (dialog, drawer, sheet) and AdaptiveInspector (panel, drawer, sheet)
     await page.viewport(1200, 800)
     const dialogIconView = await render(
-      <SysthemeDialog
+      <AdaptiveDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
       >
-        <SysthemeDialogContent
+        <AdaptiveDialogContent
           showCloseButton={{ dialog: true, drawer: true, sheet: true }}
           closeIcon={customIcon}
         >
-          <SysthemeDialogHeader>
-            <SysthemeDialogTitle>Custom icon dialog</SysthemeDialogTitle>
-          </SysthemeDialogHeader>
-        </SysthemeDialogContent>
-      </SysthemeDialog>,
+          <AdaptiveDialogHeader>
+            <AdaptiveDialogTitle>Custom icon dialog</AdaptiveDialogTitle>
+          </AdaptiveDialogHeader>
+        </AdaptiveDialogContent>
+      </AdaptiveDialog>,
     )
     expect(
       document.querySelector(
@@ -799,25 +818,26 @@ describe("Overlay chrome harmonization (#200)", () => {
 
     await page.viewport(1200, 800)
     const inspectorIconView = await render(
-      <SysthemeInspector
+      <AdaptiveInspector
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "panel" }}
+        sheetSurface={sheetSurface}
       >
-        <SysthemeInspectorContent
+        <AdaptiveInspectorContent
           showCloseButton={{ panel: true, drawer: true, sheet: true }}
           closeIcon={customIcon}
         >
-          <SysthemeInspectorHeader>
-            <SysthemeInspectorTitle>
+          <AdaptiveInspectorHeader>
+            <AdaptiveInspectorTitle>
               Custom icon inspector
-            </SysthemeInspectorTitle>
-          </SysthemeInspectorHeader>
-        </SysthemeInspectorContent>
-      </SysthemeInspector>,
+            </AdaptiveInspectorTitle>
+          </AdaptiveInspectorHeader>
+        </AdaptiveInspectorContent>
+      </AdaptiveInspector>,
     )
     expect(
       document.querySelector(
-        '[data-slot="systheme-inspector-close"] [data-custom-close-icon]',
+        '[data-slot="adaptive-inspector-close"] [data-custom-close-icon]',
       ),
     ).not.toBeNull()
 
@@ -840,32 +860,33 @@ describe("Overlay chrome harmonization (#200)", () => {
     ).not.toBeNull()
     await inspectorIconView.unmount()
 
-    // 2. innerClassName cascade overrides on SysthemeAlertDialog (Drawer + Sheet, ignored on alert-dialog)
+    // 2. innerClassName cascade overrides on AdaptiveAlertDialog (Drawer + Sheet, ignored on alert-dialog)
     await page.viewport(390, 844)
     const alertInnerView = await render(
-      <SysthemeAlertDialog
+      <AdaptiveAlertDialog
+        sheetSurface={sheetSurface}
         defaultOpen
         responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
       >
-        <SysthemeAlertDialogContent innerClassName="gap-8 px-6">
-          <SysthemeAlertDialogHeader>
-            <SysthemeAlertDialogTitle>
+        <AdaptiveAlertDialogContent innerClassName="gap-8 px-6">
+          <AdaptiveAlertDialogHeader>
+            <AdaptiveAlertDialogTitle>
               Alert innerClassName
-            </SysthemeAlertDialogTitle>
-            <SysthemeAlertDialogDescription>
+            </AdaptiveAlertDialogTitle>
+            <AdaptiveAlertDialogDescription>
               Verifies innerClassName forwarding.
-            </SysthemeAlertDialogDescription>
-          </SysthemeAlertDialogHeader>
-          <SysthemeAlertDialogFooter>
-            <SysthemeAlertDialogCancel>Cancel</SysthemeAlertDialogCancel>
-            <SysthemeAlertDialogAction>Confirm</SysthemeAlertDialogAction>
-          </SysthemeAlertDialogFooter>
-        </SysthemeAlertDialogContent>
-      </SysthemeAlertDialog>,
+            </AdaptiveAlertDialogDescription>
+          </AdaptiveAlertDialogHeader>
+          <AdaptiveAlertDialogFooter>
+            <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
+            <AdaptiveAlertDialogAction>Confirm</AdaptiveAlertDialogAction>
+          </AdaptiveAlertDialogFooter>
+        </AdaptiveAlertDialogContent>
+      </AdaptiveAlertDialog>,
     )
     await waitForDrawerPopupSettled()
     const alertDrawerInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-alert-dialog-inner"]',
+      '[data-slot="adaptive-alert-dialog-inner"]',
     )!
     expect(parsePx(getComputedStyle(alertDrawerInner).rowGap)).toBe(32)
     expect(parsePx(getComputedStyle(alertDrawerInner).paddingLeft)).toBe(24)
@@ -875,7 +896,7 @@ describe("Overlay chrome harmonization (#200)", () => {
       .element(page.getByRole("alertdialog", { name: "Alert innerClassName" }))
       .toHaveAttribute("data-surface", "sheet")
     const alertSheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-alert-dialog-inner"]',
+      '[data-slot="adaptive-alert-dialog-inner"]',
     )!
     expect(parsePx(getComputedStyle(alertSheetInner).rowGap)).toBe(32)
     expect(parsePx(getComputedStyle(alertSheetInner).paddingLeft)).toBe(24)
@@ -888,74 +909,74 @@ describe("Overlay chrome harmonization (#200)", () => {
       .element(alertNative)
       .toHaveAttribute("data-surface", "alert-dialog")
     expect(
-      document.querySelector('[data-slot="systheme-alert-dialog-inner"]'),
+      document.querySelector('[data-slot="adaptive-alert-dialog-inner"]'),
     ).toBeNull()
     await alertInnerView.unmount()
 
-    // 3. SysthemeSheet unstructured Drawer 16px gap, innerClassName="gap-0" override, and unchanged structured Body spacing
+    // 3. AdaptiveSheet unstructured Drawer 16px gap, innerClassName="gap-0" override, and unchanged structured Body spacing
     await page.viewport(390, 844)
     const sheetUnstructured = await render(
-      <SysthemeSheet defaultOpen responsive={{ base: "drawer" }}>
-        <SysthemeSheetContent aria-label="Unstructured sheet drawer">
+      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
+        <AdaptiveSheetContent aria-label="Unstructured sheet drawer">
           <div>Row A</div>
           <div>Row B</div>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     await waitForDrawerPopupSettled()
     const unstructuredInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-sheet-inner"]',
+      '[data-slot="adaptive-sheet-inner"]',
     )!
     expect(parsePx(getComputedStyle(unstructuredInner).rowGap)).toBe(16)
     await sheetUnstructured.unmount()
 
     const sheetUnstructuredOverride = await render(
-      <SysthemeSheet defaultOpen responsive={{ base: "drawer" }}>
-        <SysthemeSheetContent
+      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
+        <AdaptiveSheetContent
           aria-label="Unstructured sheet drawer override"
           innerClassName="gap-0"
         >
           <div>Row A</div>
           <div>Row B</div>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     await waitForDrawerPopupSettled()
     const overriddenInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-sheet-inner"]',
+      '[data-slot="adaptive-sheet-inner"]',
     )!
     expect(parsePx(getComputedStyle(overriddenInner).rowGap)).toBe(0)
     await sheetUnstructuredOverride.unmount()
 
     const sheetStructured = await render(
-      <SysthemeSheet defaultOpen responsive={{ base: "drawer" }}>
-        <SysthemeSheetContent>
-          <SysthemeSheetHeader>
-            <SysthemeSheetTitle>Structured sheet drawer</SysthemeSheetTitle>
-          </SysthemeSheetHeader>
-          <SysthemeSheetBody>
+      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
+        <AdaptiveSheetContent>
+          <AdaptiveSheetHeader>
+            <AdaptiveSheetTitle>Structured sheet drawer</AdaptiveSheetTitle>
+          </AdaptiveSheetHeader>
+          <AdaptiveSheetBody>
             <p>Structured body</p>
-          </SysthemeSheetBody>
-          <SysthemeSheetFooter>
+          </AdaptiveSheetBody>
+          <AdaptiveSheetFooter>
             <Button type="button">Done</Button>
-          </SysthemeSheetFooter>
-        </SysthemeSheetContent>
-      </SysthemeSheet>,
+          </AdaptiveSheetFooter>
+        </AdaptiveSheetContent>
+      </AdaptiveSheet>,
     )
     await waitForDrawerPopupSettled()
     const structuredInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-sheet-inner"]',
+      '[data-slot="adaptive-sheet-inner"]',
     )!
-    // Structured SysthemeSheetBody turns off the :not(:has([data-responsive-overlay-body])) gap-4 fallback
+    // Structured AdaptiveSheetBody turns off the :not(:has([data-responsive-overlay-body])) gap-4 fallback
     expect(getComputedStyle(structuredInner).rowGap).toBe("normal")
     const structuredHeader = structuredInner.querySelector<HTMLElement>(
       '[data-slot="drawer-header"]',
     )!
     const structuredBody = structuredInner.querySelector<HTMLElement>(
-      '[data-slot="systheme-sheet-body"]',
+      '[data-slot="adaptive-sheet-body"]',
     )!
     const structuredBodyText = structuredBody.querySelector("p")!
-    // Unchanged 16px header-to-body spacing (DrawerHeader pb-0/p-4 + SysthemeSheetBody py-4)
+    // Unchanged 16px header-to-body spacing (DrawerHeader pb-0/p-4 + AdaptiveSheetBody py-4)
     expect(
       Math.round(
         structuredBodyText.getBoundingClientRect().top -
@@ -964,29 +985,33 @@ describe("Overlay chrome harmonization (#200)", () => {
     ).toBe(16)
     await sheetStructured.unmount()
 
-    // 4. Adapted Sheet SysthemePopoverBody geometry vs Drawer px-4 py-4
+    // 4. Adapted Sheet AdaptivePopoverBody geometry vs Drawer px-4 py-4
     await page.viewport(720, 800)
     const popoverBodyView = await render(
-      <SysthemePopover defaultOpen responsive={{ base: "drawer", sm: "sheet" }}>
-        <SysthemePopoverContent closeIcon={customIcon}>
-          <SysthemePopoverHeader>
-            <SysthemePopoverTitle>Popover body spacing</SysthemePopoverTitle>
-          </SysthemePopoverHeader>
-          <SysthemePopoverBody>
+      <AdaptivePopover
+        sheetSurface={sheetSurface}
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet" }}
+      >
+        <AdaptivePopoverContent closeIcon={customIcon}>
+          <AdaptivePopoverHeader>
+            <AdaptivePopoverTitle>Popover body spacing</AdaptivePopoverTitle>
+          </AdaptivePopoverHeader>
+          <AdaptivePopoverBody>
             <p>Aligned body</p>
-          </SysthemePopoverBody>
-        </SysthemePopoverContent>
-      </SysthemePopover>,
+          </AdaptivePopoverBody>
+        </AdaptivePopoverContent>
+      </AdaptivePopover>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const popoverSheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-popover-inner"]',
+      '[data-slot="adaptive-popover-inner"]',
     )!
     const popoverSheetBody = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-popover-body"]',
+      '[data-slot="adaptive-popover-body"]',
     )!
     expect(parsePx(getComputedStyle(popoverSheetInner).rowGap)).toBe(16)
-    // Matches SysthemeDialogBody & SysthemeSheetBody on Sheet:
+    // Matches AdaptiveDialogBody & AdaptiveSheetBody on Sheet:
     // -my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4 (here header precedes, body is last-child)
     const sheetBodyStyle = getComputedStyle(popoverSheetBody)
     expect(parsePx(sheetBodyStyle.marginTop)).toBe(-4)
@@ -1002,7 +1027,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     await page.viewport(390, 844)
     await waitForDrawerPopupSettled()
     const popoverDrawerBody = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-popover-body"]',
+      '[data-slot="adaptive-popover-body"]',
     )!
     const drawerBodyStyle = getComputedStyle(popoverDrawerBody)
     expect(parsePx(drawerBodyStyle.paddingTop)).toBe(16)
@@ -1010,32 +1035,32 @@ describe("Overlay chrome harmonization (#200)", () => {
     expect(parsePx(drawerBodyStyle.paddingLeft)).toBe(16)
     await popoverBodyView.unmount()
 
-    // 5. SysthemeFiltersHeader pe-12 clearance on opt-in Drawer + innerClassName forwarding + omitted default
+    // 5. AdaptiveFiltersHeader pe-12 clearance on opt-in Drawer + innerClassName forwarding + omitted default
     await page.viewport(390, 844)
     const filtersDefault = await render(
-      <SysthemeFilters<SimpleFilters>
+      <AdaptiveFilters<SimpleFilters>
         defaultOpen
         defaultValue={{ status: [] }}
         responsive={{ base: "drawer", lg: "bar" }}
       >
-        <SysthemeFiltersContent innerClassName="px-2">
-          <SysthemeFiltersHeader>
-            <SysthemeFiltersTitle>Default Filters</SysthemeFiltersTitle>
-          </SysthemeFiltersHeader>
-          <SysthemeFiltersList>
-            <SysthemeFiltersItem<SimpleFilters, "status">
+        <AdaptiveFiltersContent innerClassName="px-2">
+          <AdaptiveFiltersHeader>
+            <AdaptiveFiltersTitle>Default Filters</AdaptiveFiltersTitle>
+          </AdaptiveFiltersHeader>
+          <AdaptiveFiltersList>
+            <AdaptiveFiltersItem<SimpleFilters, "status">
               name="status"
               title="Status"
             >
               <span>Status body</span>
-            </SysthemeFiltersItem>
-          </SysthemeFiltersList>
-        </SysthemeFiltersContent>
-      </SysthemeFilters>,
+            </AdaptiveFiltersItem>
+          </AdaptiveFiltersList>
+        </AdaptiveFiltersContent>
+      </AdaptiveFilters>,
     )
     await waitForDrawerPopupSettled()
     const defaultFiltersInner = document.querySelector<HTMLElement>(
-      '[data-slot="systheme-filters-inner"]',
+      '[data-slot="adaptive-filters-inner"]',
     )!
     const defaultFiltersHeader = document.querySelector<HTMLElement>(
       '[data-filters-part="header"]',
@@ -1049,28 +1074,28 @@ describe("Overlay chrome harmonization (#200)", () => {
     await filtersDefault.unmount()
 
     const filtersOptIn = await render(
-      <SysthemeFilters<SimpleFilters>
+      <AdaptiveFilters<SimpleFilters>
         defaultOpen
         defaultValue={{ status: [] }}
         responsive={{ base: "drawer", lg: "bar" }}
       >
-        <SysthemeFiltersContent
+        <AdaptiveFiltersContent
           showCloseButton={{ drawer: true }}
           closeIcon={customIcon}
         >
-          <SysthemeFiltersHeader>
-            <SysthemeFiltersTitle>Opt-in Filters</SysthemeFiltersTitle>
-          </SysthemeFiltersHeader>
-          <SysthemeFiltersList>
-            <SysthemeFiltersItem<SimpleFilters, "status">
+          <AdaptiveFiltersHeader>
+            <AdaptiveFiltersTitle>Opt-in Filters</AdaptiveFiltersTitle>
+          </AdaptiveFiltersHeader>
+          <AdaptiveFiltersList>
+            <AdaptiveFiltersItem<SimpleFilters, "status">
               name="status"
               title="Status"
             >
               <span>Status body</span>
-            </SysthemeFiltersItem>
-          </SysthemeFiltersList>
-        </SysthemeFiltersContent>
-      </SysthemeFilters>,
+            </AdaptiveFiltersItem>
+          </AdaptiveFiltersList>
+        </AdaptiveFiltersContent>
+      </AdaptiveFilters>,
     )
     await waitForDrawerPopupSettled()
     const optInFiltersHeader = document.querySelector<HTMLElement>(
@@ -1085,30 +1110,31 @@ describe("Overlay chrome harmonization (#200)", () => {
     ).not.toBeNull()
     await filtersOptIn.unmount()
 
-    // Consumer className="pe-4" overrides SysthemeFiltersHeader's pe-12 via cn() on both opt-in Drawer and Sheet
+    // Consumer className="pe-4" overrides AdaptiveFiltersHeader's pe-12 via cn() on both opt-in Drawer and Sheet
     for (const surface of ["drawer", "sheet"] as const) {
       const overrideView = await render(
-        <SysthemeFilters<SimpleFilters>
+        <AdaptiveFilters<SimpleFilters>
           defaultOpen
           defaultValue={{ status: [] }}
           responsive={{ base: surface, lg: "bar" }}
+          sheetSurface={sheetFiltersSurface}
         >
-          <SysthemeFiltersContent
+          <AdaptiveFiltersContent
             showCloseButton={surface === "drawer" ? { drawer: true } : true}
           >
-            <SysthemeFiltersHeader className="pe-4">
-              <SysthemeFiltersTitle>Custom Padding</SysthemeFiltersTitle>
-            </SysthemeFiltersHeader>
-            <SysthemeFiltersList>
-              <SysthemeFiltersItem<SimpleFilters, "status">
+            <AdaptiveFiltersHeader className="pe-4">
+              <AdaptiveFiltersTitle>Custom Padding</AdaptiveFiltersTitle>
+            </AdaptiveFiltersHeader>
+            <AdaptiveFiltersList>
+              <AdaptiveFiltersItem<SimpleFilters, "status">
                 name="status"
                 title="Status"
               >
                 <span>Status body</span>
-              </SysthemeFiltersItem>
-            </SysthemeFiltersList>
-          </SysthemeFiltersContent>
-        </SysthemeFilters>,
+              </AdaptiveFiltersItem>
+            </AdaptiveFiltersList>
+          </AdaptiveFiltersContent>
+        </AdaptiveFilters>,
       )
       if (surface === "drawer") {
         await waitForDrawerPopupSettled()

@@ -13,56 +13,57 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeTimePicker,
-  SysthemeTimePickerApply,
-  SysthemeTimePickerCancel,
-  SysthemeTimePickerClear,
-  SysthemeTimePickerColumns,
-  SysthemeTimePickerContent,
-  SysthemeTimePickerDescription,
-  SysthemeTimePickerFooter,
-  SysthemeTimePickerHeader,
-  SysthemeTimePickerInput,
-  SysthemeTimePickerList,
-  SysthemeTimePickerNow,
-  SysthemeTimePickerPreset,
-  SysthemeTimePickerPresets,
-  SysthemeTimePickerReset,
-  SysthemeTimePickerSlots,
-  SysthemeTimePickerTitle,
-  SysthemeTimePickerTrigger,
-  SysthemeTimePickerValue,
-  type SysthemeTimePickerProps,
-} from "@/components/ui/systheme-time-picker"
+  AdaptiveTimePicker,
+  AdaptiveTimePickerApply,
+  AdaptiveTimePickerCancel,
+  AdaptiveTimePickerClear,
+  AdaptiveTimePickerColumns,
+  AdaptiveTimePickerContent,
+  AdaptiveTimePickerDescription,
+  AdaptiveTimePickerFooter,
+  AdaptiveTimePickerHeader,
+  AdaptiveTimePickerInput,
+  AdaptiveTimePickerList,
+  AdaptiveTimePickerNow,
+  AdaptiveTimePickerPreset,
+  AdaptiveTimePickerPresets,
+  AdaptiveTimePickerReset,
+  AdaptiveTimePickerSlots,
+  AdaptiveTimePickerTitle,
+  AdaptiveTimePickerTrigger,
+  AdaptiveTimePickerValue,
+  type AdaptiveTimePickerProps,
+} from "@/components/ui/adaptive-time-picker"
 import {
-  SysthemeTimeRangePicker,
-  SysthemeTimeRangePickerApply,
-  SysthemeTimeRangePickerCancel,
-  SysthemeTimeRangePickerClear,
-  SysthemeTimeRangePickerColumns,
-  SysthemeTimeRangePickerContent,
-  SysthemeTimeRangePickerDescription,
-  SysthemeTimeRangePickerDuration,
-  SysthemeTimeRangePickerDurationPreset,
-  SysthemeTimeRangePickerFooter,
-  SysthemeTimeRangePickerHeader,
-  SysthemeTimeRangePickerInput,
-  SysthemeTimeRangePickerList,
-  SysthemeTimeRangePickerNow,
-  SysthemeTimeRangePickerPreset,
-  SysthemeTimeRangePickerPresets,
-  SysthemeTimeRangePickerReset,
-  SysthemeTimeRangePickerSlots,
-  SysthemeTimeRangePickerTab,
-  SysthemeTimeRangePickerTabPanel,
-  SysthemeTimeRangePickerTabs,
-  SysthemeTimeRangePickerTabsList,
-  SysthemeTimeRangePickerTitle,
-  SysthemeTimeRangePickerTrigger,
-  SysthemeTimeRangePickerValue,
+  AdaptiveTimeRangePicker,
+  AdaptiveTimeRangePickerApply,
+  AdaptiveTimeRangePickerCancel,
+  AdaptiveTimeRangePickerClear,
+  AdaptiveTimeRangePickerColumns,
+  AdaptiveTimeRangePickerContent,
+  AdaptiveTimeRangePickerDescription,
+  AdaptiveTimeRangePickerDuration,
+  AdaptiveTimeRangePickerDurationPreset,
+  AdaptiveTimeRangePickerFooter,
+  AdaptiveTimeRangePickerHeader,
+  AdaptiveTimeRangePickerInput,
+  AdaptiveTimeRangePickerList,
+  AdaptiveTimeRangePickerNow,
+  AdaptiveTimeRangePickerPreset,
+  AdaptiveTimeRangePickerPresets,
+  AdaptiveTimeRangePickerReset,
+  AdaptiveTimeRangePickerSlots,
+  AdaptiveTimeRangePickerTab,
+  AdaptiveTimeRangePickerTabPanel,
+  AdaptiveTimeRangePickerTabs,
+  AdaptiveTimeRangePickerTabsList,
+  AdaptiveTimeRangePickerTitle,
+  AdaptiveTimeRangePickerTrigger,
+  AdaptiveTimeRangePickerValue,
   type TimeRangeDurationPolicy,
-} from "@/components/ui/systheme-time-range-picker"
+} from "@/components/ui/adaptive-time-range-picker"
 import {
   TimePicker,
   TimePickerApply,
@@ -129,8 +130,8 @@ import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 type TimeFamily =
   "time" | "responsive-time" | "time-range" | "responsive-time-range"
-type SelectionCommitInput = NonNullable<SysthemeTimePickerProps["commitMode"]>
-type StagedDismissPolicy = NonNullable<SysthemeTimePickerProps["dismissPolicy"]>
+type SelectionCommitInput = NonNullable<AdaptiveTimePickerProps["commitMode"]>
+type StagedDismissPolicy = NonNullable<AdaptiveTimePickerProps["dismissPolicy"]>
 
 type TimeViewChoice = "columns" | "slots" | "list" | "input"
 type StepChoice = "1" | "5" | "15" | "30"
@@ -143,9 +144,9 @@ type DurationBoundsChoice = "none" | "30m-2h" | "1h-3h"
 type FieldModeChoice = "off" | "valid" | "invalid" | "disabled"
 
 const FAMILY_OPTIONS: readonly OptionGroupItem<TimeFamily>[] = [
-  { value: "responsive-time", label: "SysthemeTimePicker" },
+  { value: "responsive-time", label: "AdaptiveTimePicker" },
   { value: "time", label: "TimePicker" },
-  { value: "responsive-time-range", label: "SysthemeTimeRangePicker" },
+  { value: "responsive-time-range", label: "AdaptiveTimeRangePicker" },
   { value: "time-range", label: "TimeRangePicker" },
 ]
 
@@ -436,11 +437,11 @@ export function TimeWorkbenchSection({
   const renderSingleView = (responsive: boolean) => {
     if (responsive) {
       if (view === "columns") {
-        return <SysthemeTimePickerColumns />
+        return <AdaptiveTimePickerColumns />
       }
       if (view === "slots") {
         return (
-          <SysthemeTimePickerSlots
+          <AdaptiveTimePickerSlots
             disabledBehavior={disabledBehavior}
             className="grid-cols-3 sm:grid-cols-4"
           />
@@ -448,16 +449,16 @@ export function TimeWorkbenchSection({
       }
       if (view === "list") {
         return (
-          <SysthemeTimePickerList
+          <AdaptiveTimePickerList
             disabledBehavior={listDisabledBehavior}
-            aria-label="Time Pickers Playground SysthemeTimePicker list"
+            aria-label="Time Pickers Playground AdaptiveTimePicker list"
           />
         )
       }
       return (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2">
-          <SysthemeTimePickerInput aria-label="Time Pickers Playground overlay time input" />
-          <SysthemeTimePickerColumns className="flex-none" />
+          <AdaptiveTimePickerInput aria-label="Time Pickers Playground overlay time input" />
+          <AdaptiveTimePickerColumns className="flex-none" />
         </div>
       )
     }
@@ -492,11 +493,11 @@ export function TimeWorkbenchSection({
   const renderRangeView = (responsive: boolean, bound: "from" | "to") => {
     if (responsive) {
       if (view === "columns") {
-        return <SysthemeTimeRangePickerColumns bound={bound} />
+        return <AdaptiveTimeRangePickerColumns bound={bound} />
       }
       if (view === "slots") {
         return (
-          <SysthemeTimeRangePickerSlots
+          <AdaptiveTimeRangePickerSlots
             bound={bound}
             disabledBehavior={disabledBehavior}
             className="grid-cols-3 sm:grid-cols-4"
@@ -505,7 +506,7 @@ export function TimeWorkbenchSection({
       }
       if (view === "list") {
         return (
-          <SysthemeTimeRangePickerList
+          <AdaptiveTimeRangePickerList
             bound={bound}
             disabledBehavior={listDisabledBehavior}
             aria-label={
@@ -518,7 +519,7 @@ export function TimeWorkbenchSection({
       }
       return (
         <div className="flex flex-col gap-3 px-3 py-2">
-          <SysthemeTimeRangePickerInput
+          <AdaptiveTimeRangePickerInput
             bound={bound}
             aria-label={
               bound === "from"
@@ -526,7 +527,7 @@ export function TimeWorkbenchSection({
                 : "Time Pickers Playground responsive range end input"
             }
           />
-          <SysthemeTimeRangePickerColumns bound={bound} />
+          <AdaptiveTimeRangePickerColumns bound={bound} />
         </div>
       )
     }
@@ -809,8 +810,9 @@ export function TimeWorkbenchSection({
                   <>
                     {family === "responsive-time"
                       ? wrapFieldRoot(
-                          <SysthemeTimePicker
+                          <AdaptiveTimePicker
                             responsive={RESPONSIVE_MAP}
+                            sheetSurface={sheetSurface}
                             value={singleTime}
                             onValueChange={setSingleTime}
                             resetValue="09:30"
@@ -828,53 +830,53 @@ export function TimeWorkbenchSection({
                             <div className="flex flex-col gap-3">
                               <div className="flex flex-wrap items-center gap-3">
                                 {view === "input" ? (
-                                  <SysthemeTimePickerInput
+                                  <AdaptiveTimePickerInput
                                     containerClassName="w-56"
-                                    aria-label="Time Pickers Playground external SysthemeTimePicker input"
+                                    aria-label="Time Pickers Playground external AdaptiveTimePicker input"
                                   />
                                 ) : (
-                                  <SysthemeTimePickerTrigger className="w-56">
+                                  <AdaptiveTimePickerTrigger className="w-56">
                                     <ClockIcon
                                       data-icon="inline-start"
                                       aria-hidden="true"
                                     />
-                                    <SysthemeTimePickerValue placeholder="Pick a time" />
-                                  </SysthemeTimePickerTrigger>
+                                    <AdaptiveTimePickerValue placeholder="Pick a time" />
+                                  </AdaptiveTimePickerTrigger>
                                 )}
                               </div>
                               <TimeStateReadout />
                             </div>
-                            <SysthemeTimePickerContent align="start">
-                              <SysthemeTimePickerHeader>
-                                <SysthemeTimePickerTitle>
-                                  SysthemeTimePicker Playground
-                                </SysthemeTimePickerTitle>
-                                <SysthemeTimePickerDescription className="max-w-72">
+                            <AdaptiveTimePickerContent align="start">
+                              <AdaptiveTimePickerHeader>
+                                <AdaptiveTimePickerTitle>
+                                  AdaptiveTimePicker Playground
+                                </AdaptiveTimePickerTitle>
+                                <AdaptiveTimePickerDescription className="max-w-72">
                                   3-Surface Drawer / Sheet / Popover with swipe
                                   protection and VirtualKeyboardProvider
                                   clearance.
-                                </SysthemeTimePickerDescription>
-                              </SysthemeTimePickerHeader>
-                              <SysthemeTimePickerPresets aria-label="Time Pickers Playground SysthemeTimePicker presets">
+                                </AdaptiveTimePickerDescription>
+                              </AdaptiveTimePickerHeader>
+                              <AdaptiveTimePickerPresets aria-label="Time Pickers Playground AdaptiveTimePicker presets">
                                 {SINGLE_TIME_PRESETS.map((preset) => (
-                                  <SysthemeTimePickerPreset
+                                  <AdaptiveTimePickerPreset
                                     key={preset}
                                     value={preset}
                                   >
                                     {formatPresetTime(preset)}
-                                  </SysthemeTimePickerPreset>
+                                  </AdaptiveTimePickerPreset>
                                 ))}
-                              </SysthemeTimePickerPresets>
+                              </AdaptiveTimePickerPresets>
                               {renderSingleView(true)}
-                              <SysthemeTimePickerFooter visibility="always">
-                                <SysthemeTimePickerNow className="me-auto" />
-                                <SysthemeTimePickerClear />
-                                <SysthemeTimePickerReset />
-                                <SysthemeTimePickerCancel />
-                                <SysthemeTimePickerApply />
-                              </SysthemeTimePickerFooter>
-                            </SysthemeTimePickerContent>
-                          </SysthemeTimePicker>,
+                              <AdaptiveTimePickerFooter visibility="always">
+                                <AdaptiveTimePickerNow className="me-auto" />
+                                <AdaptiveTimePickerClear />
+                                <AdaptiveTimePickerReset />
+                                <AdaptiveTimePickerCancel />
+                                <AdaptiveTimePickerApply />
+                              </AdaptiveTimePickerFooter>
+                            </AdaptiveTimePickerContent>
+                          </AdaptiveTimePicker>,
                         )
                       : null}
 
@@ -976,8 +978,9 @@ export function TimeWorkbenchSection({
 
                     {family === "responsive-time-range"
                       ? wrapFieldRoot(
-                          <SysthemeTimeRangePicker
+                          <AdaptiveTimeRangePicker
                             responsive={RESPONSIVE_MAP}
+                            sheetSurface={sheetSurface}
                             value={rangeTime}
                             onValueChange={setRangeTime}
                             resetValue={DEFAULT_RANGE_RESET}
@@ -1008,71 +1011,71 @@ export function TimeWorkbenchSection({
                           >
                             <div className="flex flex-col gap-3">
                               <div className="flex flex-wrap items-center gap-3">
-                                <SysthemeTimeRangePickerTrigger className="w-64">
+                                <AdaptiveTimeRangePickerTrigger className="w-64">
                                   <ClockIcon
                                     data-icon="inline-start"
                                     aria-hidden="true"
                                   />
-                                  <SysthemeTimeRangePickerValue placeholder="Pick time range" />
-                                </SysthemeTimeRangePickerTrigger>
-                                <SysthemeTimeRangePickerDuration
+                                  <AdaptiveTimeRangePickerValue placeholder="Pick time range" />
+                                </AdaptiveTimeRangePickerTrigger>
+                                <AdaptiveTimeRangePickerDuration
                                   placeholder="—"
                                   className="inline-flex min-w-16 items-center"
                                 />
                               </div>
                               <TimeRangeStateReadout />
                             </div>
-                            <SysthemeTimeRangePickerContent align="start">
-                              <SysthemeTimeRangePickerHeader>
-                                <SysthemeTimeRangePickerTitle>
-                                  SysthemeTimeRangePicker Playground
-                                </SysthemeTimeRangePickerTitle>
-                                <SysthemeTimeRangePickerDescription className="max-w-72">
+                            <AdaptiveTimeRangePickerContent align="start">
+                              <AdaptiveTimeRangePickerHeader>
+                                <AdaptiveTimeRangePickerTitle>
+                                  AdaptiveTimeRangePicker Playground
+                                </AdaptiveTimeRangePickerTitle>
+                                <AdaptiveTimeRangePickerDescription className="max-w-72">
                                   3-Surface range picker with PickerTabs, Sticky
                                   Duration, and optional overnight (+1d) spans.
-                                </SysthemeTimeRangePickerDescription>
-                              </SysthemeTimeRangePickerHeader>
-                              <SysthemeTimeRangePickerPresets
+                                </AdaptiveTimeRangePickerDescription>
+                              </AdaptiveTimeRangePickerHeader>
+                              <AdaptiveTimeRangePickerPresets
                                 layout="rail"
                                 aria-label="Time Pickers Playground responsive range presets"
                               >
-                                <SysthemeTimeRangePickerDurationPreset
+                                <AdaptiveTimeRangePickerDurationPreset
                                   durationSeconds={1800}
                                 >
                                   30 min
-                                </SysthemeTimeRangePickerDurationPreset>
-                                <SysthemeTimeRangePickerDurationPreset
+                                </AdaptiveTimeRangePickerDurationPreset>
+                                <AdaptiveTimeRangePickerDurationPreset
                                   durationSeconds={3600}
                                 >
                                   1 h
-                                </SysthemeTimeRangePickerDurationPreset>
-                                <SysthemeTimeRangePickerPreset
+                                </AdaptiveTimeRangePickerDurationPreset>
+                                <AdaptiveTimeRangePickerPreset
                                   value={OVERNIGHT_PRESET_VALUE}
                                 >
                                   {overnightPresetLabel}
-                                </SysthemeTimeRangePickerPreset>
-                              </SysthemeTimeRangePickerPresets>
-                              <SysthemeTimeRangePickerTabs>
-                                <SysthemeTimeRangePickerTabsList>
-                                  <SysthemeTimeRangePickerTab bound="from" />
-                                  <SysthemeTimeRangePickerTab bound="to" />
-                                </SysthemeTimeRangePickerTabsList>
-                                <SysthemeTimeRangePickerTabPanel bound="from">
+                                </AdaptiveTimeRangePickerPreset>
+                              </AdaptiveTimeRangePickerPresets>
+                              <AdaptiveTimeRangePickerTabs>
+                                <AdaptiveTimeRangePickerTabsList>
+                                  <AdaptiveTimeRangePickerTab bound="from" />
+                                  <AdaptiveTimeRangePickerTab bound="to" />
+                                </AdaptiveTimeRangePickerTabsList>
+                                <AdaptiveTimeRangePickerTabPanel bound="from">
                                   {renderRangeView(true, "from")}
-                                </SysthemeTimeRangePickerTabPanel>
-                                <SysthemeTimeRangePickerTabPanel bound="to">
+                                </AdaptiveTimeRangePickerTabPanel>
+                                <AdaptiveTimeRangePickerTabPanel bound="to">
                                   {renderRangeView(true, "to")}
-                                </SysthemeTimeRangePickerTabPanel>
-                              </SysthemeTimeRangePickerTabs>
-                              <SysthemeTimeRangePickerFooter visibility="always">
-                                <SysthemeTimeRangePickerNow className="me-auto" />
-                                <SysthemeTimeRangePickerClear />
-                                <SysthemeTimeRangePickerReset />
-                                <SysthemeTimeRangePickerCancel />
-                                <SysthemeTimeRangePickerApply />
-                              </SysthemeTimeRangePickerFooter>
-                            </SysthemeTimeRangePickerContent>
-                          </SysthemeTimeRangePicker>,
+                                </AdaptiveTimeRangePickerTabPanel>
+                              </AdaptiveTimeRangePickerTabs>
+                              <AdaptiveTimeRangePickerFooter visibility="always">
+                                <AdaptiveTimeRangePickerNow className="me-auto" />
+                                <AdaptiveTimeRangePickerClear />
+                                <AdaptiveTimeRangePickerReset />
+                                <AdaptiveTimeRangePickerCancel />
+                                <AdaptiveTimeRangePickerApply />
+                              </AdaptiveTimeRangePickerFooter>
+                            </AdaptiveTimeRangePickerContent>
+                          </AdaptiveTimeRangePicker>,
                         )
                       : null}
 

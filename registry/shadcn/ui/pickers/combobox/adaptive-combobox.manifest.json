@@ -1,0 +1,52 @@
+{
+  "name": "adaptive-combobox",
+  "type": "registry:ui",
+  "title": "Adaptive Combobox",
+  "description": "Responsive adaptive combobox across Combobox, Drawer (0 B Sheet default), and opt-in Sheet (sheetSurface) for single and multi-select built on @base-ui/react/combobox with single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "input-group",
+    "button",
+    "badge",
+    "separator",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/drawer-surface",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/picker-form-field",
+    "Jbmanllr/systheme/picker-value-utils",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/responsive-picker-frame",
+    "Jbmanllr/systheme/selection-commit",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-input-capability"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-helpers.ts",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-combobox-helpers.ts"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-combobox-core.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-combobox-parts.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/combobox/adaptive-combobox.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-combobox.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "combobox", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"` (`0 B` stock `Sheet` default), and opt-in `\"sheet\"` (`sheetSurface={sheetSurface}`), defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, opt-in Sheet, InputGroup, and Button.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -13,11 +13,7 @@ import {
 } from "@/components/ui/drawer"
 import {
   ActionSheetCheckboxItem,
-  ActionSheetClose,
-  ActionSheetDescription,
-  ActionSheetFooter,
   ActionSheetGroup,
-  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetList,
@@ -25,21 +21,28 @@ import {
   ActionSheetRadioItem,
   ActionSheetSeparator,
   ActionSheetShortcut,
+} from "@/components/ui/action-sheet-items"
+import {
+  DrilldownProvider,
+  useDrilldownController,
+} from "@/components/ui/responsive-drilldown"
+import {
+  ActionSheetClose,
+  ActionSheetDescription,
+  ActionSheetFooter,
+  ActionSheetHeader,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-} from "@/components/ui/responsive-action-sheet"
+} from "../../setup/action-sheet-test-wrappers"
 import {
-  DrilldownProvider,
-  useDrilldownController,
-} from "@/components/ui/responsive-drilldown"
-import {
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-} from "@/components/ui/responsive-overlay"
+  DrawerSurfaceBody,
+  DrawerSurfaceContent,
+} from "@/components/ui/drawer-surface"
+import { SheetSurfaceBody } from "@/components/ui/sheet-surface"
 import {
   Sheet,
   SheetContent,
@@ -100,7 +103,7 @@ function DrawerActionSheetHarness({
         open={open}
         closeAll={() => handleOpenChange(false)}
       >
-        <ResponsiveDrawerContentShell
+        <DrawerSurfaceContent
           edge={edge}
           open={open}
           componentName="TestDrawerMenu"
@@ -108,12 +111,12 @@ function DrawerActionSheetHarness({
           <DrawerHeader>
             <DrawerTitle>Actions</DrawerTitle>
           </DrawerHeader>
-          <ResponsiveOverlayBody>
+          <DrawerSurfaceBody>
             <ActionSheetList aria-label="Actions" className="p-2">
               {children}
             </ActionSheetList>
-          </ResponsiveOverlayBody>
-        </ResponsiveDrawerContentShell>
+          </DrawerSurfaceBody>
+        </DrawerSurfaceContent>
       </ResponsiveMenuProvider>
     </Drawer>
   )
@@ -176,11 +179,11 @@ function SheetActionSheetHarness({
             controlledSectionId={controlledSectionId}
             onRootSectionChange={onRootSectionChange}
           >
-            <ResponsiveOverlayBody>
+            <SheetSurfaceBody>
               <ActionSheetList aria-label="Sheet actions" className="p-2">
                 {children}
               </ActionSheetList>
-            </ResponsiveOverlayBody>
+            </SheetSurfaceBody>
           </DrilldownProvider>
         </SheetContent>
       </Sheet>

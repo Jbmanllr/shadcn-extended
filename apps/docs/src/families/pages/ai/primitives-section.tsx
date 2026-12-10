@@ -342,7 +342,7 @@ function BubbleDemo() {
   const assistantReplyText =
     variant === "destructive"
       ? "Blocked: target primitive requires @base-ui/react without Radix wrappers."
-      : "Yes. SysthemeDialog uses Drawer below md and transitions to Native Surface at md and above."
+      : "Yes. AdaptiveDialog uses Drawer below md and transitions to Native Surface at md and above."
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
@@ -435,17 +435,17 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
     filename: "token-preview-dialog.tsx",
     startLine: 14,
     code: [
-      'import { SysthemeDialog, SysthemeDialogContent } from "@/components/ui/systheme-dialog"',
+      'import { AdaptiveDialog, AdaptiveDialogContent } from "@/components/ui/adaptive-dialog"',
       "",
       "export function TokenPreviewDialog() {",
       "  return (",
-      '    <SysthemeDialog defaultOpen={false} responsive={{ base: "drawer-bottom", md: "dialog" }}>',
-      "      <SysthemeDialogContent",
+      '    <AdaptiveDialog defaultOpen={false} responsive={{ base: "drawer-bottom", md: "dialog" }}>',
+      "      <AdaptiveDialogContent",
       '        className="sm:max-w-md"',
       "      >",
       "        Sync all 63 stock Base UI primitives across styles.",
-      "      </SysthemeDialogContent>",
-      "    </SysthemeDialog>",
+      "      </AdaptiveDialogContent>",
+      "    </AdaptiveDialog>",
       "  )",
       "}",
     ].join("\n"),

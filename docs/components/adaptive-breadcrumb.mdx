@@ -1,0 +1,447 @@
+---
+title: Adaptive Breadcrumb
+description: 3-way responsive breadcrumb composing host Breadcrumb primitives with AdaptiveDropdownMenu, router render parity, and Breakpoint collapsing.
+component: adaptive-breadcrumb
+status: stable
+related:
+  - adaptive-dropdown-menu
+  - navbar
+  - adaptive-navigation-menu
+  - adaptive-sheet
+---
+
+<ComponentPreview name="adaptive-breadcrumb-demo" />
+
+## When to use
+
+### Use when
+
+- Displaying hierarchical page paths that collapse middle segments into an ellipsis menu across **Breakpoints** (**DropdownMenu** **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet**).
+- Preserving framework router `<Link>` semantics (`render` prop) across both visible breadcrumb links and collapsed overlay menu items.
+- Enforcing strict `<nav> > <ol> > <li>` landmark and list validity while keeping coarse touch targets (`44×44px`) pure CSS.
+
+### Avoid when
+
+- Building primary top-level navigation bars or **Navigation Rails** — use **Navbar** or **Adaptive Navigation Menu**.
+- Presenting a standalone action dropdown unrelated to hierarchical path segments — use **Adaptive Dropdown Menu**.
+
+## Installation
+
+<InstallTabs name="adaptive-breadcrumb" />
+
+### Prerequisites & Related Registry Items
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`breadcrumb`, `dropdown-menu`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- `adaptive-breadcrumb` installs zero `use-input-capability` and declares zero direct icon-library dependencies (host `breadcrumb` and Tier 1 `adaptive-dropdown-menu` supply their own icons).
+
+Runnable demo:
+
+<InstallTabs name="adaptive-breadcrumb-demo" />
+
+## Usage
+
+```tsx
+import {
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbItems,
+  AdaptiveBreadcrumbList,
+  type AdaptiveBreadcrumbSegment,
+} from "@/components/ui/adaptive-breadcrumb"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+
+const segments: readonly AdaptiveBreadcrumbSegment[] = [
+  { key: "home", label: "Home", href: "/" },
+  { key: "workspace", label: "Workspace", href: "/workspace" },
+  { key: "engineering", label: "Engineering", href: "/workspace/engineering" },
+  { key: "components", label: "Components" },
+]
+
+export function Example() {
+  return (
+    <AdaptiveBreadcrumb
+      aria-label="Breadcrumb"
+      responsive={{ base: "drawer", sm: "sheet", md: "dropdown" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveBreadcrumbList>
+        <AdaptiveBreadcrumbItems items={segments} />
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
+  )
+}
+```
+
+## Composition
+
+```text
+AdaptiveBreadcrumb (<nav>)
+└── AdaptiveBreadcrumbList (<ol>)
+    ├── AdaptiveBreadcrumbItem (<li>)
+    │   └── AdaptiveBreadcrumbLink (visible segment)
+    ├── AdaptiveBreadcrumbSeparator
+    ├── AdaptiveBreadcrumbItem (<li>)
+    │   └── AdaptiveBreadcrumbMenu ("dropdown" | Drawer | Sheet)
+    │       ├── AdaptiveBreadcrumbEllipsisTrigger (or MenuTrigger)
+    │       └── AdaptiveBreadcrumbMenuContent (portaled)
+    │           ├── AdaptiveBreadcrumbMenuHeader / Title / Description
+    │           ├── AdaptiveBreadcrumbMenuGroup / Label / Item / Separator
+    │           └── AdaptiveBreadcrumbMenuFooter / Close
+    ├── AdaptiveBreadcrumbSeparator
+    └── AdaptiveBreadcrumbItem (<li>)
+        └── AdaptiveBreadcrumbPage (aria-current="page")
+```
+
+## Examples
+
+### Manual Ellipsis & Segment Dropdown Menu
+
+Compose `AdaptiveBreadcrumbMenu` directly inside any `AdaptiveBreadcrumbItem` for custom ellipsis headers, groups, or segment switchers:
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbEllipsisTrigger,
+  AdaptiveBreadcrumbItem,
+  AdaptiveBreadcrumbLink,
+  AdaptiveBreadcrumbList,
+  AdaptiveBreadcrumbMenu,
+  AdaptiveBreadcrumbMenuClose,
+  AdaptiveBreadcrumbMenuContent,
+  AdaptiveBreadcrumbMenuDescription,
+  AdaptiveBreadcrumbMenuFooter,
+  AdaptiveBreadcrumbMenuGroup,
+  AdaptiveBreadcrumbMenuHeader,
+  AdaptiveBreadcrumbMenuItem,
+  AdaptiveBreadcrumbMenuLabel,
+  AdaptiveBreadcrumbMenuSeparator,
+  AdaptiveBreadcrumbMenuTitle,
+  AdaptiveBreadcrumbMenuTrigger,
+  AdaptiveBreadcrumbPage,
+  AdaptiveBreadcrumbSeparator,
+} from "@/components/ui/adaptive-breadcrumb"
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+
+export function ManualBreadcrumbExample() {
+  return (
+    <AdaptiveBreadcrumb
+      aria-label="Manual breadcrumb"
+      responsive={{ base: "drawer", sm: "sheet", md: "dropdown" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveBreadcrumbList>
+        <AdaptiveBreadcrumbItem>
+          <AdaptiveBreadcrumbLink href="/home">Home</AdaptiveBreadcrumbLink>
+        </AdaptiveBreadcrumbItem>
+        <AdaptiveBreadcrumbSeparator />
+        <AdaptiveBreadcrumbItem>
+          <AdaptiveBreadcrumbMenu>
+            <AdaptiveBreadcrumbEllipsisTrigger />
+            <AdaptiveBreadcrumbMenuContent>
+              <AdaptiveBreadcrumbMenuHeader>
+                <AdaptiveBreadcrumbMenuTitle>
+                  Parent sections
+                </AdaptiveBreadcrumbMenuTitle>
+                <AdaptiveBreadcrumbMenuDescription>
+                  Jump to a parent path in the documentation tree.
+                </AdaptiveBreadcrumbMenuDescription>
+              </AdaptiveBreadcrumbMenuHeader>
+              <AdaptiveBreadcrumbMenuGroup>
+                <AdaptiveBreadcrumbMenuLabel>
+                  Documentation
+                </AdaptiveBreadcrumbMenuLabel>
+                <AdaptiveBreadcrumbMenuItem render={<a href="/docs" />}>
+                  Documentation
+                </AdaptiveBreadcrumbMenuItem>
+                <AdaptiveBreadcrumbMenuItem render={<a href="/docs/themes" />}>
+                  Themes
+                </AdaptiveBreadcrumbMenuItem>
+              </AdaptiveBreadcrumbMenuGroup>
+              <AdaptiveBreadcrumbMenuSeparator />
+              <AdaptiveBreadcrumbMenuFooter>
+                <AdaptiveBreadcrumbMenuClose
+                  render={<Button variant="outline" />}
+                >
+                  Cancel
+                </AdaptiveBreadcrumbMenuClose>
+              </AdaptiveBreadcrumbMenuFooter>
+            </AdaptiveBreadcrumbMenuContent>
+          </AdaptiveBreadcrumbMenu>
+        </AdaptiveBreadcrumbItem>
+        <AdaptiveBreadcrumbSeparator />
+        <AdaptiveBreadcrumbItem>
+          <AdaptiveBreadcrumbMenu>
+            <AdaptiveBreadcrumbMenuTrigger
+              render={<Button variant="ghost" size="xs" className="-mx-1" />}
+            >
+              Components
+            </AdaptiveBreadcrumbMenuTrigger>
+            <AdaptiveBreadcrumbMenuContent>
+              <AdaptiveBreadcrumbMenuGroup>
+                <AdaptiveBreadcrumbMenuItem
+                  render={<a href="/components/breadcrumb" />}
+                >
+                  Breadcrumb
+                </AdaptiveBreadcrumbMenuItem>
+                <AdaptiveBreadcrumbMenuItem
+                  render={<a href="/components/dropdown-menu" />}
+                >
+                  Dropdown Menu
+                </AdaptiveBreadcrumbMenuItem>
+              </AdaptiveBreadcrumbMenuGroup>
+            </AdaptiveBreadcrumbMenuContent>
+          </AdaptiveBreadcrumbMenu>
+        </AdaptiveBreadcrumbItem>
+        <AdaptiveBreadcrumbSeparator />
+        <AdaptiveBreadcrumbItem>
+          <AdaptiveBreadcrumbPage>Adaptive Breadcrumb</AdaptiveBreadcrumbPage>
+        </AdaptiveBreadcrumbItem>
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
+  )
+}
+```
+
+### Direct `useResponsiveBreadcrumbCollapse` Hook & Custom Separator
+
+Use `useResponsiveBreadcrumbCollapse` directly for custom rendering or configure `collapse={Infinity}` and `separator="/"` on `AdaptiveBreadcrumbItems`:
+
+```tsx
+"use client"
+
+import { Fragment } from "react"
+import {
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbEllipsisTrigger,
+  AdaptiveBreadcrumbItem,
+  AdaptiveBreadcrumbItems,
+  AdaptiveBreadcrumbLink,
+  AdaptiveBreadcrumbList,
+  AdaptiveBreadcrumbMenu,
+  AdaptiveBreadcrumbMenuContent,
+  AdaptiveBreadcrumbMenuGroup,
+  AdaptiveBreadcrumbMenuItem,
+  AdaptiveBreadcrumbPage,
+  AdaptiveBreadcrumbSeparator,
+} from "@/components/ui/adaptive-breadcrumb"
+import { useResponsiveBreadcrumbCollapse } from "@/hooks/use-responsive-breadcrumb-collapse"
+
+const NODES = [
+  { key: "org", label: "Acme", path: "/acme" },
+  { key: "cloud", label: "Cloud", path: "/acme/cloud" },
+  { key: "clusters", label: "Clusters", path: "/acme/cloud/clusters" },
+  { key: "prod", label: "us-east-1", path: "/acme/cloud/clusters/us-east-1" },
+] as const
+
+export function HookBreadcrumbExample() {
+  const { head, collapsed, tail, isCollapsed } =
+    useResponsiveBreadcrumbCollapse(NODES, { base: 2, sm: 3, lg: Infinity })
+
+  return (
+    <AdaptiveBreadcrumb aria-label="Infrastructure path">
+      <AdaptiveBreadcrumbList>
+        {head.map((item, index) => (
+          <Fragment key={item.key}>
+            {index > 0 ? <AdaptiveBreadcrumbSeparator /> : null}
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbLink href={item.path}>
+                {item.label}
+              </AdaptiveBreadcrumbLink>
+            </AdaptiveBreadcrumbItem>
+          </Fragment>
+        ))}
+        {isCollapsed ? (
+          <>
+            <AdaptiveBreadcrumbSeparator />
+            <AdaptiveBreadcrumbItem>
+              <AdaptiveBreadcrumbMenu>
+                <AdaptiveBreadcrumbEllipsisTrigger aria-label="Show collapsed nodes" />
+                <AdaptiveBreadcrumbMenuContent>
+                  <AdaptiveBreadcrumbMenuGroup>
+                    {collapsed.map((item) => (
+                      <AdaptiveBreadcrumbMenuItem
+                        key={item.key}
+                        render={<a href={item.path} />}
+                      >
+                        {item.label}
+                      </AdaptiveBreadcrumbMenuItem>
+                    ))}
+                  </AdaptiveBreadcrumbMenuGroup>
+                </AdaptiveBreadcrumbMenuContent>
+              </AdaptiveBreadcrumbMenu>
+            </AdaptiveBreadcrumbItem>
+          </>
+        ) : null}
+        {tail.map((item, index) => (
+          <Fragment key={item.key}>
+            <AdaptiveBreadcrumbSeparator />
+            <AdaptiveBreadcrumbItem>
+              {index === tail.length - 1 ? (
+                <AdaptiveBreadcrumbPage>{item.label}</AdaptiveBreadcrumbPage>
+              ) : (
+                <AdaptiveBreadcrumbLink href={item.path}>
+                  {item.label}
+                </AdaptiveBreadcrumbLink>
+              )}
+            </AdaptiveBreadcrumbItem>
+          </Fragment>
+        ))}
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
+  )
+}
+
+export function DisabledAndCustomSeparatorExample() {
+  return (
+    <AdaptiveBreadcrumb aria-label="Workspace settings">
+      <AdaptiveBreadcrumbList>
+        <AdaptiveBreadcrumbItems
+          collapse={Infinity}
+          separator="/"
+          items={[
+            { key: "root", label: "Workspace", href: "/workspace" },
+            { key: "billing", label: "Billing (Restricted)", disabled: true },
+            { key: "tokens", label: "API Tokens", href: "/workspace/tokens" },
+          ]}
+        />
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+3-way responsive breadcrumb composing unmodified host `shadcn/ui` **Breadcrumb** primitives with Tier 1 `AdaptiveDropdownMenu` (**DropdownMenu** **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet**), co-packaging the opt-in tree-shakable `useResponsiveBreadcrumbCollapse` engine and `AdaptiveBreadcrumbItems` with zero direct icon-library dependency and zero `use-input-capability` dependency.
+
+### The `responsive` Prop, Resolution Cascade & Collapsing Engine
+
+- **Overlay `responsive` cascade**: set `responsive` once on `AdaptiveBreadcrumb` (or override per `AdaptiveBreadcrumbMenu`) over `"dropdown" | "drawer" | "sheet"`. Follows the mobile-first ascending **Resolution Cascade** with **Default Fallback Surface** (**Drawer** at `"bottom"`) below the lowest configured **Breakpoint** and zero cross-**Surface** **Edge Direction** bleed.
+- **Declarative Breakpoint collapsing (`AdaptiveBreadcrumbItems` & `useResponsiveBreadcrumbCollapse`)**:
+  - Defaults to `{ base: 2, sm: 3, lg: Infinity }` visible segments.
+  - Middle segments collapse deterministically into a `AdaptiveBreadcrumbMenu` triggered by `AdaptiveBreadcrumbEllipsisTrigger`.
+  - Short or static breadcrumbs (where `items.length` never exceeds the minimum threshold, or manual composition without `AdaptiveBreadcrumbItems`) register zero extra `MediaQueryStore` collapse listeners.
+- **Strict `<nav> > <ol> > <li>` DOM validity**: `AdaptiveBreadcrumbMenu` lives inside `AdaptiveBreadcrumbItem` (`<li>`) and portals its **DropdownMenu** / **Drawer** / **Sheet** out of the list so landmarks and list semantics pass `axe-core` cleanly.
+- **Pure-CSS coarse touch hit area**: `AdaptiveBreadcrumbEllipsisTrigger` expands its touch target to `44×44px` via pure CSS pointer media queries with zero `use-input-capability` JS hook dependency.
+- **Router `<Link>` `render` parity & host `BreadcrumbLink` wrapping**: `AdaptiveBreadcrumbLink` and `AdaptiveBreadcrumbMenuItem` forward Base UI `render` across all three **Surfaces** (`"dropdown"`, **Drawer**, and **Sheet**) so framework router links (`next/link`, React Router, TanStack Router) preserve client-side navigation and close the overlay on click. Collapsed `AdaptiveBreadcrumbItems` merge `segment.href` with both element and function `segment.render` props via `@base-ui/react/merge-props`, and disabled visible segments delegate to unmodified host `BreadcrumbLink`.
+
+### Inherited Host Primitive Boundaries & Drawer Hygiene
+
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/breadcrumb` and delegates menus to `AdaptiveDropdownMenu` (which wraps unmodified `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet`).
+- **Capability isolation**: `adaptive-breadcrumb` installs zero `use-input-capability` and declares zero direct icon-library dependencies (host `breadcrumb` and Tier 1 `adaptive-dropdown-menu` supply their own icons).
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
+- **Virtual keyboard wrapping**: when the collapsed ellipsis or segment menu resolves to **Drawer**, Tier 1 `AdaptiveDropdownMenu` wraps host `<DrawerContent>` unconditionally in `<Drawer.VirtualKeyboardProvider>` with a scrollable **Action Sheet** body and CSS-gated bottom clearance.
+
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, adapted menus render native Base UI nested `<Drawer>` Action Sheets with zero `Sheet` or `responsive-drilldown` bytes. Passing `sheetSurface={actionSheetSheetSurface}` opts into single-portal **Sheet** Action Sheets with drill-down navigation and `Escape` level-pop handling.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` and `0 B` `responsive-drilldown` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `action-sheet-sheet-surface` (`pnpm dlx shadcn@latest add @systheme/action-sheet-sheet-surface`) and pass `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
+## API Reference
+
+### `AdaptiveBreadcrumb` & `AdaptiveBreadcrumbItems`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbItemsProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbSegment"
+/>
+
+### `AdaptiveBreadcrumbMenu`, `EllipsisTrigger` & `MenuContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbMenuProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbEllipsisTriggerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx"
+  name="AdaptiveBreadcrumbMenuContentProps"
+/>
+
+### Composable Parts & Key Exports
+
+| Export                                                                        | Group      | Role                                                                                                                                   |
+| ----------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdaptiveBreadcrumb`                                                          | Breadcrumb | Root `<nav>` wrapper propagating `responsive` context to nested menus.                                                                 |
+| `AdaptiveBreadcrumbList` / `Item`                                             | Breadcrumb | Host `<ol>` and `<li>` structural wrappers.                                                                                            |
+| `AdaptiveBreadcrumbLink` / `Page`                                             | Breadcrumb | Interactive segment link (`render` / `href`) and current-page readout.                                                                 |
+| `AdaptiveBreadcrumbSeparator` / `Ellipsis`                                    | Breadcrumb | RTL-aware chevron separator and static ellipsis icon.                                                                                  |
+| `AdaptiveBreadcrumbItems`                                                     | Engine     | Declarative **Breakpoint**-collapsing segment renderer.                                                                                |
+| `AdaptiveBreadcrumbMenu`                                                      | Menu       | Nested `AdaptiveDropdownMenu` root inheriting breadcrumb `responsive` config.                                                          |
+| `AdaptiveBreadcrumbMenuTrigger` / `EllipsisTrigger`                           | Menu       | Segment or `44×44px` coarse-pointer ellipsis trigger opening the overlay menu.                                                         |
+| `AdaptiveBreadcrumbMenuContent`                                               | Menu       | **DropdownMenu** (`align="start"`, `defaultAriaLabel="Navigate to"`), **Drawer**, or **Sheet** popup.                                  |
+| `AdaptiveBreadcrumbMenuHeader` / `Title` / `Description` / `Footer` / `Close` | Menu       | Adapted **Action Sheet** header and footer chrome.                                                                                     |
+| `AdaptiveBreadcrumbMenuGroup` / `Label` / `Item` / `Separator`                | Menu       | Menu grouping, labels, router-safe links, and dividers.                                                                                |
+| `useResponsiveBreadcrumbCollapse`                                             | Hook       | Opt-in collapsing engine (`compileBreadcrumbCollapseTable`, `sliceBreadcrumbItems` from `@/hooks/use-responsive-breadcrumb-collapse`). |
+
+## Data Attributes
+
+| Attribute       | Element(s)                                        | Values / Description                                                                                                                                                        |
+| --------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`     | Host `Breadcrumb` + `AdaptiveDropdownMenu` slots  | `breadcrumb`, `breadcrumb-list`, `breadcrumb-item`, `breadcrumb-link`, `breadcrumb-page`, `breadcrumb-separator`, `breadcrumb-ellipsis`, plus `AdaptiveDropdownMenu` slots. |
+| `data-surface`  | `AdaptiveBreadcrumbMenu*`                         | Active overlay **Surface**: `"dropdown" \| "drawer" \| "sheet"`.                                                                                                            |
+| `data-edge`     | `AdaptiveBreadcrumbMenu*`                         | Resolved **Edge Direction** when on **Drawer** or **Sheet**.                                                                                                                |
+| `aria-current`  | `AdaptiveBreadcrumbPage` / collapsed current item | `"page"` on the current segment.                                                                                                                                            |
+| `aria-disabled` | Disabled visible segment                          | `"true"` on disabled `AdaptiveBreadcrumbLink` fallback.                                                                                                                     |
+
+## Keyboard Interactions
+
+| Key                     | Element                                    | Behavior                                                                                                                 |
+| ----------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `Tab`                   | Breadcrumb links & triggers                | Moves focus sequentially across visible links and `AdaptiveBreadcrumbEllipsisTrigger` / `AdaptiveBreadcrumbMenuTrigger`. |
+| `Enter` / `Space`       | `EllipsisTrigger` / `MenuTrigger`          | Opens the collapsed segment **DropdownMenu**, **Drawer**, or **Sheet** and moves focus inside.                           |
+| `ArrowUp` / `ArrowDown` | Open menu (`DropdownMenu` / `ActionSheet`) | Navigates across collapsed segment menu items.                                                                           |
+| `Enter`                 | Menu item                                  | Activates the route link (`render` / `href`) or `onClick` handler and closes the overlay.                                |
+| `Escape`                | Open overlay menu                          | Dismisses the **DropdownMenu**, **Drawer**, or **Sheet** and restores focus to the trigger.                              |
+
+## Accessibility, Motion & RTL
+
+### Viewport Safe Area & Base UI Quick Start Peer CSS
+
+Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+Base UI recommends the following peer CSS rules in your application's global stylesheet for reliable iOS 26+ Safari modal **Drawer** backdrops and portal stacking:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+- **Strict List Landmark Semantics:** `AdaptiveBreadcrumbMenu` renders inside `<li>` and portals its overlay outside `<ol>` so screen readers and `axe-core` always observe valid `<nav> > <ol> > <li>` ancestry.
+- **RTL Separator Mirroring:** Default `AdaptiveBreadcrumbSeparator` automatically applies `rtl:[&>svg]:rotate-180` when no custom `children` icon is passed.
+- **Pure-CSS Coarse Touch Target:** `AdaptiveBreadcrumbEllipsisTrigger` expands its interactive hit area to `44×44px` under `pointer-coarse:` without any runtime `use-input-capability` listener.
+
+## Related
+
+<RelatedComponents />

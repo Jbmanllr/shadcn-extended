@@ -751,33 +751,38 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
   )
 })
 
-const RETIRED_23_COMPONENT_SLUGS = [
-  "responsive-action-bar",
-  "responsive-alert-dialog",
-  "responsive-breadcrumb",
-  "responsive-combobox",
-  "responsive-command",
-  "responsive-command-dialog",
-  "responsive-context-menu",
-  "responsive-date-picker",
-  "responsive-date-range-picker",
-  "responsive-date-time-picker",
-  "responsive-dialog",
-  "responsive-dropdown-menu",
-  "responsive-faceted-filter",
-  "responsive-filters",
-  "responsive-hover-card",
-  "responsive-inspector",
-  "responsive-menubar",
-  "responsive-navigation-menu",
-  "responsive-popover",
-  "responsive-select",
-  "responsive-sheet",
-  "responsive-time-picker",
-  "responsive-time-range-picker",
+const RETIRED_COMPONENT_BASES = [
+  "action-bar",
+  "alert-dialog",
+  "breadcrumb",
+  "combobox",
+  "command",
+  "command-dialog",
+  "context-menu",
+  "date-picker",
+  "date-range-picker",
+  "date-time-picker",
+  "dialog",
+  "dropdown-menu",
+  "faceted-filter",
+  "filters",
+  "hover-card",
+  "inspector",
+  "menubar",
+  "navigation-menu",
+  "popover",
+  "select",
+  "sheet",
+  "time-picker",
+  "time-range-picker",
 ] as const
 
-const RETIRED_23_COMPONENT_SLUGS_BY_LEN = [...RETIRED_23_COMPONENT_SLUGS].sort(
+const RETIRED_COMPONENT_SLUGS = [
+  ...RETIRED_COMPONENT_BASES.map((base) => `responsive-${base}`),
+  ...RETIRED_COMPONENT_BASES.map((base) => `systheme-${base}`),
+] as const
+
+const RETIRED_COMPONENT_SLUGS_BY_LEN = [...RETIRED_COMPONENT_SLUGS].sort(
   (a, b) => b.length - a.length,
 )
 
@@ -804,10 +809,10 @@ const DATA_SLOT_PROP_NAMES = new Set([
 ])
 
 const QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE =
-  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?(responsive-[a-z0-9-]+)["']?\]/g
+  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?((?:responsive|systheme)-[a-z0-9-]+)["']?\]/g
 
 function isStaleComponentSlotToken(token: string): boolean {
-  return RETIRED_23_COMPONENT_SLUGS_BY_LEN.some(
+  return RETIRED_COMPONENT_SLUGS_BY_LEN.some(
     (slug) => token === slug || token.startsWith(`${slug}-`),
   )
 }
@@ -835,7 +840,7 @@ function findStaleResponsivePublicExports(
     node: ts.Node,
     reExportSource?: string,
   ): void => {
-    if (!/^(?:use)?Responsive[A-Z]/.test(name)) {
+    if (!/^(?:use)?(?:Responsive|Systheme)[A-Z]/.test(name)) {
       return
     }
     if (
@@ -846,7 +851,7 @@ function findStaleResponsivePublicExports(
     }
     const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
     violations.push(
-      `${relPath}:${line} stale Responsive* public export "${name}"`,
+      `${relPath}:${line} stale Responsive*/Systheme* public export "${name}"`,
     )
   }
 
@@ -1094,6 +1099,7 @@ interface FuzzysortModule {
     options: {
       readonly keys: readonly string[]
       readonly limit?: number
+      readonly threshold?: number
     },
   ): readonly FuzzysortResult<T>[]
 }
@@ -1112,8 +1118,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 98-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 119-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 119-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1128,8 +1134,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(98)
-    expect(checkedIn.items).toHaveLength(98)
+    expect(assembled.items).toHaveLength(119)
+    expect(checkedIn.items).toHaveLength(119)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1137,10 +1143,10 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(16)
-    expect(countsByType.get("registry:hook")).toBe(7)
-    expect(countsByType.get("registry:ui")).toBe(45)
-    expect(countsByType.get("registry:component")).toBe(30)
+    expect(countsByType.get("registry:lib")).toBe(19)
+    expect(countsByType.get("registry:hook")).toBe(10)
+    expect(countsByType.get("registry:ui")).toBe(56)
+    expect(countsByType.get("registry:component")).toBe(34)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1148,10 +1154,10 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(30)
-    expect(INTERNAL_UI_ITEMS.size).toBe(15)
+    expect(publicUiCount).toBe(34)
+    expect(INTERNAL_UI_ITEMS.size).toBe(22)
 
-    const retiredSet = new Set<string>(RETIRED_23_COMPONENT_SLUGS)
+    const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)
     const retiredHits = assembled.items
       .map((item) => String(item.name))
       .filter((name) => {
@@ -1175,7 +1181,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
           type ResponsiveFiltersContextValue,
         } from "@/lib/responsive-filters-context"
       `,
-      "registry/shadcn/ui/overlays/systheme-dialog.tsx",
+      "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
     )
     expect(staleInFixture).toHaveLength(5)
     expect(staleInFixture.some((v) => v.includes("ResponsiveDialog"))).toBe(
@@ -1251,11 +1257,11 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
       }
 
       export function CleanFunction() {
-        const localSlot = "systheme-dialog-body"
+        const localSlot = "adaptive-dialog-body"
         return (
           <div
             data-slot={localSlot}
-            className="[:where(&:not(:has([data-slot=systheme-dialog-body])))]:overflow-y-auto"
+            className="[:where(&:not(:has([data-slot=adaptive-dialog-body])))]:overflow-y-auto"
           >
             <div data-slot="responsive-picker-frame" />
             <div data-slot="responsive-picker-scroll-body" />
@@ -1273,7 +1279,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
       fixtureViolations.some((v) => v.includes("responsive-picker-frame")),
     ).toBe(false)
     expect(
-      fixtureViolations.some((v) => v.includes("systheme-dialog-body")),
+      fixtureViolations.some((v) => v.includes("adaptive-dialog-body")),
     ).toBe(false)
 
     const scannedFiles = [
@@ -1305,7 +1311,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
     expect(liveViolations).toEqual([])
   })
 
-  it("ranks Systheme items accurately in live fuzzysort@3.1.0 against checked-in registry.json", () => {
+  it("ranks Systheme items #1 in live fuzzysort@3.1.0 across both CLI and MCP search keys against checked-in registry.json", () => {
     const { fuzzysort, version } = loadShadcnFuzzysort()
     expect(version).toBe("3.1.0")
 
@@ -1314,75 +1320,145 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 98-
     ) as {
       readonly items: ReadonlyArray<{
         readonly name: string
+        readonly title?: string
         readonly description?: string
       }>
     }
     const items = registry.items.map((item) => ({
       name: item.name,
+      title: item.title ?? "",
       description: item.description ?? "",
     }))
+    const publicItems = items.filter(
+      (item) => !INTERNAL_UI_ITEMS.has(item.name),
+    )
 
-    const rankTop = (query: string, limit = 5): string[] =>
-      fuzzysort
-        .go(query, items, { keys: ["name", "description"], limit })
-        .map((hit) => hit.obj.name)
+    const searchProfiles = [
+      {
+        label: "CLI [name, description]",
+        keys: ["name", "description"] as const,
+      },
+      {
+        label: "MCP [name, title, description]",
+        keys: ["name", "title", "description"] as const,
+      },
+    ] as const
 
-    // systheme-dialog ranks #1 across all five discovery queries
-    for (const query of [
-      "dialog",
-      "responsive dialog",
-      "adaptive dialog",
-      "systheme dialog",
-      "systheme-dialog",
-    ]) {
-      const top = rankTop(query, 3)
+    const topOneQueries = [
+      ["adaptive", "adaptive"],
+      ["by-input", "by-input"],
+      ["adaptive dialog", "adaptive-dialog"],
+      ["adaptive-dialog", "adaptive-dialog"],
+      ["responsive dialog", "adaptive-dialog"],
+      ["adaptive dropdown menu", "adaptive-dropdown-menu"],
+      ["command panel", "command-panel"],
+      ["adaptive date picker", "adaptive-date-picker"],
+      ["adaptive date range picker", "adaptive-date-range-picker"],
+      ["adaptive select", "adaptive-select"],
+      ["adaptive combobox", "adaptive-combobox"],
+      ["adaptive filters", "adaptive-filters"],
+      ["adaptive command dialog", "adaptive-command-dialog"],
+      ["adaptive-dialog-demo", "adaptive-dialog-demo"],
+    ] as const
+
+    const adaptiveVsStaticPickerPairs = [
+      {
+        adaptiveQuery: "adaptive time picker",
+        responsiveQuery: "responsive time picker",
+        staticQuery: "time picker",
+        adaptiveSlug: "adaptive-time-picker",
+        staticSlug: "time-picker",
+      },
+      {
+        adaptiveQuery: "adaptive time range picker",
+        responsiveQuery: "responsive time range picker",
+        staticQuery: "time range picker",
+        adaptiveSlug: "adaptive-time-range-picker",
+        staticSlug: "time-range-picker",
+      },
+      {
+        adaptiveQuery: "adaptive date time picker",
+        responsiveQuery: "responsive date time picker",
+        staticQuery: "date time picker",
+        adaptiveSlug: "adaptive-date-time-picker",
+        staticSlug: "date-time-picker",
+      },
+      {
+        adaptiveQuery: "adaptive faceted filter",
+        responsiveQuery: "responsive faceted filter",
+        staticQuery: "faceted filter",
+        adaptiveSlug: "adaptive-faceted-filter",
+        staticSlug: "faceted-filter",
+      },
+    ] as const
+
+    for (const profile of searchProfiles) {
+      const rankAll = (
+        query: string,
+        pool: typeof items = items,
+        limit?: number,
+      ): string[] =>
+        fuzzysort
+          .go(query, pool, {
+            keys: profile.keys,
+            threshold: -10_000,
+            ...(limit !== undefined ? { limit } : {}),
+          })
+          .map((hit) => hit.obj.name)
+
+      // Bare "dialog" ranks adaptive-dialog #1 among public catalog items (excluding internal dialog-surface)
       expect(
-        top[0],
-        `Expected systheme-dialog #1 for "${query}", got [${top.join(", ")}]`,
-      ).toBe("systheme-dialog")
-    }
+        rankAll("dialog", publicItems, 3)[0],
+        `${profile.label}: expected adaptive-dialog #1 for bare "dialog"`,
+      ).toBe("adaptive-dialog")
 
-    // Exact demo slug ranks #1
-    expect(rankTop("systheme-dialog-demo", 3)[0]).toBe("systheme-dialog-demo")
-
-    // All four adaptive Systheme* pickers outrank their static counterparts on "responsive <picker>" queries
-    for (const [query, adaptiveSlug, staticSlug] of [
-      ["responsive time picker", "systheme-time-picker", "time-picker"],
-      [
-        "responsive time range picker",
-        "systheme-time-range-picker",
-        "time-range-picker",
-      ],
-      [
-        "responsive date time picker",
-        "systheme-date-time-picker",
-        "date-time-picker",
-      ],
-      [
-        "responsive faceted filter",
-        "systheme-faceted-filter",
-        "faceted-filter",
-      ],
-    ] as const) {
-      const ranked = fuzzysort
-        .go(query, items, { keys: ["name", "description"] })
-        .map((hit) => hit.obj.name)
-      const adaptiveIdx = ranked.indexOf(adaptiveSlug)
-      const staticIdx = ranked.indexOf(staticSlug)
-      expect(
-        adaptiveIdx,
-        `Expected ${adaptiveSlug} #1 for "${query}", got top 3: [${ranked.slice(0, 3).join(", ")}]`,
-      ).toBe(0)
-      if (staticIdx !== -1) {
+      // Core, overlay, menu, command, and adaptive picker #1 queries
+      for (const [query, expectedSlug] of topOneQueries) {
+        const top = rankAll(query, items, 3)
         expect(
-          adaptiveIdx,
-          `Expected ${adaptiveSlug} (${adaptiveIdx}) to outrank ${staticSlug} (${staticIdx}) for "${query}"`,
-        ).toBeLessThan(staticIdx)
+          top[0],
+          `${profile.label}: expected ${expectedSlug} #1 for "${query}", got [${top.join(", ")}]`,
+        ).toBe(expectedSlug)
       }
-    }
 
-    // "responsive sheet" and "responsive filters" rank within top 2
-    expect(rankTop("responsive sheet", 2)).toContain("systheme-sheet")
-    expect(rankTop("responsive filters", 2)).toContain("systheme-filters")
+      // All four adaptive vs static picker query pairs rank #1 and outrank their counterpart
+      for (const pair of adaptiveVsStaticPickerPairs) {
+        for (const query of [pair.adaptiveQuery, pair.responsiveQuery]) {
+          const ranked = rankAll(query)
+          const adaptiveIdx = ranked.indexOf(pair.adaptiveSlug)
+          const staticIdx = ranked.indexOf(pair.staticSlug)
+          expect(
+            adaptiveIdx,
+            `${profile.label}: expected ${pair.adaptiveSlug} #1 for "${query}", got [${ranked.slice(0, 3).join(", ")}]`,
+          ).toBe(0)
+          if (staticIdx !== -1) {
+            expect(
+              adaptiveIdx,
+              `${profile.label}: expected ${pair.adaptiveSlug} (${adaptiveIdx}) to outrank ${pair.staticSlug} (${staticIdx}) for "${query}"`,
+            ).toBeLessThan(staticIdx)
+          }
+        }
+
+        const staticRanked = rankAll(pair.staticQuery)
+        const staticIdx = staticRanked.indexOf(pair.staticSlug)
+        const adaptiveIdx = staticRanked.indexOf(pair.adaptiveSlug)
+        expect(
+          staticIdx,
+          `${profile.label}: expected ${pair.staticSlug} #1 for "${pair.staticQuery}", got [${staticRanked.slice(0, 3).join(", ")}]`,
+        ).toBe(0)
+        if (adaptiveIdx !== -1) {
+          expect(
+            staticIdx,
+            `${profile.label}: expected ${pair.staticSlug} (${staticIdx}) to outrank ${pair.adaptiveSlug} (${adaptiveIdx}) for "${pair.staticQuery}"`,
+          ).toBeLessThan(adaptiveIdx)
+        }
+      }
+
+      // "responsive sheet" and "responsive filters" rank within top 2
+      expect(rankAll("responsive sheet", items, 2)).toContain("adaptive-sheet")
+      expect(rankAll("responsive filters", items, 2)).toContain(
+        "adaptive-filters",
+      )
+    }
   })
 })

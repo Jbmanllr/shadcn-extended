@@ -1,0 +1,21 @@
+{
+  "name": "by-input",
+  "type": "registry:ui",
+  "title": "ByInput",
+  "description": "Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/systheme/use-input-capability"],
+  "files": [
+    {
+      "path": "registry/core/providers/by-input.tsx",
+      "type": "registry:ui",
+      "target": "@ui/by-input.tsx"
+    }
+  ],
+  "categories": ["responsive", "layout", "hybrid", "core"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure style-agnostic core provider (0 B UI, 0 B responsive-engine) switching JSX branches by primary pointing device Input Capability (`fine` vs `coarse`) with deterministic SSR.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

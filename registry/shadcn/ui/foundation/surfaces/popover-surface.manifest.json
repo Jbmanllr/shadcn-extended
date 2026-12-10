@@ -1,0 +1,35 @@
+{
+  "name": "popover-surface",
+  "type": "registry:ui",
+  "title": "Popover Surface Foundation",
+  "description": "Isolated Popover Surface module wrapping unmodified stock Popover exclusively with reduced-motion styling, custom render ID syncing, and anti-flash Surface Swap CSS with zero Drawer, Sheet, or Dialog imports.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "popover",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "css": {
+    "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+      "animation": "none",
+      "animation-duration": "0s",
+      "transition-duration": "0s"
+    }
+  },
+  "files": [
+    {
+      "path": "registry/shadcn/ui/foundation/surfaces/popover-surface.tsx",
+      "type": "registry:ui",
+      "target": "@ui/popover-surface.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Popover Surface foundation wrapping unmodified stock `Popover` and `Button` with zero `Drawer`, `Sheet`, `Dialog`, or icon dependencies. Installs anti-flash `[data-adaptive-swapped]` CSS.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

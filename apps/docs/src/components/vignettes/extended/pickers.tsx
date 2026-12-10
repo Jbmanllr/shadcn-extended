@@ -3,17 +3,17 @@ import type { ReactNode } from "react"
 export const PICKER_VIGNETTE_SLUGS = [
   "date-time-picker",
   "faceted-filter",
-  "systheme-combobox",
-  "systheme-command",
-  "systheme-command-dialog",
-  "systheme-date-picker",
-  "systheme-date-range-picker",
-  "systheme-date-time-picker",
-  "systheme-faceted-filter",
-  "systheme-filters",
-  "systheme-select",
-  "systheme-time-picker",
-  "systheme-time-range-picker",
+  "adaptive-combobox",
+  "command-panel",
+  "adaptive-command-dialog",
+  "adaptive-date-picker",
+  "adaptive-date-range-picker",
+  "adaptive-date-time-picker",
+  "adaptive-faceted-filter",
+  "adaptive-filters",
+  "adaptive-select",
+  "adaptive-time-picker",
+  "adaptive-time-range-picker",
   "time-picker",
   "time-range-picker",
 ] as const
@@ -142,7 +142,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-combobox": () => (
+    "adaptive-combobox": () => (
       <div className="cn-popover-content w-[82%] gap-1 p-1.5 shadow-sm">
         <div className="flex h-5 items-center justify-between rounded-sm border border-input bg-background px-2 text-[9px] text-muted-foreground">
           <span>Search framework…</span>
@@ -163,7 +163,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-command": () => (
+    "command-panel": () => (
       <div className="cn-card w-[86%] p-0 shadow-sm">
         <div className="flex items-center justify-between border-b border-border px-2.5 py-1.5 text-[9px] text-muted-foreground">
           <span>Type a command…</span>
@@ -188,7 +188,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-command-dialog": () => (
+    "adaptive-command-dialog": () => (
       <div className="relative flex h-[88%] w-[92%] items-center justify-center rounded-lg bg-foreground/8 p-2">
         <div className="cn-card w-full p-0 shadow-md">
           <div className="flex items-center gap-1 border-b border-border px-2 py-1 text-[8px] text-muted-foreground">
@@ -211,7 +211,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-date-picker": () => (
+    "adaptive-date-picker": () => (
       <div className="cn-popover-content w-[82%] gap-1 p-2 shadow-sm">
         <div className="flex items-center justify-between text-[9px] font-semibold text-foreground">
           <span>Dec 2026</span>
@@ -221,7 +221,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-date-range-picker": () => (
+    "adaptive-date-range-picker": () => (
       <div className="cn-popover-content w-[86%] gap-1 p-2 shadow-sm">
         <div className="flex items-center justify-between text-[8.5px]">
           <span className="font-semibold text-foreground">Dec 11 – Dec 16</span>
@@ -233,7 +233,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-date-time-picker": () => (
+    "adaptive-date-time-picker": () => (
       <div className="cn-popover-content w-[86%] gap-1.5 p-2 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex rounded-sm bg-muted p-0.5 text-[8px]">
@@ -250,7 +250,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-faceted-filter": () => (
+    "adaptive-faceted-filter": () => (
       <div className="cn-popover-content w-[84%] gap-1 p-1.5 shadow-sm">
         <div className="flex h-5 items-center rounded-sm border border-input bg-background px-2 text-[8.5px] text-muted-foreground">
           Filter tags…
@@ -268,7 +268,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-filters": () => (
+    "adaptive-filters": () => (
       <div className="flex w-[92%] flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1">
           <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[8.5px] font-medium text-foreground">
@@ -294,7 +294,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-select": () => (
+    "adaptive-select": () => (
       <div className="flex w-[78%] flex-col gap-1">
         <div className="flex h-5 items-center justify-between rounded-md border border-input bg-background px-2 text-[9px] text-foreground">
           <span>Nova · Geist</span>
@@ -313,7 +313,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-time-picker": () => (
+    "adaptive-time-picker": () => (
       <div className="cn-popover-content w-40 gap-1.5 p-2 shadow-sm">
         <MiniTimeColumns />
         <div className="flex justify-end border-t border-border pt-1">
@@ -324,7 +324,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "systheme-time-range-picker": () => (
+    "adaptive-time-range-picker": () => (
       <div className="flex w-[84%] flex-col items-center gap-1.5">
         <div className="flex items-center gap-1 font-mono text-[9px]">
           <span className="rounded-sm bg-primary px-1.5 py-0.5 font-semibold text-primary-foreground">

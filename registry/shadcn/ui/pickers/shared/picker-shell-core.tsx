@@ -250,6 +250,8 @@ export type PickerShellActionsHandle = PopoverPrimitive.Root.Actions
 
 export type PickerShellTriggerProps = PopoverPrimitive.Trigger.Props
 
+export type PickerShellFinalFocus = PopoverPrimitive.Popup.Props["finalFocus"]
+
 export interface PickerShellOverlayRenderProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
@@ -257,6 +259,11 @@ export interface PickerShellOverlayRenderProps<
   readonly open: boolean
   readonly onOpenChange: (open: boolean, details: TDetails) => void
   readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
+  readonly actionsRef: RefObject<PickerShellActionsHandle | null>
+  readonly triggerRef: RefObject<HTMLElement | null> | undefined
+  readonly finalFocus: PickerShellFinalFocus | undefined
+  readonly modal: PopoverPrimitive.Root.Props["modal"]
+  readonly edge: EdgeDirection | undefined
   readonly children: ReactNode
 }
 
@@ -294,6 +301,7 @@ export interface PickerShellMeta<TValue = unknown> {
   readonly isValueEqual: (a: TValue, b: TValue) => boolean
   readonly closeOnSelect: boolean
   readonly hasLiveRegion: boolean
+  readonly finalFocus: PickerShellFinalFocus | undefined
   readonly overlayContentCountRef: RefObject<number>
   readonly overlayContentStore: OverlayContentStore
   readonly rootIdStore: RootIdStore
@@ -798,6 +806,8 @@ export interface PickerShellProps<
   readonly onAfterOpenChange?:
     ((open: boolean, details: TDetails) => void) | undefined
   readonly actionsRef?: RefObject<PickerShellActionsHandle | null> | undefined
+  readonly triggerRef?: RefObject<HTMLElement | null> | undefined
+  readonly finalFocus?: PickerShellFinalFocus | undefined
   readonly modal?: PopoverPrimitive.Root.Props["modal"]
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
@@ -826,6 +836,19 @@ export interface PickerShellProps<
   readonly children?: ReactNode | undefined
 }
 
+function PickerShellOverlayHost<
+  TDetails extends SelectionCommitOpenChangeDetails,
+>({
+  renderOverlay,
+  ...overlayProps
+}: PickerShellOverlayRenderProps<TDetails> & {
+  readonly renderOverlay: (
+    props: PickerShellOverlayRenderProps<TDetails>,
+  ) => ReactNode
+}) {
+  return renderOverlay(overlayProps)
+}
+
 export function PickerShell<
   TValue,
   TDetails extends SelectionCommitOpenChangeDetails =
@@ -841,6 +864,8 @@ export function PickerShell<
   preventOpen = false,
   onAfterOpenChange,
   actionsRef,
+  triggerRef,
+  finalFocus,
   modal,
   triggerId,
   defaultTriggerId,
@@ -983,6 +1008,7 @@ export function PickerShell<
       isValueEqual: isEqual,
       closeOnSelect,
       hasLiveRegion,
+      finalFocus,
       overlayContentCountRef: overlayContentStore.countRef,
       overlayContentStore,
       rootIdStore,
@@ -990,6 +1016,7 @@ export function PickerShell<
     [
       closeOnSelect,
       emptyValue,
+      finalFocus,
       hasLiveRegion,
       isEqual,
       overlayContentStore,
@@ -1024,12 +1051,19 @@ export function PickerShell<
 
   const overlayTree =
     renderOverlay !== undefined ? (
-      renderOverlay({
-        open,
-        onOpenChange: onOverlayOpenChange,
-        onOpenChangeComplete,
-        children,
-      })
+      <PickerShellOverlayHost
+        renderOverlay={renderOverlay}
+        open={open}
+        onOpenChange={onOverlayOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={effectiveActionsRef}
+        triggerRef={triggerRef}
+        finalFocus={finalFocus}
+        modal={modal}
+        edge={edge}
+      >
+        {children}
+      </PickerShellOverlayHost>
     ) : (
       <Popover
         open={open}

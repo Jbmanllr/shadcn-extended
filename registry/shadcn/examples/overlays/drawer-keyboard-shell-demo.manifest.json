@@ -1,0 +1,28 @@
+{
+  "name": "drawer-keyboard-shell-demo",
+  "type": "registry:component",
+  "title": "Drawer Keyboard Shell Demo",
+  "description": "Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "drawer",
+    "field",
+    "input",
+    "toggle-group",
+    "Jbmanllr/systheme/drawer-keyboard-shell",
+    "Jbmanllr/systheme/runtime-primitives"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/overlays/drawer-keyboard-shell-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["overlay", "drawer", "keyboard", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating DrawerKeyboardShell wrapping stock DrawerContent across all four Edge Directions with scrollable keyboard clearance.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

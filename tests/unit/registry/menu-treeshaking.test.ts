@@ -1,402 +1,434 @@
-import path from "node:path"
-import { gzipSync } from "node:zlib"
-import react from "@vitejs/plugin-react"
-import { build, type Plugin } from "vite"
 import { describe, expect, it } from "vitest"
 
-import { ROOT_DIR, toPosixPath } from "../../../scripts/lib/registry-scan.mjs"
-import { registryAliasPlugin } from "../../../scripts/lib/vite-aliases.mjs"
-
-const VIRTUAL_ENTRY_ID = "\0menu-treeshaking-entry.tsx"
-const EXTERNAL_PACKAGES = [
-  "react",
-  "react-dom",
-  "react/jsx-runtime",
-  "react-dom/client",
-]
-
-interface BundledFixture {
-  readonly code: string
-  readonly rawBytes: number
-  readonly gzipBytes: number
-  readonly chunkCount: number
-  readonly exports: readonly string[]
-  readonly renderedModules: ReadonlyMap<string, number>
-}
-
-interface RollupLikeChunk {
-  readonly type: "chunk"
-  readonly fileName: string
-  readonly isEntry: boolean
-  readonly imports: readonly string[]
-  readonly dynamicImports: readonly string[]
-  readonly code: string
-  readonly exports: readonly string[]
-  readonly modules: Record<string, { readonly renderedLength: number }>
-}
-
-function normalizeModulePath(rawId: string): string {
-  const cleanId = rawId.replace(/^\0/, "").split("?")[0] ?? rawId
-  const rel = path.relative(ROOT_DIR, cleanId)
-  if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
-    return toPosixPath(rel)
-  }
-  return toPosixPath(cleanId)
-}
-
-function virtualEntryPlugin(entrySource: string): Plugin {
-  return {
-    name: "menu-treeshaking-virtual-entry",
-    resolveId(id) {
-      if (id === VIRTUAL_ENTRY_ID) {
-        return id
-      }
-      return null
-    },
-    load(id) {
-      if (id === VIRTUAL_ENTRY_ID) {
-        return entrySource
-      }
-      return null
-    },
-  }
-}
-
-async function bundleFixture(entrySource: string): Promise<BundledFixture> {
-  const result = await build({
-    configFile: false,
-    logLevel: "silent",
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualEntryPlugin(entrySource)],
-    build: {
-      write: false,
-      minify: true,
-      target: "es2022",
-      rolldownOptions: {
-        input: VIRTUAL_ENTRY_ID,
-        preserveEntrySignatures: "strict",
-        external: EXTERNAL_PACKAGES,
-      },
-    },
-  })
-
-  const outputs = Array.isArray(result) ? result : [result]
-  const firstOutput = outputs[0]
-  if (firstOutput === undefined || !("output" in firstOutput)) {
-    throw new Error("Expected Vite/Rolldown build output bundle")
-  }
-  const chunks = firstOutput.output.filter(
-    (entry): entry is typeof entry & RollupLikeChunk => entry.type === "chunk",
-  )
-  const entryChunk = chunks.find((entry) => entry.isEntry)
-  if (entryChunk === undefined) {
-    throw new Error("Expected entry chunk in Vite/Rolldown build output")
-  }
-
-  const chunksByFileName = new Map(
-    chunks.map((chunk) => [chunk.fileName, chunk] as const),
-  )
-  const reachableChunks: RollupLikeChunk[] = []
-  const visitedFiles = new Set<string>()
-  const queue: RollupLikeChunk[] = [entryChunk]
-  visitedFiles.add(entryChunk.fileName)
-
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (current === undefined) {
-      continue
-    }
-    reachableChunks.push(current)
-    for (const refFile of [...current.imports, ...current.dynamicImports]) {
-      if (visitedFiles.has(refFile)) {
-        continue
-      }
-      const nextChunk = chunksByFileName.get(refFile)
-      if (nextChunk !== undefined) {
-        visitedFiles.add(refFile)
-        queue.push(nextChunk)
-      }
-    }
-  }
-
-  if (reachableChunks.length !== chunks.length) {
-    const unaccounted = chunks
-      .filter((c) => !visitedFiles.has(c.fileName))
-      .map((c) => c.fileName)
-    throw new Error(
-      `Unaccounted Vite/Rolldown output chunk(s) unreachable from entry "${entryChunk.fileName}": ${unaccounted.join(", ")}`,
-    )
-  }
-
-  const renderedModules = new Map<string, number>()
-  let rawBytes = 0
-  let gzipBytes = 0
-  const codeParts: string[] = []
-  for (const chunk of reachableChunks) {
-    codeParts.push(chunk.code)
-    rawBytes += Buffer.byteLength(chunk.code, "utf8")
-    gzipBytes += gzipSync(chunk.code).byteLength
-    for (const [moduleId, info] of Object.entries(chunk.modules)) {
-      const normalized = normalizeModulePath(moduleId)
-      renderedModules.set(
-        normalized,
-        (renderedModules.get(normalized) ?? 0) + info.renderedLength,
-      )
-    }
-  }
-
-  return {
-    code: codeParts.join("\n"),
-    rawBytes,
-    gzipBytes,
-    chunkCount: reachableChunks.length,
-    exports: entryChunk.exports,
-    renderedModules,
-  }
-}
-
-function getRenderedLength(
-  bundle: BundledFixture,
-  relativePosixPath: string,
-): number {
-  return bundle.renderedModules.get(relativePosixPath) ?? 0
-}
-
-function findActiveModulesMatching(
-  bundle: BundledFixture,
-  pattern: RegExp,
-): string[] {
-  const hits: string[] = []
-  for (const [modulePath, length] of bundle.renderedModules) {
-    if (length > 0 && pattern.test(modulePath)) {
-      hits.push(`${modulePath} (${length} B)`)
-    }
-  }
-  return hits.sort()
-}
+import {
+  bundleFixture,
+  findActiveModulesMatching,
+  getRenderedLength,
+} from "../../setup/rolldown-bundle-helper"
 
 const FIXTURES = {
   dropdownFlat: `
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 
 export function App() {
   return (
-    <SysthemeDropdownMenu>
-      <SysthemeDropdownMenuTrigger>Actions</SysthemeDropdownMenuTrigger>
-      <SysthemeDropdownMenuContent>
-        <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
-        <SysthemeDropdownMenuItem>Delete</SysthemeDropdownMenuItem>
-      </SysthemeDropdownMenuContent>
-    </SysthemeDropdownMenu>
+    <AdaptiveDropdownMenu>
+      <AdaptiveDropdownMenuTrigger>Actions</AdaptiveDropdownMenuTrigger>
+      <AdaptiveDropdownMenuContent>
+        <AdaptiveDropdownMenuItem>Edit</AdaptiveDropdownMenuItem>
+        <AdaptiveDropdownMenuItem>Delete</AdaptiveDropdownMenuItem>
+      </AdaptiveDropdownMenuContent>
+    </AdaptiveDropdownMenu>
+  )
+}
+`,
+  dropdownDrawerSub: `
+import {
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
+
+export function App() {
+  return (
+    <AdaptiveDropdownMenu>
+      <AdaptiveDropdownMenuTrigger>Actions</AdaptiveDropdownMenuTrigger>
+      <AdaptiveDropdownMenuContent>
+        <AdaptiveDropdownMenuItem>Edit</AdaptiveDropdownMenuItem>
+        <AdaptiveDropdownMenuSub>
+          <AdaptiveDropdownMenuSubTrigger>More</AdaptiveDropdownMenuSubTrigger>
+          <AdaptiveDropdownMenuSubContent>
+            <AdaptiveDropdownMenuItem>Nested</AdaptiveDropdownMenuItem>
+          </AdaptiveDropdownMenuSubContent>
+        </AdaptiveDropdownMenuSub>
+      </AdaptiveDropdownMenuContent>
+    </AdaptiveDropdownMenu>
   )
 }
 `,
   dropdownFull: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuCheckboxItem,
-  SysthemeDropdownMenuClose,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuDescription,
-  SysthemeDropdownMenuFooter,
-  SysthemeDropdownMenuGroup,
-  SysthemeDropdownMenuHeader,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuLabel,
-  SysthemeDropdownMenuPortal,
-  SysthemeDropdownMenuRadioGroup,
-  SysthemeDropdownMenuRadioItem,
-  SysthemeDropdownMenuSeparator,
-  SysthemeDropdownMenuShortcut,
-  SysthemeDropdownMenuSub,
-  SysthemeDropdownMenuSubContent,
-  SysthemeDropdownMenuSubTrigger,
-  SysthemeDropdownMenuTitle,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuCheckboxItem,
+  AdaptiveDropdownMenuClose,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuDescription,
+  AdaptiveDropdownMenuFooter,
+  AdaptiveDropdownMenuGroup,
+  AdaptiveDropdownMenuHeader,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuLabel,
+  AdaptiveDropdownMenuPortal,
+  AdaptiveDropdownMenuRadioGroup,
+  AdaptiveDropdownMenuRadioItem,
+  AdaptiveDropdownMenuSeparator,
+  AdaptiveDropdownMenuShortcut,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTitle,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
 
 export function App() {
   return (
-    <SysthemeDropdownMenu>
-      <SysthemeDropdownMenuTrigger>Actions</SysthemeDropdownMenuTrigger>
-      <SysthemeDropdownMenuPortal>
-        <SysthemeDropdownMenuContent>
-          <SysthemeDropdownMenuHeader>
-            <SysthemeDropdownMenuTitle>Menu</SysthemeDropdownMenuTitle>
-            <SysthemeDropdownMenuDescription>Options</SysthemeDropdownMenuDescription>
-          </SysthemeDropdownMenuHeader>
-          <SysthemeDropdownMenuGroup>
-            <SysthemeDropdownMenuLabel>Main</SysthemeDropdownMenuLabel>
-            <SysthemeDropdownMenuItem>
-              Edit <SysthemeDropdownMenuShortcut>⌘E</SysthemeDropdownMenuShortcut>
-            </SysthemeDropdownMenuItem>
-            <SysthemeDropdownMenuCheckboxItem checked>
+    <AdaptiveDropdownMenu
+      responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveDropdownMenuTrigger>Actions</AdaptiveDropdownMenuTrigger>
+      <AdaptiveDropdownMenuPortal>
+        <AdaptiveDropdownMenuContent>
+          <AdaptiveDropdownMenuHeader>
+            <AdaptiveDropdownMenuTitle>Menu</AdaptiveDropdownMenuTitle>
+            <AdaptiveDropdownMenuDescription>Options</AdaptiveDropdownMenuDescription>
+          </AdaptiveDropdownMenuHeader>
+          <AdaptiveDropdownMenuGroup>
+            <AdaptiveDropdownMenuLabel>Main</AdaptiveDropdownMenuLabel>
+            <AdaptiveDropdownMenuItem>
+              Edit <AdaptiveDropdownMenuShortcut>⌘E</AdaptiveDropdownMenuShortcut>
+            </AdaptiveDropdownMenuItem>
+            <AdaptiveDropdownMenuCheckboxItem checked>
               Pin
-            </SysthemeDropdownMenuCheckboxItem>
-          </SysthemeDropdownMenuGroup>
-          <SysthemeDropdownMenuSeparator />
-          <SysthemeDropdownMenuRadioGroup value="a">
-            <SysthemeDropdownMenuRadioItem value="a">A</SysthemeDropdownMenuRadioItem>
-          </SysthemeDropdownMenuRadioGroup>
-          <SysthemeDropdownMenuSub>
-            <SysthemeDropdownMenuSubTrigger>More</SysthemeDropdownMenuSubTrigger>
-            <SysthemeDropdownMenuSubContent>
-              <SysthemeDropdownMenuItem>Nested</SysthemeDropdownMenuItem>
-            </SysthemeDropdownMenuSubContent>
-          </SysthemeDropdownMenuSub>
-          <SysthemeDropdownMenuFooter>
-            <SysthemeDropdownMenuClose>Done</SysthemeDropdownMenuClose>
-          </SysthemeDropdownMenuFooter>
-        </SysthemeDropdownMenuContent>
-      </SysthemeDropdownMenuPortal>
-    </SysthemeDropdownMenu>
+            </AdaptiveDropdownMenuCheckboxItem>
+          </AdaptiveDropdownMenuGroup>
+          <AdaptiveDropdownMenuSeparator />
+          <AdaptiveDropdownMenuRadioGroup value="a">
+            <AdaptiveDropdownMenuRadioItem value="a">A</AdaptiveDropdownMenuRadioItem>
+          </AdaptiveDropdownMenuRadioGroup>
+          <AdaptiveDropdownMenuSub>
+            <AdaptiveDropdownMenuSubTrigger>More</AdaptiveDropdownMenuSubTrigger>
+            <AdaptiveDropdownMenuSubContent>
+              <AdaptiveDropdownMenuItem>Nested</AdaptiveDropdownMenuItem>
+            </AdaptiveDropdownMenuSubContent>
+          </AdaptiveDropdownMenuSub>
+          <AdaptiveDropdownMenuFooter>
+            <AdaptiveDropdownMenuClose>Done</AdaptiveDropdownMenuClose>
+          </AdaptiveDropdownMenuFooter>
+        </AdaptiveDropdownMenuContent>
+      </AdaptiveDropdownMenuPortal>
+    </AdaptiveDropdownMenu>
   )
 }
 `,
   contextFlat: `
 import {
-  SysthemeContextMenu,
-  SysthemeContextMenuContent,
-  SysthemeContextMenuItem,
-  SysthemeContextMenuTrigger,
-} from "@/components/ui/systheme-context-menu"
+  AdaptiveContextMenu,
+  AdaptiveContextMenuContent,
+  AdaptiveContextMenuItem,
+  AdaptiveContextMenuTrigger,
+} from "@/components/ui/adaptive-context-menu"
 
 export function App() {
   return (
-    <SysthemeContextMenu>
-      <SysthemeContextMenuTrigger>Canvas</SysthemeContextMenuTrigger>
-      <SysthemeContextMenuContent>
-        <SysthemeContextMenuItem>Copy</SysthemeContextMenuItem>
-        <SysthemeContextMenuItem>Paste</SysthemeContextMenuItem>
-      </SysthemeContextMenuContent>
-    </SysthemeContextMenu>
+    <AdaptiveContextMenu>
+      <AdaptiveContextMenuTrigger>Canvas</AdaptiveContextMenuTrigger>
+      <AdaptiveContextMenuContent>
+        <AdaptiveContextMenuItem>Copy</AdaptiveContextMenuItem>
+        <AdaptiveContextMenuItem>Paste</AdaptiveContextMenuItem>
+      </AdaptiveContextMenuContent>
+    </AdaptiveContextMenu>
+  )
+}
+`,
+  contextFull: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveContextMenu,
+  AdaptiveContextMenuCheckboxItem,
+  AdaptiveContextMenuClose,
+  AdaptiveContextMenuContent,
+  AdaptiveContextMenuDescription,
+  AdaptiveContextMenuFooter,
+  AdaptiveContextMenuGroup,
+  AdaptiveContextMenuHeader,
+  AdaptiveContextMenuItem,
+  AdaptiveContextMenuLabel,
+  AdaptiveContextMenuMobileTrigger,
+  AdaptiveContextMenuRadioGroup,
+  AdaptiveContextMenuRadioItem,
+  AdaptiveContextMenuSeparator,
+  AdaptiveContextMenuShortcut,
+  AdaptiveContextMenuSub,
+  AdaptiveContextMenuSubContent,
+  AdaptiveContextMenuSubTrigger,
+  AdaptiveContextMenuTitle,
+  AdaptiveContextMenuTrigger,
+} from "@/components/ui/adaptive-context-menu"
+
+export function App() {
+  return (
+    <AdaptiveContextMenu
+      responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
+      coarseSurface="sheet"
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveContextMenuTrigger>
+        Canvas
+        <AdaptiveContextMenuMobileTrigger />
+      </AdaptiveContextMenuTrigger>
+      <AdaptiveContextMenuContent>
+        <AdaptiveContextMenuHeader>
+          <AdaptiveContextMenuTitle>Canvas</AdaptiveContextMenuTitle>
+          <AdaptiveContextMenuDescription>Actions</AdaptiveContextMenuDescription>
+        </AdaptiveContextMenuHeader>
+        <AdaptiveContextMenuGroup>
+          <AdaptiveContextMenuLabel>Edit</AdaptiveContextMenuLabel>
+          <AdaptiveContextMenuItem>
+            Copy <AdaptiveContextMenuShortcut>⌘C</AdaptiveContextMenuShortcut>
+          </AdaptiveContextMenuItem>
+          <AdaptiveContextMenuCheckboxItem checked>
+            Pin
+          </AdaptiveContextMenuCheckboxItem>
+        </AdaptiveContextMenuGroup>
+        <AdaptiveContextMenuSeparator />
+        <AdaptiveContextMenuRadioGroup value="a">
+          <AdaptiveContextMenuRadioItem value="a">A</AdaptiveContextMenuRadioItem>
+        </AdaptiveContextMenuRadioGroup>
+        <AdaptiveContextMenuSub>
+          <AdaptiveContextMenuSubTrigger>Export</AdaptiveContextMenuSubTrigger>
+          <AdaptiveContextMenuSubContent>
+            <AdaptiveContextMenuItem>PDF</AdaptiveContextMenuItem>
+          </AdaptiveContextMenuSubContent>
+        </AdaptiveContextMenuSub>
+        <AdaptiveContextMenuFooter>
+          <AdaptiveContextMenuClose>Done</AdaptiveContextMenuClose>
+        </AdaptiveContextMenuFooter>
+      </AdaptiveContextMenuContent>
+    </AdaptiveContextMenu>
+  )
+}
+`,
+  menubarFlat: `
+import {
+  AdaptiveMenubar,
+  AdaptiveMenubarContent,
+  AdaptiveMenubarItem,
+  AdaptiveMenubarMenu,
+  AdaptiveMenubarTrigger,
+} from "@/components/ui/adaptive-menubar"
+
+export function App() {
+  return (
+    <AdaptiveMenubar>
+      <AdaptiveMenubarMenu>
+        <AdaptiveMenubarTrigger>File</AdaptiveMenubarTrigger>
+        <AdaptiveMenubarContent>
+          <AdaptiveMenubarItem>New Tab</AdaptiveMenubarItem>
+          <AdaptiveMenubarItem>Print</AdaptiveMenubarItem>
+        </AdaptiveMenubarContent>
+      </AdaptiveMenubarMenu>
+    </AdaptiveMenubar>
+  )
+}
+`,
+  menubarFull: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveMenubar,
+  AdaptiveMenubarCheckboxItem,
+  AdaptiveMenubarClose,
+  AdaptiveMenubarContent,
+  AdaptiveMenubarDescription,
+  AdaptiveMenubarFooter,
+  AdaptiveMenubarGroup,
+  AdaptiveMenubarHeader,
+  AdaptiveMenubarItem,
+  AdaptiveMenubarLabel,
+  AdaptiveMenubarMenu,
+  AdaptiveMenubarMobileTrigger,
+  AdaptiveMenubarPortal,
+  AdaptiveMenubarRadioGroup,
+  AdaptiveMenubarRadioItem,
+  AdaptiveMenubarSeparator,
+  AdaptiveMenubarShortcut,
+  AdaptiveMenubarSub,
+  AdaptiveMenubarSubContent,
+  AdaptiveMenubarSubTrigger,
+  AdaptiveMenubarTitle,
+  AdaptiveMenubarTrigger,
+} from "@/components/ui/adaptive-menubar"
+
+export function App() {
+  return (
+    <AdaptiveMenubar
+      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveMenubarMobileTrigger>Menu</AdaptiveMenubarMobileTrigger>
+      <AdaptiveMenubarHeader>
+        <AdaptiveMenubarTitle>App Menu</AdaptiveMenubarTitle>
+        <AdaptiveMenubarDescription>Commands</AdaptiveMenubarDescription>
+      </AdaptiveMenubarHeader>
+      <AdaptiveMenubarMenu>
+        <AdaptiveMenubarTrigger>File</AdaptiveMenubarTrigger>
+        <AdaptiveMenubarPortal>
+          <AdaptiveMenubarContent>
+            <AdaptiveMenubarGroup>
+              <AdaptiveMenubarLabel>Document</AdaptiveMenubarLabel>
+              <AdaptiveMenubarItem>
+                New Tab <AdaptiveMenubarShortcut>⌘T</AdaptiveMenubarShortcut>
+              </AdaptiveMenubarItem>
+              <AdaptiveMenubarCheckboxItem checked>
+                Pin
+              </AdaptiveMenubarCheckboxItem>
+            </AdaptiveMenubarGroup>
+            <AdaptiveMenubarSeparator />
+            <AdaptiveMenubarRadioGroup value="a">
+              <AdaptiveMenubarRadioItem value="a">A</AdaptiveMenubarRadioItem>
+            </AdaptiveMenubarRadioGroup>
+            <AdaptiveMenubarSub>
+              <AdaptiveMenubarSubTrigger>Share</AdaptiveMenubarSubTrigger>
+              <AdaptiveMenubarSubContent>
+                <AdaptiveMenubarItem>Email link</AdaptiveMenubarItem>
+              </AdaptiveMenubarSubContent>
+            </AdaptiveMenubarSub>
+          </AdaptiveMenubarContent>
+        </AdaptiveMenubarPortal>
+      </AdaptiveMenubarMenu>
+      <AdaptiveMenubarFooter>
+        <AdaptiveMenubarClose>Done</AdaptiveMenubarClose>
+      </AdaptiveMenubarFooter>
+    </AdaptiveMenubar>
   )
 }
 `,
   actionBarNoOverflow: `
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarContent,
-  SysthemeActionBarCount,
-  SysthemeActionBarSelection,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarCount,
+  AdaptiveActionBarSelection,
+} from "@/components/ui/adaptive-action-bar"
 
 export function App() {
   return (
-    <SysthemeActionBar open>
-      <SysthemeActionBarContent>
-        <SysthemeActionBarSelection>
-          <SysthemeActionBarCount>3 selected</SysthemeActionBarCount>
-        </SysthemeActionBarSelection>
-        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-      </SysthemeActionBarContent>
-    </SysthemeActionBar>
+    <AdaptiveActionBar open>
+      <AdaptiveActionBarContent>
+        <AdaptiveActionBarSelection>
+          <AdaptiveActionBarCount>3 selected</AdaptiveActionBarCount>
+        </AdaptiveActionBarSelection>
+        <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
   )
 }
 `,
   actionBarFlatOverflow: `
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarContent,
-  SysthemeActionBarOverflow,
-  SysthemeActionBarOverflowContent,
-  SysthemeActionBarOverflowItem,
-  SysthemeActionBarOverflowTrigger,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarOverflow,
+  AdaptiveActionBarOverflowContent,
+  AdaptiveActionBarOverflowItem,
+  AdaptiveActionBarOverflowTrigger,
+} from "@/components/ui/adaptive-action-bar"
 
 export function App() {
   return (
-    <SysthemeActionBar open>
-      <SysthemeActionBarContent>
-        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-        <SysthemeActionBarOverflow>
-          <SysthemeActionBarOverflowTrigger />
-          <SysthemeActionBarOverflowContent>
-            <SysthemeActionBarOverflowItem>Duplicate</SysthemeActionBarOverflowItem>
-          </SysthemeActionBarOverflowContent>
-        </SysthemeActionBarOverflow>
-      </SysthemeActionBarContent>
-    </SysthemeActionBar>
+    <AdaptiveActionBar open>
+      <AdaptiveActionBarContent>
+        <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+        <AdaptiveActionBarOverflow>
+          <AdaptiveActionBarOverflowTrigger />
+          <AdaptiveActionBarOverflowContent>
+            <AdaptiveActionBarOverflowItem>Duplicate</AdaptiveActionBarOverflowItem>
+          </AdaptiveActionBarOverflowContent>
+        </AdaptiveActionBarOverflow>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
   )
 }
 `,
   actionBarFullOverflow: `
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeActionBar,
-  SysthemeActionBarAction,
-  SysthemeActionBarClear,
-  SysthemeActionBarContent,
-  SysthemeActionBarInput,
-  SysthemeActionBarOverflow,
-  SysthemeActionBarOverflowCheckboxItem,
-  SysthemeActionBarOverflowClose,
-  SysthemeActionBarOverflowContent,
-  SysthemeActionBarOverflowDescription,
-  SysthemeActionBarOverflowFooter,
-  SysthemeActionBarOverflowGroup,
-  SysthemeActionBarOverflowHeader,
-  SysthemeActionBarOverflowItem,
-  SysthemeActionBarOverflowLabel,
-  SysthemeActionBarOverflowRadioGroup,
-  SysthemeActionBarOverflowRadioItem,
-  SysthemeActionBarOverflowSeparator,
-  SysthemeActionBarOverflowShortcut,
-  SysthemeActionBarOverflowSub,
-  SysthemeActionBarOverflowSubContent,
-  SysthemeActionBarOverflowSubTrigger,
-  SysthemeActionBarOverflowTitle,
-  SysthemeActionBarOverflowTrigger,
-} from "@/components/ui/systheme-action-bar"
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarClear,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarInput,
+  AdaptiveActionBarOverflow,
+  AdaptiveActionBarOverflowCheckboxItem,
+  AdaptiveActionBarOverflowClose,
+  AdaptiveActionBarOverflowContent,
+  AdaptiveActionBarOverflowDescription,
+  AdaptiveActionBarOverflowFooter,
+  AdaptiveActionBarOverflowGroup,
+  AdaptiveActionBarOverflowHeader,
+  AdaptiveActionBarOverflowItem,
+  AdaptiveActionBarOverflowLabel,
+  AdaptiveActionBarOverflowRadioGroup,
+  AdaptiveActionBarOverflowRadioItem,
+  AdaptiveActionBarOverflowSeparator,
+  AdaptiveActionBarOverflowShortcut,
+  AdaptiveActionBarOverflowSub,
+  AdaptiveActionBarOverflowSubContent,
+  AdaptiveActionBarOverflowSubTrigger,
+  AdaptiveActionBarOverflowTitle,
+  AdaptiveActionBarOverflowTrigger,
+} from "@/components/ui/adaptive-action-bar"
 
 export function App() {
   return (
-    <SysthemeActionBar open>
-      <SysthemeActionBarContent>
-        <SysthemeActionBarClear />
-        <SysthemeActionBarInput aria-label="Filter" />
-        <SysthemeActionBarAction>Archive</SysthemeActionBarAction>
-        <SysthemeActionBarOverflow>
-          <SysthemeActionBarOverflowTrigger />
-          <SysthemeActionBarOverflowContent>
-            <SysthemeActionBarOverflowHeader>
-              <SysthemeActionBarOverflowTitle>More</SysthemeActionBarOverflowTitle>
-              <SysthemeActionBarOverflowDescription>Bulk actions</SysthemeActionBarOverflowDescription>
-            </SysthemeActionBarOverflowHeader>
-            <SysthemeActionBarOverflowGroup>
-              <SysthemeActionBarOverflowLabel>Manage</SysthemeActionBarOverflowLabel>
-              <SysthemeActionBarOverflowItem>
-                Export <SysthemeActionBarOverflowShortcut>⌘E</SysthemeActionBarOverflowShortcut>
-              </SysthemeActionBarOverflowItem>
-              <SysthemeActionBarOverflowCheckboxItem checked>
+    <AdaptiveActionBar
+      open
+      responsive={{ base: "drawer", sm: "sheet-bottom", lg: "bar" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveActionBarContent>
+        <AdaptiveActionBarClear />
+        <AdaptiveActionBarInput aria-label="Filter" />
+        <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+        <AdaptiveActionBarOverflow
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+          sheetSurface={actionSheetSheetSurface}
+        >
+          <AdaptiveActionBarOverflowTrigger />
+          <AdaptiveActionBarOverflowContent>
+            <AdaptiveActionBarOverflowHeader>
+              <AdaptiveActionBarOverflowTitle>More</AdaptiveActionBarOverflowTitle>
+              <AdaptiveActionBarOverflowDescription>Bulk actions</AdaptiveActionBarOverflowDescription>
+            </AdaptiveActionBarOverflowHeader>
+            <AdaptiveActionBarOverflowGroup>
+              <AdaptiveActionBarOverflowLabel>Manage</AdaptiveActionBarOverflowLabel>
+              <AdaptiveActionBarOverflowItem>
+                Export <AdaptiveActionBarOverflowShortcut>⌘E</AdaptiveActionBarOverflowShortcut>
+              </AdaptiveActionBarOverflowItem>
+              <AdaptiveActionBarOverflowCheckboxItem checked>
                 Pin
-              </SysthemeActionBarOverflowCheckboxItem>
-            </SysthemeActionBarOverflowGroup>
-            <SysthemeActionBarOverflowSeparator />
-            <SysthemeActionBarOverflowRadioGroup value="a">
-              <SysthemeActionBarOverflowRadioItem value="a">A</SysthemeActionBarOverflowRadioItem>
-            </SysthemeActionBarOverflowRadioGroup>
-            <SysthemeActionBarOverflowSub>
-              <SysthemeActionBarOverflowSubTrigger>Move to</SysthemeActionBarOverflowSubTrigger>
-              <SysthemeActionBarOverflowSubContent>
-                <SysthemeActionBarOverflowItem>Folder</SysthemeActionBarOverflowItem>
-              </SysthemeActionBarOverflowSubContent>
-            </SysthemeActionBarOverflowSub>
-            <SysthemeActionBarOverflowFooter>
-              <SysthemeActionBarOverflowClose>Close</SysthemeActionBarOverflowClose>
-            </SysthemeActionBarOverflowFooter>
-          </SysthemeActionBarOverflowContent>
-        </SysthemeActionBarOverflow>
-      </SysthemeActionBarContent>
-    </SysthemeActionBar>
+              </AdaptiveActionBarOverflowCheckboxItem>
+            </AdaptiveActionBarOverflowGroup>
+            <AdaptiveActionBarOverflowSeparator />
+            <AdaptiveActionBarOverflowRadioGroup value="a">
+              <AdaptiveActionBarOverflowRadioItem value="a">A</AdaptiveActionBarOverflowRadioItem>
+            </AdaptiveActionBarOverflowRadioGroup>
+            <AdaptiveActionBarOverflowSub>
+              <AdaptiveActionBarOverflowSubTrigger>Move to</AdaptiveActionBarOverflowSubTrigger>
+              <AdaptiveActionBarOverflowSubContent>
+                <AdaptiveActionBarOverflowItem>Folder</AdaptiveActionBarOverflowItem>
+              </AdaptiveActionBarOverflowSubContent>
+            </AdaptiveActionBarOverflowSub>
+            <AdaptiveActionBarOverflowFooter>
+              <AdaptiveActionBarOverflowClose>Close</AdaptiveActionBarOverflowClose>
+            </AdaptiveActionBarOverflowFooter>
+          </AdaptiveActionBarOverflowContent>
+        </AdaptiveActionBarOverflow>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
   )
 }
 `,
@@ -418,8 +450,8 @@ const FLAT_MENU_FORBIDDEN_SYMBOLS = [
 ] as const
 
 const ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS = [
-  "systheme-action-bar-overflow-trigger",
-  "systheme-action-bar-overflow-inner",
+  "adaptive-action-bar-overflow-trigger",
+  "adaptive-action-bar-overflow-inner",
   "action-sheet-list",
   "action-sheet-item",
   "action-sheet-sub-content",
@@ -441,31 +473,57 @@ const OVERFLOW_AND_MENU_ICONS_RE =
 
 describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
   it(
-    "eliminates unused menu sub-parts, drill-down logic, and input modules with paired relative delta floors",
-    { timeout: 15_000 },
+    "eliminates stock Sheet, drill-down, unused menu sub-parts, and input modules with literal 0 B gates and paired relative delta floors",
+    { timeout: 25_000 },
     async () => {
       const [
         dropdownFlat,
+        dropdownFlatMulti,
+        dropdownDrawerSub,
         dropdownFull,
         contextFlat,
+        contextFlatMulti,
+        contextFull,
+        menubarFlat,
+        menubarFlatMulti,
+        menubarFull,
         actionBarNoOverflow,
         actionBarFlatOverflow,
+        actionBarFlatOverflowMulti,
         actionBarFullOverflow,
       ] = await Promise.all([
         bundleFixture(FIXTURES.dropdownFlat),
+        bundleFixture(FIXTURES.dropdownFlat, { multiChunk: true }),
+        bundleFixture(FIXTURES.dropdownDrawerSub),
         bundleFixture(FIXTURES.dropdownFull),
         bundleFixture(FIXTURES.contextFlat),
+        bundleFixture(FIXTURES.contextFlat, { multiChunk: true }),
+        bundleFixture(FIXTURES.contextFull),
+        bundleFixture(FIXTURES.menubarFlat),
+        bundleFixture(FIXTURES.menubarFlat, { multiChunk: true }),
+        bundleFixture(FIXTURES.menubarFull),
         bundleFixture(FIXTURES.actionBarNoOverflow),
         bundleFixture(FIXTURES.actionBarFlatOverflow),
+        bundleFixture(FIXTURES.actionBarFlatOverflow, { multiChunk: true }),
         bundleFixture(FIXTURES.actionBarFullOverflow),
       ])
 
-      // Anti-vacuous entry & positive retained-slot guards across all 6 fixtures
+      // Anti-vacuous entry & positive retained-slot guards across all fixtures
       for (const [name, bundle, markers] of [
         [
           "dropdown-flat",
           dropdownFlat,
           ["action-sheet-list", "action-sheet-item"],
+        ],
+        [
+          "dropdown-drawer-sub",
+          dropdownDrawerSub,
+          [
+            "action-sheet-list",
+            "action-sheet-item",
+            "action-sheet-sub-panel",
+            "action-sheet-sub-trigger",
+          ],
         ],
         [
           "dropdown-full",
@@ -482,15 +540,40 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
           ["action-sheet-list", "action-sheet-item"],
         ],
         [
+          "context-full",
+          contextFull,
+          [
+            "action-sheet-list",
+            "action-sheet-sub-content",
+            "drilldown-sub-header",
+            "context-menu-mobile-trigger",
+          ],
+        ],
+        [
+          "menubar-flat",
+          menubarFlat,
+          ["action-sheet-list", "action-sheet-item", "adaptive-menubar"],
+        ],
+        [
+          "menubar-full",
+          menubarFull,
+          [
+            "action-sheet-list",
+            "action-sheet-sub-content",
+            "drilldown-sub-header",
+            "adaptive-menubar",
+          ],
+        ],
+        [
           "action-bar-no-overflow",
           actionBarNoOverflow,
-          ["systheme-action-bar-content", "systheme-action-bar-action"],
+          ["adaptive-action-bar-content", "adaptive-action-bar-action"],
         ],
         [
           "action-bar-flat-overflow",
           actionBarFlatOverflow,
           [
-            "systheme-action-bar-overflow-trigger",
+            "adaptive-action-bar-overflow-trigger",
             "action-sheet-list",
             "action-sheet-item",
           ],
@@ -499,7 +582,7 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
           "action-bar-full-overflow",
           actionBarFullOverflow,
           [
-            "systheme-action-bar-overflow-trigger",
+            "adaptive-action-bar-overflow-trigger",
             "action-sheet-sub-content",
             "drilldown-sub-header",
           ],
@@ -516,30 +599,66 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         }
       }
 
-      // Anti-vacuous positive checks on full fixtures so module regexes and forbidden symbol lists cannot drift silently
+      // Anti-vacuous positive controls on opt-in Sheet + full menu fixtures
+      for (const [name, bundle] of [
+        ["dropdown-full", dropdownFull],
+        ["context-full", contextFull],
+        ["menubar-full", menubarFull],
+        ["action-bar-full-overflow", actionBarFullOverflow],
+      ] as const) {
+        expect(
+          getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
+          `${name}: opt-in sheetSurface must retain stock sheet.tsx`,
+        ).toBeGreaterThan(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+          ),
+          `${name}: opt-in sheetSurface must retain sheet-surface.tsx`,
+        ).toBeGreaterThan(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+          ),
+          `${name}: opt-in sheetSurface must retain action-sheet-sheet-surface.tsx`,
+        ).toBeGreaterThan(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          ),
+          `${name}: opt-in sheetSurface must retain responsive-drilldown.tsx`,
+        ).toBeGreaterThan(0)
+        expect(
+          findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE).length,
+          `${name}: full fixture must retain @base-ui/react/separator`,
+        ).toBeGreaterThan(0)
+        expect(
+          findActiveModulesMatching(bundle, SUBMENU_AND_CHECK_ICONS_RE).length,
+          `${name}: full fixture must retain submenu/check icons`,
+        ).toBeGreaterThan(0)
+        for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
+          expect(
+            bundle.code,
+            `${name}: forbidden flat-menu symbol "${symbol}" must be retained in full fixture`,
+          ).toContain(symbol)
+        }
+      }
+
       for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
         expect(
-          dropdownFull.code,
-          `dropdown-full: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
-        ).toContain(symbol)
-        expect(
           actionBarFullOverflow.code,
-          `action-bar-full-overflow: forbidden flat-menu symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+          `action-bar-full-overflow: forbidden flat-menu symbol "${symbol}" must be retained in full fixture`,
         ).toContain(symbol)
       }
       for (const symbol of ACTION_BAR_NO_OVERFLOW_FORBIDDEN_SYMBOLS) {
         expect(
           actionBarFullOverflow.code,
-          `action-bar-full-overflow: forbidden no-overflow symbol "${symbol}" must be retained in full fixture (prevents vacuous checks)`,
+          `action-bar-full-overflow: forbidden no-overflow symbol "${symbol}" must be retained in full fixture`,
         ).toContain(symbol)
       }
-      expect(
-        findActiveModulesMatching(dropdownFull, BASE_UI_SEPARATOR_RE).length,
-      ).toBeGreaterThan(0)
-      expect(
-        findActiveModulesMatching(dropdownFull, SUBMENU_AND_CHECK_ICONS_RE)
-          .length,
-      ).toBeGreaterThan(0)
       expect(
         findActiveModulesMatching(actionBarFullOverflow, BASE_UI_MENU_RE)
           .length,
@@ -555,22 +674,72 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         ).length,
       ).toBeGreaterThan(0)
 
-      // Layer 1 & 2: Flat menu fixtures eliminate ActionSheetSub/drilldown/separator/unused icons & dead symbols
+      // Strict 0 B Sheet + 0 B Drilldown + 0 B Handle + 0 B unused sub-parts on flat DropdownMenu, ContextMenu, and ActionBar Overflow
+      // across both single-chunk and multi-chunk Rolldown builds
       for (const [name, bundle] of [
         ["dropdown-flat", dropdownFlat],
+        ["dropdown-flat-multi", dropdownFlatMulti],
         ["context-flat", contextFlat],
+        ["context-flat-multi", contextFlatMulti],
         ["action-bar-flat-overflow", actionBarFlatOverflow],
+        ["action-bar-flat-overflow-multi", actionBarFlatOverflowMulti],
       ] as const) {
+        expect(
+          getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
+          `${name}: stock sheet.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+          ),
+          `${name}: sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+          ),
+          `${name}: action-sheet-sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          ),
+          `${name}: responsive-drilldown.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          ),
+          `${name}: monolithic responsive-overlay.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
+          ),
+          `${name}: responsive-menu-parts.tsx must be literal 0 B`,
+        ).toBe(0)
         expect(
           getRenderedLength(
             bundle,
             "registry/shadcn/ui/foundation/responsive-action-sheet.tsx",
           ),
-          `${name}: responsive-action-sheet.tsx must be tree-shaken to 0 B`,
+          `${name}: legacy responsive-action-sheet.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/core/lib/overlay/adaptive-handle.ts",
+          ),
+          `${name}: adaptive-handle.ts must be literal 0 B when handle is omitted`,
         ).toBe(0)
         expect(
           getRenderedLength(bundle, "src/components/ui/separator.tsx"),
-          `${name}: separator.tsx must be absent`,
+          `${name}: separator.tsx must be literal 0 B`,
         ).toBe(0)
         expect(
           findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE),
@@ -580,13 +749,6 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
           findActiveModulesMatching(bundle, SUBMENU_AND_CHECK_ICONS_RE),
           `${name}: unused submenu/checkbox lucide icons must be absent`,
         ).toEqual([])
-        expect(
-          getRenderedLength(
-            bundle,
-            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
-          ),
-          `${name}: responsive-drilldown.tsx exceeded 2,500 B ceiling`,
-        ).toBeLessThanOrEqual(2_500)
 
         for (const symbol of FLAT_MENU_FORBIDDEN_SYMBOLS) {
           expect(
@@ -596,17 +758,124 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
         }
       }
 
+      // Multi-chunk sanity: verify ROLLDOWN_CODE_SPLITTING_GROUPS actually split chunks
+      expect(dropdownFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
+      expect(contextFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
+      expect(menubarFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
+      expect(actionBarFlatOverflowMulti.chunkCount).toBeGreaterThanOrEqual(2)
+
+      // Flat Menubar stays literal 0 B Sheet, 0 B responsive-drilldown, 0 B responsive-overlay, 0 B handle, 0 B Separator
+      for (const [name, bundle] of [
+        ["menubar-flat", menubarFlat],
+        ["menubar-flat-multi", menubarFlatMulti],
+      ] as const) {
+        expect(
+          getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
+          `${name}: stock sheet.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+          ),
+          `${name}: sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+          ),
+          `${name}: action-sheet-sheet-surface.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          ),
+          `${name}: responsive-drilldown.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          ),
+          `${name}: monolithic responsive-overlay.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(
+            bundle,
+            "registry/core/lib/overlay/adaptive-handle.ts",
+          ),
+          `${name}: adaptive-handle.ts must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          getRenderedLength(bundle, "src/components/ui/separator.tsx"),
+          `${name}: separator.tsx must be literal 0 B`,
+        ).toBe(0)
+        expect(
+          findActiveModulesMatching(bundle, BASE_UI_SEPARATOR_RE),
+          `${name}: @base-ui/react/separator must be absent`,
+        ).toEqual([])
+        expect(bundle.code).not.toContain("drilldown-sub-header")
+        expect(bundle.code).not.toContain("action-sheet-checkbox-item")
+        expect(bundle.code).not.toContain("action-sheet-radio-item")
+      }
+
+      // Default Drawer-with-submenus stays literal 0 B Sheet AND literal 0 B responsive-drilldown.tsx
+      expect(
+        getRenderedLength(dropdownDrawerSub, "src/components/ui/sheet.tsx"),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          dropdownDrawerSub,
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+        ),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          dropdownDrawerSub,
+          "registry/shadcn/ui/foundation/action-sheet/action-sheet-sheet-surface.tsx",
+        ),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          dropdownDrawerSub,
+          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+        ),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          dropdownDrawerSub,
+          "registry/core/lib/overlay/adaptive-handle.ts",
+        ),
+      ).toBe(0)
+
       // ContextMenu flat additionally drops MobileTrigger and MoreVerticalIcon
       expect(
         findActiveModulesMatching(contextFlat, MORE_VERTICAL_ICON_RE),
       ).toEqual([])
       expect(contextFlat.code).not.toContain("context-menu-mobile-trigger")
 
-      // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/separator/input stack
+      // Bar-only ActionBar eliminates entire overflow/menu/action-sheet/drilldown/sheet/separator/input stack
+      expect(
+        getRenderedLength(actionBarNoOverflow, "src/components/ui/sheet.tsx"),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          actionBarNoOverflow,
+          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+        ),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          actionBarNoOverflow,
+          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        ),
+      ).toBe(0)
       expect(
         findActiveModulesMatching(
           actionBarNoOverflow,
-          /(?:responsive-action-sheet|responsive-menu-parts|responsive-drilldown)/,
+          /(?:action-sheet-|responsive-action-sheet|responsive-menu-parts|responsive-drilldown|adaptive-dropdown-menu)/,
         ),
       ).toEqual([])
       expect(
@@ -643,6 +912,11 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       expect(dropdownRawDelta).toBeGreaterThanOrEqual(35_000)
       expect(dropdownGzipDelta).toBeGreaterThanOrEqual(10_000)
 
+      const contextRawDelta = contextFull.rawBytes - contextFlat.rawBytes
+      const contextGzipDelta = contextFull.gzipBytes - contextFlat.gzipBytes
+      expect(contextRawDelta).toBeGreaterThanOrEqual(35_000)
+      expect(contextGzipDelta).toBeGreaterThanOrEqual(10_000)
+
       const actionBarRawDelta =
         actionBarFullOverflow.rawBytes - actionBarNoOverflow.rawBytes
       const actionBarGzipDelta =
@@ -653,13 +927,7 @@ describe("menu & action-bar Rolldown tree-shaking gate (T1)", () => {
       expect(
         getRenderedLength(
           dropdownFlat,
-          "registry/shadcn/ui/foundation/responsive-menu-parts.tsx",
-        ),
-      ).toBeLessThanOrEqual(4_500)
-      expect(
-        getRenderedLength(
-          dropdownFlat,
-          "registry/shadcn/ui/foundation/responsive-action-sheet-items.tsx",
+          "registry/shadcn/ui/foundation/action-sheet/action-sheet-items.tsx",
         ),
       ).toBeLessThanOrEqual(17_000)
     },

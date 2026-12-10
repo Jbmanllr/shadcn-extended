@@ -14,13 +14,17 @@ import {
 } from "@/lib/responsive-config-context"
 import {
   buildTransitionQueries,
+  compileBreakpointTierTable,
   compileResponsiveTable,
   type Breakpoint,
+  type BreakpointValueMap,
   type CompiledBreakpointTable,
   type CompiledResponsiveTable,
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
 } from "@/lib/responsive-engine"
+
+export type { Breakpoint, BreakpointValueMap }
 
 const EMPTY_TRANSITIONS: readonly string[] = Object.freeze([])
 
@@ -104,7 +108,7 @@ export function useCompiledBreakpointValue<TValue>(
     )
       ? compiled.table[breakpointConfig.ssrBreakpoint]
       : undefined
-    return matched ?? compiled.table.base
+    return matched !== undefined ? matched : compiled.table.base
   }, [breakpointConfig.ssrBreakpoint, compiled, disabledValue, isDisabled])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
@@ -167,4 +171,38 @@ export function useResponsiveSurface<
   )
 
   return useCompiledResponsiveSurface(compiled, { breakpointConfig })
+}
+
+/**
+ * Resolves a Breakpoint-keyed value map using the shared cached tier-name
+ * Resolution Cascade table.
+ *
+ * Omitted or `undefined` tiers inherit from the nearest lower configured
+ * Breakpoint; explicit `null` values are returned verbatim from that tier
+ * upward; tiers below the lowest configured Breakpoint return `undefined`.
+ */
+export function useBreakpointValue<
+  TValue,
+  TBreakpoint extends string = Breakpoint,
+>(
+  map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>> & {
+    readonly base: TValue
+  },
+): TValue
+export function useBreakpointValue<
+  TValue,
+  TBreakpoint extends string = Breakpoint,
+>(map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>>): TValue | undefined
+export function useBreakpointValue<
+  TValue,
+  TBreakpoint extends string = Breakpoint,
+>(map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>>): TValue | undefined {
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const compiled = compileBreakpointTierTable(map, breakpointConfig.breakpoints)
+  const activeTier = useCompiledBreakpointValue(compiled, { breakpointConfig })
+  if (activeTier === null) {
+    return undefined
+  }
+  const record: Readonly<Record<string, TValue | undefined>> = map
+  return Object.hasOwn(record, activeTier) ? record[activeTier] : undefined
 }

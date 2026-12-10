@@ -5,12 +5,12 @@ import {
   use,
   useMemo,
   type AriaAttributes,
+  type ComponentProps,
+  type ComponentType,
   type RefObject,
 } from "react"
 import type { DateRange, Locale } from "react-day-picker"
 
-import type { PickerInitialFocusFn } from "@/components/ui/responsive-picker-frame"
-import type { SysthemePopoverSurface } from "@/components/ui/systheme-popover"
 import {
   useSelectionCommitContext,
   type SelectionCommitMode,
@@ -24,6 +24,7 @@ import type {
   DatePickerFormValueFormat,
   DatePickerMode,
   DatePickerModeValueMap,
+  DatePickerSurface,
 } from "@/lib/date-picker-helpers"
 import {
   getWallDateTimeParts,
@@ -39,7 +40,7 @@ export type AriaInvalidProp =
   boolean | "true" | "false" | "grammar" | "spelling" | undefined
 
 export interface DatePickerBaseState {
-  readonly surface: SysthemePopoverSurface
+  readonly surface: DatePickerSurface
   readonly edge: EdgeDirection | undefined
   readonly open: boolean
   readonly month: Date
@@ -93,10 +94,9 @@ export interface DatePickerBaseMeta<
   readonly ariaDescribedBy: AriaAttributes["aria-describedby"]
   readonly ariaInvalidProp: AriaInvalidProp
   readonly registerTriggerElement: (node: HTMLElement | null) => () => void
-  readonly popupRef: RefObject<HTMLDivElement | null>
-  readonly initialFocus: PickerInitialFocusFn
+  readonly scrollBodyAdapter: ComponentType<ComponentProps<"div">> | undefined
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<SysthemePopoverSurface, number>>
+    number | Readonly<Record<DatePickerSurface, number>>
   readonly isValueEqual: (a: TValue, b: TValue) => boolean
 }
 
@@ -139,8 +139,9 @@ export const DatePickerBaseActionsContext =
 export const DatePickerCalendarContext =
   createContext<DatePickerCalendarContextValue | null>(null)
 
-export const DatePickerSurfaceContext =
-  createContext<SysthemePopoverSurface | null>(null)
+export const DatePickerSurfaceContext = createContext<DatePickerSurface | null>(
+  null,
+)
 
 export const DatePickerSelectionValueContext = createContext<unknown>(undefined)
 
@@ -157,7 +158,7 @@ export function useDatePickerBaseMeta(
   const meta = use(DatePickerBaseMetaContext)
   if (meta === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   if (expectedMode !== undefined && meta.mode !== expectedMode) {
@@ -179,7 +180,7 @@ export function useDatePickerBaseActions(
   const actions = use(DatePickerBaseActionsContext)
   if (actions === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return actions
@@ -189,17 +190,17 @@ export function useDatePickerCalendarState(): DatePickerCalendarContextValue {
   const calendarState = use(DatePickerCalendarContext)
   if (calendarState === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return calendarState
 }
 
-export function useDatePickerSurface(): SysthemePopoverSurface {
+export function useDatePickerSurface(): DatePickerSurface {
   const surface = use(DatePickerSurfaceContext)
   if (surface === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   return surface
@@ -228,7 +229,7 @@ export function useDatePickerBase(
   const context = use(DatePickerBaseContext)
   if (context === null) {
     throw new Error(
-      "Date picker compound components must be used within a SysthemeDatePicker or SysthemeDateRangePicker root.",
+      "Date picker compound components must be used within an AdaptiveDatePicker or AdaptiveDateRangePicker root.",
     )
   }
   if (expectedMode !== undefined && context.meta.mode !== expectedMode) {
@@ -244,7 +245,7 @@ export interface DatePickerHookBaseState<TValue> {
   readonly committedValue: TValue
   readonly open: boolean
   readonly month: Date
-  readonly surface: SysthemePopoverSurface
+  readonly surface: DatePickerSurface
   readonly edge: EdgeDirection | undefined
   readonly mode: SelectionCommitMode
   readonly isDirty: boolean

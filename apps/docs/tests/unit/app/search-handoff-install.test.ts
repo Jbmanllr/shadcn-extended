@@ -48,26 +48,28 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(hookDeps.internalDependencies).toContain("input-capability-context")
     expect(hookDeps.internalDependencies).toContain("runtime-primitives")
 
-    const overlayFoundationDeps = resolveRegistryItemDependencies(
-      "responsive-overlay",
+    const drawerSurfaceDeps = resolveRegistryItemDependencies(
+      "drawer-surface",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(overlayFoundationDeps.hostDependencies).toEqual(
-      expect.arrayContaining(["drawer", "sheet", "button"]),
+    expect(drawerSurfaceDeps.hostDependencies).toEqual(
+      expect.arrayContaining(["drawer", "button"]),
     )
-    expect(overlayFoundationDeps.internalDependencies).toContain(
+    expect(drawerSurfaceDeps.hostDependencies).not.toContain("sheet")
+    expect(drawerSurfaceDeps.internalDependencies).toContain(
       "use-responsive-surface",
     )
-    expect(overlayFoundationDeps.npmDependencies).toContain("@base-ui/react")
+    expect(drawerSurfaceDeps.npmDependencies).toContain("@base-ui/react")
 
     const demoDeps = resolveRegistryItemDependencies(
-      "systheme-dialog-demo",
+      "adaptive-dialog-demo",
       CATALOG_ITEMS,
       CATALOG_COMPONENTS_BY_NAME,
     )
-    expect(demoDeps.internalDependencies).toContain("systheme-dialog")
-    expect(demoDeps.internalDependencies).toContain("responsive-overlay")
+    expect(demoDeps.internalDependencies).toContain("adaptive-dialog")
+    expect(demoDeps.internalDependencies).toContain("drawer-surface")
+    expect(demoDeps.internalDependencies).toContain("sheet-surface")
     expect(demoDeps.hostDependencies).toContain("dialog")
   })
 
@@ -89,11 +91,11 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
   })
 
   it("emits internal prerequisites and manifest CSS in remark-expand-mdx for hooks and overlay components", async () => {
-    const overlayManifest = JSON.parse(
+    const dialogSurfaceManifest = JSON.parse(
       fs.readFileSync(
         path.resolve(
           docsRoot,
-          "../../registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+          "../../registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
         ),
         "utf8",
       ),
@@ -101,9 +103,9 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
 
     const sourcesWithCss = {
       ...REGISTRY_SOURCES,
-      "responsive-overlay": {
-        ...REGISTRY_SOURCES["responsive-overlay"]!,
-        css: overlayManifest.css,
+      "dialog-surface": {
+        ...REGISTRY_SOURCES["dialog-surface"]!,
+        css: dialogSurfaceManifest.css,
       },
     }
 
@@ -149,9 +151,11 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(hookResult.markdown).toContain("`media-query-store`")
     expect(hookResult.markdown).toContain("`input-capability-context`")
 
-    const dialogResult = await runInstallTabs("systheme-dialog")
+    const dialogResult = await runInstallTabs("adaptive-dialog")
     expect(dialogResult.markdown).toContain("internal registry items")
-    expect(dialogResult.markdown).toContain("`responsive-overlay`")
+    expect(dialogResult.markdown).toContain("`dialog-surface`")
+    expect(dialogResult.markdown).toContain("`drawer-surface`")
+    expect(dialogResult.markdown).not.toContain("`sheet-surface`")
     expect(dialogResult.markdown).toContain("### Manual CSS")
     expect(dialogResult.markdown).toContain("data-non-modal")
     expect(dialogResult.markdown).toContain("prefers-reduced-motion")
@@ -230,9 +234,9 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
     expect(
       renderToStaticMarkup(
         createElement(AIHandoffMenu, {
-          title: "Systheme Dialog",
-          pathname: "/docs/components/systheme-dialog",
-          componentSlug: "systheme-dialog",
+          title: "Adaptive Dialog",
+          pathname: "/docs/components/adaptive-dialog",
+          componentSlug: "adaptive-dialog",
         }),
       ),
     ).toContain('data-slot="ai-handoff-control"')
@@ -247,8 +251,8 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
         {
           id: "1",
           type: "page" as const,
-          url: "/docs/components/systheme-dialog",
-          content: "Systheme Dialog",
+          url: "/docs/components/adaptive-dialog",
+          content: "Adaptive Dialog",
         },
       ],
     }
@@ -292,7 +296,7 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
   })
 })
 
-describe("astra:F19 — /families/pickers disables conflicting mod+k on inline SysthemeCommandDialogDemo", () => {
+describe("astra:F19 — /families/pickers disables conflicting mod+k on inline AdaptiveCommandDialogDemo", () => {
   it("passes shortcut: false through ExtendedDemoCanvas on PickersFamilyPage", () => {
     const pickersSrc = fs.readFileSync(
       path.join(docsRoot, "src/families/pages/pickers.tsx"),
@@ -302,7 +306,7 @@ describe("astra:F19 — /families/pickers disables conflicting mod+k on inline S
       path.join(docsRoot, "src/families/family-section.tsx"),
       "utf8",
     )
-    expect(pickersSrc).toContain("systheme-command-dialog")
+    expect(pickersSrc).toContain("adaptive-command-dialog")
     expect(pickersSrc).toContain("shortcut: false")
     expect(sectionSrc).toContain("demoProps")
   })

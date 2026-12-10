@@ -70,12 +70,14 @@ describe("Unified 9-family taxonomy", () => {
       "overlays",
       "menus",
       "navigation",
+      "layout",
       "pickers",
     ])
     expect(EXTENDED_CATEGORY_LABELS).toEqual({
       overlays: "Overlays",
       menus: "Menus",
       navigation: "Navigation",
+      layout: "Layout",
       pickers: "Pickers",
     })
 
@@ -212,14 +214,14 @@ describe("63-item stock @shadcn Base UI catalog", () => {
   })
 })
 
-describe("93-item unified catalog partition", () => {
-  it("partitions all 30 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
-    // Generated extended catalog remains strictly 30 items.
-    expect(CATALOG_COMPONENTS).toHaveLength(30)
+describe("97-item unified catalog partition", () => {
+  it("partitions all 34 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
+    // Generated extended catalog holds 34 public components across 5 extended categories.
+    expect(CATALOG_COMPONENTS).toHaveLength(34)
 
-    expect(UNIFIED_COUNTS).toEqual({ total: 93, extended: 30, stock: 63 })
-    expect(UNIFIED_COMPONENTS).toHaveLength(93)
-    expect(UNIFIED_COMPONENT_MAP.size).toBe(93)
+    expect(UNIFIED_COUNTS).toEqual({ total: 97, extended: 34, stock: 63 })
+    expect(UNIFIED_COMPONENTS).toHaveLength(97)
+    expect(UNIFIED_COMPONENT_MAP.size).toBe(97)
 
     const seenNames = new Set<string>()
     for (const item of UNIFIED_COMPONENTS) {
@@ -241,10 +243,8 @@ describe("93-item unified catalog partition", () => {
     }
 
     // Command components remain in pickers (1:1 embedding with zero registry/shadcn churn).
-    expect(UNIFIED_COMPONENT_MAP.get("systheme-command")?.family).toBe(
-      "pickers",
-    )
-    expect(UNIFIED_COMPONENT_MAP.get("systheme-command-dialog")?.family).toBe(
+    expect(UNIFIED_COMPONENT_MAP.get("command-panel")?.family).toBe("pickers")
+    expect(UNIFIED_COMPONENT_MAP.get("adaptive-command-dialog")?.family).toBe(
       "pickers",
     )
 
@@ -257,10 +257,10 @@ describe("93-item unified catalog partition", () => {
         total: summary.total,
       })),
     ).toEqual([
-      { slug: "overlays", extended: 6, stock: 7, total: 13 },
+      { slug: "overlays", extended: 8, stock: 7, total: 15 },
       { slug: "menus", extended: 3, stock: 3, total: 6 },
       { slug: "navigation", extended: 6, stock: 5, total: 11 },
-      { slug: "layout", extended: 0, stock: 8, total: 8 },
+      { slug: "layout", extended: 2, stock: 8, total: 10 },
       { slug: "pickers", extended: 15, stock: 4, total: 19 },
       { slug: "forms", extended: 0, stock: 14, total: 14 },
       { slug: "data-display", extended: 0, stock: 7, total: 7 },
@@ -272,7 +272,7 @@ describe("93-item unified catalog partition", () => {
       (sum, summary) => sum + summary.total,
       0,
     )
-    expect(totalFromSummaries).toBe(93)
+    expect(totalFromSummaries).toBe(97)
 
     for (const slug of FAMILY_ORDER) {
       const summary = getFamilySummary(slug)
@@ -406,7 +406,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html).toContain("93")
+    expect(html).toContain("97")
     for (const slug of FAMILY_ORDER) {
       expect(html).toContain(`href="/families/${slug}"`)
       expect(html).toContain(`data-family-overview-card="${slug}"`)
@@ -496,8 +496,8 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
           },
           createElement(
             FamilyShowcaseCard,
-            { slug: "systheme-dialog", fullWidth: true },
-            createElement(ExtendedDemoCanvas, { name: "systheme-dialog" }),
+            { slug: "adaptive-dialog", fullWidth: true },
+            createElement(ExtendedDemoCanvas, { name: "adaptive-dialog" }),
           ),
         ),
       ),
@@ -505,10 +505,10 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
 
     expect(html).toContain("<h2")
     expect(html).toContain("<h3")
-    expect(html).toContain('id="systheme-dialog"')
+    expect(html).toContain('id="adaptive-dialog"')
     expect(html).toContain('data-action="copy-cli"')
-    expect(html).toContain('href="/docs/components/systheme-dialog"')
-    expect(html).toContain('data-extended-demo="systheme-dialog-demo"')
+    expect(html).toContain('href="/docs/components/adaptive-dialog"')
+    expect(html).toContain('data-extended-demo="adaptive-dialog-demo"')
     expect(html).toContain("docs-preview-surface")
   })
 })

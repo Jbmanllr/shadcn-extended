@@ -21,12 +21,13 @@ import {
   NavbarSeparator,
   type NavIndicatorActivePolicy,
 } from "@/components/ui/navbar"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  SysthemeNavigationMenu,
-  SysthemeNavigationMenuList,
-  SysthemeNavigationMenuMobileTrigger,
-  SysthemeNavigationMenuPanel,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+} from "@/components/ui/adaptive-navigation-menu"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 import { SECTION_LINKS, type SectionId } from "./navbar-playground-sections"
@@ -184,26 +185,27 @@ export function PlaygroundResponsiveNavMenu({
   children,
 }: PlaygroundResponsiveNavMenuProps) {
   return (
-    <SysthemeNavigationMenu
+    <AdaptiveNavigationMenu
       aria-label={ariaLabel}
       responsive={NAV_MENU_RESPONSIVE}
+      sheetSurface={sheetSurface}
     >
-      <SysthemeNavigationMenuMobileTrigger
+      <AdaptiveNavigationMenuMobileTrigger
         render={<Button type="button" variant="outline" size="sm" />}
       >
         <MenuIcon aria-hidden="true" data-icon="inline-start" />
         <NavbarLabel>Menu</NavbarLabel>
-      </SysthemeNavigationMenuMobileTrigger>
-      <SysthemeNavigationMenuPanel>
+      </AdaptiveNavigationMenuMobileTrigger>
+      <AdaptiveNavigationMenuPanel>
         {header}
-        <SysthemeNavigationMenuList
+        <AdaptiveNavigationMenuList
           indicator={indicator}
           indicatorActivePolicy={indicatorActivePolicy}
         >
           {children}
-        </SysthemeNavigationMenuList>
+        </AdaptiveNavigationMenuList>
         {footer}
-      </SysthemeNavigationMenuPanel>
-    </SysthemeNavigationMenu>
+      </AdaptiveNavigationMenuPanel>
+    </AdaptiveNavigationMenu>
   )
 }

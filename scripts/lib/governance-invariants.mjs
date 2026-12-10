@@ -92,9 +92,9 @@ const ALLOWED_TIME_PACKAGE_SPECIFIERS = new Set([
 ])
 const ALLOWED_TIME_RANGE_DEMOS = new Set([
   "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-  "registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo.tsx",
+  "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
 ])
-const TIME_RANGE_MODULE_BASENAME_RE = /^(?:systheme-)?time-range-picker(?:-|\.)/
+const TIME_RANGE_MODULE_BASENAME_RE = /^(?:adaptive-)?time-range-picker(?:-|\.)/
 
 function getMemberKey(expr) {
   if (ts.isPropertyAccessExpression(expr)) {
@@ -1064,7 +1064,7 @@ export function validateTimePackageSubpathIsolation(
     ) {
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[time-package-subpath-isolation] Disallowed "@systheme/time/range" import in ${relPosix}:${line} — only time-range-picker* / systheme-time-range-picker* modules and their demos may import /range.`,
+        `[time-package-subpath-isolation] Disallowed "@systheme/time/range" import in ${relPosix}:${line} — only time-range-picker* / adaptive-time-range-picker* modules and their demos may import /range.`,
       )
     }
   }

@@ -44,19 +44,19 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  SysthemeNavigationMenu,
-  SysthemeNavigationMenuContent,
-  SysthemeNavigationMenuDrilldown,
-  SysthemeNavigationMenuHeader,
-  SysthemeNavigationMenuItem,
-  SysthemeNavigationMenuLink,
-  SysthemeNavigationMenuList,
-  SysthemeNavigationMenuMobileTrigger,
-  SysthemeNavigationMenuPanel,
-  SysthemeNavigationMenuPositioner,
-  SysthemeNavigationMenuTitle,
-  SysthemeNavigationMenuTrigger,
-} from "@/components/ui/systheme-navigation-menu"
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuContent,
+  AdaptiveNavigationMenuDrilldown,
+  AdaptiveNavigationMenuHeader,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+  AdaptiveNavigationMenuPositioner,
+  AdaptiveNavigationMenuTitle,
+  AdaptiveNavigationMenuTrigger,
+} from "@/components/ui/adaptive-navigation-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -84,6 +84,7 @@ import {
   scrollWindowTo,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 
 const THREE_WAY_MENU = {
   base: "drawer",
@@ -118,7 +119,7 @@ function WrappedCustomPositioner({
 }: {
   readonly testId?: string
 }) {
-  return <SysthemeNavigationMenuPositioner data-testid={testId} />
+  return <AdaptiveNavigationMenuPositioner data-testid={testId} />
 }
 
 afterEach(async () => {
@@ -150,44 +151,47 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
         <NavbarLayout>
           <Navbar data-testid="four-edge-navbar" aria-label={`Primary ${edge}`}>
             <NavbarContent>
-              <SysthemeNavigationMenu responsive={THREE_WAY_MENU}>
-                <SysthemeNavigationMenuMobileTrigger
+              <AdaptiveNavigationMenu
+                responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
+              >
+                <AdaptiveNavigationMenuMobileTrigger
                   render={<Button variant="outline" size="sm" />}
                 >
                   Menu
-                </SysthemeNavigationMenuMobileTrigger>
-                <SysthemeNavigationMenuPanel>
-                  <SysthemeNavigationMenuList
+                </AdaptiveNavigationMenuMobileTrigger>
+                <AdaptiveNavigationMenuPanel>
+                  <AdaptiveNavigationMenuList
                     data-testid="four-edge-menu-list"
                     indicator
                   >
-                    <SysthemeNavigationMenuItem value="products">
-                      <SysthemeNavigationMenuTrigger>
+                    <AdaptiveNavigationMenuItem value="products">
+                      <AdaptiveNavigationMenuTrigger>
                         <NavbarLabel>Products</NavbarLabel>
-                      </SysthemeNavigationMenuTrigger>
-                      <SysthemeNavigationMenuContent>
+                      </AdaptiveNavigationMenuTrigger>
+                      <AdaptiveNavigationMenuContent>
                         <div className="w-56 p-2">
-                          <SysthemeNavigationMenuLink
+                          <AdaptiveNavigationMenuLink
                             href="#analytics"
                             onClick={(event) => event.preventDefault()}
                           >
                             Analytics
-                          </SysthemeNavigationMenuLink>
+                          </AdaptiveNavigationMenuLink>
                         </div>
-                      </SysthemeNavigationMenuContent>
-                    </SysthemeNavigationMenuItem>
-                    <SysthemeNavigationMenuItem>
-                      <SysthemeNavigationMenuLink
+                      </AdaptiveNavigationMenuContent>
+                    </AdaptiveNavigationMenuItem>
+                    <AdaptiveNavigationMenuItem>
+                      <AdaptiveNavigationMenuLink
                         href="#pricing"
                         onClick={(event) => event.preventDefault()}
                       >
                         <NavbarLabel>Pricing</NavbarLabel>
-                      </SysthemeNavigationMenuLink>
-                    </SysthemeNavigationMenuItem>
-                  </SysthemeNavigationMenuList>
-                </SysthemeNavigationMenuPanel>
+                      </AdaptiveNavigationMenuLink>
+                    </AdaptiveNavigationMenuItem>
+                  </AdaptiveNavigationMenuList>
+                </AdaptiveNavigationMenuPanel>
                 {useCustomPositioner ? <WrappedCustomPositioner /> : null}
-              </SysthemeNavigationMenu>
+              </AdaptiveNavigationMenu>
             </NavbarContent>
           </Navbar>
           <NavbarInset>
@@ -260,29 +264,30 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     await rerender(
       <Navbar edge="top" behavior="static" landmark="banner">
         <NavbarContent>
-          <SysthemeNavigationMenu
+          <AdaptiveNavigationMenu
             aria-label="Static top sections"
             responsive={THREE_WAY_MENU}
+            sheetSurface={sheetSurface}
           >
-            <SysthemeNavigationMenuList>
-              <SysthemeNavigationMenuItem value="products">
-                <SysthemeNavigationMenuTrigger>
+            <AdaptiveNavigationMenuList>
+              <AdaptiveNavigationMenuItem value="products">
+                <AdaptiveNavigationMenuTrigger>
                   Products
-                </SysthemeNavigationMenuTrigger>
-                <SysthemeNavigationMenuContent>
+                </AdaptiveNavigationMenuTrigger>
+                <AdaptiveNavigationMenuContent>
                   <div className="w-56 p-2">
-                    <SysthemeNavigationMenuLink
+                    <AdaptiveNavigationMenuLink
                       href="#analytics"
                       onClick={(event) => event.preventDefault()}
                     >
                       Analytics
-                    </SysthemeNavigationMenuLink>
+                    </AdaptiveNavigationMenuLink>
                   </div>
-                </SysthemeNavigationMenuContent>
-              </SysthemeNavigationMenuItem>
-            </SysthemeNavigationMenuList>
-            <SysthemeNavigationMenuPositioner data-testid="static-custom-positioner" />
-          </SysthemeNavigationMenu>
+                </AdaptiveNavigationMenuContent>
+              </AdaptiveNavigationMenuItem>
+            </AdaptiveNavigationMenuList>
+            <AdaptiveNavigationMenuPositioner data-testid="static-custom-positioner" />
+          </AdaptiveNavigationMenu>
         </NavbarContent>
       </Navbar>,
     )
@@ -309,8 +314,8 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
       useDrilldown = false,
     ) => {
       const MenuRoot = useDrilldown
-        ? SysthemeNavigationMenuDrilldown
-        : SysthemeNavigationMenu
+        ? AdaptiveNavigationMenuDrilldown
+        : AdaptiveNavigationMenu
 
       return (
         <NavbarProvider
@@ -334,8 +339,11 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
             <Navbar data-testid="retractable-bar" aria-label={`Bar ${edge}`}>
               <NavbarContent>
                 <NavbarBrand>Acme</NavbarBrand>
-                <MenuRoot responsive={THREE_WAY_MENU}>
-                  <SysthemeNavigationMenuMobileTrigger
+                <MenuRoot
+                  responsive={THREE_WAY_MENU}
+                  sheetSurface={sheetSurface}
+                >
+                  <AdaptiveNavigationMenuMobileTrigger
                     render={
                       <Button
                         variant="outline"
@@ -346,39 +354,39 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
                   >
                     <MenuIcon data-icon="inline-start" aria-hidden="true" />
                     Menu
-                  </SysthemeNavigationMenuMobileTrigger>
-                  <SysthemeNavigationMenuPanel>
-                    <SysthemeNavigationMenuHeader>
-                      <SysthemeNavigationMenuTitle>
+                  </AdaptiveNavigationMenuMobileTrigger>
+                  <AdaptiveNavigationMenuPanel>
+                    <AdaptiveNavigationMenuHeader>
+                      <AdaptiveNavigationMenuTitle>
                         Navigation
-                      </SysthemeNavigationMenuTitle>
-                    </SysthemeNavigationMenuHeader>
-                    <SysthemeNavigationMenuList>
-                      <SysthemeNavigationMenuItem value="products">
-                        <SysthemeNavigationMenuTrigger>
+                      </AdaptiveNavigationMenuTitle>
+                    </AdaptiveNavigationMenuHeader>
+                    <AdaptiveNavigationMenuList>
+                      <AdaptiveNavigationMenuItem value="products">
+                        <AdaptiveNavigationMenuTrigger>
                           Products
-                        </SysthemeNavigationMenuTrigger>
-                        <SysthemeNavigationMenuContent>
+                        </AdaptiveNavigationMenuTrigger>
+                        <AdaptiveNavigationMenuContent>
                           <div className="w-56 p-2">
-                            <SysthemeNavigationMenuLink
+                            <AdaptiveNavigationMenuLink
                               href="#analytics"
                               onClick={(event) => event.preventDefault()}
                             >
                               Analytics
-                            </SysthemeNavigationMenuLink>
+                            </AdaptiveNavigationMenuLink>
                           </div>
-                        </SysthemeNavigationMenuContent>
-                      </SysthemeNavigationMenuItem>
-                      <SysthemeNavigationMenuItem>
-                        <SysthemeNavigationMenuLink
+                        </AdaptiveNavigationMenuContent>
+                      </AdaptiveNavigationMenuItem>
+                      <AdaptiveNavigationMenuItem>
+                        <AdaptiveNavigationMenuLink
                           href="#pricing"
                           onClick={(event) => event.preventDefault()}
                         >
                           Pricing
-                        </SysthemeNavigationMenuLink>
-                      </SysthemeNavigationMenuItem>
-                    </SysthemeNavigationMenuList>
-                  </SysthemeNavigationMenuPanel>
+                        </AdaptiveNavigationMenuLink>
+                      </AdaptiveNavigationMenuItem>
+                    </AdaptiveNavigationMenuList>
+                  </AdaptiveNavigationMenuPanel>
                 </MenuRoot>
               </NavbarContent>
             </Navbar>
@@ -468,59 +476,62 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
           <Navbar data-testid="outer-nav-bar" aria-label="Primary">
             <NavbarContent>
               <NavbarBrand>Acme</NavbarBrand>
-              <SysthemeNavigationMenu
+              <AdaptiveNavigationMenu
                 data-testid="unlabelled-dedup-menu"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
-                <SysthemeNavigationMenuList>
-                  <SysthemeNavigationMenuItem>
-                    <SysthemeNavigationMenuLink
+                <AdaptiveNavigationMenuList>
+                  <AdaptiveNavigationMenuItem>
+                    <AdaptiveNavigationMenuLink
                       href="#overview"
                       onClick={(event) => event.preventDefault()}
                     >
                       Overview
-                    </SysthemeNavigationMenuLink>
-                  </SysthemeNavigationMenuItem>
-                </SysthemeNavigationMenuList>
-              </SysthemeNavigationMenu>
+                    </AdaptiveNavigationMenuLink>
+                  </AdaptiveNavigationMenuItem>
+                </AdaptiveNavigationMenuList>
+              </AdaptiveNavigationMenu>
 
-              <SysthemeNavigationMenu
+              <AdaptiveNavigationMenu
                 data-testid="labelled-dedup-menu"
                 aria-label="Product sections"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
-                <SysthemeNavigationMenuList>
-                  <SysthemeNavigationMenuItem>
-                    <SysthemeNavigationMenuLink
+                <AdaptiveNavigationMenuList>
+                  <AdaptiveNavigationMenuItem>
+                    <AdaptiveNavigationMenuLink
                       href="#docs"
                       onClick={(event) => event.preventDefault()}
                     >
                       Docs
-                    </SysthemeNavigationMenuLink>
-                  </SysthemeNavigationMenuItem>
-                </SysthemeNavigationMenuList>
-              </SysthemeNavigationMenu>
+                    </AdaptiveNavigationMenuLink>
+                  </AdaptiveNavigationMenuItem>
+                </AdaptiveNavigationMenuList>
+              </AdaptiveNavigationMenu>
             </NavbarContent>
           </Navbar>
           <NavbarInset>
             <main className="p-8">
               <h1>Landmark Deduplication Verification</h1>
-              <SysthemeNavigationMenu
+              <AdaptiveNavigationMenu
                 data-testid="standalone-main-menu"
                 aria-label="In-page sections"
                 responsive={THREE_WAY_MENU}
+                sheetSurface={sheetSurface}
               >
-                <SysthemeNavigationMenuList>
-                  <SysthemeNavigationMenuItem>
-                    <SysthemeNavigationMenuLink
+                <AdaptiveNavigationMenuList>
+                  <AdaptiveNavigationMenuItem>
+                    <AdaptiveNavigationMenuLink
                       href="#api"
                       onClick={(event) => event.preventDefault()}
                     >
                       API Reference
-                    </SysthemeNavigationMenuLink>
-                  </SysthemeNavigationMenuItem>
-                </SysthemeNavigationMenuList>
-              </SysthemeNavigationMenu>
+                    </AdaptiveNavigationMenuLink>
+                  </AdaptiveNavigationMenuItem>
+                </AdaptiveNavigationMenuList>
+              </AdaptiveNavigationMenu>
             </main>
           </NavbarInset>
         </NavbarLayout>

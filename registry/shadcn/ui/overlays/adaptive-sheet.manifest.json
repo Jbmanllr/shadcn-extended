@@ -1,0 +1,30 @@
+{
+  "name": "adaptive-sheet",
+  "type": "registry:ui",
+  "title": "Adaptive Sheet",
+  "description": "Responsive adaptive sheet across Sheet and Drawer defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and automatic 0 B detached handle support.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "Jbmanllr/systheme/drawer-surface",
+    "Jbmanllr/systheme/sheet-surface",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/runtime-primitives",
+    "Jbmanllr/systheme/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/overlays/adaptive-sheet.tsx",
+      "type": "registry:ui",
+      "target": "@ui/adaptive-sheet.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "sheet"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<AdaptiveSheet responsive={{ md: \"sheet-left\" }}>`). Adapts across `sheet-surface` and `drawer-surface` with `0 B` stock `Dialog`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

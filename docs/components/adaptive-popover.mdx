@@ -1,0 +1,383 @@
+---
+title: Adaptive Popover
+description: 3-way responsive popover adapting across Popover, Drawer, and Sheet by Breakpoint with per-Surface modal defaults and anchored handles.
+component: adaptive-popover
+related:
+  - adaptive-dialog
+  - adaptive-sheet
+  - adaptive-hover-card
+  - hybrid-tooltip
+---
+
+<ComponentPreview name="adaptive-popover-demo" />
+
+## When to use
+
+### Use when
+
+- You need a trigger-anchored floating panel on desktop (**Popover** **Native Surface**) that escalates into a full **Drawer** or **Sheet** on smaller **Breakpoints**.
+- You want non-modal floating behavior on `"popover"` (`modal={false}`) alongside modal **Drawer** and **Sheet** behavior on touch viewports by default.
+- You want positioning props (`align`, `side`, `sideOffset`) and hover-open props (`openOnHover`, `delay`) cleanly isolated to `"popover"` without colliding with **Sheet** or **Drawer** edges.
+
+### Avoid when
+
+- You need a centered dialog unrelated to a specific trigger anchor—use `AdaptiveDialog`.
+- You need a hover-first entity or `<a href>` link preview—use `AdaptiveHoverCard`.
+- You only need a compact text infotip—use `HybridTooltip`.
+
+## Installation
+
+<InstallTabs name="adaptive-popover" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Official host primitives (`popover`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+
+Base UI recommends adding the following peer CSS rules to your application's global stylesheet for reliable iOS Safari stacking and backdrop isolation:
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+Runnable demo:
+
+<InstallTabs name="adaptive-popover-demo" />
+
+## Usage
+
+```tsx
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  AdaptivePopover,
+  AdaptivePopoverBody,
+  AdaptivePopoverClose,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverFooter,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function Example() {
+  return (
+    <AdaptivePopover
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptivePopoverTrigger render={<Button variant="outline" />}>
+        Dimensions
+      </AdaptivePopoverTrigger>
+      <AdaptivePopoverContent align="start" sideOffset={6}>
+        <AdaptivePopoverHeader>
+          <AdaptivePopoverTitle>Dimensions</AdaptivePopoverTitle>
+          <AdaptivePopoverDescription>
+            Set the dimensions for the layer.
+          </AdaptivePopoverDescription>
+        </AdaptivePopoverHeader>
+        <AdaptivePopoverBody>
+          <Input defaultValue="100%" aria-label="Width" />
+        </AdaptivePopoverBody>
+        <AdaptivePopoverFooter>
+          <AdaptivePopoverClose render={<Button variant="outline" />}>
+            Done
+          </AdaptivePopoverClose>
+        </AdaptivePopoverFooter>
+      </AdaptivePopoverContent>
+    </AdaptivePopover>
+  )
+}
+```
+
+## Composition
+
+```text
+AdaptivePopover
+├── AdaptivePopoverTrigger
+└── AdaptivePopoverContent
+    ├── AdaptivePopoverHeader
+    │   ├── AdaptivePopoverTitle
+    │   └── AdaptivePopoverDescription
+    ├── AdaptivePopoverBody
+    └── AdaptivePopoverFooter
+        └── AdaptivePopoverClose
+```
+
+## Examples
+
+### Controlled Form Inputs Across Breakpoints
+
+Keep form input state above `<AdaptivePopoverContent>` so edits persist across live **Breakpoint** transitions between **Drawer**, **Sheet**, and **Popover**.
+
+```tsx
+"use client"
+
+import { useId, useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  AdaptivePopover,
+  AdaptivePopoverBody,
+  AdaptivePopoverClose,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverFooter,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function DimensionsPopover() {
+  const [width, setWidth] = useState("100%")
+  const [height, setHeight] = useState("25px")
+  const id = useId()
+
+  return (
+    <AdaptivePopover
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptivePopoverTrigger render={<Button variant="outline" />}>
+        Dimensions
+      </AdaptivePopoverTrigger>
+      <AdaptivePopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        className="lg:w-80"
+      >
+        <AdaptivePopoverHeader>
+          <AdaptivePopoverTitle>Dimensions</AdaptivePopoverTitle>
+          <AdaptivePopoverDescription>
+            Set the dimensions for the layer.
+          </AdaptivePopoverDescription>
+        </AdaptivePopoverHeader>
+        <AdaptivePopoverBody>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={`${id}-width`}>Width</FieldLabel>
+              <Input
+                id={`${id}-width`}
+                name="width"
+                value={width}
+                onChange={(event) => setWidth(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-height`}>Height</FieldLabel>
+              <Input
+                id={`${id}-height`}
+                name="height"
+                value={height}
+                onChange={(event) => setHeight(event.target.value)}
+              />
+            </Field>
+          </FieldGroup>
+        </AdaptivePopoverBody>
+        <AdaptivePopoverFooter>
+          <AdaptivePopoverClose render={<Button variant="outline" />}>
+            Done
+          </AdaptivePopoverClose>
+        </AdaptivePopoverFooter>
+      </AdaptivePopoverContent>
+    </AdaptivePopover>
+  )
+}
+```
+
+### Anchored Detached Handle & Modal Popover
+
+Use `createAdaptiveOverlayHandle<Payload>()` with `id` on each trigger so the anchored `"popover"` **Native Surface** positions against the active trigger. When `modal` is enabled on `"popover"`, mount `AdaptivePopoverClose` inside content.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  AdaptivePopover,
+  AdaptivePopoverBody,
+  AdaptivePopoverClose,
+  AdaptivePopoverContent,
+  AdaptivePopoverDescription,
+  AdaptivePopoverFooter,
+  AdaptivePopoverHeader,
+  AdaptivePopoverTitle,
+  AdaptivePopoverTrigger,
+} from "@/components/ui/adaptive-popover"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
+
+export function AnchoredDetachedPopover() {
+  const [handle] = useState(() =>
+    createAdaptiveOverlayHandle<{ readonly label: string }>(),
+  )
+
+  return (
+    <>
+      <div className="flex gap-2">
+        <AdaptivePopoverTrigger
+          handle={handle}
+          id="filter-status"
+          payload={{ label: "Status" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          Status
+        </AdaptivePopoverTrigger>
+        <AdaptivePopoverTrigger
+          handle={handle}
+          id="filter-owner"
+          payload={{ label: "Owner" }}
+          render={<Button variant="outline" size="sm" />}
+        >
+          Owner
+        </AdaptivePopoverTrigger>
+      </div>
+
+      <AdaptivePopover handle={handle} modal={true}>
+        {({ payload }) => (
+          <AdaptivePopoverContent>
+            <AdaptivePopoverHeader>
+              <AdaptivePopoverTitle>
+                Filter by {payload?.label ?? "attribute"}
+              </AdaptivePopoverTitle>
+              <AdaptivePopoverDescription>
+                Shared anchored popover across triggers.
+              </AdaptivePopoverDescription>
+            </AdaptivePopoverHeader>
+            <AdaptivePopoverBody>
+              Select filter options here.
+            </AdaptivePopoverBody>
+            <AdaptivePopoverFooter>
+              <AdaptivePopoverClose render={<Button variant="outline" />}>
+                Done
+              </AdaptivePopoverClose>
+            </AdaptivePopoverFooter>
+          </AdaptivePopoverContent>
+        )}
+      </AdaptivePopover>
+    </>
+  )
+}
+```
+
+## Surface & Responsive Behavior
+
+### The `responsive` Prop & Resolution Cascade
+
+`responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** map over `"popover" | "drawer" | "sheet"` (plus canonical hyphenated `"drawer-<edge>"` / `"sheet-<edge>"` literals):
+
+- **Omitted (`undefined`)**: uses `responsiveConfig.defaultResponsive` (`"md"` by default, editable in `@/lib/responsive-config.ts` or overridable per subtree via `<ResponsiveProvider>`).
+- **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"popover"` **Native Surface** at `md` and above.
+- **Locked Native Surface (`responsive="base"`)**: renders `"popover"` at every **Breakpoint** with zero `matchMedia` listeners.
+- **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface** (**Drawer** with `defaultEdge.drawer`).
+- **No cross-Surface Edge Direction bleed**: switching from `"drawer"` to `"sheet"` without an explicit **Edge Direction** suffix resets to **Sheet**'s configured default **Edge Direction** (`"right"`).
+
+### Surface, Edge Direction & Host Primitive Boundaries
+
+Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer"` and `"sheet"` via canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`); TypeScript rejects attaching an **Edge Direction** to `"popover"`:
+
+- **Positioning & hover prop isolation**: `Popover` positioning props (`align`, `alignOffset`, `side`, `sideOffset`) on `AdaptivePopoverContent` and hover props (`openOnHover`, `delay`, `closeDelay`) on `AdaptivePopoverTrigger` apply strictly on `"popover"` and are stripped on **Drawer** and **Sheet** so they never collide with **Sheet**'s viewport **Edge Direction**.
+- **Per-Surface `modal` defaults**: defaults to `{ popover: false, drawer: true, sheet: true }`, overridable with a scalar (`boolean | "trap-focus"`) or partial per-**Surface** map.
+- **Modal `"popover"` close control**: `AdaptivePopoverClose` renders Base UI's `Popover.Close` on `"popover"` (and `DrawerClose` / `SheetClose` on adapted **Surfaces**). When `modal !== false` on `"popover"`, mount `AdaptivePopoverClose` inside `AdaptivePopoverContent` (a dev-only warning fires if omitted).
+- **Detached handle anchor safety**: `createAdaptiveOverlayHandle<Payload>()` supports anchored `handle.open(triggerId)` across all 3 **Surfaces**. On the anchored `"popover"` **Native Surface**, unanchored calls (`open(null)` / `openWithPayload(payload)`) fall back to a lone mounted trigger or close gracefully with a dev warning rather than throwing.
+- **Mobile Drawer hygiene**: when resolved to `"drawer"`, `AdaptivePopover` unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** with a scrollable inner container (`min-h-0 flex-1`) and CSS-gated bottom clearance (`max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`).
+- **Unmodified host wrapping & missing stock sub-part fill (ADR-0002)**: wraps `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched, importing `Popover.Close` directly from `@base-ui/react/popover` because stock `shadcn/ui` `Popover` does not export a close wrapper. `Portal`, `Overlay`, and `Arrow` are intentionally omitted.
+- **Non-modal & `trap-focus` Sheet CSS `:has(~)` (ADR-0015 / ADR-0018)**: opt-in **Sheet** always renders 100% unmodified host `<SheetContent>`, stamping `data-non-modal=""` whenever `modal !== true` so `sheet-surface`'s manifest `"css"` `:has(~)` rule hides stock `SheetOverlay` cleanly across all presets.
+- **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on `"left"` | `"right"`.
+
+### Opt-In `sheetSurface` (`0 B` Sheet Default)
+
+By default, the component bundles only its **Native Surface** and **Drawer** (`0 B` stock `Sheet` and `0 B` `sheet-surface`). Passing `sheetSurface={sheetSurface}` opts into 3-way **Sheet** adaptation.
+
+- **Compile-time narrowing:** Omitting `sheetSurface` keeps `0 B` stock `Sheet` in your bundle and causes TypeScript to reject `"sheet"` / `"sheet-*"` values in `responsive` (or `coarseSurface`) as well as `sheetProps`.
+- **3-way opt-in:** Install `sheet-surface` (`pnpm dlx shadcn@latest add @systheme/sheet-surface`) and pass `sheetSurface={sheetSurface}` from `@/components/ui/sheet-surface` on the root component to unlock `"sheet"` / `"sheet-*"` and `sheetProps`.
+- **Runtime fallback:** If a global `<ResponsiveProvider defaultResponsive={...}>` or untyped JavaScript resolves `"sheet"` without `sheetSurface`, the component emits a single deduplicated dev warning and falls back cleanly to the **Default Fallback Surface** (`"drawer"`).
+
+## API Reference
+
+### `AdaptivePopover`
+
+Root controller accepting `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `handle`, `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/adaptive-popover.tsx"
+  name="AdaptivePopoverProps"
+/>
+
+### `AdaptivePopoverTrigger`
+
+Preserves Base UI `render` and `nativeButton`; accepts `openOnHover`, `delay`, `closeDelay` (applied strictly on `"popover"`), plus detached `handle` / `id` / `payload`.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/adaptive-popover.tsx"
+  name="AdaptivePopoverTriggerProps"
+/>
+
+### `AdaptivePopoverContent`
+
+Accepts `align`, `alignOffset`, `side`, `sideOffset` (applied strictly on `"popover"`), `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` (defaults to `true` on `"sheet"` and `false` on `"drawer"`), `closeIcon`, and `innerClassName` (merged onto the inner scrollable shell strictly on **Drawer** and **Sheet**, never leaked onto host `PopoverContent`).
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/adaptive-popover.tsx"
+  name="AdaptivePopoverContentProps"
+/>
+
+### `AdaptivePopoverFooter`
+
+Normalized footer across all 3 **Surfaces** with opt-in `showCloseButton`.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/adaptive-popover.tsx"
+  name="AdaptivePopoverFooterProps"
+/>
+
+### Structural Slots
+
+| Part                         | Role                         | Props Base                           | Notes                                                                                                                                    |
+| ---------------------------- | ---------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdaptivePopoverHeader`      | Header region                | `ComponentProps<"div">`              | Adapts across `"popover"`, `"drawer"`, and `"sheet"`.                                                                                    |
+| `AdaptivePopoverTitle`       | Heading (`aria-labelledby`)  | `PopoverPrimitive.Title.Props`       | Mount visible or `sr-only`, or pass `aria-label` / `aria-labelledby`.                                                                    |
+| `AdaptivePopoverDescription` | Summary (`aria-describedby`) | `PopoverPrimitive.Description.Props` | Synced across all 3 **Surfaces**.                                                                                                        |
+| `AdaptivePopoverBody`        | Scrollable body              | `ComponentProps<"div">`              | Matches `AdaptiveDialogBody` / `AdaptiveSheetBody` geometry on **Sheet**, `px-4 py-4` on **Drawer**, zero double-padding on `"popover"`. |
+| `AdaptivePopoverClose`       | Dismiss control              | `PopoverPrimitive.Close.Props`       | Delegates to `Popover.Close`, `DrawerClose`, or `SheetClose`.                                                                            |
+
+## Data Attributes
+
+| Attribute        | Target                                                            | Values                                                                                                | Description                                                                                |
+| ---------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `data-surface`   | Trigger, Content, Header, Body, Footer, Title, Description, Close | `"popover" \| "drawer" \| "sheet"`                                                                    | Active resolved **Surface**.                                                               |
+| `data-edge`      | Adapted parts                                                     | `"bottom" \| "top" \| "left" \| "right"`                                                              | Resolved **Edge Direction** on **Drawer** and **Sheet**.                                   |
+| `data-non-modal` | Content (**Sheet**)                                               | `""`                                                                                                  | Stamped whenever `modal !== true` on **Sheet** so manifest CSS hides stock `SheetOverlay`. |
+| `data-has-close` | Header (**Drawer**, **Sheet**)                                    | `""`                                                                                                  | Stamped when a corner close button is active.                                              |
+| `data-slot`      | Body, Footer, Close, inner shell                                  | `"adaptive-popover-body"`, `"adaptive-popover-footer"`, `"adaptive-popover-inner"`, `"popover-close"` | Structural slot markers paired with host `data-slot` tokens.                               |
+
+## Keyboard Interactions
+
+| Key                     | Interaction                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tab` / `Shift` + `Tab` | Moves focus between interactive controls inside the popover, **Drawer**, or **Sheet** (trapped when `modal={true}` or `modal="trap-focus"`). |
+| `Enter` / `Space`       | Toggles `AdaptivePopoverTrigger` or activates focused buttons inside the content.                                                            |
+| `Escape`                | Dismisses the open **Popover**, **Drawer**, or **Sheet** unless canceled in `onOpenChange`.                                                  |
+
+## Accessibility, Motion & RTL
+
+- **3-tier i18n-safe accessible naming**: provide `AdaptivePopoverTitle` (visible or `className="sr-only"`), or `aria-label` / `aria-labelledby` on `AdaptivePopoverContent`. A dev-only warning fires when an open **Drawer**, **Sheet**, or modal **Popover** lacks an accessible name, without injecting hardcoded English text.
+- **Reduced motion**: applies `motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none` across `"popover"`, `"drawer"`, and `"sheet"`.
+- **Touch targets & RTL**: opt-in `showCloseButton={{ drawer: true }}` renders a `>= 44×44px` hit-area close control with logical inline-end RTL alignment across adapted **Surfaces**.
+
+## Related
+
+<RelatedComponents />

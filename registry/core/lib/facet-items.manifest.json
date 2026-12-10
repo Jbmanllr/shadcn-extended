@@ -12,7 +12,7 @@
     }
   ],
   "categories": ["filters", "picker", "combobox"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library shared by `faceted-filter`, `use-async-facet-items`, `use-virtual-facet-list`, `systheme-faceted-filter`, `responsive-filters-context`, and `systheme-filters`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library shared by `faceted-filter`, `use-async-facet-items`, `use-virtual-facet-list`, `adaptive-faceted-filter`, `responsive-filters-context`, and `adaptive-filters`.",
   "meta": {
     "base": "base",
     "tier": 2

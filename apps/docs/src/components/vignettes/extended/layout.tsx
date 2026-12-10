@@ -1,0 +1,68 @@
+import type { ReactNode } from "react"
+
+export const LAYOUT_VIGNETTE_SLUGS = ["adaptive", "by-input"] as const
+
+export type LayoutVignetteSlug = (typeof LAYOUT_VIGNETTE_SLUGS)[number]
+
+const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
+  {
+    adaptive: () => (
+      <div className="flex w-[88%] items-stretch gap-2">
+        <div className="cn-card flex w-[38%] flex-col gap-1.5 p-2 shadow-xs">
+          <span className="cn-badge cn-badge-variant-outline w-fit text-[8px]">
+            base
+          </span>
+          <div className="h-2.5 rounded-xs bg-muted" />
+          <div className="h-2.5 rounded-xs bg-muted" />
+        </div>
+        <div className="cn-card flex flex-1 flex-col gap-1.5 p-2 shadow-xs">
+          <div className="flex items-center justify-between gap-1">
+            <span className="cn-badge cn-badge-variant-secondary text-[8px]">
+              md+
+            </span>
+            <span className="font-mono text-[8px] text-muted-foreground">
+              0 B UI
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            <div className="h-2 rounded-xs bg-primary/20" />
+            <div className="h-2 rounded-xs bg-muted" />
+            <div className="h-2 rounded-xs bg-muted" />
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            <div className="h-2 rounded-xs bg-muted" />
+            <div className="h-2 rounded-xs bg-muted" />
+            <div className="h-2 rounded-xs bg-muted" />
+          </div>
+        </div>
+      </div>
+    ),
+
+    "by-input": () => (
+      <div className="flex w-[88%] flex-col gap-2">
+        <div className="cn-card flex items-center justify-between gap-2 px-2.5 py-1.5 shadow-xs">
+          <span className="text-[9.5px] font-medium text-foreground">Fine</span>
+          <span className="rounded-xs border border-border bg-muted px-1.5 py-0.5 font-mono text-[8px] text-foreground">
+            ⌘S
+          </span>
+        </div>
+        <div className="cn-card flex items-center justify-between gap-2 px-2.5 py-2 shadow-xs">
+          <span className="text-[9.5px] font-medium text-foreground">
+            Coarse
+          </span>
+          <span className="cn-button cn-button-variant-default inline-flex h-5 items-center px-2 text-[8.5px]">
+            Tap 44px
+          </span>
+        </div>
+      </div>
+    ),
+  }
+
+export function LayoutVignette({
+  name,
+}: {
+  readonly name: LayoutVignetteSlug
+}) {
+  const renderVignette = LAYOUT_VIGNETTES[name]
+  return <>{renderVignette()}</>
+}

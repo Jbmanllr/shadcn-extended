@@ -233,6 +233,7 @@ export type PickerShellContentProps = ComponentProps<typeof PopoverContent>
 export function PickerShellContent({
   align = "start",
   sideOffset = 4,
+  finalFocus,
   className,
   render,
   ref,
@@ -266,6 +267,7 @@ export function PickerShellContent({
       data-surface={chrome.state.surface}
       align={align}
       sideOffset={sideOffset}
+      finalFocus={finalFocus ?? chrome.meta.finalFocus}
       className={resolvedClassName}
       render={resolvedRender}
       {...props}
@@ -1319,6 +1321,7 @@ export {
   type PickerShellChromeContextValue,
   type PickerShellContextValue,
   type PickerShellFamilyConfig,
+  type PickerShellFinalFocus,
   type PickerShellMeta,
   type PickerShellOverlayRenderProps,
   type PickerShellPartKind,

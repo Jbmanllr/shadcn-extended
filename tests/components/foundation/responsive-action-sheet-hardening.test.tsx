@@ -6,41 +6,43 @@ import { page, userEvent } from "vitest/browser"
 import { Button } from "@/components/ui/button"
 import { Drawer } from "@/components/ui/drawer"
 import {
+  useActionSheetShowCloseButton,
+  useActionSheetSlotActions,
+  useActionSheetSlotElements,
+} from "@/components/ui/action-sheet-core"
+import { ActionSheetItem } from "@/components/ui/action-sheet-items"
+import {
+  ActionSheetSheetRoot,
+  actionSheetSheetSurface,
+} from "@/components/ui/action-sheet-sheet-surface"
+import {
+  DrilldownProvider,
+  useDrilldownController,
+  useOptionalDrilldownStore,
+} from "@/components/ui/responsive-drilldown"
+import {
   ActionSheetDescription,
   ActionSheetFooter,
   ActionSheetHeader,
-  ActionSheetItem,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
-  useMenuAdaptedOpenChangeHandlers,
-} from "@/components/ui/responsive-action-sheet"
+} from "../../setup/action-sheet-test-wrappers"
 import {
-  DrilldownProvider,
-  useDrilldownController,
-  useOptionalDrilldownHost,
-  useOptionalDrilldownStore,
-} from "@/components/ui/responsive-drilldown"
-import {
-  SysthemeDropdownMenu,
-  SysthemeDropdownMenuContent,
-  SysthemeDropdownMenuHeader,
-  SysthemeDropdownMenuItem,
-  SysthemeDropdownMenuSub,
-  SysthemeDropdownMenuSubContent,
-  SysthemeDropdownMenuSubTrigger,
-  SysthemeDropdownMenuTitle,
-  SysthemeDropdownMenuTrigger,
-} from "@/components/ui/systheme-dropdown-menu"
-import {
-  useOverlayShowCloseButton,
-  useOverlaySlotActions,
-  useOverlaySlotElements,
-  type ResponsiveOverlayPrimitiveActions,
-} from "@/components/ui/responsive-overlay"
+  AdaptiveDropdownMenu,
+  AdaptiveDropdownMenuContent,
+  AdaptiveDropdownMenuHeader,
+  AdaptiveDropdownMenuItem,
+  AdaptiveDropdownMenuSub,
+  AdaptiveDropdownMenuSubContent,
+  AdaptiveDropdownMenuSubTrigger,
+  AdaptiveDropdownMenuTitle,
+  AdaptiveDropdownMenuTrigger,
+} from "@/components/ui/adaptive-dropdown-menu"
+import type { OverlaySurfacePrimitiveActions } from "@/lib/overlay-surface-contract"
 import { Sheet } from "@/components/ui/sheet"
 import { runAxe } from "../../setup/axe"
 import {
@@ -362,8 +364,8 @@ describe("ActionSheet hardening (browser)", () => {
     const elementsProbeRenders = vi.fn()
 
     function SlotConfigProbe() {
-      const showClose = useOverlayShowCloseButton()
-      const actions = useOverlaySlotActions()
+      const showClose = useActionSheetShowCloseButton()
+      const actions = useActionSheetSlotActions()
       configProbeRenders({
         showClose,
         hasRegisterLeading: actions?.registerLeading !== undefined,
@@ -373,7 +375,7 @@ describe("ActionSheet hardening (browser)", () => {
     }
 
     function SlotElementsProbe() {
-      const elements = useOverlaySlotElements()
+      const elements = useActionSheetSlotElements()
       elementsProbeRenders(elements?.leadingSlot !== null)
       return null
     }
@@ -497,7 +499,7 @@ describe("ActionSheet hardening (browser)", () => {
       await page.viewport(surface === "drawer" ? 390 : 768, 844)
       const completeCalls: boolean[] = []
       const subActionsRef: {
-        current: ResponsiveOverlayPrimitiveActions | null
+        current: OverlaySurfacePrimitiveActions | null
       } = { current: null }
 
       function SubLifecycleFixture() {
@@ -593,24 +595,19 @@ describe("ActionSheet hardening (browser)", () => {
     // 1. StrictMode remount with defaultOpen Sheet ActionSheetSub + Escape 1-level pop + focus return
     function StrictDefaultOpenSheetFixture() {
       const [sheetOpen, setSheetOpen] = useState(true)
-      const drilldown = useDrilldownController()
-      const { handleSheetOpenChange } = useMenuAdaptedOpenChangeHandlers({
-        disabled: false,
-        drilldownController: drilldown,
-        onOpenChange: (nextOpen) => setSheetOpen(nextOpen),
-        isOpenControlled: true,
-        open: sheetOpen,
-      })
 
       return (
         <ResponsiveMenuProvider
           surface="sheet"
           edge="right"
           open={sheetOpen}
-          drilldownController={drilldown}
           closeAll={() => setSheetOpen(false)}
         >
-          <Sheet open={sheetOpen} onOpenChange={handleSheetOpenChange}>
+          <ActionSheetSheetRoot
+            open={sheetOpen}
+            isOpenControlled
+            onOpenChange={(nextOpen) => setSheetOpen(nextOpen)}
+          >
             <ActionSheetSurfaceContent surface="sheet">
               <ActionSheetItem>Root Edit</ActionSheetItem>
               <ActionSheetSub id="share-default" title="Share" defaultOpen>
@@ -622,7 +619,7 @@ describe("ActionSheet hardening (browser)", () => {
                 </ActionSheetSubContent>
               </ActionSheetSub>
             </ActionSheetSurfaceContent>
-          </Sheet>
+          </ActionSheetSheetRoot>
         </ResponsiveMenuProvider>
       )
     }
@@ -667,14 +664,6 @@ describe("ActionSheet hardening (browser)", () => {
     // 2. StrictMode remount with controlled open={true} -> false -> true on Sheet ActionSheetSub
     function StrictControlledSubFixture() {
       const [subOpen, setSubOpen] = useState(true)
-      const drilldown = useDrilldownController()
-      const { handleSheetOpenChange } = useMenuAdaptedOpenChangeHandlers({
-        disabled: false,
-        drilldownController: drilldown,
-        onOpenChange: () => {},
-        isOpenControlled: true,
-        open: true,
-      })
 
       return (
         <div>
@@ -685,13 +674,8 @@ describe("ActionSheet hardening (browser)", () => {
           >
             Toggle Sub
           </button>
-          <ResponsiveMenuProvider
-            surface="sheet"
-            edge="right"
-            open
-            drilldownController={drilldown}
-          >
-            <Sheet open onOpenChange={handleSheetOpenChange}>
+          <ResponsiveMenuProvider surface="sheet" edge="right" open>
+            <ActionSheetSheetRoot open isOpenControlled onOpenChange={() => {}}>
               <ActionSheetSurfaceContent surface="sheet">
                 <ActionSheetItem>Root Item</ActionSheetItem>
                 <ActionSheetSub
@@ -708,7 +692,7 @@ describe("ActionSheet hardening (browser)", () => {
                   </ActionSheetSubContent>
                 </ActionSheetSub>
               </ActionSheetSurfaceContent>
-            </Sheet>
+            </ActionSheetSheetRoot>
           </ResponsiveMenuProvider>
         </div>
       )
@@ -738,15 +722,12 @@ describe("ActionSheet hardening (browser)", () => {
     }
 
     // 3. Flat & standalone ActionSheetSurfaceContent surface="sheet" without ResponsiveMenuProvider:
-    // mounts passively with DrilldownHostContext and null store when no submenu is present,
-    // and lazily allocates the store once an ActionSheetSub mounts.
+    // renders an isolated DrilldownProvider with depth 0 on flat menus and supports submenu navigation.
     function SheetHostProbe() {
-      const host = useOptionalDrilldownHost()
       const store = useOptionalDrilldownStore()
       return (
         <output
           data-testid="sheet-host-probe"
-          data-has-host={String(host !== null)}
           data-has-store={String(store !== null)}
         />
       )
@@ -778,8 +759,7 @@ describe("ActionSheet hardening (browser)", () => {
       const slotPanel = document.querySelector<HTMLElement>(
         '[data-slot="drilldown-slot"]',
       )!
-      expect(probe.dataset.hasHost).toBe("true")
-      expect(probe.dataset.hasStore).toBe("false")
+      expect(probe.dataset.hasStore).toBe("true")
       expect(drilldown.dataset.depth).toBe("0")
       expect(rootPanel.hidden).toBe(false)
       expect(slotPanel.hidden).toBe(true)
@@ -810,7 +790,6 @@ describe("ActionSheet hardening (browser)", () => {
       const standaloneProbe = document.querySelector<HTMLElement>(
         '[data-testid="sheet-host-probe"]',
       )!
-      expect(standaloneProbe.dataset.hasHost).toBe("true")
       expect(standaloneProbe.dataset.hasStore).toBe("true")
       await page.getByRole("menuitem", { name: "More" }).click()
       await expect
@@ -838,29 +817,33 @@ describe("ActionSheet hardening (browser)", () => {
           controlledSectionId="outer-facet"
           hasRootHeading={false}
         >
-          <SysthemeDropdownMenu responsive={{ base: "sheet" }} defaultOpen>
-            <SysthemeDropdownMenuTrigger render={<Button variant="outline" />}>
+          <AdaptiveDropdownMenu
+            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: "sheet" }}
+            defaultOpen
+          >
+            <AdaptiveDropdownMenuTrigger render={<Button variant="outline" />}>
               Inner Actions
-            </SysthemeDropdownMenuTrigger>
-            <SysthemeDropdownMenuContent>
-              <SysthemeDropdownMenuHeader>
-                <SysthemeDropdownMenuTitle>
+            </AdaptiveDropdownMenuTrigger>
+            <AdaptiveDropdownMenuContent>
+              <AdaptiveDropdownMenuHeader>
+                <AdaptiveDropdownMenuTitle>
                   Inner Menu
-                </SysthemeDropdownMenuTitle>
-              </SysthemeDropdownMenuHeader>
-              <SysthemeDropdownMenuItem>Edit</SysthemeDropdownMenuItem>
-              <SysthemeDropdownMenuSub id="inner-sub" title="Inner Sub">
-                <SysthemeDropdownMenuSubTrigger>
+                </AdaptiveDropdownMenuTitle>
+              </AdaptiveDropdownMenuHeader>
+              <AdaptiveDropdownMenuItem>Edit</AdaptiveDropdownMenuItem>
+              <AdaptiveDropdownMenuSub id="inner-sub" title="Inner Sub">
+                <AdaptiveDropdownMenuSubTrigger>
                   Inner Sub
-                </SysthemeDropdownMenuSubTrigger>
-                <SysthemeDropdownMenuSubContent>
-                  <SysthemeDropdownMenuItem closeOnClick={false}>
+                </AdaptiveDropdownMenuSubTrigger>
+                <AdaptiveDropdownMenuSubContent>
+                  <AdaptiveDropdownMenuItem closeOnClick={false}>
                     Inner Leaf
-                  </SysthemeDropdownMenuItem>
-                </SysthemeDropdownMenuSubContent>
-              </SysthemeDropdownMenuSub>
-            </SysthemeDropdownMenuContent>
-          </SysthemeDropdownMenu>
+                  </AdaptiveDropdownMenuItem>
+                </AdaptiveDropdownMenuSubContent>
+              </AdaptiveDropdownMenuSub>
+            </AdaptiveDropdownMenuContent>
+          </AdaptiveDropdownMenu>
         </DrilldownProvider>
       </StrictMode>,
     )

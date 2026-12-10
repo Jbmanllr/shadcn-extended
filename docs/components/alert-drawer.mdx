@@ -1,0 +1,159 @@
+---
+title: Alert Drawer
+description: Non-dismissible stock Drawer confirmation surface with role=alertdialog, 4-edge swipe and backdrop veto, Cancel-first focus, and reduced-motion CSS parity.
+component: alert-drawer
+related:
+  - drawer-keyboard-shell
+  - adaptive-alert-dialog
+  - adaptive-dialog
+status: new
+---
+
+<ComponentPreview name="alert-drawer-demo" />
+
+## When to use
+
+### Use when
+
+- You compose directly with unmodified stock `shadcn/ui` primitives (`useAdaptiveOverlay()` + stock `AlertDialog` on wide **Breakpoints**, `AlertDrawer` on compact **Breakpoints**) or need a mobile-first destructive confirmation **Drawer**.
+- You must block drag movement, swipe dismissal, outside-press clicks, and `focus-out` across all four **Edge Directions** (`top`, `bottom`, `left`, `right`) while exposing `role="alertdialog"`.
+- You want WAI-ARIA `Cancel`-first focus on keyboard, mouse, and initial mount, touch popup focus on touch activation, and cancelable `Escape` semantics.
+
+### Avoid when
+
+- You want a single ready-made component that handles **AlertDialog**, **Drawer**, and **Sheet** switching automatically—use `AdaptiveAlertDialog` instead.
+- The **Drawer** holds a general dismissible form where users should be able to swipe or tap outside to close—use stock `Drawer` with `DrawerKeyboardShell` instead.
+
+## Installation
+
+<InstallTabs name="alert-drawer" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps unmodified stock `@/components/ui/drawer` and `@/components/ui/button` (`ADR-0002` Exception #5) with zero stock `Sheet`, `Dialog`, or icon-library dependencies.
+- Automatically installs `@media (prefers-reduced-motion: reduce)` parity for `[data-slot="alert-dialog-overlay"]` alongside `DrawerKeyboardShell`'s Chromium `#12665` ending-style transition rule.
+
+Runnable demo:
+
+<InstallTabs name="alert-drawer-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+import { Button } from "@/components/ui/button"
+
+export function Example() {
+  return (
+    <AlertDrawer edge="bottom">
+      <AlertDrawerTrigger render={<Button variant="destructive" />}>
+        Delete workspace
+      </AlertDrawerTrigger>
+      <AlertDrawerContent>
+        <AlertDrawerHeader>
+          <AlertDrawerTitle>Delete workspace?</AlertDrawerTitle>
+          <AlertDrawerDescription>
+            This action permanently removes all projects and cannot be undone.
+          </AlertDrawerDescription>
+        </AlertDrawerHeader>
+        <AlertDrawerFooter>
+          <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+          <AlertDrawerAction variant="destructive">Delete</AlertDrawerAction>
+        </AlertDrawerFooter>
+      </AlertDrawerContent>
+    </AlertDrawer>
+  )
+}
+```
+
+## Examples
+
+### Async Escape Lock
+
+`AlertDrawer` blocks `swipe`, `outside-press`, and `focus-out` at the root while forwarding `Escape` (`reason: "escape-key"`) to `onOpenChange`, so you can veto `Escape` cleanly during an in-flight destructive mutation:
+
+```tsx
+<AlertDrawer
+  edge="bottom"
+  open={open}
+  onOpenChange={(nextOpen, details) => {
+    if (!nextOpen && isPending) {
+      details.cancel()
+      return
+    }
+    setOpen(nextOpen)
+  }}
+>
+  <AlertDrawerContent>
+    <AlertDrawerHeader>
+      <AlertDrawerTitle>Purge cluster?</AlertDrawerTitle>
+      <AlertDrawerDescription>
+        Escape is locked while the purge request is in flight.
+      </AlertDrawerDescription>
+    </AlertDrawerHeader>
+    <AlertDrawerFooter>
+      <AlertDrawerCancel disabled={isPending}>Cancel</AlertDrawerCancel>
+      <AlertDrawerAction disabled={isPending} onClick={handlePurge}>
+        Purge
+      </AlertDrawerAction>
+    </AlertDrawerFooter>
+  </AlertDrawerContent>
+</AlertDrawer>
+```
+
+## API Reference
+
+### `AlertDrawer`
+
+Root controller wrapping unmodified stock `Drawer`; intentionally omits `modal`, `disablePointerDismissal`, `showSwipeHandle`, and `snapPoints*` so alert modal lock cannot be weakened.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerProps"
+/>
+
+### `AlertDrawerContent`
+
+Popup container wrapping `DrawerKeyboardShell` with `role="alertdialog"`, `data-base-ui-swipe-ignore=""`, `Cancel`-first focus on keyboard/mouse/initial mount, and popup focus on touch.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerContentProps"
+/>
+
+### `AlertDrawerCancel`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerCancelProps"
+/>
+
+## Accessibility & Keyboard Interactions
+
+| Key / Interaction     | Behavior                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| Keyboard / Mouse open | Focuses `AlertDrawerCancel` (or stock `DrawerClose`) first, falling back to `AlertDrawerAction`. |
+| Touch open            | Focuses the `[role="alertdialog"]` popup container directly.                                     |
+| Swipe / Outside click | Blocked with zero drag translation across `top`, `bottom`, `left`, and `right`.                  |
+| `Escape`              | Requests dismissal with `reason: "escape-key"` (cancelable via `details.cancel()`).              |
+
+## Source
+
+<ComponentSource name="alert-drawer" />
+
+## Related
+
+<RelatedComponents />

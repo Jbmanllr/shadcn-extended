@@ -1,0 +1,20 @@
+{
+  "name": "command-panel-demo",
+  "type": "registry:component",
+  "title": "Command Panel Demo",
+  "description": "Runnable demo showcasing standalone embedded CommandPanel with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "Jbmanllr/systheme/command-panel"],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/command-panel-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["command", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing standalone embedded `CommandPanel` with grouped client-side filtering and zero overlay dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

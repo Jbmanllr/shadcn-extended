@@ -158,9 +158,9 @@ describe("audit-static-build", () => {
       }),
     )
     fs.writeFileSync(
-      path.join(clientDir, "r", "systheme-dialog.json"),
+      path.join(clientDir, "r", "adaptive-dialog.json"),
       JSON.stringify({
-        name: "systheme-dialog",
+        name: "adaptive-dialog",
         registryDependencies: [
           "Jbmanllr/shadcn-extended/responsive-overlay",
           "Jbmanllr/systheme/responsive-engine",
@@ -186,14 +186,14 @@ describe("audit-static-build", () => {
     expect(
       result.errors.some(
         (e) =>
-          e.includes("/r/systheme-dialog.json") &&
+          e.includes("/r/adaptive-dialog.json") &&
           e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(true)
     expect(
       result.errors.some(
         (e) =>
-          e.includes("/r/systheme-dialog.json") &&
+          e.includes("/r/adaptive-dialog.json") &&
           e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
@@ -207,15 +207,15 @@ describe("audit-static-build", () => {
     )
     fs.appendFileSync(
       path.join(clientDir, "llms-full.txt"),
-      "\n```bash\npnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog\n```\n",
+      "\n```bash\npnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog\n```\n",
     )
     fs.appendFileSync(
       path.join(clientDir, "docs.md"),
       "\nLegacy: Jbmanllr/shadcn-extended/responsive-dialog\n",
     )
     fs.appendFileSync(
-      path.join(clientDir, "docs", "components", "systheme-dialog.md"),
-      "\nCLI leak: pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog-demo\n",
+      path.join(clientDir, "docs", "components", "adaptive-dialog.md"),
+      "\nCLI leak: pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog-demo\n",
     )
 
     const result = auditStaticBuild({
@@ -253,7 +253,7 @@ describe("audit-static-build", () => {
     expect(
       result.errors.some(
         (e) =>
-          e.includes("/docs/components/systheme-dialog.md") &&
+          e.includes("/docs/components/adaptive-dialog.md") &&
           e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
@@ -265,8 +265,8 @@ describe("audit-static-build", () => {
       path.join(validClientDir, "api", "search.json"),
       buildValidSearchIndexJson([
         {
-          id: "docs/systheme-dialog",
-          url: "/docs/components/systheme-dialog",
+          id: "docs/adaptive-dialog",
+          url: "/docs/components/adaptive-dialog",
           content:
             "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
         },
@@ -326,7 +326,7 @@ describe("audit-static-build", () => {
           id: "docs/cli-leak",
           url: "/docs/cli-leak",
           content:
-            "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/systheme-dialog",
+            "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog",
         },
       ]),
     )
@@ -354,11 +354,58 @@ describe("audit-static-build", () => {
     ).toBe(false)
   })
 
+  it("blocks stale systheme-* component slug leaks across markdown, HTML, search, sitemap, and registry artifacts", () => {
+    const clientDir = createValidStaticClientFixture()
+    const legacyDialogSlug = ["systheme", "dialog"].join("-")
+    const legacyCommandSlug = ["systheme", "command"].join("-")
+    fs.appendFileSync(
+      path.join(clientDir, "llms.txt"),
+      `\n- Legacy link: /docs/components/${legacyDialogSlug}\n`,
+    )
+    fs.appendFileSync(
+      path.join(clientDir, "docs", "components", "adaptive-dialog.md"),
+      `\nInstall \`${legacyCommandSlug}\`.\n`,
+    )
+    const searchPath = path.join(clientDir, "api", "search.json")
+    fs.writeFileSync(
+      searchPath,
+      fs
+        .readFileSync(searchPath, "utf8")
+        .replace("adaptive-dialog", legacyDialogSlug),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(
+      result.errors.some(
+        (e) => e.includes("llms.txt") && e.includes(legacyDialogSlug),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("adaptive-dialog.md") && e.includes(legacyCommandSlug),
+      ),
+    ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) => e.includes("api/search.json") && e.includes(legacyDialogSlug),
+      ),
+    ).toBe(true)
+  })
+
   it("rejects unexpanded MDX tags outside fenced/inline code in .md and /llms-full.txt", () => {
     const clientDir = createValidStaticClientFixture()
     fs.writeFileSync(
-      path.join(clientDir, "docs", "components", "systheme-dialog.md"),
-      '# Systheme Dialog\n\n<ComponentPreview name="systheme-dialog-demo" />\n',
+      path.join(clientDir, "docs", "components", "adaptive-dialog.md"),
+      '# Adaptive Dialog\n\n<ComponentPreview name="adaptive-dialog-demo" />\n',
     )
     fs.appendFileSync(
       path.join(clientDir, "llms-full.txt"),
@@ -377,7 +424,7 @@ describe("audit-static-build", () => {
     expect(
       result.errors.some(
         (e) =>
-          e.includes("systheme-dialog.md") && e.includes("ComponentPreview"),
+          e.includes("adaptive-dialog.md") && e.includes("ComponentPreview"),
       ),
     ).toBe(true)
     expect(
@@ -401,11 +448,11 @@ describe("audit-static-build", () => {
     )
     // Preview canonical leak
     fs.writeFileSync(
-      path.join(clientDir, "preview", "systheme-dialog-demo", "index.html"),
+      path.join(clientDir, "preview", "adaptive-dialog-demo", "index.html"),
       buildHtmlDocument({
         title: "Preview",
         robots: "index, follow",
-        canonical: "https://systheme.dev/preview/systheme-dialog-demo",
+        canonical: "https://systheme.dev/preview/adaptive-dialog-demo",
       }),
     )
     // Bad robots.txt
@@ -431,7 +478,7 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("sitemap.xml"))).toBe(true)
     expect(result.errors.some((e) => e.includes("100 KiB"))).toBe(true)
     expect(
-      result.errors.some((e) => e.includes("preview/systheme-dialog-demo")),
+      result.errors.some((e) => e.includes("preview/adaptive-dialog-demo")),
     ).toBe(true)
     expect(result.errors.some((e) => e.includes("robots.txt"))).toBe(true)
     expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)

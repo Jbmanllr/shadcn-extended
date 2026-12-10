@@ -97,6 +97,19 @@ export type CompiledResponsiveTable<
     typeof responsiveBreakpoints,
 > = CompiledBreakpointTable<ResolvedSurfaceVariant<S>, TBreakpoints>
 
+export type BreakpointValueMap<
+  TValue,
+  TBreakpoint extends string = Breakpoint,
+> = Readonly<Partial<Record<TBreakpoint, TValue | undefined>>>
+
+export type CompiledTierTable<
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+> = CompiledBreakpointTable<
+  "base" | Extract<keyof TBreakpoints, string> | null,
+  TBreakpoints
+>
+
 const EDGE_TO_SWIPE_DIRECTION: Readonly<
   Record<EdgeDirection, DrawerSwipeDirection>
 > = {
@@ -239,7 +252,7 @@ function emitUnknownSurfaceWarning(
 }
 
 function emitUnknownBreakpointWarning(
-  field: "responsive" | "defaultResponsive" | "ssrBreakpoint",
+  field: "responsive" | "defaultResponsive" | "ssrBreakpoint" | "breakpointMap",
   tier: string,
   allTiers: readonly string[],
 ): void {
@@ -420,10 +433,75 @@ type AnyCompiledTable = CompiledResponsiveTable<
   Readonly<Record<string, string>>
 >
 
-const compiledTableCache = createBreakpointConfigCache<
+const compiledTableCache = /* @__PURE__ */ createBreakpointConfigCache<
   AnyCompiledTable,
   Readonly<Record<string, string>>
 >()
+
+type AnyCompiledTierTable = CompiledBreakpointTable<
+  string | null,
+  Readonly<Record<string, string>>
+>
+
+const compiledTierTableCache = /* @__PURE__ */ createBreakpointConfigCache<
+  AnyCompiledTierTable,
+  Readonly<Record<string, string>>
+>()
+
+/**
+ * Compiles and caches a frozen Breakpoint tier-name Resolution Cascade table
+ * keyed by `(breakpoints, presentTiersKey)`.
+ *
+ * Omitted or `undefined` tiers inherit from the nearest lower present tier;
+ * explicit `null` values count as present tiers so callers can intentionally
+ * render empty from that Breakpoint upward; tiers below the lowest present
+ * tier resolve to `null`.
+ */
+export function compileBreakpointTierTable<
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+>(
+  map: Readonly<Partial<Record<string, unknown>>>,
+  breakpoints?: TBreakpoints,
+): CompiledTierTable<TBreakpoints>
+export function compileBreakpointTierTable(
+  map: Readonly<Partial<Record<string, unknown>>>,
+  breakpoints: Readonly<Record<string, string>> = responsiveBreakpoints,
+): AnyCompiledTierTable {
+  const allTiers = ["base", ...Object.keys(breakpoints)]
+
+  if (isDevEnvironment()) {
+    for (const tier of Object.keys(map)) {
+      if (map[tier] !== undefined && !isKnownBreakpoint(tier, breakpoints)) {
+        emitUnknownBreakpointWarning("breakpointMap", tier, allTiers)
+      }
+    }
+  }
+
+  let presentTiersKey = ""
+  const presentSet = new Set<string>()
+  for (const tier of allTiers) {
+    if (Object.hasOwn(map, tier) && map[tier] !== undefined) {
+      presentTiersKey += `|${tier}`
+      presentSet.add(tier)
+    }
+  }
+
+  const cached = compiledTierTableCache.get(breakpoints, presentTiersKey)
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const compiled = compileBreakpointCascade<string | null>({
+    allTiers,
+    fallbackValue: null,
+    getExplicitValue: (tier) => (presentSet.has(tier) ? tier : undefined),
+    getValueKey: (value) => value ?? "\0null",
+  })
+
+  compiledTierTableCache.set(breakpoints, presentTiersKey, compiled)
+  return compiled
+}
 
 export function resolveSurfaceEdge(
   surface: "drawer" | "sheet",
@@ -877,6 +955,11 @@ export interface TransitionQuery {
 
 const EMPTY_TRANSITION_QUERIES: readonly TransitionQuery[] = Object.freeze([])
 
+const ssrTransitionQueriesCache = /* @__PURE__ */ createBreakpointConfigCache<
+  readonly TransitionQuery[],
+  Readonly<Record<string, string>>
+>()
+
 interface RootBreakpointCacheEntry {
   readonly getComputedStyleFn: typeof window.getComputedStyle
   readonly inlineBreakpointsKey: string
@@ -884,6 +967,10 @@ interface RootBreakpointCacheEntry {
   readonly styleSheetCount: number
   readonly rootStyle: CSSStyleDeclaration
   readonly values: Map<string, string>
+  readonly transitionQueriesCache: BreakpointConfigCache<
+    readonly TransitionQuery[],
+    Readonly<Record<string, string>>
+  >
 }
 
 let rootBreakpointCache: WeakMap<Element, RootBreakpointCacheEntry> | null =
@@ -1005,6 +1092,7 @@ function getRootBreakpointCacheEntry(
     styleSheetCount,
     rootStyle: window.getComputedStyle(rootEl),
     values: new Map(),
+    transitionQueriesCache: createBreakpointConfigCache(),
   }
   rootBreakpointCache.set(rootEl, next)
   return next
@@ -1039,14 +1127,29 @@ export function buildTransitionQueries(
   }
 
   const cacheEntry = getRootBreakpointCacheEntry(breakpoints)
-  return transitions.map((tier) => {
-    const fallbackValue =
-      (Object.hasOwn(breakpoints, tier) ? breakpoints[tier] : undefined) ??
-      "0px"
-    const minWidth = resolveBreakpointValue(tier, fallbackValue, cacheEntry)
-    return {
-      tier,
-      query: `(min-width: ${minWidth})`,
-    }
-  })
+  const queryCache =
+    cacheEntry !== null
+      ? cacheEntry.transitionQueriesCache
+      : ssrTransitionQueriesCache
+  const transitionsKey = transitions.join("\0")
+  const cached = queryCache.get(breakpoints, transitionsKey)
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const queries = Object.freeze(
+    transitions.map((tier) => {
+      const fallbackValue =
+        (Object.hasOwn(breakpoints, tier) ? breakpoints[tier] : undefined) ??
+        "0px"
+      const minWidth = resolveBreakpointValue(tier, fallbackValue, cacheEntry)
+      return Object.freeze({
+        tier,
+        query: `(min-width: ${minWidth})`,
+      })
+    }),
+  )
+
+  queryCache.set(breakpoints, transitionsKey, queries)
+  return queries
 }

@@ -19,14 +19,14 @@ import {
 } from "@/components/ui/responsive-drilldown"
 import {
   createOverlayChangeEventDetails,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayFinalFocus,
-} from "@/components/ui/responsive-overlay"
+  type OverlaySurfaceChangeEventDetails,
+  type OverlaySurfaceFinalFocus,
+} from "@/lib/overlay-surface-contract"
 
 describe("responsive-drilldown controller and escape interception", () => {
   it("intercepts escape-key and close-watcher dismissals via details.cancel() only when depth > 0", () => {
     let depth = 2
-    const pop = vi.fn((_eventDetails?: ResponsiveOverlayChangeEventDetails) => {
+    const pop = vi.fn((_eventDetails?: OverlaySurfaceChangeEventDetails) => {
       if (depth > 0) {
         depth -= 1
         return true
@@ -169,7 +169,7 @@ describe("responsive-drilldown controller and escape interception", () => {
 
     // Uncontrolled dismissal vetoed by onOpenChange preserves drill-down depth
     const vetoingOnOpenChange = vi.fn(
-      (_open: boolean, details: ResponsiveOverlayChangeEventDetails) => {
+      (_open: boolean, details: OverlaySurfaceChangeEventDetails) => {
         details.cancel()
       },
     )
@@ -403,7 +403,7 @@ describe("createDrilldownStore state machine and focus meta", () => {
     // onRequestClose delegates pop without mutating uncontrolled stack and honors cancel()
     let cancelRequest = true
     const onRequestClose = vi.fn(
-      (details: ResponsiveOverlayChangeEventDetails) => {
+      (details: OverlaySurfaceChangeEventDetails) => {
         if (cancelRequest) {
           details.cancel()
         }
@@ -481,7 +481,7 @@ describe("createDrilldownStore state machine and focus meta", () => {
     const onRootSectionChange = vi.fn(
       (
         sectionId: string | null,
-        details?: ResponsiveOverlayChangeEventDetails,
+        details?: OverlaySurfaceChangeEventDetails,
       ) => {
         if (sectionId !== null) return
         order.push(`root-change:depth=${storeRef.current!.getSnapshot().depth}`)
@@ -890,9 +890,9 @@ describe("useNestedDrawerFinalFocus", () => {
       readonly parentOpen: boolean
       readonly getTriggerElement: () => HTMLElement | null
       readonly closingAllRef?: { readonly current: boolean }
-      readonly userFinalFocus?: ResponsiveOverlayFinalFocus
-    }): ResponsiveOverlayFinalFocus {
-      let captured: ResponsiveOverlayFinalFocus = undefined
+      readonly userFinalFocus?: OverlaySurfaceFinalFocus
+    }): OverlaySurfaceFinalFocus {
+      let captured: OverlaySurfaceFinalFocus = undefined
       function Probe() {
         captured = useNestedDrawerFinalFocus(options)
         return null
@@ -1086,7 +1086,7 @@ describe("DrilldownSubHeader", () => {
     expect(drawerHtml).toContain("rtl:rotate-180")
     expect(drawerHtml).not.toContain("pe-12")
 
-    // Forwards edge="top" | "left" | "right" accurately onto ResponsiveAdaptedOverlayHeader
+    // Forwards edge="top" | "left" | "right" accurately onto stock DrawerHeader
     for (const edge of ["top", "bottom", "left", "right"] as const) {
       const edgeHtml = renderToString(
         <Drawer open>

@@ -8,10 +8,13 @@ import {
   useState,
   useSyncExternalStore,
   type AriaAttributes,
+  type ComponentProps,
+  type ComponentType,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
+import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type { DateRange, Locale } from "react-day-picker"
 
 import {
@@ -41,24 +44,18 @@ import {
 } from "@/components/ui/date-picker-base-core"
 import {
   PickerFormField,
+  PickerShell,
   PickerShellFamilyProvider,
   isAriaInvalidActive,
   makeSyntheticOpenDetails,
   usePickerFormField,
   usePickerShell,
+  type PickerShellActionsHandle,
   type PickerShellFamilyConfig,
+  type PickerShellFinalFocus,
+  type PickerShellOverlayRenderProps,
+  type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
-import {
-  ResponsivePickerShell,
-  useResponsivePickerShell,
-} from "@/components/ui/responsive-picker-shell"
-import type {
-  SysthemePopoverActions,
-  SysthemePopoverChangeEventDetails,
-  SysthemePopoverDrawerProps,
-  SysthemePopoverSheetProps,
-  SysthemePopoverSurface,
-} from "@/components/ui/systheme-popover"
 import {
   useSelectionCommitContext,
   type SelectionCommitInput,
@@ -79,15 +76,16 @@ import {
   type DatePickerFormValueFormat,
   type DatePickerMode,
   type DatePickerModeValueMap,
+  type DatePickerSurface,
 } from "@/lib/date-picker-helpers"
 import { isValidDate, normalizeTimeZone } from "@systheme/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
-import type {
-  Breakpoint,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
-} from "@/lib/responsive-engine"
-import { NOOP, subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  NOOP,
+  subscribeNoop,
+  warnDevOnce,
+  type EdgeDirection,
+} from "@/lib/runtime-primitives"
 
 export {
   compareCivilDates,
@@ -173,7 +171,9 @@ interface DatePickerBridgeStaticConfig<TMode extends DatePickerMode> {
   readonly today: Date | undefined
   readonly resolvedToday: Date
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<SysthemePopoverSurface, number>>
+    number | Readonly<Record<DatePickerSurface, number>>
+  readonly scrollBodyAdapter: ComponentType<ComponentProps<"div">> | undefined
+  readonly triggerAdapter: ComponentType<PickerShellTriggerProps> | undefined
   readonly isEqual: (
     a: DatePickerModeValueMap[TMode],
     b: DatePickerModeValueMap[TMode],
@@ -259,15 +259,20 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     today,
     resolvedToday,
     defaultNumberOfMonths,
+    scrollBodyAdapter,
+    triggerAdapter,
     isEqual,
     isDraftValid,
     resolvePresetMonth,
   } = staticConfig
 
   const shell = usePickerShell<TValue>()
-  const responsiveShell = useResponsivePickerShell()
   const commit = useSelectionCommitContext<TValue>()
-  const { surface, edge, popupRef, initialFocus } = responsiveShell
+  const surface: DatePickerSurface =
+    shell.state.surface === "drawer" || shell.state.surface === "sheet"
+      ? shell.state.surface
+      : "popover"
+  const edge = shell.state.edge
 
   const startProxyRef = useRef<HTMLInputElement | null>(null)
   const endProxyRef = useRef<HTMLInputElement | null>(null)
@@ -304,7 +309,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
 
   const commitSnapshotRef = useRef<{
     isControlled: boolean
-    surface: SysthemePopoverSurface
+    surface: DatePickerSurface
     mode: SelectionCommitMode
     isDirty: boolean
     canCommit: boolean
@@ -378,8 +383,8 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     if (mode === "range" && Boolean(startName) !== Boolean(endName)) {
       warnDevOnce(
         warnedDateRangeMisuse,
-        "SysthemeDateRangePicker:partial-form-names",
-        "[systheme] SysthemeDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
+        "AdaptiveDateRangePicker:partial-form-names",
+        "[systheme] AdaptiveDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
       )
     }
   }, [endName, mode, startName])
@@ -745,8 +750,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       ariaDescribedBy,
       ariaInvalidProp,
       registerTriggerElement,
-      popupRef,
-      initialFocus,
+      scrollBodyAdapter,
       defaultNumberOfMonths,
       isValueEqual: isEqual,
     }),
@@ -759,13 +763,12 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       disabled,
       emptyValue,
       id,
-      initialFocus,
       isEqual,
       mode,
-      popupRef,
       readOnly,
       registerTriggerElement,
       required,
+      scrollBodyAdapter,
     ],
   )
 
@@ -873,6 +876,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       onClear: handleFamilyClear,
       onReset: handleFamilyReset,
       onCancel: handleFamilyCancel,
+      triggerAdapter,
     }),
     [
       ariaInvalidProp,
@@ -883,6 +887,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       handleFamilyReset,
       mode,
       readOnly,
+      triggerAdapter,
     ],
   )
 
@@ -957,16 +962,14 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 }
 
-/** Shared root props inherited by `<SysthemeDatePicker>` and `<SysthemeDateRangePicker>`. */
+/** Shared root props inherited by `<AdaptiveDatePicker>` and `<AdaptiveDateRangePicker>`. */
 export interface DatePickerRootSharedProps<
   TValue,
-  TBreakpoint extends string = Breakpoint,
+  TDetails extends SelectionCommitOpenChangeDetails =
+    PopoverPrimitive.Root.ChangeEventDetails,
 > {
   /** Base DOM identifier propagated to trigger and field elements. */
   readonly id?: string | undefined
-  /** Breakpoint-to-Surface map adapting between `"popover"` (**Native Surface**), **Drawer**, and **Sheet**. */
-  readonly responsive?:
-    ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   /** Controlled selected date or date-range value. */
   readonly value?: TValue | undefined
   /** Initial uncontrolled selected date or date-range value. */
@@ -995,22 +998,15 @@ export interface DatePickerRootSharedProps<
   readonly defaultOpen?: boolean | undefined
   /** Cancelable open-state change callback. */
   readonly onOpenChange?:
-    | ((open: boolean, eventDetails: SysthemePopoverChangeEventDetails) => void)
-    | undefined
+    ((open: boolean, eventDetails: TDetails) => void) | undefined
   /** Callback fired after open/close transitions complete. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   /** Imperative handle exposing `close()` and `unmount()` overlay actions. */
-  readonly actionsRef?: RefObject<SysthemePopoverActions | null> | undefined
+  readonly actionsRef?: RefObject<PickerShellActionsHandle | null> | undefined
   /** Controlled active trigger id when sharing one picker across multiple triggers. */
   readonly triggerId?: string | null | undefined
   /** Initial uncontrolled trigger id. */
   readonly defaultTriggerId?: string | null | undefined
-  /** Per-Surface modal configuration. */
-  readonly modal?: ResponsiveModalProp<SysthemePopoverSurface> | undefined
-  /** Props forwarded to the adapted **Drawer** surface. */
-  readonly drawerProps?: SysthemePopoverDrawerProps | undefined
-  /** Props forwarded to the adapted **Sheet** surface. */
-  readonly sheetProps?: SysthemePopoverSheetProps | undefined
   /** Controlled visible calendar month. */
   readonly month?: Date | undefined
   /** Initial uncontrolled visible calendar month. */
@@ -1045,14 +1041,21 @@ export interface DatePickerRootSharedProps<
 
 export interface DatePickerRootBaseProps<
   TMode extends DatePickerMode = DatePickerMode,
-  TBreakpoint extends string = Breakpoint,
-> extends DatePickerRootSharedProps<
-  DatePickerModeValueMap[TMode],
-  TBreakpoint
-> {
+  TDetails extends SelectionCommitOpenChangeDetails =
+    PopoverPrimitive.Root.ChangeEventDetails,
+> extends DatePickerRootSharedProps<DatePickerModeValueMap[TMode], TDetails> {
   readonly mode: TMode
   readonly isControlled: boolean
   readonly emptyValue: DatePickerModeValueMap[TMode]
+  readonly surface?: DatePickerSurface | undefined
+  readonly edge?: EdgeDirection | undefined
+  readonly modal?: PopoverPrimitive.Root.Props["modal"]
+  readonly triggerRef?: RefObject<HTMLElement | null> | undefined
+  readonly finalFocus?: PickerShellFinalFocus | undefined
+  readonly renderOverlay?:
+    ((props: PickerShellOverlayRenderProps<TDetails>) => ReactNode) | undefined
+  readonly scrollBodyAdapter?: ComponentType<ComponentProps<"div">> | undefined
+  readonly triggerAdapter?: ComponentType<PickerShellTriggerProps> | undefined
   readonly name?: string | undefined
   readonly inputRef?: Ref<HTMLInputElement> | undefined
   readonly startName?: string | undefined
@@ -1063,7 +1066,7 @@ export interface DatePickerRootBaseProps<
     | SelectionCommitMode
     | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
   readonly defaultNumberOfMonths:
-    number | Readonly<Record<SysthemePopoverSurface, number>>
+    number | Readonly<Record<DatePickerSurface, number>>
   readonly isEqual: (
     a: DatePickerModeValueMap[TMode],
     b: DatePickerModeValueMap[TMode],
@@ -1087,11 +1090,13 @@ export interface DatePickerRootBaseProps<
 
 export function DatePickerRootBase<
   TMode extends DatePickerMode,
-  TBreakpoint extends string = Breakpoint,
+  TDetails extends SelectionCommitOpenChangeDetails =
+    PopoverPrimitive.Root.ChangeEventDetails,
 >({
   id,
   mode,
-  responsive,
+  surface = "popover",
+  edge,
   value,
   defaultValue,
   resetValue,
@@ -1120,9 +1125,12 @@ export function DatePickerRootBase<
   actionsRef,
   triggerId,
   defaultTriggerId,
+  triggerRef,
+  finalFocus,
   modal,
-  drawerProps,
-  sheetProps,
+  renderOverlay,
+  scrollBodyAdapter,
+  triggerAdapter,
   month: monthProp,
   defaultMonth,
   onMonthChange,
@@ -1144,7 +1152,7 @@ export function DatePickerRootBase<
   onDirtyDismissAttempt,
   getSelectionAnnouncement,
   children,
-}: DatePickerRootBaseProps<TMode, TBreakpoint>) {
+}: DatePickerRootBaseProps<TMode, TDetails>) {
   type TValue = DatePickerModeValueMap[TMode]
 
   const isOpenControlled = openProp !== undefined
@@ -1161,7 +1169,7 @@ export function DatePickerRootBase<
   }, [disabled, effectiveOpen, onOpenChange, readOnly])
 
   const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: SysthemePopoverChangeEventDetails) => {
+    (nextOpen: boolean, details: TDetails) => {
       onOpenChangeRef.current?.(nextOpen, details)
       if (!details.isCanceled && !isOpenControlled) {
         effectiveOpenRef.current = nextOpen
@@ -1175,8 +1183,7 @@ export function DatePickerRootBase<
     if (disabledOrReadOnlyRef.current || effectiveOpenRef.current) {
       return
     }
-    const details =
-      makeSyntheticOpenDetails<SysthemePopoverChangeEventDetails>()
+    const details = makeSyntheticOpenDetails<TDetails>()
     onOpenChangeRef.current?.(true, details)
     if (!details.isCanceled && !isOpenControlled) {
       effectiveOpenRef.current = true
@@ -1258,7 +1265,7 @@ export function DatePickerRootBase<
     rawInitialValue !== undefined ? rawInitialValue : emptyValue
 
   // Lift uncontrolled calendar month as a timezone-agnostic wall year-month
-  // tuple above `ResponsivePickerShell` so it survives live Breakpoint Surface
+  // tuple above `PickerShell` so it survives live Breakpoint Surface
   // swaps (`popover <-> drawer <-> sheet`) and westward `timeZone` switches.
   const [initialWallMonth] = useState<WallYearMonth>(() => {
     const fromDefault = toWallYearMonth(defaultMonth, resolvedTimeZone)
@@ -1376,18 +1383,6 @@ export function DatePickerRootBase<
     [onCancel],
   )
 
-  const getCalendarInitialFocusTarget = useCallback(
-    (popup: HTMLDivElement | null): HTMLElement | null => {
-      if (popup === null) {
-        return null
-      }
-      return popup.querySelector<HTMLElement>(
-        '[data-slot="calendar"] button[tabindex="0"]',
-      )
-    },
-    [],
-  )
-
   const bridgeStaticConfig = useMemo<DatePickerBridgeStaticConfig<TMode>>(
     () => ({
       id,
@@ -1405,6 +1400,8 @@ export function DatePickerRootBase<
       today: validToday,
       resolvedToday,
       defaultNumberOfMonths,
+      scrollBodyAdapter,
+      triggerAdapter,
       isEqual,
       isDraftValid,
       resolvePresetMonth,
@@ -1427,14 +1424,17 @@ export function DatePickerRootBase<
       resolvePresetMonth,
       resolvedTimeZone,
       resolvedToday,
+      scrollBodyAdapter,
+      triggerAdapter,
       validToday,
     ],
   )
 
   return (
-    <ResponsivePickerShell<TValue, TBreakpoint>
+    <PickerShell<TValue, TDetails>
       id={id}
-      responsive={responsive}
+      surface={surface}
+      edge={edge}
       value={value}
       defaultValue={defaultValue}
       resetValue={resetValue}
@@ -1449,9 +1449,9 @@ export function DatePickerRootBase<
       actionsRef={actionsRef}
       triggerId={triggerId}
       defaultTriggerId={defaultTriggerId}
+      triggerRef={triggerRef}
+      finalFocus={finalFocus}
       modal={modal}
-      drawerProps={drawerProps}
-      sheetProps={sheetProps}
       commitMode={commitMode}
       defaultCommitMode={defaultCommitMode}
       dismissPolicy={dismissPolicy}
@@ -1465,7 +1465,7 @@ export function DatePickerRootBase<
       onDirtyDismissAttempt={onDirtyDismissAttempt}
       getSelectionAnnouncement={getSelectionAnnouncement}
       liveRegionDataSlot="date-picker-live-region"
-      getInitialFocusTarget={getCalendarInitialFocusTarget}
+      renderOverlay={renderOverlay}
     >
       <DatePickerBaseBridge<TMode>
         staticConfig={bridgeStaticConfig}
@@ -1491,6 +1491,6 @@ export function DatePickerRootBase<
       >
         {children}
       </DatePickerBaseBridge>
-    </ResponsivePickerShell>
+    </PickerShell>
   )
 }

@@ -4,10 +4,10 @@ description: Standalone static date and Wall Time picker with Calendar, four Tim
 component: date-time-picker
 playground: /playgrounds/time-pickers
 related:
-  - systheme-date-time-picker
-  - systheme-date-picker
+  - adaptive-date-time-picker
+  - adaptive-date-picker
   - time-picker
-  - systheme-popover
+  - adaptive-popover
 ---
 
 Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@systheme/time/dst`](/docs/packages/time/dst) and [`@systheme/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
@@ -26,8 +26,8 @@ Standalone static date-and-time picker (`Date | undefined`) pairing unmodified h
 
 ### Avoid when
 
-- **The picker must adapt into Date/Time tabs inside a Drawer or Sheet**: use [SysthemeDateTimePicker](/docs/components/systheme-date-time-picker).
-- **You only need a calendar date**: use [SysthemeDatePicker](/docs/components/systheme-date-picker).
+- **The picker must adapt into Date/Time tabs inside a Drawer or Sheet**: use [AdaptiveDateTimePicker](/docs/components/adaptive-date-time-picker).
+- **You only need a calendar date**: use [AdaptiveDatePicker](/docs/components/adaptive-date-picker).
 - **You only need a clock Wall Time**: use [TimePicker](/docs/components/time-picker).
 
 ## Installation
@@ -35,7 +35,7 @@ Standalone static date-and-time picker (`Date | undefined`) pairing unmodified h
 <InstallTabs name="date-time-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.1.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `ResponsiveOverlay`, `SysthemePopover`, `ResponsivePickerFrame`, `ResponsivePickerShell`), `DatePickerBase`, `Tabs` / `PickerTabs`, `useResponsiveSurface`, or `useInputCapability`.
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `ResponsiveOverlay`, `AdaptivePopover`, `ResponsivePickerFrame`, `ResponsivePickerShell`), `DatePickerBase`, `Tabs` / `PickerTabs`, `useResponsiveSurface`, or `useInputCapability`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `calendar`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
@@ -281,7 +281,7 @@ export function FormExample() {
 ### Value Contract, SSR, Time Views, DST & Form Behavior
 
 - **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with [`resolveWallDateTime` from `@systheme/time/dst`](/docs/packages/time/dst).
-- **Explicit `timeZone` for deterministic SSR**: Pass an explicit IANA `timeZone` (for example `"America/New_York"` or `"UTC"`) whenever server-rendering `DateTimePicker` so server and client formatting stay identical regardless of server host time zone. Omitting `timeZone` formats in the host time zone, matching [SysthemeDatePicker](/docs/components/systheme-date-picker).
+- **Explicit `timeZone` for deterministic SSR**: Pass an explicit IANA `timeZone` (for example `"America/New_York"` or `"UTC"`) whenever server-rendering `DateTimePicker` so server and client formatting stay identical regardless of server host time zone. Omitting `timeZone` formats in the host time zone, matching [AdaptiveDatePicker](/docs/components/adaptive-date-picker).
 - **Day clicks, Wall Time preservation & Partial Selection**: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection** (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
 - **All four `Time*` Time Views**:
   - `DateTimePickerTimeColumns` / `DateTimePickerTimeColumn`: Scrollable columns (`dir="ltr"`, `data-base-ui-swipe-ignore="y"`) with `ColumnGoal` retention, partial-hour DST snapping, and `{ close: false }`.

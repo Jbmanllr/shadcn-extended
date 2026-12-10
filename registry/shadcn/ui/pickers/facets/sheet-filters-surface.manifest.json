@@ -1,0 +1,31 @@
+{
+  "name": "sheet-filters-surface",
+  "type": "registry:ui",
+  "title": "Sheet Filters Surface",
+  "description": "Opt-in isolated Sheet filters surface adapter for AdaptiveFilters owning stock Sheet integration and single-portal DrilldownProvider facet hub navigation.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "Jbmanllr/systheme/overlay-surface-contract",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/responsive-drilldown",
+    "Jbmanllr/systheme/responsive-engine",
+    "Jbmanllr/systheme/responsive-filters-context",
+    "Jbmanllr/systheme/responsive-picker-frame",
+    "Jbmanllr/systheme/sheet-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/facets/sheet-filters-surface.tsx",
+      "type": "registry:ui",
+      "target": "@ui/sheet-filters-surface.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Opt-in Sheet filters surface module (`sheetFiltersSurface`) passed to `<AdaptiveFilters sheetSurface={sheetFiltersSurface}>` to unlock `\"sheet\"` / `\"sheet-*\"` breakpoints, `sheetProps`, and single-portal `DrilldownProvider` facet navigation while keeping default `AdaptiveFilters` installs at literal `0 B` `sheet.tsx` and `0 B` `responsive-drilldown.tsx`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

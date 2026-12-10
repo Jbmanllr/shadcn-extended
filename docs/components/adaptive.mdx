@@ -1,0 +1,226 @@
+---
+title: Adaptive
+description: Stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.
+component: adaptive
+related:
+  - by-input
+  - adaptive-dialog
+  - adaptive-inspector
+status: new
+---
+
+<ComponentPreview name="adaptive-demo" />
+
+## When to use
+
+### Use when
+
+- You need to switch between genuinely distinct non-overlay component trees across **Breakpoints**—such as a mobile card list below `md` and a data table at `md+`, or compact vs expanded columns.
+- You must guarantee a **single mounted branch** at runtime (avoiding duplicate `<input name="...">` form fields, duplicate element IDs, double-mounted charts/media players, or wasted client effects).
+- You want to hide a branch from a **Breakpoint** upward via explicit `null` (for example `base={<MobileBanner />} md={null}`) or derive non-JSX responsive values with `useBreakpointValue(map)`.
+
+### Avoid when
+
+- **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
+- **You need a live overlay Surface Swap:** Use a ready-made adaptive overlay (`AdaptiveDialog`, `AdaptivePopover`, `AdaptiveSheet`) rather than swapping open overlays with stateless `<Adaptive>`.
+- **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
+
+## Installation
+
+<InstallTabs name="adaptive" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- `Adaptive` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` styling helpers, `0 B` Input Capability hooks) and installs flat to `@/components/ui/adaptive.tsx`.
+
+Runnable demo:
+
+<InstallTabs name="adaptive-demo" />
+
+## Usage
+
+```tsx
+import { Adaptive } from "@/components/ui/adaptive"
+
+export function OrdersView() {
+  return (
+    <Adaptive
+      base={<OrdersCardList />}
+      md={<OrdersDataTable />}
+      xl={<OrdersSplitWorkbench />}
+    />
+  )
+}
+```
+
+## Resolution Cascade & Empty Rendering
+
+`Adaptive` follows mobile-first ascending **Resolution Cascade** semantics with **no Default Fallback Surface**:
+
+- **Omitted or `undefined` tiers inherit** from the nearest lower configured **Breakpoint** (`base` → `sm` → `md` → `lg` → `xl` → `2xl`).
+- **Explicit `null` renders empty** from that **Breakpoint** upward without inheriting lower branches.
+- **Tiers below the lowest configured Breakpoint render `null`** (never falling back to a **Drawer**).
+- **Zero wrapper DOM elements:** `Adaptive` returns the resolved `ReactNode` directly and forbids `children` and `ssr="css"` at compile time.
+
+```tsx
+// Renders MobileBanner on base/sm, then hides cleanly from md upward
+<Adaptive base={<MobileBanner />} md={null} />
+
+// Renders nothing below md, then mounts DesktopSidebar at md+
+<Adaptive md={<DesktopSidebar />} />
+```
+
+## Examples
+
+### Non-JSX Values with `useBreakpointValue`
+
+Use the companion `useBreakpointValue(map)` hook (exported by `@/hooks/use-responsive-surface`) when you need typed non-JSX values such as grid columns, page sizes, or chart ticks backed by the same shared cascade cache.
+
+```tsx
+"use client"
+
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+
+export function ResponsiveGrid() {
+  const columns = useBreakpointValue({ base: 1, sm: 2, lg: 4 })
+  return (
+    <div
+      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+    />
+  )
+}
+```
+
+### Custom `ResponsiveProvider` Breakpoints
+
+Pass your custom **Breakpoint** union as a generic parameter on `Adaptive` or `useBreakpointValue` when scoping custom tiers on `ResponsiveProvider`.
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+
+const CUSTOM_BREAKPOINTS = { xs: "30rem", wide: "80rem" } as const
+type CustomTier = "base" | keyof typeof CUSTOM_BREAKPOINTS
+
+function WorkspaceLayout() {
+  const density = useBreakpointValue<"compact" | "roomy", CustomTier>({
+    base: "compact",
+    wide: "roomy",
+  })
+
+  return (
+    <Adaptive<CustomTier>
+      base={<CompactPane density={density} />}
+      xs={<SplitPane density={density} />}
+      wide={<ThreeColumnPane density={density} />}
+    />
+  )
+}
+
+export function CustomBreakpointsExample() {
+  return (
+    <ResponsiveProvider
+      breakpoints={CUSTOM_BREAKPOINTS}
+      defaultResponsive="wide"
+      ssrBreakpoint="xs"
+    >
+      <WorkspaceLayout />
+    </ResponsiveProvider>
+  )
+}
+```
+
+### Orthogonal Two-Axis Composition with `ByInput`
+
+Compose `ByInput` inside any `Adaptive` branch to adapt layout by **Breakpoint** and interaction controls by **Input Capability** independently (for example, a wide tablet with a coarse touch pointer).
+
+```tsx
+import { Adaptive } from "@/components/ui/adaptive"
+import { ByInput } from "@/components/ui/by-input"
+
+export function TwoAxisWorkspace() {
+  return (
+    <Adaptive
+      base={<CompactMobileList />}
+      md={
+        <ByInput
+          fine={<DesktopTableWithHoverActions />}
+          coarse={<TabletTableWithTouchButtons />}
+        />
+      }
+    />
+  )
+}
+```
+
+## Next.js App Router & SSR Guidance
+
+`Adaptive` uses React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with a deterministic SSR snapshot derived from `ssrBreakpoint` (defaults to `"md"`, overridable via `ResponsiveProvider` or `lib/responsive-config.ts`). During hydration, React matches the server HTML verbatim (`0` hydration mismatch warnings) before switching to the live viewport if needed.
+
+### Sharing One Server Component Across Branches
+
+When passing the same Server Component subtree into multiple `Adaptive` branches from a React Server Component, **hoist the JSX element into a shared variable**. React 19 Flight deduplicates shared element object identity via a path back-reference (`1×` server execution, `1×` Flight payload bytes), whereas duplicating the JSX expression executes and serializes it twice.
+
+```tsx
+// Good: 1x server execution, 1x Flight payload (React 19 back-reference)
+export default function OrderPage({ id }: { id: string }) {
+  const details = <ServerOrderDetails orderId={id} />
+
+  return (
+    <Adaptive
+      base={<MobileCardFrame>{details}</MobileCardFrame>}
+      md={<DesktopPanelFrame>{details}</DesktopPanelFrame>}
+    />
+  )
+}
+
+// Avoid: 2x server execution, 2x Flight payload bytes
+export default function DuplicatedOrderPage({ id }: { id: string }) {
+  return (
+    <Adaptive
+      base={
+        <MobileCardFrame>
+          <ServerOrderDetails orderId={id} />
+        </MobileCardFrame>
+      }
+      md={
+        <DesktopPanelFrame>
+          <ServerOrderDetails orderId={id} />
+        </DesktopPanelFrame>
+      }
+    />
+  )
+}
+```
+
+- Avoid `React.cloneElement(details, ...)` on shared server elements—cloning creates a new element identity and breaks Flight deduplication.
+- **Distinct Server Components per branch:** Because all branch props passed from a Server Component are evaluated on the server so the client can resize without a network round-trip, wrap shared database/API queries in `React.cache()` (or fetch once in the parent Server Component) when `<MobileCardList />` and `<DesktopDataTable />` read the same data.
+- **Stock `Drawer` client boundary:** Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits `"use client"` while calling `React.createContext`. Never import `@/components/ui/drawer` directly inside a Server Component (`page.tsx` / `layout.tsx`)—place custom `Drawer` compositions inside a `"use client"` file and slot Server Components via `children` or props.
+
+## Performance & Shared Cascade Cache
+
+`Adaptive` and `useBreakpointValue` compile a frozen tier-name lookup table inside `responsive-engine`'s shared `createBreakpointConfigCache()` keyed by `(breakpoints, presentTiersKey)`, and reuse cached frozen `buildTransitionQueries` results plus `media-query-store`'s singleton `MediaQueryList` per unique query:
+
+- `N` concurrent `Adaptive` instances with the same active tier keys share one compiled table and one DOM media-query listener on mount.
+- Parent re-renders with fresh inline JSX branch props incur **`0`** post-mount `compileBreakpointCascade`, `buildTransitionQueries`, `window.matchMedia`, or `useSyncExternalStore` re-subscribe churn.
+
+## API Reference
+
+### `Adaptive`
+
+<auto-type-table
+  path="registry/core/providers/adaptive.tsx"
+  name="AdaptiveProps"
+/>
+
+## Source
+
+<ComponentSource name="adaptive" />
+
+## Related
+
+<RelatedComponents />

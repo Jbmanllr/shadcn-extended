@@ -222,10 +222,10 @@ export default defineConfig(
     },
   },
   {
-    // `SysthemeNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
+    // `AdaptiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
     // class constants imported from `@/components/ui/nav-indicator-classes` onto host
     // `NavigationMenuList` when `indicator` is enabled.
-    files: ["registry/shadcn/ui/navigation/systheme-navigation-menu-core.tsx"],
+    files: ["registry/shadcn/ui/navigation/adaptive-navigation-menu-core.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",
@@ -236,8 +236,8 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveSheetContentShell` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
-    files: ["registry/shadcn/ui/foundation/responsive-overlay.tsx"],
+    // `SheetSurfaceContent` inherits host `<SheetContent>` gap into its inner flex wrapper without hardcoding a preset gap scale.
+    files: ["registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -249,18 +249,6 @@ export default defineConfig(
             "p*-[*env(safe-area-inset-*)*]",
             "p*-[env(safe-area-inset-*)]",
           ],
-        },
-      ],
-    },
-  },
-  {
-    // `ActionSheetSubContent` narrows Sheet drill-down transitions explicitly to `translate,opacity`.
-    files: ["registry/shadcn/ui/foundation/responsive-action-sheet.tsx"],
-    rules: {
-      "shadcn/no-arbitrary-values": [
-        "error",
-        {
-          allow: ["layout", "transition-[translate,opacity]"],
         },
       ],
     },

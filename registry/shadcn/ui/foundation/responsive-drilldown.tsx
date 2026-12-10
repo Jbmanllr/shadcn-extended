@@ -20,22 +20,24 @@ import { cn } from "cn"
 import { ChevronLeftIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { DrawerClose, DrawerTitle } from "@/components/ui/drawer"
+import { DrawerClose, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import {
   createOverlayChangeEventDetails,
-  OVERLAY_CLOSE_CLEARANCE_CLASS,
-  resolveFinalFocusTarget,
-  ResponsiveAdaptedOverlayHeader,
-  type ResponsiveOverlayChangeEventDetails,
-  type ResponsiveOverlayFinalFocus,
-} from "@/components/ui/responsive-overlay"
+  isVerticalEdge,
+  resolveOverlayFinalFocusTarget,
+  type OverlaySurfaceChangeEventDetails,
+  type OverlaySurfaceFinalFocus,
+} from "@/lib/overlay-surface-contract"
 import {
   scheduleDoubleAnimationFrame,
   useCachedStoreSelector,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
+import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
 import { subscribeNoop } from "@/lib/runtime-primitives"
+
+const OVERLAY_CLOSE_CLEARANCE_CLASS = "pe-12"
 
 export interface DrilldownMutationOptions {
   readonly notify?: boolean | undefined
@@ -43,7 +45,7 @@ export interface DrilldownMutationOptions {
 
 type RootSectionChangeHandler = (
   sectionId: string | null,
-  eventDetails?: ResponsiveOverlayChangeEventDetails,
+  eventDetails?: OverlaySurfaceChangeEventDetails,
 ) => void
 
 export interface DrilldownEntry {
@@ -51,14 +53,14 @@ export interface DrilldownEntry {
   readonly title: string
   readonly onRequestClose?:
     | ((
-        eventDetails: ResponsiveOverlayChangeEventDetails,
+        eventDetails: OverlaySurfaceChangeEventDetails,
         context?: { readonly isReset?: boolean },
       ) => void)
     | undefined
   readonly onBeforeClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+    ((eventDetails: OverlaySurfaceChangeEventDetails) => void) | undefined
   readonly onAfterClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+    ((eventDetails: OverlaySurfaceChangeEventDetails) => void) | undefined
 }
 
 export interface DrilldownPushEntry extends DrilldownEntry {
@@ -76,10 +78,10 @@ export interface DrilldownSnapshot {
 
 export interface DrilldownActions {
   readonly push: (entry: DrilldownPushEntry) => void
-  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
+  readonly pop: (eventDetails?: OverlaySurfaceChangeEventDetails) => boolean
   readonly remove: (id: string, options?: DrilldownMutationOptions) => boolean
   readonly reset: (
-    eventDetails?: ResponsiveOverlayChangeEventDetails,
+    eventDetails?: OverlaySurfaceChangeEventDetails,
     options?: DrilldownMutationOptions,
   ) => void
 }
@@ -138,7 +140,7 @@ interface StoredEntryMetadata {
 
 interface PendingControlledPop {
   readonly entry: DrilldownEntry
-  readonly details: ResponsiveOverlayChangeEventDetails
+  readonly details: OverlaySurfaceChangeEventDetails
   readonly focusTarget: HTMLElement | null
 }
 
@@ -209,7 +211,7 @@ function buildSnapshot(
 
 function notifyEntriesClosed(
   entries: readonly DrilldownEntry[],
-  details: ResponsiveOverlayChangeEventDetails,
+  details: OverlaySurfaceChangeEventDetails,
   isReset: boolean,
 ): void {
   for (let i = entries.length - 1; i >= 0; i -= 1) {
@@ -427,7 +429,7 @@ export function createDrilldownStore(
     commit()
   }
 
-  const pop = (eventDetails?: ResponsiveOverlayChangeEventDetails): boolean => {
+  const pop = (eventDetails?: OverlaySurfaceChangeEventDetails): boolean => {
     const currentPath = snapshot.path
     if (currentPath.length === 0) return false
     const popped = currentPath[currentPath.length - 1]
@@ -532,7 +534,7 @@ export function createDrilldownStore(
   }
 
   const reset = (
-    eventDetails?: ResponsiveOverlayChangeEventDetails,
+    eventDetails?: OverlaySurfaceChangeEventDetails,
     opts?: DrilldownMutationOptions,
   ) => {
     const currentPath = snapshot.path
@@ -762,11 +764,11 @@ export function createDrilldownStore(
 }
 
 export interface DrilldownEscapeDismissTarget<
-  TDetails extends ResponsiveOverlayChangeEventDetails =
-    ResponsiveOverlayChangeEventDetails,
+  TDetails extends OverlaySurfaceChangeEventDetails =
+    OverlaySurfaceChangeEventDetails,
 > {
   readonly getDepth: () => number
-  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
+  readonly pop: (eventDetails?: OverlaySurfaceChangeEventDetails) => boolean
   readonly onOpenChange?:
     ((open: boolean, details: TDetails) => void) | undefined
 }
@@ -777,7 +779,7 @@ export interface DrilldownEscapeDismissTarget<
  * closing the enclosing Sheet. Never relies on React `stopPropagation()`.
  */
 export function interceptDrilldownEscapeDismiss<
-  TDetails extends ResponsiveOverlayChangeEventDetails,
+  TDetails extends OverlaySurfaceChangeEventDetails,
 >(
   nextOpen: boolean,
   details: TDetails,
@@ -805,16 +807,16 @@ export function interceptDrilldownEscapeDismiss<
 
 export interface DrilldownControllerBinding {
   readonly getDepth: () => number
-  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
+  readonly pop: (eventDetails?: OverlaySurfaceChangeEventDetails) => boolean
   readonly reset: (
-    eventDetails?: ResponsiveOverlayChangeEventDetails,
+    eventDetails?: OverlaySurfaceChangeEventDetails,
     options?: DrilldownMutationOptions,
   ) => void
 }
 
 export interface DrilldownController extends DrilldownControllerBinding {
   readonly handleSheetOpenChange: <
-    TDetails extends ResponsiveOverlayChangeEventDetails,
+    TDetails extends OverlaySurfaceChangeEventDetails,
   >(
     nextOpen: boolean,
     details: TDetails,
@@ -830,10 +832,10 @@ export const DrilldownControllerContext =
 function createDrilldownController(): DrilldownController {
   let binding: DrilldownControllerBinding | null = null
   const getDepth = () => binding?.getDepth() ?? 0
-  const pop = (details?: ResponsiveOverlayChangeEventDetails) =>
+  const pop = (details?: OverlaySurfaceChangeEventDetails) =>
     binding?.pop(details) ?? false
   const reset = (
-    details?: ResponsiveOverlayChangeEventDetails,
+    details?: OverlaySurfaceChangeEventDetails,
     options?: DrilldownMutationOptions,
   ) => {
     binding?.reset(details, options)
@@ -880,61 +882,6 @@ function createDrilldownController(): DrilldownController {
 export function useDrilldownController(): DrilldownController {
   const [controller] = useState(createDrilldownController)
   return controller
-}
-
-export interface DrilldownHostAdapter {
-  readonly store: DrilldownStore
-  readonly binding: DrilldownControllerBinding
-  readonly setRootElement: (element: HTMLDivElement | null) => void
-  readonly setSlotElement: (element: HTMLDivElement | null) => void
-  readonly setMounted: (nextMounted: boolean) => void
-  readonly syncFocusOnCommit: () => void
-  readonly syncRootHeading: () => void
-}
-
-export type DrilldownHostAdapterFactory = () => DrilldownHostAdapter
-
-export interface DrilldownHost {
-  readonly ensureStore: (
-    createAdapter: DrilldownHostAdapterFactory,
-  ) => DrilldownStore
-}
-
-export const DrilldownHostContext =
-  /*#__PURE__*/ createContext<DrilldownHost | null>(null)
-
-/** Returns the enclosing passive `DrilldownHost` (or `null`) without subscribing. */
-export function useOptionalDrilldownHost(): DrilldownHost | null {
-  return use(DrilldownHostContext)
-}
-
-export function createDrilldownHostAdapter(): DrilldownHostAdapter {
-  const store = createDrilldownStore()
-  const internals = storeInternals.get(store)
-  const binding: DrilldownControllerBinding = {
-    getDepth: () => store.getSnapshot().depth,
-    pop: store.actions.pop,
-    reset: store.actions.reset,
-  }
-  return {
-    store,
-    binding,
-    setRootElement(element) {
-      internals?.setInternalRootElement(element)
-    },
-    setSlotElement(element) {
-      internals?.setInternalSlotElement(element)
-    },
-    setMounted(nextMounted) {
-      internals?.setMounted(nextMounted)
-    },
-    syncFocusOnCommit() {
-      internals?.syncFocusOnCommit()
-    },
-    syncRootHeading() {
-      internals?.syncRootHeading()
-    },
-  }
 }
 
 interface DrilldownControlledSectionContextValue {
@@ -1080,7 +1027,55 @@ function DrilldownBuiltInShell({
   )
 }
 
+export interface DrilldownStoreProviderProps {
+  readonly store: DrilldownStore
+  readonly controlledSectionId?: string | null | undefined
+  readonly hasRootHeading?: boolean | undefined
+  readonly children: ReactNode
+}
+
+/**
+ * Provides an isolated `DrilldownStore` with store-tagged controlled-section
+ * and root-heading contexts without rendering DOM shell elements. Allows root
+ * overlay shells (such as `ActionSheetSheetRoot`) to expose drill-down state to
+ * sibling subtrees (such as `AdaptiveMenubar`) without a passive bridge.
+ */
+export function DrilldownStoreProvider({
+  store,
+  controlledSectionId,
+  hasRootHeading,
+  children,
+}: DrilldownStoreProviderProps) {
+  const normalizedHasRootHeading = hasRootHeading ?? null
+  const controlledSectionValue =
+    useMemo<DrilldownControlledSectionContextValue>(
+      () => ({
+        store,
+        value: controlledSectionId,
+      }),
+      [controlledSectionId, store],
+    )
+  const rootHeadingValue = useMemo<DrilldownRootHeadingContextValue>(
+    () => ({
+      store,
+      value: normalizedHasRootHeading,
+    }),
+    [normalizedHasRootHeading, store],
+  )
+
+  return (
+    <DrilldownStoreContext value={store}>
+      <DrilldownControlledSectionContext value={controlledSectionValue}>
+        <DrilldownRootHeadingContext value={rootHeadingValue}>
+          {children}
+        </DrilldownRootHeadingContext>
+      </DrilldownControlledSectionContext>
+    </DrilldownStoreContext>
+  )
+}
+
 export interface DrilldownProviderProps {
+  readonly store?: DrilldownStore | undefined
   readonly controller?: DrilldownController | undefined
   readonly controlledSectionId?: string | null | undefined
   readonly initialSectionId?: string | null | undefined
@@ -1091,6 +1086,7 @@ export interface DrilldownProviderProps {
 }
 
 export function DrilldownProvider({
+  store: externalStore,
   controller: controllerProp,
   controlledSectionId,
   initialSectionId,
@@ -1101,13 +1097,16 @@ export function DrilldownProvider({
 }: DrilldownProviderProps) {
   const bridgedController = use(DrilldownControllerContext)
   const resolvedController = controllerProp ?? bridgedController
-  const [store] = useState<DrilldownStore>(() =>
-    createDrilldownStore({
-      controlledSectionId,
-      initialSectionId,
-      onRootSectionChange,
-    }),
+  const [ownStore] = useState<DrilldownStore | null>(() =>
+    externalStore === undefined
+      ? createDrilldownStore({
+          controlledSectionId,
+          initialSectionId,
+          onRootSectionChange,
+        })
+      : null,
   )
+  const store = externalStore ?? ownStore!
 
   useIsomorphicLayoutEffect(() => {
     storeInternals.get(store)?.setOnRootSectionChange(onRootSectionChange)
@@ -1130,39 +1129,20 @@ export function DrilldownProvider({
     })
   }, [resolvedController, store])
 
-  const normalizedHasRootHeading = hasRootHeading ?? null
-  const controlledSectionValue =
-    useMemo<DrilldownControlledSectionContextValue>(
-      () => ({
-        store,
-        value: controlledSectionId,
-      }),
-      [controlledSectionId, store],
-    )
-  const rootHeadingValue = useMemo<DrilldownRootHeadingContextValue>(
-    () => ({
-      store,
-      value: normalizedHasRootHeading,
-    }),
-    [normalizedHasRootHeading, store],
-  )
-
   return (
-    <DrilldownHostContext value={null}>
-      <DrilldownStoreContext value={store}>
-        <DrilldownControlledSectionContext value={controlledSectionValue}>
-          <DrilldownRootHeadingContext value={rootHeadingValue}>
-            <DrilldownBuiltInShell
-              store={store}
-              controlledSectionId={controlledSectionId}
-              className={className}
-            >
-              {children}
-            </DrilldownBuiltInShell>
-          </DrilldownRootHeadingContext>
-        </DrilldownControlledSectionContext>
-      </DrilldownStoreContext>
-    </DrilldownHostContext>
+    <DrilldownStoreProvider
+      store={store}
+      controlledSectionId={controlledSectionId}
+      hasRootHeading={hasRootHeading}
+    >
+      <DrilldownBuiltInShell
+        store={store}
+        controlledSectionId={controlledSectionId}
+        className={className}
+      >
+        {children}
+      </DrilldownBuiltInShell>
+    </DrilldownStoreProvider>
   )
 }
 
@@ -1170,7 +1150,7 @@ export interface UseNestedDrawerFinalFocusOptions {
   readonly parentOpen: boolean
   readonly getTriggerElement: () => HTMLElement | null
   readonly closingAllRef?: RefObject<boolean> | undefined
-  readonly userFinalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly userFinalFocus?: OverlaySurfaceFinalFocus | undefined
 }
 
 /**
@@ -1183,7 +1163,7 @@ export function useNestedDrawerFinalFocus({
   getTriggerElement,
   closingAllRef,
   userFinalFocus,
-}: UseNestedDrawerFinalFocusOptions): ResponsiveOverlayFinalFocus {
+}: UseNestedDrawerFinalFocusOptions): OverlaySurfaceFinalFocus {
   const parentOpenRef = useRef(parentOpen)
   const getTriggerElementRef = useRef(getTriggerElement)
   const closingAllHolderRef = useRef(closingAllRef)
@@ -1196,14 +1176,14 @@ export function useNestedDrawerFinalFocus({
 
   const defaultFinalFocus = useCallback<
     Exclude<
-      ResponsiveOverlayFinalFocus,
+      OverlaySurfaceFinalFocus,
       boolean | RefObject<HTMLElement | null> | undefined
     >
   >((interactionType) => {
     if (closingAllHolderRef.current?.current || !parentOpenRef.current) {
       return false
     }
-    return resolveFinalFocusTarget(
+    return resolveOverlayFinalFocusTarget(
       true,
       getTriggerElementRef.current(),
       interactionType,
@@ -1315,19 +1295,31 @@ export function DrilldownSubHeader({
     <span className="sr-only">{resolvedFallbackTitle}</span>
   )
 
+  const defaultEdge = useResponsiveDefaultEdge()
+
   if (surface === "drawer") {
+    const resolvedEdge = resolveSurfaceEdge("drawer", edge, defaultEdge)
+    const drawerCloseClearanceClass = !clearSheetCloseButton
+      ? undefined
+      : isVerticalEdge(resolvedEdge)
+        ? "px-12"
+        : resolvedEdge === "left"
+          ? "pe-14"
+          : OVERLAY_CLOSE_CLEARANCE_CLASS
+
     return (
-      <ResponsiveAdaptedOverlayHeader
-        surface="drawer"
-        edge={edge}
-        clearCloseButton={clearSheetCloseButton}
+      <DrawerHeader
+        data-surface="drawer"
+        data-edge={resolvedEdge}
         data-drilldown-part="sub-header"
         className={cn(
           "flex-row items-center gap-1 border-b ps-2 py-1 text-start group-data-[swipe-axis=y]/drawer-popup:text-start md:gap-1 md:text-start",
+          drawerCloseClearanceClass,
           !clearSheetCloseButton && "pe-2",
           className,
         )}
         {...props}
+        data-has-close={clearSheetCloseButton ? "" : undefined}
       >
         <DrawerClose
           data-drilldown-part="sub-back"
@@ -1353,7 +1345,7 @@ export function DrilldownSubHeader({
           {titleContent}
         </DrawerTitle>
         {trailingActions}
-      </ResponsiveAdaptedOverlayHeader>
+      </DrawerHeader>
     )
   }
 

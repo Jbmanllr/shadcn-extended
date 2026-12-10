@@ -1,0 +1,502 @@
+"use client"
+
+import { useCallback, useRef, useState } from "react"
+
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+
+export type AdaptiveSelectionValue = string | number
+export type AdaptiveSelectionEmptyPolicy = "keep-last" | "allow-null"
+export type AdaptiveSelectionMultiPolicy = "single" | "preserve-on-return"
+
+export type AdaptiveSelectionResolvedValue<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+> = TEmpty extends "allow-null" ? T | null : T
+
+export interface AdaptiveSelectionChangeEventDetails {
+  readonly reason: string
+  readonly event: Event
+  cancel(): void
+  allowPropagation(): void
+  readonly isCanceled: boolean
+  readonly isPropagationAllowed: boolean
+}
+
+type SelectionChangeCallback<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy,
+> = {
+  bivarianceHack(
+    value: AdaptiveSelectionResolvedValue<T, TEmpty>,
+    details: AdaptiveSelectionChangeEventDetails,
+  ): void
+}["bivarianceHack"]
+
+interface AdaptiveSelectionBaseOptions<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy,
+> {
+  /**
+   * Policy when an Accordion collapses all items (`[]`):
+   * - `"keep-last"` (default): Accordion collapses to `[]` while Tabs retains
+   *   the last active value so returning to Tabs never renders an empty panel.
+   * - `"allow-null"`: Emits `null` and passes `value={null}` to Tabs.
+   */
+  readonly emptyPolicy?: TEmpty | undefined
+  /**
+   * Policy for multi-item Accordion expansion:
+   * - `"single"` (default): Accordion defaults to `multiple={false}` and tracks
+   *   a single active item.
+   * - `"preserve-on-return"`: Accordion defaults to `multiple={true}` and
+   *   preserves expanded items across Tabs visits.
+   */
+  readonly multiPolicy?: AdaptiveSelectionMultiPolicy | undefined
+  readonly onValueChange?: SelectionChangeCallback<T, TEmpty> | undefined
+}
+
+export type UseAdaptiveSelectionOptions<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+> = AdaptiveSelectionBaseOptions<T, TEmpty> &
+  (
+    | {
+        readonly value: AdaptiveSelectionResolvedValue<T, TEmpty>
+        readonly defaultValue?:
+          AdaptiveSelectionResolvedValue<T, TEmpty> | undefined
+        readonly fallbackValue?: T | undefined
+      }
+    | {
+        readonly value?: undefined
+        readonly defaultValue: AdaptiveSelectionResolvedValue<T, TEmpty>
+        readonly fallbackValue?: T | undefined
+      }
+    | {
+        readonly value?: undefined
+        readonly defaultValue?:
+          AdaptiveSelectionResolvedValue<T, TEmpty> | undefined
+        readonly fallbackValue: T
+      }
+  )
+
+export interface AdaptiveTabsPropsOverrides<T extends AdaptiveSelectionValue> {
+  readonly onValueChange?:
+    | ((
+        value: T | null,
+        eventDetails: AdaptiveSelectionChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly [key: string]: unknown
+}
+
+export interface AdaptiveTabsProps<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+> {
+  readonly value: AdaptiveSelectionResolvedValue<T, TEmpty>
+  readonly onValueChange: (
+    value: T | null,
+    eventDetails: AdaptiveSelectionChangeEventDetails,
+  ) => void
+  readonly [key: string]: unknown
+}
+
+export interface AdaptiveAccordionPropsOverrides<
+  T extends AdaptiveSelectionValue,
+> {
+  readonly multiple?: boolean | undefined
+  readonly onValueChange?:
+    | ((value: T[], eventDetails: AdaptiveSelectionChangeEventDetails) => void)
+    | undefined
+  readonly [key: string]: unknown
+}
+
+export interface AdaptiveAccordionProps<T extends AdaptiveSelectionValue> {
+  readonly value: T[]
+  readonly multiple: boolean
+  readonly onValueChange: (
+    value: T[],
+    eventDetails: AdaptiveSelectionChangeEventDetails,
+  ) => void
+  readonly [key: string]: unknown
+}
+
+export interface UseAdaptiveSelectionResult<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+> {
+  readonly value: AdaptiveSelectionResolvedValue<T, TEmpty>
+  readonly accordionValue: readonly T[]
+  readonly setValue: (next: AdaptiveSelectionResolvedValue<T, TEmpty>) => void
+  readonly getTabsProps: (
+    overrides?: AdaptiveTabsPropsOverrides<T>,
+  ) => AdaptiveTabsProps<T, TEmpty>
+  readonly getAccordionProps: (
+    overrides?: AdaptiveAccordionPropsOverrides<T>,
+  ) => AdaptiveAccordionProps<T>
+}
+
+function createSyntheticSelectionDetails(
+  reason = "none",
+): AdaptiveSelectionChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  return {
+    reason,
+    event: new Event("change"),
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
+function dedupeValues<T extends AdaptiveSelectionValue>(
+  values: readonly T[],
+): T[] {
+  const result: T[] = []
+  for (const item of values) {
+    if (!result.includes(item)) {
+      result.push(item)
+    }
+  }
+  return result
+}
+
+function areArraysEqual<T extends AdaptiveSelectionValue>(
+  a: readonly T[],
+  b: readonly T[],
+): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (!Object.is(a[i], b[i])) {
+      return false
+    }
+  }
+  return true
+}
+
+function pickPrimaryFromAccordionChange<T extends AdaptiveSelectionValue>(
+  prevValues: readonly T[],
+  nextValues: readonly T[],
+  currentPrimary: T | null,
+): T | null {
+  if (nextValues.length === 0) {
+    return null
+  }
+  // Prefer the most recently added item not present in the prior accordion array.
+  for (let i = nextValues.length - 1; i >= 0; i -= 1) {
+    const candidate = nextValues[i]
+    if (candidate !== undefined && !prevValues.includes(candidate)) {
+      return candidate
+    }
+  }
+  // If no item was added (an item was collapsed), keep current primary if still open.
+  if (currentPrimary !== null && nextValues.includes(currentPrimary)) {
+    return currentPrimary
+  }
+  return nextValues[nextValues.length - 1] ?? null
+}
+
+function resolveInitialSingleValue<T extends AdaptiveSelectionValue>(options: {
+  readonly value?: T | null | undefined
+  readonly defaultValue?: T | null | undefined
+  readonly fallbackValue?: T | undefined
+  readonly emptyPolicy: AdaptiveSelectionEmptyPolicy
+}): T | null {
+  if (options.value !== undefined) {
+    if (options.value === null && options.emptyPolicy === "keep-last") {
+      return options.fallbackValue ?? options.defaultValue ?? null
+    }
+    return options.value
+  }
+  if (options.defaultValue !== undefined) {
+    if (options.defaultValue === null && options.emptyPolicy === "keep-last") {
+      return options.fallbackValue ?? null
+    }
+    return options.defaultValue
+  }
+  if (options.fallbackValue !== undefined) {
+    return options.fallbackValue
+  }
+  throw new Error(
+    "[systheme] useAdaptiveSelection: uncontrolled usage requires either `defaultValue` or `fallbackValue` to prevent Base UI Tabs uncontrolled-to-controlled flips.",
+  )
+}
+
+/**
+ * Strictly typed Selection Reconciliation hook for unmodified stock `Tabs` and
+ * `Accordion` pairs across Breakpoints (`T extends string | number`).
+ *
+ * Enforces mandatory `defaultValue` or `fallbackValue` when uncontrolled,
+ * reconciles collapsed Accordion (`[]`) and multi-expanded Accordion (`T[]`)
+ * states via `emptyPolicy` and `multiPolicy`, and honors synchronous
+ * `details.isCanceled` vetoes before uncontrolled state mutation.
+ */
+export function useAdaptiveSelection<
+  T extends AdaptiveSelectionValue,
+  TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+>(
+  options: UseAdaptiveSelectionOptions<T, TEmpty>,
+): UseAdaptiveSelectionResult<T, TEmpty> {
+  const emptyPolicy: AdaptiveSelectionEmptyPolicy =
+    options.emptyPolicy ?? "keep-last"
+  const multiPolicy: AdaptiveSelectionMultiPolicy =
+    options.multiPolicy ?? "single"
+  const isControlled = options.value !== undefined
+
+  const initialSingle = resolveInitialSingleValue({
+    value: options.value as T | null | undefined,
+    defaultValue: options.defaultValue as T | null | undefined,
+    fallbackValue: options.fallbackValue,
+    emptyPolicy,
+  })
+
+  const [uncontrolledSingle, setUncontrolledSingle] = useState<T | null>(
+    initialSingle,
+  )
+  const [lastNonNull, setLastNonNull] = useState<T | null>(
+    initialSingle ?? options.fallbackValue ?? null,
+  )
+  const [accordionValuesState, setAccordionValuesState] = useState<T[]>(() =>
+    initialSingle !== null ? [initialSingle] : [],
+  )
+
+  const rawControlled = isControlled
+    ? (options.value as T | null)
+    : uncontrolledSingle
+
+  // Track last non-null value during render when controlled value updates
+  const effectiveLastNonNull: T | null =
+    rawControlled !== null
+      ? rawControlled
+      : (lastNonNull ?? options.fallbackValue ?? null)
+  if (rawControlled !== null && !Object.is(lastNonNull, rawControlled)) {
+    setLastNonNull(rawControlled)
+  }
+
+  const resolvedSingle: T | null =
+    rawControlled !== null
+      ? rawControlled
+      : emptyPolicy === "allow-null"
+        ? null
+        : effectiveLastNonNull
+
+  // Reconcile accordion array when controlled value changes externally
+  const [prevControlledValue, setPrevControlledValue] = useState<
+    T | null | undefined
+  >(isControlled ? rawControlled : undefined)
+  if (isControlled && !Object.is(prevControlledValue, rawControlled)) {
+    setPrevControlledValue(rawControlled)
+    if (rawControlled === null) {
+      if (emptyPolicy === "allow-null" && accordionValuesState.length > 0) {
+        setAccordionValuesState([])
+      }
+    } else if (multiPolicy === "preserve-on-return") {
+      if (!accordionValuesState.includes(rawControlled)) {
+        setAccordionValuesState([...accordionValuesState, rawControlled])
+      }
+    } else if (
+      accordionValuesState.length !== 1 ||
+      !Object.is(accordionValuesState[0], rawControlled)
+    ) {
+      setAccordionValuesState([rawControlled])
+    }
+  }
+
+  const latestRef = useRef({
+    emptyPolicy,
+    multiPolicy,
+    isControlled,
+    resolvedSingle,
+    effectiveLastNonNull,
+    accordionValues: accordionValuesState,
+    onValueChange: options.onValueChange as
+      | ((
+          value: T | null,
+          details: AdaptiveSelectionChangeEventDetails,
+        ) => void)
+      | undefined,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    latestRef.current = {
+      emptyPolicy,
+      multiPolicy,
+      isControlled,
+      resolvedSingle,
+      effectiveLastNonNull,
+      accordionValues: accordionValuesState,
+      onValueChange: options.onValueChange as
+        | ((
+            value: T | null,
+            details: AdaptiveSelectionChangeEventDetails,
+          ) => void)
+        | undefined,
+    }
+  })
+
+  const commitSingleSelection = useCallback(
+    (
+      requestedNext: T | null,
+      details: AdaptiveSelectionChangeEventDetails,
+      nextAccordionOverride?: readonly T[],
+    ) => {
+      const latest = latestRef.current
+      const reconciled: T | null =
+        requestedNext !== null
+          ? requestedNext
+          : latest.emptyPolicy === "allow-null"
+            ? null
+            : latest.effectiveLastNonNull
+
+      const singleChanged = !Object.is(reconciled, latest.resolvedSingle)
+
+      if (singleChanged) {
+        latest.onValueChange?.(reconciled, details)
+        if (details.isCanceled) {
+          return
+        }
+      }
+
+      if (nextAccordionOverride !== undefined) {
+        const normalized = dedupeValues(nextAccordionOverride)
+        if (!areArraysEqual(latest.accordionValues, normalized)) {
+          setAccordionValuesState(normalized)
+        }
+      } else if (!latest.isControlled) {
+        if (reconciled === null) {
+          if (latest.accordionValues.length > 0) {
+            setAccordionValuesState([])
+          }
+        } else if (latest.multiPolicy === "preserve-on-return") {
+          if (!latest.accordionValues.includes(reconciled)) {
+            setAccordionValuesState([...latest.accordionValues, reconciled])
+          }
+        } else if (
+          latest.accordionValues.length !== 1 ||
+          !Object.is(latest.accordionValues[0], reconciled)
+        ) {
+          setAccordionValuesState([reconciled])
+        }
+      }
+
+      if (!latest.isControlled && singleChanged) {
+        setUncontrolledSingle(reconciled)
+        if (reconciled !== null) {
+          setLastNonNull(reconciled)
+        }
+      }
+    },
+    [],
+  )
+
+  const setValue = useCallback(
+    (next: AdaptiveSelectionResolvedValue<T, TEmpty>) => {
+      const details = createSyntheticSelectionDetails("none")
+      commitSingleSelection(next as T | null, details)
+    },
+    [commitSingleSelection],
+  )
+
+  const getTabsProps = useCallback(
+    (
+      overrides?: AdaptiveTabsPropsOverrides<T>,
+    ): AdaptiveTabsProps<T, TEmpty> => {
+      const callerOnValueChange = overrides?.onValueChange
+      const { onValueChange: _ignored, ...restOverrides } = overrides ?? {}
+      return {
+        ...restOverrides,
+        value: resolvedSingle as AdaptiveSelectionResolvedValue<T, TEmpty>,
+        onValueChange(nextRawValue, eventDetails) {
+          const details: AdaptiveSelectionChangeEventDetails =
+            eventDetails ?? createSyntheticSelectionDetails("none")
+          const nextValue = (nextRawValue ?? null) as T | null
+          callerOnValueChange?.(nextValue, details)
+          if (details.isCanceled) {
+            return
+          }
+          commitSingleSelection(nextValue, details)
+        },
+      }
+    },
+    [commitSingleSelection, resolvedSingle],
+  )
+
+  const getAccordionProps = useCallback(
+    (
+      overrides?: AdaptiveAccordionPropsOverrides<T>,
+    ): AdaptiveAccordionProps<T> => {
+      const callerOnValueChange = overrides?.onValueChange
+      const resolvedMultiple =
+        overrides?.multiple ?? multiPolicy === "preserve-on-return"
+      const {
+        onValueChange: _ignored,
+        multiple: _ignoredMultiple,
+        ...restOverrides
+      } = overrides ?? {}
+      return {
+        ...restOverrides,
+        value: accordionValuesState,
+        multiple: resolvedMultiple,
+        onValueChange(nextValuesRaw, eventDetails) {
+          const details: AdaptiveSelectionChangeEventDetails =
+            eventDetails ?? createSyntheticSelectionDetails("none")
+          const latest = latestRef.current
+          const nextValues = dedupeValues(nextValuesRaw)
+          callerOnValueChange?.(nextValues, details)
+          if (details.isCanceled) {
+            return
+          }
+
+          const pickedPrimary = pickPrimaryFromAccordionChange(
+            latest.accordionValues,
+            nextValues,
+            latest.resolvedSingle,
+          )
+
+          const reconciledAccordion: T[] =
+            latest.multiPolicy === "preserve-on-return"
+              ? nextValues
+              : pickedPrimary !== null
+                ? [pickedPrimary]
+                : []
+
+          if (pickedPrimary === null && latest.emptyPolicy === "keep-last") {
+            // Accordion collapses cleanly to `[]` while Tabs keeps the last active value.
+            if (!areArraysEqual(latest.accordionValues, reconciledAccordion)) {
+              setAccordionValuesState(reconciledAccordion)
+            }
+            return
+          }
+
+          commitSingleSelection(
+            pickedPrimary,
+            details,
+            latest.isControlled && latest.multiPolicy !== "preserve-on-return"
+              ? undefined
+              : reconciledAccordion,
+          )
+        },
+      }
+    },
+    [accordionValuesState, commitSingleSelection, multiPolicy],
+  )
+
+  return {
+    value: resolvedSingle as AdaptiveSelectionResolvedValue<T, TEmpty>,
+    accordionValue: accordionValuesState,
+    setValue,
+    getTabsProps,
+    getAccordionProps,
+  }
+}

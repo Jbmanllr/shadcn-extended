@@ -98,10 +98,10 @@ describe("seo helpers", () => {
     )
     expect(
       canonicalUrl(
-        "/docs/components/systheme-dialog///?theme=dark#api",
+        "/docs/components/adaptive-dialog///?theme=dark#api",
         origin,
       ),
-    ).toBe("https://systheme.dev/docs/components/systheme-dialog")
+    ).toBe("https://systheme.dev/docs/components/adaptive-dialog")
     expect(
       canonicalUrl("https://other.example.com/playgrounds/navbar/", origin),
     ).toBe("https://systheme.dev/playgrounds/navbar")
@@ -113,8 +113,8 @@ describe("seo helpers", () => {
     )
   })
 
-  it("maps route pathnames to deterministic /og/*.png paths and exports OG_TEMPLATE_VERSION === 2", () => {
-    expect(OG_TEMPLATE_VERSION).toBe(2)
+  it("maps route pathnames to deterministic /og/*.png paths and exports OG_TEMPLATE_VERSION === 3", () => {
+    expect(OG_TEMPLATE_VERSION).toBe(3)
     expect(resolveOgSpecForPathname("/").title).toBe("Systheme")
     expect(resolveOgSpecForPathname("/docs").description).toContain("Systheme")
     expect(resolveOgSpecForPathname("/unknown-route")).toMatchObject({
@@ -123,8 +123,8 @@ describe("seo helpers", () => {
     })
     expect(ogImagePath("/")).toBe("/og/index.png")
     expect(ogImagePath("/components/")).toBe("/og/components.png")
-    expect(ogImagePath("/components/systheme-dialog")).toBe(
-      "/og/components/systheme-dialog.png",
+    expect(ogImagePath("/components/adaptive-dialog")).toBe(
+      "/og/components/adaptive-dialog.png",
     )
     expect(ogImagePath("/docs/components/navbar?style=nova#top")).toBe(
       "/og/docs/components/navbar.png",
@@ -142,10 +142,10 @@ describe("seo helpers", () => {
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "93 components (30 extended + 63 stock) across 9 Base UI families.",
+      "97 components (34 extended + 63 stock) across 9 Base UI families.",
     )
     expect(componentsSpec.pills).toEqual([
-      "93 Components",
+      "97 Components",
       "9 Families",
       "5 Base UI Styles",
     ])
@@ -154,9 +154,9 @@ describe("seo helpers", () => {
     expect(indexSpec.pathname).toBe("/families")
     expect(indexSpec.eyebrow).toBe("FAMILIES")
     expect(indexSpec.title).toContain("Families")
-    expect(indexSpec.description).toContain("93")
+    expect(indexSpec.description).toContain("97")
     expect(indexSpec.pills).toContain("9 Families")
-    expect(indexSpec.pills).toContain("30 Extended")
+    expect(indexSpec.pills).toContain("34 Extended")
     expect(indexSpec.pills).toContain("63 Stock")
 
     for (const slug of FAMILY_ORDER) {
@@ -191,22 +191,22 @@ describe("seo helpers", () => {
   it("strips markdown syntax cleanly into single-line plain text", () => {
     const md = [
       "---",
-      "title: Systheme Dialog",
+      "title: Adaptive Dialog",
       "---",
       "",
-      "# Systheme Dialog",
+      "# Adaptive Dialog",
       "",
       "Adapts **Native Surface** into a [Drawer](/docs/drawer) or `Sheet` across `Breakpoints`.",
       "",
       "```tsx",
-      "<SysthemeDialog />",
+      "<AdaptiveDialog />",
       "```",
       "",
       "> Accessible _by default_ with ![icon](https://example.com/a.png) support.",
     ].join("\n")
 
     expect(stripMarkdown(md)).toBe(
-      "Systheme Dialog Adapts Native Surface into a Drawer or Sheet across Breakpoints. Accessible by default with icon support.",
+      "Adaptive Dialog Adapts Native Surface into a Drawer or Sheet across Breakpoints. Accessible by default with icon support.",
     )
   })
 

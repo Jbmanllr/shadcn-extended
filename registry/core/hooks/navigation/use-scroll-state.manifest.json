@@ -1,0 +1,31 @@
+{
+  "name": "use-scroll-state",
+  "type": "registry:hook",
+  "title": "useScrollState Hook",
+  "description": "Zero-dependency standalone scroll state hook and pure DOM external store supporting hysteresis thresholds, directional deadband and retraction, pooled IntersectionObserver Scroll Landmarks with a zero-scroll-listener fast-path, custom scroll containers, deterministic SSR, and opt-in continuous progress.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/core/lib/navigation/scroll-state-runtime.ts",
+      "type": "registry:lib",
+      "target": "@lib/scroll-state-runtime.ts"
+    },
+    {
+      "path": "registry/core/lib/navigation/scroll-state-store.ts",
+      "type": "registry:lib",
+      "target": "@lib/scroll-state-store.ts"
+    },
+    {
+      "path": "registry/core/hooks/navigation/use-scroll-state.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-scroll-state.ts"
+    }
+  ],
+  "categories": ["responsive", "hooks", "navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useScrollState`, `readScrollMetrics`, and `subscribeScrollProgress` with zero npm dependencies beyond React and zero registry dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}
