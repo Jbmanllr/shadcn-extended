@@ -422,7 +422,7 @@ describe("AdaptiveFilters SSR", () => {
     expect(badgeTags[0]).toContain("tabular-nums")
   })
 
-  it("reads active sheet drill-down state per facet via responsive-drilldown without coupling to responsive-action-sheet", () => {
+  it("reads active sheet drill-down state per facet via responsive-drilldown", () => {
     const html = renderToString(
       <AdaptiveFilters<DemoFilters>
         open

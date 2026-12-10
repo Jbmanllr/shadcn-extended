@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -612,13 +611,13 @@ describe("AdaptiveActionBar", () => {
     await sheetView.unmount()
   })
 
-  it("adapts Overflow across modal Drawer Action Sheet, Sheet single-level pop, DropdownMenu side='top', and bar Escape", async () => {
+  it("adapts Overflow across modal Drawer MenuList (drilldown & nested-drawer), DropdownMenu side='top', and bar Escape", async () => {
     const barDismissReasons: string[] = []
 
     function OverflowFixture({
-      overflowResponsive,
+      subMode,
     }: {
-      readonly overflowResponsive?: undefined | { readonly base: "sheet-right" }
+      readonly subMode?: "drilldown" | "nested-drawer" | undefined
     }) {
       const [barOpen, setBarOpen] = useState(true)
       const [notify, setNotify] = useState(false)
@@ -642,10 +641,7 @@ describe("AdaptiveActionBar", () => {
                 <AdaptiveActionBarClear />
               </AdaptiveActionBarSelection>
               <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
-              <AdaptiveActionBarOverflow
-                sheetSurface={actionSheetSheetSurface}
-                responsive={overflowResponsive}
-              >
+              <AdaptiveActionBarOverflow subMode={subMode}>
                 <AdaptiveActionBarOverflowTrigger />
                 <AdaptiveActionBarOverflowContent>
                   <AdaptiveActionBarOverflowTitle>
@@ -699,7 +695,7 @@ describe("AdaptiveActionBar", () => {
       )
     }
 
-    // 1. Mobile (< md): default Overflow -> modal Drawer Action Sheet + >=44px rows + nested Sub + layered Escape
+    // 1. Mobile (< md): default Overflow -> modal Drawer MenuList (drilldown) + >=44px rows + layered Escape
     await page.viewport(390, 844)
     const mobileView = await render(<OverflowFixture />)
 
@@ -712,7 +708,7 @@ describe("AdaptiveActionBar", () => {
     expect(barDismissReasons).toEqual([])
     await expect.element(page.getByRole("toolbar")).toBeVisible()
 
-    // Open Overflow Drawer Action Sheet
+    // Open Overflow Drawer MenuList
     await page.getByRole("button", { name: "More actions" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "More Bulk Actions" }))
@@ -722,15 +718,11 @@ describe("AdaptiveActionBar", () => {
       document.querySelector('[data-slot="drawer-overlay"]'),
     ).not.toBeNull()
 
-    // Action Sheet row height >= 44px
+    // MenuList row height >= 44px
     const exportRow = page
       .getByRole("menuitem", { name: /Export CSV/ })
       .element() as HTMLElement
     expect(exportRow.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    // Shortcut omitted on Drawer
-    expect(
-      document.querySelector('[data-slot="action-sheet-shortcut"]'),
-    ).toBeNull()
 
     // CheckboxItem defaults closeOnClick = false (stays open & toggles)
     await page.getByRole("menuitemcheckbox", { name: "Notify owners" }).click()
@@ -738,19 +730,17 @@ describe("AdaptiveActionBar", () => {
       .element(page.getByRole("menuitemcheckbox", { name: "Notify owners" }))
       .toHaveAttribute("aria-checked", "true")
 
-    // Open nested Sub Drawer
+    // Drill down into Sub inside Overflow Drawer
     await page.getByRole("menuitem", { name: "Move to" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Archive Folder" }))
       .toBeVisible()
 
-    // First Escape pops nested Sub Drawer only (modal Overflow Drawer keeps background toolbar inert/aria-hidden until closed)
+    // First Escape pops drilldown level back to root without closing Drawer or ActionBar
     await userEvent.keyboard("{Escape}")
     await expect
-      .poll(
-        () => document.querySelectorAll('[data-slot="drawer-popup"]').length,
-      )
-      .toBe(1)
+      .element(page.getByRole("menuitem", { name: "Move to" }))
+      .toBeVisible()
     expect(barDismissReasons).toEqual([])
     expect(
       document.querySelector('[data-slot="adaptive-action-bar-content"]'),
@@ -773,47 +763,40 @@ describe("AdaptiveActionBar", () => {
 
     await mobileView.unmount()
 
-    // 2. Sheet Overflow single-level Escape pop via enclosing Sheet onOpenChange + details.cancel()
+    // 2. Mobile (< md): subMode="nested-drawer" stacks a nested Drawer with layered Escape
     barDismissReasons.length = 0
-    const sheetOverflowView = await render(
-      <OverflowFixture overflowResponsive={{ base: "sheet-right" }} />,
+    const nestedOverflowView = await render(
+      <OverflowFixture subMode="nested-drawer" />,
     )
 
     await page.getByRole("button", { name: "More actions" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "More Bulk Actions" }))
-      .toHaveAttribute("data-surface", "sheet")
+      .toHaveAttribute("data-surface", "drawer")
 
-    // Drill down into Sub inside single-portal Sheet
     await page.getByRole("menuitem", { name: "Move to" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Archive Folder" }))
       .toBeVisible()
-    const drilldownEl = document.querySelector<HTMLElement>(
-      '[data-slot="drilldown"]',
-    )
-    expect(drilldownEl?.getAttribute("data-depth")).toBe("1")
 
-    // First Escape intercepts via Sheet onOpenChange + details.cancel() and pops to depth 0 without closing Sheet!
-    await userEvent.keyboard("{Escape}")
-    await expect.poll(() => drilldownEl?.getAttribute("data-depth")).toBe("0")
-    await expect
-      .element(page.getByRole("dialog", { name: "More Bulk Actions" }))
-      .toBeVisible()
-    // Focus returns to Move to SubTrigger
-    expect(document.activeElement).toBe(
-      page.getByRole("menuitem", { name: "Move to" }).element(),
-    )
-
-    // Second Escape closes the Overflow Sheet while leaving the bar open
+    // First Escape closes only the nested Sub Drawer
     await userEvent.keyboard("{Escape}")
     await expect
-      .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+      .poll(
+        () => document.querySelectorAll('[data-slot="drawer-popup"]').length,
+      )
+      .toBe(1)
+    expect(barDismissReasons).toEqual([])
+
+    // Second Escape closes the Overflow Drawer while leaving the bar open
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
       .toBeNull()
     expect(barDismissReasons).toEqual([])
     await expect.element(page.getByRole("toolbar")).toBeVisible()
 
-    await sheetOverflowView.unmount()
+    await nestedOverflowView.unmount()
 
     // 3. Desktop (>= md): Overflow opens host DropdownMenu with side="top"
     barDismissReasons.length = 0

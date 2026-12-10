@@ -1,4 +1,5 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
+import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import {
   BellIcon,
   CompassIcon,
@@ -15,7 +16,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, server, userEvent } from "vitest/browser"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   createNavbarHandle,
   Navbar,
@@ -36,27 +45,27 @@ import {
   type BarPopupSide,
 } from "@/components/ui/navbar"
 import {
+  NavLink,
+  NavList,
+  NavSection,
+  type NavListMode,
+} from "@/components/ui/nav-list"
+import {
   NavigationMenu,
   NavigationMenuContent,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
+  NavigationMenuPositioner,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  AdaptiveNavigationMenu,
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuDrilldown,
-  AdaptiveNavigationMenuHeader,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuLink,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuMobileTrigger,
-  AdaptiveNavigationMenuPanel,
-  AdaptiveNavigationMenuPositioner,
-  AdaptiveNavigationMenuTitle,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import {
   Sidebar,
   SidebarContent,
@@ -72,6 +81,12 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+import {
+  useBarRetractionLock,
+  useBarRetractionLockContext,
+} from "@/lib/bar-retraction-lock-context"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { runAxe } from "../../../setup/axe"
@@ -84,7 +99,6 @@ import {
   scrollWindowTo,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 
 const THREE_WAY_MENU = {
   base: "drawer",
@@ -114,12 +128,166 @@ async function waitForTransitionsSettled(): Promise<void> {
   await nextFrames(2)
 }
 
-function WrappedCustomPositioner({
-  testId = "wrapped-custom-positioner",
+function AdaptiveNavbarMenu({
+  mode = "accordion",
+  ariaLabel,
+  rootTestId,
+  listTestId,
+  positionerTestId,
+  withTriggerIcon = false,
+  simpleLinkLabel,
 }: {
-  readonly testId?: string
+  readonly mode?: NavListMode
+  readonly ariaLabel?: string
+  readonly rootTestId?: string
+  readonly listTestId?: string
+  readonly positionerTestId?: string
+  readonly withTriggerIcon?: boolean
+  readonly simpleLinkLabel?: string
 }) {
-  return <AdaptiveNavigationMenuPositioner data-testid={testId} />
+  const barCtx = useBarRetractionLockContext()
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: THREE_WAY_MENU,
+    allowSheet: true,
+  })
+  const drilldown = useDrilldown<string>({ defaultView: "root" })
+  const [desktopValue, setDesktopValue] = useState<string | null>(null)
+  useBarRetractionLock(overlay.open || desktopValue !== null)
+
+  const orientation = barCtx?.orientation ?? "horizontal"
+  const insideNav = barCtx?.insideNavigationLandmark ?? false
+  const overlayRootProps =
+    mode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
+
+  const items =
+    simpleLinkLabel !== undefined ? (
+      <NavLink
+        href={`#${simpleLinkLabel.toLowerCase().replace(/\s+/g, "-")}`}
+        onClick={(event) => event.preventDefault()}
+      >
+        {simpleLinkLabel}
+      </NavLink>
+    ) : (
+      <>
+        <NavSection
+          value="products"
+          title={<NavbarLabel>Products</NavbarLabel>}
+        >
+          <NavLink
+            href="#analytics"
+            onClick={(event) => event.preventDefault()}
+          >
+            Analytics
+          </NavLink>
+        </NavSection>
+        <NavLink href="#pricing" onClick={(event) => event.preventDefault()}>
+          <NavbarLabel>Pricing</NavbarLabel>
+        </NavLink>
+      </>
+    )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlayRootProps}
+          swipeDirection={overlay.drawerSwipeDirection}
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="mobile-menu-trigger"
+              />
+            }
+          >
+            {withTriggerIcon ? (
+              <MenuIcon data-icon="inline-start" aria-hidden="true" />
+            ) : null}
+            Menu
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Navigation</DrawerTitle>
+            </DrawerHeader>
+            <div className="p-4 pt-2">
+              <NavList
+                mode={mode}
+                drilldown={drilldown}
+                onNavigate={overlay.close}
+              >
+                {items}
+              </NavList>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlayRootProps}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="mobile-menu-trigger"
+              />
+            }
+          >
+            {withTriggerIcon ? (
+              <MenuIcon data-icon="inline-start" aria-hidden="true" />
+            ) : null}
+            Menu
+          </SheetTrigger>
+          <SheetContent {...overlay.content} side={overlay.edge ?? "right"}>
+            <SheetHeader>
+              <SheetTitle>Navigation</SheetTitle>
+            </SheetHeader>
+            <div className="p-4 pt-2">
+              <NavList
+                mode={mode}
+                drilldown={drilldown}
+                onNavigate={overlay.close}
+              >
+                {items}
+              </NavList>
+            </div>
+          </SheetContent>
+        </Sheet>
+      }
+      md={
+        <NavigationMenuPrimitive.Root
+          data-slot="navigation-menu"
+          data-testid={rootTestId}
+          value={desktopValue}
+          onValueChange={setDesktopValue}
+          orientation={orientation}
+          render={insideNav ? <div /> : undefined}
+          role={insideNav && ariaLabel !== undefined ? "group" : undefined}
+          aria-label={ariaLabel}
+          className="group/navigation-menu relative flex max-w-max flex-1 items-center justify-center"
+        >
+          <NavigationMenuList
+            data-testid={listTestId}
+            className={
+              orientation === "vertical" ? "flex-col items-stretch" : undefined
+            }
+          >
+            {items}
+          </NavigationMenuList>
+          <NavigationMenuPositioner
+            data-testid={positionerTestId}
+            positionMethod={barCtx?.positionMethod ?? "absolute"}
+            side={barCtx?.popupSide ?? "bottom"}
+          />
+        </NavigationMenuPrimitive.Root>
+      }
+    />
+  )
 }
 
 afterEach(async () => {
@@ -151,47 +319,12 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
         <NavbarLayout>
           <Navbar data-testid="four-edge-navbar" aria-label={`Primary ${edge}`}>
             <NavbarContent>
-              <AdaptiveNavigationMenu
-                responsive={THREE_WAY_MENU}
-                sheetSurface={sheetSurface}
-              >
-                <AdaptiveNavigationMenuMobileTrigger
-                  render={<Button variant="outline" size="sm" />}
-                >
-                  Menu
-                </AdaptiveNavigationMenuMobileTrigger>
-                <AdaptiveNavigationMenuPanel>
-                  <AdaptiveNavigationMenuList
-                    data-testid="four-edge-menu-list"
-                    indicator
-                  >
-                    <AdaptiveNavigationMenuItem value="products">
-                      <AdaptiveNavigationMenuTrigger>
-                        <NavbarLabel>Products</NavbarLabel>
-                      </AdaptiveNavigationMenuTrigger>
-                      <AdaptiveNavigationMenuContent>
-                        <div className="w-56 p-2">
-                          <AdaptiveNavigationMenuLink
-                            href="#analytics"
-                            onClick={(event) => event.preventDefault()}
-                          >
-                            Analytics
-                          </AdaptiveNavigationMenuLink>
-                        </div>
-                      </AdaptiveNavigationMenuContent>
-                    </AdaptiveNavigationMenuItem>
-                    <AdaptiveNavigationMenuItem>
-                      <AdaptiveNavigationMenuLink
-                        href="#pricing"
-                        onClick={(event) => event.preventDefault()}
-                      >
-                        <NavbarLabel>Pricing</NavbarLabel>
-                      </AdaptiveNavigationMenuLink>
-                    </AdaptiveNavigationMenuItem>
-                  </AdaptiveNavigationMenuList>
-                </AdaptiveNavigationMenuPanel>
-                {useCustomPositioner ? <WrappedCustomPositioner /> : null}
-              </AdaptiveNavigationMenu>
+              <AdaptiveNavbarMenu
+                listTestId="four-edge-menu-list"
+                positionerTestId={
+                  useCustomPositioner ? "wrapped-custom-positioner" : undefined
+                }
+              />
             </NavbarContent>
           </Navbar>
           <NavbarInset>
@@ -264,30 +397,10 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     await rerender(
       <Navbar edge="top" behavior="static" landmark="banner">
         <NavbarContent>
-          <AdaptiveNavigationMenu
-            aria-label="Static top sections"
-            responsive={THREE_WAY_MENU}
-            sheetSurface={sheetSurface}
-          >
-            <AdaptiveNavigationMenuList>
-              <AdaptiveNavigationMenuItem value="products">
-                <AdaptiveNavigationMenuTrigger>
-                  Products
-                </AdaptiveNavigationMenuTrigger>
-                <AdaptiveNavigationMenuContent>
-                  <div className="w-56 p-2">
-                    <AdaptiveNavigationMenuLink
-                      href="#analytics"
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      Analytics
-                    </AdaptiveNavigationMenuLink>
-                  </div>
-                </AdaptiveNavigationMenuContent>
-              </AdaptiveNavigationMenuItem>
-            </AdaptiveNavigationMenuList>
-            <AdaptiveNavigationMenuPositioner data-testid="static-custom-positioner" />
-          </AdaptiveNavigationMenu>
+          <AdaptiveNavbarMenu
+            ariaLabel="Static top sections"
+            positionerTestId="static-custom-positioner"
+          />
         </NavbarContent>
       </Navbar>,
     )
@@ -312,96 +425,45 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     const renderRetractableEdge = (
       edge: EdgeDirection,
       useDrilldown = false,
-    ) => {
-      const MenuRoot = useDrilldown
-        ? AdaptiveNavigationMenuDrilldown
-        : AdaptiveNavigationMenu
-
-      return (
-        <NavbarProvider
-          edge={edge}
-          flow="overlay"
-          chrome={edge === "left" || edge === "right" ? "pill" : "full"}
-          fill="solid"
-          edgeOffset={edge === "left" || edge === "right" ? "sm" : "none"}
-          behavior="retractable"
-          retract={{
-            threshold: 32,
-            revealAtTop: 16,
-            hideDelta: 12,
-            showDelta: 12,
-            minVelocity: 0,
-            showOnScrollUp: true,
-          }}
-          landmark="navigation"
-        >
-          <NavbarLayout>
-            <Navbar data-testid="retractable-bar" aria-label={`Bar ${edge}`}>
-              <NavbarContent>
-                <NavbarBrand>Acme</NavbarBrand>
-                <MenuRoot
-                  responsive={THREE_WAY_MENU}
-                  sheetSurface={sheetSurface}
-                >
-                  <AdaptiveNavigationMenuMobileTrigger
-                    render={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="mobile-menu-trigger"
-                      />
-                    }
-                  >
-                    <MenuIcon data-icon="inline-start" aria-hidden="true" />
-                    Menu
-                  </AdaptiveNavigationMenuMobileTrigger>
-                  <AdaptiveNavigationMenuPanel>
-                    <AdaptiveNavigationMenuHeader>
-                      <AdaptiveNavigationMenuTitle>
-                        Navigation
-                      </AdaptiveNavigationMenuTitle>
-                    </AdaptiveNavigationMenuHeader>
-                    <AdaptiveNavigationMenuList>
-                      <AdaptiveNavigationMenuItem value="products">
-                        <AdaptiveNavigationMenuTrigger>
-                          Products
-                        </AdaptiveNavigationMenuTrigger>
-                        <AdaptiveNavigationMenuContent>
-                          <div className="w-56 p-2">
-                            <AdaptiveNavigationMenuLink
-                              href="#analytics"
-                              onClick={(event) => event.preventDefault()}
-                            >
-                              Analytics
-                            </AdaptiveNavigationMenuLink>
-                          </div>
-                        </AdaptiveNavigationMenuContent>
-                      </AdaptiveNavigationMenuItem>
-                      <AdaptiveNavigationMenuItem>
-                        <AdaptiveNavigationMenuLink
-                          href="#pricing"
-                          onClick={(event) => event.preventDefault()}
-                        >
-                          Pricing
-                        </AdaptiveNavigationMenuLink>
-                      </AdaptiveNavigationMenuItem>
-                    </AdaptiveNavigationMenuList>
-                  </AdaptiveNavigationMenuPanel>
-                </MenuRoot>
-              </NavbarContent>
-            </Navbar>
-            <NavbarInset>
-              <main style={{ height: 2600 }} className="p-8 pt-24">
-                <h1>Scrollable Retraction Lock Canvas ({edge})</h1>
-                <button type="button" data-testid="outside-neutral">
-                  Neutral Button
-                </button>
-              </main>
-            </NavbarInset>
-          </NavbarLayout>
-        </NavbarProvider>
-      )
-    }
+    ) => (
+      <NavbarProvider
+        edge={edge}
+        flow="overlay"
+        chrome={edge === "left" || edge === "right" ? "pill" : "full"}
+        fill="solid"
+        edgeOffset={edge === "left" || edge === "right" ? "sm" : "none"}
+        behavior="retractable"
+        retract={{
+          threshold: 32,
+          revealAtTop: 16,
+          hideDelta: 12,
+          showDelta: 12,
+          minVelocity: 0,
+          showOnScrollUp: true,
+        }}
+        landmark="navigation"
+      >
+        <NavbarLayout>
+          <Navbar data-testid="retractable-bar" aria-label={`Bar ${edge}`}>
+            <NavbarContent>
+              <NavbarBrand>Acme</NavbarBrand>
+              <AdaptiveNavbarMenu
+                mode={useDrilldown ? "drilldown" : "accordion"}
+                withTriggerIcon
+              />
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <main style={{ height: 2600 }} className="p-8 pt-24">
+              <h1>Scrollable Retraction Lock Canvas ({edge})</h1>
+              <button type="button" data-testid="outside-neutral">
+                Neutral Button
+              </button>
+            </main>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>
+    )
 
     const { rerender } = await render(renderRetractableEdge("top", false))
 
@@ -476,62 +538,25 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
           <Navbar data-testid="outer-nav-bar" aria-label="Primary">
             <NavbarContent>
               <NavbarBrand>Acme</NavbarBrand>
-              <AdaptiveNavigationMenu
-                data-testid="unlabelled-dedup-menu"
-                responsive={THREE_WAY_MENU}
-                sheetSurface={sheetSurface}
-              >
-                <AdaptiveNavigationMenuList>
-                  <AdaptiveNavigationMenuItem>
-                    <AdaptiveNavigationMenuLink
-                      href="#overview"
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      Overview
-                    </AdaptiveNavigationMenuLink>
-                  </AdaptiveNavigationMenuItem>
-                </AdaptiveNavigationMenuList>
-              </AdaptiveNavigationMenu>
-
-              <AdaptiveNavigationMenu
-                data-testid="labelled-dedup-menu"
-                aria-label="Product sections"
-                responsive={THREE_WAY_MENU}
-                sheetSurface={sheetSurface}
-              >
-                <AdaptiveNavigationMenuList>
-                  <AdaptiveNavigationMenuItem>
-                    <AdaptiveNavigationMenuLink
-                      href="#docs"
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      Docs
-                    </AdaptiveNavigationMenuLink>
-                  </AdaptiveNavigationMenuItem>
-                </AdaptiveNavigationMenuList>
-              </AdaptiveNavigationMenu>
+              <AdaptiveNavbarMenu
+                rootTestId="unlabelled-dedup-menu"
+                simpleLinkLabel="Overview"
+              />
+              <AdaptiveNavbarMenu
+                rootTestId="labelled-dedup-menu"
+                ariaLabel="Product sections"
+                simpleLinkLabel="Docs"
+              />
             </NavbarContent>
           </Navbar>
           <NavbarInset>
             <main className="p-8">
               <h1>Landmark Deduplication Verification</h1>
-              <AdaptiveNavigationMenu
-                data-testid="standalone-main-menu"
-                aria-label="In-page sections"
-                responsive={THREE_WAY_MENU}
-                sheetSurface={sheetSurface}
-              >
-                <AdaptiveNavigationMenuList>
-                  <AdaptiveNavigationMenuItem>
-                    <AdaptiveNavigationMenuLink
-                      href="#api"
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      API Reference
-                    </AdaptiveNavigationMenuLink>
-                  </AdaptiveNavigationMenuItem>
-                </AdaptiveNavigationMenuList>
-              </AdaptiveNavigationMenu>
+              <AdaptiveNavbarMenu
+                rootTestId="standalone-main-menu"
+                ariaLabel="In-page sections"
+                simpleLinkLabel="API Reference"
+              />
             </main>
           </NavbarInset>
         </NavbarLayout>

@@ -45,12 +45,10 @@ import type {
 
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
-import { AdaptiveDropdownMenuDemo } from "../../../registry/shadcn/examples/menus/adaptive-dropdown-menu-demo"
-import { AdaptiveContextMenuDemo } from "../../../registry/shadcn/examples/menus/adaptive-context-menu-demo"
-import { AdaptiveMenubarDemo } from "../../../registry/shadcn/examples/menus/adaptive-menubar-demo"
+import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
+import { NavListDemo } from "../../../registry/shadcn/examples/navigation/nav-list-demo"
 import { NavbarDemo } from "../../../registry/shadcn/examples/navigation/navbar-demo"
 import { AdaptiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/adaptive-action-bar-demo"
-import { AdaptiveNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/adaptive-navigation-menu-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/alert-drawer-demo"
 import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
@@ -199,12 +197,21 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: DrilldownDemo,
       },
       {
-        id: "demo-adaptive-dropdown-menu",
-        title: "AdaptiveDropdownMenu",
+        id: "demo-menu-list",
+        title: "MenuList",
         description:
-          "Adapts across Drawer Action Sheet, Sheet Action Sheet with single-portal drill-down, and DropdownMenu Native Surface.",
-        surfaces: "DropdownMenu · Action Sheet",
-        Demo: AdaptiveDropdownMenuDemo,
+          "Overlay-agnostic touch-friendly menu list with polymorphic Menu* items adapting seamlessly between stock DropdownMenu/ContextMenu/Menubar and Drawer, Sheet, or Dialog.",
+        surfaces: "DropdownMenu · Drawer · Dialog",
+        Demo: MenuListDemo,
+      },
+      {
+        id: "demo-nav-list",
+        title: "NavList",
+        description:
+          "Overlay-agnostic adaptive navigation list with polymorphic NavSection and NavLink items adapting across NavigationMenu, Accordion, Drilldown, and Nested Drawer.",
+        surfaces: "NavigationMenu · Accordion · Drilldown",
+        fullWidth: true,
+        Demo: NavListDemo,
       },
     ],
   },
@@ -315,14 +322,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: AdaptiveSelectDemo,
       },
       {
-        id: "demo-adaptive-context-menu",
-        title: "AdaptiveContextMenu",
-        description:
-          "Right-click context menu on fine pointers with an explicit touch trigger button on coarse pointers and small Breakpoints.",
-        surfaces: "ContextMenu · Action Sheet",
-        Demo: AdaptiveContextMenuDemo,
-      },
-      {
         id: "demo-faceted-filter",
         title: "FacetedFilter",
         description:
@@ -353,23 +352,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
     id: "tier3-heading",
     heading: "Tier 3 — Specialized, Contextual & Hybrid Touch Components",
     demos: [
-      {
-        id: "demo-adaptive-menubar",
-        title: "AdaptiveMenubar",
-        description:
-          "Application menubar adapting across Menubar Native Surface and Drawer or Sheet Action Sheet, hiding keyboard shortcuts on touch-only devices.",
-        surfaces: "Menubar · Action Sheet",
-        Demo: AdaptiveMenubarDemo,
-      },
-      {
-        id: "demo-adaptive-navigation-menu",
-        title: "AdaptiveNavigationMenu",
-        description:
-          "Adaptive navigation menu with Accordion and multi-level Drilldown panels across NavigationMenu, Drawer, and Sheet.",
-        surfaces: "NavigationMenu · Accordion · Drilldown",
-        fullWidth: true,
-        Demo: AdaptiveNavigationMenuDemo,
-      },
       {
         id: "demo-adaptive-action-bar",
         title: "AdaptiveActionBar",
@@ -528,7 +510,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 27 registry demos.
+            Stock base-nova root smoke fixture across all 25 registry demos.
           </p>
         </header>
 
@@ -593,8 +575,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 27-demo showcase smoke fixture", () => {
-  it("mounts all 27 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 25-demo showcase smoke fixture", () => {
+  it("mounts all 25 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -614,7 +596,7 @@ describe("Root 27-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(27)
+    ).toHaveLength(25)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -688,26 +670,31 @@ describe("Root 27-demo showcase smoke fixture", () => {
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
 
     await page.viewport(768, 900)
-    const dropdownSection = page.getByRole("region", {
-      name: "AdaptiveDropdownMenu",
+    const datePickerSection = page.getByRole("region", {
+      name: "AdaptiveDatePicker",
+      exact: true,
     })
-    await dropdownSection.getByRole("button", { name: "Actions" }).click()
-    const leftSheet = page.getByRole("dialog", { name: "Document Actions" })
+    await datePickerSection
+      .getByRole("button", { name: /Pick a date/i })
+      .click()
+    const leftSheet = page.getByRole("dialog", { name: "Schedule date" })
     await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
     await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
-    await leftSheet.getByRole("button", { name: "Cancel" }).click()
+    await userEvent.keyboard("{Escape}")
     await expect.element(leftSheet).not.toBeInTheDocument()
 
     await page.viewport(390, 844)
-    await dropdownSection.getByRole("button", { name: "Actions" }).click()
-    const topDrawer = page.getByRole("dialog", { name: "Document Actions" })
+    await datePickerSection
+      .getByRole("button", { name: /Pick a date/i })
+      .click()
+    const topDrawer = page.getByRole("dialog", { name: "Schedule date" })
     await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
     await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
 
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
 
-    await topDrawer.getByRole("button", { name: "Cancel" }).click()
+    await userEvent.keyboard("{Escape}")
     await expect.element(topDrawer).not.toBeInTheDocument()
 
     const filtersSection = page.getByRole("region", {
@@ -746,7 +733,7 @@ describe("Root 27-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 27 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 25 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
