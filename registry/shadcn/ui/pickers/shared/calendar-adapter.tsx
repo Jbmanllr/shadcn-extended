@@ -581,6 +581,11 @@ export const CalendarAdapter = memo(function CalendarAdapter({
         adapted && "aspect-auto h-(--cell-size) min-h-11",
         classNames?.day_button,
       ),
+      today: cn(
+        "rounded-(--cell-radius) bg-muted text-foreground data-[outside=true]:text-foreground data-[selected=true]:rounded-none",
+        DEFAULT_CALENDAR_CLASS_NAMES.today,
+        classNames?.today,
+      ),
     }
 
     return {
