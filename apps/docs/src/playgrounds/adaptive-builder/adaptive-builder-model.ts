@@ -532,6 +532,7 @@ function renderComponentBranchJsx(
         `${i2}</DrawerHeader>`,
         `${i2}<DrawerFooter>`,
         `${i2}  <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>`,
+        `${i2}  <Button>Save</Button>`,
         `${i2}</DrawerFooter>`,
         `${i1}</DrawerContent>`,
         `${indent}</Drawer>`,
@@ -549,6 +550,10 @@ function renderComponentBranchJsx(
         `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
         `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
         `${i2}</SheetHeader>`,
+        `${i2}<SheetFooter>`,
+        `${i2}  <SheetClose render={<Button variant="outline" />}>Close</SheetClose>`,
+        `${i2}  <Button>Save</Button>`,
+        `${i2}</SheetFooter>`,
         `${i1}</SheetContent>`,
         `${indent}</Sheet>`,
       ].join("\n")
@@ -564,6 +569,9 @@ function renderComponentBranchJsx(
         `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
         `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
         `${i2}</DialogHeader>`,
+        `${i2}<DialogFooter showCloseButton>`,
+        `${i2}  <Button>Save</Button>`,
+        `${i2}</DialogFooter>`,
         `${i1}</DialogContent>`,
         `${indent}</Dialog>`,
       ].join("\n")
@@ -580,6 +588,9 @@ function renderComponentBranchJsx(
         `${i2}  <PopoverTitle>Quick settings</PopoverTitle>`,
         `${i2}  <PopoverDescription>Anchored to the trigger.</PopoverDescription>`,
         `${i2}</PopoverHeader>`,
+        `${i2}<div className="mt-3 flex justify-end gap-2 border-t pt-3">`,
+        `${i2}  <Button size="sm">Save</Button>`,
+        `${i2}</div>`,
         `${i1}</PopoverContent>`,
         `${indent}</Popover>`,
       ].join("\n")
@@ -668,6 +679,7 @@ function renderComponentBranchJsx(
         `${i2}  <CardTitle>Design System</CardTitle>`,
         `${i2}  <CardDescription>3 active milestones</CardDescription>`,
         `${i2}</CardHeader>`,
+        `${i2}<CardFooter>Updated 2m ago</CardFooter>`,
         `${i1}</Card>`,
         `${indent}</div>`,
       ].join("\n")
@@ -687,6 +699,11 @@ function renderComponentBranchJsx(
         `${i2}    <td className="px-3 py-2"><Badge variant="secondary">Active</Badge></td>`,
         `${i2}  </tr>`,
         `${i2}</tbody>`,
+        `${i2}<tfoot>`,
+        `${i2}  <tr className="border-t bg-muted/30 text-xs text-muted-foreground">`,
+        `${i2}    <td colSpan={2} className="px-3 py-2">Showing 1 project</td>`,
+        `${i2}  </tr>`,
+        `${i2}</tfoot>`,
         `${i1}</table>`,
         `${indent}</div>`,
       ].join("\n")
@@ -694,7 +711,7 @@ function renderComponentBranchJsx(
       return [
         `<div className="grid grid-cols-[220px_1fr] gap-4">`,
         `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Sidebar list</CardContent></Card>`,
-        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent></Card>`,
+        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent><CardFooter>Updated 2m ago</CardFooter></Card>`,
         `${indent}</div>`,
       ].join("\n")
     case "inline-panel":
@@ -704,9 +721,10 @@ function renderComponentBranchJsx(
         `${i2}<CardTitle>Project settings</CardTitle>`,
         `${i2}<CardDescription>Rendered inline with 0 B overlay.</CardDescription>`,
         `${i1}</CardHeader>`,
-        `${i1}<CardContent>`,
+        `${i1}<CardContent>Workspace configuration fields</CardContent>`,
+        `${i1}<CardFooter>`,
         `${i2}<Button size="sm">Save changes</Button>`,
-        `${i1}</CardContent>`,
+        `${i1}</CardFooter>`,
         `${indent}</Card>`,
       ].join("\n")
     case "command-panel":
@@ -797,6 +815,7 @@ export function generateAdaptiveRuntimeCode(
     ) {
       cardParts.add("CardContent")
     }
+    cardParts.add("CardFooter")
     imports.push(
       `import {\n  ${[...cardParts].sort().join(",\n  ")},\n} from "@/components/ui/card"`,
     )
@@ -808,7 +827,7 @@ export function generateAdaptiveRuntimeCode(
   }
   if (usedComponents.has("dialog")) {
     imports.push(
-      'import {\n  Dialog,\n  DialogContent,\n  DialogDescription,\n  DialogHeader,\n  DialogTitle,\n  DialogTrigger,\n} from "@/components/ui/dialog"',
+      'import {\n  Dialog,\n  DialogContent,\n  DialogDescription,\n  DialogFooter,\n  DialogHeader,\n  DialogTitle,\n  DialogTrigger,\n} from "@/components/ui/dialog"',
     )
   }
   if (usedComponents.has("drawer")) {
@@ -823,7 +842,7 @@ export function generateAdaptiveRuntimeCode(
   }
   if (usedComponents.has("sheet")) {
     imports.push(
-      'import {\n  Sheet,\n  SheetContent,\n  SheetDescription,\n  SheetHeader,\n  SheetTitle,\n  SheetTrigger,\n} from "@/components/ui/sheet"',
+      'import {\n  Sheet,\n  SheetClose,\n  SheetContent,\n  SheetDescription,\n  SheetFooter,\n  SheetHeader,\n  SheetTitle,\n  SheetTrigger,\n} from "@/components/ui/sheet"',
     )
   }
   if (usedComponents.has("tabs")) {

@@ -38,6 +38,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -376,6 +377,16 @@ function renderStageBranch(
               </PopoverDescription>
             </PopoverHeader>
             {formBody}
+            <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
+              {syncOverlay ? (
+                <Button variant="outline" size="sm" onClick={overlay.close}>
+                  Close
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={ctx.onSave}>
+                Save changes
+              </Button>
+            </div>
           </PopoverContent>
         </Popover>
       )
@@ -473,6 +484,29 @@ function renderStageBranch(
               </AccordionContent>
             </AccordionItem>
           </Accordion>
+          <div className="mt-2 flex items-center justify-between border-t border-border pt-2.5 text-xs text-muted-foreground">
+            <span>
+              Active:{" "}
+              <strong className="text-foreground">
+                {String(section.value)}
+              </strong>
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                section.setValue(
+                  section.value === "overview"
+                    ? "members"
+                    : section.value === "members"
+                      ? "billing"
+                      : "overview",
+                )
+              }}
+            >
+              Next section
+            </Button>
+          </div>
         </div>
       )
 
@@ -507,6 +541,29 @@ function renderStageBranch(
               </div>
             </TabsContent>
           </Tabs>
+          <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5 text-xs text-muted-foreground">
+            <span>
+              Active:{" "}
+              <strong className="text-foreground">
+                {String(section.value)}
+              </strong>
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                section.setValue(
+                  section.value === "overview"
+                    ? "members"
+                    : section.value === "members"
+                      ? "billing"
+                      : "overview",
+                )
+              }}
+            >
+              Next tab
+            </Button>
+          </div>
         </div>
       )
     }
@@ -521,10 +578,16 @@ function renderStageBranch(
                   <CardTitle>{project.name}</CardTitle>
                   <Badge variant="secondary">{project.status}</Badge>
                 </div>
-                <CardDescription>
-                  {project.owner} · {project.updated}
-                </CardDescription>
+                <CardDescription>{project.owner}</CardDescription>
               </CardHeader>
+              <CardFooter>
+                <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>Updated {project.updated}</span>
+                  <Button size="xs" variant="ghost" onClick={ctx.onSave}>
+                    Open
+                  </Button>
+                </div>
+              </CardFooter>
             </Card>
           ))}
         </div>
@@ -560,6 +623,16 @@ function renderStageBranch(
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t border-border bg-muted/30 text-xs text-muted-foreground">
+                <td colSpan={4} className="px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Showing {SAMPLE_PROJECTS.length} projects</span>
+                    <span>Synced live</span>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       )
@@ -608,6 +681,14 @@ function renderStageBranch(
                   Two-pane desktop workbench rendered only on wide breakpoints.
                 </p>
               </CardContent>
+              <CardFooter>
+                <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>Updated {active.updated}</span>
+                  <Button size="xs" variant="outline" onClick={ctx.onSave}>
+                    Save changes
+                  </Button>
+                </div>
+              </CardFooter>
             </Card>
           </div>
         </div>
@@ -629,6 +710,22 @@ function renderStageBranch(
             </CardDescription>
           </CardHeader>
           <CardContent>{formBody}</CardContent>
+          <CardFooter>
+            <div className="flex w-full items-center justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  ctx.onProjectNameChange("Systheme Studio")
+                }}
+              >
+                Reset
+              </Button>
+              <Button size="sm" onClick={ctx.onSave}>
+                Save changes
+              </Button>
+            </div>
+          </CardFooter>
         </Card>
       )
 
@@ -661,6 +758,10 @@ function renderStageBranch(
                 </CommandPanelCollection>
               </CommandPanelList>
             </CommandPanel>
+            <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+              <span>{COMMAND_ITEMS.length} commands</span>
+              <span className="font-mono">↑↓ · ↵</span>
+            </div>
           </div>
           {ctx.lastCommand !== null ? (
             <p className="text-xs text-muted-foreground">
