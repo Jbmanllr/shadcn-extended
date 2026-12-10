@@ -742,6 +742,7 @@ function AdaptiveBuilderInnerStage({
 
   const rendered = (
     <Adaptive
+      key={syncOverlay ? "synced" : "stateless"}
       overlay={syncOverlay ? overlay : undefined}
       base={branchProps.base}
       sm={branchProps.sm}

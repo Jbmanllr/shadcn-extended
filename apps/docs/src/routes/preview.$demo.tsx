@@ -120,7 +120,7 @@ const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
     description:
       "Live resizable viewport preview for the Adaptive Composer Studio.",
     align: "center",
-    surfaceProbe: true,
+    surfaceProbe: false,
     component: lazy(() =>
       import("../playgrounds/adaptive-builder/adaptive-builder-stage").then(
         (mod) => ({
