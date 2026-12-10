@@ -22,10 +22,10 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { DrawerSurfaceTrigger } from "@/components/ui/drawer-surface"
 import { HoverCardTrigger } from "@/components/ui/hover-card"
 import { PopoverSurfaceTrigger } from "@/components/ui/popover-surface"
-import {
-  getOverlayPrimitiveHandle,
-  type AdaptiveOverlaySurfaceHandleLike,
-  type OverlaySheetSurfaceAdapter,
+import { getOverlayPrimitiveHandle } from "@/hooks/use-adaptive-overlay"
+import type {
+  AdaptiveOverlaySurfaceHandleLike,
+  OverlaySheetSurfaceAdapter,
 } from "@/lib/overlay-surface-contract"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 

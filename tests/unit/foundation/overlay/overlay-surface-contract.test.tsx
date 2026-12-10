@@ -12,16 +12,17 @@ import {
   SheetSurfaceTitle,
 } from "@/components/ui/sheet-surface"
 import {
+  getOverlayPrimitiveHandle,
+  resolveOverlayDrawerSnapPoints,
+} from "@/hooks/use-adaptive-overlay"
+import {
   createOverlayChangeEventDetails,
   edgeToDrawerSwipeDirection,
   EMPTY_SNAP_POINTS,
   EMPTY_SURFACE_SNAPSHOT,
-  getEmptySurfaceSnapshot,
-  getOverlayPrimitiveHandle,
   hasAccessibleDialogName,
   isVerticalEdge,
   resolveOverlayChildren,
-  resolveOverlayDrawerSnapPoints,
   resolveOverlayFinalFocusTarget,
   resolveOverlayShowCloseButton,
   type AdaptiveOverlaySurfaceHandleLike,
@@ -243,7 +244,6 @@ describe("overlay-surface-contract pure helpers", () => {
       activeSurface: null,
       activeEdge: null,
     })
-    expect(getEmptySurfaceSnapshot()).toBe(EMPTY_SURFACE_SNAPSHOT)
     expect(EMPTY_SNAP_POINTS).toEqual({
       snapPoints: undefined,
       snapPoint: undefined,

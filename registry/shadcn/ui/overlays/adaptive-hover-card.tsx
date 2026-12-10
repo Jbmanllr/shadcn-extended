@@ -62,6 +62,7 @@ import {
   type AdaptiveHoverCardTriggerState,
 } from "@/components/ui/adaptive-hover-card-trigger"
 import {
+  getOverlayPrimitiveHandle,
   useAdaptiveOverlay,
   useAdaptiveOverlayTrigger,
   useOverlayDrawerSnapPoints,
@@ -76,7 +77,6 @@ import {
 } from "@/hooks/use-input-capability"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
-  getOverlayPrimitiveHandle,
   isConnectedOverlayHTMLElement,
   isVerticalEdge,
   resolveEmptyStateClassName,

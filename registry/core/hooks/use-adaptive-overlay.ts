@@ -18,15 +18,13 @@ import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   createOverlayChangeEventDetails,
   edgeToDrawerSwipeDirection,
-  getEmptySurfaceSnapshot,
+  EMPTY_SNAP_POINTS,
+  EMPTY_SURFACE_SNAPSHOT,
   isConnectedOverlayHTMLElement,
   isVerticalEdge,
-  resolveOverlayDrawerSnapPoints,
   resolveOverlayFinalFocusTarget,
-  resolveOverlayModalMode,
   resolveSheetSurfaceFallback,
   warnSheetSurfaceFallbackOnce,
-  wrapOverlayChangeEventDetails,
   type AdaptiveOverlayHandleLike,
   type AdaptiveOverlayHandleRootBridgeLike,
   type AdaptiveOverlayHandleStateSnapshotLike,
@@ -133,6 +131,71 @@ function getIdleHandleTriggerMetaSnapshot<
   Payload,
 >(): AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload> {
   return IDLE_HANDLE_TRIGGER_META_SNAPSHOT
+}
+
+function getEmptySurfaceSnapshot(): AdaptiveOverlaySurfaceSnapshot {
+  return EMPTY_SURFACE_SNAPSHOT
+}
+
+function wrapOverlayChangeEventDetails(
+  rawDetails: AdaptiveOverlayChangeEventDetails | undefined,
+  onPreventUnmountOnClose: () => void,
+): AdaptiveOverlayChangeEventDetails {
+  if (rawDetails === undefined) {
+    return createOverlayChangeEventDetails({
+      reason: "none",
+      event: new Event("change"),
+      onPreventUnmountOnClose,
+    })
+  }
+  return {
+    get reason() {
+      return rawDetails.reason
+    },
+    get event() {
+      return rawDetails.event
+    },
+    get trigger() {
+      return rawDetails.trigger
+    },
+    get isCanceled() {
+      return rawDetails.isCanceled
+    },
+    get isPropagationAllowed() {
+      return rawDetails.isPropagationAllowed
+    },
+    cancel() {
+      rawDetails.cancel()
+    },
+    allowPropagation() {
+      rawDetails.allowPropagation()
+    },
+    preventUnmountOnClose() {
+      onPreventUnmountOnClose()
+      rawDetails.preventUnmountOnClose?.()
+    },
+  }
+}
+
+function isOverlayModalMode(value: unknown): value is OverlayModalMode {
+  return typeof value === "boolean" || value === "trap-focus"
+}
+
+function resolveOverlayModalMode(
+  modal: ResponsiveModalProp<string> | undefined,
+  surface: string,
+  defaults: OverlayModalMode | Readonly<Record<string, OverlayModalMode>>,
+): OverlayModalMode {
+  const surfaceDefault = isOverlayModalMode(defaults)
+    ? defaults
+    : (defaults[surface] ?? true)
+  if (modal === undefined) {
+    return surfaceDefault
+  }
+  if (isOverlayModalMode(modal)) {
+    return modal
+  }
+  return modal[surface] ?? surfaceDefault
 }
 
 function createSyntheticDetails(
@@ -1199,6 +1262,58 @@ export function useAdaptiveOverlay<
     getTriggerProps,
     getContentProps,
   }
+}
+
+export function getOverlayPrimitiveHandle<THandle>(
+  handle:
+    | {
+        readonly getPrimitiveHandle?:
+          (<T>(key: string, factory: () => T) => T) | undefined
+      }
+    | undefined,
+  key: string,
+  factory: () => THandle,
+  active = true,
+): THandle | undefined {
+  return handle !== undefined &&
+    active &&
+    handle.getPrimitiveHandle !== undefined
+    ? handle.getPrimitiveHandle(key, factory)
+    : undefined
+}
+
+export function resolveOverlayDrawerSnapPoints(
+  hasVerticalDrawer: boolean,
+  surface: string,
+  edge: EdgeDirection | undefined,
+  drawerProps: OverlayDrawerOptions | undefined,
+): OverlayDrawerSnapPointsConfig {
+  const hasSnapPoints =
+    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
+  if (!hasSnapPoints) {
+    return EMPTY_SNAP_POINTS
+  }
+  if (surface === "drawer" && isVerticalEdge(edge)) {
+    return {
+      snapPoints: drawerProps.snapPoints,
+      snapPoint: drawerProps.snapPoint,
+      defaultSnapPoint: drawerProps.defaultSnapPoint,
+      onSnapPointChange: drawerProps.onSnapPointChange,
+      snapToSequentialPoints: drawerProps.snapToSequentialPoints,
+    }
+  }
+  if (
+    surface === "drawer" &&
+    hasVerticalDrawer &&
+    drawerProps.snapPoint === undefined
+  ) {
+    return {
+      ...EMPTY_SNAP_POINTS,
+      defaultSnapPoint:
+        drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
+    }
+  }
+  return EMPTY_SNAP_POINTS
 }
 
 /**

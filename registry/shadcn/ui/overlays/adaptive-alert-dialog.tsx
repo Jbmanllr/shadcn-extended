@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/alert-drawer-surface"
 import { Button } from "@/components/ui/button"
 import {
+  getOverlayPrimitiveHandle,
   useAdaptiveOverlay,
   useAdaptiveOverlayTrigger,
   useSyncHandleSheetSurface,
@@ -48,7 +49,6 @@ import {
   type UseAdaptiveOverlayTriggerOptions,
 } from "@/hooks/use-adaptive-overlay"
 import {
-  getOverlayPrimitiveHandle,
   hasAccessibleDialogName,
   resolveEmptyStateClassName,
   resolveOverlayChildren,

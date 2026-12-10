@@ -16,6 +16,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 
 import {
+  getOverlayPrimitiveHandle,
   useAdaptiveOverlay,
   useOverlayDrawerSnapPoints,
   type AdaptiveOverlayActions,
@@ -27,7 +28,6 @@ import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import {
   createOverlayChangeEventDetails,
   EMPTY_SNAP_POINTS,
-  getOverlayPrimitiveHandle,
   isConnectedOverlayHTMLElement,
   isVerticalEdge,
   resolveOverlayChildren,

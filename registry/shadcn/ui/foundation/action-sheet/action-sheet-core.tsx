@@ -30,14 +30,16 @@ import type {
 import type { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
-import { useOverlayDrawerSnapPoints } from "@/hooks/use-adaptive-overlay"
+import {
+  resolveOverlayDrawerSnapPoints,
+  useOverlayDrawerSnapPoints,
+} from "@/hooks/use-adaptive-overlay"
 import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
 import {
   createOverlayChangeEventDetails,
   EMPTY_SNAP_POINTS,
   isVerticalEdge,
   resolveEmptyStateClassName,
-  resolveOverlayDrawerSnapPoints,
   type AdaptiveOverlayHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
   type CreateOverlayChangeEventDetailsOptions,

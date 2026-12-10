@@ -23,6 +23,7 @@ import {
   type DrawerSurfaceContentProps,
 } from "@/components/ui/drawer-surface"
 import {
+  getOverlayPrimitiveHandle,
   useAdaptiveOverlay,
   useAdaptiveOverlayTrigger,
   useOverlayDrawerSnapPoints,
@@ -31,7 +32,6 @@ import {
   type UseAdaptiveOverlayTriggerOptions,
 } from "@/hooks/use-adaptive-overlay"
 import {
-  getOverlayPrimitiveHandle,
   resolveOverlayChildren,
   resolveOverlayShowCloseButton,
   type AdaptiveOverlaySurfaceHandleLike,
