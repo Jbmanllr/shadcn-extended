@@ -176,7 +176,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 2 (/components): 88-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
+  it("Journey 2 (/components): 78-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
     const session = await createMonitoredPage(browser, { grantClipboard: true })
     try {
       const { page } = session
@@ -194,7 +194,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         { inspectBodies: true },
       )
 
-      // Default view shows all 88 items with menu-list visible
+      // Default view shows all 78 items with menu-list visible
       await expect
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(UNIFIED_COUNTS.total)
@@ -206,7 +206,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         label: "Catalog (/components)",
       })
 
-      // Source filtering: Extended (25) / Stock (63) / All (88)
+      // Source filtering: Extended (15) / Stock (63) / All (78)
       const sourceGroup = page.locator('[aria-label="Filter by source"]')
       await sourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
       await expect
@@ -251,12 +251,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "visible" })
       const searchInput = searchDialog.getByRole("combobox")
       await expect.poll(async () => searchInput.inputValue()).toBe("")
-      await searchInput.fill("responsive select")
+      await searchInput.fill("floating toolbar")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
-        .toContain("Adaptive Select")
+        .toContain("Action Bar")
 
-      // Query prose unique to @systheme/time/dst (not in 88-item component/family catalog) to verify /api/search.json
+      // Query prose unique to @systheme/time/dst (not in 78-item component/family catalog) to verify /api/search.json
       await searchInput.fill("TimeClip")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
@@ -270,7 +270,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "hidden" })
 
       // Live 5-style swap with CLS = 0 (counting click-driven input shifts outside
-      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 88 items
+      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 78 items
       const readStableGeometry = () =>
         page.evaluate(() => {
           const snap = (selector: string) => {
@@ -579,46 +579,42 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(overflow).toBeLessThanOrEqual(0)
 
-      // Also verify Staged Draft preservation across postMessage sync on /docs/components/adaptive-select at staged breakpoint (sm Sheet)
+      // Also verify Drilldown sub-view preservation across postMessage sync on /docs/components/drilldown at sm Sheet
       await page.setViewportSize({ width: 1440, height: 900 })
-      const selectRes = await page.goto(
-        `${baseUrl}/docs/components/adaptive-select`,
+      const drilldownRes = await page.goto(
+        `${baseUrl}/docs/components/drilldown`,
         { waitUntil: "networkidle" },
       )
-      expect(selectRes?.status()).toBe(200)
-      const selectPreview = page.locator(
-        '[data-slot="component-preview"][data-demo="adaptive-select-demo"]',
+      expect(drilldownRes?.status()).toBe(200)
+      const drilldownPreview = page.locator(
+        '[data-slot="component-preview"][data-demo="drilldown-demo"]',
       )
-      await waitForPreviewReady(selectPreview)
-      await selectPreview.evaluate((el) =>
+      await waitForPreviewReady(drilldownPreview)
+      await drilldownPreview.evaluate((el) =>
         el.scrollIntoView({ block: "center", behavior: "instant" }),
       )
-      await selectPreview.locator('[data-breakpoint-preset="sm"]').click()
-      const selectFrame = page.frameLocator(
-        '[data-slot="component-preview"][data-demo="adaptive-select-demo"] iframe',
+      await drilldownPreview.locator('[data-breakpoint-preset="sm"]').click()
+      const drilldownFrame = page.frameLocator(
+        '[data-slot="component-preview"][data-demo="drilldown-demo"] iframe',
       )
 
-      const replicaTrigger = selectFrame.getByLabel("Read replica regions")
-      const initialCommittedText = (await replicaTrigger.textContent()) ?? ""
-      expect(initialCommittedText).not.toContain("Dublin")
-
-      await replicaTrigger.click()
-      const stagedOverlay = selectFrame.locator('[data-slot="sheet-content"]')
-      await stagedOverlay.waitFor({ state: "visible" })
-      // Toggle an unselected option to create an uncommitted Staged Draft inside the adapted Sheet
-      const dublinOption = selectFrame.getByRole("option", {
-        name: /EU West \(Dublin\)/i,
+      const settingsTrigger = drilldownFrame.getByRole("button", {
+        name: "Open settings",
       })
-      await dublinOption.click()
-      expect(await dublinOption.getAttribute("aria-selected")).toBe("true")
-      // Trigger must still show original committed value (Dublin not yet committed)
-      expect((await replicaTrigger.textContent()) ?? "").toBe(
-        initialCommittedText,
+      await settingsTrigger.click()
+      const drilldownSheet = drilldownFrame.locator(
+        '[data-slot="sheet-content"]',
       )
-      expect((await replicaTrigger.textContent()) ?? "").not.toContain("Dublin")
+      await drilldownSheet.waitFor({ state: "visible" })
+      await drilldownSheet
+        .getByRole("button", { name: "Notifications" })
+        .click()
+      await drilldownSheet
+        .getByText("Push alerts")
+        .waitFor({ state: "visible" })
 
-      // Trigger postMessage style override while Staged Draft Sheet is open
-      await selectPreview
+      // Trigger postMessage style override while Drilldown Sheet is on a nested sub-view
+      await drilldownPreview
         .locator('[data-slot="preview-overrides-trigger"]')
         .click()
       await page.locator('[data-override-style="maia"]').click()
@@ -626,27 +622,26 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
       await expect
         .poll(async () =>
-          selectFrame
+          drilldownFrame
             .locator(":root")
             .evaluate((el) => el.getAttribute("data-style")),
         )
         .toBe("maia")
-      await stagedOverlay.waitFor({ state: "visible" })
-      expect(await dublinOption.getAttribute("aria-selected")).toBe("true")
-      expect((await replicaTrigger.textContent()) ?? "").toBe(
-        initialCommittedText,
-      )
+      await drilldownSheet.waitFor({ state: "visible" })
+      await drilldownSheet
+        .getByText("Push alerts")
+        .waitFor({ state: "visible" })
 
-      // Cancel/Discard closes the Sheet and preserves the original committed value
-      await stagedOverlay.getByRole("button", { name: "Cancel" }).click()
-      await stagedOverlay.waitFor({ state: "hidden" })
-      expect((await replicaTrigger.textContent()) ?? "").toBe(
-        initialCommittedText,
-      )
-      expect((await replicaTrigger.textContent()) ?? "").not.toContain("Dublin")
+      // Back pops to root view; Close dismisses the Sheet cleanly
+      await drilldownSheet.locator('[data-slot="drilldown-back"]').click()
+      await drilldownSheet
+        .getByRole("button", { name: "Notifications" })
+        .waitFor({ state: "visible" })
+      await drilldownSheet.locator('[data-slot="sheet-close"]').click()
+      await drilldownSheet.waitFor({ state: "hidden" })
 
       session.assertZeroErrors(
-        "Docs (/docs/components/menu-list & staged draft)",
+        "Docs (/docs/components/menu-list & drilldown state)",
       )
     } finally {
       await session.close()

@@ -4,9 +4,10 @@ description: Standalone, state-agnostic faceted filter (Popover and inline panel
 component: faceted-filter
 playground: /playgrounds/faceted-filter
 related:
-  - adaptive-faceted-filter
-  - adaptive-filters
-  - adaptive-combobox
+  - adaptive
+  - drilldown
+  - command-panel
+  - drawer-keyboard-shell
 ---
 
 Standalone, 100% state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
@@ -21,12 +22,12 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 - You want a lightweight `Popover` filter (`<FacetedFilter>`) or always-visible embedded sidebar filter (`<FacetedFilterInline>`) with immediate updates.
 - You need zero responsive **Drawer**, **Sheet**, or **Selection Commit** bundle footprint while keeping full `O(1)` `createFacetItems()` badges, split-button quick clear, selection bounds, async search, pagination, or 50,000+ item virtualization.
-- You want seamless root-only upgradeability to `<AdaptiveFacetedFilter>` later, since both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+- You want to compose responsive mobile filters inside stock `Drawer`, `Sheet`, or [`<Drilldown>`](/docs/components/drilldown) with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
 
 ### Avoid when
 
-- **The filter must adapt into a Drawer or Sheet by Breakpoint or stage edits in a Staged Draft**: use [AdaptiveFacetedFilter](/docs/components/adaptive-faceted-filter) instead.
-- **You need a unified multi-facet hub with nested Drawers or Sheet drill-down**: use [AdaptiveFilters](/docs/components/adaptive-filters) instead.
+- **You need an action command palette**: use [CommandPanel](/docs/components/command-panel) instead.
+- **You need a simple single-select form control without counts or async search**: use stock `Select` or `Combobox` (paired with [`<Adaptive>`](/docs/components/adaptive) when mobile Drawer ergonomics are needed).
 
 ## Installation
 
@@ -34,7 +35,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
-- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, `adaptive-picker-overlay`, `SelectionCommit`, `AdaptiveFilters`, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
 - **Optional zero-dependency hooks** (install only when needed):
 
 <InstallTabs name="use-async-facet-items" />
@@ -91,18 +92,23 @@ export function InlineStatusFilter() {
 }
 ```
 
-### Inside Stock Popover / Drawer
+### Responsive composition with `<Adaptive>`, `useStagedValue`, & `<Drilldown>`
 
-Compose `<FacetedFilterInline>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+Compose `<FacetedFilterInline>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) so mobile edits stage until **Apply** and discard automatically on dismiss:
 
 ```tsx
 "use client"
 
-import { useState } from "react"
-
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   FacetedFilterInline,
   FacetedFilterItem,
@@ -115,41 +121,60 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
 
 const ITEMS = createFacetItems([
   { value: "todo", label: "Todo" },
   { value: "done", label: "Done" },
 ])
 
-export function StockAdaptiveFilter() {
-  const [value, setValue] = useState<string[]>([])
-  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
-  const trigger = <Button variant="outline">Status ({value.length})</Button>
-  const body = (
-    <FacetedFilterInline
-      title="Status"
-      items={ITEMS}
-      value={value}
-      onValueChange={setValue}
-    >
-      <FacetedFilterList>
-        {(item) => (
-          <FacetedFilterItem key={item.value} value={item.value}>
-            {item.label}
-          </FacetedFilterItem>
-        )}
-      </FacetedFilterList>
-    </FacetedFilterInline>
+export function ResponsiveStatusFilter() {
+  const staged = useStagedValue<string[]>({ defaultValue: [] })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({ nativeSurface: "popover" }),
+  )
+  const trigger = (
+    <Button variant="outline">Status ({staged.committed.length})</Button>
   )
 
   return (
     <Adaptive
       overlay={overlay}
       base={
-        <Drawer {...overlay.root} swipeDirection="down">
+        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content} aria-label="Status">
-            {body}
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Status</DrawerTitle>
+            </DrawerHeader>
+            <FacetedFilterInline
+              title="Status"
+              items={ITEMS}
+              value={staged.draft}
+              onValueChange={staged.setDraft}
+            >
+              <FacetedFilterList>
+                {(item) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterInline>
+            <DrawerFooter className="flex-row justify-end gap-2">
+              <Button variant="outline" onClick={overlay.close}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!staged.isDirty}
+                onClick={() => {
+                  staged.commit()
+                  overlay.close()
+                }}
+              >
+                Apply
+              </Button>
+            </DrawerFooter>
           </DrawerContent>
         </Drawer>
       }
@@ -157,7 +182,20 @@ export function StockAdaptiveFilter() {
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
           <PopoverContent {...overlay.content} className="w-64 p-0">
-            {body}
+            <FacetedFilterInline
+              title="Status"
+              items={ITEMS}
+              value={staged.committed}
+              onValueChange={staged.commit}
+            >
+              <FacetedFilterList>
+                {(item) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterInline>
           </PopoverContent>
         </Popover>
       }
@@ -166,54 +204,104 @@ export function StockAdaptiveFilter() {
 }
 ```
 
-> Tip: If you mount `<FacetedFilterInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for iOS virtual-keyboard clearance.
+> Tip: If you mount `<FacetedFilterInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) for iOS virtual-keyboard clearance.
 
-### Stepping Up to AdaptiveFacetedFilter
+### Multi-facet filter hub with `<Drilldown>`
 
-Swap the root for [AdaptiveFacetedFilter](/docs/components/adaptive-faceted-filter) to get built-in **Drawer** / **Popover** adaptation (`0 B` Sheet by default), staged mobile drafts, and `AdaptiveFilters` hub integration:
+Combine [`<Drilldown>`](/docs/components/drilldown) + `useDrilldown()` + `useStagedValue()` inside a single mobile `Drawer` (or `Sheet`) while rendering side-by-side `<FacetedFilter>` popovers on desktop:
 
 ```tsx
 "use client"
 
-import { useState } from "react"
-
+import { Button } from "@/components/ui/button"
 import {
-  AdaptiveFacetedFilter,
-  AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterFooter,
-  AdaptiveFacetedFilterItem,
-  AdaptiveFacetedFilterList,
-  AdaptiveFacetedFilterTrigger,
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/drilldown"
+import {
+  FacetedFilterInline,
+  FacetedFilterItem,
+  FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/adaptive-faceted-filter"
+} from "@/components/ui/faceted-filter"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+import { useStagedValue } from "@/hooks/use-staged-value"
 
-const ITEMS = createFacetItems([
-  { value: "todo", label: "Todo" },
-  { value: "done", label: "Done" },
+const STATUS = createFacetItems([
+  { value: "open", label: "Open" },
+  { value: "closed", label: "Closed" },
 ])
 
-export function ReadyMadeAdaptiveFilter() {
-  const [value, setValue] = useState<string[]>([])
+export function MobileMultiFacetDrawer() {
+  const staged = useStagedValue<{ status: string[] }>({
+    defaultValue: { status: [] },
+  })
+  const drilldown = useDrilldown<"root" | "status">({ defaultView: "root" })
+  const overlay = staged.bindOverlay(useAdaptiveOverlay())
+  const rootProps = drilldown.bindOverlay(overlay.root)
 
   return (
-    <AdaptiveFacetedFilter
-      title="Status"
-      items={ITEMS}
-      value={value}
-      onValueChange={setValue}
-    >
-      <AdaptiveFacetedFilterTrigger />
-      <AdaptiveFacetedFilterContent>
-        <AdaptiveFacetedFilterList>
-          {(item) => (
-            <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
-              {item.label}
-            </AdaptiveFacetedFilterItem>
-          )}
-        </AdaptiveFacetedFilterList>
-        <AdaptiveFacetedFilterFooter />
-      </AdaptiveFacetedFilterContent>
-    </AdaptiveFacetedFilter>
+    <Drawer {...rootProps} swipeDirection="down" showSwipeHandle>
+      <DrawerTrigger {...overlay.trigger} render={<Button variant="outline" />}>
+        Filters ({staged.committed.status.length})
+      </DrawerTrigger>
+      <DrawerContent {...overlay.content}>
+        <DrawerHeader>
+          <DrawerTitle>Filters</DrawerTitle>
+        </DrawerHeader>
+        <div className="p-4 pt-2">
+          <Drilldown controller={drilldown}>
+            <DrilldownView id="root">
+              <DrilldownTrigger to="status">
+                Status ({staged.draft.status.length})
+              </DrilldownTrigger>
+            </DrilldownView>
+            <DrilldownView id="status" title="Status" backLabel="Filters">
+              <FacetedFilterInline
+                title="Status"
+                items={STATUS}
+                value={staged.draft.status}
+                onValueChange={(status) =>
+                  staged.setDraft((prev) => ({ ...prev, status }))
+                }
+              >
+                <FacetedFilterList>
+                  {(item) => (
+                    <FacetedFilterItem key={item.value} value={item.value}>
+                      {item.label}
+                    </FacetedFilterItem>
+                  )}
+                </FacetedFilterList>
+              </FacetedFilterInline>
+            </DrilldownView>
+          </Drilldown>
+        </div>
+        <DrawerFooter className="flex-row justify-end gap-2">
+          <Button variant="outline" onClick={overlay.close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!staged.isDirty}
+            onClick={() => {
+              staged.commit()
+              overlay.close()
+            }}
+          >
+            Apply
+          </Button>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   )
 }
 ```
@@ -945,9 +1033,9 @@ export function TanStackVirtualBody() {
 - **Fixed Native Surface**: `<FacetedFilter>` renders inside unmodified host `Popover`, and `<FacetedFilterInline>` mounts directly in normal document flow with zero overlay wrapper.
 - **Immediate Selection Commit**: Every click/toggle updates `value` and fires `onValueChange` immediately without a **Staged Draft** buffer (except during transient exact-count `minSelection === maxSelection` replacements, where closing early reverts to the last valid selection).
 - **Out-of-window label persistence**: `selectedOptions`, `resolveOption`, and `formatSelectedLabel` form a 5-step `O(1)` lookup chain (`collection` → `selectedOptions` → internal cache → `resolveOption` → `formatSelectedLabel`) so selected badges stay human-readable across remote search queries and paginated pages.
-- **Choosing between `FacetedFilter` and `AdaptiveFacetedFilter`**:
-  - Choose **`FacetedFilter` / `FacetedFilterInline`** for a lightweight Popover or embedded sidebar filter with immediate updates and zero **Drawer**/**Sheet**/**Selection Commit** footprint.
-  - Choose [AdaptiveFacetedFilter](/docs/components/adaptive-faceted-filter) when the filter should adapt across **Popover**, **Drawer**, and **Sheet** by **Breakpoint**, buffer edits in a **Staged Draft**, or participate automatically in a `AdaptiveFilters` multi-facet hub. Both share the exact same `FacetedFilterCore` engine and interoperable sub-components.
+- **Standalone vs responsive composition**:
+  - Use **`FacetedFilter` / `FacetedFilterInline`** directly for a lightweight Popover or embedded sidebar filter with immediate updates and zero **Drawer**/**Sheet** footprint.
+  - Compose `<FacetedFilterInline>` inside stock `Drawer`/`Sheet`/`Popover` with [`<Adaptive>`](/docs/components/adaptive), [`useStagedValue`](/docs/guides/hooks#use-staged-value), and [`<Drilldown>`](/docs/components/drilldown) when the filter must adapt by **Breakpoint**, stage edits in a **Staged Draft**, or coordinate multiple facets.
 
 ## API Reference
 

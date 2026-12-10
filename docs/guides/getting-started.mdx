@@ -7,12 +7,12 @@ description: Three simple ways to build adaptive UIs on unmodified shadcn/ui Bas
 
 ## Choose Your Level
 
-| Need                                                     | Tool                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                                                                                                                                                                     |
-| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                                                                                                                                                                  |
-| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay) or [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection), plus polymorphic [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list), and [`Drilldown`](/docs/components/drilldown) |
-| **Case 3 — Ready-made `Adaptive*` kits**                 | 11 `Adaptive*` pickers, command dialog & action bar kits (e.g. [`AdaptiveSelect`](/docs/components/adaptive-select), [`AdaptiveDatePicker`](/docs/components/adaptive-date-picker)) with `0 B` **Sheet** by default                                                                                                                  |
+| Need                                                     | Tool                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Simple show/hide** (inert chrome, no form/focus clash) | Plain CSS (`md:hidden`, `@container`) — `0 B` JS                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Case 1 — Layout switch** (one mounted tree per tier)   | [`<Adaptive>`](/docs/components/adaptive) (by **Breakpoint**) or [`<ByInput>`](/docs/components/by-input) (by **Input Capability**)                                                                                                                                                                                                                                                                                                                                       |
+| **Case 2 — Free composition on stock `shadcn/ui`**       | [`<Adaptive>`](/docs/components/adaptive) + [`useAdaptiveOverlay`](/docs/guides/hooks#use-adaptive-overlay), [`useAdaptiveSelection`](/docs/guides/hooks#use-adaptive-selection), [`useStagedValue`](/docs/guides/hooks#use-staged-value), plus polymorphic [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list), and [`Drilldown`](/docs/components/drilldown)                                                                               |
+| **Case 3 — Standalone domain components**                | Overlay-free domain bricks (`0 B` unwanted overlay shells): [`ActionBar`](/docs/components/action-bar), [`CommandPanel`](/docs/components/command-panel), [`FacetedFilter`](/docs/components/faceted-filter), [`TimePicker`](/docs/components/time-picker), [`TimeRangePicker`](/docs/components/time-range-picker), [`DateTimePicker`](/docs/components/date-time-picker), [`Navbar`](/docs/components/navbar), and [`ScrollProgress`](/docs/components/scroll-progress) |
 
 ---
 
@@ -153,9 +153,9 @@ export function AccountSections() {
 
 ---
 
-## Case 3 — Ready-Made `Adaptive*` Kits & Polymorphic Lists
+## Case 3 — Polymorphic Lists & Standalone Domain Bricks
 
-Install a single component when you want polymorphic touch-friendly menus ([`MenuList`](/docs/components/menu-list)), polymorphic navigation ([`NavList`](/docs/components/nav-list)), **Staged Draft** pickers, command palettes, or multi-edge navigation bars with built-in adaptation out of the box:
+Install a single composable brick when you need touch-friendly polymorphic menus ([`MenuList`](/docs/components/menu-list)), polymorphic navigation ([`NavList`](/docs/components/nav-list)), floating selection toolbars ([`ActionBar`](/docs/components/action-bar)), faceted filters ([`FacetedFilter`](/docs/components/faceted-filter)), temporal pickers ([`TimePicker`](/docs/components/time-picker), [`TimeRangePicker`](/docs/components/time-range-picker), [`DateTimePicker`](/docs/components/date-time-picker)), command panels ([`CommandPanel`](/docs/components/command-panel)), or multi-edge navigation bars ([`Navbar`](/docs/components/navbar)):
 
 <InstallTabs name="menu-list" />
 
@@ -170,7 +170,7 @@ Install a single component when you want polymorphic touch-friendly menus ([`Men
 | **Surface**                  | What renders at a given **Breakpoint**: the component's **Native Surface**, a **Drawer**, or a **Sheet**. |
 | **Native Surface**           | The unadapted presentation (`Dialog`, `Popover`, `DropdownMenu`, `Select`, etc.).                         |
 | **Drawer**                   | Edge-anchored overlay with swipe-to-dismiss gestures.                                                     |
-| **Sheet**                    | Edge-anchored overlay without swipe gestures (`0 B` opt-in on most `Adaptive*` overlays).                 |
+| **Sheet**                    | Edge-anchored overlay without swipe gestures, composed directly via stock `Sheet` + `<Adaptive>`.         |
 | **Surface Swap**             | Switching **Surface** live across a **Breakpoint** change while keeping open state and focus.             |
 | **Selection Reconciliation** | Keeping single-item (`Tabs`) and array (`Accordion`) selection in sync across **Breakpoints**.            |
 | **Breakpoint**               | Viewport-width tier (`"base"`, `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`, or custom tiers).                 |
@@ -179,5 +179,5 @@ Install a single component when you want polymorphic touch-friendly menus ([`Men
 ## Next Steps
 
 - Set up CLI addressing and Next.js App Router RSC tips in [Installation](/docs/guides/installation).
-- Learn how `responsive` maps, **Resolution Cascade**, and opt-in `sheetSurface` work in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
-- Explore all 11 standalone hooks in [Standalone Hooks](/docs/guides/hooks) or browse the [Visual Catalog](/components).
+- Learn how `responsive` maps and **Resolution Cascade** work in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+- Explore all 12 standalone hooks (including `useStagedValue`) in [Standalone Hooks](/docs/guides/hooks) or browse the [Visual Catalog](/components).

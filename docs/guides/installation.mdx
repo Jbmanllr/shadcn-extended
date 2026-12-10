@@ -31,13 +31,13 @@ body {
 
 ## Option 1: Hosted Registry URL (Zero Config)
 
-Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `adaptive-select`:
+Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `action-bar`:
 
-<InstallTabs name="adaptive-select" />
+<InstallTabs name="action-bar" />
 
-All `registryDependencies`—including stock `shadcn/ui` host primitives (`select`, `drawer`, `button`) and surface-split foundations—resolve automatically during `shadcn add`. To opt into 3-way **Sheet** adaptation on pickers, command dialogs, or `AdaptiveActionBar`, also install `sheet-surface` (or `sheet-filters-surface` for `AdaptiveFilters`):
+All `registryDependencies`—including stock `shadcn/ui` host primitives (`badge`, `button`, `input`) and style-agnostic core hooks—resolve automatically during `shadcn add`. To stage mobile draft edits inside stock `Drawer`, `Sheet`, or `Dialog` overlays, install `use-staged-value`:
 
-<InstallTabs name="sheet-surface" />
+<InstallTabs name="use-staged-value" />
 
 ## Option 2: `@systheme` Namespace (Optional)
 
@@ -55,7 +55,7 @@ To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the na
 Once configured, install items with short namespace syntax:
 
 ```bash
-pnpm dlx shadcn@latest add @systheme/adaptive-select
+pnpm dlx shadcn@latest add @systheme/action-bar
 ```
 
 ## Option 3: GitHub Repository Fallback
@@ -63,16 +63,16 @@ pnpm dlx shadcn@latest add @systheme/adaptive-select
 When working offline from the hosted site or targeting the [Systheme GitHub repository](https://github.com/Jbmanllr/systheme/blob/main/README.md#quickstart) directly, `shadcn` can fetch checked-in manifests straight from [GitHub `registry.json`](https://github.com/Jbmanllr/systheme/blob/main/registry.json) using `<owner>/<repo>/<item>` syntax (replace `<owner>/<repo>` with the repository path):
 
 ```bash
-pnpm dlx shadcn@latest add <owner>/<repo>/adaptive-select
+pnpm dlx shadcn@latest add <owner>/<repo>/action-bar
 ```
 
 ## Next.js App Router & React Server Components
 
-Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `Adaptive*`, `DrawerKeyboardShell`, `AlertDrawer`) and hooks declare `"use client"` and use React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with deterministic SSR snapshots (`ssrBreakpoint` and `ssrInputCapability`), hydrating cleanly with **zero hydration mismatch warnings** across mobile, desktop, and touch-tablet viewports. Pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
+Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`, `CommandPanel`, `FacetedFilter`, `TimePicker`, `TimeRangePicker`, `DateTimePicker`, `Navbar`, `ScrollProgress`) and hooks declare `"use client"` and use React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with deterministic SSR snapshots (`ssrBreakpoint` and `ssrInputCapability`), hydrating cleanly with **zero hydration mismatch warnings** across mobile, desktop, and touch-tablet viewports. Pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
 
 ### 1. Slot Server Components as `children`
 
-Prefer passing Server Component content once as `children` into Brick 3 `Adaptive*` kits or Brick 2 `"use client"` shells (`<AdaptiveCommandDialog>...</AdaptiveCommandDialog>` or `<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
+Prefer passing Server Component content once as `children` into `"use client"` shells (`<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
 
 ### 2. Share One Server Component Across `<Adaptive>` Branches
 
@@ -120,8 +120,8 @@ All branch props passed from a Server Component to `<Adaptive>` are evaluated on
 
 Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a top-level `"use client"` directive while calling `React.createContext` at module evaluation. Importing `@/components/ui/drawer` directly inside a Server Component (`page.tsx` or `layout.tsx`) crashes `next build` with `TypeError: r.createContext is not a function`.
 
-- Systheme's Brick 2 (`DrawerKeyboardShell`, `AlertDrawer`) and Brick 3 (`drawer-surface`, `Adaptive*`) modules all include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
-- When composing Brick 2 hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, or `Accordion`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
+- Systheme's overlay shells (`DrawerKeyboardShell`, `AlertDrawer`) and polymorphic lists (`MenuList`, `NavList`) include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
+- When composing hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, or `Accordion`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
 
 ### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
 
@@ -137,6 +137,6 @@ Date, time, time-range, and date-time pickers depend on `@systheme/time` automat
 
 ## Next Steps
 
-- Customize global **Breakpoints**, opt-in `sheetSurface`, default **Edge Directions**, and SSR defaults in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
-- Compose unmodified stock primitives with Brick 2 hooks in [Standalone Hooks](/docs/guides/hooks).
+- Customize global **Breakpoints**, default **Edge Directions**, and SSR defaults in [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+- Compose unmodified stock primitives with standalone hooks in [Standalone Hooks](/docs/guides/hooks).
 - Review how unmodified host primitives inherit your style preset in [Base UI Styling & 5-Style Presets](/docs/guides/styling).

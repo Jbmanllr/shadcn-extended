@@ -1,0 +1,341 @@
+---
+title: Action Bar
+description: Overlay-free floating selection toolbar on Base UI Toolbar with roving focus, Escape dismissal, live announcements, and virtual-keyboard inset tracking.
+component: action-bar
+related:
+  - adaptive
+  - menu-list
+  - navbar
+  - scroll-progress
+status: new
+---
+
+<ComponentPreview name="action-bar-demo" />
+
+## When to use
+
+### Use when
+
+- You need a floating bulk-selection toolbar anchored to the bottom or top viewport edge that stays visible while users interact with underlying rows, cards, or table checkboxes.
+- You want roving keyboard navigation (`@base-ui/react/toolbar`), `Escape` dismissal with focus restoration, single-source `aria-live` count announcements, coarse-pointer 44px hit targets, and passive virtual-keyboard inset tracking with zero bundled overlay bloat.
+- You want to opt into responsive mobile Drawer presentation via `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` or compose overflow menus with stock `DropdownMenu` and [`MenuList`](/docs/components/menu-list).
+
+### Avoid when
+
+- You need primary site or workspace navigation—use [`Navbar`](/docs/components/navbar) or [`NavList`](/docs/components/nav-list) instead.
+- You need a modal confirmation dialog before destructive bulk actions—compose [`AlertDrawer`](/docs/components/alert-drawer) with stock `AlertDialog` via [`Adaptive`](/docs/components/adaptive).
+
+## Installation
+
+<InstallTabs name="action-bar" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps only unmodified stock `badge`, `button`, and `input` primitives plus `@base-ui/react/toolbar` and [`use-virtual-keyboard`](/docs/guides/hooks#use-virtual-keyboard)—zero Drawer, Sheet, DropdownMenu, or icon-library dependencies.
+
+Runnable demo:
+
+<InstallTabs name="action-bar-demo" />
+
+## Usage
+
+### Standalone floating toolbar
+
+Render `<ActionBar>` controlled by your selection state with `<ActionBarCount>`, `<ActionBarGroup>`, `<ActionBarAction>`, `<ActionBarSeparator>`, and `<ActionBarClear>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  ActionBar,
+  ActionBarAction,
+  ActionBarClear,
+  ActionBarContent,
+  ActionBarCount,
+  ActionBarGroup,
+  ActionBarSeparator,
+} from "@/components/ui/action-bar"
+
+export function BulkSelectionToolbar() {
+  const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
+  const count = selectedIds.length
+
+  return (
+    <ActionBar
+      open={count > 0}
+      onOpenChange={(open) => {
+        if (!open) setSelectedIds([])
+      }}
+      announcements={{
+        countChanged: (next) => `${next} documents selected`,
+      }}
+    >
+      <ActionBarContent aria-label="Document selection actions">
+        <ActionBarCount count={count}>{count} selected</ActionBarCount>
+        <ActionBarSeparator />
+        <ActionBarGroup>
+          <ActionBarAction onClick={() => setSelectedIds([])}>
+            Archive
+          </ActionBarAction>
+          <ActionBarAction
+            variant="destructive"
+            onClick={() => setSelectedIds([])}
+          >
+            Delete
+          </ActionBarAction>
+        </ActionBarGroup>
+        <ActionBarSeparator />
+        <ActionBarClear />
+      </ActionBarContent>
+    </ActionBar>
+  )
+}
+```
+
+### Composable overflow menu with `<Adaptive>` and `<MenuList>`
+
+Compose secondary actions inside `<ActionBarGroup>` using `<Adaptive overlay={overlay} />` to pair stock `DropdownMenu` on desktop with stock `Drawer` + [`MenuList`](/docs/components/menu-list) on mobile. Pass `render={<DropdownMenuTrigger {...overlay.trigger} />}` or `render={<DrawerTrigger {...overlay.trigger} />}` onto `<ActionBarAction>` so roving toolbar focus stays seamless:
+
+```tsx
+"use client"
+
+import { ActionBarAction, ActionBarGroup } from "@/components/ui/action-bar"
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { MenuItem, MenuList, MenuSeparator } from "@/components/ui/menu-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function ActionBarOverflowMenu({
+  onAction,
+}: {
+  onAction: (action: string) => void
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer", md: "dropdown" },
+  })
+
+  const items = (
+    <>
+      <MenuItem onClick={() => onAction("duplicate")}>Duplicate</MenuItem>
+      <MenuItem onClick={() => onAction("export")}>Export CSV</MenuItem>
+      <MenuSeparator />
+      <MenuItem variant="destructive" onClick={() => onAction("delete")}>
+        Delete permanently
+      </MenuItem>
+    </>
+  )
+
+  return (
+    <ActionBarGroup>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer
+            {...overlay.root}
+            swipeDirection={overlay.drawerSwipeDirection}
+            showSwipeHandle
+          >
+            <ActionBarAction
+              aria-label="More actions"
+              size="icon-sm"
+              render={<DrawerTrigger {...overlay.trigger} />}
+            >
+              ⋯
+            </ActionBarAction>
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>More actions</DrawerTitle>
+              </DrawerHeader>
+              <div className="p-3 pt-2">
+                <MenuList onClose={overlay.close}>{items}</MenuList>
+              </div>
+            </DrawerContent>
+          </Drawer>
+        }
+        md={
+          <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+            <ActionBarAction
+              aria-label="More actions"
+              size="icon-sm"
+              render={<DropdownMenuTrigger {...overlay.trigger} />}
+            >
+              ⋯
+            </ActionBarAction>
+            <DropdownMenuContent {...overlay.content} side="top" align="end">
+              {items}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+    </ActionBarGroup>
+  )
+}
+```
+
+### Responsive `<Adaptive>` Drawer on mobile, `<ActionBar>` on desktop
+
+Swap to a compact non-modal bottom `Drawer` on narrow viewports while keeping the floating `<ActionBar>` from `md` upward:
+
+```tsx
+"use client"
+
+import {
+  ActionBar,
+  ActionBarAction,
+  ActionBarClear,
+  ActionBarContent,
+  ActionBarCount,
+} from "@/components/ui/action-bar"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+
+export function ResponsiveSelectionActions({
+  selectedCount,
+  onClear,
+  onArchive,
+}: {
+  selectedCount: number
+  onClear: () => void
+  onArchive: () => void
+}) {
+  const open = selectedCount > 0
+
+  return (
+    <Adaptive
+      base={
+        <Drawer
+          open={open}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) onClear()
+          }}
+          modal={false}
+          showSwipeHandle
+        >
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>{selectedCount} selected</DrawerTitle>
+            </DrawerHeader>
+            <div className="flex flex-wrap items-center gap-2 p-4 pt-0">
+              <Button size="sm" variant="outline" onClick={onArchive}>
+                Archive
+              </Button>
+              <Button size="sm" variant="ghost" onClick={onClear}>
+                Clear
+              </Button>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <ActionBar
+          open={open}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) onClear()
+          }}
+        >
+          <ActionBarContent aria-label="Bulk selection actions">
+            <ActionBarCount count={selectedCount}>
+              {selectedCount} selected
+            </ActionBarCount>
+            <ActionBarAction onClick={onArchive}>Archive</ActionBarAction>
+            <ActionBarClear />
+          </ActionBarContent>
+        </ActionBar>
+      }
+    />
+  )
+}
+```
+
+## API Reference
+
+### `ActionBar`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarProps"
+/>
+
+### `ActionBarContent`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarContentProps"
+/>
+
+### `ActionBarCount`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarCountProps"
+/>
+
+### `ActionBarAction`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarActionProps"
+/>
+
+### `ActionBarClear`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarClearProps"
+/>
+
+### `ActionBarGroup`, `ActionBarSeparator`, `ActionBarLink`, & `ActionBarInput`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarGroupProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarLinkProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarInputProps"
+/>
+
+## Accessibility & Keyboard Interactions
+
+| Key / Interaction          | Behavior                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ArrowLeft` / `ArrowRight` | Moves roving focus across enabled toolbar actions, links, and inputs (`ArrowUp` / `ArrowDown` when `orientation="vertical"`).                              |
+| `Home` / `End`             | Jumps focus to the first or last focusable control inside `<ActionBarContent>`.                                                                            |
+| `Escape`                   | Dismisses `<ActionBar>` (`reason: "escape-key"`) unless an overlay popup is open or focus is inside an external editable field; restores focus on close.   |
+| `aria-live="polite"`       | Announces open, close, and `<ActionBarCount>` updates through a single screen-reader live region; customize or disable with `announcements`.               |
+| Touch & Virtual Keyboard   | Applies `min-h-11 min-w-11` coarse-pointer hit-target clearance and offsets `position="bottom"` above mobile virtual keyboards via `useVirtualKeyboard()`. |
+
+## Source
+
+<ComponentSource name="action-bar" />
+
+## Related
+
+<RelatedComponents />

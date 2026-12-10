@@ -258,7 +258,7 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     // Another tab updates localStorage while this tab was detached
     map.set(
       BOOKMARKS_STORAGE_KEY,
-      JSON.stringify(["adaptive-dialog", "navbar", "adaptive-select"]),
+      JSON.stringify(["adaptive-dialog", "navbar", "action-bar"]),
     )
 
     // Returning to /components reattaches sync from 0 -> 1
@@ -266,27 +266,27 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     expect(getBookmarksSnapshot()).toEqual([
       "adaptive-dialog",
       "navbar",
-      "adaptive-select",
+      "action-bar",
     ])
     expect(listener).toHaveBeenCalled()
 
     // Even if another tab writes before toggleBookmark runs, toggleBookmark merges against latest persisted list
     map.set(
       BOOKMARKS_STORAGE_KEY,
-      JSON.stringify(["adaptive-dialog", "navbar", "adaptive-select", "sheet"]),
+      JSON.stringify(["adaptive-dialog", "navbar", "action-bar", "sheet"]),
     )
     expect(toggleBookmark("adaptive-sheet")).toBe(true)
     expect(getBookmarksSnapshot()).toEqual([
       "adaptive-dialog",
       "navbar",
-      "adaptive-select",
+      "action-bar",
       "sheet",
       "adaptive-sheet",
     ])
     expect(JSON.parse(map.get(BOOKMARKS_STORAGE_KEY) ?? "[]")).toEqual([
       "adaptive-dialog",
       "navbar",
-      "adaptive-select",
+      "action-bar",
       "sheet",
       "adaptive-sheet",
     ])

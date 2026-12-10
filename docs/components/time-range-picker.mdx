@@ -4,10 +4,10 @@ description: Standalone static Time Range picker with Columns, Slots, List, and 
 component: time-range-picker
 playground: /playgrounds/time-pickers
 related:
-  - adaptive-time-range-picker
   - time-picker
   - date-time-picker
-  - adaptive-date-range-picker
+  - adaptive
+  - drawer-keyboard-shell
 ---
 
 Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
@@ -26,16 +26,16 @@ Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: stri
 
 ### Avoid when
 
-- **The range picker must adapt into a Drawer or Sheet by Breakpoint**: use [AdaptiveTimeRangePicker](/docs/components/adaptive-time-range-picker).
 - **You only need a single Wall Time**: use [TimePicker](/docs/components/time-picker).
-- **You need a multi-day calendar date range**: use [AdaptiveDateRangePicker](/docs/components/adaptive-date-range-picker).
+- **You need a combined calendar date and Wall Time**: use [DateTimePicker](/docs/components/date-time-picker).
+- **You need a multi-day calendar date range**: compose stock `Calendar` (`mode="range"`) with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
 
 ## Installation
 
 <InstallTabs name="time-range-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`, `adaptive-picker-overlay`), `Calendar`, `date-fns`, or `react-day-picker`.
+- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Calendar`, `date-fns`, or `react-day-picker`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
 
 Runnable demo:
@@ -92,18 +92,23 @@ export function InlineTimeRangePicker() {
 }
 ```
 
-### Inside Stock Popover / Drawer
+### Responsive composition with `<Adaptive>` & `useStagedValue`
 
-Compose `<TimeRangePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+Compose `<TimeRangePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) for explicit **Apply** / **Cancel** staging on mobile:
 
 ```tsx
 "use client"
 
-import { useState } from "react"
-
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   Popover,
   PopoverContent,
@@ -115,32 +120,57 @@ import {
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-export function StockAdaptiveTimeRangePicker() {
-  const [range, setRange] = useState<CompleteTimeRange | null>(null)
-  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+export function ResponsiveTimeRangePicker() {
+  const staged = useStagedValue<CompleteTimeRange | null>({
+    defaultValue: null,
+  })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({ nativeSurface: "popover" }),
+  )
   const trigger = (
     <Button variant="outline">
-      {range ? `${range.from} – ${range.to}` : "Pick time range"}
+      {staged.committed
+        ? `${staged.committed.from} – ${staged.committed.to}`
+        : "Pick time range"}
     </Button>
-  )
-  const panel = (
-    <TimeRangePicker value={range} onValueChange={setRange} minuteStep={30}>
-      <TimeRangePickerPanel className="border-0 shadow-none">
-        <TimeRangePickerSlots className="grid-cols-4" />
-      </TimeRangePickerPanel>
-    </TimeRangePicker>
   )
 
   return (
     <Adaptive
       overlay={overlay}
       base={
-        <Drawer {...overlay.root} swipeDirection="down">
+        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content} aria-label="Pick time range">
-            {panel}
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Pick time range</DrawerTitle>
+            </DrawerHeader>
+            <TimeRangePicker
+              value={staged.draft}
+              onValueChange={staged.setDraft}
+              minuteStep={30}
+            >
+              <TimeRangePickerPanel className="border-0 shadow-none">
+                <TimeRangePickerSlots className="grid-cols-4" />
+              </TimeRangePickerPanel>
+            </TimeRangePicker>
+            <DrawerFooter className="flex-row justify-end gap-2">
+              <Button variant="outline" onClick={overlay.close}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!staged.isDirty}
+                onClick={() => {
+                  staged.commit()
+                  overlay.close()
+                }}
+              >
+                Apply
+              </Button>
+            </DrawerFooter>
           </DrawerContent>
         </Drawer>
       }
@@ -148,7 +178,15 @@ export function StockAdaptiveTimeRangePicker() {
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
           <PopoverContent {...overlay.content} className="w-80 p-0">
-            {panel}
+            <TimeRangePicker
+              value={staged.committed}
+              onValueChange={staged.commit}
+              minuteStep={30}
+            >
+              <TimeRangePickerPanel className="border-0 shadow-none">
+                <TimeRangePickerSlots className="grid-cols-4" />
+              </TimeRangePickerPanel>
+            </TimeRangePicker>
           </PopoverContent>
         </Popover>
       }
@@ -157,49 +195,7 @@ export function StockAdaptiveTimeRangePicker() {
 }
 ```
 
-> Tip: If you mount `<TimeRangePickerInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
-
-### Stepping Up to AdaptiveTimeRangePicker
-
-Use [AdaptiveTimeRangePicker](/docs/components/adaptive-time-range-picker) for built-in **Drawer** / **Popover** adaptation (`0 B` Sheet by default), multi-trigger re-anchoring, and staged mobile commits:
-
-```tsx
-"use client"
-
-import { useState } from "react"
-import { ClockIcon } from "lucide-react"
-
-import {
-  AdaptiveTimeRangePicker,
-  AdaptiveTimeRangePickerContent,
-  AdaptiveTimeRangePickerFooter,
-  AdaptiveTimeRangePickerSlots,
-  AdaptiveTimeRangePickerTrigger,
-  AdaptiveTimeRangePickerValue,
-} from "@/components/ui/adaptive-time-range-picker"
-import type { CompleteTimeRange } from "@systheme/time/range"
-
-export function ReadyMadeAdaptiveTimeRangePicker() {
-  const [range, setRange] = useState<CompleteTimeRange | null>(null)
-
-  return (
-    <AdaptiveTimeRangePicker
-      value={range}
-      onValueChange={setRange}
-      minuteStep={30}
-    >
-      <AdaptiveTimeRangePickerTrigger className="w-56">
-        <ClockIcon data-icon="inline-start" aria-hidden="true" />
-        <AdaptiveTimeRangePickerValue placeholder="Pick time range" />
-      </AdaptiveTimeRangePickerTrigger>
-      <AdaptiveTimeRangePickerContent align="start" className="lg:w-80">
-        <AdaptiveTimeRangePickerSlots className="grid-cols-4" />
-        <AdaptiveTimeRangePickerFooter />
-      </AdaptiveTimeRangePickerContent>
-    </AdaptiveTimeRangePicker>
-  )
-}
-```
+> Tip: If you mount `<TimeRangePickerInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) for mobile virtual-keyboard clearance.
 
 ## Composition
 

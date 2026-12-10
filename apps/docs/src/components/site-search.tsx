@@ -25,11 +25,9 @@ import {
 } from "react"
 import { useInRouterContext, useNavigate } from "react-router"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveCommandDialog,
-  AdaptiveCommandDialogContent,
-} from "@/components/ui/adaptive-command-dialog"
-import {
+  CommandPanel,
   CommandPanelEmpty,
   CommandPanelFooter,
   CommandPanelGroup,
@@ -38,8 +36,30 @@ import {
   CommandPanelList,
   CommandPanelSeparator,
 } from "@/components/ui/command-panel"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
 import { Kbd } from "@/components/ui/kbd"
-import { sheetSurface } from "@/components/ui/sheet-surface"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 
 import {
   CATALOG_COMPONENTS,
@@ -60,10 +80,6 @@ const SEARCH_RESPONSIVE_MAP = {
   base: "drawer",
   sm: "sheet",
   md: "dialog",
-} as const
-
-const SEARCH_DRAWER_PROPS = {
-  showSwipeHandle: true,
 } as const
 
 export interface SearchDestinationItem {
@@ -132,7 +148,7 @@ const FEATURED_COMPONENT_SLUGS: readonly string[] = [
   "menu-list",
   "nav-list",
   "drilldown",
-  "adaptive-command-dialog",
+  "command-panel",
 ]
 
 export interface StaticSearchRecordLike {
@@ -485,27 +501,42 @@ export function SiteSearchDialog({
     delayMs: 80,
   })
 
-  const navigateTo = useCallback((url: string) => {
-    if (
-      url.startsWith("http://") ||
-      url.startsWith("https://") ||
-      url.startsWith("//")
-    ) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: SEARCH_RESPONSIVE_MAP,
+    open,
+    onOpenChange,
+  })
+
+  useCommandShortcut("mod+k", () => {
+    onOpenChange(!open)
+  })
+
+  const navigateTo = useCallback(
+    (url: string) => {
+      onOpenChange(false)
+      if (
+        url.startsWith("http://") ||
+        url.startsWith("https://") ||
+        url.startsWith("//")
+      ) {
+        if (typeof window !== "undefined") {
+          window.location.assign(url)
+        }
+        return
+      }
+
+      if (navigateRef.current) {
+        navigateRef.current(url)
+        return
+      }
+
       if (typeof window !== "undefined") {
         window.location.assign(url)
       }
-      return
-    }
-
-    if (navigateRef.current) {
-      navigateRef.current(url)
-      return
-    }
-
-    if (typeof window !== "undefined") {
-      window.location.assign(url)
-    }
-  }, [])
+    },
+    [onOpenChange],
+  )
 
   const hasQuery = search.trim().length > 0
   const hasSearchIndexError = Boolean(error)
@@ -585,82 +616,155 @@ export function SiteSearchDialog({
     )
   }, [destinationItems, search])
 
-  return (
-    <>
-      {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
-      <AdaptiveCommandDialog
-        shortcut="mod+k"
-        open={open}
-        onOpenChange={onOpenChange}
-        shouldFilter={false}
-        value={search}
-        onValueChange={onSearchChange}
-        responsive={SEARCH_RESPONSIVE_MAP}
-        sheetSurface={sheetSurface}
-        drawerProps={SEARCH_DRAWER_PROPS}
-        title="Search documentation and components"
-        description={SITE_SEARCH_DESCRIPTION}
-      >
-        <AdaptiveCommandDialogContent
-          data-site-search-dialog=""
-          showCloseButton={false}
-          className="animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
-        >
-          <CommandPanelInput placeholder="Search docs, families, components, props…" />
-          <CommandPanelList aria-label="Site search results">
-            {!hasQuery ? (
-              <>
-                <CommandPanelGroup heading="Destinations">
-                  {destinationItems.map((dest) => {
-                    const Icon = getDestinationIcon(dest.kind)
-                    return (
-                      <CommandPanelItem
-                        key={dest.id}
-                        value={dest.url}
-                        onSelect={() => navigateTo(dest.url)}
-                      >
-                        <Icon aria-hidden="true" className="size-4" />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate font-medium">
-                            {dest.title}
-                          </span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {dest.subtitle}
-                          </span>
-                        </span>
-                      </CommandPanelItem>
-                    )
-                  })}
-                </CommandPanelGroup>
-                <CommandPanelSeparator />
-                <CommandPanelGroup heading="Families">
-                  {FAMILY_SEARCH_DESTINATIONS.map((family) => (
-                    <CommandPanelItem
-                      key={family.id}
-                      value={family.url}
-                      onSelect={() => navigateTo(family.url)}
-                    >
-                      <LayoutGridIcon aria-hidden="true" className="size-4" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium">
-                          {family.title}
-                        </span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {family.subtitle}
-                        </span>
+  const commandPanel = (
+    <CommandPanel
+      shouldFilter={false}
+      value={search}
+      onValueChange={onSearchChange}
+      className="border-0 bg-transparent shadow-none"
+    >
+      <CommandPanelInput placeholder="Search docs, families, components, props…" />
+      <CommandPanelList aria-label="Site search results">
+        {!hasQuery ? (
+          <>
+            <CommandPanelGroup heading="Destinations">
+              {destinationItems.map((dest) => {
+                const Icon = getDestinationIcon(dest.kind)
+                return (
+                  <CommandPanelItem
+                    key={dest.id}
+                    value={dest.url}
+                    onSelect={() => navigateTo(dest.url)}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{dest.title}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {dest.subtitle}
                       </span>
-                    </CommandPanelItem>
-                  ))}
-                </CommandPanelGroup>
-                <CommandPanelSeparator />
-                <CommandPanelGroup heading="Featured Components">
-                  {featuredComponents.map((component) => (
+                    </span>
+                  </CommandPanelItem>
+                )
+              })}
+            </CommandPanelGroup>
+            <CommandPanelSeparator />
+            <CommandPanelGroup heading="Families">
+              {FAMILY_SEARCH_DESTINATIONS.map((family) => (
+                <CommandPanelItem
+                  key={family.id}
+                  value={family.url}
+                  onSelect={() => navigateTo(family.url)}
+                >
+                  <LayoutGridIcon aria-hidden="true" className="size-4" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{family.title}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {family.subtitle}
+                    </span>
+                  </span>
+                </CommandPanelItem>
+              ))}
+            </CommandPanelGroup>
+            <CommandPanelSeparator />
+            <CommandPanelGroup heading="Featured Components">
+              {featuredComponents.map((component) => (
+                <CommandPanelItem
+                  key={component.name}
+                  value={`/docs/components/${component.name}`}
+                  onSelect={() =>
+                    navigateTo(`/docs/components/${component.name}`)
+                  }
+                >
+                  <ComponentIcon aria-hidden="true" className="size-4" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">
+                      {component.title}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {component.primaryCategory} · {component.adaptation}
+                    </span>
+                  </span>
+                </CommandPanelItem>
+              ))}
+            </CommandPanelGroup>
+          </>
+        ) : (
+          <>
+            {hasSearchIndexError && (
+              <div
+                role="status"
+                data-slot="site-search-index-error"
+                className="mx-2 my-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"
+              >
+                Full-text docs search index failed to load. Showing local
+                family, component, and page matches.
+              </div>
+            )}
+
+            {docHits.length > 0 && (
+              <CommandPanelGroup heading="Documentation">
+                {docHits.map((hit) => (
+                  <CommandPanelItem
+                    key={`${hit.id}:${hit.url}`}
+                    value={hit.url}
+                    onSelect={() => navigateTo(hit.url)}
+                  >
+                    {hit.kind === "heading" ? (
+                      <HashIcon aria-hidden="true" className="size-4" />
+                    ) : (
+                      <FileTextIcon aria-hidden="true" className="size-4" />
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{hit.title}</span>
+                      {hit.breadcrumbs.length > 0 && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {hit.breadcrumbs.join(" › ")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
+                      {KIND_LABELS[hit.kind]}
+                    </span>
+                  </CommandPanelItem>
+                ))}
+              </CommandPanelGroup>
+            )}
+
+            {familyHits.length > 0 && (
+              <CommandPanelGroup heading="Families">
+                {familyHits.map((family) => (
+                  <CommandPanelItem
+                    key={family.id}
+                    value={family.url}
+                    onSelect={() => navigateTo(family.url)}
+                  >
+                    <LayoutGridIcon aria-hidden="true" className="size-4" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">
+                        {family.title}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {family.subtitle}
+                      </span>
+                    </span>
+                  </CommandPanelItem>
+                ))}
+              </CommandPanelGroup>
+            )}
+
+            {catalogHits.length > 0 && (
+              <CommandPanelGroup heading="Components">
+                {catalogHits.map((component) => {
+                  const href = getCatalogMatchHref(component)
+                  const subtitle =
+                    component.source === "extended"
+                      ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
+                      : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
+                  return (
                     <CommandPanelItem
                       key={component.name}
-                      value={`/docs/components/${component.name}`}
-                      onSelect={() =>
-                        navigateTo(`/docs/components/${component.name}`)
-                      }
+                      value={href}
+                      onSelect={() => navigateTo(href)}
                     >
                       <ComponentIcon aria-hidden="true" className="size-4" />
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -668,146 +772,108 @@ export function SiteSearchDialog({
                           {component.title}
                         </span>
                         <span className="truncate text-xs text-muted-foreground">
-                          {component.primaryCategory} · {component.adaptation}
+                          {subtitle}
                         </span>
                       </span>
                     </CommandPanelItem>
-                  ))}
-                </CommandPanelGroup>
-              </>
-            ) : (
-              <>
-                {hasSearchIndexError && (
-                  <div
-                    role="status"
-                    data-slot="site-search-index-error"
-                    className="mx-2 my-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"
-                  >
-                    Full-text docs search index failed to load. Showing local
-                    family, component, and page matches.
-                  </div>
-                )}
-
-                {docHits.length > 0 && (
-                  <CommandPanelGroup heading="Documentation">
-                    {docHits.map((hit) => (
-                      <CommandPanelItem
-                        key={`${hit.id}:${hit.url}`}
-                        value={hit.url}
-                        onSelect={() => navigateTo(hit.url)}
-                      >
-                        {hit.kind === "heading" ? (
-                          <HashIcon aria-hidden="true" className="size-4" />
-                        ) : (
-                          <FileTextIcon aria-hidden="true" className="size-4" />
-                        )}
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate font-medium">
-                            {hit.title}
-                          </span>
-                          {hit.breadcrumbs.length > 0 && (
-                            <span className="truncate text-xs text-muted-foreground">
-                              {hit.breadcrumbs.join(" › ")}
-                            </span>
-                          )}
-                        </span>
-                        <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
-                          {KIND_LABELS[hit.kind]}
-                        </span>
-                      </CommandPanelItem>
-                    ))}
-                  </CommandPanelGroup>
-                )}
-
-                {familyHits.length > 0 && (
-                  <CommandPanelGroup heading="Families">
-                    {familyHits.map((family) => (
-                      <CommandPanelItem
-                        key={family.id}
-                        value={family.url}
-                        onSelect={() => navigateTo(family.url)}
-                      >
-                        <LayoutGridIcon aria-hidden="true" className="size-4" />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate font-medium">
-                            {family.title}
-                          </span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {family.subtitle}
-                          </span>
-                        </span>
-                      </CommandPanelItem>
-                    ))}
-                  </CommandPanelGroup>
-                )}
-
-                {catalogHits.length > 0 && (
-                  <CommandPanelGroup heading="Components">
-                    {catalogHits.map((component) => {
-                      const href = getCatalogMatchHref(component)
-                      const subtitle =
-                        component.source === "extended"
-                          ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
-                          : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
-                      return (
-                        <CommandPanelItem
-                          key={component.name}
-                          value={href}
-                          onSelect={() => navigateTo(href)}
-                        >
-                          <ComponentIcon
-                            aria-hidden="true"
-                            className="size-4"
-                          />
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate font-medium">
-                              {component.title}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {subtitle}
-                            </span>
-                          </span>
-                        </CommandPanelItem>
-                      )
-                    })}
-                  </CommandPanelGroup>
-                )}
-
-                {matchingDestinations.length > 0 && (
-                  <CommandPanelGroup heading="Pages">
-                    {matchingDestinations.map((dest) => {
-                      const Icon = getDestinationIcon(dest.kind)
-                      return (
-                        <CommandPanelItem
-                          key={dest.id}
-                          value={dest.url}
-                          onSelect={() => navigateTo(dest.url)}
-                        >
-                          <Icon aria-hidden="true" className="size-4" />
-                          <span className="truncate font-medium">
-                            {dest.title}
-                          </span>
-                        </CommandPanelItem>
-                      )
-                    })}
-                  </CommandPanelGroup>
-                )}
-              </>
+                  )
+                })}
+              </CommandPanelGroup>
             )}
-          </CommandPanelList>
-          <CommandPanelEmpty>
-            {hasSearchIndexError
-              ? "Full-text documentation search index failed to load."
-              : isLoading
-                ? "Searching static index…"
-                : "No documentation or components matched."}
-          </CommandPanelEmpty>
-          <CommandPanelFooter>
-            <span>↑↓ Navigate</span>
-            <span>↵ Open · Esc Close</span>
-          </CommandPanelFooter>
-        </AdaptiveCommandDialogContent>
-      </AdaptiveCommandDialog>
+
+            {matchingDestinations.length > 0 && (
+              <CommandPanelGroup heading="Pages">
+                {matchingDestinations.map((dest) => {
+                  const Icon = getDestinationIcon(dest.kind)
+                  return (
+                    <CommandPanelItem
+                      key={dest.id}
+                      value={dest.url}
+                      onSelect={() => navigateTo(dest.url)}
+                    >
+                      <Icon aria-hidden="true" className="size-4" />
+                      <span className="truncate font-medium">{dest.title}</span>
+                    </CommandPanelItem>
+                  )
+                })}
+              </CommandPanelGroup>
+            )}
+          </>
+        )}
+      </CommandPanelList>
+      <CommandPanelEmpty>
+        {hasSearchIndexError
+          ? "Full-text documentation search index failed to load."
+          : isLoading
+            ? "Searching static index…"
+            : "No documentation or components matched."}
+      </CommandPanelEmpty>
+      <CommandPanelFooter>
+        <span>↑↓ Navigate</span>
+        <span>↵ Open · Esc Close</span>
+      </CommandPanelFooter>
+    </CommandPanel>
+  )
+
+  return (
+    <>
+      {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer
+            {...overlay.root}
+            swipeDirection={overlay.drawerSwipeDirection}
+            showSwipeHandle
+          >
+            <DrawerKeyboardShell
+              {...overlay.content}
+              edge="bottom"
+              data-site-search-dialog=""
+              className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+            >
+              <DrawerHeader className="sr-only">
+                <DrawerTitle>Search documentation and components</DrawerTitle>
+                <DrawerDescription>{SITE_SEARCH_DESCRIPTION}</DrawerDescription>
+              </DrawerHeader>
+              {commandPanel}
+            </DrawerKeyboardShell>
+          </Drawer>
+        }
+        sm={
+          <Sheet {...overlay.root}>
+            <SheetContent
+              {...overlay.content}
+              side="right"
+              showCloseButton={false}
+              data-site-search-dialog=""
+              className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+            >
+              <SheetHeader className="sr-only">
+                <SheetTitle>Search documentation and components</SheetTitle>
+                <SheetDescription>{SITE_SEARCH_DESCRIPTION}</SheetDescription>
+              </SheetHeader>
+              {commandPanel}
+            </SheetContent>
+          </Sheet>
+        }
+        md={
+          <Dialog {...overlay.root}>
+            <DialogContent
+              {...overlay.content}
+              showCloseButton={false}
+              data-site-search-dialog=""
+              className="overflow-hidden p-0 sm:max-w-xl animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+            >
+              <DialogHeader className="sr-only">
+                <DialogTitle>Search documentation and components</DialogTitle>
+                <DialogDescription>{SITE_SEARCH_DESCRIPTION}</DialogDescription>
+              </DialogHeader>
+              {commandPanel}
+            </DialogContent>
+          </Dialog>
+        }
+      />
     </>
   )
 }

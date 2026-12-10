@@ -46,10 +46,6 @@ const FULL_WIDTH_EXTENDED_PICKERS = new Set<string>([
   "date-time-picker",
   "faceted-filter",
   "command-panel",
-  "adaptive-date-time-picker",
-  "adaptive-filters",
-  "adaptive-time-picker",
-  "adaptive-time-range-picker",
   "time-picker",
   "time-range-picker",
 ])
@@ -301,14 +297,7 @@ export default function PickersFamilyPage() {
               fullWidth={isFullWidth}
               canvasClassName={isFullWidth ? "items-stretch" : undefined}
             >
-              <ExtendedDemoCanvas
-                name={item.name}
-                demoProps={
-                  item.name === "adaptive-command-dialog"
-                    ? { shortcut: false }
-                    : undefined
-                }
-              />
+              <ExtendedDemoCanvas name={item.name} />
             </FamilyShowcaseCard>
           )
         })}

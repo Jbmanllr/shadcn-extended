@@ -92,19 +92,9 @@ const TOP_ALIGNED_COMPONENTS = new Set([
   "nav-list",
 ])
 
-const SMALL_HEIGHT_COMPONENTS = new Set([
-  "scroll-progress",
-  "adaptive-action-bar",
-])
+const SMALL_HEIGHT_COMPONENTS = new Set(["scroll-progress", "action-bar"])
 
-const LARGE_HEIGHT_COMPONENTS = new Set([
-  "navbar",
-  "adaptive-filters",
-  "adaptive-date-range-picker",
-  "adaptive-date-time-picker",
-  "date-time-picker",
-  "adaptive-command-dialog",
-])
+const LARGE_HEIGHT_COMPONENTS = new Set(["navbar", "date-time-picker"])
 
 function assertZeroGithubLeaks(
   itemsByName,

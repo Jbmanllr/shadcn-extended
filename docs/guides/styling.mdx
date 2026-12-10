@@ -21,11 +21,9 @@ Because `shadcn-systheme` does not fork stock `@/components/ui/dialog`, `@/compo
 
 ## Non-Modal Overlays & Distributed Surface CSS
 
-Each overlay shell and split **Surface** manifest owns strictly the minimal unlayered CSS required by its host primitive—so installing `AdaptiveSelect` or `DrawerKeyboardShell` installs only the CSS rules its surfaces need without pulling unused `sheet-surface` CSS:
+Each overlay shell manifest owns strictly the minimal unlayered CSS required by its host primitive—so installing `DrawerKeyboardShell` or `AlertDrawer` installs only the CSS rules its surfaces need:
 
 - `drawer-keyboard-shell`: owns the shared stock-overlay functional CSS—hides stock `[data-slot="dialog-overlay"]` and `[data-slot="sheet-overlay"]` when paired with `data-non-modal`, expands coarse close-button hit targets (`44×44 px`) on dialogs and sheets, respects `prefers-reduced-motion` on `[data-slot="dialog-overlay"]`, suppresses `[data-adaptive-swapped]` flash, and applies Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property safety.
-- `drawer-surface`: applies Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property safety and `[data-adaptive-swapped]` flash suppression.
-- `sheet-surface`: hides stock `[data-slot="sheet-overlay"]` when paired with `data-non-modal`, expands coarse close-button hit targets, and suppresses `[data-adaptive-swapped]` flash.
 - `alert-drawer`: preserves `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]` and suppresses `[data-adaptive-swapped]` flash.
 
 ```css

@@ -36,38 +36,10 @@ import {
   DateTimePickerTitle,
   DateTimePickerTrigger,
   DateTimePickerValue,
-  type DateTimeFormValueFormat,
-} from "@/components/ui/date-time-picker"
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveDateTimePicker,
-  AdaptiveDateTimePickerApply,
-  AdaptiveDateTimePickerCalendar,
-  AdaptiveDateTimePickerCancel,
-  AdaptiveDateTimePickerClear,
-  AdaptiveDateTimePickerContent,
-  AdaptiveDateTimePickerDescription,
-  AdaptiveDateTimePickerFooter,
-  AdaptiveDateTimePickerHeader,
-  AdaptiveDateTimePickerNow,
-  AdaptiveDateTimePickerPreset,
-  AdaptiveDateTimePickerPresets,
-  AdaptiveDateTimePickerReset,
-  AdaptiveDateTimePickerTab,
-  AdaptiveDateTimePickerTabPanel,
-  AdaptiveDateTimePickerTabs,
-  AdaptiveDateTimePickerTabsList,
-  AdaptiveDateTimePickerTimeColumns,
-  AdaptiveDateTimePickerTimeInput,
-  AdaptiveDateTimePickerTimeList,
-  AdaptiveDateTimePickerTimeSlots,
-  AdaptiveDateTimePickerTitle,
-  AdaptiveDateTimePickerTrigger,
-  AdaptiveDateTimePickerValue,
   useDateTimePicker,
-  type AdaptiveDateTimePickerProps,
-  type AdaptiveDateTimePickerTabsLayout,
-} from "@/components/ui/adaptive-date-time-picker"
+  type DateTimeFormValueFormat,
+  type DateTimePickerProps,
+} from "@/components/ui/date-time-picker"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
@@ -79,10 +51,7 @@ import { formatDisplayTime, type TimeValue } from "@systheme/time/format"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
-type DateTimeFamily = "responsive-datetime" | "datetime"
-type StagedDismissPolicy = NonNullable<
-  AdaptiveDateTimePickerProps["dismissPolicy"]
->
+type StagedDismissPolicy = NonNullable<DateTimePickerProps["dismissPolicy"]>
 type DateTimeViewChoice = "columns" | "slots" | "list" | "input"
 type ToggleChoice = "off" | "on"
 type FormValueFormatChoice = Extract<
@@ -171,18 +140,6 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
 const ZONE_PRESET_BY_ID: ReadonlyMap<RepresentativeZone, ZoneDstPreset> =
   new Map(ZONE_PRESETS.map((preset) => [preset.zone, preset]))
 
-const FAMILY_OPTIONS: readonly OptionGroupItem<DateTimeFamily>[] = [
-  { value: "responsive-datetime", label: "AdaptiveDateTimePicker" },
-  { value: "datetime", label: "DateTimePicker" },
-]
-
-const LAYOUT_OPTIONS: readonly OptionGroupItem<AdaptiveDateTimePickerTabsLayout>[] =
-  [
-    { value: "auto", label: "auto" },
-    { value: "tabs", label: "tabs" },
-    { value: "side-by-side", label: "side-by-side" },
-  ]
-
 const VIEW_OPTIONS: readonly OptionGroupItem<DateTimeViewChoice>[] = [
   { value: "columns", label: "TimeColumns" },
   { value: "slots", label: "TimeSlots" },
@@ -244,14 +201,6 @@ const FIELD_MODE_OPTIONS: readonly OptionGroupItem<DateTimeFieldModeChoice>[] =
     { value: "valid", label: "Field.Root" },
     { value: "invalid", label: "Field.Root (invalid)" },
   ]
-
-const RESPONSIVE_MAP = {
-  base: "drawer",
-  sm: "sheet",
-  lg: "popover",
-} as const
-
-const DRAWER_PROPS = { showSwipeHandle: true } as const
 
 const MORNING_PRESET_LABEL = `Today ${formatDisplayTime("09:00", { hourCycle: 12, locale: "en-US" })}`
 const EVENING_PRESET_LABEL = `Today ${formatDisplayTime("17:00", { hourCycle: 12, locale: "en-US" })}`
@@ -348,8 +297,6 @@ export interface DateTimeWorkbenchSectionProps {
 export function DateTimeWorkbenchSection({
   oskInsetPx,
 }: DateTimeWorkbenchSectionProps) {
-  const [family, setFamily] = useState<DateTimeFamily>("responsive-datetime")
-  const [layout, setLayout] = useState<AdaptiveDateTimePickerTabsLayout>("auto")
   const [timeView, setTimeView] = useState<DateTimeViewChoice>("columns")
   const [dstDisambiguation, setDstDisambiguation] =
     useState<DstDisambiguation>("compatible")
@@ -479,29 +426,7 @@ export function DateTimeWorkbenchSection({
     setValue(buildInstant(zonePreset.standardDay, 10, 30, timeZone))
   }
 
-  const renderResponsiveTimeView = () => {
-    if (timeView === "columns") {
-      return <AdaptiveDateTimePickerTimeColumns />
-    }
-    if (timeView === "slots") {
-      return (
-        <AdaptiveDateTimePickerTimeSlots className="grid-cols-3 sm:grid-cols-4" />
-      )
-    }
-    if (timeView === "list") {
-      return (
-        <AdaptiveDateTimePickerTimeList aria-label="Time Pickers Playground AdaptiveDateTimePicker time list" />
-      )
-    }
-    return (
-      <div className="flex flex-col gap-3 px-3 py-2">
-        <AdaptiveDateTimePickerTimeInput aria-label="Time Pickers Playground AdaptiveDateTimePicker time input" />
-        <AdaptiveDateTimePickerTimeColumns />
-      </div>
-    )
-  }
-
-  const renderNonResponsiveTimeView = () => {
+  const renderTimeView = () => {
     if (timeView === "columns") {
       return <DateTimePickerTimeColumns />
     }
@@ -531,10 +456,10 @@ export function DateTimeWorkbenchSection({
           DateTime &amp; DST Workbench
         </h2>
         <p className="text-xs text-muted-foreground">
-          Exercise DateTimePicker and AdaptiveDateTimePicker across challenging
-          IANA time zones, DST Disambiguation policies, pure-CSS 0 px
-          AdaptiveDateTimePickerTabs layouts, minDateTime/maxDateTime bounds,
-          showWeekNumber, and simulated virtual keyboard clearance.
+          Exercise DateTimePicker across challenging IANA time zones, DST
+          Disambiguation policies, minDateTime/maxDateTime bounds,
+          showWeekNumber, inline panels, and simulated virtual keyboard
+          clearance.
         </p>
       </div>
 
@@ -550,31 +475,6 @@ export function DateTimeWorkbenchSection({
         <CardContent>
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap gap-4">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Picker family
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground datetime family"
-                  value={family}
-                  options={FAMILY_OPTIONS}
-                  onValueChange={setFamily}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Tabs layout
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground datetime layout"
-                  value={layout}
-                  options={LAYOUT_OPTIONS}
-                  disabled={family !== "responsive-datetime"}
-                  onValueChange={setLayout}
-                />
-              </div>
-
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-muted-foreground">
                   Time View
@@ -801,95 +701,7 @@ export function DateTimeWorkbenchSection({
                     )
                   }
 
-                  return family === "responsive-datetime" ? (
-                    wrapPrimaryPicker(
-                      <AdaptiveDateTimePicker
-                        key={`${timeZone}-${layout}`}
-                        responsive={RESPONSIVE_MAP}
-                        sheetSurface={sheetSurface}
-                        value={value}
-                        onValueChange={setValue}
-                        name={isFieldModeActive ? undefined : "scheduledAt"}
-                        formValueFormat={formValueFormat}
-                        defaultTime={defaultTime}
-                        dismissPolicy={dismissPolicy}
-                        timeZone={timeZone}
-                        dstDisambiguation={dstDisambiguation}
-                        minDateTime={minDateTime}
-                        maxDateTime={maxDateTime}
-                        locale="en-US"
-                        hourCycle={12}
-                        minuteStep={15}
-                        drawerProps={DRAWER_PROPS}
-                      >
-                        <div className="flex flex-wrap items-center gap-3">
-                          <AdaptiveDateTimePickerTrigger className="w-72 max-w-full">
-                            <CalendarClockIcon
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />
-                            <AdaptiveDateTimePickerValue placeholder="Pick date & time" />
-                          </AdaptiveDateTimePickerTrigger>
-                          <DateTimeDstInspector />
-                        </div>
-                        <AdaptiveDateTimePickerContent align="start">
-                          <AdaptiveDateTimePickerHeader>
-                            <AdaptiveDateTimePickerTitle>
-                              AdaptiveDateTimePicker DST Bench
-                            </AdaptiveDateTimePickerTitle>
-                            <AdaptiveDateTimePickerDescription className="max-w-72">
-                              {timeZone} · layout=&quot;{layout}&quot; ·
-                              dstDisambiguation=&quot;{dstDisambiguation}&quot;
-                            </AdaptiveDateTimePickerDescription>
-                          </AdaptiveDateTimePickerHeader>
-                          <div className="col-span-full px-3">
-                            <DateTimeDstInspector />
-                          </div>
-                          <AdaptiveDateTimePickerPresets aria-label="Time Pickers Playground AdaptiveDateTimePicker presets">
-                            <AdaptiveDateTimePickerPreset
-                              resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                                buildInstant(todayParts, 9, 0, tz ?? timeZone)
-                              }
-                            >
-                              {MORNING_PRESET_LABEL}
-                            </AdaptiveDateTimePickerPreset>
-                            <AdaptiveDateTimePickerPreset
-                              resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                                buildInstant(todayParts, 17, 0, tz ?? timeZone)
-                              }
-                            >
-                              {EVENING_PRESET_LABEL}
-                            </AdaptiveDateTimePickerPreset>
-                          </AdaptiveDateTimePickerPresets>
-                          <AdaptiveDateTimePickerTabs layout={layout}>
-                            <AdaptiveDateTimePickerTabsList>
-                              <AdaptiveDateTimePickerTab value="date">
-                                Date
-                              </AdaptiveDateTimePickerTab>
-                              <AdaptiveDateTimePickerTab value="time">
-                                Time
-                              </AdaptiveDateTimePickerTab>
-                            </AdaptiveDateTimePickerTabsList>
-                            <AdaptiveDateTimePickerTabPanel value="date">
-                              <AdaptiveDateTimePickerCalendar
-                                showWeekNumber={showWeekNumber}
-                              />
-                            </AdaptiveDateTimePickerTabPanel>
-                            <AdaptiveDateTimePickerTabPanel value="time">
-                              {renderResponsiveTimeView()}
-                            </AdaptiveDateTimePickerTabPanel>
-                          </AdaptiveDateTimePickerTabs>
-                          <AdaptiveDateTimePickerFooter visibility="always">
-                            <AdaptiveDateTimePickerNow className="me-auto" />
-                            <AdaptiveDateTimePickerClear />
-                            <AdaptiveDateTimePickerReset />
-                            <AdaptiveDateTimePickerCancel />
-                            <AdaptiveDateTimePickerApply />
-                          </AdaptiveDateTimePickerFooter>
-                        </AdaptiveDateTimePickerContent>
-                      </AdaptiveDateTimePicker>,
-                    )
-                  ) : (
+                  return (
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                       {wrapPrimaryPicker(
                         <DateTimePicker
@@ -965,7 +777,7 @@ export function DateTimeWorkbenchSection({
                               <DateTimePickerCalendar
                                 showWeekNumber={showWeekNumber}
                               />
-                              {renderNonResponsiveTimeView()}
+                              {renderTimeView()}
                             </div>
                             <DateTimePickerFooter visibility="always">
                               <DateTimePickerNow className="me-auto" />
@@ -1005,7 +817,7 @@ export function DateTimeWorkbenchSection({
                             <DateTimePickerCalendar
                               showWeekNumber={showWeekNumber}
                             />
-                            {renderNonResponsiveTimeView()}
+                            {renderTimeView()}
                           </div>
                         </DateTimePickerPanel>
                       </DateTimePicker>

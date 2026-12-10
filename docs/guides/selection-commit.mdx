@@ -3,18 +3,18 @@ title: Selection Commit & Staged Draft
 description: Immediate vs Staged Draft commit lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and form serialization.
 ---
 
-Tier 2 pickers (`AdaptiveSelect`, `AdaptiveCombobox`, `AdaptiveDatePicker`, `AdaptiveDateRangePicker`, `AdaptiveTimePicker`, `AdaptiveTimeRangePicker`, `AdaptiveDateTimePicker`, `AdaptiveFacetedFilter`, `AdaptiveFilters`, plus constant-**Surface** `TimePicker`, `TimeRangePicker`, and `DateTimePicker`) share a unified **Selection Commit** engine (`useSelectionCommit`) that separates immediate desktop selections from buffered mobile **Staged Draft** editing without `useEffect` sync bugs or boolean prop proliferation.
+Temporal pickers (`TimePicker`, `TimeRangePicker`, and `DateTimePicker`) share a unified **Selection Commit** engine (`useSelectionCommit`) that separates immediate desktop selections from buffered **Staged Draft** editing without `useEffect` sync bugs or boolean prop proliferation. For any stock overlay (`Calendar`, `Select`, `Combobox`, `FacetedFilterInline`, or custom forms inside `Drawer`/`Sheet`/`Dialog`), install the standalone [`useStagedValue`](/docs/guides/hooks#use-staged-value) hook for the same explicit Apply/Cancel/Reset lifecycle with `bindOverlay()`.
 
 ## `commitMode` Policy & Defaults
 
-Configure `commitMode` as a global string (`"immediate"` | `"staged"`) or a per-**Surface** map (`Partial<Record<"native" | "drawer" | "sheet", "immediate" | "staged">>`):
+Configure `commitMode` on `TimePicker`, `TimeRangePicker`, and `DateTimePicker` (`"immediate"` | `"staged"`), or pair [`useStagedValue`](/docs/guides/hooks#use-staged-value) with `<Adaptive overlay={overlay} />` to stage edits inside mobile **Drawer** / **Sheet** overlays while keeping desktop **Popover** interactions immediate:
 
-| Picker Family                                                                                                                                                                              | Native Surface Default            | Drawer & Sheet Default                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------ |
-| Single `AdaptiveSelect`, single `AdaptiveCombobox`, single `AdaptiveDatePicker`, `AdaptiveTimePicker`                                                                                      | `"immediate"`                     | `"immediate"` (supports opt-in `commitMode={{ drawer: "staged", sheet: "staged" }}`) |
-| `CommandPanel`                                                                                                                                                                             | `"immediate"` (fixed)             | `"immediate"` (fixed)                                                                |
-| Constant-**Surface** `TimePicker`, `TimeRangePicker`, `DateTimePicker`                                                                                                                     | `"immediate"` (opt-in `"staged"`) | —                                                                                    |
-| Multi-select `AdaptiveSelect`, multi-select `AdaptiveCombobox`, `AdaptiveDateRangePicker`, `AdaptiveTimeRangePicker`, `AdaptiveDateTimePicker`, `AdaptiveFacetedFilter`, `AdaptiveFilters` | `"immediate"`                     | `"staged"`                                                                           |
+| Component / Pattern                                            | Default Commit Mode               | Staged Draft Pattern                                                           |
+| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------ |
+| `TimePicker`, `TimeRangePicker`, `DateTimePicker`              | `"immediate"` (opt-in `"staged"`) | Pass `commitMode="staged"` or compose `<*Panel>` with `useStagedValue()`       |
+| `CommandPanel`                                                 | `"immediate"` (fixed)             | Pair with `useStagedValue()` when confirming selections inside a modal overlay |
+| `FacetedFilter` / `FacetedFilterInline`                        | `"immediate"` (fixed)             | Compose `<FacetedFilterInline>` with `useStagedValue()` + `<Adaptive>`         |
+| Stock `Calendar`, `Select`, `Combobox` inside `Drawer`/`Sheet` | Immediate by default              | Wrap `overlay` with `staged.bindOverlay(useAdaptiveOverlay(...))`              |
 
 In `"immediate"` mode, each valid interaction updates the committed value directly (and closes the overlay when `closeOnSelect` applies, such as single-tap **Time Slots** or `List` views). In `"staged"` mode, edits mutate an isolated **Staged Draft** inside a discriminated `DraftBuffer` until explicitly applied or discarded.
 
@@ -41,10 +41,10 @@ Sticky `SelectionCommitFooter` (`visibility="staged"` by default so it auto-hide
 
 ## Partial Selection & Surface-Swap Preservation
 
-Range pickers (`AdaptiveDateRangePicker`, `TimeRangePicker`, `AdaptiveTimeRangePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to`—from a **Staged Draft**:
+Range pickers (`TimeRangePicker`) and combined pickers (`DateTimePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to` or picking a date without a time—from a **Staged Draft**:
 
 - A **Partial Selection** lives outside committed state and is never emitted to `onValueChange` or serialized into `<form>` submissions until both bounds are complete, cleared, or reset.
-- Switching **Breakpoints** live while a picker is open (for example, resizing between a **Drawer** and a **Native Surface**) latches the active **Staged Draft** so work-in-progress selections and pending typed inputs are never dropped or silently committed mid-resize.
+- Lifting `useStagedValue()` above `<Adaptive overlay={overlay} />` preserves work-in-progress **Staged Draft** state across live **Surface Swaps** (for example, resizing between a mobile **Drawer** and a desktop **Popover** or **Sheet**) without dropping or silently committing edits mid-resize.
 - Look up the pure **Time Range** and **Partial Selection** helpers in [`@systheme/time/range`](/docs/packages/time/range).
 
 ## `<form>` Serialization & Controlled `open` Symmetry
@@ -53,9 +53,5 @@ Range pickers (`AdaptiveDateRangePicker`, `TimeRangePicker`, `AdaptiveTimeRangeP
 - **Controlled `open` symmetry:** When `open !== undefined`, an ignored dismissal request (where the parent keeps `open={true}`) leaves **Staged Draft**, pending inputs, and search state intact without calling `onCancel` or auto-committing. An external `open: true → false` transition silently discards uncommitted draft state without invoking `onCancel` or `onValueChange`.
 
 <RelatedComponents
-  names={[
-    "adaptive-combobox",
-    "adaptive-date-range-picker",
-    "adaptive-time-range-picker",
-  ]}
+  names={["time-range-picker", "date-time-picker", "faceted-filter"]}
 />

@@ -1,19 +1,9 @@
 import type { ReactNode } from "react"
 
 export const PICKER_VIGNETTE_SLUGS = [
+  "command-panel",
   "date-time-picker",
   "faceted-filter",
-  "adaptive-combobox",
-  "command-panel",
-  "adaptive-command-dialog",
-  "adaptive-date-picker",
-  "adaptive-date-range-picker",
-  "adaptive-date-time-picker",
-  "adaptive-faceted-filter",
-  "adaptive-filters",
-  "adaptive-select",
-  "adaptive-time-picker",
-  "adaptive-time-range-picker",
   "time-picker",
   "time-range-picker",
 ] as const
@@ -142,27 +132,6 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
       </div>
     ),
 
-    "adaptive-combobox": () => (
-      <div className="cn-popover-content w-[82%] gap-1 p-1.5 shadow-sm">
-        <div className="flex h-5 items-center justify-between rounded-sm border border-input bg-background px-2 text-[9px] text-muted-foreground">
-          <span>Search framework…</span>
-          <span>⌄</span>
-        </div>
-        <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
-          <span>Base UI</span>
-          <span>✓</span>
-        </div>
-        <div className="px-2 py-0.5 text-[9px] text-foreground">
-          Tailwind CSS v4
-        </div>
-        <div className="flex justify-end border-t border-border pt-1">
-          <span className="cn-button cn-button-variant-default inline-flex h-4.5 items-center px-2 text-[8.5px]">
-            Apply
-          </span>
-        </div>
-      </div>
-    ),
-
     "command-panel": () => (
       <div className="cn-card w-[86%] p-0 shadow-sm">
         <div className="flex items-center justify-between border-b border-border px-2.5 py-1.5 text-[9px] text-muted-foreground">
@@ -184,159 +153,6 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
           <div className="px-1.5 py-0.5 text-[9px] text-foreground">
             Toggle Theme
           </div>
-        </div>
-      </div>
-    ),
-
-    "adaptive-command-dialog": () => (
-      <div className="relative flex h-[88%] w-[92%] items-center justify-center rounded-lg bg-foreground/8 p-2">
-        <div className="cn-card w-full p-0 shadow-md">
-          <div className="flex items-center gap-1 border-b border-border px-2 py-1 text-[8px] text-muted-foreground">
-            <span className="rounded-xs bg-muted px-1 font-medium text-foreground">
-              Root
-            </span>
-            <span>›</span>
-            <span>Style</span>
-          </div>
-          <div className="p-1.5">
-            <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
-              <span>Lyra · JetBrains Mono</span>
-              <span className="font-mono text-[8px]">↵</span>
-            </div>
-            <div className="px-2 py-0.5 text-[9px] text-muted-foreground">
-              Nova · Geist
-            </div>
-          </div>
-        </div>
-      </div>
-    ),
-
-    "adaptive-date-picker": () => (
-      <div className="cn-popover-content w-[82%] gap-1 p-2 shadow-sm">
-        <div className="flex items-center justify-between text-[9px] font-semibold text-foreground">
-          <span>Dec 2026</span>
-          <span className="text-muted-foreground">‹ ›</span>
-        </div>
-        <MiniCalendarGrid selectedDay={14} />
-      </div>
-    ),
-
-    "adaptive-date-range-picker": () => (
-      <div className="cn-popover-content w-[86%] gap-1 p-2 shadow-sm">
-        <div className="flex items-center justify-between text-[8.5px]">
-          <span className="font-semibold text-foreground">Dec 11 – Dec 16</span>
-          <span className="cn-badge cn-badge-variant-secondary text-[7.5px]">
-            6d
-          </span>
-        </div>
-        <MiniCalendarGrid selectedDay={11} rangeEnd={16} />
-      </div>
-    ),
-
-    "adaptive-date-time-picker": () => (
-      <div className="cn-popover-content w-[86%] gap-1.5 p-2 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-sm bg-muted p-0.5 text-[8px]">
-            <span className="rounded-xs bg-background px-1.5 py-0.5 font-medium text-foreground shadow-2xs">
-              Date
-            </span>
-            <span className="px-1.5 py-0.5 text-muted-foreground">Time</span>
-          </div>
-          <span className="font-mono text-[8px] text-muted-foreground">
-            14:30 CET
-          </span>
-        </div>
-        <MiniCalendarGrid selectedDay={14} />
-      </div>
-    ),
-
-    "adaptive-faceted-filter": () => (
-      <div className="cn-popover-content w-[84%] gap-1 p-1.5 shadow-sm">
-        <div className="flex h-5 items-center rounded-sm border border-input bg-background px-2 text-[8.5px] text-muted-foreground">
-          Filter tags…
-        </div>
-        <div className="flex items-center justify-between rounded-sm bg-accent/60 px-1.5 py-0.5 text-[8.5px] font-medium text-foreground">
-          <span>Select all</span>
-          <span className="font-mono text-[8px]">2/4</span>
-        </div>
-        <div className="flex items-center justify-between border-t border-border pt-1">
-          <span className="text-[8.5px] text-muted-foreground">Reset</span>
-          <span className="cn-button cn-button-variant-default inline-flex h-4.5 items-center px-2 text-[8.5px]">
-            Apply
-          </span>
-        </div>
-      </div>
-    ),
-
-    "adaptive-filters": () => (
-      <div className="flex w-[92%] flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[8.5px] font-medium text-foreground">
-            Status{" "}
-            <span className="rounded-xs bg-muted px-1 font-mono text-[8px]">
-              2
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[8.5px] font-medium text-foreground">
-            Tier{" "}
-            <span className="rounded-xs bg-muted px-1 font-mono text-[8px]">
-              1
-            </span>
-          </span>
-          <span className="inline-flex items-center rounded-md border border-dashed border-border px-1.5 py-0.5 text-[8.5px] text-muted-foreground">
-            + Filter
-          </span>
-        </div>
-        <div className="flex items-center justify-between rounded-md border border-border bg-popover px-2 py-1 text-[8.5px]">
-          <span className="text-muted-foreground">3 active facets</span>
-          <span className="font-medium text-foreground">Clear all</span>
-        </div>
-      </div>
-    ),
-
-    "adaptive-select": () => (
-      <div className="flex w-[78%] flex-col gap-1">
-        <div className="flex h-5 items-center justify-between rounded-md border border-input bg-background px-2 text-[9px] text-foreground">
-          <span>Nova · Geist</span>
-          <span className="text-[8px] text-muted-foreground">⌄</span>
-        </div>
-        <div className="cn-popover-content gap-0.5 p-1 shadow-sm">
-          <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
-            <span>Nova</span>
-            <span>✓</span>
-          </div>
-          <div className="px-2 py-0.5 text-[9px] text-foreground">Lyra</div>
-          <div className="px-2 py-0.5 text-[9px] text-muted-foreground">
-            Maia
-          </div>
-        </div>
-      </div>
-    ),
-
-    "adaptive-time-picker": () => (
-      <div className="cn-popover-content w-40 gap-1.5 p-2 shadow-sm">
-        <MiniTimeColumns />
-        <div className="flex justify-end border-t border-border pt-1">
-          <span className="cn-button cn-button-variant-default inline-flex h-4.5 items-center px-2 text-[8.5px]">
-            Apply
-          </span>
-        </div>
-      </div>
-    ),
-
-    "adaptive-time-range-picker": () => (
-      <div className="flex w-[84%] flex-col items-center gap-1.5">
-        <div className="flex items-center gap-1 font-mono text-[9px]">
-          <span className="rounded-sm bg-primary px-1.5 py-0.5 font-semibold text-primary-foreground">
-            22:00
-          </span>
-          <span className="text-muted-foreground">–</span>
-          <span className="rounded-sm border border-border bg-background px-1.5 py-0.5 text-foreground">
-            06:00 +1d
-          </span>
-        </div>
-        <div className="cn-popover-content w-36 p-1.5 shadow-sm">
-          <MiniTimeColumns />
         </div>
       </div>
     ),

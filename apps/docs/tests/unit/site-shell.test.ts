@@ -95,7 +95,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 88 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("filters all 78 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
@@ -134,10 +134,10 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("88")
+    expect(componentsDest?.subtitle).toContain("78")
     expect(componentsDest?.subtitle).toContain("9")
     expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("88")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("78")
     expect(SITE_SEARCH_DESCRIPTION).toContain("9")
     expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
 
@@ -166,44 +166,38 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
   })
 
   it("matches space-separated multi-token queries across intervening words and fields in live quick-match site search", () => {
-    const adaptiveSelect = UNIFIED_COMPONENT_MAP.get("adaptive-select")!
-    const stockSelect = UNIFIED_COMPONENT_MAP.get("select")!
-    if (adaptiveSelect.source !== "extended") {
-      throw new Error("Expected adaptive-select to be an extended catalog item")
+    const actionBar = UNIFIED_COMPONENT_MAP.get("action-bar")!
+    const stockButton = UNIFIED_COMPONENT_MAP.get("button")!
+    if (actionBar.source !== "extended") {
+      throw new Error("Expected action-bar to be an extended catalog item")
     }
 
-    const items: readonly UnifiedCatalogItem[] = [adaptiveSelect, stockSelect]
+    const items: readonly UnifiedCatalogItem[] = [actionBar, stockButton]
 
-    // Space-separated tokens match live descriptions with intervening words ("Responsive adaptive select").
+    // Space-separated tokens match live descriptions with intervening words.
     expect(
-      filterCatalogQuickMatches("responsive select", items).map((i) => i.name),
-    ).toEqual(["adaptive-select"])
-    expect(filterCatalogQuickMatches("responsive select")[0]?.name).toBe(
-      "adaptive-select",
+      filterCatalogQuickMatches("floating toolbar", items).map((i) => i.name),
+    ).toEqual(["action-bar"])
+    expect(filterCatalogQuickMatches("floating action")[0]?.name).toBe(
+      "action-bar",
     )
     expect(filterCatalogQuickMatches("adaptive")[0]?.name).toBe("adaptive")
     expect(filterCatalogQuickMatches("by-input")[0]?.name).toBe("by-input")
     expect(filterCatalogQuickMatches("by input")[0]?.name).toBe("by-input")
     expect(filterCatalogQuickMatches("menu list")[0]?.name).toBe("menu-list")
-    expect(filterCatalogQuickMatches("adaptive combobox")[0]?.name).toBe(
-      "adaptive-combobox",
-    )
+    expect(filterCatalogQuickMatches("action bar")[0]?.name).toBe("action-bar")
     expect(filterCatalogQuickMatches("command panel")[0]?.name).toBe(
       "command-panel",
     )
     expect(
-      filterCatalogQuickMatches("  adaptive   select  ", items).map(
-        (i) => i.name,
-      ),
-    ).toEqual(["adaptive-select"])
+      filterCatalogQuickMatches("  action   bar  ", items).map((i) => i.name),
+    ).toEqual(["action-bar"])
     // Tokens spanning title/name + description match cleanly.
     expect(
-      filterCatalogQuickMatches("adaptive drawer", items).map((i) => i.name),
-    ).toEqual(["adaptive-select"])
+      filterCatalogQuickMatches("action selection", items).map((i) => i.name),
+    ).toEqual(["action-bar"])
     // All tokens must match (no partial OR matches) and whitespace-only queries return empty.
-    expect(filterCatalogQuickMatches("responsive nonexistent", items)).toEqual(
-      [],
-    )
+    expect(filterCatalogQuickMatches("action nonexistent", items)).toEqual([])
     expect(filterCatalogQuickMatches("   ", items)).toEqual([])
 
     // Live multi-token family quick matches work cleanly as well.
@@ -263,7 +257,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">88<")
+    expect(html).toContain(">78<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -277,7 +271,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 88 default cards, source & 9-family filters, and /families link", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 78 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -292,7 +286,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(88)
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(78)
     expect(html).toContain('data-component-card="alert-drawer"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
@@ -365,7 +359,7 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 88 Components")
+    expect(html).toContain("Explore 78 Components")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")

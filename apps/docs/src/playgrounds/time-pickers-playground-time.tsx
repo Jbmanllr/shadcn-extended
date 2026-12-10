@@ -13,57 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveTimePicker,
-  AdaptiveTimePickerApply,
-  AdaptiveTimePickerCancel,
-  AdaptiveTimePickerClear,
-  AdaptiveTimePickerColumns,
-  AdaptiveTimePickerContent,
-  AdaptiveTimePickerDescription,
-  AdaptiveTimePickerFooter,
-  AdaptiveTimePickerHeader,
-  AdaptiveTimePickerInput,
-  AdaptiveTimePickerList,
-  AdaptiveTimePickerNow,
-  AdaptiveTimePickerPreset,
-  AdaptiveTimePickerPresets,
-  AdaptiveTimePickerReset,
-  AdaptiveTimePickerSlots,
-  AdaptiveTimePickerTitle,
-  AdaptiveTimePickerTrigger,
-  AdaptiveTimePickerValue,
-  type AdaptiveTimePickerProps,
-} from "@/components/ui/adaptive-time-picker"
-import {
-  AdaptiveTimeRangePicker,
-  AdaptiveTimeRangePickerApply,
-  AdaptiveTimeRangePickerCancel,
-  AdaptiveTimeRangePickerClear,
-  AdaptiveTimeRangePickerColumns,
-  AdaptiveTimeRangePickerContent,
-  AdaptiveTimeRangePickerDescription,
-  AdaptiveTimeRangePickerDuration,
-  AdaptiveTimeRangePickerDurationPreset,
-  AdaptiveTimeRangePickerFooter,
-  AdaptiveTimeRangePickerHeader,
-  AdaptiveTimeRangePickerInput,
-  AdaptiveTimeRangePickerList,
-  AdaptiveTimeRangePickerNow,
-  AdaptiveTimeRangePickerPreset,
-  AdaptiveTimeRangePickerPresets,
-  AdaptiveTimeRangePickerReset,
-  AdaptiveTimeRangePickerSlots,
-  AdaptiveTimeRangePickerTab,
-  AdaptiveTimeRangePickerTabPanel,
-  AdaptiveTimeRangePickerTabs,
-  AdaptiveTimeRangePickerTabsList,
-  AdaptiveTimeRangePickerTitle,
-  AdaptiveTimeRangePickerTrigger,
-  AdaptiveTimeRangePickerValue,
-  type TimeRangeDurationPolicy,
-} from "@/components/ui/adaptive-time-range-picker"
 import {
   TimePicker,
   TimePickerApply,
@@ -86,6 +35,7 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
+  type TimePickerProps,
   type TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker"
 import {
@@ -116,6 +66,7 @@ import {
   TimeRangePickerTrigger,
   TimeRangePickerValue,
   useTimeRangePicker,
+  type TimeRangeDurationPolicy,
 } from "@/components/ui/time-range-picker"
 import {
   formatDisplayTime,
@@ -128,25 +79,22 @@ import type { CompleteTimeRange } from "@systheme/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
-type TimeFamily =
-  "time" | "responsive-time" | "time-range" | "responsive-time-range"
-type SelectionCommitInput = NonNullable<AdaptiveTimePickerProps["commitMode"]>
-type StagedDismissPolicy = NonNullable<AdaptiveTimePickerProps["dismissPolicy"]>
+type TimeFamily = "time" | "time-range"
+type SelectionCommitInput = NonNullable<TimePickerProps["commitMode"]>
+type StagedDismissPolicy = NonNullable<TimePickerProps["dismissPolicy"]>
 
 type TimeViewChoice = "columns" | "slots" | "list" | "input"
 type StepChoice = "1" | "5" | "15" | "30"
 type HourStepChoice = "1" | "2" | "3"
 type HourCycleChoice = "12" | "24"
-type CommitModeChoice = "default" | "immediate" | "staged" | "staged-adapted"
+type CommitModeChoice = "default" | "immediate" | "staged"
 type OvernightChoice = "off" | "on"
 type DisabledPresetChoice = "off" | "lunch"
 type DurationBoundsChoice = "none" | "30m-2h" | "1h-3h"
 type FieldModeChoice = "off" | "valid" | "invalid" | "disabled"
 
 const FAMILY_OPTIONS: readonly OptionGroupItem<TimeFamily>[] = [
-  { value: "responsive-time", label: "AdaptiveTimePicker" },
   { value: "time", label: "TimePicker" },
-  { value: "responsive-time-range", label: "AdaptiveTimeRangePicker" },
   { value: "time-range", label: "TimeRangePicker" },
 ]
 
@@ -219,7 +167,6 @@ const COMMIT_MODE_OPTIONS: readonly OptionGroupItem<CommitModeChoice>[] = [
   { value: "default", label: "Default" },
   { value: "immediate", label: "Immediate" },
   { value: "staged", label: "Staged" },
-  { value: "staged-adapted", label: "Staged mobile" },
 ]
 
 const STICKY_DURATION_OPTIONS: readonly OptionGroupItem<TimeRangeDurationPolicy>[] =
@@ -233,22 +180,9 @@ const OVERNIGHT_OPTIONS: readonly OptionGroupItem<OvernightChoice>[] = [
   { value: "on", label: "Allow overnight (+1d)" },
 ]
 
-const RESPONSIVE_MAP = {
-  base: "drawer",
-  sm: "sheet",
-  lg: "popover",
-} as const
-
-const DRAWER_PROPS = { showSwipeHandle: true } as const
-
 const DEFAULT_RANGE_RESET: CompleteTimeRange = { from: "09:00", to: "10:30" }
 
 const OVERNIGHT_PRESET_VALUE: CompleteTimeRange = { from: "22:00", to: "02:00" }
-
-const STAGED_ADAPTED_COMMIT_MODE: SelectionCommitInput = {
-  drawer: "staged",
-  sheet: "staged",
-}
 
 const SINGLE_TIME_PRESETS = ["08:00", "12:30", "17:45"] as const
 
@@ -315,8 +249,6 @@ function resolveCommitMode(
       return "immediate"
     case "staged":
       return "staged"
-    case "staged-adapted":
-      return STAGED_ADAPTED_COMMIT_MODE
   }
 }
 
@@ -380,7 +312,7 @@ export interface TimeWorkbenchSectionProps {
 export function TimeWorkbenchSection({
   oskInsetPx,
 }: TimeWorkbenchSectionProps) {
-  const [family, setFamily] = useState<TimeFamily>("responsive-time")
+  const [family, setFamily] = useState<TimeFamily>("time")
   const [view, setView] = useState<TimeViewChoice>("columns")
   const [granularity, setGranularity] = useState<TimeGranularity>("minute")
   const [hourCycleChoice, setHourCycleChoice] = useState<HourCycleChoice>("12")
@@ -392,8 +324,7 @@ export function TimeWorkbenchSection({
     useState<TimeSlotDisabledBehavior>("disable")
   const [durationBoundsChoice, setDurationBoundsChoice] =
     useState<DurationBoundsChoice>("none")
-  const [commitChoice, setCommitChoice] =
-    useState<CommitModeChoice>("staged-adapted")
+  const [commitChoice, setCommitChoice] = useState<CommitModeChoice>("default")
   const [dismissPolicy, setDismissPolicy] =
     useState<StagedDismissPolicy>("discard")
   const [durationPolicy, setDurationPolicy] =
@@ -420,8 +351,7 @@ export function TimeWorkbenchSection({
   const listDisabledBehavior = disabledBehavior === "hide" ? "hide" : "disable"
   const { minDurationSeconds, maxDurationSeconds } =
     resolveDurationBounds(durationBoundsChoice)
-  const isRangeFamily =
-    family === "time-range" || family === "responsive-time-range"
+  const isRangeFamily = family === "time-range"
   const supportsDisabledBehavior =
     view === "slots" || view === "list" || family === "time-range"
   const isFieldModeActive = fieldMode !== "off"
@@ -434,35 +364,7 @@ export function TimeWorkbenchSection({
     })
   const overnightPresetLabel = `${formatPresetTime(OVERNIGHT_PRESET_VALUE.from)}–${formatPresetTime(OVERNIGHT_PRESET_VALUE.to)} (+1d)`
 
-  const renderSingleView = (responsive: boolean) => {
-    if (responsive) {
-      if (view === "columns") {
-        return <AdaptiveTimePickerColumns />
-      }
-      if (view === "slots") {
-        return (
-          <AdaptiveTimePickerSlots
-            disabledBehavior={disabledBehavior}
-            className="grid-cols-3 sm:grid-cols-4"
-          />
-        )
-      }
-      if (view === "list") {
-        return (
-          <AdaptiveTimePickerList
-            disabledBehavior={listDisabledBehavior}
-            aria-label="Time Pickers Playground AdaptiveTimePicker list"
-          />
-        )
-      }
-      return (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2">
-          <AdaptiveTimePickerInput aria-label="Time Pickers Playground overlay time input" />
-          <AdaptiveTimePickerColumns className="flex-none" />
-        </div>
-      )
-    }
-
+  const renderSingleView = () => {
     if (view === "columns") {
       return <TimePickerColumns />
     }
@@ -490,48 +392,7 @@ export function TimeWorkbenchSection({
     )
   }
 
-  const renderRangeView = (responsive: boolean, bound: "from" | "to") => {
-    if (responsive) {
-      if (view === "columns") {
-        return <AdaptiveTimeRangePickerColumns bound={bound} />
-      }
-      if (view === "slots") {
-        return (
-          <AdaptiveTimeRangePickerSlots
-            bound={bound}
-            disabledBehavior={disabledBehavior}
-            className="grid-cols-3 sm:grid-cols-4"
-          />
-        )
-      }
-      if (view === "list") {
-        return (
-          <AdaptiveTimeRangePickerList
-            bound={bound}
-            disabledBehavior={listDisabledBehavior}
-            aria-label={
-              bound === "from"
-                ? "Time Pickers Playground responsive range start list"
-                : "Time Pickers Playground responsive range end list"
-            }
-          />
-        )
-      }
-      return (
-        <div className="flex flex-col gap-3 px-3 py-2">
-          <AdaptiveTimeRangePickerInput
-            bound={bound}
-            aria-label={
-              bound === "from"
-                ? "Time Pickers Playground responsive range start input"
-                : "Time Pickers Playground responsive range end input"
-            }
-          />
-          <AdaptiveTimeRangePickerColumns bound={bound} />
-        </div>
-      )
-    }
-
+  const renderRangeView = (bound: "from" | "to") => {
     if (view === "columns") {
       return <TimeRangePickerColumns bound={bound} />
     }
@@ -582,10 +443,10 @@ export function TimeWorkbenchSection({
           Time &amp; TimeRange Workbench
         </h2>
         <p className="text-xs text-muted-foreground">
-          Exercise all four Wall Time picker families, Time Views, Time
-          Granularity, Hour Cycle, 1-minute step density (288/1440), Selection
-          Commit policies, Sticky Duration, Overnight Window (+1d), and
-          VirtualKeyboardProvider Drawer clearance.
+          Exercise TimePicker and TimeRangePicker across all four Time Views,
+          Time Granularity, Hour Cycle, 1-minute step density (288/1440),
+          Selection Commit policies, Sticky Duration, Overnight Window (+1d),
+          and inline panels.
         </p>
       </div>
 
@@ -808,78 +669,6 @@ export function TimeWorkbenchSection({
 
                 const stageContent = (
                   <>
-                    {family === "responsive-time"
-                      ? wrapFieldRoot(
-                          <AdaptiveTimePicker
-                            responsive={RESPONSIVE_MAP}
-                            sheetSurface={sheetSurface}
-                            value={singleTime}
-                            onValueChange={setSingleTime}
-                            resetValue="09:30"
-                            granularity={granularity}
-                            hourCycle={hourCycle}
-                            locale={locale}
-                            hourStep={hourStep}
-                            minuteStep={minuteStep}
-                            secondStep={secondStep}
-                            isTimeDisabled={isTimeDisabled}
-                            commitMode={commitMode}
-                            dismissPolicy={dismissPolicy}
-                            drawerProps={DRAWER_PROPS}
-                          >
-                            <div className="flex flex-col gap-3">
-                              <div className="flex flex-wrap items-center gap-3">
-                                {view === "input" ? (
-                                  <AdaptiveTimePickerInput
-                                    containerClassName="w-56"
-                                    aria-label="Time Pickers Playground external AdaptiveTimePicker input"
-                                  />
-                                ) : (
-                                  <AdaptiveTimePickerTrigger className="w-56">
-                                    <ClockIcon
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />
-                                    <AdaptiveTimePickerValue placeholder="Pick a time" />
-                                  </AdaptiveTimePickerTrigger>
-                                )}
-                              </div>
-                              <TimeStateReadout />
-                            </div>
-                            <AdaptiveTimePickerContent align="start">
-                              <AdaptiveTimePickerHeader>
-                                <AdaptiveTimePickerTitle>
-                                  AdaptiveTimePicker Playground
-                                </AdaptiveTimePickerTitle>
-                                <AdaptiveTimePickerDescription className="max-w-72">
-                                  3-Surface Drawer / Sheet / Popover with swipe
-                                  protection and VirtualKeyboardProvider
-                                  clearance.
-                                </AdaptiveTimePickerDescription>
-                              </AdaptiveTimePickerHeader>
-                              <AdaptiveTimePickerPresets aria-label="Time Pickers Playground AdaptiveTimePicker presets">
-                                {SINGLE_TIME_PRESETS.map((preset) => (
-                                  <AdaptiveTimePickerPreset
-                                    key={preset}
-                                    value={preset}
-                                  >
-                                    {formatPresetTime(preset)}
-                                  </AdaptiveTimePickerPreset>
-                                ))}
-                              </AdaptiveTimePickerPresets>
-                              {renderSingleView(true)}
-                              <AdaptiveTimePickerFooter visibility="always">
-                                <AdaptiveTimePickerNow className="me-auto" />
-                                <AdaptiveTimePickerClear />
-                                <AdaptiveTimePickerReset />
-                                <AdaptiveTimePickerCancel />
-                                <AdaptiveTimePickerApply />
-                              </AdaptiveTimePickerFooter>
-                            </AdaptiveTimePickerContent>
-                          </AdaptiveTimePicker>,
-                        )
-                      : null}
-
                     {family === "time" ? (
                       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                         {wrapFieldRoot(
@@ -894,11 +683,7 @@ export function TimeWorkbenchSection({
                             minuteStep={minuteStep}
                             secondStep={secondStep}
                             isTimeDisabled={isTimeDisabled}
-                            commitMode={
-                              typeof commitMode === "string"
-                                ? commitMode
-                                : commitMode?.native
-                            }
+                            commitMode={commitMode}
                             dismissPolicy={dismissPolicy}
                           >
                             <div className="flex flex-col gap-3">
@@ -937,7 +722,7 @@ export function TimeWorkbenchSection({
                                   </TimePickerPreset>
                                 ))}
                               </TimePickerPresets>
-                              {renderSingleView(false)}
+                              {renderSingleView()}
                               <TimePickerFooter visibility="always">
                                 <TimePickerNow className="me-auto" />
                                 <TimePickerClear />
@@ -970,114 +755,11 @@ export function TimeWorkbenchSection({
                                 with the selected value.
                               </TimePickerDescription>
                             </TimePickerHeader>
-                            {renderSingleView(false)}
+                            {renderSingleView()}
                           </TimePickerPanel>
                         </TimePicker>
                       </div>
                     ) : null}
-
-                    {family === "responsive-time-range"
-                      ? wrapFieldRoot(
-                          <AdaptiveTimeRangePicker
-                            responsive={RESPONSIVE_MAP}
-                            sheetSurface={sheetSurface}
-                            value={rangeTime}
-                            onValueChange={setRangeTime}
-                            resetValue={DEFAULT_RANGE_RESET}
-                            granularity={granularity}
-                            hourCycle={hourCycle}
-                            locale={locale}
-                            hourStep={hourStep}
-                            minuteStep={minuteStep}
-                            secondStep={secondStep}
-                            isTimeDisabled={isTimeDisabled}
-                            commitMode={commitMode}
-                            dismissPolicy={dismissPolicy}
-                            durationPolicy={durationPolicy}
-                            allowOvernight={allowOvernight}
-                            minDurationSeconds={minDurationSeconds}
-                            maxDurationSeconds={maxDurationSeconds}
-                            startName={
-                              isFieldModeActive
-                                ? "playgroundTimeStart"
-                                : undefined
-                            }
-                            endName={
-                              isFieldModeActive
-                                ? "playgroundTimeEnd"
-                                : undefined
-                            }
-                            drawerProps={DRAWER_PROPS}
-                          >
-                            <div className="flex flex-col gap-3">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <AdaptiveTimeRangePickerTrigger className="w-64">
-                                  <ClockIcon
-                                    data-icon="inline-start"
-                                    aria-hidden="true"
-                                  />
-                                  <AdaptiveTimeRangePickerValue placeholder="Pick time range" />
-                                </AdaptiveTimeRangePickerTrigger>
-                                <AdaptiveTimeRangePickerDuration
-                                  placeholder="—"
-                                  className="inline-flex min-w-16 items-center"
-                                />
-                              </div>
-                              <TimeRangeStateReadout />
-                            </div>
-                            <AdaptiveTimeRangePickerContent align="start">
-                              <AdaptiveTimeRangePickerHeader>
-                                <AdaptiveTimeRangePickerTitle>
-                                  AdaptiveTimeRangePicker Playground
-                                </AdaptiveTimeRangePickerTitle>
-                                <AdaptiveTimeRangePickerDescription className="max-w-72">
-                                  3-Surface range picker with PickerTabs, Sticky
-                                  Duration, and optional overnight (+1d) spans.
-                                </AdaptiveTimeRangePickerDescription>
-                              </AdaptiveTimeRangePickerHeader>
-                              <AdaptiveTimeRangePickerPresets
-                                layout="rail"
-                                aria-label="Time Pickers Playground responsive range presets"
-                              >
-                                <AdaptiveTimeRangePickerDurationPreset
-                                  durationSeconds={1800}
-                                >
-                                  30 min
-                                </AdaptiveTimeRangePickerDurationPreset>
-                                <AdaptiveTimeRangePickerDurationPreset
-                                  durationSeconds={3600}
-                                >
-                                  1 h
-                                </AdaptiveTimeRangePickerDurationPreset>
-                                <AdaptiveTimeRangePickerPreset
-                                  value={OVERNIGHT_PRESET_VALUE}
-                                >
-                                  {overnightPresetLabel}
-                                </AdaptiveTimeRangePickerPreset>
-                              </AdaptiveTimeRangePickerPresets>
-                              <AdaptiveTimeRangePickerTabs>
-                                <AdaptiveTimeRangePickerTabsList>
-                                  <AdaptiveTimeRangePickerTab bound="from" />
-                                  <AdaptiveTimeRangePickerTab bound="to" />
-                                </AdaptiveTimeRangePickerTabsList>
-                                <AdaptiveTimeRangePickerTabPanel bound="from">
-                                  {renderRangeView(true, "from")}
-                                </AdaptiveTimeRangePickerTabPanel>
-                                <AdaptiveTimeRangePickerTabPanel bound="to">
-                                  {renderRangeView(true, "to")}
-                                </AdaptiveTimeRangePickerTabPanel>
-                              </AdaptiveTimeRangePickerTabs>
-                              <AdaptiveTimeRangePickerFooter visibility="always">
-                                <AdaptiveTimeRangePickerNow className="me-auto" />
-                                <AdaptiveTimeRangePickerClear />
-                                <AdaptiveTimeRangePickerReset />
-                                <AdaptiveTimeRangePickerCancel />
-                                <AdaptiveTimeRangePickerApply />
-                              </AdaptiveTimeRangePickerFooter>
-                            </AdaptiveTimeRangePickerContent>
-                          </AdaptiveTimeRangePicker>,
-                        )
-                      : null}
 
                     {family === "time-range" ? (
                       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -1093,11 +775,7 @@ export function TimeWorkbenchSection({
                             minuteStep={minuteStep}
                             secondStep={secondStep}
                             isTimeDisabled={isTimeDisabled}
-                            commitMode={
-                              typeof commitMode === "string"
-                                ? commitMode
-                                : commitMode?.native
-                            }
+                            commitMode={commitMode}
                             dismissPolicy={dismissPolicy}
                             durationPolicy={durationPolicy}
                             allowOvernight={allowOvernight}
@@ -1181,10 +859,10 @@ export function TimeWorkbenchSection({
                                   <TimeRangePickerTab bound="to" />
                                 </TimeRangePickerTabsList>
                                 <TimeRangePickerTabPanel bound="from">
-                                  {renderRangeView(false, "from")}
+                                  {renderRangeView("from")}
                                 </TimeRangePickerTabPanel>
                                 <TimeRangePickerTabPanel bound="to">
-                                  {renderRangeView(false, "to")}
+                                  {renderRangeView("to")}
                                 </TimeRangePickerTabPanel>
                               </TimeRangePickerTabs>
                               <TimeRangePickerFooter visibility="always">
