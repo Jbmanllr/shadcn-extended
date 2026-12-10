@@ -38,12 +38,10 @@ import {
 import type { DrilldownController } from "@/components/ui/responsive-drilldown"
 import {
   useAdaptiveOverlay,
+  useOverlayDrawerSnapPoints,
   type AdaptiveOverlayActions,
   type AdaptiveOverlayChangeEventDetails,
-  type AdaptiveOverlayContentPropOverrides,
-  type AdaptiveOverlayContentProps,
-  type AdaptiveOverlayTriggerPropOverrides,
-  type AdaptiveOverlayTriggerProps,
+  type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
 import {
   useBarRetractionLock,
@@ -51,9 +49,8 @@ import {
   type BarOrientation,
 } from "@/lib/bar-retraction-lock-context"
 import {
-  isVerticalEdge,
+  createOverlayChangeEventDetails,
   type OverlayDrawerOptions,
-  type OverlayDrawerSnapPointsConfig,
   type OverlaySheetOptions,
   type OverlaySheetSurfaceAdapter,
   type OverlaySurfaceChangeEventDetails,
@@ -63,14 +60,8 @@ import {
   useIsomorphicLayoutEffect,
   useRequiredContext,
 } from "@/lib/react-utils"
+import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
-  ResponsiveDefaultResponsiveContext,
-  useResponsiveBreakpointConfig,
-  useResponsiveDefaultEdge,
-} from "@/lib/responsive-config-context"
-import {
-  compileResponsiveTable,
-  getResolvedSurfaceEdge,
   isDevEnvironment,
   resolveSurfaceEdge,
   warnDevOnce,
@@ -83,46 +74,13 @@ import {
 
 const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
 const warnedRedundantNavLabels = new Set<string>()
-const EMPTY_SNAP_POINTS_PROPS: OverlayDrawerSnapPointsConfig = Object.freeze({})
 
 function normalizeAriaLabel(value: string | undefined): string | undefined {
   return value !== undefined && value.trim().length > 0 ? value : undefined
 }
 
-export function createNavigationChangeEventDetails<
-  TReason extends string = "none",
->(options?: {
-  readonly reason?: TReason | undefined
-  readonly event?: Event | undefined
-  readonly trigger?: Element | undefined
-}): OverlaySurfaceChangeEventDetails & {
-  readonly reason: TReason
-  readonly preventUnmountOnClose: () => void
-} {
-  let canceled = false
-  let propagationAllowed = false
-  const reason = (options?.reason ?? "none") as TReason
-  const event = options?.event ?? new Event("close")
-  const trigger = options?.trigger
-  return {
-    reason,
-    event,
-    trigger,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    preventUnmountOnClose() {},
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
-}
+export const createNavigationChangeEventDetails =
+  createOverlayChangeEventDetails
 
 export { navigationMenuTriggerStyle }
 
@@ -413,23 +371,8 @@ export interface AdaptiveNavigationMenuStaticContextValue {
   readonly navAriaLabelledBy: string | undefined
   readonly modal: OverlayModalMode
   readonly sheetSurface: OverlaySheetSurfaceAdapter | undefined
-  readonly getTriggerProps: <
-    TProps extends AdaptiveOverlayTriggerPropOverrides<unknown> = Record<
-      string,
-      never
-    >,
-  >(
-    overrides?: TProps,
-  ) => Omit<TProps, "ref" | "onClick" | "payload"> & AdaptiveOverlayTriggerProps
-  readonly getContentProps: <
-    TProps extends AdaptiveOverlayContentPropOverrides = Record<string, never>,
-  >(
-    overrides?: TProps,
-  ) => Omit<
-    TProps,
-    "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
-  > &
-    AdaptiveOverlayContentProps
+  readonly getTriggerProps: UseAdaptiveOverlayResult<"navigation-menu">["getTriggerProps"]
+  readonly getContentProps: UseAdaptiveOverlayResult<"navigation-menu">["getContentProps"]
   readonly closingAllRef: RefObject<boolean>
   readonly warnDrilldownInAccordion: () => void
   readonly drilldown: NavigationDrilldownStrategy | null
@@ -657,12 +600,6 @@ export function TopLevelNavigationMenuRoot<
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(defaultOpen)
   const closingAllRef = useRef<boolean>(false)
   const inSheetOpenChangeRef = useRef<boolean>(false)
-  const breakpointConfig = useResponsiveBreakpointConfig()
-  const defaultEdge = useResponsiveDefaultEdge()
-  const defaultResponsive =
-    responsive === undefined
-      ? use(ResponsiveDefaultResponsiveContext)
-      : undefined
 
   const warnDrilldownInAccordion = useCallback(() => {
     warnDevOnce(
@@ -778,84 +715,13 @@ export function TopLevelNavigationMenuRoot<
     }
   }, [actionsRef, overlay.actionsRef, surface])
 
-  const compiledTable = compileResponsiveTable<
-    AdaptiveNavigationMenuSurface,
-    Readonly<Record<string, string>>
-  >(responsive, "navigation-menu", {
-    breakpoints: breakpointConfig.breakpoints,
-    defaultEdge,
-    defaultResponsive,
-    ssrBreakpoint: breakpointConfig.ssrBreakpoint,
-  })
-  const hasConfiguredSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-  const hasVerticalDrawer = Object.values(compiledTable.table).some(
-    (variant) => {
-      const resolvedEdge = getResolvedSurfaceEdge(variant)
-      return (
-        variant.surface === "drawer" &&
-        resolvedEdge !== undefined &&
-        isVerticalEdge(resolvedEdge)
-      )
-    },
-  )
-  const warnedNoVerticalDrawerRef = useRef(false)
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !hasConfiguredSnapPoints ||
-      hasVerticalDrawer ||
-      warnedNoVerticalDrawerRef.current
-    ) {
-      return
-    }
-    warnedNoVerticalDrawerRef.current = true
-    console.warn(
-      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
-  }, [componentName, hasConfiguredSnapPoints, hasVerticalDrawer])
-
-  const {
-    snapPoints: drawerSnapPoints,
-    snapPoint: drawerSnapPoint,
-    defaultSnapPoint: drawerDefaultSnapPoint,
-    onSnapPointChange: drawerOnSnapPointChange,
-    snapToSequentialPoints: drawerSnapToSequentialPoints,
-  } = drawerProps ?? {}
-
-  const drawerSnapPointsProps: OverlayDrawerSnapPointsConfig = useMemo(() => {
-    if (!hasConfiguredSnapPoints || surface !== "drawer") {
-      return EMPTY_SNAP_POINTS_PROPS
-    }
-    const resolvedEdge = resolveSurfaceEdge("drawer", edge, defaultEdge)
-    if (isVerticalEdge(resolvedEdge)) {
-      return {
-        snapPoints: drawerSnapPoints,
-        snapPoint: drawerSnapPoint,
-        defaultSnapPoint: drawerDefaultSnapPoint,
-        onSnapPointChange: drawerOnSnapPointChange,
-        snapToSequentialPoints: drawerSnapToSequentialPoints,
-      }
-    }
-    if (hasVerticalDrawer && drawerSnapPoint === undefined) {
-      return {
-        ...EMPTY_SNAP_POINTS_PROPS,
-        defaultSnapPoint: drawerDefaultSnapPoint ?? drawerSnapPoints?.[0],
-      }
-    }
-    return EMPTY_SNAP_POINTS_PROPS
-  }, [
-    defaultEdge,
-    drawerDefaultSnapPoint,
-    drawerOnSnapPointChange,
-    drawerSnapPoint,
-    drawerSnapPoints,
-    drawerSnapToSequentialPoints,
-    edge,
-    hasConfiguredSnapPoints,
-    hasVerticalDrawer,
+  const drawerSnapPointsProps = useOverlayDrawerSnapPoints(
+    overlay.hasVerticalDrawer,
     surface,
-  ])
+    edge,
+    drawerProps,
+    componentName,
+  )
 
   const {
     effectiveValue,

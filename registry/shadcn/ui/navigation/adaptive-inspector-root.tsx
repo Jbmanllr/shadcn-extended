@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  use,
   useCallback,
   useEffect,
   useId,
@@ -18,16 +17,17 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 
 import {
   useAdaptiveOverlay,
+  useOverlayDrawerSnapPoints,
   type AdaptiveOverlayActions,
   type AdaptiveOverlayChangeEventDetails,
-  type AdaptiveOverlayTriggerPropOverrides,
-  type AdaptiveOverlayTriggerProps,
-  type AdaptiveOverlayContentPropOverrides,
-  type AdaptiveOverlayContentProps,
   type AdaptiveOverlayRootProps,
+  type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
 import type { AdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import {
+  createOverlayChangeEventDetails,
+  EMPTY_SNAP_POINTS,
+  getOverlayPrimitiveHandle,
   isConnectedOverlayHTMLElement,
   isVerticalEdge,
   resolveOverlayChildren,
@@ -49,14 +49,6 @@ import {
   useTitleRegistry,
 } from "@/lib/react-utils"
 import {
-  ResponsiveDefaultResponsiveContext,
-  useResponsiveBreakpointConfig,
-  useResponsiveDefaultEdge,
-} from "@/lib/responsive-config-context"
-import {
-  compileResponsiveTable,
-  getResolvedSurfaceEdge,
-  isDevEnvironment,
   warnDevOnce,
   type Breakpoint,
   type DrawerSwipeDirection,
@@ -208,41 +200,6 @@ const DEFAULT_INSPECTOR_MODAL: Readonly<
 
 const SNAP_POINT_UNIT_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)(px|rem)$/
 const warnedInvalidSnapPoints = new Set<string>()
-const EMPTY_SNAP_POINTS_PROPS: OverlayDrawerSnapPointsConfig = Object.freeze({})
-
-function createInspectorChangeEventDetails<TReason extends string>(options?: {
-  readonly reason?: TReason | undefined
-  readonly event?: Event | undefined
-  readonly trigger?: Element | undefined
-}): OverlaySurfaceChangeEventDetails & {
-  readonly reason: TReason
-  readonly trigger: Element | undefined
-  readonly preventUnmountOnClose: () => void
-} {
-  let canceled = false
-  let propagationAllowed = false
-  const reason = (options?.reason ?? "none") as TReason
-  const event = options?.event ?? new Event("change")
-  const trigger = options?.trigger
-  return {
-    reason,
-    event,
-    trigger,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    preventUnmountOnClose() {},
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
-}
 
 function resolveForcedPanelNonModal(
   modal: ResponsiveModalProp<"drawer" | "sheet"> | undefined,
@@ -773,23 +730,8 @@ export interface AdaptiveInspectorSurfaceContextValue {
   readonly handle: AdaptiveOverlayHandle<unknown> | undefined
   readonly drawerHandle: DrawerPrimitive.Handle<unknown> | undefined
   readonly sheetHandle: DialogPrimitive.Handle<unknown> | undefined
-  readonly getTriggerProps: <
-    TProps extends AdaptiveOverlayTriggerPropOverrides<unknown> = Record<
-      string,
-      never
-    >,
-  >(
-    overrides?: TProps,
-  ) => Omit<TProps, "ref" | "onClick" | "payload"> & AdaptiveOverlayTriggerProps
-  readonly getContentProps: <
-    TProps extends AdaptiveOverlayContentPropOverrides = Record<string, never>,
-  >(
-    overrides?: TProps,
-  ) => Omit<
-    TProps,
-    "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
-  > &
-    AdaptiveOverlayContentProps
+  readonly getTriggerProps: UseAdaptiveOverlayResult<"panel">["getTriggerProps"]
+  readonly getContentProps: UseAdaptiveOverlayResult<"panel">["getContentProps"]
 }
 
 export interface AdaptiveInspectorAdaptedRootValue {
@@ -881,7 +823,7 @@ function createSnapPointChangeEventDetails(
   reason: "none",
   event?: Event,
 ): DrawerPrimitive.Root.SnapPointChangeEventDetails {
-  return createInspectorChangeEventDetails({
+  return createOverlayChangeEventDetails({
     reason,
     event: event ?? new Event("snap-point-change"),
   })
@@ -936,12 +878,6 @@ export function AdaptiveInspector<
 
   const generatedPanelId = useId()
   const panelIdRegistry = useTitleRegistry()
-  const breakpointConfig = useResponsiveBreakpointConfig()
-  const defaultEdge = useResponsiveDefaultEdge()
-  const defaultResponsive =
-    responsive === undefined
-      ? use(ResponsiveDefaultResponsiveContext)
-      : undefined
 
   const rawSnapPoints = snapPointsProp ?? DEFAULT_INSPECTOR_SNAP_POINTS
   const snapPointsSignature = getSnapPointsSignature(rawSnapPoints)
@@ -1208,45 +1144,9 @@ export function AdaptiveInspector<
     }
   }, [isOpen, surface])
 
-  const compiledTable = compileResponsiveTable<
-    AdaptiveInspectorSurface,
-    Readonly<Record<string, string>>
-  >(responsive, "panel", {
-    breakpoints: breakpointConfig.breakpoints,
-    defaultEdge,
-    defaultResponsive,
-    ssrBreakpoint: breakpointConfig.ssrBreakpoint,
-  })
-  const hasVerticalDrawer = Object.values(compiledTable.table).some(
-    (variant) => {
-      const resolvedEdge = getResolvedSurfaceEdge(variant)
-      return (
-        variant.surface === "drawer" &&
-        resolvedEdge !== undefined &&
-        isVerticalEdge(resolvedEdge)
-      )
-    },
-  )
   const shouldConfigureSnapPoints =
     effectiveSnapPoints.length > 0 &&
-    (snapPointsProp !== undefined || hasVerticalDrawer)
-  const shouldWarnNoVerticalDrawer =
-    shouldConfigureSnapPoints && !hasVerticalDrawer
-  const warnedNoVerticalDrawerRef = useRef(false)
-
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !shouldWarnNoVerticalDrawer ||
-      warnedNoVerticalDrawerRef.current
-    ) {
-      return
-    }
-    warnedNoVerticalDrawerRef.current = true
-    console.warn(
-      `[systheme] AdaptiveInspector: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
-  }, [shouldWarnNoVerticalDrawer])
+    (snapPointsProp !== undefined || overlay.hasVerticalDrawer)
 
   const stableSnapPointsArray = useMemo<InspectorSnapPoint[]>(
     () => [...effectiveSnapPoints],
@@ -1288,19 +1188,17 @@ export function AdaptiveInspector<
 
   const effectiveDrawerHandle: DrawerPrimitive.Handle<Payload> | undefined =
     surface === "drawer"
-      ? handle !== undefined
-        ? handle.getPrimitiveHandle("drawer", () =>
-            DrawerPrimitive.createHandle<Payload>(),
-          )
-        : localDrawerHandle
+      ? (getOverlayPrimitiveHandle(handle, "drawer", () =>
+          DrawerPrimitive.createHandle<Payload>(),
+        ) ?? localDrawerHandle)
       : undefined
   const effectiveSheetHandle: DialogPrimitive.Handle<Payload> | undefined =
     surface === "sheet" && sheetSurface !== undefined
-      ? handle !== undefined
-        ? handle.getPrimitiveHandle("sheet", () =>
-            DialogPrimitive.createHandle<Payload>(),
-          )
-        : (localSheetHandle ?? undefined)
+      ? (getOverlayPrimitiveHandle(handle, "sheet", () =>
+          DialogPrimitive.createHandle<Payload>(),
+        ) ??
+        localSheetHandle ??
+        undefined)
       : undefined
 
   useIsomorphicLayoutEffect(() => {
@@ -1409,7 +1307,11 @@ export function AdaptiveInspector<
   >((nextOpen, reason = "none", event, trigger) => {
     overlayRootOnOpenChangeRef.current(
       nextOpen,
-      createInspectorChangeEventDetails({ reason, event, trigger }),
+      createOverlayChangeEventDetails({
+        reason,
+        event: event ?? new Event("change"),
+        trigger,
+      }),
     )
   }, [])
 
@@ -1588,29 +1490,44 @@ export function AdaptiveInspector<
   const swipeDirection: DrawerSwipeDirection | undefined =
     surface === "drawer" ? overlay.drawerSwipeDirection : undefined
 
-  const guardedSnapPointsProps: OverlayDrawerSnapPointsConfig = useMemo(() => {
-    if (!shouldConfigureSnapPoints || !isVerticalSnapActive) {
-      return {
-        ...EMPTY_SNAP_POINTS_PROPS,
-        snapPoint: drawerControlledSnapPoint,
-      }
-    }
-    return {
-      snapPoints: stableSnapPointsArray,
-      snapPoint: drawerControlledSnapPoint,
-      defaultSnapPoint: initialSnapPoint,
-      onSnapPointChange: handleDrawerSnapPointChange,
-      snapToSequentialPoints,
-    }
-  }, [
-    drawerControlledSnapPoint,
-    handleDrawerSnapPointChange,
-    initialSnapPoint,
-    isVerticalSnapActive,
-    shouldConfigureSnapPoints,
-    snapToSequentialPoints,
-    stableSnapPointsArray,
-  ])
+  const resolvedSnapPoints = useOverlayDrawerSnapPoints(
+    overlay.hasVerticalDrawer,
+    surface,
+    edge,
+    shouldConfigureSnapPoints
+      ? {
+          snapPoints: stableSnapPointsArray,
+          snapPoint: drawerControlledSnapPoint,
+          defaultSnapPoint: initialSnapPoint,
+          onSnapPointChange: handleDrawerSnapPointChange,
+          snapToSequentialPoints,
+        }
+      : undefined,
+    "AdaptiveInspector",
+  )
+
+  const guardedSnapPointsProps: OverlayDrawerSnapPointsConfig = useMemo(
+    () =>
+      resolvedSnapPoints.snapPoints !== undefined
+        ? {
+            snapPoints: resolvedSnapPoints.snapPoints,
+            snapPoint: drawerControlledSnapPoint,
+            defaultSnapPoint: resolvedSnapPoints.defaultSnapPoint,
+            onSnapPointChange: resolvedSnapPoints.onSnapPointChange,
+            snapToSequentialPoints: resolvedSnapPoints.snapToSequentialPoints,
+          }
+        : {
+            ...EMPTY_SNAP_POINTS,
+            snapPoint: drawerControlledSnapPoint,
+          },
+    [
+      drawerControlledSnapPoint,
+      resolvedSnapPoints.defaultSnapPoint,
+      resolvedSnapPoints.onSnapPointChange,
+      resolvedSnapPoints.snapPoints,
+      resolvedSnapPoints.snapToSequentialPoints,
+    ],
+  )
 
   const surfaceContextValue = useMemo<AdaptiveInspectorSurfaceContextValue>(
     () => ({

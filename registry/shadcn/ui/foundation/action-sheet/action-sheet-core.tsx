@@ -30,11 +30,17 @@ import type {
 import type { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
-import type { AdaptiveOverlayHandleLike } from "@/hooks/use-adaptive-overlay"
+import { useOverlayDrawerSnapPoints } from "@/hooks/use-adaptive-overlay"
 import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
 import {
+  createOverlayChangeEventDetails,
+  EMPTY_SNAP_POINTS,
   isVerticalEdge,
   resolveEmptyStateClassName,
+  resolveOverlayDrawerSnapPoints,
+  type AdaptiveOverlayHandleLike,
+  type AdaptiveOverlaySurfaceSnapshot,
+  type CreateOverlayChangeEventDetailsOptions,
   type OverlayDrawerOptions,
   type OverlayDrawerSnapPointsConfig,
   type OverlaySheetOptions,
@@ -44,6 +50,7 @@ import {
   type OverlaySurfacePrimitiveActions,
   type OverlaySurfaceRenderProp,
   type OverlaySurfaceTriggerHandleLike,
+  type SyntheticOverlayChangeEventDetails,
 } from "@/lib/overlay-surface-contract"
 import {
   useIsomorphicLayoutEffect,
@@ -82,27 +89,18 @@ const warnedDroppedPortalProps = /*#__PURE__*/ new Set<string>()
 const SR_ONLY_TOKEN_RE = /(?:^|\s)sr-only(?=$|\s)/
 const NOT_SR_ONLY_TOKEN_RE = /(?:^|\s)not-sr-only(?=$|\s)/
 
-export interface ActionSheetSyntheticChangeEventDetails<
+export type ActionSheetSyntheticChangeEventDetails<
   TReason extends string = string,
   TEvent extends Event = Event,
-> {
-  readonly reason: TReason
-  readonly event: TEvent
-  readonly trigger: Element | undefined
-  cancel(): void
-  allowPropagation(): void
-  readonly isCanceled: boolean
-  readonly isPropagationAllowed: boolean
-}
+> = SyntheticOverlayChangeEventDetails<TReason, TEvent>
 
-export interface CreateActionSheetChangeEventDetailsOptions<
+export type CreateActionSheetChangeEventDetailsOptions<
   TReason extends string = string,
   TEvent extends Event = Event,
-> {
-  readonly reason?: TReason | undefined
-  readonly event?: TEvent | undefined
-  readonly trigger?: Element | undefined
-}
+> = Omit<
+  CreateOverlayChangeEventDetailsOptions<TReason, TEvent>,
+  "onPreventUnmountOnClose"
+>
 
 export function createActionSheetChangeEventDetails<
   TReason extends string = "none",
@@ -110,31 +108,11 @@ export function createActionSheetChangeEventDetails<
 >(
   options: CreateActionSheetChangeEventDetailsOptions<TReason, TEvent> = {},
 ): ActionSheetSyntheticChangeEventDetails<TReason, TEvent> {
-  const {
-    reason = "none" as TReason,
-    event = new Event("change") as TEvent,
-    trigger,
-  } = options
-  let canceled = false
-  let propagationAllowed = false
-
-  return {
-    reason,
-    event,
-    trigger,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
+  return createOverlayChangeEventDetails({
+    reason: options.reason ?? ("none" as TReason),
+    event: options.event ?? (new Event("change") as TEvent),
+    trigger: options.trigger,
+  })
 }
 
 export type ActionSheetItemChangeEventDetails =
@@ -154,10 +132,8 @@ export type ActionSheetSubChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | ActionSheetSyntheticChangeEventDetails<ActionSheetSubChangeEventReason>
 
-export interface ActionSheetMenuHandleSurfaceSnapshot {
-  readonly activeSurface: string | null
-  readonly activeEdge: EdgeDirection | null
-}
+export type ActionSheetMenuHandleSurfaceSnapshot =
+  AdaptiveOverlaySurfaceSnapshot
 
 /**
  * Structural handle interface extending `AdaptiveOverlayHandleLike` so menus
@@ -181,28 +157,23 @@ export function isEscapeDismissReason(reason: string): boolean {
   return reason === "escape-key" || reason === "close-watcher"
 }
 
-const EMPTY_SNAP_POINTS_CONFIG: OverlayDrawerSnapPointsConfig =
-  /*#__PURE__*/ Object.freeze({})
-
 export function resolveDrawerSnapPointsForEdge(
   drawerProps: OverlayDrawerOptions | undefined,
   edge: EdgeDirection | undefined,
 ): OverlayDrawerSnapPointsConfig {
+  const resolved = resolveOverlayDrawerSnapPoints(
+    false,
+    "drawer",
+    edge,
+    drawerProps,
+  )
   if (
-    drawerProps === undefined ||
-    drawerProps.snapPoints === undefined ||
-    drawerProps.snapPoints.length === 0 ||
-    !isVerticalEdge(edge)
+    resolved === EMPTY_SNAP_POINTS ||
+    resolved.defaultSnapPoint !== undefined
   ) {
-    return EMPTY_SNAP_POINTS_CONFIG
+    return resolved
   }
-  return {
-    snapPoints: drawerProps.snapPoints,
-    snapPoint: drawerProps.snapPoint,
-    defaultSnapPoint: drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
-    onSnapPointChange: drawerProps.onSnapPointChange,
-    snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-  }
+  return { ...resolved, defaultSnapPoint: resolved.snapPoints?.[0] }
 }
 
 export function useActionSheetSnapPointsDevWarning<TNative extends string>({
@@ -227,11 +198,10 @@ export function useActionSheetSnapPointsDevWarning<TNative extends string>({
       : undefined
   const hasSnapPoints =
     drawerProps?.snapPoints !== undefined && drawerProps.snapPoints.length > 0
-  const warnedRef = useRef(false)
 
-  useEffect(() => {
-    if (!isDevEnvironment() || !hasSnapPoints || warnedRef.current) {
-      return
+  const hasVerticalDrawer = useMemo(() => {
+    if (!hasSnapPoints) {
+      return false
     }
     const defaultEdge =
       defaultDrawerEdge !== undefined
@@ -246,22 +216,14 @@ export function useActionSheetSnapPointsDevWarning<TNative extends string>({
       defaultResponsive,
       ssrBreakpoint: breakpointConfig.ssrBreakpoint,
     })
-    const hasVerticalDrawer = Object.values(compiled.table).some(
+    return Object.values(compiled.table).some(
       (variant) =>
         variant.surface === "drawer" &&
         isVerticalEdge(getResolvedSurfaceEdge(variant)),
     )
-    if (hasVerticalDrawer) {
-      return
-    }
-    warnedRef.current = true
-    console.warn(
-      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
   }, [
     breakpointConfig.breakpoints,
     breakpointConfig.ssrBreakpoint,
-    componentName,
     contextDefaultEdge,
     defaultDrawerEdge,
     defaultResponsive,
@@ -269,6 +231,14 @@ export function useActionSheetSnapPointsDevWarning<TNative extends string>({
     nativeSurface,
     responsive,
   ])
+
+  useOverlayDrawerSnapPoints(
+    hasVerticalDrawer,
+    "drawer",
+    undefined,
+    drawerProps,
+    componentName,
+  )
 }
 
 export function warnDroppedMenuPortalProps(
