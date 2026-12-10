@@ -1,0 +1,31 @@
+{
+  "name": "menu-list",
+  "type": "registry:ui",
+  "title": "Menu List",
+  "description": "Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.",
+  "dependencies": ["cn"],
+  "registryDependencies": [
+    "button",
+    "drawer",
+    "dropdown-menu",
+    "separator",
+    "Jbmanllr/systheme/dom-utils",
+    "Jbmanllr/systheme/drilldown",
+    "Jbmanllr/systheme/react-utils",
+    "Jbmanllr/systheme/roving-core",
+    "Jbmanllr/systheme/use-drilldown"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/menus/menu-list.tsx",
+      "type": "registry:ui",
+      "target": "@ui/menu-list.tsx"
+    }
+  ],
+  "categories": ["menu", "overlay", "responsive"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext` with zero icon-library dependencies. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

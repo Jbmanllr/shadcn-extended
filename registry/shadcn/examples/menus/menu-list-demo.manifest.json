@@ -1,0 +1,30 @@
+{
+  "name": "menu-list-demo",
+  "type": "registry:component",
+  "title": "Menu List Demo",
+  "description": "Runnable MenuList demo rendering one shared polymorphic Menu* subtree across stock DropdownMenu on desktop, MenuList in Drawer (with live drilldown vs nested-drawer toggle), and MenuList in stock Dialog.",
+  "dependencies": [],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "dialog",
+    "drawer",
+    "dropdown-menu",
+    "Jbmanllr/systheme/adaptive",
+    "Jbmanllr/systheme/menu-list",
+    "Jbmanllr/systheme/use-adaptive-overlay",
+    "Jbmanllr/systheme/use-drilldown"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/menus/menu-list-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["menu", "overlay", "responsive", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example composing `<MenuList>` and polymorphic `<Menu*>` parts inside `<Adaptive overlay={overlay} />` (Drawer + DropdownMenu) and stock `<Dialog>`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
