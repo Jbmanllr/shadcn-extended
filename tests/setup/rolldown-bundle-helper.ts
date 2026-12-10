@@ -10,6 +10,30 @@ import {
 } from "../../scripts/lib/vite-aliases.mjs"
 
 const VIRTUAL_ENTRY_ID = "\0rolldown-treeshaking-entry.tsx"
+const MAX_CONCURRENT_ROLLDOWN_BUILDS = 2
+
+let activeRolldownBuilds = 0
+const pendingRolldownWaiters: Array<() => void> = []
+
+async function withRolldownConcurrencySlot<T>(
+  task: () => Promise<T>,
+): Promise<T> {
+  if (activeRolldownBuilds >= MAX_CONCURRENT_ROLLDOWN_BUILDS) {
+    await new Promise<void>((resolve) => {
+      pendingRolldownWaiters.push(resolve)
+    })
+  }
+  activeRolldownBuilds += 1
+  try {
+    return await task()
+  } finally {
+    activeRolldownBuilds -= 1
+    const next = pendingRolldownWaiters.shift()
+    if (next !== undefined) {
+      next()
+    }
+  }
+}
 const EXTERNAL_PACKAGES = [
   "react",
   "react-dom",
@@ -69,33 +93,39 @@ export async function bundleFixture(
   entrySource: string,
   options?: { readonly multiChunk?: boolean },
 ): Promise<BundledFixture> {
-  const result = await build({
-    configFile: false,
-    logLevel: "silent",
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualEntryPlugin(entrySource)],
-    build: {
-      write: false,
-      minify: true,
-      target: "es2022",
-      rolldownOptions: {
-        input: VIRTUAL_ENTRY_ID,
-        preserveEntrySignatures: "strict",
-        external: EXTERNAL_PACKAGES,
-        ...(options?.multiChunk
-          ? {
-              output: {
-                codeSplitting: {
-                  groups: [...ROLLDOWN_CODE_SPLITTING_GROUPS],
-                },
-              },
-            }
-          : {}),
+  const result = await withRolldownConcurrencySlot(() =>
+    build({
+      configFile: false,
+      logLevel: "silent",
+      define: {
+        "process.env.NODE_ENV": JSON.stringify("production"),
       },
-    },
-  })
+      plugins: [
+        registryAliasPlugin(),
+        react(),
+        virtualEntryPlugin(entrySource),
+      ],
+      build: {
+        write: false,
+        minify: true,
+        target: "es2022",
+        rolldownOptions: {
+          input: VIRTUAL_ENTRY_ID,
+          preserveEntrySignatures: "strict",
+          external: EXTERNAL_PACKAGES,
+          ...(options?.multiChunk
+            ? {
+                output: {
+                  codeSplitting: {
+                    groups: [...ROLLDOWN_CODE_SPLITTING_GROUPS],
+                  },
+                },
+              }
+            : {}),
+        },
+      },
+    }),
+  )
 
   const outputs = Array.isArray(result) ? result : [result]
   const firstOutput = outputs[0]
