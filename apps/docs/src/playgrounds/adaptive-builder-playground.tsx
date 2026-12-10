@@ -439,7 +439,7 @@ export function AdaptiveBuilderPlayground({
                         : "border-dashed border-border/80 bg-muted/20",
                   )}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex h-5 items-center justify-between gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -690,7 +690,7 @@ export function AdaptiveBuilderPlayground({
               </div>
             </div>
 
-            <div className="flex flex-1 flex-col items-center justify-center bg-muted/30 p-4">
+            <div className="flex flex-1 flex-col items-center justify-start bg-muted/30 p-5">
               <div
                 className={cn(
                   "w-full rounded-xl border border-border/80 bg-background/95 shadow-xs transition-all duration-200",
@@ -743,14 +743,15 @@ export function AdaptiveBuilderPlayground({
 
             {/* Dynamic Install CLI */}
             <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-2">
-              <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <TerminalIcon
                   aria-hidden="true"
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
                 <code
                   data-testid="adaptive-builder-install-cmd"
-                  className="whitespace-nowrap font-mono text-xs text-foreground"
+                  title={installCommand}
+                  className="truncate font-mono text-xs text-foreground"
                 >
                   {installCommand}
                 </code>
