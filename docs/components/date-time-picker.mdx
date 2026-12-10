@@ -44,36 +44,25 @@ Runnable demo:
 
 ## Usage
 
-### Side-by-Side Popover (`"immediate"` Selection Commit & Pure Presets)
+### Standalone Inline (0 B Overlay)
 
-Because `DateTimePickerFooter` hides automatically in `"immediate"` **Selection Commit** mode, place an explicit `DateTimePickerClear` outside the footer (for example in the header) or render `<DateTimePickerFooter visibility="always">` so users can always clear or jump to `Now`:
+Render `<DateTimePickerPanel>` directly with `0 B` overlay or breakpoint overhead (or swap it for `<DateTimePickerTrigger>` + `<DateTimePickerContent>` for a static desktop-only `Popover`).
 
 ```tsx
 "use client"
 
 import { useState } from "react"
-import { CalendarClockIcon } from "lucide-react"
 
 import {
   DateTimePicker,
   DateTimePickerCalendar,
-  DateTimePickerClear,
-  DateTimePickerContent,
-  DateTimePickerDescription,
   DateTimePickerFooter,
-  DateTimePickerHeader,
   DateTimePickerNow,
-  DateTimePickerPreset,
-  DateTimePickerPresets,
+  DateTimePickerPanel,
   DateTimePickerTimeColumns,
-  DateTimePickerTimeInput,
-  DateTimePickerTitle,
-  DateTimePickerTrigger,
-  DateTimePickerValue,
 } from "@/components/ui/date-time-picker"
-import { resolveWallDateTime } from "@systheme/time/dst"
 
-export function Example() {
+export function InlineDateTimePicker() {
   const [value, setValue] = useState<Date | undefined>(
     () => new Date("2026-06-15T14:30:00.000Z"),
   )
@@ -83,58 +72,150 @@ export function Example() {
       value={value}
       onValueChange={setValue}
       timeZone="America/New_York"
-      locale="en-US"
-      hourCycle={12}
       minuteStep={15}
     >
-      <DateTimePickerTrigger className="w-60">
-        <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
-        <DateTimePickerValue placeholder="Pick date & time" />
-      </DateTimePickerTrigger>
-      <DateTimePickerContent align="start">
-        <DateTimePickerHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <DateTimePickerTitle>Schedule kickoff</DateTimePickerTitle>
-              <DateTimePickerDescription>
-                America/New_York · 12-hour format
-              </DateTimePickerDescription>
-            </div>
-            <DateTimePickerClear size="sm" variant="ghost" />
-          </div>
-        </DateTimePickerHeader>
-        <DateTimePickerPresets aria-label="Quick schedules">
-          <DateTimePickerPreset
-            resolveOnSelect={({ todayParts, timeZone }) => {
-              const resolved = resolveWallDateTime(
-                {
-                  ...todayParts,
-                  hour: 9,
-                  minute: 0,
-                  second: 0,
-                },
-                { timeZone },
-              )
-              return resolved.epochMs !== undefined
-                ? new Date(resolved.epochMs)
-                : undefined
-            }}
-          >
-            Today 9:00 AM
-          </DateTimePickerPreset>
-        </DateTimePickerPresets>
+      <DateTimePickerPanel>
         <div className="flex flex-col sm:flex-row">
           <DateTimePickerCalendar />
-          <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-l">
-            <DateTimePickerTimeInput containerClassName="w-44" />
+          <div className="border-t border-border p-3 sm:border-t-0 sm:border-l">
             <DateTimePickerTimeColumns />
           </div>
         </div>
         <DateTimePickerFooter visibility="always">
           <DateTimePickerNow className="mr-auto" />
         </DateTimePickerFooter>
-      </DateTimePickerContent>
+      </DateTimePickerPanel>
     </DateTimePicker>
+  )
+}
+```
+
+### Inside Stock Popover / Drawer
+
+Compose `<DateTimePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  DateTimePicker,
+  DateTimePickerCalendar,
+  DateTimePickerPanel,
+  DateTimePickerTimeColumns,
+} from "@/components/ui/date-time-picker"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockAdaptiveDateTimePicker() {
+  const [value, setValue] = useState<Date | undefined>(undefined)
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = (
+    <Button variant="outline">
+      {value ? value.toLocaleString() : "Pick date & time"}
+    </Button>
+  )
+  const panel = (
+    <DateTimePicker
+      value={value}
+      onValueChange={setValue}
+      timeZone="America/New_York"
+    >
+      <DateTimePickerPanel className="border-0 shadow-none">
+        <div className="flex flex-col sm:flex-row">
+          <DateTimePickerCalendar />
+          <DateTimePickerTimeColumns />
+        </div>
+      </DateTimePickerPanel>
+    </DateTimePicker>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick date and time">
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-auto p-0">
+            {panel}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you mount `<DateTimePickerTimeInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
+
+### Stepping Up to AdaptiveDateTimePicker
+
+Use [AdaptiveDateTimePicker](/docs/components/adaptive-date-time-picker) for built-in side-by-side **Popover** to tabbed **Drawer** adaptation (`0 B` Sheet by default) and staged mobile commits:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  AdaptiveDateTimePicker,
+  AdaptiveDateTimePickerCalendar,
+  AdaptiveDateTimePickerContent,
+  AdaptiveDateTimePickerFooter,
+  AdaptiveDateTimePickerTab,
+  AdaptiveDateTimePickerTabPanel,
+  AdaptiveDateTimePickerTabs,
+  AdaptiveDateTimePickerTabsList,
+  AdaptiveDateTimePickerTimeColumns,
+  AdaptiveDateTimePickerTrigger,
+  AdaptiveDateTimePickerValue,
+} from "@/components/ui/adaptive-date-time-picker"
+
+export function ReadyMadeAdaptiveDateTimePicker() {
+  const [value, setValue] = useState<Date | undefined>(undefined)
+
+  return (
+    <AdaptiveDateTimePicker
+      value={value}
+      onValueChange={setValue}
+      timeZone="America/New_York"
+      minuteStep={15}
+    >
+      <AdaptiveDateTimePickerTrigger className="w-60">
+        <AdaptiveDateTimePickerValue placeholder="Pick date & time" />
+      </AdaptiveDateTimePickerTrigger>
+      <AdaptiveDateTimePickerContent align="start">
+        <AdaptiveDateTimePickerTabs layout="auto">
+          <AdaptiveDateTimePickerTabsList>
+            <AdaptiveDateTimePickerTab value="date" />
+            <AdaptiveDateTimePickerTab value="time" />
+          </AdaptiveDateTimePickerTabsList>
+          <AdaptiveDateTimePickerTabPanel value="date">
+            <AdaptiveDateTimePickerCalendar />
+          </AdaptiveDateTimePickerTabPanel>
+          <AdaptiveDateTimePickerTabPanel value="time">
+            <AdaptiveDateTimePickerTimeColumns />
+          </AdaptiveDateTimePickerTabPanel>
+        </AdaptiveDateTimePickerTabs>
+        <AdaptiveDateTimePickerFooter />
+      </AdaptiveDateTimePickerContent>
+    </AdaptiveDateTimePicker>
   )
 }
 ```

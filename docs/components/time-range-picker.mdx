@@ -44,81 +44,159 @@ Runnable demo:
 
 ## Usage
 
-### Dual Inputs, Sticky Duration & Tabbed Popover
+### Standalone Inline (0 B Overlay)
+
+Render `<TimeRangePickerPanel>` directly with `0 B` overlay or breakpoint overhead (or swap it for `<TimeRangePickerTrigger>` + `<TimeRangePickerContent>` for a static desktop-only `Popover`).
 
 ```tsx
-import { Button } from "@/components/ui/button"
+"use client"
+
+import { useState } from "react"
+
 import {
   TimeRangePicker,
-  TimeRangePickerContent,
   TimeRangePickerDuration,
-  TimeRangePickerDurationPreset,
   TimeRangePickerFooter,
   TimeRangePickerHeader,
-  TimeRangePickerInput,
-  TimeRangePickerList,
-  TimeRangePickerNow,
-  TimeRangePickerPresets,
-  TimeRangePickerTab,
-  TimeRangePickerTabPanel,
-  TimeRangePickerTabs,
-  TimeRangePickerTabsList,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
   TimeRangePickerTitle,
 } from "@/components/ui/time-range-picker"
+import type { CompleteTimeRange } from "@systheme/time/range"
 
-export function ShiftFormExample() {
+export function InlineTimeRangePicker() {
+  const [range, setRange] = useState<CompleteTimeRange | null>({
+    from: "09:00",
+    to: "10:30",
+  })
+
   return (
-    <form>
-      <TimeRangePicker
-        id="shift-start"
-        startName="shiftStart"
-        endName="shiftEnd"
-        defaultValue={{ from: "09:00", to: "10:00" }}
-        min="08:00"
-        max="18:00"
-        minuteStep={15}
-        durationPolicy="preserve"
-        required
-      >
-        <div className="flex items-center gap-2">
-          <TimeRangePickerInput bound="from" />
-          <TimeRangePickerInput bound="to" />
-          <TimeRangePickerDuration />
-        </div>
-        <TimeRangePickerPresets aria-label="Quick durations">
-          <TimeRangePickerDurationPreset durationSeconds={1800}>
-            30m
-          </TimeRangePickerDurationPreset>
-          <TimeRangePickerDurationPreset durationSeconds={3600}>
-            1h
-          </TimeRangePickerDurationPreset>
-        </TimeRangePickerPresets>
-        <TimeRangePickerContent align="start" className="w-72">
-          <TimeRangePickerHeader>
-            <TimeRangePickerTitle>Shift window</TimeRangePickerTitle>
-          </TimeRangePickerHeader>
-          <TimeRangePickerTabs>
-            <TimeRangePickerTabsList>
-              <TimeRangePickerTab bound="from" />
-              <TimeRangePickerTab bound="to" />
-            </TimeRangePickerTabsList>
-            <TimeRangePickerTabPanel bound="from">
-              <TimeRangePickerList />
-            </TimeRangePickerTabPanel>
-            <TimeRangePickerTabPanel bound="to">
-              <TimeRangePickerList />
-            </TimeRangePickerTabPanel>
-          </TimeRangePickerTabs>
-          <TimeRangePickerFooter visibility="always">
-            <TimeRangePickerNow className="mr-auto" />
-          </TimeRangePickerFooter>
-        </TimeRangePickerContent>
-      </TimeRangePicker>
-      <Button type="submit">Save</Button>
-      <Button type="reset" variant="outline">
-        Reset
-      </Button>
-    </form>
+    <TimeRangePicker
+      value={range}
+      onValueChange={setRange}
+      min="08:00"
+      max="17:00"
+      minuteStep={30}
+    >
+      <TimeRangePickerPanel className="w-full max-w-sm">
+        <TimeRangePickerHeader>
+          <TimeRangePickerTitle>Shift window</TimeRangePickerTitle>
+        </TimeRangePickerHeader>
+        <TimeRangePickerSlots className="grid-cols-4" />
+        <TimeRangePickerFooter visibility="always">
+          <TimeRangePickerDuration className="ml-auto" />
+        </TimeRangePickerFooter>
+      </TimeRangePickerPanel>
+    </TimeRangePicker>
+  )
+}
+```
+
+### Inside Stock Popover / Drawer
+
+Compose `<TimeRangePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+} from "@/components/ui/time-range-picker"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import type { CompleteTimeRange } from "@systheme/time/range"
+
+export function StockAdaptiveTimeRangePicker() {
+  const [range, setRange] = useState<CompleteTimeRange | null>(null)
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = (
+    <Button variant="outline">
+      {range ? `${range.from} – ${range.to}` : "Pick time range"}
+    </Button>
+  )
+  const panel = (
+    <TimeRangePicker value={range} onValueChange={setRange} minuteStep={30}>
+      <TimeRangePickerPanel className="border-0 shadow-none">
+        <TimeRangePickerSlots className="grid-cols-4" />
+      </TimeRangePickerPanel>
+    </TimeRangePicker>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick time range">
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-80 p-0">
+            {panel}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you mount `<TimeRangePickerInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
+
+### Stepping Up to AdaptiveTimeRangePicker
+
+Use [AdaptiveTimeRangePicker](/docs/components/adaptive-time-range-picker) for built-in **Drawer** / **Popover** adaptation (`0 B` Sheet by default), multi-trigger re-anchoring, and staged mobile commits:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { ClockIcon } from "lucide-react"
+
+import {
+  AdaptiveTimeRangePicker,
+  AdaptiveTimeRangePickerContent,
+  AdaptiveTimeRangePickerFooter,
+  AdaptiveTimeRangePickerSlots,
+  AdaptiveTimeRangePickerTrigger,
+  AdaptiveTimeRangePickerValue,
+} from "@/components/ui/adaptive-time-range-picker"
+import type { CompleteTimeRange } from "@systheme/time/range"
+
+export function ReadyMadeAdaptiveTimeRangePicker() {
+  const [range, setRange] = useState<CompleteTimeRange | null>(null)
+
+  return (
+    <AdaptiveTimeRangePicker
+      value={range}
+      onValueChange={setRange}
+      minuteStep={30}
+    >
+      <AdaptiveTimeRangePickerTrigger className="w-56">
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <AdaptiveTimeRangePickerValue placeholder="Pick time range" />
+      </AdaptiveTimeRangePickerTrigger>
+      <AdaptiveTimeRangePickerContent align="start" className="lg:w-80">
+        <AdaptiveTimeRangePickerSlots className="grid-cols-4" />
+        <AdaptiveTimeRangePickerFooter />
+      </AdaptiveTimeRangePickerContent>
+    </AdaptiveTimeRangePicker>
   )
 }
 ```

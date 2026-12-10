@@ -44,7 +44,111 @@ Runnable demo:
 
 ## Usage
 
-### Columns Popover
+### Standalone Inline (0 B Overlay)
+
+Render `<TimePickerPanel>` directly with `0 B` overlay or breakpoint overhead (or swap it for `<TimePickerTrigger>` + `<TimePickerContent>` for a static desktop-only `Popover`).
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  TimePicker,
+  TimePickerColumns,
+  TimePickerFooter,
+  TimePickerHeader,
+  TimePickerNow,
+  TimePickerPanel,
+  TimePickerTitle,
+} from "@/components/ui/time-picker"
+import type { TimeValue } from "@systheme/time/format"
+
+export function InlineTimePicker() {
+  const [time, setTime] = useState<TimeValue>("09:30")
+
+  return (
+    <TimePicker value={time} onValueChange={setTime} minuteStep={5}>
+      <TimePickerPanel className="w-fit">
+        <TimePickerHeader>
+          <TimePickerTitle>Meeting time</TimePickerTitle>
+        </TimePickerHeader>
+        <TimePickerColumns />
+        <TimePickerFooter visibility="always">
+          <TimePickerNow className="mr-auto" />
+        </TimePickerFooter>
+      </TimePickerPanel>
+    </TimePicker>
+  )
+}
+```
+
+### Inside Stock Popover / Drawer
+
+Compose `<TimePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  TimePicker,
+  TimePickerColumns,
+  TimePickerPanel,
+} from "@/components/ui/time-picker"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import type { TimeValue } from "@systheme/time/format"
+
+export function StockAdaptiveTimePicker() {
+  const [time, setTime] = useState<TimeValue>("09:30")
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = <Button variant="outline">{time ?? "Pick a time"}</Button>
+  const panel = (
+    <TimePicker value={time} onValueChange={setTime}>
+      <TimePickerPanel className="border-0 shadow-none">
+        <TimePickerColumns />
+      </TimePickerPanel>
+    </TimePicker>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick a time">
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-auto p-0">
+            {panel}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you mount `<TimePickerInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
+
+### Stepping Up to AdaptiveTimePicker
+
+Use [AdaptiveTimePicker](/docs/components/adaptive-time-picker) for built-in **Drawer** / **Popover** adaptation (`0 B` Sheet by default), touch-safe initial focus, and staged mobile commits:
 
 ```tsx
 "use client"
@@ -53,48 +157,33 @@ import { useState } from "react"
 import { ClockIcon } from "lucide-react"
 
 import {
-  TimePicker,
-  TimePickerColumns,
-  TimePickerContent,
-  TimePickerFooter,
-  TimePickerHeader,
-  TimePickerNow,
-  TimePickerPreset,
-  TimePickerPresets,
-  TimePickerTitle,
-  TimePickerTrigger,
-  TimePickerValue,
-} from "@/components/ui/time-picker"
+  AdaptiveTimePicker,
+  AdaptiveTimePickerColumns,
+  AdaptiveTimePickerContent,
+  AdaptiveTimePickerFooter,
+  AdaptiveTimePickerTrigger,
+  AdaptiveTimePickerValue,
+} from "@/components/ui/adaptive-time-picker"
 import type { TimeValue } from "@systheme/time/format"
 
-export function Example() {
+export function ReadyMadeAdaptiveTimePicker() {
   const [time, setTime] = useState<TimeValue>("09:30")
 
   return (
-    <TimePicker
+    <AdaptiveTimePicker
       value={time}
       onValueChange={setTime}
-      locale="en-US"
-      hourCycle={12}
+      commitMode={{ drawer: "staged" }}
     >
-      <TimePickerTrigger>
+      <AdaptiveTimePickerTrigger className="w-48">
         <ClockIcon data-icon="inline-start" aria-hidden="true" />
-        <TimePickerValue placeholder="Pick a time" />
-      </TimePickerTrigger>
-      <TimePickerContent align="start">
-        <TimePickerHeader>
-          <TimePickerTitle>Meeting time</TimePickerTitle>
-        </TimePickerHeader>
-        <TimePickerPresets aria-label="Quick times">
-          <TimePickerPreset value="09:00">9:00 AM</TimePickerPreset>
-          <TimePickerPreset value="14:00">2:00 PM</TimePickerPreset>
-        </TimePickerPresets>
-        <TimePickerColumns />
-        <TimePickerFooter visibility="always">
-          <TimePickerNow className="mr-auto" />
-        </TimePickerFooter>
-      </TimePickerContent>
-    </TimePicker>
+        <AdaptiveTimePickerValue placeholder="Pick a time" />
+      </AdaptiveTimePickerTrigger>
+      <AdaptiveTimePickerContent align="start">
+        <AdaptiveTimePickerColumns />
+        <AdaptiveTimePickerFooter />
+      </AdaptiveTimePickerContent>
+    </AdaptiveTimePicker>
   )
 }
 ```

@@ -36,7 +36,7 @@ related:
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
 - **Strictly capability-isolated**: Zero dependency on `Tabs`, `PickerTabs`, `Calendar`, `date-picker-base`, `date-fns`, or `react-day-picker`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed only when you add `sheet-surface` and pass `sheetSurface={sheetSurface}`).
 
 Runnable demo:
 
@@ -44,7 +44,9 @@ Runnable demo:
 
 ## Usage
 
-### 3-Surface Staged Columns (Mobile Staged Recipe)
+### Default (Popover + Drawer, 0 B Sheet)
+
+Adapts between a bottom **Drawer** below `md` and a **Popover** at `md+` with `0 B` stock `Sheet` in your bundle.
 
 ```tsx
 "use client"
@@ -54,25 +56,64 @@ import { ClockIcon } from "lucide-react"
 
 import {
   AdaptiveTimePicker,
-  AdaptiveTimePickerApply,
-  AdaptiveTimePickerCancel,
-  AdaptiveTimePickerClear,
   AdaptiveTimePickerColumns,
   AdaptiveTimePickerContent,
-  AdaptiveTimePickerDescription,
   AdaptiveTimePickerFooter,
   AdaptiveTimePickerHeader,
-  AdaptiveTimePickerNow,
-  AdaptiveTimePickerPreset,
-  AdaptiveTimePickerPresets,
   AdaptiveTimePickerTitle,
+  AdaptiveTimePickerTrigger,
+  AdaptiveTimePickerValue,
+} from "@/components/ui/adaptive-time-picker"
+import type { TimeValue } from "@systheme/time/format"
+
+export function CheckInTimePicker() {
+  const [time, setTime] = useState<TimeValue>("09:30")
+
+  return (
+    <AdaptiveTimePicker
+      value={time}
+      onValueChange={setTime}
+      commitMode={{ drawer: "staged" }}
+      minuteStep={5}
+    >
+      <AdaptiveTimePickerTrigger className="w-48">
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <AdaptiveTimePickerValue placeholder="Pick a time" />
+      </AdaptiveTimePickerTrigger>
+      <AdaptiveTimePickerContent align="start">
+        <AdaptiveTimePickerHeader>
+          <AdaptiveTimePickerTitle>Check-in time</AdaptiveTimePickerTitle>
+        </AdaptiveTimePickerHeader>
+        <AdaptiveTimePickerColumns />
+        <AdaptiveTimePickerFooter />
+      </AdaptiveTimePickerContent>
+    </AdaptiveTimePicker>
+  )
+}
+```
+
+### With Opt-In Sheet (3-Way Adaptation)
+
+Install `sheet-surface` and pass `sheetSurface={sheetSurface}` to unlock `"sheet"` tiers in `responsive`.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { ClockIcon } from "lucide-react"
+
+import {
+  AdaptiveTimePicker,
+  AdaptiveTimePickerColumns,
+  AdaptiveTimePickerContent,
+  AdaptiveTimePickerFooter,
   AdaptiveTimePickerTrigger,
   AdaptiveTimePickerValue,
 } from "@/components/ui/adaptive-time-picker"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import type { TimeValue } from "@systheme/time/format"
 
-export function StagedColumnsExample() {
+export function ThreeWayTimePicker() {
   const [time, setTime] = useState<TimeValue>("09:30")
 
   return (
@@ -82,45 +123,82 @@ export function StagedColumnsExample() {
       commitMode={{ drawer: "staged", sheet: "staged" }}
       value={time}
       onValueChange={setTime}
-      locale="en-US"
-      hourCycle={12}
-      minuteStep={5}
-      drawerProps={{ showSwipeHandle: true }}
     >
       <AdaptiveTimePickerTrigger className="w-48">
         <ClockIcon data-icon="inline-start" aria-hidden="true" />
         <AdaptiveTimePickerValue placeholder="Pick a time" />
       </AdaptiveTimePickerTrigger>
       <AdaptiveTimePickerContent align="start">
-        <AdaptiveTimePickerHeader>
-          <AdaptiveTimePickerTitle>Check-in time</AdaptiveTimePickerTitle>
-          <AdaptiveTimePickerDescription>
-            Confirm staged edits on Drawer and Sheet, or edit live in Popover.
-          </AdaptiveTimePickerDescription>
-        </AdaptiveTimePickerHeader>
-        <AdaptiveTimePickerPresets aria-label="Quick times">
-          <AdaptiveTimePickerPreset value="09:00">
-            9:00 AM
-          </AdaptiveTimePickerPreset>
-          <AdaptiveTimePickerPreset value="12:30">
-            12:30 PM
-          </AdaptiveTimePickerPreset>
-          <AdaptiveTimePickerPreset value="16:00">
-            4:00 PM
-          </AdaptiveTimePickerPreset>
-        </AdaptiveTimePickerPresets>
         <AdaptiveTimePickerColumns />
-        <AdaptiveTimePickerFooter visibility="always">
-          <AdaptiveTimePickerNow className="mr-auto" />
-          <AdaptiveTimePickerClear />
-          <AdaptiveTimePickerCancel />
-          <AdaptiveTimePickerApply />
-        </AdaptiveTimePickerFooter>
+        <AdaptiveTimePickerFooter />
       </AdaptiveTimePickerContent>
     </AdaptiveTimePicker>
   )
 }
 ```
+
+### Static Inline & Stock Composition
+
+Render [TimePickerPanel](/docs/components/time-picker) directly for `0 B` overlay overhead, or compose it inside stock `Drawer` and `Popover` with `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  TimePicker,
+  TimePickerColumns,
+  TimePickerPanel,
+} from "@/components/ui/time-picker"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import type { TimeValue } from "@systheme/time/format"
+
+export function StockComposedTimePicker() {
+  const [time, setTime] = useState<TimeValue>("09:30")
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = <Button variant="outline">{time ?? "Pick a time"}</Button>
+  const panel = (
+    <TimePicker value={time} onValueChange={setTime}>
+      <TimePickerPanel className="border-0 shadow-none">
+        <TimePickerColumns />
+      </TimePickerPanel>
+    </TimePicker>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick a time">
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-auto p-0">
+            {panel}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you mount `<TimePickerInput>` inside a stock bottom `Drawer`, swap `<DrawerContent>` for `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
 
 ## Composition
 

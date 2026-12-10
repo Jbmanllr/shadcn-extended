@@ -44,138 +44,177 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 ## Usage
 
-### Synchronous Multi-Select, Split-Button Clear, Custom Trigger & Searchless Single-Select
+### Standalone Inline (0 B Overlay)
+
+Render `<FacetedFilterInline>` directly inside a sidebar or card with `0 B` overlay or breakpoint code (or use `<FacetedFilter>` for a static desktop-only `Popover`).
 
 ```tsx
 "use client"
 
 import { useState } from "react"
-import { TagIcon } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
 
 import {
-  FacetedFilter,
-  FacetedFilterContent,
-  FacetedFilterEmpty,
   FacetedFilterFooter,
+  FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
-  FacetedFilterSelectAll,
-  FacetedFilterTrigger,
-  FacetedFilterTriggerBadges,
-  FacetedFilterTriggerClear,
-  FacetedFilterTriggerGroup,
   createFacetItems,
-  useFacetedFilter,
 } from "@/components/ui/faceted-filter"
 
-const STATUS_ITEMS = createFacetItems([
-  { value: "backlog", label: "Backlog", count: 0 },
+const ITEMS = createFacetItems([
   { value: "todo", label: "Todo", count: 8 },
-  { value: "in-progress", label: "In Progress", count: 5 },
   { value: "done", label: "Done", count: 21 },
 ])
 
-const PRIORITY_ITEMS = createFacetItems([
-  { value: "low", label: "Low", count: 11 },
-  { value: "medium", label: "Medium", count: 18 },
-  { value: "high", label: "High", count: 7 },
-])
+export function InlineStatusFilter() {
+  const [value, setValue] = useState<string[]>(["todo"])
 
-function CustomStatusTrigger() {
-  const { state } = useFacetedFilter()
   return (
-    <FacetedFilterTrigger render={<Button variant="outline" size="sm" />}>
-      <TagIcon aria-hidden="true" data-icon="inline-start" />
-      <span>{state.title}</span>
-      <FacetedFilterTriggerBadges maxBadges={1} />
-    </FacetedFilterTrigger>
+    <FacetedFilterInline
+      title="Status"
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
+      className="w-64"
+    >
+      <FacetedFilterInput placeholder="Filter status..." />
+      <FacetedFilterList>
+        {(item) => (
+          <FacetedFilterItem key={item.value} value={item.value}>
+            {item.label}
+          </FacetedFilterItem>
+        )}
+      </FacetedFilterList>
+      <FacetedFilterFooter />
+    </FacetedFilterInline>
   )
 }
+```
 
-export function SyncFacetToolbar() {
-  const [statuses, setStatuses] = useState<string[]>(["todo"])
-  const [priority, setPriority] = useState<string | null>("medium")
+### Inside Stock Popover / Drawer
+
+Compose `<FacetedFilterInline>` inside unmodified stock `Drawer` and `Popover` using `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  FacetedFilterInline,
+  FacetedFilterItem,
+  FacetedFilterList,
+  createFacetItems,
+} from "@/components/ui/faceted-filter"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const ITEMS = createFacetItems([
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+])
+
+export function StockAdaptiveFilter() {
+  const [value, setValue] = useState<string[]>([])
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = <Button variant="outline">Status ({value.length})</Button>
+  const body = (
+    <FacetedFilterInline
+      title="Status"
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
+    >
+      <FacetedFilterList>
+        {(item) => (
+          <FacetedFilterItem key={item.value} value={item.value}>
+            {item.label}
+          </FacetedFilterItem>
+        )}
+      </FacetedFilterList>
+    </FacetedFilterInline>
+  )
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {/* Multi-select with sibling split-button clear (zero nested-interactive) */}
-      <FacetedFilter
-        title="Status"
-        items={STATUS_ITEMS}
-        value={statuses}
-        onValueChange={setStatuses}
-      >
-        <FacetedFilterTriggerGroup>
-          <FacetedFilterTrigger maxBadges={2} />
-          <FacetedFilterTriggerClear aria-label="Clear Status" />
-        </FacetedFilterTriggerGroup>
-        <FacetedFilterContent className="w-64">
-          <FacetedFilterInput placeholder="Filter status..." />
-          <FacetedFilterSelectAll />
-          <FacetedFilterList>
-            {(item) => (
-              <FacetedFilterItem
-                key={item.value}
-                value={item.value}
-                count={item.count}
-              >
-                {item.label}
-              </FacetedFilterItem>
-            )}
-          </FacetedFilterList>
-          <FacetedFilterEmpty>No matching statuses.</FacetedFilterEmpty>
-          <FacetedFilterFooter />
-        </FacetedFilterContent>
-      </FacetedFilter>
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Status">
+            {body}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-64 p-0">
+            {body}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
 
-      {/* Custom render trigger using useFacetedFilter + FacetedFilterTriggerBadges */}
-      <FacetedFilter
-        title="Custom Status"
-        items={STATUS_ITEMS}
-        value={statuses}
-        onValueChange={setStatuses}
-      >
-        <CustomStatusTrigger />
-        <FacetedFilterContent className="w-64">
-          <FacetedFilterInput placeholder="Filter..." />
-          <FacetedFilterList>
-            {(item) => (
-              <FacetedFilterItem key={item.value} value={item.value}>
-                {item.label}
-              </FacetedFilterItem>
-            )}
-          </FacetedFilterList>
-        </FacetedFilterContent>
-      </FacetedFilter>
+> Tip: If you mount `<FacetedFilterInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for iOS virtual-keyboard clearance.
 
-      {/* Searchless single-select (focuses listbox directly with 500ms typeahead) */}
-      <FacetedFilter
-        title="Priority"
-        selectionMode="single"
-        items={PRIORITY_ITEMS}
-        value={priority}
-        onValueChange={setPriority}
-      >
-        <FacetedFilterTrigger />
-        <FacetedFilterContent className="w-56">
-          <FacetedFilterList>
-            {(item) => (
-              <FacetedFilterItem
-                key={item.value}
-                value={item.value}
-                count={item.count}
-              >
-                {item.label}
-              </FacetedFilterItem>
-            )}
-          </FacetedFilterList>
-          <FacetedFilterFooter />
-        </FacetedFilterContent>
-      </FacetedFilter>
-    </div>
+### Stepping Up to AdaptiveFacetedFilter
+
+Swap the root for [AdaptiveFacetedFilter](/docs/components/adaptive-faceted-filter) to get built-in **Drawer** / **Popover** adaptation (`0 B` Sheet by default), staged mobile drafts, and `AdaptiveFilters` hub integration:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import {
+  AdaptiveFacetedFilter,
+  AdaptiveFacetedFilterContent,
+  AdaptiveFacetedFilterFooter,
+  AdaptiveFacetedFilterItem,
+  AdaptiveFacetedFilterList,
+  AdaptiveFacetedFilterTrigger,
+  createFacetItems,
+} from "@/components/ui/adaptive-faceted-filter"
+
+const ITEMS = createFacetItems([
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+])
+
+export function ReadyMadeAdaptiveFilter() {
+  const [value, setValue] = useState<string[]>([])
+
+  return (
+    <AdaptiveFacetedFilter
+      title="Status"
+      items={ITEMS}
+      value={value}
+      onValueChange={setValue}
+    >
+      <AdaptiveFacetedFilterTrigger />
+      <AdaptiveFacetedFilterContent>
+        <AdaptiveFacetedFilterList>
+          {(item) => (
+            <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </AdaptiveFacetedFilterItem>
+          )}
+        </AdaptiveFacetedFilterList>
+        <AdaptiveFacetedFilterFooter />
+      </AdaptiveFacetedFilterContent>
+    </AdaptiveFacetedFilter>
   )
 }
 ```

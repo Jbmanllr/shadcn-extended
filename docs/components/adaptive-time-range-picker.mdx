@@ -36,7 +36,7 @@ related:
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
 - **Strictly capability-isolated**: Includes `PickerTabs` and host `Tabs` while maintaining zero dependency on `Calendar`, `date-picker-base`, `date-fns`, or `react-day-picker`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `sheet`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`popover`, `drawer`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed only when you add `sheet-surface` and pass `sheetSurface={sheetSurface}`).
 
 Runnable demo:
 
@@ -44,7 +44,9 @@ Runnable demo:
 
 ## Usage
 
-### 3-Surface Tabbed List with Duration Hints & Staged Mobile Commits
+### Default (Popover + Drawer, 0 B Sheet)
+
+Adapts between a bottom **Drawer** below `md` and a **Popover** at `md+` with `0 B` stock `Sheet` in your bundle.
 
 ```tsx
 "use client"
@@ -54,29 +56,15 @@ import { ClockIcon } from "lucide-react"
 
 import {
   AdaptiveTimeRangePicker,
-  AdaptiveTimeRangePickerApply,
-  AdaptiveTimeRangePickerCancel,
-  AdaptiveTimeRangePickerClear,
   AdaptiveTimeRangePickerContent,
-  AdaptiveTimeRangePickerDescription,
-  AdaptiveTimeRangePickerDurationPreset,
   AdaptiveTimeRangePickerFooter,
-  AdaptiveTimeRangePickerHeader,
-  AdaptiveTimeRangePickerList,
-  AdaptiveTimeRangePickerNow,
-  AdaptiveTimeRangePickerPresets,
-  AdaptiveTimeRangePickerTab,
-  AdaptiveTimeRangePickerTabPanel,
-  AdaptiveTimeRangePickerTabs,
-  AdaptiveTimeRangePickerTabsList,
-  AdaptiveTimeRangePickerTitle,
+  AdaptiveTimeRangePickerSlots,
   AdaptiveTimeRangePickerTrigger,
   AdaptiveTimeRangePickerValue,
 } from "@/components/ui/adaptive-time-range-picker"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-export function TabbedRangeExample() {
+export function MeetingWindowPicker() {
   const [range, setRange] = useState<CompleteTimeRange | null>({
     from: "09:00",
     to: "10:30",
@@ -84,63 +72,134 @@ export function TabbedRangeExample() {
 
   return (
     <AdaptiveTimeRangePicker
-      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
-      sheetSurface={sheetSurface}
       value={range}
       onValueChange={setRange}
-      min="08:00"
-      max="18:00"
       minuteStep={30}
-      drawerProps={{ showSwipeHandle: true }}
     >
       <AdaptiveTimeRangePickerTrigger className="w-56">
         <ClockIcon data-icon="inline-start" aria-hidden="true" />
         <AdaptiveTimeRangePickerValue placeholder="Pick meeting window" />
       </AdaptiveTimeRangePickerTrigger>
-      <AdaptiveTimeRangePickerContent align="start" className="lg:w-72">
-        <AdaptiveTimeRangePickerHeader>
-          <AdaptiveTimeRangePickerTitle>
-            Meeting window
-          </AdaptiveTimeRangePickerTitle>
-          <AdaptiveTimeRangePickerDescription>
-            Immediate commit in Popover; confirm staged edits on Drawer and
-            Sheet.
-          </AdaptiveTimeRangePickerDescription>
-        </AdaptiveTimeRangePickerHeader>
-        <AdaptiveTimeRangePickerPresets
-          layout="rail"
-          aria-label="Quick durations"
-        >
-          <AdaptiveTimeRangePickerDurationPreset durationSeconds={1800}>
-            30 min
-          </AdaptiveTimeRangePickerDurationPreset>
-          <AdaptiveTimeRangePickerDurationPreset durationSeconds={3600}>
-            1 h
-          </AdaptiveTimeRangePickerDurationPreset>
-        </AdaptiveTimeRangePickerPresets>
-        <AdaptiveTimeRangePickerTabs>
-          <AdaptiveTimeRangePickerTabsList>
-            <AdaptiveTimeRangePickerTab bound="from" />
-            <AdaptiveTimeRangePickerTab bound="to" />
-          </AdaptiveTimeRangePickerTabsList>
-          <AdaptiveTimeRangePickerTabPanel bound="from">
-            <AdaptiveTimeRangePickerList />
-          </AdaptiveTimeRangePickerTabPanel>
-          <AdaptiveTimeRangePickerTabPanel bound="to">
-            <AdaptiveTimeRangePickerList />
-          </AdaptiveTimeRangePickerTabPanel>
-        </AdaptiveTimeRangePickerTabs>
-        <AdaptiveTimeRangePickerFooter>
-          <AdaptiveTimeRangePickerNow className="mr-auto" />
-          <AdaptiveTimeRangePickerClear />
-          <AdaptiveTimeRangePickerCancel />
-          <AdaptiveTimeRangePickerApply />
-        </AdaptiveTimeRangePickerFooter>
+      <AdaptiveTimeRangePickerContent align="start" className="lg:w-80">
+        <AdaptiveTimeRangePickerSlots className="grid-cols-4" />
+        <AdaptiveTimeRangePickerFooter />
       </AdaptiveTimeRangePickerContent>
     </AdaptiveTimeRangePicker>
   )
 }
 ```
+
+### With Opt-In Sheet (3-Way Adaptation)
+
+Install `sheet-surface` and pass `sheetSurface={sheetSurface}` to unlock `"sheet"` tiers in `responsive`.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { ClockIcon } from "lucide-react"
+
+import {
+  AdaptiveTimeRangePicker,
+  AdaptiveTimeRangePickerContent,
+  AdaptiveTimeRangePickerFooter,
+  AdaptiveTimeRangePickerSlots,
+  AdaptiveTimeRangePickerTrigger,
+  AdaptiveTimeRangePickerValue,
+} from "@/components/ui/adaptive-time-range-picker"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+import type { CompleteTimeRange } from "@systheme/time/range"
+
+export function ThreeWayTimeRangePicker() {
+  const [range, setRange] = useState<CompleteTimeRange | null>(null)
+
+  return (
+    <AdaptiveTimeRangePicker
+      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      sheetSurface={sheetSurface}
+      value={range}
+      onValueChange={setRange}
+      minuteStep={30}
+    >
+      <AdaptiveTimeRangePickerTrigger className="w-56">
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <AdaptiveTimeRangePickerValue placeholder="Pick time range" />
+      </AdaptiveTimeRangePickerTrigger>
+      <AdaptiveTimeRangePickerContent align="start" className="lg:w-80">
+        <AdaptiveTimeRangePickerSlots className="grid-cols-4" />
+        <AdaptiveTimeRangePickerFooter />
+      </AdaptiveTimeRangePickerContent>
+    </AdaptiveTimeRangePicker>
+  )
+}
+```
+
+### Static Inline & Stock Composition
+
+Render [TimeRangePickerPanel](/docs/components/time-range-picker) directly for `0 B` overlay overhead, or compose it inside stock `Drawer` and `Popover` with `useAdaptiveOverlay` and `<Adaptive overlay={overlay}>`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+} from "@/components/ui/time-range-picker"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import type { CompleteTimeRange } from "@systheme/time/range"
+
+export function StockComposedTimeRangePicker() {
+  const [range, setRange] = useState<CompleteTimeRange | null>(null)
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  const trigger = (
+    <Button variant="outline">
+      {range ? `${range.from} – ${range.to}` : "Pick time range"}
+    </Button>
+  )
+  const panel = (
+    <TimeRangePicker value={range} onValueChange={setRange} minuteStep={30}>
+      <TimeRangePickerPanel className="border-0 shadow-none">
+        <TimeRangePickerSlots className="grid-cols-4" />
+      </TimeRangePickerPanel>
+    </TimeRangePicker>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content} aria-label="Pick time range">
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-80 p-0">
+            {panel}
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+> Tip: If you mount `<TimeRangePickerInput>` inside a stock bottom `Drawer`, swap `<DrawerContent>` for `DrawerKeyboardShell` (`@/components/ui/drawer-keyboard-shell`) for mobile virtual-keyboard clearance.
 
 ## Composition
 
