@@ -865,6 +865,7 @@ describe(
         "use-adaptive-selection",
         "use-overlay-outside-dismiss",
         "use-drilldown",
+        "use-breadcrumb-collapse",
         "drilldown",
         "drawer-keyboard-shell",
         "alert-drawer",
@@ -1854,6 +1855,96 @@ describe(
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
           `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces Tier 1 isolation for use-breadcrumb-collapse", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "use-breadcrumb-collapse",
+      )
+
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const hookGraph = resolveTransitiveRegistryGraph(
+        "use-breadcrumb-collapse",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(hookGraph.found).toBe(true)
+      expect(Array.from(hookGraph.registryDependencies).sort()).toEqual([
+        "input-capability-context",
+        "media-query-store",
+        "responsive-config",
+        "responsive-engine",
+        "runtime-primitives",
+        "use-responsive-surface",
+      ])
+      expect(
+        Array.from(hookGraph.transitiveDependencies)
+          .filter((dep) => !dep.startsWith("@/"))
+          .sort(),
+      ).toEqual(["react"])
+      for (const forbidden of [
+        "adaptive",
+        "adaptive-handle",
+        "breadcrumb",
+        "dialog",
+        "drawer",
+        "sheet",
+        "popover",
+        "dropdown-menu",
+        "menu-list",
+        "use-adaptive-overlay",
+        "use-input-capability",
+      ]) {
+        expect(hookGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisoned = [
+        {
+          name: "use-breadcrumb-collapse",
+          type: "registry:hook",
+          dependencies: ["cn", "@base-ui/react", "lucide-react"],
+          registryDependencies: [
+            "breadcrumb",
+            "dialog",
+            "drawer",
+            "sheet",
+            "dropdown-menu",
+            "Jbmanllr/systheme/menu-list",
+            "Jbmanllr/systheme/use-adaptive-overlay",
+            "Jbmanllr/systheme/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+      const errors = validateCapabilityIsolation(poisoned)
+      for (const forbidden of [
+        "cn",
+        "@base-ui/react",
+        "lucide-react",
+        "breadcrumb",
+        "dialog",
+        "drawer",
+        "sheet",
+        "dropdown-menu",
+        "menu-list",
+        "use-adaptive-overlay",
+        "use-input-capability",
+      ]) {
+        expect(
+          errors.some(
+            (e) =>
+              e.includes("use-breadcrumb-collapse") && e.includes(forbidden),
+          ),
+          `Expected use-breadcrumb-collapse isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })

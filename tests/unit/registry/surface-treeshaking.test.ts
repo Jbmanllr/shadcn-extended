@@ -141,6 +141,32 @@ export function App() {
   )
 }
 `,
+  useBreadcrumbCollapseStandalone: `
+import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
+
+const TRAIL = [
+  { id: "home", label: "Home" },
+  { id: "org", label: "Org" },
+  { id: "team", label: "Team" },
+  { id: "project", label: "Project" },
+  { id: "settings", label: "Settings" },
+] as const
+
+export function App() {
+  const { head, collapsed, tail, isCollapsed } = useBreadcrumbCollapse(TRAIL, {
+    base: 2,
+    md: 4,
+    lg: Infinity,
+  })
+  return (
+    <nav aria-label="Trail" data-testid="breadcrumb-collapse-standalone">
+      <span>{head.map((item) => item.label).join("/")}</span>
+      {isCollapsed ? <span>+{collapsed.length}</span> : null}
+      <span>{tail.map((item) => item.label).join("/")}</span>
+    </nav>
+  )
+}
+`,
   adaptiveOverlayWithStagedValue: `
 import { useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
@@ -339,6 +365,7 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
         adaptiveOverlayComposition,
         adaptiveOverlayWithHandle,
         useStagedValueStandalone,
+        useBreadcrumbCollapseStandalone,
         adaptiveOverlayWithStagedValue,
         commandPanelStandalone,
         facetedFilterStandalone,
@@ -354,6 +381,9 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
           multiChunk: true,
         }),
         bundleFixture(SURFACE_SPLIT_FIXTURES.useStagedValueStandalone, {
+          multiChunk: true,
+        }),
+        bundleFixture(SURFACE_SPLIT_FIXTURES.useBreadcrumbCollapseStandalone, {
           multiChunk: true,
         }),
         bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveOverlayWithStagedValue, {
@@ -395,6 +425,11 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
           "use-staged-value-standalone",
           useStagedValueStandalone,
           ["staged-value-standalone"],
+        ],
+        [
+          "use-breadcrumb-collapse-standalone",
+          useBreadcrumbCollapseStandalone,
+          ["breadcrumb-collapse-standalone"],
         ],
         [
           "adaptive-overlay-with-staged-value",
@@ -520,6 +555,62 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
           adaptiveOverlayWithStagedValue,
           "registry/core/hooks/use-staged-value.ts",
         ),
+      ).toBeGreaterThan(0)
+
+      // Headless useBreadcrumbCollapse standalone: literal 0 B UI / overlays / sheets / menus / icons / @base-ui
+      expect(
+        findActiveModulesMatching(
+          useBreadcrumbCollapseStandalone,
+          /^src\/components\/ui\//,
+        ),
+        "use-breadcrumb-collapse-standalone: stock UI modules must be literal 0 B",
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(
+          useBreadcrumbCollapseStandalone,
+          /^registry\/shadcn\//,
+        ),
+        "use-breadcrumb-collapse-standalone: shadcn target modules must be literal 0 B",
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(
+          useBreadcrumbCollapseStandalone,
+          /(?:^|\/)(?:lucide-react|@base-ui)\//,
+        ),
+        "use-breadcrumb-collapse-standalone: icon libraries and @base-ui must be literal 0 B",
+      ).toEqual([])
+      for (const forbidden of [
+        "registry/core/hooks/use-adaptive-overlay.ts",
+        "registry/core/lib/overlay/adaptive-handle.ts",
+        "registry/core/hooks/use-input-capability.ts",
+        "registry/core/lib/input-capability-context.ts",
+        "registry/core/providers/adaptive.tsx",
+      ] as const) {
+        expect(
+          getRenderedLength(useBreadcrumbCollapseStandalone, forbidden),
+          `use-breadcrumb-collapse-standalone: ${forbidden} must be literal 0 B`,
+        ).toBe(0)
+      }
+      expect(
+        getRenderedLength(
+          useBreadcrumbCollapseStandalone,
+          "registry/core/hooks/use-breadcrumb-collapse.ts",
+        ),
+        "use-breadcrumb-collapse-standalone: must retain use-breadcrumb-collapse.ts",
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          useBreadcrumbCollapseStandalone,
+          "registry/core/lib/responsive-engine.ts",
+        ),
+        "use-breadcrumb-collapse-standalone: must retain responsive-engine.ts",
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          useBreadcrumbCollapseStandalone,
+          "registry/core/hooks/use-responsive-surface.ts",
+        ),
+        "use-breadcrumb-collapse-standalone: must retain use-responsive-surface.ts",
       ).toBeGreaterThan(0)
 
       // Standalone pickers & command-panel stay literal 0 B drawer.tsx, responsive-engine.ts, use-input-capability.ts

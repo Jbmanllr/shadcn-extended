@@ -1096,8 +1096,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 68-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 68-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 69-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 69-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1112,8 +1112,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 68-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(68)
-    expect(checkedIn.items).toHaveLength(68)
+    expect(assembled.items).toHaveLength(69)
+    expect(checkedIn.items).toHaveLength(69)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1122,7 +1122,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 68-
       }
     }
     expect(countsByType.get("registry:lib")).toBe(17)
-    expect(countsByType.get("registry:hook")).toBe(12)
+    expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:ui")).toBe(24)
     expect(countsByType.get("registry:component")).toBe(15)
 
@@ -1338,6 +1338,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 68-
       ["adaptive", "adaptive"],
       ["by-input", "by-input"],
       ["action bar", "action-bar"],
+      ["use breadcrumb collapse", "use-breadcrumb-collapse"],
       ["use staged value", "use-staged-value"],
       ["alert drawer", "alert-drawer"],
       ["drawer keyboard shell", "drawer-keyboard-shell"],
