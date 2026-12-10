@@ -32,7 +32,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` (via `sheet-surface` for the bar or `action-sheet-sheet-surface` for `Overflow`) and `responsive-drilldown` are **opt-in**.
 - Installs zero standalone `toolbar`, zero `adaptive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
 
 Runnable demo:
@@ -40,6 +40,10 @@ Runnable demo:
 <InstallTabs name="adaptive-action-bar-demo" />
 
 ## Usage
+
+### Default Bar-Only Mode (`0 B` Menu / `0 B` Sheet / `0 B` Drilldown)
+
+Omitting `responsive` locks the root to `"bar"` with zero `matchMedia` listeners, and omitting `AdaptiveActionBarOverflow` keeps `0 B` menu, `Sheet`, and drill-down code in your bundle.
 
 ```tsx
 import { ArchiveIcon, Trash2Icon } from "lucide-react"
@@ -51,11 +55,6 @@ import {
   AdaptiveActionBarContent,
   AdaptiveActionBarCount,
   AdaptiveActionBarGroup,
-  AdaptiveActionBarOverflow,
-  AdaptiveActionBarOverflowContent,
-  AdaptiveActionBarOverflowItem,
-  AdaptiveActionBarOverflowTitle,
-  AdaptiveActionBarOverflowTrigger,
   AdaptiveActionBarSelection,
   AdaptiveActionBarSeparator,
   AdaptiveActionBarTitle,
@@ -93,12 +92,47 @@ export function Example({
             <Trash2Icon data-icon="inline-start" />
             Delete
           </AdaptiveActionBarAction>
-          <AdaptiveActionBarOverflow>
+        </AdaptiveActionBarGroup>
+      </AdaptiveActionBarContent>
+    </AdaptiveActionBar>
+  )
+}
+```
+
+### Opt-In Overflow & 3-Way Sheet
+
+Add `AdaptiveActionBarOverflow` (with optional `sheetSurface={actionSheetSheetSurface}` for 3-way `"sheet"` overflow menus) and pass `sheetSurface={sheetSurface}` on `AdaptiveActionBar` if you also want the bar itself to adapt into a non-modal **Sheet**.
+
+```tsx
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveActionBar,
+  AdaptiveActionBarAction,
+  AdaptiveActionBarContent,
+  AdaptiveActionBarGroup,
+  AdaptiveActionBarOverflow,
+  AdaptiveActionBarOverflowContent,
+  AdaptiveActionBarOverflowItem,
+  AdaptiveActionBarOverflowTrigger,
+} from "@/components/ui/adaptive-action-bar"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function ThreeWayActionBar({ open }: { readonly open: boolean }) {
+  return (
+    <AdaptiveActionBar
+      open={open}
+      responsive={{ base: "drawer", sm: "sheet-bottom", lg: "bar" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveActionBarContent>
+        <AdaptiveActionBarGroup>
+          <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
+          <AdaptiveActionBarOverflow
+            responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+            sheetSurface={actionSheetSheetSurface}
+          >
             <AdaptiveActionBarOverflowTrigger />
             <AdaptiveActionBarOverflowContent>
-              <AdaptiveActionBarOverflowTitle>
-                More Actions
-              </AdaptiveActionBarOverflowTitle>
               <AdaptiveActionBarOverflowItem>
                 Export CSV
               </AdaptiveActionBarOverflowItem>
@@ -107,6 +141,66 @@ export function Example({
         </AdaptiveActionBarGroup>
       </AdaptiveActionBarContent>
     </AdaptiveActionBar>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose a stock non-modal `Drawer` on mobile and an inline toolbar at `md`+ with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent } from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockActionBar({
+  selectedCount,
+  onClear,
+}: {
+  readonly selectedCount: number
+  readonly onClear: () => void
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "bar",
+    responsive: { base: "drawer", md: "bar" },
+    open: selectedCount > 0,
+    onOpenChange: (open) => {
+      if (!open) onClear()
+    },
+    modal: false,
+  })
+  const actions = (
+    <div className="flex items-center gap-2">
+      <span className="text-sm">{selectedCount} selected</span>
+      <Button size="sm">Archive</Button>
+      <Button size="sm" variant="outline" onClick={onClear}>
+        Clear
+      </Button>
+    </div>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerContent {...overlay.content} className="p-4">
+            {actions}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        overlay.open ? (
+          <div role="toolbar" className="rounded-lg border p-2">
+            {actions}
+          </div>
+        ) : null
+      }
+    />
   )
 }
 ```

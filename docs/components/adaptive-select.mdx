@@ -31,69 +31,74 @@ Dual-engine single-root responsive select (**ADR-0008**) adapting across **Selec
 <InstallTabs name="adaptive-select" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Unmodified host wrapping**: Official host primitives (`select`, `drawer`, `sheet`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host wrapping**: Official host primitives (`select`, `drawer`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed via `sheet-surface` only when passing `sheetSurface`).
 
 ## Usage
 
-```tsx
-import { GlobeIcon, ShieldCheckIcon } from "lucide-react"
+### Default (`0 B` Sheet)
 
+Renders a bottom **Drawer** below `md` and a **Select** at `md`+ with zero `Sheet` bytes.
+
+```tsx
 import {
   AdaptiveSelect,
   AdaptiveSelectContent,
-  AdaptiveSelectDescription,
-  AdaptiveSelectGroup,
   AdaptiveSelectHeader,
   AdaptiveSelectItem,
-  AdaptiveSelectItemContent,
-  AdaptiveSelectItemDescription,
-  AdaptiveSelectItemMedia,
-  AdaptiveSelectItemTitle,
-  AdaptiveSelectLabel,
   AdaptiveSelectTitle,
+  AdaptiveSelectTrigger,
+  AdaptiveSelectValue,
+} from "@/components/ui/adaptive-select"
+
+const REGIONS = [
+  { value: "us-east-1", label: "US East (Virginia)" },
+  { value: "eu-west-1", label: "EU West (Dublin)" },
+  { value: "ap-northeast-1", label: "Asia Pacific (Tokyo)" },
+] as const
+
+export function Example() {
+  return (
+    <AdaptiveSelect name="region" items={REGIONS} defaultValue="eu-west-1">
+      <AdaptiveSelectTrigger className="w-full">
+        <AdaptiveSelectValue placeholder="Choose a region" />
+      </AdaptiveSelectTrigger>
+      <AdaptiveSelectContent>
+        <AdaptiveSelectHeader>
+          <AdaptiveSelectTitle>Primary region</AdaptiveSelectTitle>
+        </AdaptiveSelectHeader>
+        {REGIONS.map((r) => (
+          <AdaptiveSelectItem key={r.value} value={r.value} label={r.label}>
+            {r.label}
+          </AdaptiveSelectItem>
+        ))}
+      </AdaptiveSelectContent>
+    </AdaptiveSelect>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={sheetSurface}` to unlock `"sheet"` / `"sheet-*"` on intermediate breakpoints.
+
+```tsx
+import {
+  AdaptiveSelect,
+  AdaptiveSelectContent,
+  AdaptiveSelectItem,
   AdaptiveSelectTrigger,
   AdaptiveSelectValue,
 } from "@/components/ui/adaptive-select"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 
 const REGIONS = [
-  {
-    value: "us-east-1",
-    label: "US East (N. Virginia)",
-    subtitle: "East Coast cluster",
-  },
-  {
-    value: "us-west-2",
-    label: "US West (Oregon)",
-    subtitle: "Pacific Northwest cluster",
-  },
-  {
-    value: "ca-central-1",
-    label: "Canada (Montreal)",
-    subtitle: "Canadian residency",
-  },
-  {
-    value: "eu-west-1",
-    label: "EU West (Dublin)",
-    subtitle: "GDPR multi-AZ region",
-  },
-  {
-    value: "eu-central-1",
-    label: "EU Central (Frankfurt)",
-    subtitle: "Central Europe hub",
-  },
-  {
-    value: "ap-northeast-1",
-    label: "Asia Pacific (Tokyo)",
-    subtitle: "East Asia edge",
-  },
+  { value: "us-east-1", label: "US East (Virginia)" },
+  { value: "eu-west-1", label: "EU West (Dublin)" },
 ] as const
 
-export function Example() {
+export function ThreeWayExample() {
   return (
     <AdaptiveSelect
-      name="primary_region"
-      required
       items={REGIONS}
       defaultValue="eu-west-1"
       responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
@@ -103,40 +108,136 @@ export function Example() {
         <AdaptiveSelectValue placeholder="Choose a region" />
       </AdaptiveSelectTrigger>
       <AdaptiveSelectContent>
-        <AdaptiveSelectHeader>
-          <AdaptiveSelectTitle>Primary region</AdaptiveSelectTitle>
-          <AdaptiveSelectDescription>
-            Select the primary cluster for write workloads.
-          </AdaptiveSelectDescription>
-        </AdaptiveSelectHeader>
-        <AdaptiveSelectGroup>
-          <AdaptiveSelectLabel>Regions</AdaptiveSelectLabel>
-          {REGIONS.map((region) => (
-            <AdaptiveSelectItem
-              key={region.value}
-              value={region.value}
-              label={region.label}
-            >
-              <AdaptiveSelectItemMedia>
-                {region.value.startsWith("eu-") ? (
-                  <ShieldCheckIcon />
-                ) : (
-                  <GlobeIcon />
-                )}
-              </AdaptiveSelectItemMedia>
-              <AdaptiveSelectItemContent>
-                <AdaptiveSelectItemTitle>
-                  {region.label}
-                </AdaptiveSelectItemTitle>
-                <AdaptiveSelectItemDescription>
-                  {region.subtitle}
-                </AdaptiveSelectItemDescription>
-              </AdaptiveSelectItemContent>
-            </AdaptiveSelectItem>
-          ))}
-        </AdaptiveSelectGroup>
+        {REGIONS.map((r) => (
+          <AdaptiveSelectItem key={r.value} value={r.value} label={r.label}>
+            {r.label}
+          </AdaptiveSelectItem>
+        ))}
       </AdaptiveSelectContent>
     </AdaptiveSelect>
+  )
+}
+```
+
+### Staged Commit (`commitMode="staged"`)
+
+Buffer selection changes until the user clicks **Apply** by setting `commitMode="staged"` (or `multiple`, which stages automatically on **Drawer** and **Sheet**) and rendering `<AdaptiveSelectFooter>`.
+
+```tsx
+import {
+  AdaptiveSelect,
+  AdaptiveSelectApply,
+  AdaptiveSelectCancel,
+  AdaptiveSelectContent,
+  AdaptiveSelectFooter,
+  AdaptiveSelectItem,
+  AdaptiveSelectTrigger,
+  AdaptiveSelectValue,
+} from "@/components/ui/adaptive-select"
+
+export function StagedSelectExample() {
+  return (
+    <AdaptiveSelect defaultValue="eu-west-1" commitMode="staged">
+      <AdaptiveSelectTrigger className="w-full">
+        <AdaptiveSelectValue placeholder="Choose a region" />
+      </AdaptiveSelectTrigger>
+      <AdaptiveSelectContent>
+        <AdaptiveSelectItem value="us-east-1" label="US East">
+          US East
+        </AdaptiveSelectItem>
+        <AdaptiveSelectItem value="eu-west-1" label="EU West">
+          EU West
+        </AdaptiveSelectItem>
+        <AdaptiveSelectFooter>
+          <AdaptiveSelectCancel />
+          <AdaptiveSelectApply />
+        </AdaptiveSelectFooter>
+      </AdaptiveSelectContent>
+    </AdaptiveSelect>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Compose stock `Drawer` and `Select` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const OPTIONS = ["us-east-1", "eu-west-1"] as const
+
+export function StockSelectExample() {
+  const [region, setRegion] = useState("eu-west-1")
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "select",
+    responsive: { base: "drawer", md: "select" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            {region}
+          </DrawerTrigger>
+          <DrawerContent
+            {...overlay.content}
+            className="flex flex-col gap-1 p-4"
+          >
+            {OPTIONS.map((v) => (
+              <Button
+                key={v}
+                variant="ghost"
+                onClick={() => {
+                  setRegion(v)
+                  overlay.close()
+                }}
+              >
+                {v}
+              </Button>
+            ))}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Select
+          value={region}
+          onValueChange={(v) => v && setRegion(v)}
+          open={overlay.open}
+          onOpenChange={overlay.root.onOpenChange}
+        >
+          <SelectTrigger {...overlay.trigger}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent {...overlay.content}>
+            {OPTIONS.map((v) => (
+              <SelectItem key={v} value={v}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   )
 }
 ```

@@ -32,7 +32,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`navigation-menu`, `accordion`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`navigation-menu`, `accordion`, `button`, `drawer`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` is **opt-in** (installed via `sheet-surface` only when passing `sheetSurface`).
 - Stage 1 **Breakpoint**-only component installing zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, and zero `use-virtual-keyboard` dependencies (depends only on the zero-dependency `bar-retraction-lock-context` and `use-nav-indicator` leaves).
 
 Runnable demo:
@@ -40,6 +40,10 @@ Runnable demo:
 <InstallTabs name="adaptive-navigation-menu-demo" />
 
 ## Usage
+
+### Default (`0 B` Sheet)
+
+Renders a bottom **Drawer** (with Accordion sections) below `md` and a **NavigationMenu** at `md`+ with zero `Sheet` bytes.
 
 ```tsx
 import { MenuIcon } from "lucide-react"
@@ -57,15 +61,10 @@ import {
   AdaptiveNavigationMenuTitle,
   AdaptiveNavigationMenuTrigger,
 } from "@/components/ui/adaptive-navigation-menu"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 
 export function Example() {
   return (
-    <AdaptiveNavigationMenu
-      aria-label="Primary"
-      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
-      sheetSurface={sheetSurface}
-    >
+    <AdaptiveNavigationMenu aria-label="Primary">
       <AdaptiveNavigationMenuMobileTrigger
         render={<Button variant="outline" size="sm" />}
       >
@@ -95,6 +94,104 @@ export function Example() {
         </AdaptiveNavigationMenuList>
       </AdaptiveNavigationMenuPanel>
     </AdaptiveNavigationMenu>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={sheetSurface}` to unlock `"sheet"` / `"sheet-*"` on intermediate breakpoints.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  AdaptiveNavigationMenu,
+  AdaptiveNavigationMenuItem,
+  AdaptiveNavigationMenuLink,
+  AdaptiveNavigationMenuList,
+  AdaptiveNavigationMenuMobileTrigger,
+  AdaptiveNavigationMenuPanel,
+} from "@/components/ui/adaptive-navigation-menu"
+import { sheetSurface } from "@/components/ui/sheet-surface"
+
+export function ThreeWayExample() {
+  return (
+    <AdaptiveNavigationMenu
+      aria-label="Primary"
+      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+      sheetSurface={sheetSurface}
+    >
+      <AdaptiveNavigationMenuMobileTrigger
+        render={<Button variant="outline" size="sm" />}
+      >
+        Menu
+      </AdaptiveNavigationMenuMobileTrigger>
+      <AdaptiveNavigationMenuPanel>
+        <AdaptiveNavigationMenuList>
+          <AdaptiveNavigationMenuItem>
+            <AdaptiveNavigationMenuLink href="/pricing">
+              Pricing
+            </AdaptiveNavigationMenuLink>
+          </AdaptiveNavigationMenuItem>
+        </AdaptiveNavigationMenuList>
+      </AdaptiveNavigationMenuPanel>
+    </AdaptiveNavigationMenu>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Pair stock `Drawer` and `NavigationMenu` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockNavigationExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: { base: "drawer", md: "navigation-menu" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" size="sm" />}
+          >
+            Menu
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} className="p-4">
+            <a href="/pricing" onClick={overlay.close}>
+              Pricing
+            </a>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <NavigationMenu>
+          <NavigationMenuList>
+            <NavigationMenuItem>
+              <NavigationMenuLink href="/pricing">Pricing</NavigationMenuLink>
+            </NavigationMenuItem>
+          </NavigationMenuList>
+        </NavigationMenu>
+      }
+    />
   )
 }
 ```

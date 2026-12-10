@@ -32,7 +32,7 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`breadcrumb`, `dropdown-menu`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`breadcrumb`, `dropdown-menu`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` and `responsive-drilldown` are **opt-in** (installed via `action-sheet-sheet-surface` only when passing `sheetSurface`).
 - `adaptive-breadcrumb` installs zero `use-input-capability` and declares zero direct icon-library dependencies (host `breadcrumb` and Tier 1 `adaptive-dropdown-menu` supply their own icons).
 
 Runnable demo:
@@ -41,6 +41,10 @@ Runnable demo:
 
 ## Usage
 
+### Default (`0 B` Sheet / `0 B` Drilldown)
+
+Collapses middle segments into a bottom **Drawer** below `md` and a **DropdownMenu** at `md`+ with zero `Sheet` or `responsive-drilldown` bytes.
+
 ```tsx
 import {
   AdaptiveBreadcrumb,
@@ -48,7 +52,6 @@ import {
   AdaptiveBreadcrumbList,
   type AdaptiveBreadcrumbSegment,
 } from "@/components/ui/adaptive-breadcrumb"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 const segments: readonly AdaptiveBreadcrumbSegment[] = [
   { key: "home", label: "Home", href: "/" },
@@ -59,15 +62,129 @@ const segments: readonly AdaptiveBreadcrumbSegment[] = [
 
 export function Example() {
   return (
+    <AdaptiveBreadcrumb aria-label="Breadcrumb">
+      <AdaptiveBreadcrumbList>
+        <AdaptiveBreadcrumbItems items={segments} />
+      </AdaptiveBreadcrumbList>
+    </AdaptiveBreadcrumb>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={actionSheetSheetSurface}` to unlock `"sheet"` / `"sheet-*"` for collapsed menus.
+
+```tsx
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveBreadcrumb,
+  AdaptiveBreadcrumbItems,
+  AdaptiveBreadcrumbList,
+} from "@/components/ui/adaptive-breadcrumb"
+
+export function ThreeWayExample() {
+  return (
     <AdaptiveBreadcrumb
       aria-label="Breadcrumb"
       responsive={{ base: "drawer", sm: "sheet", md: "dropdown" }}
       sheetSurface={actionSheetSheetSurface}
     >
       <AdaptiveBreadcrumbList>
-        <AdaptiveBreadcrumbItems items={segments} />
+        <AdaptiveBreadcrumbItems
+          items={[
+            { key: "home", label: "Home", href: "/" },
+            { key: "docs", label: "Docs", href: "/docs" },
+            { key: "components", label: "Components" },
+          ]}
+        />
       </AdaptiveBreadcrumbList>
     </AdaptiveBreadcrumb>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Combine stock `Breadcrumb`, `Drawer`, and `DropdownMenu` directly with `<Adaptive overlay={overlay}>` for the ellipsis menu. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockBreadcrumbExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer", md: "dropdown" },
+  })
+
+  return (
+    <Breadcrumb>
+      <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink href="/">Home</BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator />
+        <BreadcrumbItem>
+          <Adaptive
+            overlay={overlay}
+            base={
+              <Drawer {...overlay.root} swipeDirection="down">
+                <DrawerTrigger {...overlay.trigger} aria-label="More pages">
+                  <BreadcrumbEllipsis />
+                </DrawerTrigger>
+                <DrawerContent {...overlay.content} className="p-4">
+                  <a href="/workspace" onClick={overlay.close}>
+                    Workspace
+                  </a>
+                </DrawerContent>
+              </Drawer>
+            }
+            md={
+              <DropdownMenu
+                open={overlay.open}
+                modal={overlay.modal !== false}
+                onOpenChange={overlay.root.onOpenChange}
+              >
+                <DropdownMenuTrigger
+                  {...overlay.trigger}
+                  aria-label="More pages"
+                >
+                  <BreadcrumbEllipsis />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent {...overlay.content}>
+                  <DropdownMenuItem render={<a href="/workspace" />}>
+                    Workspace
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            }
+          />
+        </BreadcrumbItem>
+        <BreadcrumbSeparator />
+        <BreadcrumbItem>
+          <BreadcrumbPage>Components</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
   )
 }
 ```

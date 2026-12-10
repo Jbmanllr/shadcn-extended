@@ -30,7 +30,7 @@ related:
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`menubar`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`menubar`, `drawer`, `button`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` and `responsive-drilldown` are **opt-in** (installed via `action-sheet-sheet-surface` only when passing `sheetSurface`).
 - Installs zero `use-input-capability` dependencies.
 
 Include `viewport-fit=cover` in your HTML viewport meta tag so bottom **Drawer** safe-area clearance (`env(safe-area-inset-bottom)`) activates on notched devices:
@@ -60,33 +60,26 @@ Runnable demo:
 
 ## Usage
 
+### Default (`0 B` Sheet / `0 B` Drilldown)
+
+Collapses into a bottom **Drawer** below `md` and renders a desktop **Menubar** at `md`+ with zero `Sheet` or `responsive-drilldown` bytes.
+
 ```tsx
-import { Button } from "@/components/ui/button"
 import {
   AdaptiveMenubar,
   AdaptiveMenubarCheckboxItem,
-  AdaptiveMenubarClose,
   AdaptiveMenubarContent,
-  AdaptiveMenubarFooter,
   AdaptiveMenubarHeader,
   AdaptiveMenubarItem,
   AdaptiveMenubarMenu,
-  AdaptiveMenubarSeparator,
   AdaptiveMenubarShortcut,
-  AdaptiveMenubarSub,
-  AdaptiveMenubarSubContent,
-  AdaptiveMenubarSubTrigger,
   AdaptiveMenubarTitle,
   AdaptiveMenubarTrigger,
 } from "@/components/ui/adaptive-menubar"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 
 export function Example() {
   return (
-    <AdaptiveMenubar
-      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
-      sheetSurface={actionSheetSheetSurface}
-    >
+    <AdaptiveMenubar>
       <AdaptiveMenubarHeader>
         <AdaptiveMenubarTitle>Application Menu</AdaptiveMenubarTitle>
       </AdaptiveMenubarHeader>
@@ -94,32 +87,108 @@ export function Example() {
         <AdaptiveMenubarTrigger>File</AdaptiveMenubarTrigger>
         <AdaptiveMenubarContent>
           <AdaptiveMenubarItem>
-            New Tab
-            <AdaptiveMenubarShortcut>⌘T</AdaptiveMenubarShortcut>
+            New Tab <AdaptiveMenubarShortcut>⌘T</AdaptiveMenubarShortcut>
           </AdaptiveMenubarItem>
-          <AdaptiveMenubarSeparator />
-          <AdaptiveMenubarSub>
-            <AdaptiveMenubarSubTrigger>Share</AdaptiveMenubarSubTrigger>
-            <AdaptiveMenubarSubContent>
-              <AdaptiveMenubarItem>Email link</AdaptiveMenubarItem>
-            </AdaptiveMenubarSubContent>
-          </AdaptiveMenubarSub>
         </AdaptiveMenubarContent>
       </AdaptiveMenubarMenu>
       <AdaptiveMenubarMenu>
         <AdaptiveMenubarTrigger>View</AdaptiveMenubarTrigger>
         <AdaptiveMenubarContent>
           <AdaptiveMenubarCheckboxItem defaultChecked>
-            Always Show Bookmarks Bar
+            Show Bookmarks Bar
           </AdaptiveMenubarCheckboxItem>
         </AdaptiveMenubarContent>
       </AdaptiveMenubarMenu>
-      <AdaptiveMenubarFooter>
-        <AdaptiveMenubarClose render={<Button variant="outline" />}>
-          Close
-        </AdaptiveMenubarClose>
-      </AdaptiveMenubarFooter>
     </AdaptiveMenubar>
+  )
+}
+```
+
+### Opt-In 3-Way Sheet
+
+Pass `sheetSurface={actionSheetSheetSurface}` to unlock `"sheet"` / `"sheet-*"` with single-portal drill-down menus.
+
+```tsx
+import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
+import {
+  AdaptiveMenubar,
+  AdaptiveMenubarContent,
+  AdaptiveMenubarItem,
+  AdaptiveMenubarMenu,
+  AdaptiveMenubarTrigger,
+} from "@/components/ui/adaptive-menubar"
+
+export function ThreeWayExample() {
+  return (
+    <AdaptiveMenubar
+      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+      sheetSurface={actionSheetSheetSurface}
+    >
+      <AdaptiveMenubarMenu>
+        <AdaptiveMenubarTrigger>File</AdaptiveMenubarTrigger>
+        <AdaptiveMenubarContent>
+          <AdaptiveMenubarItem>New Tab</AdaptiveMenubarItem>
+        </AdaptiveMenubarContent>
+      </AdaptiveMenubarMenu>
+    </AdaptiveMenubar>
+  )
+}
+```
+
+### Stock Composition Alternative
+
+Pair stock `Drawer` and `Menubar` directly with `<Adaptive overlay={overlay}>`. (Wrap `<DrawerContent>` in `<DrawerKeyboardShell>` only if you put inputs inside.)
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarTrigger,
+} from "@/components/ui/menubar"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function StockMenubarExample() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "menubar",
+    responsive: { base: "drawer", md: "menubar" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" size="sm" />}
+          >
+            Menu
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} className="p-4">
+            <Button variant="ghost" onClick={overlay.close}>
+              New Tab
+            </Button>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Menubar>
+          <MenubarMenu>
+            <MenubarTrigger>File</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem>New Tab</MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+        </Menubar>
+      }
+    />
   )
 }
 ```
