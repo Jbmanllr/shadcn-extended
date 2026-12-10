@@ -635,7 +635,7 @@ export function AdaptiveActionBar<TBreakpoint extends string = Breakpoint>({
         ? "bar"
         : "drawer"
   const edge = surface === "bar" ? undefined : overlay.edge
-  const resolvedModal = surface === "bar" ? false : rootProps.modal
+  const resolvedModal = surface === "bar" ? false : overlay.modal
 
   // Single persistent polite live region for all bar transitions (open,
   // selection-count updates while open, and close) coalesced to at most one

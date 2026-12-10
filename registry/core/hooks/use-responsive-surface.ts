@@ -116,10 +116,7 @@ export function useCompiledBreakpointValue<TValue>(
 
 export function useCompiledResponsiveSurface<S extends string>(
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
-  options?: Pick<
-    UseCompiledBreakpointValueOptions<ResolvedSurfaceVariant<S>>,
-    "breakpointConfig"
-  >,
+  options?: UseCompiledBreakpointValueOptions<ResolvedSurfaceVariant<S>>,
 ): ResolvedSurfaceVariant<S> {
   return useCompiledBreakpointValue(compiled, options)
 }

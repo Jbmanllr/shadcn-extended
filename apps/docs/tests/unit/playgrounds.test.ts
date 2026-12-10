@@ -458,10 +458,36 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     const customCode = generateAdaptiveRuntimeCode(custom2xlConfig)
+    expect(customCode).toContain("const overlay = useAdaptiveOverlay()")
     expect(customCode).toContain('swipeDirection="left"')
     expect(customCode).toContain('side="top" align="end"')
     expect(customCode).toContain("overlay={overlay}")
     expect(customCode).toContain('{...{ "2xl": null }}')
+
+    const alertPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "alert-drawer-dialog",
+    )!
+    const alertCode = generateAdaptiveRuntimeCode(alertPreset.config)
+    expect(alertCode).toContain("const overlay = useAdaptiveOverlay()")
+    expect(alertCode).toContain('<AlertDrawer {...overlay.root} edge="bottom">')
+    expect(alertCode).toContain("<AlertDialog {...overlay.root}>")
+
+    const hoverCardConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        sm: null,
+        md: { component: "hover-card", edge: "top", align: "center" },
+        lg: null,
+        xl: null,
+        "2xl": null,
+      },
+      includeOverlaySync: true,
+    }
+    const hoverCardCode = generateAdaptiveRuntimeCode(hoverCardConfig)
+    expect(hoverCardCode).toContain("<HoverCard {...overlay.root}>")
+    expect(hoverCardCode).toContain(
+      '<HoverCardContent {...overlay.hoverCardContent} side="top" align="center">',
+    )
 
     const unsyncedConfig: AdaptiveBuilderConfig = {
       ...custom2xlConfig,

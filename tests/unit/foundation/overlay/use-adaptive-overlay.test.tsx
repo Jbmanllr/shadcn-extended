@@ -10,8 +10,18 @@ import {
   AlertDialogContent,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import {
+  AlertDrawer,
+  AlertDrawerContent,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
 import {
   Popover,
   PopoverContent,
@@ -960,13 +970,40 @@ export function App() {
     activeMounts.push(hook)
 
     expect(hook.current.root.open).toBe(false)
-    expect(hook.current.root.modal).toBe(true)
+    expect("modal" in hook.current.root).toBe(false)
+    expect(hook.current.root.modal).toBeUndefined()
+    expect(hook.current.modal).toBe(true)
     expect(typeof hook.current.root.onOpenChange).toBe("function")
     expect(typeof hook.current.root.onOpenChangeComplete).toBe("function")
     expect(typeof hook.current.trigger.ref).toBe("function")
     expect(typeof hook.current.trigger.onClick).toBe("function")
     expect(typeof hook.current.content.ref).toBe("function")
     expect(typeof hook.current.content.finalFocus).toBe("function")
+    expect(typeof hook.current.hoverCardContent.ref).toBe("function")
+    expect("finalFocus" in hook.current.hoverCardContent).toBe(false)
+    expect("data-non-modal" in hook.current.hoverCardContent).toBe(false)
+
+    // Explicit modal / defaultModal opts back into emitting root.modal
+    const explicitModalHook = mountOverlayHook({
+      nativeSurface: "dialog",
+      modal: false,
+    })
+    activeMounts.push(explicitModalHook)
+    expect("modal" in explicitModalHook.current.root).toBe(true)
+    expect(explicitModalHook.current.root.modal).toBe(false)
+    expect(explicitModalHook.current.modal).toBe(false)
+    expect("data-non-modal" in explicitModalHook.current.hoverCardContent).toBe(
+      false,
+    )
+
+    const defaultModalHook = mountOverlayHook({
+      nativeSurface: "dialog",
+      defaultModal: "trap-focus",
+    })
+    activeMounts.push(defaultModalHook)
+    expect("modal" in defaultModalHook.current.root).toBe(true)
+    expect(defaultModalHook.current.root.modal).toBe("trap-focus")
+    expect(defaultModalHook.current.modal).toBe("trap-focus")
 
     // Primitive actionsRef synced on mount and closes overlay cleanly
     expect(primitiveActionsRef.current).not.toBeNull()
@@ -977,12 +1014,18 @@ export function App() {
       )
     })
     expect(hook.current.open).toBe(true)
+
+    // Live swap stamps data-adaptive-swapped onto hoverCardContent too (without finalFocus)
+    hook.setWidth(900)
+    expect(hook.current.hoverCardContent["data-adaptive-swapped"]).toBe("")
+    expect("finalFocus" in hook.current.hoverCardContent).toBe(false)
+
     act(() => {
       primitiveActionsRef.current?.close()
     })
     expect(hook.current.open).toBe(false)
 
-    // Compile-time check: direct spread onto unmodified stock Drawer, Dialog, Popover, Sheet, AlertDialog
+    // Compile-time check: direct spread onto all 6 unmodified stock overlays + AlertDrawer
     function StockSpreadCompileCheck() {
       const overlay = useAdaptiveOverlay({
         responsive: { base: "drawer", md: "dialog" },
@@ -1012,10 +1055,81 @@ export function App() {
             <AlertDialogTrigger {...overlay.trigger}>Open</AlertDialogTrigger>
             <AlertDialogContent {...overlay.content} />
           </AlertDialog>
+          <AlertDrawer {...overlay.root} edge="bottom">
+            <AlertDrawerTrigger {...overlay.trigger}>Open</AlertDrawerTrigger>
+            <AlertDrawerContent {...overlay.content} edge="bottom" />
+          </AlertDrawer>
+          <HoverCard {...overlay.root}>
+            <HoverCardTrigger {...overlay.trigger}>Open</HoverCardTrigger>
+            <HoverCardContent {...overlay.hoverCardContent} />
+          </HoverCard>
         </>
       )
     }
     expect(typeof StockSpreadCompileCheck).toBe("function")
+  })
+
+  it("guards setOpen, close, and actionsRef.close against duplicate onOpenChange while preserving same-tick open->close transitions", () => {
+    const calls: boolean[] = []
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      onOpenChange: (nextOpen) => {
+        calls.push(nextOpen)
+      },
+    })
+    activeMounts.push(hook)
+
+    // Already closed: close(), setOpen(false), and actionsRef.close() are no-ops
+    act(() => {
+      hook.current.close()
+      hook.current.setOpen(false)
+      hook.current.actionsRef.current.close()
+    })
+    expect(calls).toEqual([])
+    expect(hook.current.open).toBe(false)
+
+    // Same-tick setOpen(true) -> setOpen(false) commits both transitions,
+    // while a trailing duplicate close() is deduplicated
+    act(() => {
+      hook.current.setOpen(true)
+      hook.current.setOpen(false)
+      hook.current.close()
+    })
+    expect(calls).toEqual([true, false])
+    expect(hook.current.open).toBe(false)
+
+    // Open once, then duplicate setOpen(true) is ignored; duplicate close() fires once
+    calls.length = 0
+    act(() => {
+      hook.current.setOpen(true)
+      hook.current.setOpen(true)
+    })
+    expect(calls).toEqual([true])
+    expect(hook.current.open).toBe(true)
+
+    act(() => {
+      hook.current.close()
+      hook.current.close()
+      hook.current.actionsRef.current.close()
+    })
+    expect(calls).toEqual([true, false])
+    expect(hook.current.open).toBe(false)
+
+    // Controlled closed overlay: close() does not emit redundant onOpenChange(false)
+    const controlledCalls: boolean[] = []
+    const controlled = mountOverlayHook({
+      nativeSurface: "dialog",
+      open: false,
+      onOpenChange: (nextOpen) => {
+        controlledCalls.push(nextOpen)
+      },
+    })
+    activeMounts.push(controlled)
+    act(() => {
+      controlled.current.close()
+      controlled.current.actionsRef.current.close()
+    })
+    expect(controlledCalls).toEqual([])
   })
 
   it("exposes hasVerticalDrawer (without duplicate compileResponsiveTable), stable getDismissTriggerElement, and stable onOutsideDismissOpenChange", () => {

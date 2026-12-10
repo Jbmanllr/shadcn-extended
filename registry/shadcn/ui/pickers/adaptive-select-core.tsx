@@ -1132,7 +1132,7 @@ function AdaptiveSelectSurfaceTree<Value>({
         readOnly={readOnly}
         disabled={effectiveDisabled}
         multiple={multiple}
-        modal={toBooleanModal(overlayRootProps.modal)}
+        modal={toBooleanModal(overlayContextValue.modal)}
         highlightItemOnHover={highlightItemOnHover}
         items={items as SelectPrimitive.Root.Props<Value, boolean>["items"]}
         itemToStringLabel={itemToStringLabel}
@@ -1158,7 +1158,7 @@ function AdaptiveSelectSurfaceTree<Value>({
     surfaceRoot = (
       <SheetRoot
         open={overlayRootProps.open}
-        modal={overlayRootProps.modal}
+        modal={overlayContextValue.modal}
         disablePointerDismissal={sheetProps?.disablePointerDismissal}
         onOpenChange={overlayRootProps.onOpenChange}
         onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
@@ -1177,7 +1177,7 @@ function AdaptiveSelectSurfaceTree<Value>({
       <DrawerSurfaceRoot
         open={overlayRootProps.open}
         edge={edge}
-        modal={overlayRootProps.modal}
+        modal={overlayContextValue.modal}
         swipeDirection={swipeDirection}
         showSwipeHandle={drawerProps?.showSwipeHandle}
         disablePointerDismissal={drawerProps?.disablePointerDismissal}

@@ -1138,7 +1138,7 @@ export function AdaptiveFilters<
             ) : SheetRoot !== null ? (
               <SheetRoot
                 open={rootProps.open}
-                modal={rootProps.modal}
+                modal={overlay.modal}
                 disablePointerDismissal={sheetProps?.disablePointerDismissal}
                 isOpenControlled={isOpenControlled}
                 onOpenChange={handleRootOpenChange}
@@ -1158,7 +1158,7 @@ export function AdaptiveFilters<
               <DrawerFiltersRoot
                 open={rootProps.open}
                 edge={edge ?? "bottom"}
-                modal={rootProps.modal}
+                modal={overlay.modal}
                 drawerProps={drawerProps}
                 onOpenChange={handleRootOpenChange}
                 onOpenChangeComplete={rootProps.onOpenChangeComplete}

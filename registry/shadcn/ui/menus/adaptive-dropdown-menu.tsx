@@ -560,7 +560,7 @@ export function AdaptiveDropdownMenu<
     surfaceTree = (
       <DropdownMenu
         open={canAnchorDropdown ? rootProps.open : false}
-        modal={toBooleanModal(rootProps.modal)}
+        modal={toBooleanModal(overlay.modal)}
         onOpenChange={
           rootProps.onOpenChange as MenuPrimitive.Root.Props["onOpenChange"]
         }
@@ -585,7 +585,7 @@ export function AdaptiveDropdownMenu<
       <SheetRoot
         open={rootProps.open}
         edge={activeEdge}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         disabled={disabled}
         isOpenControlled={open !== undefined}
         sheetProps={sheetProps}
@@ -604,7 +604,7 @@ export function AdaptiveDropdownMenu<
       <DrawerRoot
         open={rootProps.open}
         edge={activeEdge}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         swipeDirection={overlay.drawerSwipeDirection}
         disabled={disabled}
         isOpenControlled={open !== undefined}
@@ -627,7 +627,7 @@ export function AdaptiveDropdownMenu<
         surface={activeSurface}
         edge={activeEdge}
         open={rootProps.open}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         isOpenControlled={open !== undefined}
         loopFocus={loopFocus}
         closeParentOnEsc={closeParentOnEsc}

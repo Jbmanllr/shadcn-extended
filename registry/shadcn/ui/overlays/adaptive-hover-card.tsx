@@ -856,7 +856,7 @@ function AdaptiveHoverCardRoot<
     overlayTree = (
       <PopoverSurfaceRoot
         open={anchoredOpen}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         onOpenChange={
           rootProps.onOpenChange as PopoverPrimitive.Root.Props["onOpenChange"]
         }
@@ -876,7 +876,7 @@ function AdaptiveHoverCardRoot<
     overlayTree = (
       <SheetRoot
         open={rootProps.open}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         disablePointerDismissal={sheetDisablePointerDismissal}
         onOpenChange={rootProps.onOpenChange}
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
@@ -895,7 +895,7 @@ function AdaptiveHoverCardRoot<
       <DrawerSurfaceRoot
         open={rootProps.open}
         edge={edge}
-        modal={rootProps.modal}
+        modal={overlay.modal}
         swipeDirection={overlay.drawerSwipeDirection}
         showSwipeHandle={drawerProps?.showSwipeHandle}
         disablePointerDismissal={drawerDisablePointerDismissal}

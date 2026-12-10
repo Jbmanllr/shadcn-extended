@@ -258,7 +258,7 @@ export interface AdaptiveOverlayRootPropOverrides {
 
 export interface AdaptiveOverlayRootProps {
   readonly open: boolean
-  readonly modal: OverlayModalMode
+  readonly modal?: OverlayModalMode | undefined
   readonly actionsRef: RefObject<AdaptiveOverlayPrimitiveActions | null>
   readonly onOpenChange: (
     open: boolean,
@@ -294,6 +294,11 @@ export interface AdaptiveOverlayContentProps {
   readonly "data-non-modal"?: "" | undefined
 }
 
+export interface AdaptiveOverlayHoverCardContentProps {
+  readonly ref: (node: HTMLElement | null) => () => void
+  readonly "data-adaptive-swapped"?: "" | undefined
+}
+
 export interface UseAdaptiveOverlayResult<
   TNative extends string = "dialog",
   Payload = unknown,
@@ -309,8 +314,11 @@ export interface UseAdaptiveOverlayResult<
   readonly hostGeneration: number
   readonly transitionGeneration: number
   readonly swapPhase: "idle" | "withdrawing"
+  readonly isSwapActive: boolean
   readonly isSwappedEntry: boolean
   readonly hasVerticalDrawer: boolean
+  readonly registerBranchDriver: () => () => void
+  readonly requestBranchSwap: () => void
   readonly actionsRef: RefObject<AdaptiveOverlayActions>
   readonly triggerRef: RefObject<HTMLElement | null>
   readonly contentRef: RefObject<HTMLElement | null>
@@ -324,6 +332,7 @@ export interface UseAdaptiveOverlayResult<
   readonly root: AdaptiveOverlayRootProps
   readonly trigger: AdaptiveOverlayTriggerProps
   readonly content: AdaptiveOverlayContentProps
+  readonly hoverCardContent: AdaptiveOverlayHoverCardContentProps
   readonly getRootProps: <
     TProps extends AdaptiveOverlayRootPropOverrides = Record<string, never>,
   >(
@@ -384,7 +393,7 @@ export function useAdaptiveOverlay<
     onOpenChangeComplete: onOpenChangeCompleteProp,
     disabled = false,
     modal: modalProp,
-    defaultModal = true,
+    defaultModal: defaultModalProp,
     handle,
     triggerId: triggerIdProp,
     defaultTriggerId,
@@ -404,6 +413,12 @@ export function useAdaptiveOverlay<
       ? use(ResponsiveDefaultResponsiveContext)
       : undefined
 
+  const [externalBranchDriverCount, setExternalBranchDriverCount] = useState(0)
+  const [pendingBranchSwap, setPendingBranchSwap] = useState(false)
+  const externalBranchDriven = externalBranchDriverCount > 0
+  const disableInternalSurfaceListeners =
+    externalBranchDriven && responsive === undefined
+
   const compiled = compileResponsiveTable<
     TNative | "drawer" | "sheet",
     Readonly<Record<string, string>>
@@ -415,6 +430,10 @@ export function useAdaptiveOverlay<
   })
   const rawTargetResolved = useCompiledResponsiveSurface(compiled, {
     breakpointConfig,
+    disabled: disableInternalSurfaceListeners,
+    ...(disableInternalSurfaceListeners
+      ? { disabledValue: compiled.table.base }
+      : {}),
   })
   const hasVerticalDrawer = useMemo(
     () =>
@@ -545,17 +564,24 @@ export function useAdaptiveOverlay<
     )
   const [hostGeneration, setHostGeneration] = useState(0)
 
-  const surfaceDiffers = targetResolved.surface !== committedResolved.surface
+  const surfaceDiffers =
+    !disableInternalSurfaceListeners &&
+    targetResolved.surface !== committedResolved.surface
   const edgeDiffers =
+    !disableInternalSurfaceListeners &&
     !surfaceDiffers &&
     getResolvedSurfaceEdge(targetResolved) !==
       getResolvedSurfaceEdge(committedResolved)
+  const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
   const needsTwoPhaseSwap =
-    surfaceDiffers && (effectiveOpen || isExiting || preventUnmountActive)
+    (surfaceDiffers || pendingBranchSwap) && isSwapActive
 
   // Idle-closed or same-surface edge morph fast-paths: update directly without withdrawal or hostGeneration bump.
   if ((surfaceDiffers && !needsTwoPhaseSwap) || edgeDiffers) {
     setCommittedResolved(targetResolved)
+  }
+  if (pendingBranchSwap && !isSwapActive) {
+    setPendingBranchSwap(false)
   }
 
   const swapPhase: "idle" | "withdrawing" = needsTwoPhaseSwap
@@ -583,6 +609,7 @@ export function useAdaptiveOverlay<
   const preventUnmountActiveRef = useRef(preventUnmountActive)
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
+  const isSwapActiveRef = useRef(isSwapActive)
 
   const latestCallbacksRef = useRef({
     onOpenChange: onOpenChangeProp,
@@ -598,6 +625,7 @@ export function useAdaptiveOverlay<
     activeHostGenRef.current = hostGeneration
     transitionGenRef.current = transitionGeneration
     effectiveOpenRef.current = effectiveOpen
+    isSwapActiveRef.current = isSwapActive
     preventUnmountActiveRef.current = preventUnmountActive
     if (effectiveOpen) {
       pendingSynthesizedCloseGenRef.current = null
@@ -634,13 +662,17 @@ export function useAdaptiveOverlay<
     const nextHostGen = hostGeneration + 1
     activeHostGenRef.current = nextHostGen
     setHostGeneration(nextHostGen)
-    setCommittedResolved(targetResolved)
+    if (!disableInternalSurfaceListeners) {
+      setCommittedResolved(targetResolved)
+    }
+    setPendingBranchSwap(false)
     setOpenTracking((prev) => ({
       ...prev,
       isExiting: false,
       swappedEntry: effectiveOpen,
     }))
   }, [
+    disableInternalSurfaceListeners,
     effectiveOpen,
     hostGeneration,
     isExiting,
@@ -649,6 +681,19 @@ export function useAdaptiveOverlay<
     targetResolved,
     transitionGeneration,
   ])
+
+  const registerBranchDriver = useCallback(() => {
+    setExternalBranchDriverCount((count) => count + 1)
+    return () => {
+      setExternalBranchDriverCount((count) => Math.max(0, count - 1))
+    }
+  }, [])
+
+  const requestBranchSwap = useCallback(() => {
+    if (isSwapActiveRef.current) {
+      setPendingBranchSwap(true)
+    }
+  }, [])
 
   // Post-commit close completion synthesis when a mid-exit swap unmounts the departing host.
   useEffect(() => {
@@ -824,6 +869,10 @@ export function useAdaptiveOverlay<
         setUncontrolledOpen(nextOpen)
       }
 
+      if (!latest.isControlled) {
+        effectiveOpenRef.current = nextOpen
+      }
+
       return true
     },
     [markPreventUnmount],
@@ -885,6 +934,9 @@ export function useAdaptiveOverlay<
           internalPrimitiveActionsRef.current.close()
           return
         }
+        if (!effectiveOpenRef.current) {
+          return
+        }
         applyOpenChange(
           false,
           createSyntheticDetails("imperative-action", markPreventUnmount),
@@ -932,6 +984,9 @@ export function useAdaptiveOverlay<
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {
+      if (effectiveOpenRef.current === nextOpen) {
+        return
+      }
       applyOpenChange(
         nextOpen,
         createSyntheticDetails("imperative-action", markPreventUnmount),
@@ -964,6 +1019,9 @@ export function useAdaptiveOverlay<
     [applyOpenChange],
   )
 
+  const defaultModal = defaultModalProp ?? true
+  const includeRootModal =
+    modalProp !== undefined || defaultModalProp !== undefined
   const resolvedModal = resolveOverlayModalMode(
     modalProp,
     committedSurface,
@@ -990,7 +1048,7 @@ export function useAdaptiveOverlay<
       return {
         ...rest,
         open: effectiveOpen,
-        modal: resolvedModal,
+        ...(includeRootModal ? { modal: resolvedModal } : {}),
         actionsRef: internalPrimitiveActionsRef,
         onOpenChange(
           nextOpen: boolean,
@@ -1031,7 +1089,13 @@ export function useAdaptiveOverlay<
       > &
         AdaptiveOverlayRootProps
     },
-    [applyOpenChange, effectiveOpen, hostGeneration, resolvedModal],
+    [
+      applyOpenChange,
+      effectiveOpen,
+      hostGeneration,
+      includeRootModal,
+      resolvedModal,
+    ],
   )
 
   const attachDefaultTriggerRef = useCallback((node: HTMLElement | null) => {
@@ -1233,6 +1297,13 @@ export function useAdaptiveOverlay<
       swappedEntry,
     ],
   )
+  const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
+    () => ({
+      ref: attachContentRef,
+      ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
+    }),
+    [attachContentRef, swappedEntry],
+  )
 
   return {
     resolved: committedResolved,
@@ -1246,8 +1317,11 @@ export function useAdaptiveOverlay<
     hostGeneration,
     transitionGeneration,
     swapPhase,
+    isSwapActive,
     isSwappedEntry: swappedEntry,
     hasVerticalDrawer,
+    registerBranchDriver,
+    requestBranchSwap,
     actionsRef,
     triggerRef,
     contentRef,
@@ -1258,6 +1332,7 @@ export function useAdaptiveOverlay<
     root,
     trigger,
     content,
+    hoverCardContent,
     getRootProps,
     getTriggerProps,
     getContentProps,

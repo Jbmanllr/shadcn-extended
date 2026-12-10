@@ -885,7 +885,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
 
   const adaptedMenubarState: AdaptedMenubarRenderState = {
     orientation: orientation ?? "horizontal",
-    modal: toBooleanModal(rootProps.modal),
+    modal: toBooleanModal(overlay.modal),
     hasSubmenuOpen: adaptedOpen,
   }
 
@@ -903,7 +903,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
     surfaceTree = (
       <Menubar
         ref={ref}
-        modal={toBooleanModal(rootProps.modal)}
+        modal={toBooleanModal(overlay.modal)}
         disabled={disabled}
         loopFocus={loopFocus}
         orientation={orientation}
@@ -925,7 +925,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
       ref: mergedPopupRef,
       edge: activeEdge,
       open: adaptedOpen,
-      modal: rootProps.modal,
+      modal: overlay.modal,
       showCloseButton,
       closeIcon,
       defaultAriaLabel: hasMenuLabel ? trimmedMenuLabel : undefined,
@@ -1004,7 +1004,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
         <SheetRoot
           open={adaptedOpen}
           edge={activeEdge}
-          modal={rootProps.modal}
+          modal={overlay.modal}
           disabled={disabled}
           isOpenControlled={isControlled}
           sheetProps={sheetProps}
@@ -1021,7 +1021,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
         <DrawerRoot
           open={adaptedOpen}
           edge={activeEdge}
-          modal={rootProps.modal}
+          modal={overlay.modal}
           swipeDirection={overlay.drawerSwipeDirection}
           disabled={disabled}
           isOpenControlled={isControlled}
@@ -1043,7 +1043,7 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
           surface={activeSurface}
           edge={activeEdge}
           open={adaptedOpen}
-          modal={rootProps.modal}
+          modal={overlay.modal}
           isOpenControlled={isControlled}
           loopFocus={loopFocus}
           disabled={disabled}

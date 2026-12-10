@@ -1713,7 +1713,7 @@ function AdaptiveComboboxSurfaceTree<
     adaptedOverlayRoot = (
       <SheetRoot
         open={overlayRootProps.open}
-        modal={overlayRootProps.modal}
+        modal={overlayContextValue.modal}
         disablePointerDismissal={sheetProps?.disablePointerDismissal}
         onOpenChange={overlayRootProps.onOpenChange}
         onOpenChangeComplete={overlayRootProps.onOpenChangeComplete}
@@ -1732,7 +1732,7 @@ function AdaptiveComboboxSurfaceTree<
       <DrawerSurfaceRoot
         open={overlayRootProps.open}
         edge={edge}
-        modal={overlayRootProps.modal}
+        modal={overlayContextValue.modal}
         swipeDirection={swipeDirection}
         showSwipeHandle={drawerProps?.showSwipeHandle}
         disablePointerDismissal={drawerProps?.disablePointerDismissal}

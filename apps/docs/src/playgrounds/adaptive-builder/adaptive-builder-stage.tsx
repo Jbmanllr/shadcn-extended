@@ -69,6 +69,11 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -97,7 +102,6 @@ import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
   BUILDER_BREAKPOINTS,
-  buildOverlayResponsiveMap,
   buildSimulatedBreakpoints,
   configUsesOverlay,
   configUsesSelection,
@@ -256,6 +260,7 @@ function renderStageBranch(
   const rootProps = syncOverlay ? overlay.root : {}
   const triggerProps = syncOverlay ? overlay.trigger : {}
   const contentProps = syncOverlay ? overlay.content : {}
+  const hoverCardContentProps = syncOverlay ? overlay.hoverCardContent : {}
   const formBody = (
     <OverlayFormBody
       projectName={ctx.projectName}
@@ -392,6 +397,48 @@ function renderStageBranch(
       )
     }
 
+    case "hover-card": {
+      const side = assignment.edge ?? "bottom"
+      const align = assignment.align ?? "start"
+      return (
+        <HoverCard {...rootProps}>
+          <HoverCardTrigger
+            {...triggerProps}
+            render={<Button variant="outline" />}
+          >
+            Preview project ({side}/{align})
+          </HoverCardTrigger>
+          <HoverCardContent
+            {...hoverCardContentProps}
+            side={side}
+            align={align}
+            className="w-80"
+          >
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium text-foreground">
+                {ctx.projectName}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Stock HoverCard positioned at side=&quot;{side}&quot;,
+                align=&quot;{align}&quot;.
+              </p>
+            </div>
+            {formBody}
+            <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
+              {syncOverlay ? (
+                <Button variant="outline" size="sm" onClick={overlay.close}>
+                  Close
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={ctx.onSave}>
+                Save changes
+              </Button>
+            </div>
+          </HoverCardContent>
+        </HoverCard>
+      )
+    }
+
     case "alert-dialog":
       return (
         <AlertDialog {...rootProps}>
@@ -422,17 +469,7 @@ function renderStageBranch(
     case "alert-drawer": {
       const edge = assignment.edge ?? "bottom"
       return (
-        <AlertDrawer
-          {...(syncOverlay
-            ? {
-                open: overlay.root.open,
-                actionsRef: overlay.root.actionsRef,
-                onOpenChange: overlay.root.onOpenChange,
-                onOpenChangeComplete: overlay.root.onOpenChangeComplete,
-              }
-            : {})}
-          edge={edge}
-        >
+        <AlertDrawer {...rootProps} edge={edge}>
           <AlertDrawerTrigger
             {...triggerProps}
             render={<Button variant="destructive" />}
@@ -790,11 +827,7 @@ function AdaptiveBuilderInnerStage({
   activeBreakpoint,
   onSwitchBreakpoint,
 }: AdaptiveBuilderInnerStageProps) {
-  const responsiveMap = useMemo(
-    () => buildOverlayResponsiveMap(config),
-    [config],
-  )
-  const overlay = useAdaptiveOverlay({ responsive: responsiveMap })
+  const overlay = useAdaptiveOverlay()
   const section = useAdaptiveSelection<string>("overview")
   const [projectName, setProjectName] = useState("Systheme Studio")
   const [savedCount, setSavedCount] = useState(0)

@@ -19,6 +19,11 @@
         "transition": "none",
         "transition-duration": "0s"
       }
+    },
+    "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+      "animation": "none",
+      "animation-duration": "0s",
+      "transition-duration": "0s"
     }
   },
   "files": [

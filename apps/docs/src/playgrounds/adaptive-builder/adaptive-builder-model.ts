@@ -1,8 +1,5 @@
 import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
-import type {
-  EdgeDirection,
-  ResponsiveOverlayInput,
-} from "@/lib/responsive-engine"
+import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export const BUILDER_BREAKPOINTS = [
   "base",
@@ -41,6 +38,7 @@ export type BuilderComponentId =
   | "sheet"
   | "dialog"
   | "popover"
+  | "hover-card"
   | "alert-dialog"
   | "alert-drawer"
   | "accordion"
@@ -125,6 +123,17 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     defaultEdge: "bottom",
     supportsAlign: true,
     installPackages: ["popover", "button"],
+  },
+  {
+    id: "hover-card",
+    label: "HoverCard",
+    shortLabel: "HoverCard",
+    category: "overlay",
+    description: "Pointer-hover preview card using stock shadcn HoverCard.",
+    supportsEdge: true,
+    defaultEdge: "bottom",
+    supportsAlign: true,
+    installPackages: ["hover-card", "button"],
   },
   {
     id: "alert-dialog",
@@ -435,35 +444,6 @@ export function configUsesSelection(config: AdaptiveBuilderConfig): boolean {
   })
 }
 
-/**
- * Builds a `useAdaptiveOverlay` `responsive` map matching the builder's overlay
- * tiers so open live swaps trigger the real two-phase `S1` withdrawal whenever
- * the active breakpoint crosses between distinct overlay surfaces.
- */
-export function buildOverlayResponsiveMap(
-  config: AdaptiveBuilderConfig,
-): ResponsiveOverlayInput<"dialog", Breakpoint> {
-  const map: Partial<Record<Breakpoint, "dialog" | "drawer" | "sheet">> = {}
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const entry = config.tiers[bp]
-    if (entry === null) {
-      continue
-    }
-    if (entry.component === "drawer" || entry.component === "alert-drawer") {
-      map[bp] = "drawer"
-    } else if (entry.component === "sheet") {
-      map[bp] = "sheet"
-    } else if (
-      entry.component === "dialog" ||
-      entry.component === "popover" ||
-      entry.component === "alert-dialog"
-    ) {
-      map[bp] = "dialog"
-    }
-  }
-  return Object.keys(map).length > 0 ? map : "md"
-}
-
 export function formatAssignmentSummary(
   assignment: BuilderSlotAssignment | null,
 ): string {
@@ -471,7 +451,10 @@ export function formatAssignmentSummary(
     return "Empty"
   }
   const meta = BUILDER_COMPONENT_BY_ID[assignment.component]
-  if (assignment.component === "popover") {
+  if (
+    assignment.component === "popover" ||
+    assignment.component === "hover-card"
+  ) {
     const side = assignment.edge ?? "bottom"
     const align = assignment.align ?? "start"
     return `${meta.shortLabel} (${side}/${align})`
@@ -516,6 +499,9 @@ function renderComponentBranchJsx(
   const rootSpread = syncOverlay ? " {...overlay.root}" : ""
   const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
   const contentSpread = syncOverlay ? " {...overlay.content}" : ""
+  const hoverCardContentSpread = syncOverlay
+    ? " {...overlay.hoverCardContent}"
+    : ""
   switch (assignment.component) {
     case "drawer": {
       const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
@@ -595,6 +581,21 @@ function renderComponentBranchJsx(
         `${indent}</Popover>`,
       ].join("\n")
     }
+    case "hover-card": {
+      const side = assignment.edge ?? "bottom"
+      const align = assignment.align ?? "start"
+      return [
+        `<HoverCard${rootSpread}>`,
+        `${i1}<HoverCardTrigger${triggerSpread} render={<Button variant="outline" />}>`,
+        `${i2}Preview project`,
+        `${i1}</HoverCardTrigger>`,
+        `${i1}<HoverCardContent${hoverCardContentSpread} side="${side}" align="${align}">`,
+        `${i2}<p className="text-sm font-medium">Systheme Studio</p>`,
+        `${i2}<p className="text-xs text-muted-foreground">Hover preview synced across breakpoints.</p>`,
+        `${i1}</HoverCardContent>`,
+        `${indent}</HoverCard>`,
+      ].join("\n")
+    }
     case "alert-dialog":
       return [
         `<AlertDialog${rootSpread}>`,
@@ -615,19 +616,8 @@ function renderComponentBranchJsx(
       ].join("\n")
     case "alert-drawer": {
       const edge = assignment.edge ?? "bottom"
-      const openTag = syncOverlay
-        ? [
-            `<AlertDrawer`,
-            `${i1}open={overlay.root.open}`,
-            `${i1}actionsRef={overlay.root.actionsRef}`,
-            `${i1}onOpenChange={overlay.root.onOpenChange}`,
-            `${i1}onOpenChangeComplete={overlay.root.onOpenChangeComplete}`,
-            `${i1}edge="${edge}"`,
-            `${indent}>`,
-          ].join("\n")
-        : `<AlertDrawer edge="${edge}">`
       return [
-        openTag,
+        `<AlertDrawer${rootSpread} edge="${edge}">`,
         `${i1}<AlertDrawerTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
         `${i2}Delete project`,
         `${i1}</AlertDrawerTrigger>`,
@@ -769,6 +759,7 @@ export function generateAdaptiveRuntimeCode(
     usedComponents.has("sheet") ||
     usedComponents.has("dialog") ||
     usedComponents.has("popover") ||
+    usedComponents.has("hover-card") ||
     usedComponents.has("alert-dialog") ||
     usedComponents.has("alert-drawer") ||
     usedComponents.has("inline-panel")
@@ -835,6 +826,11 @@ export function generateAdaptiveRuntimeCode(
       'import {\n  Drawer,\n  DrawerClose,\n  DrawerContent,\n  DrawerDescription,\n  DrawerFooter,\n  DrawerHeader,\n  DrawerTitle,\n  DrawerTrigger,\n} from "@/components/ui/drawer"',
     )
   }
+  if (usedComponents.has("hover-card")) {
+    imports.push(
+      'import {\n  HoverCard,\n  HoverCardContent,\n  HoverCardTrigger,\n} from "@/components/ui/hover-card"',
+    )
+  }
   if (usedComponents.has("popover")) {
     imports.push(
       'import {\n  Popover,\n  PopoverContent,\n  PopoverDescription,\n  PopoverHeader,\n  PopoverTitle,\n  PopoverTrigger,\n} from "@/components/ui/popover"',
@@ -863,17 +859,7 @@ export function generateAdaptiveRuntimeCode(
 
   const hooks: string[] = []
   if (syncOverlay) {
-    const responsiveMap = buildOverlayResponsiveMap(config)
-    if (typeof responsiveMap === "string") {
-      hooks.push("  const overlay = useAdaptiveOverlay()")
-    } else {
-      const entries = Object.entries(responsiveMap)
-        .map(([k, v]) => `${k === "2xl" ? '"2xl"' : k}: "${v}"`)
-        .join(", ")
-      hooks.push(
-        `  const overlay = useAdaptiveOverlay({ responsive: { ${entries} } })`,
-      )
-    }
+    hooks.push("  const overlay = useAdaptiveOverlay()")
   }
   if (hasSelection) {
     hooks.push('  const section = useAdaptiveSelection("overview")')

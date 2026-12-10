@@ -212,7 +212,7 @@ html[data-docs-scope="root"] {
   @apply font-heading;
 }
 
-/* Hide stock Sheet/Dialog backdrop when rendered non-modal or trap-focus (ADR-0015 Option 2) */
+/* Hide stock Sheet/Dialog backdrop when rendered non-modal or trap-focus (ADR-0015 Option 2; mirrors drawer-keyboard-shell manifest "css") */
 [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
 [data-slot="dialog-overlay"]:has(
   ~ [data-slot="dialog-content"][data-non-modal]
@@ -220,7 +220,7 @@ html[data-docs-scope="root"] {
   display: none;
 }
 
-/* Fix drawer-close-never-finishes (shadcn-ui/ui#12665) */
+/* Fix drawer-close-never-finishes (shadcn-ui/ui#12665; mirrors drawer-keyboard-shell manifest "css") */
 [data-slot="drawer-popup"][data-ending-style] {
   transition-property: transform, opacity, filter;
 }
@@ -285,7 +285,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors sheet-surface & dialog-surface manifest "css") */
+/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors drawer-keyboard-shell manifest "css") */
 @media (any-pointer: coarse) {
   :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
     content: "";
@@ -312,7 +312,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors surface manifest "css") */
+/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors drawer-keyboard-shell & alert-drawer manifest "css") */
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-overlay"],
   [data-slot="alert-dialog-overlay"] {
@@ -323,7 +323,7 @@ html[data-docs-scope="root"] {
   }
 }
 
-/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018) */
+/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018; mirrors drawer-keyboard-shell & alert-drawer manifest "css") */
 [data-adaptive-swapped][data-open],
 [data-adaptive-swapped][data-starting-style] {
   animation: none;

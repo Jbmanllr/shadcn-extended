@@ -418,7 +418,7 @@ export function AdaptivePopover<
 
   const renderedChildren = resolveOverlayChildren(children, overlay.payload)
   const sharedRootProps = {
-    modal: rootProps.modal,
+    modal: overlay.modal,
     onOpenChangeComplete: rootProps.onOpenChangeComplete,
     actionsRef: rootProps.actionsRef,
     defaultTriggerId,
