@@ -136,7 +136,7 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     }
 
     const forbiddenDeps = [
-      "adaptive-dialog",
+      "adaptive-picker-overlay",
       "responsive-overlay",
       "responsive-engine",
       "responsive-picker-frame",

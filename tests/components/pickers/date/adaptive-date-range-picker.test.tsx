@@ -942,7 +942,7 @@ describe("AdaptiveDateRangePicker", () => {
       '[data-slot="drawer-popup"]',
     )!
     const drawerInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     const drawerFrame = document.querySelector<HTMLElement>(
       "[data-responsive-picker-frame]",
@@ -994,7 +994,7 @@ describe("AdaptiveDateRangePicker", () => {
       .toBe("sheet")
     await waitForPopupOpacity('[data-slot="sheet-content"]')
     const sheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
     expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")

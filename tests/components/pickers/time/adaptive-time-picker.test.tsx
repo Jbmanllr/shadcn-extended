@@ -707,7 +707,7 @@ describe("AdaptiveTimePicker touch gestures, focus & coarse ergonomics", () => {
       '[data-slot="responsive-picker-frame"]',
     )!
     const innerShell = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     const columns = document.querySelector<HTMLElement>(
       '[data-slot="time-picker-columns"]',

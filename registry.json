@@ -1049,84 +1049,6 @@
       }
     },
     {
-      "name": "adaptive-alert-dialog",
-      "type": "registry:ui",
-      "title": "Adaptive Alert Dialog",
-      "description": "Responsive adaptive alert dialog across AlertDialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) with strict-lock confirmation, blocked pointer/swipe dismissal with zero drag flash, role=\"alertdialog\", WAI-ARIA Cancel initialFocus, alert-dialog-overlay reduced-motion CSS, and automatic 0 B detached handles.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "alert-dialog",
-        "button",
-        "Jbmanllr/systheme/alert-drawer-surface",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/overlays/adaptive-alert-dialog.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-alert-dialog.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "alert-dialog"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`AdaptiveAlertDialog`, `AdaptiveAlertDialogTrigger`, `AdaptiveAlertDialogContent`, `AdaptiveAlertDialogHeader`, `AdaptiveAlertDialogFooter`, `AdaptiveAlertDialogMedia`, `AdaptiveAlertDialogTitle`, `AdaptiveAlertDialogDescription`, `AdaptiveAlertDialogAction`, `AdaptiveAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, and `Button` primitives with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-breadcrumb",
-      "type": "registry:ui",
-      "title": "Adaptive Breadcrumb",
-      "description": "Responsive adaptive breadcrumb across DropdownMenu and Drawer Action Sheet by default (0 B Sheet, 0 B drill-down) with opt-in sheetSurface={actionSheetSheetSurface}, composing unmodified host Breadcrumb primitives with AdaptiveDropdownMenu and co-packaging opt-in tree-shakable useResponsiveBreadcrumbCollapse and AdaptiveBreadcrumbItems.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "breadcrumb",
-        "button",
-        "Jbmanllr/systheme/action-sheet-core",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/adaptive-dropdown-menu",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-breadcrumb.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-breadcrumb.tsx"
-        },
-        {
-          "path": "registry/core/hooks/navigation/use-responsive-breadcrumb-collapse.ts",
-          "type": "registry:hook",
-          "target": "@hooks/use-responsive-breadcrumb-collapse.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "breadcrumb"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes unmodified host `Breadcrumb*` primitives with Tier 1 `AdaptiveDropdownMenu` (`\"dropdown\"` | Drawer by default, `0 B` stock `Sheet` and `0 B` `responsive-drilldown`; pass `sheetSurface={actionSheetSheetSurface}` from `@/components/ui/action-sheet-sheet-surface` to opt into `\"sheet\"` / `\"sheet-*\"`) while preserving strict `<nav> > <ol> > <li>` DOM validity, pure-CSS `44x44px` coarse hit-area expansion on `AdaptiveBreadcrumbEllipsisTrigger`, full router `<Link>` `render` prop parity across all 3 Surfaces, and opt-in tree-shakable Breakpoint collapsing via `useResponsiveBreadcrumbCollapse` and `AdaptiveBreadcrumbItems`.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "adaptive-combobox",
       "type": "registry:ui",
       "title": "Adaptive Combobox",
@@ -1191,22 +1113,26 @@
       "name": "adaptive-command-dialog",
       "type": "registry:ui",
       "title": "Adaptive Command Dialog",
-      "description": "Responsive adaptive command dialog across Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing command-panel and Tier 1 adaptive-dialog with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (AdaptiveCommandPage*, AdaptiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
+      "description": "Responsive adaptive command dialog across stock Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing command-panel and use-adaptive-overlay with opt-in deduplicated keyboard shortcuts (keyboard-shortcut-store), in-place nested sub-pages (AdaptiveCommandPage*, AdaptiveCommandBreadcrumb), touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling (zero cmdk, zero @radix-ui/*, zero selection-commit).",
       "dependencies": [
+        "@base-ui/react",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
         "breadcrumb",
         "button",
+        "dialog",
+        "Jbmanllr/systheme/command-panel",
+        "Jbmanllr/systheme/drawer-surface",
         "Jbmanllr/systheme/keyboard-shortcut-store",
         "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/command-panel",
-        "Jbmanllr/systheme/adaptive-dialog",
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
-        "Jbmanllr/systheme/use-input-capability"
+        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/systheme/use-input-capability",
+        "Jbmanllr/systheme/use-overlay-outside-dismiss"
       ],
       "files": [
         {
@@ -1221,7 +1147,7 @@
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with Tier 1 `AdaptiveDialog` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `command-panel` (ADR-0007 `@base-ui/react/autocomplete` engine, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`, zero host `command.tsx` collision) with stock `Dialog`, `DrawerSurface`, and `useAdaptiveOverlay` (`0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` for 3-way Sheet adaptation), `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1279,7 +1205,7 @@
       "name": "adaptive-date-picker",
       "type": "registry:ui",
       "title": "Adaptive Date Picker",
-      "description": "Responsive adaptive date picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 AdaptivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+      "description": "Responsive adaptive date picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing AdaptivePickerOverlay, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
       "dependencies": [
         "@systheme/time@^0.1.0",
         "cn"
@@ -1295,7 +1221,7 @@
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
@@ -1311,7 +1237,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"`, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePickerOverlay`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"`, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1321,7 +1247,7 @@
       "name": "adaptive-date-range-picker",
       "type": "registry:ui",
       "title": "Adaptive Date Range Picker",
-      "description": "Responsive adaptive date range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing Tier 1 AdaptivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+      "description": "Responsive adaptive date range picker across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composing AdaptivePickerOverlay, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
       "dependencies": [
         "@systheme/time@^0.1.0",
         "cn",
@@ -1337,7 +1263,7 @@
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
       "files": [
@@ -1354,7 +1280,7 @@
         "date",
         "date-range"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `AdaptivePickerOverlay`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10) with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1381,7 +1307,7 @@
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/time-picker-base",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
@@ -1398,45 +1324,10 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Date & Time picker pairing `DateTimePickerBase`, `AdaptivePopover`, and `PickerTabs` over unmodified host `Popover`, `Drawer`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation), pure-CSS `0 px` `AdaptiveDateTimePickerTabs`, `STAGED_ADAPTED_COMMIT_DEFAULTS`, and zero `date-picker-base` or `use-input-capability` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Date & Time picker pairing `DateTimePickerBase`, `AdaptivePickerOverlay`, and `PickerTabs` over unmodified host `Popover`, `Drawer`, `Tabs`, `Calendar`, `Button`, and `InputGroup` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation), pure-CSS `0 px` `AdaptiveDateTimePickerTabs`, `STAGED_ADAPTED_COMMIT_DEFAULTS`, and zero `date-picker-base` or `use-input-capability` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-dialog",
-      "type": "registry:ui",
-      "title": "Adaptive Dialog",
-      "description": "Responsive adaptive dialog across Dialog and Drawer by Breakpoint (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default), wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and automatic 0 B detached handle support.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/dialog-surface",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-dialog.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "dialog"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`AdaptiveDialog`, `AdaptiveDialogTrigger`, `AdaptiveDialogContent`, `AdaptiveDialogHeader`, `AdaptiveDialogBody`, `AdaptiveDialogFooter`, `AdaptiveDialogTitle`, `AdaptiveDialogDescription`, `AdaptiveDialogClose`) wrapping unmodified host `Dialog`, `Drawer`, and `Button` primitives with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 1
       }
     },
     {
@@ -1482,7 +1373,7 @@
       "name": "adaptive-faceted-filter",
       "type": "registry:ui",
       "title": "Adaptive Faceted Filter",
-      "description": "Responsive adaptive faceted filter across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composed over FacetedFilterCore and AdaptivePopover with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate AdaptiveFilters hub slice DI.",
+      "description": "Responsive adaptive faceted filter across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) composed over FacetedFilterCore and AdaptivePickerOverlay with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate AdaptiveFilters hub slice DI.",
       "dependencies": [
         "cn"
       ],
@@ -1490,7 +1381,7 @@
         "Jbmanllr/systheme/faceted-filter",
         "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/use-input-capability",
         "Jbmanllr/systheme/selection-commit",
         "Jbmanllr/systheme/responsive-picker-frame",
@@ -1511,7 +1402,7 @@
         "filters",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `AdaptivePopover` with `0 B` stock `Sheet` by default, opt-in `sheetSurface={sheetSurface}`, and `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `AdaptiveFilters` via `SelectionCommitContext` slice DI without depending on `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `AdaptivePickerOverlay` with `0 B` stock `Sheet` by default, opt-in `sheetSurface={sheetSurface}`, and `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `AdaptiveFilters` via `SelectionCommitContext` slice DI without depending on `adaptive-filters`, `responsive-action-sheet`, `command-panel`, `use-async-facet-items`, or `use-virtual-facet-list`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1569,93 +1460,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-hover-card",
-      "type": "registry:ui",
-      "title": "Adaptive Hover Card",
-      "description": "Responsive adaptive hover card across HoverCard, Popover, and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) using 2-axis Breakpoint x Input Capability arbitration separating non-link entity cards (AdaptiveHoverCard) from link previews (AdaptiveLinkHoverCard) with zero double-tap traps.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "hover-card",
-        "Jbmanllr/systheme/popover-surface",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/overlays/adaptive-hover-card-trigger.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-hover-card-trigger.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/overlays/adaptive-hover-card.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-hover-card.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "hover-card"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `<AdaptiveHoverCard>` for non-link entity cards (defaults `responsive=\"md\"`, `coarseSurface=\"popover\"`, `<button type=\"button\">` trigger) and `<AdaptiveLinkHoverCard>` for `<a href>` link previews (defaults `responsive=\"base\"`, `coarseSurface=\"hover-card\"`, native link navigation on coarse touch; when opted into an adapted Surface, include a reachable `<a href>` inside `<AdaptiveHoverCardContent>`). Default installs bundle `0 B` stock `Sheet`; pass `sheetSurface={sheetSurface}` to opt into Sheet adaptation.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-inspector",
-      "type": "registry:ui",
-      "title": "Adaptive Inspector",
-      "description": "Responsive adaptive inspector across docked panel, Drawer, and Sheet with 9 composable parts, useAdaptiveInspector() and useAdaptiveInspectorActions() hooks, non-modal snap-point Drawer, zero-backdrop non-modal or modal Sheet, dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/adaptive-handle",
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-adaptive-overlay"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-inspector-root.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-inspector-root.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/navigation/adaptive-inspector.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-inspector.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "inspector"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`AdaptiveInspector`, `AdaptiveInspectorTrigger`, `AdaptiveInspectorContent`, `AdaptiveInspectorHeader`, `AdaptiveInspectorTitle`, `AdaptiveInspectorDescription`, `AdaptiveInspectorBody`, `AdaptiveInspectorFooter`, `AdaptiveInspectorClose`), `useAdaptiveInspector()`, and `useAdaptiveInspectorActions()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[0.3, 0.6, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {
@@ -1755,40 +1559,38 @@
       }
     },
     {
-      "name": "adaptive-popover",
+      "name": "adaptive-picker-overlay",
       "type": "registry:ui",
-      "title": "Adaptive Popover",
-      "description": "Responsive adaptive popover across Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet by default) wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and automatic 0 B detached handle safety.",
+      "title": "Adaptive Picker Overlay",
+      "description": "Internal adaptive overlay foundation for popover-backed pickers across stock Popover and Drawer (with opt-in Sheet via sheetSurface and literal 0 B Sheet and 0 B adaptive-handle by default).",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/popover-surface",
+        "popover",
         "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/use-adaptive-overlay",
         "Jbmanllr/systheme/overlay-surface-contract",
         "Jbmanllr/systheme/react-utils",
         "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/systheme/use-adaptive-overlay"
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/overlays/adaptive-popover.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/adaptive-picker-overlay.tsx",
           "type": "registry:ui",
-          "target": "@ui/adaptive-popover.tsx"
+          "target": "@ui/adaptive-picker-overlay.tsx"
         }
       ],
       "categories": [
         "responsive",
         "overlay",
-        "popover"
+        "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Defaults `modal` to `{ popover: false, drawer: true, sheet: true }` with `0 B` stock `Sheet` by default; pass `sheetSurface={sheetSurface}` to opt into 3-way Sheet adaptation. Mount `AdaptivePopoverClose` inside `AdaptivePopoverContent` whenever `modal` is enabled on the `popover` Surface, and provide `AdaptivePopoverTitle` (visible or `sr-only`) or `aria-label`/`aria-labelledby` for Drawer and Sheet Surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared adaptive Popover/Drawer/opt-in Sheet overlay foundation used exclusively by popover-backed pickers with literal `0 B` `sheet-surface` and `0 B` `adaptive-handle` by default.",
       "meta": {
         "base": "base",
-        "tier": 1
+        "tier": 2
       }
     },
     {
@@ -1846,41 +1648,6 @@
       }
     },
     {
-      "name": "adaptive-sheet",
-      "type": "registry:ui",
-      "title": "Adaptive Sheet",
-      "description": "Responsive adaptive sheet across Sheet and Drawer defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and automatic 0 B detached handle support.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/systheme/drawer-surface",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/overlays/adaptive-sheet.tsx",
-          "type": "registry:ui",
-          "target": "@ui/adaptive-sheet.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "sheet"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<AdaptiveSheet responsive={{ md: \"sheet-left\" }}>`). Adapts across `sheet-surface` and `drawer-surface` with `0 B` stock `Dialog`.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-time-picker",
       "type": "registry:ui",
       "title": "Adaptive Time Picker",
@@ -1896,7 +1663,7 @@
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/time-picker-base",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
@@ -1913,7 +1680,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `AdaptivePopover` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time picker composing `AdaptivePickerOverlay` and `TimePickerBase` over unmodified host `Popover` and `Drawer` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Tabs`, `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1938,7 +1705,7 @@
         "Jbmanllr/systheme/responsive-engine",
         "Jbmanllr/systheme/responsive-picker-frame",
         "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/adaptive-popover",
+        "Jbmanllr/systheme/adaptive-picker-overlay",
         "Jbmanllr/systheme/time-range-picker-base",
         "Jbmanllr/systheme/use-responsive-surface"
       ],
@@ -1955,63 +1722,10 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time range picker composing `AdaptivePopover`, `PickerTabs`, and `TimeRangePickerBase` over unmodified host `Popover`, `Drawer`, and `Tabs` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adaptive Wall Time range picker composing `AdaptivePickerOverlay`, `PickerTabs`, and `TimeRangePickerBase` over unmodified host `Popover`, `Drawer`, and `Tabs` primitives with `0 B` stock `Sheet` by default (pass `sheetSurface={sheetSurface}` for opt-in 3-way Sheet adaptation) and zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "alert-drawer-surface",
-      "type": "registry:ui",
-      "title": "Alert Drawer Surface Foundation",
-      "description": "Isolated non-dismissible Alert Drawer Surface module wrapping unmodified stock Drawer exclusively with role=\"alertdialog\", 4-edge swipe/outside-press/focus-out veto, Cancel-first focus, Chromium #12665 CSS, and reduced-motion alert-dialog-overlay CSS.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "drawer",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "css": {
-        "[data-slot=\"drawer-popup\"][data-ending-style]": {
-          "transition-property": "transform, opacity, filter"
-        },
-        "@media (prefers-reduced-motion: reduce)": {
-          "[data-slot=\"alert-dialog-overlay\"]": {
-            "animation": "none",
-            "animation-duration": "0s",
-            "transition": "none",
-            "transition-duration": "0s"
-          }
-        },
-        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
-          "animation": "none",
-          "animation-duration": "0s",
-          "transition-duration": "0s"
-        }
-      },
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/alert-drawer-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Alert Drawer Surface foundation wrapping unmodified stock `Drawer` and `Button` with zero `Sheet`, `Dialog`, `Popover`, `AlertDialog`, or icon dependencies. Installs the Chromium `#12665` closing fix, `prefers-reduced-motion: reduce` suppression for `alert-dialog-overlay`, and anti-flash `[data-adaptive-swapped]` CSS.",
-      "meta": {
-        "base": "base",
-        "tier": 1
       }
     },
     {
@@ -2038,6 +1752,11 @@
             "transition": "none",
             "transition-duration": "0s"
           }
+        },
+        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
+          "animation": "none",
+          "animation-duration": "0s",
+          "transition-duration": "0s"
         }
       },
       "files": [
@@ -2282,29 +2001,41 @@
       }
     },
     {
-      "name": "dialog-surface",
+      "name": "drawer-keyboard-shell",
       "type": "registry:ui",
-      "title": "Dialog Surface Foundation",
-      "description": "Isolated Dialog Surface module wrapping unmodified stock Dialog exclusively with non-modal :has(~) backdrop hiding, coarse-pointer 44x44px close hit-target CSS, reduced-motion dialog-overlay suppression, and trap-focus outside dismissal.",
+      "title": "Drawer Keyboard Shell",
+      "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
-        "button",
-        "dialog",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-overlay-outside-dismiss"
+        "drawer",
+        "Jbmanllr/systheme/runtime-primitives"
       ],
       "css": {
+        "[data-slot=\"drawer-popup\"][data-ending-style]": {
+          "transition-property": "transform, opacity, filter"
+        },
         "[data-slot=\"dialog-overlay\"]:has(~ [data-slot=\"dialog-content\"][data-non-modal])": {
+          "display": "none"
+        },
+        "[data-slot=\"sheet-overlay\"]:has(~ [data-slot=\"sheet-content\"][data-non-modal])": {
           "display": "none"
         },
         "@media (any-pointer: coarse)": {
           ":where([data-slot=\"dialog-content\"] > [data-slot=\"dialog-close\"])::after": {
+            "content": "\"\"",
+            "position": "absolute",
+            "top": "50%",
+            "left": "50%",
+            "width": "100%",
+            "height": "100%",
+            "min-width": "2.75rem",
+            "min-height": "2.75rem",
+            "transform": "translate(-50%, -50%)"
+          },
+          ":where([data-slot=\"sheet-content\"] > [data-slot=\"sheet-close\"])::after": {
             "content": "\"\"",
             "position": "absolute",
             "top": "50%",
@@ -2328,41 +2059,6 @@
           "animation": "none",
           "animation-duration": "0s",
           "transition-duration": "0s"
-        }
-      },
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/dialog-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Dialog Surface foundation wrapping unmodified stock `Dialog` and `Button` with zero `Drawer`, `Sheet`, `Popover`, or icon dependencies. Installs general-sibling `:has(~)` non-modal backdrop hiding for `dialog-overlay`, coarse-pointer 44×44 px `::after` hit targets for `dialog-close`, `prefers-reduced-motion: reduce` suppression for `dialog-overlay`, and anti-flash `[data-adaptive-swapped]` CSS.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
-      "name": "drawer-keyboard-shell",
-      "type": "registry:ui",
-      "title": "Drawer Keyboard Shell",
-      "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "drawer",
-        "Jbmanllr/systheme/runtime-primitives"
-      ],
-      "css": {
-        "[data-slot=\"drawer-popup\"][data-ending-style]": {
-          "transition-property": "transform, opacity, filter"
         }
       },
       "files": [
@@ -2492,40 +2188,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "hybrid-tooltip",
-      "type": "registry:ui",
-      "title": "Hybrid Tooltip",
-      "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse compact stock dual-modality Popover) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "tooltip",
-        "popover",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/use-input-capability"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/overlays/hybrid-tooltip.tsx",
-          "type": "registry:ui",
-          "target": "@ui/hybrid-tooltip.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "hybrid",
-        "tooltip"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `HybridTooltip` for dedicated infotips (`surface=\"auto\"` adapts by Input Capability without Drawer or Sheet; `surface=\"popover\"` forces hover + tap everywhere) and `HybridActionTooltip` for action buttons and `<a href>` links so coarse touch taps execute immediately with zero Popover interception.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {
@@ -2763,47 +2425,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "popover-surface",
-      "type": "registry:ui",
-      "title": "Popover Surface Foundation",
-      "description": "Isolated Popover Surface module wrapping unmodified stock Popover exclusively with reduced-motion styling, custom render ID syncing, and anti-flash Surface Swap CSS with zero Drawer, Sheet, or Dialog imports.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "popover",
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/runtime-primitives"
-      ],
-      "css": {
-        "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
-          "animation": "none",
-          "animation-duration": "0s",
-          "transition-duration": "0s"
-        }
-      },
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/surfaces/popover-surface.tsx",
-          "type": "registry:ui",
-          "target": "@ui/popover-surface.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal isolated Popover Surface foundation wrapping unmodified stock `Popover` and `Button` with zero `Drawer`, `Sheet`, `Dialog`, or icon dependencies. Installs anti-flash `[data-adaptive-swapped]` CSS.",
-      "meta": {
-        "base": "base",
-        "tier": 1
       }
     },
     {
@@ -3232,70 +2853,6 @@
       }
     },
     {
-      "name": "adaptive-alert-dialog-demo",
-      "type": "registry:component",
-      "title": "Adaptive Alert Dialog Demo",
-      "description": "Runnable 3-way AdaptiveAlertDialog demo showcasing destructive async confirmation with Cancel focus parity, typed-confirmation input on bottom Drawer, and detached multi-row table triggers.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "button",
-        "field",
-        "input",
-        "spinner",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-alert-dialog",
-        "Jbmanllr/systheme/adaptive-handle"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/adaptive-alert-dialog-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "alert-dialog",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating destructive async confirmation, WAI-ARIA Cancel focus parity, typed confirmation on bottom Drawer, and detached multi-row table triggers.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-breadcrumb-demo",
-      "type": "registry:component",
-      "title": "Adaptive Breadcrumb Demo",
-      "description": "Runnable AdaptiveBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven AdaptiveBreadcrumbItems collapsing and router Link render prop parity.",
-      "dependencies": [],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/systheme/action-sheet-sheet-surface",
-        "Jbmanllr/systheme/adaptive-breadcrumb"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/navigation/adaptive-breadcrumb-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "breadcrumb",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptiveBreadcrumb` and `AdaptiveBreadcrumbItems` across Drawer, Sheet, and DropdownMenu Surfaces.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "adaptive-combobox-demo",
       "type": "registry:component",
       "title": "Adaptive Combobox Demo",
@@ -3529,37 +3086,6 @@
       }
     },
     {
-      "name": "adaptive-dialog-demo",
-      "type": "registry:component",
-      "title": "Adaptive Dialog Demo",
-      "description": "Runnable 3-way AdaptiveDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.",
-      "dependencies": [],
-      "registryDependencies": [
-        "button",
-        "field",
-        "input",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-dialog"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/adaptive-dialog-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "dialog",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating 3-way Breakpoint adaptation, structured AdaptiveDialogBody scrolling, and form submission.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-dropdown-menu-demo",
       "type": "registry:component",
       "title": "Adaptive Dropdown Menu Demo",
@@ -3661,76 +3187,6 @@
       }
     },
     {
-      "name": "adaptive-hover-card-demo",
-      "type": "registry:component",
-      "title": "Adaptive Hover Card Demo",
-      "description": "Runnable 2-axis AdaptiveHoverCard and AdaptiveLinkHoverCard demo showcasing non-link entity cards alongside default native-touch and opted-in touch preview links.",
-      "dependencies": [],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-hover-card",
-        "Jbmanllr/systheme/adaptive-handle",
-        "Jbmanllr/systheme/use-input-capability",
-        "Jbmanllr/systheme/use-responsive-surface"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/adaptive-hover-card-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "hover-card",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `<AdaptiveHoverCard>` entity cards and `<AdaptiveLinkHoverCard>` default vs opted-in touch link previews.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
-      "name": "adaptive-inspector-demo",
-      "type": "registry:component",
-      "title": "Adaptive Inspector Demo",
-      "description": "Runnable canvas workspace demo of AdaptiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
-      "dependencies": [
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "field",
-        "slider",
-        "toggle-group",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-inspector",
-        "Jbmanllr/systheme/adaptive-handle"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/navigation/adaptive-inspector-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "inspector",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable canvas/map workspace showcasing AdaptiveInspector with selectable nodes, peek summary + keyboard cycleSnapPoint() toggle, inner `<Slider data-base-ui-swipe-ignore=\"\" />`, dismissible vs peek-locked modes, and detached handle switching.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "adaptive-menubar-demo",
       "type": "registry:component",
       "title": "Adaptive Menubar Demo",
@@ -3792,37 +3248,6 @@
       }
     },
     {
-      "name": "adaptive-popover-demo",
-      "type": "registry:component",
-      "title": "Adaptive Popover Demo",
-      "description": "Runnable 3-way AdaptivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
-      "dependencies": [],
-      "registryDependencies": [
-        "button",
-        "field",
-        "input",
-        "Jbmanllr/systheme/sheet-surface",
-        "Jbmanllr/systheme/adaptive-popover"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/adaptive-popover-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "popover",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `AdaptivePopover` using unmodified host `Button` and `Input` primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "adaptive-select-demo",
       "type": "registry:component",
       "title": "Adaptive Select Demo",
@@ -3853,36 +3278,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "adaptive-sheet-demo",
-      "type": "registry:component",
-      "title": "Adaptive Sheet Demo",
-      "description": "Runnable demo of AdaptiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
-      "dependencies": [],
-      "registryDependencies": [
-        "button",
-        "field",
-        "input",
-        "Jbmanllr/systheme/adaptive-sheet"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/adaptive-sheet-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "sheet",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders an interactive AdaptiveSheet profile panel.",
-      "meta": {
-        "base": "base",
-        "tier": 1
       }
     },
     {
@@ -4140,40 +3535,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "hybrid-tooltip-demo",
-      "type": "registry:component",
-      "title": "Hybrid Tooltip Demo",
-      "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn",
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "Jbmanllr/systheme/hybrid-tooltip",
-        "Jbmanllr/systheme/use-input-capability"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "hybrid",
-        "tooltip",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `HybridTooltip`, `HybridActionTooltip`, and `HybridTooltipProvider` using unmodified host `Button` primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {

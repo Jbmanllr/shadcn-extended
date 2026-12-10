@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 119 registry items across Tiers 1–3: 34 public UI components, 10 public hooks, and 34 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 101 registry items across Tiers 1–3: 26 public UI components, 10 public hooks, and 26 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -9,30 +9,27 @@ An open-source modular [Base UI](https://base-ui.com) adaptive component ecosyst
 Install any item directly via the `shadcn` CLI:
 
 ```bash
-pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog
+pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive
 ```
 
-Run the `@systheme/docs` public site, 97-component visual catalog (34 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
+Run the `@systheme/docs` public site, 89-component visual catalog (26 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (34 Public UI Components · 119 Registry Items)
+## Components (26 Public UI Components · 101 Registry Items)
 
-### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (41 items)
+### Tier 1 — Core Layout, Overlays & Shared Responsive Engine (32 items)
 
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
 - [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
 - [AlertDrawer](./docs/components/alert-drawer.mdx) (`alert-drawer`)
-- [AdaptiveDialog](./docs/components/adaptive-dialog.mdx) (`adaptive-dialog`)
-- [AdaptivePopover](./docs/components/adaptive-popover.mdx) (`adaptive-popover`)
 - [AdaptiveDropdownMenu](./docs/components/adaptive-dropdown-menu.mdx) (`adaptive-dropdown-menu`)
-- [AdaptiveSheet](./docs/components/adaptive-sheet.mdx) (`adaptive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (53 items)
+### Tier 2 — SaaS Pickers & Menus (54 items)
 
 - [AdaptiveCombobox](./docs/components/adaptive-combobox.mdx) (`adaptive-combobox`)
 - [CommandPanel](./docs/components/command-panel.mdx) (`command-panel`)
@@ -51,16 +48,11 @@ pnpm dev
 - [AdaptiveFacetedFilter](./docs/components/adaptive-faceted-filter.mdx) (`adaptive-faceted-filter`)
 - [AdaptiveFilters](./docs/components/adaptive-filters.mdx) (`adaptive-filters`)
 
-### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (25 items)
+### Tier 3 — Specialized, Contextual & Navigation Components (15 items)
 
-- [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.mdx) (`hybrid-tooltip`)
-- [AdaptiveAlertDialog](./docs/components/adaptive-alert-dialog.mdx) (`adaptive-alert-dialog`)
-- [AdaptiveHoverCard & AdaptiveLinkHoverCard](./docs/components/adaptive-hover-card.mdx) (`adaptive-hover-card`)
-- [AdaptiveBreadcrumb](./docs/components/adaptive-breadcrumb.mdx) (`adaptive-breadcrumb`)
 - [AdaptiveNavigationMenu](./docs/components/adaptive-navigation-menu.mdx) (`adaptive-navigation-menu`)
 - [AdaptiveMenubar](./docs/components/adaptive-menubar.mdx) (`adaptive-menubar`)
 - [AdaptiveActionBar](./docs/components/adaptive-action-bar.mdx) (`adaptive-action-bar`)
-- [AdaptiveInspector](./docs/components/adaptive-inspector.mdx) (`adaptive-inspector`)
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.mdx) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ScrollProgress](./docs/components/scroll-progress.mdx) (`scroll-progress`, `scroll-progress-demo`)
 

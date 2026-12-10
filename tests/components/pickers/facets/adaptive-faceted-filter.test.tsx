@@ -979,7 +979,7 @@ describe("AdaptiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-faceted-filter-part="content"]',
     )!
     const drawerInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     const drawerFrame = document.querySelector<HTMLElement>(
       "[data-responsive-picker-frame]",
@@ -1023,7 +1023,7 @@ describe("AdaptiveFacetedFilterDemo hydration and interactive smoke", () => {
     await nextFrames(4)
 
     const sheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
     expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
@@ -1075,7 +1075,7 @@ describe("AdaptiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-faceted-filter-part="content"]',
     )!
     const immDrawerInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+      '[data-slot="adaptive-picker-overlay-inner"]',
     )!
     const immDrawerFrame = document.querySelector<HTMLElement>(
       "[data-responsive-picker-frame]",

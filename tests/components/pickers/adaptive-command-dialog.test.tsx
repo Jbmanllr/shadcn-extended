@@ -708,7 +708,7 @@ describe("AdaptiveCommandDialog", () => {
     // Verify single --drawer-keyboard-inset clearance on ResponsivePickerFrame (zero double-padding on outer shell; list retains its p-1 pb-2 adapted design padding).
     drawerViewport.style.setProperty("--drawer-keyboard-inset", "180px")
     const dialogInnerEl = document.querySelector(
-      '[data-slot="adaptive-dialog-inner"]',
+      '[data-slot="adaptive-command-dialog-inner"]',
     ) as HTMLElement
     const pickerFrameEl = document.querySelector(
       "[data-responsive-picker-frame]",

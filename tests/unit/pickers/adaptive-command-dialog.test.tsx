@@ -53,7 +53,9 @@ describe("AdaptiveCommandDialog SSR, navigation, sub-pages, and manifest", () =>
       dep.replace(/^Jbmanllr\/systheme\//, ""),
     )
     expect(deps).toContain("command-panel")
-    expect(deps).toContain("adaptive-dialog")
+    expect(deps).toContain("dialog")
+    expect(deps).toContain("drawer-surface")
+    expect(deps).toContain("use-adaptive-overlay")
     expect(deps).toContain("overlay-surface-contract")
     expect(deps).toContain("responsive-picker-frame")
     expect(deps).toContain("use-input-capability")

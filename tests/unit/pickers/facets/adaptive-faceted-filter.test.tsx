@@ -731,6 +731,6 @@ describe("AdaptiveFacetedFilter SSR", () => {
     expect(deps.has("Jbmanllr/systheme/sheet-surface")).toBe(false)
     expect(deps.has("Jbmanllr/systheme/responsive-overlay")).toBe(false)
     expect(deps.has("Jbmanllr/systheme/overlay-surface-contract")).toBe(true)
-    expect(deps.has("Jbmanllr/systheme/adaptive-popover")).toBe(true)
+    expect(deps.has("Jbmanllr/systheme/adaptive-picker-overlay")).toBe(true)
   })
 })

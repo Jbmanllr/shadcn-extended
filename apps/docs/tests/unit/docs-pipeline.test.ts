@@ -523,9 +523,9 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Guides",
       "Packages",
       "Families",
-      "Overlays 8",
+      "Overlays 2",
       "Menus 3",
-      "Navigation 6",
+      "Navigation 4",
       "Layout 2",
       "Pickers 15",
     ])
