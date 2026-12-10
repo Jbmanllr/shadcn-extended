@@ -613,28 +613,38 @@ describe("AdaptiveDialog SSR & opt-in sheetSurface contract", () => {
     vi.doMock("@/components/ui/dialog-surface", async (importOriginal) => {
       const actual =
         await importOriginal<typeof import("@/components/ui/dialog-surface")>()
+      function MockDialogSurfaceRoot(props: {
+        readonly onOpenChangeComplete?: (open: boolean) => void
+        readonly children?: ReactNode
+      }) {
+        capturedDialogComplete = props.onOpenChangeComplete ?? null
+        return props.children ?? null
+      }
       return {
         ...actual,
-        DialogSurfaceRoot(props: {
-          readonly onOpenChangeComplete?: (open: boolean) => void
-          readonly children?: ReactNode
-        }) {
-          capturedDialogComplete = props.onOpenChangeComplete ?? null
-          return props.children ?? null
+        DialogSurfaceRoot: MockDialogSurfaceRoot,
+        dialogSurface: {
+          ...actual.dialogSurface,
+          Root: MockDialogSurfaceRoot,
         },
       }
     })
     vi.doMock("@/components/ui/drawer-surface", async (importOriginal) => {
       const actual =
         await importOriginal<typeof import("@/components/ui/drawer-surface")>()
+      function MockDrawerSurfaceRoot(props: {
+        readonly onOpenChangeComplete?: (open: boolean) => void
+        readonly children?: ReactNode
+      }) {
+        capturedDrawerComplete = props.onOpenChangeComplete ?? null
+        return props.children ?? null
+      }
       return {
         ...actual,
-        DrawerSurfaceRoot(props: {
-          readonly onOpenChangeComplete?: (open: boolean) => void
-          readonly children?: ReactNode
-        }) {
-          capturedDrawerComplete = props.onOpenChangeComplete ?? null
-          return props.children ?? null
+        DrawerSurfaceRoot: MockDrawerSurfaceRoot,
+        drawerSurface: {
+          ...actual.drawerSurface,
+          Root: MockDrawerSurfaceRoot,
         },
       }
     })
@@ -1050,17 +1060,24 @@ describe("AdaptiveDialog SSR & opt-in sheetSurface contract", () => {
     vi.doMock("@/components/ui/dialog-surface", async (importOriginal) => {
       const actual =
         await importOriginal<typeof import("@/components/ui/dialog-surface")>()
+      const MockDialogSurfaceRoot = (props: {
+        readonly children?: ReactNode
+      }) => <div>{props.children}</div>
+      function MockDialogSurfaceContent(props: {
+        readonly onOutsideDismissOpenChange?: unknown
+        readonly children?: ReactNode
+      }) {
+        observedOutsideHandlers.push(props.onOutsideDismissOpenChange)
+        return <div>{props.children}</div>
+      }
       return {
         ...actual,
-        DialogSurfaceRoot: (props: { readonly children?: ReactNode }) => (
-          <div>{props.children}</div>
-        ),
-        DialogSurfaceContent(props: {
-          readonly onOutsideDismissOpenChange?: unknown
-          readonly children?: ReactNode
-        }) {
-          observedOutsideHandlers.push(props.onOutsideDismissOpenChange)
-          return <div>{props.children}</div>
+        DialogSurfaceRoot: MockDialogSurfaceRoot,
+        DialogSurfaceContent: MockDialogSurfaceContent,
+        dialogSurface: {
+          ...actual.dialogSurface,
+          Root: MockDialogSurfaceRoot,
+          Content: MockDialogSurfaceContent,
         },
       }
     })
