@@ -31,16 +31,37 @@ export const BREAKPOINT_PREVIEW_WIDTH_PX: Readonly<Record<Breakpoint, number>> =
   })
 
 export type BuilderComponentCategory =
-  "overlay" | "selection" | "layout" | "special"
+  | "overlay"
+  | "menus"
+  | "navigation"
+  | "pickers"
+  | "selection"
+  | "layout"
+  | "special"
 
 export type BuilderComponentId =
   | "drawer"
+  | "drawer-keyboard-shell"
   | "sheet"
   | "dialog"
   | "popover"
   | "hover-card"
   | "alert-dialog"
   | "alert-drawer"
+  | "dropdown-menu"
+  | "context-menu"
+  | "menubar"
+  | "navigation-menu"
+  | "action-bar"
+  | "navbar"
+  | "scroll-progress"
+  | "combobox"
+  | "select"
+  | "calendar"
+  | "time-picker"
+  | "time-range-picker"
+  | "date-time-picker"
+  | "faceted-filter"
   | "accordion"
   | "tabs"
   | "card-list"
@@ -48,10 +69,32 @@ export type BuilderComponentId =
   | "split-workbench"
   | "inline-panel"
   | "command-panel"
+  | "by-input"
   | "none"
+
+export type BuilderOverlayContentId =
+  | "form"
+  | "drilldown"
+  | "menu-list"
+  | "nav-list"
+  | "command-panel"
+  | "calendar"
+  | "calendar-range"
+  | "time-picker"
+  | "time-range-picker"
+  | "date-time-picker"
+  | "faceted-filter"
+  | "combobox-inline"
+  | "bulk-actions"
 
 export type BuilderPopoverAlign = "start" | "center" | "end"
 export type BuilderTabsOrientation = "horizontal" | "vertical"
+export type BuilderActionBarPosition = "bottom" | "top"
+export type BuilderActionBarAnchor = "center" | "start" | "end"
+export type BuilderMenuSubMode = "drilldown" | "nested-drawer"
+export type BuilderNavMode = "accordion" | "drilldown" | "nested-drawer"
+export type BuilderPresetCategory =
+  "all" | "overlays" | "menus-nav" | "pickers" | "layout"
 
 export interface BuilderSlotAssignment {
   readonly component: BuilderComponentId
@@ -61,6 +104,8 @@ export interface BuilderSlotAssignment {
   readonly showCloseButton?: boolean | undefined
   readonly showFooterClose?: boolean | undefined
   readonly orientation?: BuilderTabsOrientation | undefined
+  readonly actionBarPosition?: BuilderActionBarPosition | undefined
+  readonly actionBarAnchor?: BuilderActionBarAnchor | undefined
 }
 
 export type BuilderTierEntry = BuilderSlotAssignment | null
@@ -69,6 +114,10 @@ export interface AdaptiveBuilderConfig {
   readonly tiers: Readonly<Record<Breakpoint, BuilderTierEntry>>
   readonly includeOverlaySync: boolean
   readonly includeDrilldown?: boolean | undefined
+  readonly overlayContent?: BuilderOverlayContentId | undefined
+  readonly includeStagedValue?: boolean | undefined
+  readonly menuSubMode?: BuilderMenuSubMode | undefined
+  readonly navMode?: BuilderNavMode | undefined
 }
 
 export interface BuilderComponentMeta {
@@ -85,10 +134,21 @@ export interface BuilderComponentMeta {
   readonly defaultShowCloseButton?: boolean | undefined
   readonly supportsFooterClose?: boolean | undefined
   readonly supportsOrientation?: boolean | undefined
+  readonly supportsActionBarPlacement?: boolean | undefined
+  readonly installPackages: readonly string[]
+}
+
+export interface BuilderOverlayContentMeta {
+  readonly id: BuilderOverlayContentId
+  readonly label: string
+  readonly shortLabel: string
+  readonly description: string
+  readonly supportsStagedValue: boolean
   readonly installPackages: readonly string[]
 }
 
 export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
+  // Overlays (8)
   {
     id: "drawer",
     label: "Drawer",
@@ -102,6 +162,21 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     defaultShowCloseButton: false,
     supportsFooterClose: true,
     installPackages: ["drawer", "button"],
+  },
+  {
+    id: "drawer-keyboard-shell",
+    label: "Drawer + KeyboardShell",
+    shortLabel: "Drawer (KB)",
+    category: "overlay",
+    description:
+      "Virtual-keyboard safe Drawer wrapping DrawerContent with DrawerKeyboardShell.",
+    supportsEdge: true,
+    defaultEdge: "bottom",
+    supportsSwipeHandle: true,
+    supportsCloseButton: true,
+    defaultShowCloseButton: false,
+    supportsFooterClose: true,
+    installPackages: ["drawer", "@systheme/drawer-keyboard-shell", "button"],
   },
   {
     id: "sheet",
@@ -168,6 +243,156 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     defaultEdge: "bottom",
     installPackages: ["@systheme/alert-drawer", "button"],
   },
+
+  // Menus (3)
+  {
+    id: "dropdown-menu",
+    label: "DropdownMenu",
+    shortLabel: "Dropdown",
+    category: "menus",
+    description:
+      "Stock shadcn DropdownMenu hosting shared polymorphic MenuList items.",
+    supportsEdge: false,
+    installPackages: ["dropdown-menu", "@systheme/menu-list", "button"],
+  },
+  {
+    id: "context-menu",
+    label: "ContextMenu",
+    shortLabel: "ContextMenu",
+    category: "menus",
+    description:
+      "Right-click stock shadcn ContextMenu sharing the exact same MenuList subtree.",
+    supportsEdge: false,
+    installPackages: ["context-menu", "@systheme/menu-list"],
+  },
+  {
+    id: "menubar",
+    label: "Menubar",
+    shortLabel: "Menubar",
+    category: "menus",
+    description:
+      "Desktop application Menubar (File, Edit, View) sharing polymorphic MenuList items.",
+    supportsEdge: false,
+    installPackages: ["menubar", "@systheme/menu-list"],
+  },
+
+  // Navigation (4)
+  {
+    id: "navigation-menu",
+    label: "NavigationMenu",
+    shortLabel: "NavMenu",
+    category: "navigation",
+    description:
+      "Stock shadcn NavigationMenu sharing NavSection & NavLink items with NavList.",
+    supportsEdge: false,
+    installPackages: ["navigation-menu", "@systheme/nav-list"],
+  },
+  {
+    id: "action-bar",
+    label: "ActionBar",
+    shortLabel: "ActionBar",
+    category: "navigation",
+    description:
+      "Floating selection toolbar with top/bottom position and start/center/end anchor.",
+    supportsEdge: false,
+    supportsActionBarPlacement: true,
+    installPackages: ["@systheme/action-bar", "checkbox", "label", "button"],
+  },
+  {
+    id: "navbar",
+    label: "Navbar",
+    shortLabel: "Navbar",
+    category: "navigation",
+    description:
+      "Scroll-reactive sticky/floating Navbar inside a scrollable preview viewport.",
+    supportsEdge: false,
+    installPackages: ["@systheme/navbar", "badge", "button"],
+  },
+  {
+    id: "scroll-progress",
+    label: "ScrollProgress",
+    shortLabel: "ScrollProg",
+    category: "navigation",
+    description:
+      "Synchronized scroll progress bar, ring, and chapter segments for a scrollable container.",
+    supportsEdge: true,
+    defaultEdge: "top",
+    installPackages: ["@systheme/scroll-progress"],
+  },
+
+  // Pickers & Inputs (7)
+  {
+    id: "combobox",
+    label: "Combobox",
+    shortLabel: "Combobox",
+    category: "pickers",
+    description:
+      "Stock Base UI searchable Combobox popup sharing state with combobox-inline.",
+    supportsEdge: false,
+    installPackages: ["combobox"],
+  },
+  {
+    id: "select",
+    label: "Select",
+    shortLabel: "Select",
+    category: "pickers",
+    description:
+      "Stock shadcn Select dropdown sharing the same framework selection state.",
+    supportsEdge: false,
+    installPackages: ["select"],
+  },
+  {
+    id: "calendar",
+    label: "Calendar",
+    shortLabel: "Calendar",
+    category: "pickers",
+    description:
+      "Stock shadcn inline Calendar for single or range date picking.",
+    supportsEdge: false,
+    installPackages: ["calendar"],
+  },
+  {
+    id: "time-picker",
+    label: "TimePicker",
+    shortLabel: "TimePicker",
+    category: "pickers",
+    description:
+      "Standalone Systheme TimePicker with popover columns & presets.",
+    supportsEdge: false,
+    installPackages: ["@systheme/time-picker"],
+  },
+  {
+    id: "time-range-picker",
+    label: "TimeRangePicker",
+    shortLabel: "TimeRange",
+    category: "pickers",
+    description:
+      "Standalone Systheme TimeRangePicker with paired bounds & duration badge.",
+    supportsEdge: false,
+    installPackages: ["@systheme/time-range-picker"],
+  },
+  {
+    id: "date-time-picker",
+    label: "DateTimePicker",
+    shortLabel: "DateTime",
+    category: "pickers",
+    description:
+      "Standalone Systheme DateTimePicker pairing Calendar and TimeColumns.",
+    supportsEdge: false,
+    installPackages: ["@systheme/date-time-picker"],
+  },
+  {
+    id: "faceted-filter",
+    label: "FacetedFilter",
+    shortLabel: "FacetFilter",
+    category: "pickers",
+    description:
+      "Standalone Systheme searchable multi-select FacetedFilter popover.",
+    supportsEdge: false,
+    installPackages: ["@systheme/faceted-filter"],
+  },
+
+  // Selection (2)
   {
     id: "accordion",
     label: "Accordion",
@@ -188,6 +413,8 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     supportsOrientation: true,
     installPackages: ["tabs"],
   },
+
+  // Layout (5)
   {
     id: "card-list",
     label: "Card List",
@@ -233,6 +460,18 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     supportsEdge: false,
     installPackages: ["@systheme/command-panel"],
   },
+
+  // Special (2)
+  {
+    id: "by-input",
+    label: "ByInput (Fine / Coarse)",
+    shortLabel: "ByInput",
+    category: "special",
+    description:
+      "Branches strictly by Input Capability (fine pointer vs coarse touch).",
+    supportsEdge: false,
+    installPackages: ["@systheme/by-input", "badge", "button", "kbd"],
+  },
   {
     id: "none",
     label: "Hidden (null)",
@@ -250,9 +489,136 @@ export const BUILDER_COMPONENT_BY_ID: Readonly<
   BUILDER_COMPONENT_CATALOG.map((meta) => [meta.id, meta]),
 ) as Record<BuilderComponentId, BuilderComponentMeta>
 
+export const BUILDER_OVERLAY_CONTENT_CATALOG: readonly BuilderOverlayContentMeta[] =
+  [
+    {
+      id: "form",
+      label: "Profile Form",
+      shortLabel: "Form",
+      description: "Editable Name & Role form with live state preservation.",
+      supportsStagedValue: false,
+      installPackages: [],
+    },
+    {
+      id: "drilldown",
+      label: "Drilldown (3-Level Stack)",
+      shortLabel: "Drilldown",
+      description:
+        "Multi-view useDrilldown() stack: Settings → Notifications / Security → 2FA.",
+      supportsStagedValue: false,
+      installPackages: ["@systheme/drilldown"],
+    },
+    {
+      id: "menu-list",
+      label: "MenuList (Polymorphic Menu)",
+      shortLabel: "MenuList",
+      description:
+        "MenuList with MenuSub, MenuCheckboxItem, and MenuRadioGroup synced with desktop menus.",
+      supportsStagedValue: false,
+      installPackages: ["@systheme/menu-list"],
+    },
+    {
+      id: "nav-list",
+      label: "NavList (Polymorphic Nav)",
+      shortLabel: "NavList",
+      description:
+        "NavList with NavSection & NavLink synced with desktop NavigationMenu.",
+      supportsStagedValue: false,
+      installPackages: ["@systheme/nav-list"],
+    },
+    {
+      id: "command-panel",
+      label: "CommandPanel (Palette)",
+      shortLabel: "CommandPanel",
+      description:
+        "Searchable CommandPanel embedded inside any overlay surface.",
+      supportsStagedValue: false,
+      installPackages: ["@systheme/command-panel"],
+    },
+    {
+      id: "calendar",
+      label: "Calendar (Single Date)",
+      shortLabel: "Calendar",
+      description:
+        "Stock Calendar single-date picker with optional staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["calendar"],
+    },
+    {
+      id: "calendar-range",
+      label: "Calendar (Date Range)",
+      shortLabel: "Date Range",
+      description:
+        "Stock Calendar date-range picker with optional staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["calendar"],
+    },
+    {
+      id: "time-picker",
+      label: "TimePicker (Inline Panel)",
+      shortLabel: "TimePicker",
+      description:
+        "Inline TimePickerPanel with slots and optional staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["@systheme/time-picker"],
+    },
+    {
+      id: "time-range-picker",
+      label: "TimeRangePicker (Inline Panel)",
+      shortLabel: "TimeRange",
+      description:
+        "Inline TimeRangePickerPanel with 2-click slots and optional staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["@systheme/time-range-picker"],
+    },
+    {
+      id: "date-time-picker",
+      label: "DateTimePicker (Inline Panel)",
+      shortLabel: "DateTime",
+      description:
+        "Inline DateTimePickerPanel combining Calendar + TimeSlots with staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["@systheme/date-time-picker"],
+    },
+    {
+      id: "faceted-filter",
+      label: "FacetedFilterInline",
+      shortLabel: "FacetFilter",
+      description:
+        "Embedded multi-select FacetedFilterInline with optional staged draft.",
+      supportsStagedValue: true,
+      installPackages: ["@systheme/faceted-filter"],
+    },
+    {
+      id: "combobox-inline",
+      label: "Combobox (Inline List)",
+      shortLabel: "Combobox",
+      description:
+        "Stock Base UI inline Combobox sharing selected value with desktop Combobox/Select.",
+      supportsStagedValue: true,
+      installPackages: ["combobox"],
+    },
+    {
+      id: "bulk-actions",
+      label: "Bulk Actions (Selection)",
+      shortLabel: "Bulk Actions",
+      description:
+        "Bulk selection actions pairing mobile Drawer with desktop floating ActionBar.",
+      supportsStagedValue: false,
+      installPackages: ["checkbox", "label"],
+    },
+  ] as const
+
+export const BUILDER_OVERLAY_CONTENT_BY_ID: Readonly<
+  Record<BuilderOverlayContentId, BuilderOverlayContentMeta>
+> = Object.fromEntries(
+  BUILDER_OVERLAY_CONTENT_CATALOG.map((meta) => [meta.id, meta]),
+) as Record<BuilderOverlayContentId, BuilderOverlayContentMeta>
+
 export interface AdaptiveBuilderPreset {
   readonly id: string
   readonly label: string
+  readonly category: Exclude<BuilderPresetCategory, "all">
   readonly summary: string
   readonly config: AdaptiveBuilderConfig
 }
@@ -280,13 +646,21 @@ export function createDefaultAssignment(
       : {}),
     ...(meta.supportsFooterClose ? { showFooterClose: true } : {}),
     ...(meta.supportsOrientation ? { orientation: "horizontal" as const } : {}),
+    ...(meta.supportsActionBarPlacement
+      ? {
+          actionBarPosition: "bottom" as const,
+          actionBarAnchor: "center" as const,
+        }
+      : {}),
   }
 }
 
 export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
+  // Existing 7 presets (kept in original order so ADAPTIVE_BUILDER_PRESETS[1] remains drawer-sheet-dialog)
   {
     id: "drawer-dialog",
     label: "Drawer → Dialog",
+    category: "overlays",
     summary: "Bottom Drawer on phones, centered Dialog from md.",
     config: {
       tiers: {
@@ -300,6 +674,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
   {
     id: "drawer-sheet-dialog",
     label: "Drawer → Sheet → Dialog",
+    category: "overlays",
     summary: "3-way progressive overlay: bottom Drawer, right Sheet, Dialog.",
     config: {
       tiers: {
@@ -314,6 +689,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
   {
     id: "drilldown-drawer-sheet-dialog",
     label: "Drilldown (Drawer → Sheet → Dialog)",
+    category: "overlays",
     summary:
       "Multi-view useDrilldown() stack preserved across bottom Drawer, right Sheet, and Dialog.",
     config: {
@@ -325,11 +701,13 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
       },
       includeOverlaySync: true,
       includeDrilldown: true,
+      overlayContent: "drilldown",
     },
   },
   {
     id: "drawer-popover",
     label: "Drawer → Popover",
+    category: "overlays",
     summary: "Bottom Drawer on phones, trigger-anchored Popover from md.",
     config: {
       tiers: {
@@ -343,6 +721,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
   {
     id: "accordion-tabs",
     label: "Accordion → Tabs",
+    category: "layout",
     summary: "Synced stock Accordion on mobile, stock Tabs from md.",
     config: {
       tiers: {
@@ -356,6 +735,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
   {
     id: "cards-table-split",
     label: "Cards → Table → Split",
+    category: "layout",
     summary: "Pure stateless layout switching (0 B overlay).",
     config: {
       tiers: {
@@ -370,6 +750,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
   {
     id: "alert-drawer-dialog",
     label: "AlertDrawer → AlertDialog",
+    category: "overlays",
     summary: "Non-dismissible mobile AlertDrawer to desktop AlertDialog.",
     config: {
       tiers: {
@@ -378,6 +759,236 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
         md: { component: "alert-dialog" },
       },
       includeOverlaySync: true,
+    },
+  },
+
+  // Menus & Navigation presets
+  {
+    id: "menu-list-dropdown",
+    label: "MenuList → Dropdown",
+    category: "menus-nav",
+    summary: "Shared MenuList in mobile Drawer adapting to stock DropdownMenu.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "dropdown-menu" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "menu-list",
+      menuSubMode: "drilldown",
+    },
+  },
+  {
+    id: "menu-list-context",
+    label: "MenuList → ContextMenu",
+    category: "menus-nav",
+    summary:
+      "Touch Drawer MenuList adapting to right-click ContextMenu from md.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "context-menu" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "menu-list",
+      menuSubMode: "drilldown",
+    },
+  },
+  {
+    id: "menu-list-menubar",
+    label: "MenuList → Menubar",
+    category: "menus-nav",
+    summary: "Mobile Drawer MenuList adapting to desktop Menubar from md.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "menubar" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "menu-list",
+      menuSubMode: "drilldown",
+    },
+  },
+  {
+    id: "nav-list-navigation",
+    label: "NavList → NavigationMenu",
+    category: "menus-nav",
+    summary:
+      "Polymorphic NavList in mobile Drawer adapting to desktop NavigationMenu.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "navigation-menu" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "nav-list",
+      navMode: "drilldown",
+    },
+  },
+  {
+    id: "action-bar-drawer",
+    label: "Drawer → ActionBar",
+    category: "menus-nav",
+    summary:
+      "Bulk selection Drawer on mobile adapting to floating ActionBar on desktop.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: {
+          component: "action-bar",
+          actionBarPosition: "bottom",
+          actionBarAnchor: "center",
+        },
+      },
+      includeOverlaySync: true,
+      overlayContent: "bulk-actions",
+    },
+  },
+  {
+    id: "navbar-scroll-progress",
+    label: "Navbar → ScrollProgress",
+    category: "menus-nav",
+    summary:
+      "Scroll-reactive Navbar preview adapting to synchronized ScrollProgress on wide viewports.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "navbar" },
+        lg: { component: "scroll-progress", edge: "top" },
+      },
+      includeOverlaySync: true,
+    },
+  },
+
+  // Overlay + Command Palette + Pickers presets
+  {
+    id: "command-palette",
+    label: "Command Palette (KB Drawer → Dialog)",
+    category: "overlays",
+    summary:
+      "Virtual-keyboard safe DrawerKeyboardShell hosting CommandPanel to desktop Dialog.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: {
+          component: "drawer-keyboard-shell",
+          edge: "bottom",
+          showSwipeHandle: true,
+        },
+        md: { component: "dialog" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "command-panel",
+    },
+  },
+  {
+    id: "date-picker-staged",
+    label: "Date Picker (Staged)",
+    category: "pickers",
+    summary:
+      "Calendar with useStagedValue() Apply/Cancel in mobile Drawer to desktop Popover.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "popover", edge: "bottom", align: "start" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "calendar",
+      includeStagedValue: true,
+    },
+  },
+  {
+    id: "date-time-picker",
+    label: "DateTimePicker (Staged)",
+    category: "pickers",
+    summary:
+      "Staged DateTimePicker in mobile Drawer adapting to standalone DateTimePicker.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "date-time-picker" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "date-time-picker",
+      includeStagedValue: true,
+    },
+  },
+  {
+    id: "time-range-picker",
+    label: "TimeRangePicker (Staged)",
+    category: "pickers",
+    summary:
+      "Staged TimeRangePicker in mobile Drawer adapting to standalone TimeRangePicker.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "time-range-picker" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "time-range-picker",
+      includeStagedValue: true,
+    },
+  },
+  {
+    id: "faceted-filter-staged",
+    label: "FacetedFilter (Staged)",
+    category: "pickers",
+    summary:
+      "Staged FacetedFilterInline in mobile Drawer adapting to FacetedFilter popover.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "faceted-filter" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "faceted-filter",
+      includeStagedValue: true,
+    },
+  },
+  {
+    id: "combobox-inline-popup",
+    label: "Combobox Inline → Popup",
+    category: "pickers",
+    summary:
+      "Staged inline Combobox in DrawerKeyboardShell adapting to desktop Combobox popup.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: {
+          component: "drawer-keyboard-shell",
+          edge: "bottom",
+          showSwipeHandle: true,
+        },
+        md: { component: "combobox" },
+      },
+      includeOverlaySync: true,
+      overlayContent: "combobox-inline",
+      includeStagedValue: true,
+    },
+  },
+
+  // Input Capability preset
+  {
+    id: "by-input-capability",
+    label: "ByInput (Fine ↔ Coarse)",
+    category: "layout",
+    summary:
+      "Pointer-aware fine vs coarse branching driven by Input Capability override.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "by-input" },
+      },
+      includeOverlaySync: false,
     },
   },
 ] as const
@@ -458,12 +1069,49 @@ export function edgeToSwipeDirection(
   }
 }
 
+export function resolveOverlayContent(
+  config: AdaptiveBuilderConfig,
+): BuilderOverlayContentId {
+  if (config.overlayContent !== undefined) {
+    return config.overlayContent
+  }
+  if (config.includeDrilldown) {
+    return "drilldown"
+  }
+  return "form"
+}
+
+export function componentSupportsOverlayContent(
+  component: BuilderComponentId,
+): boolean {
+  return (
+    component === "drawer" ||
+    component === "drawer-keyboard-shell" ||
+    component === "sheet" ||
+    component === "dialog" ||
+    component === "popover" ||
+    component === "hover-card"
+  )
+}
+
 export function componentSupportsDrilldown(
   component: BuilderComponentId,
 ): boolean {
   return (
-    component === "drawer" || component === "sheet" || component === "dialog"
+    component === "drawer" ||
+    component === "drawer-keyboard-shell" ||
+    component === "sheet" ||
+    component === "dialog"
   )
+}
+
+export function configSupportsOverlayContent(
+  config: AdaptiveBuilderConfig,
+): boolean {
+  return BUILDER_BREAKPOINTS.some((bp) => {
+    const entry = config.tiers[bp]
+    return entry !== null && componentSupportsOverlayContent(entry.component)
+  })
 }
 
 export function configSupportsDrilldown(
@@ -473,6 +1121,36 @@ export function configSupportsDrilldown(
     const entry = config.tiers[bp]
     return entry !== null && componentSupportsDrilldown(entry.component)
   })
+}
+
+export function configUsesDrilldown(config: AdaptiveBuilderConfig): boolean {
+  if (!configSupportsDrilldown(config)) {
+    return false
+  }
+  const content = resolveOverlayContent(config)
+  if (content === "drilldown") {
+    return true
+  }
+  if (content === "menu-list") {
+    return (config.menuSubMode ?? "drilldown") === "drilldown"
+  }
+  if (content === "nav-list") {
+    return (config.navMode ?? "drilldown") === "drilldown"
+  }
+  return false
+}
+
+export function overlayContentSupportsStagedValue(
+  content: BuilderOverlayContentId,
+): boolean {
+  return BUILDER_OVERLAY_CONTENT_BY_ID[content].supportsStagedValue
+}
+
+export function configUsesStagedValue(config: AdaptiveBuilderConfig): boolean {
+  if (!configSupportsOverlayContent(config) || !config.includeStagedValue) {
+    return false
+  }
+  return overlayContentSupportsStagedValue(resolveOverlayContent(config))
 }
 
 export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
@@ -510,6 +1188,11 @@ export function formatAssignmentSummary(
     const align = assignment.align ?? "start"
     return `${meta.shortLabel} (${side}/${align})`
   }
+  if (assignment.component === "action-bar") {
+    const position = assignment.actionBarPosition ?? "bottom"
+    const anchor = assignment.actionBarAnchor ?? "center"
+    return `${meta.shortLabel} (${position}/${anchor})`
+  }
   if (meta.supportsEdge && assignment.edge !== undefined) {
     return `${meta.shortLabel} (${assignment.edge})`
   }
@@ -524,8 +1207,11 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   if (configUsesOverlay(config) && config.includeOverlaySync) {
     pkgs.add("@systheme/use-adaptive-overlay")
   }
-  if (configSupportsDrilldown(config) && config.includeDrilldown) {
+  if (configUsesDrilldown(config)) {
     pkgs.add("@systheme/drilldown")
+  }
+  if (configUsesStagedValue(config)) {
+    pkgs.add("@systheme/use-staged-value")
   }
   if (configUsesSelection(config)) {
     pkgs.add("@systheme/use-adaptive-selection")
@@ -540,543 +1226,14 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
       pkgs.add(pkg)
     }
   }
+  if (configSupportsOverlayContent(config)) {
+    const contentMeta =
+      BUILDER_OVERLAY_CONTENT_BY_ID[resolveOverlayContent(config)]
+    for (const pkg of contentMeta.installPackages) {
+      pkgs.add(pkg)
+    }
+  }
   return `pnpm dlx shadcn@latest add ${[...pkgs].join(" ")}`
 }
 
-function renderComponentBranchJsx(
-  assignment: BuilderSlotAssignment,
-  indent: string,
-  syncOverlay: boolean,
-  useDrilldownFlow: boolean,
-): string {
-  const i1 = `${indent}  `
-  const i2 = `${indent}    `
-  const bindDrilldown =
-    useDrilldownFlow && componentSupportsDrilldown(assignment.component)
-  const rootSpread = bindDrilldown
-    ? syncOverlay
-      ? " {...drilldown.bindOverlay(overlay.root)}"
-      : " {...drilldown.bindOverlay({})}"
-    : syncOverlay
-      ? " {...overlay.root}"
-      : ""
-  const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
-  const contentSpread = syncOverlay ? " {...overlay.content}" : ""
-  const hoverCardContentSpread = syncOverlay
-    ? " {...overlay.hoverCardContent}"
-    : ""
-  switch (assignment.component) {
-    case "drawer": {
-      const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
-      const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
-      const showCloseButton = assignment.showCloseButton === true
-      const showFooterClose = assignment.showFooterClose ?? true
-      return [
-        `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
-        `${i1}<DrawerTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</DrawerTrigger>`,
-        `${i1}<DrawerContent${contentSpread}>`,
-        ...(showCloseButton
-          ? [
-              `${i2}<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>`,
-            ]
-          : []),
-        `${i2}<DrawerHeader>`,
-        `${i2}  <DrawerTitle>Edit profile</DrawerTitle>`,
-        `${i2}  <DrawerDescription>Changes sync across breakpoints.</DrawerDescription>`,
-        `${i2}</DrawerHeader>`,
-        ...(bindDrilldown
-          ? [`${i2}<div className="px-4">{drilldownContent}</div>`]
-          : []),
-        `${i2}<DrawerFooter>`,
-        ...(showFooterClose
-          ? [
-              `${i2}  <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>`,
-            ]
-          : []),
-        `${i2}  <Button>Save</Button>`,
-        `${i2}</DrawerFooter>`,
-        `${i1}</DrawerContent>`,
-        `${indent}</Drawer>`,
-      ].join("\n")
-    }
-    case "sheet": {
-      const side = assignment.edge ?? "right"
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      const showFooterClose = assignment.showFooterClose ?? true
-      return [
-        `<Sheet${rootSpread}>`,
-        `${i1}<SheetTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</SheetTrigger>`,
-        `${i1}<SheetContent${contentSpread} side="${side}"${closeProp}>`,
-        `${i2}<SheetHeader>`,
-        `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
-        `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
-        `${i2}</SheetHeader>`,
-        ...(bindDrilldown
-          ? [`${i2}<div className="px-4">{drilldownContent}</div>`]
-          : []),
-        `${i2}<SheetFooter>`,
-        ...(showFooterClose
-          ? [
-              `${i2}  <SheetClose render={<Button variant="outline" />}>Close</SheetClose>`,
-            ]
-          : []),
-        `${i2}  <Button>Save</Button>`,
-        `${i2}</SheetFooter>`,
-        `${i1}</SheetContent>`,
-        `${indent}</Sheet>`,
-      ].join("\n")
-    }
-    case "dialog": {
-      const closeProp =
-        assignment.showCloseButton === false ? " showCloseButton={false}" : ""
-      const footerCloseProp =
-        (assignment.showFooterClose ?? true) ? " showCloseButton" : ""
-      return [
-        `<Dialog${rootSpread}>`,
-        `${i1}<DialogTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Edit profile`,
-        `${i1}</DialogTrigger>`,
-        `${i1}<DialogContent${contentSpread}${closeProp}>`,
-        `${i2}<DialogHeader>`,
-        `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
-        `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
-        `${i2}</DialogHeader>`,
-        ...(bindDrilldown ? [`${i2}{drilldownContent}`] : []),
-        `${i2}<DialogFooter${footerCloseProp}>`,
-        `${i2}  <Button>Save</Button>`,
-        `${i2}</DialogFooter>`,
-        `${i1}</DialogContent>`,
-        `${indent}</Dialog>`,
-      ].join("\n")
-    }
-    case "popover": {
-      const side = assignment.edge ?? "bottom"
-      const align = assignment.align ?? "start"
-      const showFooterClose =
-        syncOverlay && (assignment.showFooterClose ?? true)
-      return [
-        `<Popover${rootSpread}>`,
-        `${i1}<PopoverTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Quick settings`,
-        `${i1}</PopoverTrigger>`,
-        `${i1}<PopoverContent${contentSpread} side="${side}" align="${align}">`,
-        `${i2}<PopoverHeader>`,
-        `${i2}  <PopoverTitle>Quick settings</PopoverTitle>`,
-        `${i2}  <PopoverDescription>Anchored to the trigger.</PopoverDescription>`,
-        `${i2}</PopoverHeader>`,
-        `${i2}<div className="mt-3 flex justify-end gap-2 border-t pt-3">`,
-        ...(showFooterClose
-          ? [
-              `${i2}  <Button variant="outline" size="sm" onClick={overlay.close}>Close</Button>`,
-            ]
-          : []),
-        `${i2}  <Button size="sm">Save</Button>`,
-        `${i2}</div>`,
-        `${i1}</PopoverContent>`,
-        `${indent}</Popover>`,
-      ].join("\n")
-    }
-    case "hover-card": {
-      const side = assignment.edge ?? "bottom"
-      const align = assignment.align ?? "start"
-      return [
-        `<HoverCard${rootSpread}>`,
-        `${i1}<HoverCardTrigger${triggerSpread} render={<Button variant="outline" />}>`,
-        `${i2}Preview project`,
-        `${i1}</HoverCardTrigger>`,
-        `${i1}<HoverCardContent${hoverCardContentSpread} side="${side}" align="${align}">`,
-        `${i2}<p className="text-sm font-medium">Systheme Studio</p>`,
-        `${i2}<p className="text-xs text-muted-foreground">Hover preview synced across breakpoints.</p>`,
-        `${i1}</HoverCardContent>`,
-        `${indent}</HoverCard>`,
-      ].join("\n")
-    }
-    case "alert-dialog":
-      return [
-        `<AlertDialog${rootSpread}>`,
-        `${i1}<AlertDialogTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
-        `${i2}Delete project`,
-        `${i1}</AlertDialogTrigger>`,
-        `${i1}<AlertDialogContent${contentSpread}>`,
-        `${i2}<AlertDialogHeader>`,
-        `${i2}  <AlertDialogTitle>Delete project?</AlertDialogTitle>`,
-        `${i2}  <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>`,
-        `${i2}</AlertDialogHeader>`,
-        `${i2}<AlertDialogFooter>`,
-        `${i2}  <AlertDialogCancel>Cancel</AlertDialogCancel>`,
-        `${i2}  <AlertDialogAction>Delete</AlertDialogAction>`,
-        `${i2}</AlertDialogFooter>`,
-        `${i1}</AlertDialogContent>`,
-        `${indent}</AlertDialog>`,
-      ].join("\n")
-    case "alert-drawer": {
-      const edge = assignment.edge ?? "bottom"
-      return [
-        `<AlertDrawer${rootSpread} edge="${edge}">`,
-        `${i1}<AlertDrawerTrigger${triggerSpread} render={<Button variant="destructive" />}>`,
-        `${i2}Delete project`,
-        `${i1}</AlertDrawerTrigger>`,
-        `${i1}<AlertDrawerContent${contentSpread} edge="${edge}">`,
-        `${i2}<AlertDrawerHeader>`,
-        `${i2}  <AlertDrawerTitle>Delete project?</AlertDrawerTitle>`,
-        `${i2}  <AlertDrawerDescription>This action cannot be undone.</AlertDrawerDescription>`,
-        `${i2}</AlertDrawerHeader>`,
-        `${i2}<AlertDrawerFooter>`,
-        `${i2}  <AlertDrawerCancel>Cancel</AlertDrawerCancel>`,
-        `${i2}  <AlertDrawerAction>Delete</AlertDrawerAction>`,
-        `${i2}</AlertDrawerFooter>`,
-        `${i1}</AlertDrawerContent>`,
-        `${indent}</AlertDrawer>`,
-      ].join("\n")
-    }
-    case "accordion":
-      return [
-        `<Accordion {...section.accordion}>`,
-        `${i1}<AccordionItem value="overview">`,
-        `${i2}<AccordionTrigger>Overview</AccordionTrigger>`,
-        `${i2}<AccordionContent>Project summary and status.</AccordionContent>`,
-        `${i1}</AccordionItem>`,
-        `${i1}<AccordionItem value="members">`,
-        `${i2}<AccordionTrigger>Members</AccordionTrigger>`,
-        `${i2}<AccordionContent>Active collaborators and roles.</AccordionContent>`,
-        `${i1}</AccordionItem>`,
-        `${indent}</Accordion>`,
-      ].join("\n")
-    case "tabs": {
-      const orientationProp =
-        assignment.orientation === "vertical" ? ' orientation="vertical"' : ""
-      return [
-        `<Tabs {...section.tabs}${orientationProp}>`,
-        `${i1}<TabsList>`,
-        `${i2}<TabsTrigger value="overview">Overview</TabsTrigger>`,
-        `${i2}<TabsTrigger value="members">Members</TabsTrigger>`,
-        `${i1}</TabsList>`,
-        `${i1}<TabsContent value="overview">Project summary and status.</TabsContent>`,
-        `${i1}<TabsContent value="members">Active collaborators and roles.</TabsContent>`,
-        `${indent}</Tabs>`,
-      ].join("\n")
-    }
-    case "card-list":
-      return [
-        `<div className="grid gap-3">`,
-        `${i1}<Card size="sm">`,
-        `${i2}<CardHeader>`,
-        `${i2}  <CardTitle>Design System</CardTitle>`,
-        `${i2}  <CardDescription>3 active milestones</CardDescription>`,
-        `${i2}</CardHeader>`,
-        `${i2}<CardFooter>Updated 2m ago</CardFooter>`,
-        `${i1}</Card>`,
-        `${indent}</div>`,
-      ].join("\n")
-    case "data-table":
-      return [
-        `<div className="overflow-x-auto rounded-lg border">`,
-        `${i1}<table className="w-full text-left text-sm">`,
-        `${i2}<thead>`,
-        `${i2}  <tr className="border-b bg-muted/40">`,
-        `${i2}    <th className="px-3 py-2 font-medium">Project</th>`,
-        `${i2}    <th className="px-3 py-2 font-medium">Status</th>`,
-        `${i2}  </tr>`,
-        `${i2}</thead>`,
-        `${i2}<tbody>`,
-        `${i2}  <tr>`,
-        `${i2}    <td className="px-3 py-2">Design System</td>`,
-        `${i2}    <td className="px-3 py-2"><Badge variant="secondary">Active</Badge></td>`,
-        `${i2}  </tr>`,
-        `${i2}</tbody>`,
-        `${i2}<tfoot>`,
-        `${i2}  <tr className="border-t bg-muted/30 text-xs text-muted-foreground">`,
-        `${i2}    <td colSpan={2} className="px-3 py-2">Showing 1 project</td>`,
-        `${i2}  </tr>`,
-        `${i2}</tfoot>`,
-        `${i1}</table>`,
-        `${indent}</div>`,
-      ].join("\n")
-    case "split-workbench":
-      return [
-        `<div className="grid grid-cols-[220px_1fr] gap-4">`,
-        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Sidebar list</CardContent></Card>`,
-        `${i1}<Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent><CardFooter>Updated 2m ago</CardFooter></Card>`,
-        `${indent}</div>`,
-      ].join("\n")
-    case "inline-panel":
-      return [
-        `<Card size="sm">`,
-        `${i1}<CardHeader>`,
-        `${i2}<CardTitle>Project settings</CardTitle>`,
-        `${i2}<CardDescription>Rendered inline with 0 B overlay.</CardDescription>`,
-        `${i1}</CardHeader>`,
-        `${i1}<CardContent>Workspace configuration fields</CardContent>`,
-        `${i1}<CardFooter>`,
-        `${i2}<Button size="sm">Save changes</Button>`,
-        `${i1}</CardFooter>`,
-        `${indent}</Card>`,
-      ].join("\n")
-    case "command-panel":
-      return [
-        `<CommandPanel items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>`,
-        `${i1}<CommandPanelInput placeholder="Jump to..." />`,
-        `${i1}<CommandPanelList>`,
-        `${i2}<CommandPanelEmpty>No matches.</CommandPanelEmpty>`,
-        `${i2}<CommandPanelCollection>`,
-        `${i2}  {(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}`,
-        `${i2}</CommandPanelCollection>`,
-        `${i1}</CommandPanelList>`,
-        `${indent}</CommandPanel>`,
-      ].join("\n")
-    case "none":
-      return "null"
-  }
-}
-
-export function generateAdaptiveRuntimeCode(
-  config: AdaptiveBuilderConfig,
-): string {
-  const usedComponents = new Set<BuilderComponentId>()
-  const explicitTiers: Array<{
-    readonly bp: Breakpoint
-    readonly assignment: BuilderSlotAssignment
-  }> = []
-
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const entry = config.tiers[bp]
-    if (entry !== null) {
-      usedComponents.add(entry.component)
-      explicitTiers.push({ bp, assignment: entry })
-    }
-  }
-
-  const hasOverlay = configUsesOverlay(config)
-  const syncOverlay = hasOverlay && config.includeOverlaySync
-  const useDrilldownFlow =
-    configSupportsDrilldown(config) && Boolean(config.includeDrilldown)
-  const hasSelection = configUsesSelection(config)
-  const usesDrawerCornerClose = explicitTiers.some(
-    ({ assignment }) =>
-      assignment.component === "drawer" && assignment.showCloseButton === true,
-  )
-  const needsButton =
-    usedComponents.has("drawer") ||
-    usedComponents.has("sheet") ||
-    usedComponents.has("dialog") ||
-    usedComponents.has("popover") ||
-    usedComponents.has("hover-card") ||
-    usedComponents.has("alert-dialog") ||
-    usedComponents.has("alert-drawer") ||
-    usedComponents.has("inline-panel")
-  const needsCard =
-    usedComponents.has("card-list") ||
-    usedComponents.has("split-workbench") ||
-    usedComponents.has("inline-panel")
-
-  const imports: string[] = [
-    ...(usesDrawerCornerClose
-      ? ['import { XIcon } from "lucide-react"', ""]
-      : []),
-    'import { Adaptive } from "@/components/ui/adaptive"',
-  ]
-
-  if (usedComponents.has("accordion")) {
-    imports.push(
-      'import {\n  Accordion,\n  AccordionContent,\n  AccordionItem,\n  AccordionTrigger,\n} from "@/components/ui/accordion"',
-    )
-  }
-  if (usedComponents.has("alert-dialog")) {
-    imports.push(
-      'import {\n  AlertDialog,\n  AlertDialogAction,\n  AlertDialogCancel,\n  AlertDialogContent,\n  AlertDialogDescription,\n  AlertDialogFooter,\n  AlertDialogHeader,\n  AlertDialogTitle,\n  AlertDialogTrigger,\n} from "@/components/ui/alert-dialog"',
-    )
-  }
-  if (usedComponents.has("alert-drawer")) {
-    imports.push(
-      'import {\n  AlertDrawer,\n  AlertDrawerAction,\n  AlertDrawerCancel,\n  AlertDrawerContent,\n  AlertDrawerDescription,\n  AlertDrawerFooter,\n  AlertDrawerHeader,\n  AlertDrawerTitle,\n  AlertDrawerTrigger,\n} from "@/components/ui/alert-drawer"',
-    )
-  }
-  if (usedComponents.has("data-table")) {
-    imports.push('import { Badge } from "@/components/ui/badge"')
-  }
-  if (needsButton) {
-    imports.push('import { Button } from "@/components/ui/button"')
-  }
-  if (needsCard) {
-    const cardParts = new Set<string>(["Card"])
-    if (usedComponents.has("card-list") || usedComponents.has("inline-panel")) {
-      cardParts.add("CardDescription")
-      cardParts.add("CardHeader")
-      cardParts.add("CardTitle")
-    }
-    if (
-      usedComponents.has("split-workbench") ||
-      usedComponents.has("inline-panel")
-    ) {
-      cardParts.add("CardContent")
-    }
-    cardParts.add("CardFooter")
-    imports.push(
-      `import {\n  ${[...cardParts].sort().join(",\n  ")},\n} from "@/components/ui/card"`,
-    )
-  }
-  if (usedComponents.has("command-panel")) {
-    imports.push(
-      'import {\n  CommandPanel,\n  CommandPanelCollection,\n  CommandPanelEmpty,\n  CommandPanelInput,\n  CommandPanelItem,\n  CommandPanelList,\n} from "@/components/ui/command-panel"',
-    )
-  }
-  if (usedComponents.has("dialog")) {
-    imports.push(
-      'import {\n  Dialog,\n  DialogContent,\n  DialogDescription,\n  DialogFooter,\n  DialogHeader,\n  DialogTitle,\n  DialogTrigger,\n} from "@/components/ui/dialog"',
-    )
-  }
-  if (usedComponents.has("drawer")) {
-    const usesDrawerClose = explicitTiers.some(
-      ({ assignment }) =>
-        assignment.component === "drawer" &&
-        ((assignment.showFooterClose ?? true) ||
-          assignment.showCloseButton === true),
-    )
-    const drawerParts = [
-      "Drawer",
-      ...(usesDrawerClose ? ["DrawerClose"] : []),
-      "DrawerContent",
-      "DrawerDescription",
-      "DrawerFooter",
-      "DrawerHeader",
-      "DrawerTitle",
-      "DrawerTrigger",
-    ]
-    imports.push(
-      `import {\n  ${drawerParts.join(",\n  ")},\n} from "@/components/ui/drawer"`,
-    )
-  }
-  if (useDrilldownFlow) {
-    imports.push(
-      'import {\n  Drilldown,\n  DrilldownTrigger,\n  DrilldownView,\n} from "@/components/ui/drilldown"',
-    )
-  }
-  if (usedComponents.has("hover-card")) {
-    imports.push(
-      'import {\n  HoverCard,\n  HoverCardContent,\n  HoverCardTrigger,\n} from "@/components/ui/hover-card"',
-    )
-  }
-  if (usedComponents.has("popover")) {
-    imports.push(
-      'import {\n  Popover,\n  PopoverContent,\n  PopoverDescription,\n  PopoverHeader,\n  PopoverTitle,\n  PopoverTrigger,\n} from "@/components/ui/popover"',
-    )
-  }
-  if (usedComponents.has("sheet")) {
-    const usesSheetClose = explicitTiers.some(
-      ({ assignment }) =>
-        assignment.component === "sheet" &&
-        (assignment.showFooterClose ?? true),
-    )
-    const sheetParts = [
-      "Sheet",
-      ...(usesSheetClose ? ["SheetClose"] : []),
-      "SheetContent",
-      "SheetDescription",
-      "SheetFooter",
-      "SheetHeader",
-      "SheetTitle",
-      "SheetTrigger",
-    ]
-    imports.push(
-      `import {\n  ${sheetParts.join(",\n  ")},\n} from "@/components/ui/sheet"`,
-    )
-  }
-  if (usedComponents.has("tabs")) {
-    imports.push(
-      'import {\n  Tabs,\n  TabsContent,\n  TabsList,\n  TabsTrigger,\n} from "@/components/ui/tabs"',
-    )
-  }
-  if (syncOverlay) {
-    imports.push(
-      'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
-    )
-  }
-  if (hasSelection) {
-    imports.push(
-      'import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"',
-    )
-  }
-  if (useDrilldownFlow) {
-    imports.push('import { useDrilldown } from "@/hooks/use-drilldown"')
-  }
-
-  const hooks: string[] = []
-  if (syncOverlay) {
-    hooks.push("  const overlay = useAdaptiveOverlay()")
-  }
-  if (hasSelection) {
-    hooks.push('  const section = useAdaptiveSelection("overview")')
-  }
-  if (useDrilldownFlow) {
-    hooks.push('  const drilldown = useDrilldown({ defaultView: "root" })')
-    hooks.push(
-      [
-        "  const drilldownContent = (",
-        "    <Drilldown controller={drilldown}>",
-        '      <DrilldownView id="root">',
-        '        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="notifications" title="Notifications" backLabel="Edit project">',
-        '        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>',
-        "      </DrilldownView>",
-        '      <DrilldownView id="quiet-hours" title="Quiet hours" backLabel="Notifications">',
-        '        <p className="px-3 text-sm text-muted-foreground">Silence non-urgent alerts overnight.</p>',
-        "      </DrilldownView>",
-        "    </Drilldown>",
-        "  )",
-      ].join("\n"),
-    )
-  }
-
-  const propLines: string[] = []
-  if (syncOverlay) {
-    propLines.push("      overlay={overlay}")
-  }
-  for (const { bp, assignment } of explicitTiers) {
-    const propName = bp === "2xl" ? '"2xl"' : bp
-    if (assignment.component === "none") {
-      if (bp === "2xl") {
-        propLines.push('      {...{ "2xl": null }}')
-      } else {
-        propLines.push(`      ${propName}={null}`)
-      }
-      continue
-    }
-    const jsx = renderComponentBranchJsx(
-      assignment,
-      "        ",
-      syncOverlay,
-      useDrilldownFlow,
-    )
-    if (bp === "2xl") {
-      propLines.push(
-        `      {...{\n        "2xl": (\n          ${jsx.replace(/\n/g, "\n  ")}\n        ),\n      }}`,
-      )
-    } else {
-      propLines.push(`      ${propName}={\n        ${jsx}\n      }`)
-    }
-  }
-
-  const adaptiveElement =
-    propLines.length === 0
-      ? "    <Adaptive />"
-      : `    <Adaptive\n${propLines.join("\n")}\n    />`
-
-  return [
-    '"use client"',
-    "",
-    ...imports,
-    "",
-    "export function AdaptiveExample() {",
-    ...(hooks.length > 0 ? [...hooks, ""] : []),
-    "  return (",
-    adaptiveElement,
-    "  )",
-    "}",
-  ].join("\n")
-}
+export { generateAdaptiveRuntimeCode } from "./adaptive-builder-codegen"

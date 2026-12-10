@@ -8,14 +8,19 @@ import { describe, expect, it } from "vitest"
 import reactRouterConfig from "../../react-router.config"
 import {
   ADAPTIVE_BUILDER_PRESETS,
+  BUILDER_COMPONENT_CATALOG,
+  BUILDER_OVERLAY_CONTENT_CATALOG,
   buildSimulatedBreakpoints,
+  createDefaultAssignment,
   generateAdaptiveRuntimeCode,
   generateInstallCommand,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   resolveBuilderCascade,
+  resolveOverlayContent,
   widthPxToBreakpoint,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
 import {
   PLAYGROUND_CATALOG,
@@ -636,5 +641,226 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(html).toContain('data-testid="adaptive-builder-live-output"')
     expect(html).not.toContain("<main")
     expect(html).not.toContain("<header")
+  })
+
+  it("exposes all 31 catalog components, 13 overlay payloads, and generates accurate TSX + CLI for menus, nav, action-bar, pickers, staged drafts, and ByInput", () => {
+    expect(BUILDER_COMPONENT_CATALOG).toHaveLength(31)
+    expect(BUILDER_OVERLAY_CONTENT_CATALOG).toHaveLength(13)
+    expect(ADAPTIVE_BUILDER_PRESETS.length).toBeGreaterThanOrEqual(16)
+
+    // MenuList -> DropdownMenu / ContextMenu / Menubar
+    const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "menu-list-dropdown",
+    )!
+    const menuDropdownCode = generateAdaptiveRuntimeCode(
+      menuDropdownPreset.config,
+    )
+    expect(menuDropdownCode).toContain("<MenuList")
+    expect(menuDropdownCode).toContain("<DropdownMenu")
+    expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
+    expect(menuDropdownCode).toContain("useDrilldown(")
+    expect(generateInstallCommand(menuDropdownPreset.config)).toContain(
+      "@systheme/menu-list",
+    )
+
+    const menuContextCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-context")!
+        .config,
+    )
+    expect(menuContextCode).toContain("<ContextMenu>")
+    expect(menuContextCode).toContain("{menuItems}")
+
+    const menuMenubarCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-menubar")!
+        .config,
+    )
+    expect(menuMenubarCode).toContain("<Menubar>")
+    expect(menuMenubarCode).toContain("<MenubarTrigger>File</MenubarTrigger>")
+
+    // NavList -> NavigationMenu
+    const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "nav-list-navigation",
+    )!
+    const navCode = generateAdaptiveRuntimeCode(navPreset.config)
+    expect(navCode).toContain('<NavList mode="drilldown"')
+    expect(navCode).toContain("<NavigationMenu")
+    expect(navCode).toContain(
+      "<NavigationMenuList>{navItems}</NavigationMenuList>",
+    )
+    expect(generateInstallCommand(navPreset.config)).toContain(
+      "@systheme/nav-list",
+    )
+
+    // ActionBar + Bulk actions
+    const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "action-bar-drawer",
+    )!
+    const actionBarCode = generateAdaptiveRuntimeCode(actionBarPreset.config)
+    expect(actionBarCode).toContain("<ActionBar")
+    expect(actionBarCode).toContain('position="bottom" anchor="center"')
+    expect(actionBarCode).toContain("{bulkActionsContent}")
+    expect(generateInstallCommand(actionBarPreset.config)).toContain(
+      "@systheme/action-bar",
+    )
+
+    // DrawerKeyboardShell + CommandPanel
+    const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "command-palette",
+    )!
+    const commandPaletteCode = generateAdaptiveRuntimeCode(
+      commandPalettePreset.config,
+    )
+    expect(commandPaletteCode).toContain("<DrawerKeyboardShell")
+    expect(commandPaletteCode).toContain("<DrawerKeyboardShellBody>")
+    expect(commandPaletteCode).toContain("{commandPalette}")
+    expect(generateInstallCommand(commandPalettePreset.config)).toContain(
+      "@systheme/drawer-keyboard-shell",
+    )
+
+    // useStagedValue with Date Picker, DateTimePicker, TimeRangePicker, FacetedFilter, Combobox
+    const stagedDatePreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "date-picker-staged",
+    )!
+    const stagedDateCode = generateAdaptiveRuntimeCode(stagedDatePreset.config)
+    expect(stagedDateCode).toContain(
+      'import { useStagedValue } from "@/hooks/use-staged-value"',
+    )
+    expect(stagedDateCode).toContain("const staged = useStagedValue(")
+    expect(stagedDateCode).toContain(
+      "const stagedOverlay = staged.bindOverlay(overlay)",
+    )
+    expect(stagedDateCode).toContain("overlay={stagedOverlay}")
+    expect(stagedDateCode).toContain("staged.discard()")
+    expect(stagedDateCode).toContain("staged.commit()")
+    expect(generateInstallCommand(stagedDatePreset.config)).toContain(
+      "@systheme/use-staged-value",
+    )
+
+    const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "combobox-inline-popup",
+    )!
+    const comboboxCode = generateAdaptiveRuntimeCode(comboboxPreset.config)
+    expect(comboboxCode).toContain("<Combobox inline open")
+    expect(comboboxCode).toContain("<ComboboxContent>")
+
+    const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "faceted-filter-staged",
+    )!
+    const facetedCode = generateAdaptiveRuntimeCode(facetedPreset.config)
+    expect(facetedCode).toContain("<FacetedFilterInline")
+    expect(facetedCode).toContain("<FacetedFilter ")
+
+    const dateTimeCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "date-time-picker")!.config,
+    )
+    expect(dateTimeCode).toContain("<DateTimePickerPanel>")
+    expect(dateTimeCode).toContain("<DateTimePickerTrigger")
+
+    const timeRangeCode = generateAdaptiveRuntimeCode(
+      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "time-range-picker")!
+        .config,
+    )
+    expect(timeRangeCode).toContain("<TimeRangePickerPanel>")
+    expect(timeRangeCode).toContain("<TimeRangePickerTrigger")
+
+    // ByInput & Navbar / ScrollProgress
+    const byInputPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "by-input-capability",
+    )!
+    const byInputCode = generateAdaptiveRuntimeCode(byInputPreset.config)
+    expect(byInputCode).toContain("<ByInput")
+    expect(generateInstallCommand(byInputPreset.config)).toContain(
+      "@systheme/by-input",
+    )
+
+    const navbarProgressPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "navbar-scroll-progress",
+    )!
+    const navbarProgressCode = generateAdaptiveRuntimeCode(
+      navbarProgressPreset.config,
+    )
+    expect(navbarProgressCode).toContain("<NavbarProvider")
+    expect(navbarProgressCode).toContain("<ScrollProgress ")
+
+    // Backward-compat: includeDrilldown: true resolves overlayContent to "drilldown"
+    expect(
+      resolveOverlayContent({
+        tiers: INITIAL_ADAPTIVE_BUILDER_CONFIG.tiers,
+        includeOverlaySync: true,
+        includeDrilldown: true,
+      }),
+    ).toBe("drilldown")
+  })
+
+  it("renders every preset and every catalog component cleanly via renderToStaticMarkup without SSR errors", () => {
+    for (const preset of ADAPTIVE_BUILDER_PRESETS) {
+      for (const bp of ["base", "md", "lg"] as const) {
+        const html = renderToStaticMarkup(
+          createElement(AdaptiveBuilderStage, {
+            config: preset.config,
+            simulationMode: "simulated",
+            simulatedBreakpoint: bp,
+          }),
+        )
+        expect(
+          html,
+          `Preset ${preset.id} at ${bp} should render live output`,
+        ).toContain('data-testid="adaptive-builder-live-output"')
+      }
+    }
+
+    for (const meta of BUILDER_COMPONENT_CATALOG) {
+      const config: AdaptiveBuilderConfig = {
+        tiers: {
+          base: createDefaultAssignment(meta.id),
+          sm: null,
+          md: null,
+          lg: null,
+          xl: null,
+          "2xl": null,
+        },
+        includeOverlaySync: true,
+      }
+      const html = renderToStaticMarkup(
+        createElement(AdaptiveBuilderStage, {
+          config,
+          simulationMode: "simulated",
+          simulatedBreakpoint: "base",
+        }),
+      )
+      expect(
+        html,
+        `Component ${meta.id} should render cleanly via SSR`,
+      ).toContain('data-testid="adaptive-builder-live-output"')
+      const tsx = generateAdaptiveRuntimeCode(config)
+      expect(tsx).toContain("export function AdaptiveExample()")
+    }
+
+    for (const payloadMeta of BUILDER_OVERLAY_CONTENT_CATALOG) {
+      const config: AdaptiveBuilderConfig = {
+        tiers: {
+          base: createDefaultAssignment("drawer"),
+          sm: null,
+          md: createDefaultAssignment("dialog"),
+          lg: null,
+          xl: null,
+          "2xl": null,
+        },
+        includeOverlaySync: true,
+        overlayContent: payloadMeta.id,
+        includeStagedValue: payloadMeta.supportsStagedValue,
+      }
+      const html = renderToStaticMarkup(
+        createElement(AdaptiveBuilderStage, {
+          config,
+          simulationMode: "simulated",
+          simulatedBreakpoint: "base",
+        }),
+      )
+      expect(
+        html,
+        `Overlay payload ${payloadMeta.id} should render cleanly via SSR`,
+      ).toContain('data-testid="adaptive-builder-live-output"')
+    }
   })
 })
