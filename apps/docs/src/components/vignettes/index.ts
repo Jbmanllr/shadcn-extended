@@ -21,7 +21,7 @@ import { VignetteFrame, VignetteSkeleton } from "./vignette-frame"
 export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
-  overlays: ["alert-drawer", "drawer-keyboard-shell"],
+  overlays: ["alert-drawer", "drawer-keyboard-shell", "drilldown"],
   menus: [
     "adaptive-context-menu",
     "adaptive-dropdown-menu",

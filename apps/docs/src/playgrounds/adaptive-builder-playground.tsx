@@ -33,6 +33,7 @@ import {
   BUILDER_BREAKPOINTS,
   BUILDER_COMPONENT_BY_ID,
   BUILDER_COMPONENT_CATALOG,
+  configSupportsDrilldown,
   configUsesOverlay,
   configUsesSelection,
   createDefaultAssignment,
@@ -130,6 +131,8 @@ export function AdaptiveBuilderPlayground({
 
   const hasOverlay = configUsesOverlay(config)
   const syncOverlay = hasOverlay && config.includeOverlaySync
+  const supportsDrilldown = configSupportsDrilldown(config)
+  const useDrilldownFlow = supportsDrilldown && Boolean(config.includeDrilldown)
   const hasSelection = configUsesSelection(config)
 
   const handleTierComponentChange = (
@@ -218,11 +221,14 @@ export function AdaptiveBuilderPlayground({
               <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                 Adaptive Composer Studio
               </h1>
-              {!syncOverlay && !hasSelection ? (
+              {!syncOverlay && !useDrilldownFlow && !hasSelection ? (
                 <Badge variant="outline">0 B overlay hook</Badge>
               ) : null}
               {syncOverlay ? (
                 <Badge variant="secondary">useAdaptiveOverlay()</Badge>
+              ) : null}
+              {useDrilldownFlow ? (
+                <Badge variant="secondary">useDrilldown()</Badge>
               ) : null}
               {hasSelection ? (
                 <Badge variant="secondary">useAdaptiveSelection()</Badge>
@@ -247,6 +253,27 @@ export function AdaptiveBuilderPlayground({
                   <span>
                     Sync open state (
                     <code className="font-mono">useAdaptiveOverlay</code>)
+                  </span>
+                </label>
+              ) : null}
+
+              {supportsDrilldown ? (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.includeDrilldown)}
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setConfig((prev) => ({
+                        ...prev,
+                        includeDrilldown: checked,
+                      }))
+                    }}
+                    className="size-3.5 accent-primary"
+                  />
+                  <span>
+                    Multi-view Drilldown (
+                    <code className="font-mono">useDrilldown</code>)
                   </span>
                 </label>
               ) : null}
@@ -521,19 +548,31 @@ export function AdaptiveBuilderPlayground({
                       {meta.supportsCloseButton ? (
                         <button
                           type="button"
-                          title="Toggle corner close button (showCloseButton)"
+                          title={
+                            explicit.component === "drawer"
+                              ? "Toggle corner close button (DrawerClose)"
+                              : "Toggle corner close button (showCloseButton)"
+                          }
                           aria-label={`Corner close button at ${bp}`}
-                          aria-pressed={explicit.showCloseButton ?? true}
+                          aria-pressed={
+                            explicit.showCloseButton ??
+                            meta.defaultShowCloseButton ??
+                            true
+                          }
                           onClick={() => {
                             handleTierPatch(bp, {
                               showCloseButton: !(
-                                explicit.showCloseButton ?? true
+                                explicit.showCloseButton ??
+                                meta.defaultShowCloseButton ??
+                                true
                               ),
                             })
                           }}
                           className={cn(
                             "flex-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors",
-                            (explicit.showCloseButton ?? true)
+                            (explicit.showCloseButton ??
+                              meta.defaultShowCloseButton ??
+                              true)
                               ? "border-primary/60 bg-primary/10 text-foreground"
                               : "border-border bg-card text-muted-foreground hover:text-foreground",
                           )}

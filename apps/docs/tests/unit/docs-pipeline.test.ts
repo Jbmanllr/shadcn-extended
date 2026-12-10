@@ -523,7 +523,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Guides",
       "Packages",
       "Families",
-      "Overlays 2",
+      "Overlays 3",
       "Menus 3",
       "Navigation 4",
       "Layout 2",
@@ -701,8 +701,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(101)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(26)
+    expect(CATALOG_ITEMS).toHaveLength(104)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(27)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -892,7 +892,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 26 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 27 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([

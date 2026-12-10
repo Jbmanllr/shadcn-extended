@@ -176,7 +176,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 2 (/components): 89-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
+  it("Journey 2 (/components): 90-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
     const session = await createMonitoredPage(browser, { grantClipboard: true })
     try {
       const { page } = session
@@ -194,7 +194,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         { inspectBodies: true },
       )
 
-      // Default view shows all 89 items with adaptive-dropdown-menu visible
+      // Default view shows all 90 items with adaptive-dropdown-menu visible
       await expect
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(UNIFIED_COUNTS.total)
@@ -208,7 +208,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         label: "Catalog (/components)",
       })
 
-      // Source filtering: Extended (26) / Stock (63) / All (89)
+      // Source filtering: Extended (27) / Stock (63) / All (90)
       const sourceGroup = page.locator('[aria-label="Filter by source"]')
       await sourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
       await expect
@@ -258,7 +258,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Adaptive Select")
 
-      // Query prose unique to @systheme/time/dst (not in 89-item component/family catalog) to verify /api/search.json
+      // Query prose unique to @systheme/time/dst (not in 90-item component/family catalog) to verify /api/search.json
       await searchInput.fill("TimeClip")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
@@ -272,7 +272,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchDialog.waitFor({ state: "hidden" })
 
       // Live 5-style swap with CLS = 0 (counting click-driven input shifts outside
-      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 89 items
+      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 90 items
       const readStableGeometry = () =>
         page.evaluate(() => {
           const snap = (selector: string) => {

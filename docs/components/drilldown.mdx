@@ -1,0 +1,317 @@
+---
+title: Drilldown
+description: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, focus restoration, and level-by-level Escape/Back popping.
+component: drilldown
+related:
+  - adaptive
+  - drawer-keyboard-shell
+  - alert-drawer
+playground: /playgrounds/adaptive
+status: new
+---
+
+<ComponentPreview name="drilldown-demo" />
+
+Try toggling multi-view drilldown across `Drawer`, `Sheet`, and `Dialog` breakpoints with live TSX code generation in the [Adaptive Composer Studio](/playgrounds/adaptive).
+
+## When to use
+
+### Use when
+
+- You need multi-level navigation stacks (such as Settings → Notifications → Quiet Hours) inside unmodified stock `Dialog`, `Sheet`, or `Drawer` overlays, or inline inside a `Card` with zero overlay overhead.
+- You want `Escape` and Android Back (`close-watcher`) to pop one level at a time while `depth > 0`, closing the host overlay only when already at the root view (`depth === 0`), and automatically resetting the stack after exit.
+- You pair with `<Adaptive overlay={overlay} />` and `useAdaptiveOverlay()` so live **Surface Swaps** across **Breakpoints** preserve the active drilldown depth and sub-view.
+
+### Avoid when
+
+- You are building a non-dismissible destructive confirmation with `AlertDialog` or `AlertDrawer`—those confirmation surfaces are intentionally excluded from `Drilldown` so critical alerts stay flat, single-step prompts.
+- You only have sibling sections at a single level—use stock `Tabs` or `Accordion` synced with `useAdaptiveSelection()` instead.
+
+## Installation
+
+<InstallTabs name="drilldown" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- Wraps only stock `@/components/ui/button` and the standalone [`use-drilldown`](/docs/guides/hooks#use-drilldown) hook—zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies.
+
+Runnable demo:
+
+<InstallTabs name="drilldown-demo" />
+
+## Usage
+
+### Adaptive Multi-Surface Stack (`Drawer` → `Sheet` → `Dialog`)
+
+Pair `useDrilldown()` with `useAdaptiveOverlay()` and `<Adaptive overlay={overlay} />`. Wrap `overlay.root` with `drilldown.bindOverlay(overlay.root)` on `Drawer`, `Sheet`, and `Dialog` so `Escape` and Android Back pop one level at `depth > 0`, live **Surface Swaps** keep the current view and stack depth, and closing resets back to `"root"` once the exit animation finishes:
+
+```tsx
+"use client"
+
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/drilldown"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+
+type SettingsView = "root" | "notifications" | "quiet-hours"
+
+export function AdaptiveDrilldownSettings() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer", sm: "sheet", lg: "dialog" },
+  })
+  const drilldown = useDrilldown<SettingsView>({ defaultView: "root" })
+  const rootProps = drilldown.bindOverlay(overlay.root)
+
+  const body = (
+    <Drilldown controller={drilldown}>
+      <DrilldownView id="root">
+        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView
+        id="notifications"
+        title="Notifications"
+        backLabel="Settings"
+      >
+        <DrilldownTrigger to="quiet-hours">Quiet Hours</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView
+        id="quiet-hours"
+        title="Quiet Hours"
+        backLabel="Notifications"
+      >
+        <p className="px-3 text-sm text-muted-foreground">
+          Silence non-urgent alerts overnight.
+        </p>
+      </DrilldownView>
+    </Drilldown>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...rootProps} swipeDirection="down" showSwipeHandle>
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Open settings
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Settings</DrawerTitle>
+            </DrawerHeader>
+            <div className="p-4 pt-2">{body}</div>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...rootProps}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Open settings
+          </SheetTrigger>
+          <SheetContent {...overlay.content} side="right">
+            <SheetHeader>
+              <SheetTitle>Settings</SheetTitle>
+            </SheetHeader>
+            <div className="px-4 pb-4">{body}</div>
+          </SheetContent>
+        </Sheet>
+      }
+      lg={
+        <Dialog {...rootProps}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Open settings
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogHeader>
+              <DialogTitle>Settings</DialogTitle>
+            </DialogHeader>
+            {body}
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+### Single Stock Overlay (`Dialog`, `Sheet`, or `Drawer`)
+
+`drilldown.bindOverlay()` uses a structural prop contract (`onOpenChange` + `onOpenChangeComplete`), so it works identically on a standalone stock `Dialog`, `Sheet`, or `Drawer` without `useAdaptiveOverlay()`:
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/drilldown"
+import { useDrilldown } from "@/hooks/use-drilldown"
+
+export function DialogDrilldown() {
+  const [open, setOpen] = useState(false)
+  const drilldown = useDrilldown({ defaultView: "root" })
+
+  return (
+    <Dialog {...drilldown.bindOverlay({ open, onOpenChange: setOpen })}>
+      <DialogTrigger render={<Button variant="outline" />}>
+        Preferences
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Preferences</DialogTitle>
+        </DialogHeader>
+        <Drilldown controller={drilldown}>
+          <DrilldownView id="root">
+            <DrilldownTrigger to="billing">Billing</DrilldownTrigger>
+          </DrilldownView>
+          <DrilldownView id="billing" title="Billing" backLabel="Preferences">
+            <p className="px-3 text-sm text-muted-foreground">
+              Manage plan and invoices.
+            </p>
+          </DrilldownView>
+        </Drilldown>
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+### Inline Without an Overlay
+
+Omit `controller` to let `<Drilldown>` manage its own internal stack inside a `Card` or sidebar pane with zero overlay primitives:
+
+```tsx
+"use client"
+
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/drilldown"
+
+export function InlineSettingsCard() {
+  return (
+    <Card>
+      <CardContent className="p-3">
+        <Drilldown defaultView="root">
+          <DrilldownView id="root">
+            <DrilldownTrigger to="team">Team access</DrilldownTrigger>
+          </DrilldownView>
+          <DrilldownView id="team" title="Team access" backLabel="All settings">
+            <p className="px-3 text-sm text-muted-foreground">
+              Invite collaborators and assign roles.
+            </p>
+          </DrilldownView>
+        </Drilldown>
+      </CardContent>
+    </Card>
+  )
+}
+```
+
+## API Reference
+
+### `Drilldown`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownProps"
+/>
+
+### `DrilldownView`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownViewProps"
+/>
+
+### `DrilldownBack`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownBackProps"
+/>
+
+### `DrilldownTrigger`
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownTriggerProps"
+/>
+
+### `useDrilldown`
+
+<auto-type-table
+  path="registry/core/hooks/use-drilldown.ts"
+  name="UseDrilldownOptions"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-drilldown.ts"
+  name="UseDrilldownResult"
+/>
+
+## Accessibility & Keyboard Interactions
+
+| Key / Interaction           | Behavior                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Escape` / Android Back     | When bound via `bindOverlay()`, cancels overlay dismissal and pops 1 level while `depth > 0`; closes overlay at `depth === 0`. |
+| Forward navigation (`push`) | Moves focus to the active `<DrilldownBack>` button (or the active `<DrilldownView>` when no back button is rendered).          |
+| Back navigation (`pop`)     | Restores focus to the originating `<DrilldownTrigger>` (or matching `[data-drilldown-trigger-to]` fallback).                   |
+| Touch & RTL                 | `<DrilldownTrigger>` and `<DrilldownBack>` enforce `min-h-11` coarse-pointer targets and mirror chevrons in RTL layouts.       |
+
+## Source
+
+<ComponentSource name="drilldown" />
+
+## Related
+
+<RelatedComponents />

@@ -6,6 +6,7 @@ related:
   - by-input
   - drawer-keyboard-shell
   - alert-drawer
+  - drilldown
 status: new
 ---
 
@@ -120,7 +121,7 @@ export function EditProfileOverlay() {
 }
 ```
 
-Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, or use `<AlertDrawer>` for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
 
 Key patterns for Case 2 stock overlays:
 

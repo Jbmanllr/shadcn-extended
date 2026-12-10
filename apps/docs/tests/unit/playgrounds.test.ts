@@ -537,6 +537,89 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     expect(closeOptionsCode).toContain("<DialogFooter>")
     expect(closeOptionsCode).not.toContain("<DialogFooter showCloseButton>")
+    expect(closeOptionsCode).not.toContain("XIcon")
+
+    // Drawer corner X toggle (showCloseButton: true) emits XIcon + DrawerClose
+    const drawerCornerCloseConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: {
+          component: "drawer",
+          edge: "bottom",
+          showSwipeHandle: true,
+          showCloseButton: true,
+          showFooterClose: false,
+        },
+        sm: null,
+        md: null,
+        lg: null,
+        xl: null,
+        "2xl": null,
+      },
+      includeOverlaySync: true,
+    }
+    const drawerCornerCloseCode = generateAdaptiveRuntimeCode(
+      drawerCornerCloseConfig,
+    )
+    expect(drawerCornerCloseCode).toContain(
+      'import { XIcon } from "lucide-react"',
+    )
+    expect(drawerCornerCloseCode).toContain("DrawerClose")
+    expect(drawerCornerCloseCode).toContain(
+      '<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
+    )
+
+    // Multi-view Drilldown preset & codegen
+    const drilldownPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "drilldown-drawer-sheet-dialog",
+    )!
+    expect(drilldownPreset).toBeDefined()
+    expect(drilldownPreset.label).toBe("Drilldown (Drawer → Sheet → Dialog)")
+    expect(drilldownPreset.config.includeOverlaySync).toBe(true)
+    expect(drilldownPreset.config.includeDrilldown).toBe(true)
+
+    const drilldownCode = generateAdaptiveRuntimeCode(drilldownPreset.config)
+    expect(drilldownCode).toContain(
+      'import { useDrilldown } from "@/hooks/use-drilldown"',
+    )
+    expect(drilldownCode).toContain("useDrilldown(")
+    expect(drilldownCode).toContain("{...drilldown.bindOverlay(overlay.root)}")
+    expect(drilldownCode).toContain("<Drilldown controller={drilldown}>")
+    expect(drilldownCode).toContain('<DrilldownView id="root">')
+    expect(drilldownCode).toContain(
+      '<DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>',
+    )
+    expect(drilldownCode).toContain(
+      '<DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>',
+    )
+    expect(generateInstallCommand(drilldownPreset.config)).toContain(
+      "@systheme/drilldown",
+    )
+
+    // AlertDialog & AlertDrawer are NEVER bound to drilldown even when includeDrilldown is true
+    const mixedAlertDrilldownConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        base: { component: "alert-drawer", edge: "bottom" },
+        sm: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        md: { component: "alert-dialog" },
+        lg: null,
+        xl: null,
+        "2xl": null,
+      },
+      includeOverlaySync: true,
+      includeDrilldown: true,
+    }
+    const mixedAlertCode = generateAdaptiveRuntimeCode(
+      mixedAlertDrilldownConfig,
+    )
+    expect(mixedAlertCode).toContain(
+      '<Drawer {...drilldown.bindOverlay(overlay.root)} swipeDirection="down" showSwipeHandle>',
+    )
+    expect(mixedAlertCode).toContain(
+      '<AlertDrawer {...overlay.root} edge="bottom">',
+    )
+    expect(mixedAlertCode).toContain("<AlertDialog {...overlay.root}>")
+    expect(mixedAlertCode).not.toContain("<AlertDrawer {...drilldown.")
+    expect(mixedAlertCode).not.toContain("<AlertDialog {...drilldown.")
   })
 
   it("renders AdaptiveBuilderPlayground cleanly without router context and without extra landmarks", () => {

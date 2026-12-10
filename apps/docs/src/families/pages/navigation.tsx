@@ -437,7 +437,7 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
       "Production services, edge routing latency, and design-system builds are operating within nominal bounds.",
     Icon: LayoutDashboardIcon,
     metrics: [
-      { label: "Active primitives", value: "63 stock · 26 extended" },
+      { label: "Active primitives", value: "63 stock · 27 extended" },
       { label: "Visual styles", value: "Nova · Vega · Maia · Lyra · Mira" },
     ],
   },

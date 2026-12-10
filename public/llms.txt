@@ -26,7 +26,7 @@
 - [Alert Drawer](https://github.com/Jbmanllr/systheme/blob/main/docs/components/alert-drawer.mdx): Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity. (`alert-drawer`)
 - [ByInput](https://github.com/Jbmanllr/systheme/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
 - [Drawer Keyboard Shell](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
-- [Drilldown](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drilldown.md): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
+- [Drilldown](https://github.com/Jbmanllr/systheme/blob/main/docs/components/drilldown.mdx): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
 
 ## Tier 2 Component Documentation
 

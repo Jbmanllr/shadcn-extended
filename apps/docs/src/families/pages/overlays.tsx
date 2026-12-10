@@ -539,8 +539,8 @@ export default function OverlaysFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={2}
-        description="Additive stock Drawer bricks (AlertDrawer and DrawerKeyboardShell). Pair <Adaptive overlay={overlay}> with useAdaptiveOverlay() to compose unmodified stock Dialog, Drawer, Sheet, Popover, AlertDialog, and HoverCard—or <ByInput> for Tooltip and Popover—across Breakpoints and Input Capabilities."
+        count={3}
+        description="Additive overlay bricks (AlertDrawer, DrawerKeyboardShell, and Drilldown). Pair <Adaptive overlay={overlay}> with useAdaptiveOverlay() and useDrilldown() to compose unmodified stock Dialog, Drawer, Sheet, Popover, AlertDialog, and HoverCard—or <ByInput> for Tooltip and Popover—across Breakpoints and Input Capabilities."
       >
         <FamilyShowcaseCard slug="alert-drawer">
           <ExtendedDemoCanvas name="alert-drawer" />
@@ -548,6 +548,10 @@ export default function OverlaysFamilyPage() {
 
         <FamilyShowcaseCard slug="drawer-keyboard-shell">
           <ExtendedDemoCanvas name="drawer-keyboard-shell" />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="drilldown" fullWidth>
+          <ExtendedDemoCanvas name="drilldown" />
         </FamilyShowcaseCard>
       </FamilySection>
 

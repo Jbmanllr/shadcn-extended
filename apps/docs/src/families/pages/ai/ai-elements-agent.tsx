@@ -175,7 +175,7 @@ const CHAIN_JSON_SNIPPET = [
 ].join("\n")
 
 const TOOL_CHECK_OUTPUT = [
-  "registry:check passed (26 extended, 63 stock Base UI primitives).",
+  "registry:check passed (27 extended, 63 stock Base UI primitives).",
   "Zero forbidden dependencies detected in package manifests or source.",
 ].join("\n")
 

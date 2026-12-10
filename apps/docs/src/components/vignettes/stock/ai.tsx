@@ -182,7 +182,7 @@ const STOCK_AI_VIGNETTES: Readonly<
           <span className="font-mono text-muted-foreground">✓</span>
         </div>
         <div className="flex items-center justify-between text-muted-foreground">
-          <span>Verify 89 vignettes</span>
+          <span>Verify 90 vignettes</span>
           <span className="font-mono">✓</span>
         </div>
       </div>

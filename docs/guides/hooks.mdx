@@ -1,9 +1,9 @@
 ---
 title: Standalone Hooks
-description: Reference for all 10 standalone public hooks across responsive surfaces, stock composition, input capability, facets, scroll, and keyboard insets.
+description: Reference for all 11 standalone public hooks across responsive surfaces, overlays, drilldown stacks, input capability, facets, scroll, and keyboard.
 ---
 
-`shadcn-systheme` exports **10 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **11 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                          | Tier   | Responsibility                                                                                        |
 | ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -11,6 +11,7 @@ description: Reference for all 10 standalone public hooks across responsive surf
 | `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`      |
 | `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays |
 | `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                |
+| `use-drilldown`               | Tier 1 | Overlay-agnostic navigation stack controller with `bindOverlay()` Escape/Back interception            |
 | `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
 | `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
 | `use-virtual-facet-list`      | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options                   |
@@ -234,6 +235,44 @@ Need custom `onValueChange` handlers or `multiple` overrides? Use `section.getAc
 <auto-type-table
   path="registry/core/hooks/use-adaptive-selection.ts"
   name="UseAdaptiveSelectionResult"
+/>
+
+---
+
+## `use-drilldown`
+
+Manages controlled or uncontrolled multi-level view stacks (`push`, `pop`, `popTo`, `reset`, `depth`, `direction`) with trigger focus restoration and structural `bindOverlay()` composition for unmodified stock `Dialog`, `Sheet`, and `Drawer` roots (or `useAdaptiveOverlay().root`). Intercepts `Escape` and Android Back (`close-watcher`) to pop one level when `depth > 0`, lets `depth === 0` close the overlay normally, and resets back to root after exit completes (`resetOnClose: true` by default). Pairs with [`<Drilldown>`](/docs/components/drilldown) or custom view renderers; `AlertDialog` and `AlertDrawer` are intentionally excluded.
+
+<InstallTabs name="use-drilldown" />
+
+```tsx
+"use client"
+
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
+
+export function useSettingsDrilldown() {
+  const overlay = useAdaptiveOverlay()
+  const drilldown = useDrilldown<"root" | "notifications" | "quiet-hours">({
+    defaultView: "root",
+  })
+
+  return {
+    overlay,
+    drilldown,
+    rootProps: drilldown.bindOverlay(overlay.root),
+  }
+}
+```
+
+<auto-type-table
+  path="registry/core/hooks/use-drilldown.ts"
+  name="UseDrilldownOptions"
+/>
+
+<auto-type-table
+  path="registry/core/hooks/use-drilldown.ts"
+  name="UseDrilldownResult"
 />
 
 ---

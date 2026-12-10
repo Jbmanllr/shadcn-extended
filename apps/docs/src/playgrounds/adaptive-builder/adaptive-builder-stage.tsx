@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { CheckCircle2Icon, ShieldAlertIcon, SparklesIcon } from "lucide-react"
+import {
+  CheckCircle2Icon,
+  ShieldAlertIcon,
+  SparklesIcon,
+  XIcon,
+} from "lucide-react"
 
 import {
   Accordion,
@@ -70,6 +75,11 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/drilldown"
+import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -95,14 +105,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+import { useDrilldown } from "@/hooks/use-drilldown"
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
   BUILDER_BREAKPOINTS,
   buildSimulatedBreakpoints,
+  configSupportsDrilldown,
   configUsesOverlay,
   configUsesSelection,
   edgeToSwipeDirection,
@@ -237,11 +250,123 @@ function OverlayFormBody({
   )
 }
 
+type BuilderDrilldownView = "root" | "notifications" | "quiet-hours"
+
+interface OverlayDrilldownBodyProps {
+  readonly drilldown: ReturnType<typeof useDrilldown<BuilderDrilldownView>>
+  readonly formBody: ReactNode
+  readonly pushEnabled: boolean
+  readonly onPushEnabledChange: (checked: boolean) => void
+  readonly quietEnabled: boolean
+  readonly onQuietEnabledChange: (checked: boolean) => void
+  readonly syncOverlay: boolean
+  readonly activeBreakpoint: Breakpoint
+  readonly explicitOverlayBreakpoints: readonly Breakpoint[]
+  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
+}
+
+function OverlayDrilldownBody({
+  drilldown,
+  formBody,
+  pushEnabled,
+  onPushEnabledChange,
+  quietEnabled,
+  onQuietEnabledChange,
+  syncOverlay,
+  activeBreakpoint,
+  explicitOverlayBreakpoints,
+  onSwitchBreakpoint,
+}: OverlayDrilldownBodyProps) {
+  const breakpointSwapper =
+    onSwitchBreakpoint !== undefined &&
+    explicitOverlayBreakpoints.length > 1 ? (
+      <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-2.5">
+        <span className="text-xs font-medium text-foreground">
+          {syncOverlay
+            ? "Swap breakpoint (preserves drilldown depth):"
+            : "Swap breakpoint while open:"}
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {explicitOverlayBreakpoints.map((bp) => (
+            <Button
+              key={bp}
+              size="xs"
+              variant={bp === activeBreakpoint ? "default" : "outline"}
+              onClick={() => {
+                onSwitchBreakpoint(bp)
+              }}
+            >
+              {bp}
+            </Button>
+          ))}
+        </div>
+      </div>
+    ) : null
+
+  return (
+    <Drilldown controller={drilldown}>
+      <DrilldownView id="root">
+        {formBody}
+        <div className="border-t border-border pt-2">
+          <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
+        </div>
+      </DrilldownView>
+
+      <DrilldownView
+        id="notifications"
+        title="Notifications"
+        description="Configure alert channels for this project."
+        backLabel="Edit project"
+      >
+        <div className="flex flex-col gap-2 py-1">
+          <div className="flex min-h-11 items-center justify-between gap-3 px-2">
+            <Label htmlFor="adaptive-builder-push-alerts">Push alerts</Label>
+            <Switch
+              id="adaptive-builder-push-alerts"
+              checked={pushEnabled}
+              onCheckedChange={onPushEnabledChange}
+            />
+          </div>
+          <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
+          {breakpointSwapper}
+        </div>
+      </DrilldownView>
+
+      <DrilldownView
+        id="quiet-hours"
+        title="Quiet hours"
+        description="Silence non-urgent alerts overnight."
+        backLabel="Notifications"
+      >
+        <div className="flex flex-col gap-2 py-1">
+          <div className="flex min-h-11 items-center justify-between gap-3 px-2">
+            <Label htmlFor="adaptive-builder-quiet-hours">
+              Mute after 22:00
+            </Label>
+            <Switch
+              id="adaptive-builder-quiet-hours"
+              checked={quietEnabled}
+              onCheckedChange={onQuietEnabledChange}
+            />
+          </div>
+          {breakpointSwapper}
+        </div>
+      </DrilldownView>
+    </Drilldown>
+  )
+}
+
 function renderStageBranch(
   assignment: BuilderSlotAssignment,
   ctx: {
     readonly overlay: ReturnType<typeof useAdaptiveOverlay>
     readonly syncOverlay: boolean
+    readonly drilldown: ReturnType<typeof useDrilldown<BuilderDrilldownView>>
+    readonly useDrilldownFlow: boolean
+    readonly pushEnabled: boolean
+    readonly onPushEnabledChange: (checked: boolean) => void
+    readonly quietEnabled: boolean
+    readonly onQuietEnabledChange: (checked: boolean) => void
     readonly section: ReturnType<typeof useAdaptiveSelection<string>>
     readonly projectName: string
     readonly onProjectNameChange: (value: string) => void
@@ -256,8 +381,11 @@ function renderStageBranch(
     readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
   },
 ): ReactNode {
-  const { overlay, syncOverlay, section } = ctx
+  const { overlay, syncOverlay, drilldown, useDrilldownFlow, section } = ctx
   const rootProps = syncOverlay ? overlay.root : {}
+  const drilldownRootProps = useDrilldownFlow
+    ? drilldown.bindOverlay(rootProps)
+    : rootProps
   const triggerProps = syncOverlay ? overlay.trigger : {}
   const contentProps = syncOverlay ? overlay.content : {}
   const hoverCardContentProps = syncOverlay ? overlay.hoverCardContent : {}
@@ -273,6 +401,22 @@ function renderStageBranch(
       onSwitchBreakpoint={ctx.onSwitchBreakpoint}
     />
   )
+  const overlayBody = useDrilldownFlow ? (
+    <OverlayDrilldownBody
+      drilldown={drilldown}
+      formBody={formBody}
+      pushEnabled={ctx.pushEnabled}
+      onPushEnabledChange={ctx.onPushEnabledChange}
+      quietEnabled={ctx.quietEnabled}
+      onQuietEnabledChange={ctx.onQuietEnabledChange}
+      syncOverlay={syncOverlay}
+      activeBreakpoint={ctx.activeBreakpoint}
+      explicitOverlayBreakpoints={ctx.explicitOverlayBreakpoints}
+      onSwitchBreakpoint={ctx.onSwitchBreakpoint}
+    />
+  ) : (
+    formBody
+  )
 
   switch (assignment.component) {
     case "drawer": {
@@ -280,7 +424,7 @@ function renderStageBranch(
       const swipeDirection = edgeToSwipeDirection(edge)
       return (
         <Drawer
-          {...rootProps}
+          {...drilldownRootProps}
           swipeDirection={swipeDirection}
           showSwipeHandle={assignment.showSwipeHandle ?? true}
         >
@@ -291,13 +435,27 @@ function renderStageBranch(
             Edit project ({edge} Drawer)
           </DrawerTrigger>
           <DrawerContent {...contentProps}>
+            {assignment.showCloseButton === true ? (
+              <DrawerClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute top-3 right-3"
+                  />
+                }
+              >
+                <XIcon aria-hidden="true" />
+                <span className="sr-only">Close</span>
+              </DrawerClose>
+            ) : null}
             <DrawerHeader>
               <DrawerTitle>Edit project</DrawerTitle>
               <DrawerDescription>
                 Stock Drawer anchored to the {edge} edge.
               </DrawerDescription>
             </DrawerHeader>
-            <div className="px-4">{formBody}</div>
+            <div className="px-4">{overlayBody}</div>
             <DrawerFooter>
               {(assignment.showFooterClose ?? true) ? (
                 <DrawerClose render={<Button variant="outline" />}>
@@ -314,7 +472,7 @@ function renderStageBranch(
     case "sheet": {
       const side = assignment.edge ?? "right"
       return (
-        <Sheet {...rootProps}>
+        <Sheet {...drilldownRootProps}>
           <SheetTrigger {...triggerProps} render={<Button variant="outline" />}>
             Edit project ({side} Sheet)
           </SheetTrigger>
@@ -329,7 +487,7 @@ function renderStageBranch(
                 Stock Sheet sliding from the {side} edge.
               </SheetDescription>
             </SheetHeader>
-            <div className="px-4">{formBody}</div>
+            <div className="px-4">{overlayBody}</div>
             <SheetFooter>
               {(assignment.showFooterClose ?? true) ? (
                 <SheetClose render={<Button variant="outline" />}>
@@ -345,7 +503,7 @@ function renderStageBranch(
 
     case "dialog":
       return (
-        <Dialog {...rootProps}>
+        <Dialog {...drilldownRootProps}>
           <DialogTrigger
             {...triggerProps}
             render={<Button variant="outline" />}
@@ -360,7 +518,7 @@ function renderStageBranch(
               <DialogTitle>Edit project</DialogTitle>
               <DialogDescription>Centered stock Dialog.</DialogDescription>
             </DialogHeader>
-            {formBody}
+            {overlayBody}
             <DialogFooter showCloseButton={assignment.showFooterClose ?? true}>
               <Button onClick={ctx.onSave}>Save changes</Button>
             </DialogFooter>
@@ -514,7 +672,7 @@ function renderStageBranch(
             <AccordionItem value="overview">
               <AccordionTrigger>Overview</AccordionTrigger>
               <AccordionContent>
-                Workspace <strong>{ctx.projectName}</strong> ships 26 adaptive
+                Workspace <strong>{ctx.projectName}</strong> ships 27 adaptive
                 components with 0 B unused Sheet defaults.
               </AccordionContent>
             </AccordionItem>
@@ -574,7 +732,7 @@ function renderStageBranch(
                 <span className="font-medium text-foreground">
                   {ctx.projectName}
                 </span>{" "}
-                ships 26 adaptive components with 0 B unused Sheet defaults.
+                ships 27 adaptive components with 0 B unused Sheet defaults.
               </div>
             </TabsContent>
             <TabsContent value="members">
@@ -839,14 +997,19 @@ function AdaptiveBuilderInnerStage({
   onSwitchBreakpoint,
 }: AdaptiveBuilderInnerStageProps) {
   const overlay = useAdaptiveOverlay()
+  const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
   const section = useAdaptiveSelection<string>("overview")
   const [projectName, setProjectName] = useState("Systheme Studio")
   const [savedCount, setSavedCount] = useState(0)
+  const [pushEnabled, setPushEnabled] = useState(true)
+  const [quietEnabled, setQuietEnabled] = useState(true)
   const [selectedProject, setSelectedProject] = useState("systheme-core")
   const [lastCommand, setLastCommand] = useState<string | null>(null)
 
   const hasOverlay = configUsesOverlay(config)
   const syncOverlay = hasOverlay && config.includeOverlaySync
+  const useDrilldownFlow =
+    configSupportsDrilldown(config) && Boolean(config.includeDrilldown)
   const hasSelection = configUsesSelection(config)
 
   const explicitOverlayBreakpoints = useMemo(
@@ -861,6 +1024,12 @@ function AdaptiveBuilderInnerStage({
   const ctx = {
     overlay,
     syncOverlay,
+    drilldown,
+    useDrilldownFlow,
+    pushEnabled,
+    onPushEnabledChange: setPushEnabled,
+    quietEnabled,
+    onQuietEnabledChange: setQuietEnabled,
     section,
     projectName,
     onProjectNameChange: setProjectName,
@@ -916,11 +1085,16 @@ function AdaptiveBuilderInnerStage({
         )}
       </div>
 
-      {syncOverlay || hasSelection ? (
+      {syncOverlay || useDrilldownFlow || hasSelection ? (
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
           {syncOverlay ? (
             <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono">
               overlay.open: {String(overlay.open)}
+            </span>
+          ) : null}
+          {useDrilldownFlow ? (
+            <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono">
+              drilldown: {drilldown.currentView} (depth {drilldown.depth})
             </span>
           ) : null}
           {hasSelection ? (
@@ -950,6 +1124,8 @@ function isAdaptiveBuilderConfig(
   const candidate = value as Record<string, unknown>
   return (
     typeof candidate.includeOverlaySync === "boolean" &&
+    (candidate.includeDrilldown === undefined ||
+      typeof candidate.includeDrilldown === "boolean") &&
     typeof candidate.tiers === "object" &&
     candidate.tiers !== null
   )

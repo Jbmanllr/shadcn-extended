@@ -68,6 +68,7 @@ export type BuilderTierEntry = BuilderSlotAssignment | null
 export interface AdaptiveBuilderConfig {
   readonly tiers: Readonly<Record<Breakpoint, BuilderTierEntry>>
   readonly includeOverlaySync: boolean
+  readonly includeDrilldown?: boolean | undefined
 }
 
 export interface BuilderComponentMeta {
@@ -81,6 +82,7 @@ export interface BuilderComponentMeta {
   readonly supportsAlign?: boolean | undefined
   readonly supportsSwipeHandle?: boolean | undefined
   readonly supportsCloseButton?: boolean | undefined
+  readonly defaultShowCloseButton?: boolean | undefined
   readonly supportsFooterClose?: boolean | undefined
   readonly supportsOrientation?: boolean | undefined
   readonly installPackages: readonly string[]
@@ -96,6 +98,8 @@ export const BUILDER_COMPONENT_CATALOG: readonly BuilderComponentMeta[] = [
     supportsEdge: true,
     defaultEdge: "bottom",
     supportsSwipeHandle: true,
+    supportsCloseButton: true,
+    defaultShowCloseButton: false,
     supportsFooterClose: true,
     installPackages: ["drawer", "button"],
   },
@@ -271,7 +275,9 @@ export function createDefaultAssignment(
     ...(meta.defaultEdge !== undefined ? { edge: meta.defaultEdge } : {}),
     ...(meta.supportsAlign ? { align: "start" as const } : {}),
     ...(meta.supportsSwipeHandle ? { showSwipeHandle: true } : {}),
-    ...(meta.supportsCloseButton ? { showCloseButton: true } : {}),
+    ...(meta.supportsCloseButton
+      ? { showCloseButton: meta.defaultShowCloseButton ?? true }
+      : {}),
     ...(meta.supportsFooterClose ? { showFooterClose: true } : {}),
     ...(meta.supportsOrientation ? { orientation: "horizontal" as const } : {}),
   }
@@ -303,6 +309,22 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] = [
         lg: { component: "dialog" },
       },
       includeOverlaySync: true,
+    },
+  },
+  {
+    id: "drilldown-drawer-sheet-dialog",
+    label: "Drilldown (Drawer → Sheet → Dialog)",
+    summary:
+      "Multi-view useDrilldown() stack preserved across bottom Drawer, right Sheet, and Dialog.",
+    config: {
+      tiers: {
+        ...EMPTY_TIERS,
+        base: { component: "drawer", edge: "bottom", showSwipeHandle: true },
+        sm: { component: "sheet", edge: "right" },
+        lg: { component: "dialog" },
+      },
+      includeOverlaySync: true,
+      includeDrilldown: true,
     },
   },
   {
@@ -436,6 +458,23 @@ export function edgeToSwipeDirection(
   }
 }
 
+export function componentSupportsDrilldown(
+  component: BuilderComponentId,
+): boolean {
+  return (
+    component === "drawer" || component === "sheet" || component === "dialog"
+  )
+}
+
+export function configSupportsDrilldown(
+  config: AdaptiveBuilderConfig,
+): boolean {
+  return BUILDER_BREAKPOINTS.some((bp) => {
+    const entry = config.tiers[bp]
+    return entry !== null && componentSupportsDrilldown(entry.component)
+  })
+}
+
 export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
   return BUILDER_BREAKPOINTS.some((bp) => {
     const entry = config.tiers[bp]
@@ -485,6 +524,9 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   if (configUsesOverlay(config) && config.includeOverlaySync) {
     pkgs.add("@systheme/use-adaptive-overlay")
   }
+  if (configSupportsDrilldown(config) && config.includeDrilldown) {
+    pkgs.add("@systheme/drilldown")
+  }
   if (configUsesSelection(config)) {
     pkgs.add("@systheme/use-adaptive-selection")
   }
@@ -505,10 +547,19 @@ function renderComponentBranchJsx(
   assignment: BuilderSlotAssignment,
   indent: string,
   syncOverlay: boolean,
+  useDrilldownFlow: boolean,
 ): string {
   const i1 = `${indent}  `
   const i2 = `${indent}    `
-  const rootSpread = syncOverlay ? " {...overlay.root}" : ""
+  const bindDrilldown =
+    useDrilldownFlow && componentSupportsDrilldown(assignment.component)
+  const rootSpread = bindDrilldown
+    ? syncOverlay
+      ? " {...drilldown.bindOverlay(overlay.root)}"
+      : " {...drilldown.bindOverlay({})}"
+    : syncOverlay
+      ? " {...overlay.root}"
+      : ""
   const triggerSpread = syncOverlay ? " {...overlay.trigger}" : ""
   const contentSpread = syncOverlay ? " {...overlay.content}" : ""
   const hoverCardContentSpread = syncOverlay
@@ -518,6 +569,7 @@ function renderComponentBranchJsx(
     case "drawer": {
       const dir = edgeToSwipeDirection(assignment.edge ?? "bottom")
       const handleProp = assignment.showSwipeHandle ? " showSwipeHandle" : ""
+      const showCloseButton = assignment.showCloseButton === true
       const showFooterClose = assignment.showFooterClose ?? true
       return [
         `<Drawer${rootSpread} swipeDirection="${dir}"${handleProp}>`,
@@ -525,10 +577,18 @@ function renderComponentBranchJsx(
         `${i2}Edit profile`,
         `${i1}</DrawerTrigger>`,
         `${i1}<DrawerContent${contentSpread}>`,
+        ...(showCloseButton
+          ? [
+              `${i2}<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>`,
+            ]
+          : []),
         `${i2}<DrawerHeader>`,
         `${i2}  <DrawerTitle>Edit profile</DrawerTitle>`,
         `${i2}  <DrawerDescription>Changes sync across breakpoints.</DrawerDescription>`,
         `${i2}</DrawerHeader>`,
+        ...(bindDrilldown
+          ? [`${i2}<div className="px-4">{drilldownContent}</div>`]
+          : []),
         `${i2}<DrawerFooter>`,
         ...(showFooterClose
           ? [
@@ -556,6 +616,9 @@ function renderComponentBranchJsx(
         `${i2}  <SheetTitle>Edit profile</SheetTitle>`,
         `${i2}  <SheetDescription>Changes sync across breakpoints.</SheetDescription>`,
         `${i2}</SheetHeader>`,
+        ...(bindDrilldown
+          ? [`${i2}<div className="px-4">{drilldownContent}</div>`]
+          : []),
         `${i2}<SheetFooter>`,
         ...(showFooterClose
           ? [
@@ -583,6 +646,7 @@ function renderComponentBranchJsx(
         `${i2}  <DialogTitle>Edit profile</DialogTitle>`,
         `${i2}  <DialogDescription>Changes sync across breakpoints.</DialogDescription>`,
         `${i2}</DialogHeader>`,
+        ...(bindDrilldown ? [`${i2}{drilldownContent}`] : []),
         `${i2}<DialogFooter${footerCloseProp}>`,
         `${i2}  <Button>Save</Button>`,
         `${i2}</DialogFooter>`,
@@ -789,7 +853,13 @@ export function generateAdaptiveRuntimeCode(
 
   const hasOverlay = configUsesOverlay(config)
   const syncOverlay = hasOverlay && config.includeOverlaySync
+  const useDrilldownFlow =
+    configSupportsDrilldown(config) && Boolean(config.includeDrilldown)
   const hasSelection = configUsesSelection(config)
+  const usesDrawerCornerClose = explicitTiers.some(
+    ({ assignment }) =>
+      assignment.component === "drawer" && assignment.showCloseButton === true,
+  )
   const needsButton =
     usedComponents.has("drawer") ||
     usedComponents.has("sheet") ||
@@ -805,6 +875,9 @@ export function generateAdaptiveRuntimeCode(
     usedComponents.has("inline-panel")
 
   const imports: string[] = [
+    ...(usesDrawerCornerClose
+      ? ['import { XIcon } from "lucide-react"', ""]
+      : []),
     'import { Adaptive } from "@/components/ui/adaptive"',
   ]
 
@@ -861,7 +934,8 @@ export function generateAdaptiveRuntimeCode(
     const usesDrawerClose = explicitTiers.some(
       ({ assignment }) =>
         assignment.component === "drawer" &&
-        (assignment.showFooterClose ?? true),
+        ((assignment.showFooterClose ?? true) ||
+          assignment.showCloseButton === true),
     )
     const drawerParts = [
       "Drawer",
@@ -875,6 +949,11 @@ export function generateAdaptiveRuntimeCode(
     ]
     imports.push(
       `import {\n  ${drawerParts.join(",\n  ")},\n} from "@/components/ui/drawer"`,
+    )
+  }
+  if (useDrilldownFlow) {
+    imports.push(
+      'import {\n  Drilldown,\n  DrilldownTrigger,\n  DrilldownView,\n} from "@/components/ui/drilldown"',
     )
   }
   if (usedComponents.has("hover-card")) {
@@ -922,6 +1001,9 @@ export function generateAdaptiveRuntimeCode(
       'import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"',
     )
   }
+  if (useDrilldownFlow) {
+    imports.push('import { useDrilldown } from "@/hooks/use-drilldown"')
+  }
 
   const hooks: string[] = []
   if (syncOverlay) {
@@ -929,6 +1011,26 @@ export function generateAdaptiveRuntimeCode(
   }
   if (hasSelection) {
     hooks.push('  const section = useAdaptiveSelection("overview")')
+  }
+  if (useDrilldownFlow) {
+    hooks.push('  const drilldown = useDrilldown({ defaultView: "root" })')
+    hooks.push(
+      [
+        "  const drilldownContent = (",
+        "    <Drilldown controller={drilldown}>",
+        '      <DrilldownView id="root">',
+        '        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>',
+        "      </DrilldownView>",
+        '      <DrilldownView id="notifications" title="Notifications" backLabel="Edit project">',
+        '        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>',
+        "      </DrilldownView>",
+        '      <DrilldownView id="quiet-hours" title="Quiet hours" backLabel="Notifications">',
+        '        <p className="px-3 text-sm text-muted-foreground">Silence non-urgent alerts overnight.</p>',
+        "      </DrilldownView>",
+        "    </Drilldown>",
+        "  )",
+      ].join("\n"),
+    )
   }
 
   const propLines: string[] = []
@@ -945,7 +1047,12 @@ export function generateAdaptiveRuntimeCode(
       }
       continue
     }
-    const jsx = renderComponentBranchJsx(assignment, "        ", syncOverlay)
+    const jsx = renderComponentBranchJsx(
+      assignment,
+      "        ",
+      syncOverlay,
+      useDrilldownFlow,
+    )
     if (bp === "2xl") {
       propLines.push(
         `      {...{\n        "2xl": (\n          ${jsx.replace(/\n/g, "\n  ")}\n        ),\n      }}`,
