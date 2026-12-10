@@ -4,7 +4,6 @@ import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
 import { AdaptiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/adaptive-action-bar-demo"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   AdaptiveActionBar,
@@ -661,39 +660,6 @@ describe("AdaptiveActionBar behaviors", () => {
       .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
       .toBeNull()
     await drawerView.unmount()
-
-    // 3. Sheet Overflow actionsRef.current.close()
-    const sheetActionsRef = createRef<AdaptiveActionBarOverflowActions | null>()
-    const sheetView = await render(
-      <main>
-        <AdaptiveActionBar open>
-          <AdaptiveActionBarContent>
-            <AdaptiveActionBarOverflow
-              actionsRef={sheetActionsRef}
-              sheetSurface={actionSheetSheetSurface}
-              responsive={{ base: "sheet-right" }}
-            >
-              <AdaptiveActionBarOverflowTrigger />
-              <AdaptiveActionBarOverflowContent>
-                <AdaptiveActionBarOverflowItem>
-                  Export
-                </AdaptiveActionBarOverflowItem>
-              </AdaptiveActionBarOverflowContent>
-            </AdaptiveActionBarOverflow>
-          </AdaptiveActionBarContent>
-        </AdaptiveActionBar>
-      </main>,
-    )
-
-    await page.getByRole("button", { name: "More actions" }).click()
-    await expect
-      .element(page.getByRole("menuitem", { name: "Export" }))
-      .toBeVisible()
-    sheetActionsRef.current?.close()
-    await expect
-      .poll(() => document.querySelector('[data-slot="sheet-content"]'))
-      .toBeNull()
-    await sheetView.unmount()
   })
 
   it("forwards render prop on Content, Title, Description, and OverflowContent across bar, Drawer, and Sheet with zero axe violations", async () => {
@@ -838,10 +804,7 @@ describe("AdaptiveActionBar behaviors", () => {
             >
               Sheet description
             </AdaptiveActionBarDescription>
-            <AdaptiveActionBarOverflow
-              sheetSurface={actionSheetSheetSurface}
-              responsive={{ base: "sheet-right" }}
-            >
+            <AdaptiveActionBarOverflow responsive={{ base: "drawer" }}>
               <AdaptiveActionBarOverflowTrigger />
               <AdaptiveActionBarOverflowContent
                 render={(props) => (
@@ -1280,7 +1243,7 @@ describe("AdaptiveActionBar behaviors", () => {
     }
   })
 
-  it("preserves controlled Sheet Overflow drill-down when parent keeps open={true} and resets silently on external open: true -> false", async () => {
+  it("preserves controlled Drawer Overflow drill-down when parent keeps open={true} and resets silently on external open: true -> false", async () => {
     await page.viewport(1024, 768)
     const overflowOpenChanges: boolean[] = []
 
@@ -1312,8 +1275,7 @@ describe("AdaptiveActionBar behaviors", () => {
             <AdaptiveActionBarContent>
               <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
               <AdaptiveActionBarOverflow
-                sheetSurface={actionSheetSheetSurface}
-                responsive={{ base: "sheet-right" }}
+                responsive={{ base: "drawer" }}
                 open={overflowOpen}
                 onOpenChange={(next) => {
                   overflowOpenChanges.push(next)
@@ -1347,14 +1309,14 @@ describe("AdaptiveActionBar behaviors", () => {
 
     const view = await render(<ControlledOverflowHarness />)
     try {
-      // Drill into "Move to" submenu inside controlled Sheet Overflow
+      // Drill into "Move to" submenu inside controlled Drawer Overflow
       await page.getByRole("menuitem", { name: "Move to" }).click()
       await expect
         .element(page.getByRole("menuitem", { name: "Archive folder" }))
         .toBeVisible()
 
-      // Dismiss request via Sheet Close button while parent keeps open={true}:
-      // onOpenChange(false) fires, but Sheet stays open AND drill-down depth is preserved!
+      // Dismiss request via Drawer Close button while parent keeps open={true}:
+      // onOpenChange(false) fires, but Drawer stays open AND drill-down depth is preserved!
       await page.getByRole("button", { name: "Close" }).click()
       await nextFrames(3)
       expect(overflowOpenChanges).toContain(false)
@@ -1368,7 +1330,7 @@ describe("AdaptiveActionBar behaviors", () => {
         page.getByTestId("force-close-overflow").element() as HTMLButtonElement
       ).click()
       await expect
-        .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
         .toBeNull()
       expect(overflowOpenChanges.length).toBe(changesBeforeClose)
 

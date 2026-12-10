@@ -5,15 +5,6 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
-  AdaptiveDropdownMenu,
-  AdaptiveDropdownMenuContent,
-  AdaptiveDropdownMenuItem,
-  AdaptiveDropdownMenuSub,
-  AdaptiveDropdownMenuSubContent,
-  AdaptiveDropdownMenuSubTrigger,
-  AdaptiveDropdownMenuTrigger,
-} from "@/components/ui/adaptive-dropdown-menu"
-import {
   DrilldownProvider,
   DrilldownSubHeader,
   useDrilldownController,
@@ -30,13 +21,6 @@ import {
   AdaptiveFiltersTitle,
   AdaptiveFiltersTrigger,
 } from "@/components/ui/adaptive-filters"
-import {
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuDrilldown,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   Sheet,
@@ -537,108 +521,48 @@ describe("ResponsiveDrilldown hardening (#230)", () => {
     expect(axeWithRoot.violations).toEqual([])
   })
 
-  it("forwards active Drawer edge onto DrilldownSubHeader across ActionSheetSubContent, AdaptiveFiltersRoot, and AdaptiveNavigationMenuDrilldown", async () => {
+  it("forwards active Drawer edge onto DrilldownSubHeader across AdaptiveFiltersRoot Drawer edges", async () => {
     await page.viewport(390, 844)
 
-    // 1. ActionSheetSubContent (via AdaptiveDropdownMenu) on left Drawer
-    const actionSheetScreen = await render(
-      <ResponsiveProvider>
-        <AdaptiveDropdownMenu defaultOpen responsive={{ base: "drawer-left" }}>
-          <AdaptiveDropdownMenuTrigger>Actions</AdaptiveDropdownMenuTrigger>
-          <AdaptiveDropdownMenuContent aria-label="Actions">
-            <AdaptiveDropdownMenuSub>
-              <AdaptiveDropdownMenuSubTrigger>
-                Share
-              </AdaptiveDropdownMenuSubTrigger>
-              <AdaptiveDropdownMenuSubContent title="Share Options">
-                <AdaptiveDropdownMenuItem>Copy Link</AdaptiveDropdownMenuItem>
-              </AdaptiveDropdownMenuSubContent>
-            </AdaptiveDropdownMenuSub>
-          </AdaptiveDropdownMenuContent>
-        </AdaptiveDropdownMenu>
-      </ResponsiveProvider>,
-    )
-
-    await userEvent.click(page.getByRole("menuitem", { name: "Share" }))
-    await expect
-      .poll(() =>
-        document
-          .querySelector('[data-drilldown-part="sub-header"]')
-          ?.getAttribute("data-edge"),
+    for (const edge of ["left", "right", "top"] as const) {
+      const filtersScreen = await render(
+        <ResponsiveProvider>
+          <AdaptiveFilters
+            defaultOpen
+            responsive={{ base: `drawer-${edge}` }}
+            value={{ status: [] }}
+            onValueChange={() => {}}
+          >
+            <AdaptiveFiltersTrigger>Filters</AdaptiveFiltersTrigger>
+            <AdaptiveFiltersContent>
+              <AdaptiveFiltersHeader>
+                <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
+              </AdaptiveFiltersHeader>
+              <AdaptiveFiltersList>
+                <AdaptiveFiltersItem<
+                  { readonly status: readonly string[] },
+                  "status"
+                >
+                  name="status"
+                  title="Status"
+                >
+                  <div>Status Body</div>
+                </AdaptiveFiltersItem>
+              </AdaptiveFiltersList>
+            </AdaptiveFiltersContent>
+          </AdaptiveFilters>
+        </ResponsiveProvider>,
       )
-      .toBe("left")
-    await actionSheetScreen.unmount()
 
-    // 2. AdaptiveFiltersRoot on right Drawer
-    const filtersScreen = await render(
-      <ResponsiveProvider>
-        <AdaptiveFilters
-          defaultOpen
-          responsive={{ base: "drawer-right" }}
-          value={{ status: [] }}
-          onValueChange={() => {}}
-        >
-          <AdaptiveFiltersTrigger>Filters</AdaptiveFiltersTrigger>
-          <AdaptiveFiltersContent>
-            <AdaptiveFiltersHeader>
-              <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
-            </AdaptiveFiltersHeader>
-            <AdaptiveFiltersList>
-              <AdaptiveFiltersItem<
-                { readonly status: readonly string[] },
-                "status"
-              >
-                name="status"
-                title="Status"
-              >
-                <div>Status Body</div>
-              </AdaptiveFiltersItem>
-            </AdaptiveFiltersList>
-          </AdaptiveFiltersContent>
-        </AdaptiveFilters>
-      </ResponsiveProvider>,
-    )
-
-    await userEvent.click(page.getByRole("button", { name: /Status/ }))
-    await expect
-      .poll(() =>
-        document
-          .querySelector('[data-drilldown-part="sub-header"]')
-          ?.getAttribute("data-edge"),
-      )
-      .toBe("right")
-    await filtersScreen.unmount()
-
-    // 3. AdaptiveNavigationMenuDrilldown on top Drawer
-    const navScreen = await render(
-      <ResponsiveProvider>
-        <AdaptiveNavigationMenuDrilldown
-          defaultOpen
-          responsive={{ base: "drawer-top" }}
-          aria-label="Site"
-        >
-          <AdaptiveNavigationMenuList>
-            <AdaptiveNavigationMenuItem value="docs">
-              <AdaptiveNavigationMenuTrigger>
-                Docs
-              </AdaptiveNavigationMenuTrigger>
-              <AdaptiveNavigationMenuContent>
-                <a href="#intro">Intro</a>
-              </AdaptiveNavigationMenuContent>
-            </AdaptiveNavigationMenuItem>
-          </AdaptiveNavigationMenuList>
-        </AdaptiveNavigationMenuDrilldown>
-      </ResponsiveProvider>,
-    )
-
-    await userEvent.click(page.getByRole("button", { name: "Docs" }))
-    await expect
-      .poll(() =>
-        document
-          .querySelector('[data-drilldown-part="sub-header"]')
-          ?.getAttribute("data-edge"),
-      )
-      .toBe("top")
-    await navScreen.unmount()
+      await userEvent.click(page.getByRole("button", { name: /Status/ }))
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-drilldown-part="sub-header"]')
+            ?.getAttribute("data-edge"),
+        )
+        .toBe(edge)
+      await filtersScreen.unmount()
+    }
   })
 })

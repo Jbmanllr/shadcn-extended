@@ -1,6 +1,16 @@
+import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { Adaptive } from "@/components/ui/adaptive"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   Navbar,
   NavbarContent,
@@ -10,25 +20,29 @@ import {
   NavbarProvider,
 } from "@/components/ui/navbar"
 import {
+  NavLink,
+  NavList,
+  NavSection,
+  type NavListMode,
+} from "@/components/ui/nav-list"
+import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
+  NavigationMenuPositioner,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveNavigationMenu,
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuDrilldown,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuLink,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuMobileTrigger,
-  AdaptiveNavigationMenuPositioner,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useBarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 
 const THREE_WAY_RESPONSIVE = {
   base: "drawer",
@@ -36,45 +50,116 @@ const THREE_WAY_RESPONSIVE = {
   md: "navigation-menu",
 } as const
 
-describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integration", () => {
-  it("propagates 4-edge orientation from real Navbar to AdaptiveNavigationMenu and AdaptiveNavigationMenuList across Native Surface and adapted Surfaces", () => {
+function NavbarAdaptiveNavMenu({
+  mode = "accordion",
+  ariaLabel,
+  listTestId,
+}: {
+  readonly mode?: NavListMode
+  readonly ariaLabel?: string
+  readonly listTestId?: string
+}) {
+  const barCtx = useBarRetractionLockContext()
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: THREE_WAY_RESPONSIVE,
+    allowSheet: true,
+  })
+  const orientation = barCtx?.orientation ?? "horizontal"
+  const insideNav = barCtx?.insideNavigationLandmark ?? false
+
+  const items = (
+    <>
+      <NavSection value="products" title={<NavbarLabel>Products</NavbarLabel>}>
+        <NavLink href="#analytics">Analytics</NavLink>
+      </NavSection>
+      <NavLink href="#pricing">
+        <NavbarLabel>Pricing</NavbarLabel>
+      </NavLink>
+    </>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection={overlay.drawerSwipeDirection}>
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" size="sm" />}
+          >
+            Open Menu
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Navigation</DrawerTitle>
+            </DrawerHeader>
+            <NavList mode={mode} onNavigate={overlay.close}>
+              {items}
+            </NavList>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" size="sm" />}
+          >
+            Open Menu
+          </SheetTrigger>
+          <SheetContent {...overlay.content} side={overlay.edge ?? "right"}>
+            <SheetHeader>
+              <SheetTitle>Navigation</SheetTitle>
+            </SheetHeader>
+            <NavList mode={mode} onNavigate={overlay.close}>
+              {items}
+            </NavList>
+          </SheetContent>
+        </Sheet>
+      }
+      md={
+        <NavigationMenuPrimitive.Root
+          data-slot="navigation-menu"
+          orientation={orientation}
+          render={insideNav ? <div /> : undefined}
+          role={insideNav && ariaLabel !== undefined ? "group" : undefined}
+          aria-label={ariaLabel}
+        >
+          <NavigationMenuList
+            data-testid={listTestId}
+            className={
+              orientation === "vertical" ? "flex-col items-stretch" : undefined
+            }
+          >
+            {items}
+          </NavigationMenuList>
+          <NavigationMenuPositioner
+            positionMethod={barCtx?.positionMethod ?? "absolute"}
+            side={barCtx?.popupSide ?? "bottom"}
+          />
+        </NavigationMenuPrimitive.Root>
+      }
+    />
+  )
+}
+
+describe("Navbar × NavList & stock NavigationMenu SSR integration", () => {
+  it("propagates 4-edge orientation from real Navbar to stock NavigationMenu + NavList across Native Surface and adapted Surfaces", () => {
     const edges = ["top", "bottom", "left", "right"] as const
 
     for (const edge of edges) {
-      for (const Root of [
-        AdaptiveNavigationMenu,
-        AdaptiveNavigationMenuDrilldown,
-      ]) {
+      for (const mode of ["accordion", "drilldown"] as const) {
         const desktopHtml = renderToString(
           <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
             <NavbarProvider edge={edge} landmark="navigation">
               <NavbarLayout>
                 <Navbar aria-label={`Primary ${edge}`}>
                   <NavbarContent>
-                    <Root
-                      responsive={THREE_WAY_RESPONSIVE}
-                      sheetSurface={sheetSurface}
-                    >
-                      <AdaptiveNavigationMenuMobileTrigger>
-                        Menu
-                      </AdaptiveNavigationMenuMobileTrigger>
-                      <AdaptiveNavigationMenuList
-                        data-testid={`list-${edge}`}
-                        indicator
-                      >
-                        <AdaptiveNavigationMenuItem value="products">
-                          <AdaptiveNavigationMenuTrigger>
-                            <NavbarLabel>Products</NavbarLabel>
-                          </AdaptiveNavigationMenuTrigger>
-                          <AdaptiveNavigationMenuContent>
-                            <AdaptiveNavigationMenuLink href="#analytics">
-                              Analytics
-                            </AdaptiveNavigationMenuLink>
-                          </AdaptiveNavigationMenuContent>
-                        </AdaptiveNavigationMenuItem>
-                      </AdaptiveNavigationMenuList>
-                      <AdaptiveNavigationMenuPositioner />
-                    </Root>
+                    <NavbarAdaptiveNavMenu
+                      mode={mode}
+                      listTestId={`list-${edge}`}
+                    />
                   </NavbarContent>
                 </Navbar>
                 <NavbarInset>
@@ -108,21 +193,7 @@ describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integratio
             <ResponsiveProvider ssrBreakpoint={bp} ssrInputCapability="coarse">
               <Navbar edge={edge} aria-label={`Mobile ${edge}`}>
                 <NavbarContent>
-                  <Root
-                    responsive={THREE_WAY_RESPONSIVE}
-                    sheetSurface={sheetSurface}
-                  >
-                    <AdaptiveNavigationMenuMobileTrigger>
-                      Open Menu
-                    </AdaptiveNavigationMenuMobileTrigger>
-                    <AdaptiveNavigationMenuList>
-                      <AdaptiveNavigationMenuItem>
-                        <AdaptiveNavigationMenuLink href="#home">
-                          Home
-                        </AdaptiveNavigationMenuLink>
-                      </AdaptiveNavigationMenuItem>
-                    </AdaptiveNavigationMenuList>
-                  </Root>
+                  <NavbarAdaptiveNavMenu mode={mode} />
                 </NavbarContent>
               </Navbar>
             </ResponsiveProvider>,
@@ -141,18 +212,7 @@ describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integratio
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <AdaptiveNavigationMenu
-              responsive={THREE_WAY_RESPONSIVE}
-              sheetSurface={sheetSurface}
-            >
-              <AdaptiveNavigationMenuList>
-                <AdaptiveNavigationMenuItem>
-                  <AdaptiveNavigationMenuLink href="#home">
-                    Home
-                  </AdaptiveNavigationMenuLink>
-                </AdaptiveNavigationMenuItem>
-              </AdaptiveNavigationMenuList>
-            </AdaptiveNavigationMenu>
+            <NavbarAdaptiveNavMenu />
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -172,19 +232,7 @@ describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integratio
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <Navbar landmark="navigation" aria-label="Primary">
           <NavbarContent>
-            <AdaptiveNavigationMenu
-              responsive={THREE_WAY_RESPONSIVE}
-              sheetSurface={sheetSurface}
-              aria-label="Product sections"
-            >
-              <AdaptiveNavigationMenuList>
-                <AdaptiveNavigationMenuItem>
-                  <AdaptiveNavigationMenuLink href="#home">
-                    Home
-                  </AdaptiveNavigationMenuLink>
-                </AdaptiveNavigationMenuItem>
-              </AdaptiveNavigationMenuList>
-            </AdaptiveNavigationMenu>
+            <NavbarAdaptiveNavMenu ariaLabel="Product sections" />
           </NavbarContent>
         </Navbar>
       </ResponsiveProvider>,
@@ -205,19 +253,7 @@ describe("Navbar × AdaptiveNavigationMenu & stock NavigationMenu SSR integratio
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <Navbar landmark={landmark}>
             <NavbarContent>
-              <AdaptiveNavigationMenu
-                responsive={THREE_WAY_RESPONSIVE}
-                sheetSurface={sheetSurface}
-                aria-label="Site sections"
-              >
-                <AdaptiveNavigationMenuList>
-                  <AdaptiveNavigationMenuItem>
-                    <AdaptiveNavigationMenuLink href="#docs">
-                      Docs
-                    </AdaptiveNavigationMenuLink>
-                  </AdaptiveNavigationMenuItem>
-                </AdaptiveNavigationMenuList>
-              </AdaptiveNavigationMenu>
+              <NavbarAdaptiveNavMenu ariaLabel="Site sections" />
             </NavbarContent>
           </Navbar>
         </ResponsiveProvider>,

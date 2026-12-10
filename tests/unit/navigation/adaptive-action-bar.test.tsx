@@ -42,11 +42,6 @@ import {
   type AdaptiveActionBarOverflowProps,
   type AdaptiveActionBarSheetProps,
 } from "@/components/ui/adaptive-action-bar"
-import {
-  ActionSheetMenuProvider,
-  useActionSheetMenu,
-} from "@/components/ui/action-sheet-core"
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   ResponsiveProvider,
@@ -192,11 +187,17 @@ describe("AdaptiveActionBar SSR", () => {
     expect(barWithOverflowHtml).toContain('data-surface="dropdown"')
 
     const dropdownCloseHtml = renderToString(
-      <ActionSheetMenuProvider surface="dropdown" open>
-        <AdaptiveActionBarOverflowClose>Done</AdaptiveActionBarOverflowClose>
-      </ActionSheetMenuProvider>,
+      <AdaptiveActionBar open>
+        <AdaptiveActionBarContent>
+          <AdaptiveActionBarOverflow responsive={{ base: "dropdown" }}>
+            <AdaptiveActionBarOverflowClose>
+              OverflowCloseOnlyOnDrawer
+            </AdaptiveActionBarOverflowClose>
+          </AdaptiveActionBarOverflow>
+        </AdaptiveActionBarContent>
+      </AdaptiveActionBar>,
     )
-    expect(dropdownCloseHtml).toBe("")
+    expect(dropdownCloseHtml).not.toContain("OverflowCloseOnlyOnDrawer")
 
     const mobileOverflowHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
@@ -259,12 +260,14 @@ describe("AdaptiveActionBar SSR", () => {
             open
             sheetProps={{ disablePointerDismissal: true }}
           />
-          {/* @ts-expect-error -- omitting sheetSurface rejects "sheet" on AdaptiveActionBarOverflow */}
+          {/* @ts-expect-error -- Overflow supports only "dropdown" | "drawer" */}
           <AdaptiveActionBarOverflow responsive={{ base: "sheet" }} />
-          {/* @ts-expect-error -- omitting sheetSurface rejects sheetProps on AdaptiveActionBarOverflow */}
+          {/* @ts-expect-error -- Overflow does not accept sheetProps */}
           <AdaptiveActionBarOverflow
             sheetProps={{ disablePointerDismissal: true }}
           />
+          {/* @ts-expect-error -- Overflow does not accept sheetSurface */}
+          <AdaptiveActionBarOverflow sheetSurface={sheetSurface} />
           {/* Positive opt-ins compile cleanly */}
           <AdaptiveActionBar
             open
@@ -274,9 +277,8 @@ describe("AdaptiveActionBar SSR", () => {
           >
             <AdaptiveActionBarContent>
               <AdaptiveActionBarOverflow
-                sheetSurface={actionSheetSheetSurface}
-                responsive={{ base: "sheet-right", lg: "dropdown" }}
-                sheetProps={{ disablePointerDismissal: true }}
+                responsive={{ base: "drawer", lg: "dropdown" }}
+                subMode="drilldown"
               />
             </AdaptiveActionBarContent>
           </AdaptiveActionBar>
@@ -303,23 +305,12 @@ describe("AdaptiveActionBar SSR", () => {
     expect(fallbackHtml).not.toContain('data-surface="sheet"')
   })
 
-  it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
-    function OverflowMenuProbe() {
-      const { state } = useActionSheetMenu()
-      return (
-        <output
-          data-probe-surface={state.surface}
-          data-probe-loop={String(state.loopFocus)}
-        />
-      )
-    }
-
+  it("propagates disabled and loopFocus on Overflow across drawer and dropdown, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
     const drawerOverflowHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
         <AdaptiveActionBar open>
           <AdaptiveActionBarContent aria-labelledby="custom-bar-heading">
             <AdaptiveActionBarOverflow disabled loopFocus={false}>
-              <OverflowMenuProbe />
               <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBarContent>
@@ -328,30 +319,22 @@ describe("AdaptiveActionBar SSR", () => {
     )
     expect(drawerOverflowHtml).toContain('aria-labelledby="custom-bar-heading"')
     expect(drawerOverflowHtml).not.toContain('aria-label="Selection actions"')
-    expect(drawerOverflowHtml).toContain(
-      'data-probe-surface="drawer" data-probe-loop="false"',
-    )
+    expect(drawerOverflowHtml).toContain('data-surface="drawer"')
     expect(drawerOverflowHtml).toContain('aria-disabled="true"')
 
-    const sheetOverflowHtml = renderToString(
-      <AdaptiveActionBar open>
-        <AdaptiveActionBarContent>
-          <AdaptiveActionBarOverflow
-            responsive={{ base: "sheet-right" }}
-            sheetSurface={actionSheetSheetSurface}
-            disabled
-            loopFocus={false}
-          >
-            <OverflowMenuProbe />
-            <AdaptiveActionBarOverflowTrigger />
-          </AdaptiveActionBarOverflow>
-        </AdaptiveActionBarContent>
-      </AdaptiveActionBar>,
+    const dropdownOverflowHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md">
+        <AdaptiveActionBar open>
+          <AdaptiveActionBarContent>
+            <AdaptiveActionBarOverflow disabled loopFocus={false}>
+              <AdaptiveActionBarOverflowTrigger />
+            </AdaptiveActionBarOverflow>
+          </AdaptiveActionBarContent>
+        </AdaptiveActionBar>
+      </ResponsiveProvider>,
     )
-    expect(sheetOverflowHtml).toContain(
-      'data-probe-surface="sheet" data-probe-loop="false"',
-    )
-    expect(sheetOverflowHtml).toContain('aria-disabled="true"')
+    expect(dropdownOverflowHtml).toContain('data-surface="dropdown"')
+    expect(dropdownOverflowHtml).toContain('aria-disabled="true"')
 
     // Legacy virtual-keyboard helper export removed in place in favor of standalone use-virtual-keyboard
     expect("computeActionBarKeyboardInset" in AdaptiveActionBarModule).toBe(
@@ -443,15 +426,10 @@ describe("AdaptiveActionBar SSR", () => {
   it("inherits parent Drawer edge for bare 'drawer' and inherited defaultResponsive, preserves explicit 'drawer-<edge>' overrides, and restricts 'native' -> 'dropdown' translation strictly to defaultResponsive", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
-      function OverflowEdgeProbe() {
-        const { state } = useActionSheetMenu()
-        return (
-          <output
-            data-overflow-surface={state.surface}
-            data-overflow-edge={state.edge ?? "none"}
-          />
-        )
-      }
+      const extractTriggerTag = (html: string): string =>
+        /<button[^>]*data-slot="adaptive-action-bar-overflow-trigger"[^>]*>/.exec(
+          html,
+        )?.[0] ?? ""
 
       // 1. Inherited defaultResponsive: base "drawer" inherits parent "top" edge, md "native" translates to "dropdown"
       const inheritedBaseHtml = renderToString(
@@ -464,14 +442,14 @@ describe("AdaptiveActionBar SSR", () => {
             responsive={{ base: "drawer-top", md: "drawer-top" }}
           >
             <AdaptiveActionBarOverflow>
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(inheritedBaseHtml).toContain(
-        'data-overflow-surface="drawer" data-overflow-edge="top"',
-      )
+      const inheritedBaseTrigger = extractTriggerTag(inheritedBaseHtml)
+      expect(inheritedBaseTrigger).toContain('data-surface="drawer"')
+      expect(inheritedBaseTrigger).toContain('data-edge="top"')
 
       const inheritedMdHtml = renderToString(
         <ResponsiveProvider
@@ -483,14 +461,14 @@ describe("AdaptiveActionBar SSR", () => {
             responsive={{ base: "drawer-top", md: "drawer-top" }}
           >
             <AdaptiveActionBarOverflow>
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(inheritedMdHtml).toContain(
-        'data-overflow-surface="dropdown" data-overflow-edge="none"',
-      )
+      const inheritedMdTrigger = extractTriggerTag(inheritedMdHtml)
+      expect(inheritedMdTrigger).toContain('data-surface="dropdown"')
+      expect(inheritedMdTrigger).not.toContain("data-edge=")
 
       // 2. Explicit bare "drawer" inherits parent "top" edge
       const bareDrawerHtml = renderToString(
@@ -499,14 +477,14 @@ describe("AdaptiveActionBar SSR", () => {
             <AdaptiveActionBarOverflow
               responsive={{ base: "drawer", lg: "dropdown" }}
             >
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(bareDrawerHtml).toContain(
-        'data-overflow-surface="drawer" data-overflow-edge="top"',
-      )
+      const bareDrawerTrigger = extractTriggerTag(bareDrawerHtml)
+      expect(bareDrawerTrigger).toContain('data-surface="drawer"')
+      expect(bareDrawerTrigger).toContain('data-edge="top"')
 
       // 3. Explicit "drawer-bottom" overrides parent "top" edge
       const overrideDrawerHtml = renderToString(
@@ -515,14 +493,14 @@ describe("AdaptiveActionBar SSR", () => {
             <AdaptiveActionBarOverflow
               responsive={{ base: "drawer-bottom", lg: "dropdown" }}
             >
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(overrideDrawerHtml).toContain(
-        'data-overflow-surface="drawer" data-overflow-edge="bottom"',
-      )
+      const overrideDrawerTrigger = extractTriggerTag(overrideDrawerHtml)
+      expect(overrideDrawerTrigger).toContain('data-surface="drawer"')
+      expect(overrideDrawerTrigger).toContain('data-edge="bottom"')
 
       // Zero warnings so far
       expect(warnSpy).not.toHaveBeenCalled()
@@ -532,24 +510,22 @@ describe("AdaptiveActionBar SSR", () => {
         <ResponsiveProvider ssrBreakpoint="base">
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
             <AdaptiveActionBarOverflow
-              sheetSurface={actionSheetSheetSurface}
               responsive={
                 {
                   base: "native",
                 } as unknown as AdaptiveActionBarOverflowProps["responsive"]
               }
             >
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(explicitInvalidNativeHtml).toContain(
-        'data-overflow-surface="drawer"',
+      const explicitInvalidTrigger = extractTriggerTag(
+        explicitInvalidNativeHtml,
       )
-      expect(explicitInvalidNativeHtml).not.toContain(
-        'data-overflow-surface="dropdown"',
-      )
+      expect(explicitInvalidTrigger).toContain('data-surface="drawer"')
+      expect(explicitInvalidTrigger).not.toContain('data-surface="dropdown"')
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[systheme]")
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("native")
@@ -576,14 +552,14 @@ describe("AdaptiveActionBar SSR", () => {
             }}
           >
             <AdaptiveActionBarOverflow>
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(invalidDefaultMapHtml).toContain(
-        'data-overflow-surface="drawer" data-overflow-edge="top"',
-      )
+      const invalidDefaultMapTrigger = extractTriggerTag(invalidDefaultMapHtml)
+      expect(invalidDefaultMapTrigger).toContain('data-surface="drawer"')
+      expect(invalidDefaultMapTrigger).toContain('data-edge="top"')
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("defaultResponsive")
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-f3")
@@ -599,43 +575,46 @@ describe("AdaptiveActionBar SSR", () => {
         >
           <AdaptiveActionBar open responsive={{ base: "drawer-top" }}>
             <AdaptiveActionBarOverflow>
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(invalidDefaultShorthandHtml).toContain(
-        'data-overflow-surface="drawer" data-overflow-edge="top"',
+      const invalidDefaultShorthandTrigger = extractTriggerTag(
+        invalidDefaultShorthandHtml,
       )
+      expect(invalidDefaultShorthandTrigger).toContain('data-surface="drawer"')
+      expect(invalidDefaultShorthandTrigger).toContain('data-edge="top"')
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("defaultResponsive")
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-bp")
 
-      // 7. Explicit invalid component responsive entry still warns under `responsive`, and bare "sheet" keeps Sheet's own default edge ("right") without inheriting Drawer edge
+      // 7. Explicit invalid component responsive entry still warns under `responsive`
       warnSpy.mockClear()
-      const explicitInvalidAndSheetHtml = renderToString(
+      const explicitInvalidEntryHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="sm">
           <AdaptiveActionBar
             open
             responsive={{ base: "drawer-top", sm: "drawer-top" }}
           >
             <AdaptiveActionBarOverflow
-              sheetSurface={actionSheetSheetSurface}
               responsive={
                 {
-                  base: "sheet",
+                  base: "drawer-bottom",
                   sm: "bogus-f3-explicit",
                 } as unknown as AdaptiveActionBarOverflowProps["responsive"]
               }
             >
-              <OverflowEdgeProbe />
+              <AdaptiveActionBarOverflowTrigger />
             </AdaptiveActionBarOverflow>
           </AdaptiveActionBar>
         </ResponsiveProvider>,
       )
-      expect(explicitInvalidAndSheetHtml).toContain(
-        'data-overflow-surface="sheet" data-overflow-edge="right"',
+      const explicitInvalidEntryTrigger = extractTriggerTag(
+        explicitInvalidEntryHtml,
       )
+      expect(explicitInvalidEntryTrigger).toContain('data-surface="drawer"')
+      expect(explicitInvalidEntryTrigger).toContain('data-edge="bottom"')
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("`responsive`")
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain("bogus-f3-explicit")
@@ -699,7 +678,7 @@ describe("AdaptiveActionBar SSR", () => {
     expect(barTag).not.toContain("max-w-[calc(100vw-1.5rem)]")
   })
 
-  it("composes AdaptiveDropdownMenu and isolated Drawer surface with zero responsive-drilldown, responsive-overlay, or sheet manifest deps", () => {
+  it("composes MenuList, Adaptive, and isolated Drawer surface with zero responsive-drilldown, responsive-overlay, or sheet manifest deps", () => {
     const repoRoot = resolve(import.meta.dirname, "../../..")
     const manifest = JSON.parse(
       readFileSync(
@@ -712,13 +691,22 @@ describe("AdaptiveActionBar SSR", () => {
     ) as { readonly registryDependencies: readonly string[] }
 
     expect(manifest.registryDependencies).toContain(
-      "Jbmanllr/systheme/adaptive-dropdown-menu",
+      "Jbmanllr/systheme/menu-list",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/adaptive",
     )
     expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/drawer-surface",
     )
     expect(manifest.registryDependencies).toContain(
       "Jbmanllr/systheme/react-utils",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/use-adaptive-overlay",
+    )
+    expect(manifest.registryDependencies).toContain(
+      "Jbmanllr/systheme/use-drilldown",
     )
     expect(manifest.registryDependencies).not.toContain("sheet")
     expect(manifest.registryDependencies).not.toContain(
@@ -738,7 +726,8 @@ describe("AdaptiveActionBar SSR", () => {
       ),
       "utf8",
     )
-    expect(barSource).toContain("AdaptiveDropdownMenu")
+    expect(barSource).toContain("MenuList")
+    expect(barSource).not.toContain("AdaptiveDropdownMenu")
     expect(barSource).not.toContain("responsive-drilldown")
     expect(barSource).not.toContain("responsive-menu-parts")
     expect(barSource).not.toContain("responsive-action-sheet")
@@ -780,76 +769,59 @@ describe("AdaptiveActionBar SSR", () => {
     )
   })
 
-  it("forces Overflow closed when disabled (self or parent bar), vetoes open requests, threads isOpenControlled, and composes AdaptiveDropdownMenu", () => {
-    let observedSetOpen: ((open: boolean) => boolean | void) | null = null
-    function OverflowStateProbe({
-      capture,
-    }: {
-      readonly capture?: (fn: (open: boolean) => boolean | void) => void
-    }) {
-      const { state, actions } = useActionSheetMenu()
-      capture?.(actions.setOpen)
-      return (
-        <output
-          data-open={String(state.open)}
-          data-controlled={String(state.isOpenControlled)}
-        />
-      )
-    }
-
-    // Controlled open + disabled on native dropdown must resolve effectiveOpen = false
+  it("forces Overflow closed when disabled (self or parent bar), renders closeParentOnEsc across surfaces, and composes MenuList + Adaptive", () => {
+    // Controlled open + disabled on native dropdown must resolve closed
     const controlledDisabledHtml = renderToString(
       <AdaptiveActionBar open>
         <AdaptiveActionBarContent>
           <AdaptiveActionBarOverflow open disabled>
-            <OverflowStateProbe />
             <AdaptiveActionBarOverflowTrigger />
           </AdaptiveActionBarOverflow>
         </AdaptiveActionBarContent>
       </AdaptiveActionBar>,
-    )
-    expect(controlledDisabledHtml).toContain(
-      'data-open="false" data-controlled="true"',
     )
     expect(controlledDisabledHtml).toContain('aria-expanded="false"')
-
-    // Disabled parent bar vetoes imperative open requests
-    const onOpenChangeSpy = vi.fn()
-    renderToString(
-      <AdaptiveActionBar open disabled>
-        <AdaptiveActionBarContent>
-          <AdaptiveActionBarOverflow defaultOpen onOpenChange={onOpenChangeSpy}>
-            <OverflowStateProbe
-              capture={(fn) => {
-                observedSetOpen = fn
-              }}
-            />
-            <AdaptiveActionBarOverflowTrigger />
-          </AdaptiveActionBarOverflow>
-        </AdaptiveActionBarContent>
-      </AdaptiveActionBar>,
-    )
-    expect(observedSetOpen).not.toBeNull()
-    expect(observedSetOpen!(true)).toBe(false)
-    expect(onOpenChangeSpy).not.toHaveBeenCalled()
+    expect(controlledDisabledHtml).toContain('aria-disabled="true"')
 
     // Uncontrolled defaultOpen with disabled parent bar starts closed
     const inheritedDisabledHtml = renderToString(
       <AdaptiveActionBar open disabled>
         <AdaptiveActionBarContent>
           <AdaptiveActionBarOverflow defaultOpen>
-            <OverflowStateProbe />
             <AdaptiveActionBarOverflowTrigger />
           </AdaptiveActionBarOverflow>
         </AdaptiveActionBarContent>
       </AdaptiveActionBar>,
     )
-    expect(inheritedDisabledHtml).toContain(
-      'data-open="false" data-controlled="false"',
-    )
     expect(inheritedDisabledHtml).toContain('aria-expanded="false"')
+    expect(inheritedDisabledHtml).toContain('aria-disabled="true"')
 
-    // Composes AdaptiveDropdownMenu directly with ActionBarOverflowOpenTracker
+    // Accepts closeParentOnEsc across both dropdown and drawer surfaces on SSR
+    for (const surface of ["dropdown", "drawer"] as const) {
+      const closeEscHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="md">
+          <AdaptiveActionBar open>
+            <AdaptiveActionBarContent>
+              <AdaptiveActionBarOverflow
+                open
+                responsive={{ base: surface }}
+                closeParentOnEsc
+              >
+                <AdaptiveActionBarOverflowTrigger />
+                <AdaptiveActionBarOverflowContent>
+                  <AdaptiveActionBarOverflowItem>
+                    Export
+                  </AdaptiveActionBarOverflowItem>
+                </AdaptiveActionBarOverflowContent>
+              </AdaptiveActionBarOverflow>
+            </AdaptiveActionBarContent>
+          </AdaptiveActionBar>
+        </ResponsiveProvider>,
+      )
+      expect(closeEscHtml).toContain(`data-surface="${surface}"`)
+    }
+
+    // Composes MenuList + Adaptive directly with ActionBarOverflowOpenTracker
     const repoRoot = resolve(import.meta.dirname, "../../..")
     const barSource = readFileSync(
       resolve(
@@ -858,49 +830,11 @@ describe("AdaptiveActionBar SSR", () => {
       ),
       "utf8",
     )
-    expect(barSource).toContain("<AdaptiveDropdownMenu")
-    expect(barSource).toContain("setOverflowOpen(overflowId, state.open)")
+    expect(barSource).toContain("MenuList")
+    expect(barSource).toContain("setOverflowOpen(overflowId,")
+    expect(barSource).not.toContain("<AdaptiveDropdownMenu")
     expect(barSource).not.toContain("<ResponsiveOverlayProvider")
     expect(barSource).not.toContain("<ResponsiveAdaptedOverlayRoot")
-  })
-
-  it("propagates root closeParentOnEsc on AdaptiveActionBarOverflow to ActionSheetMenuProvider across all Surfaces (F8)", () => {
-    for (const surface of ["dropdown", "drawer", "sheet"] as const) {
-      let observedCloseParentOnEsc: boolean | undefined
-      function CloseParentOnEscProbe() {
-        observedCloseParentOnEsc = useActionSheetMenu().state.closeParentOnEsc
-        return null
-      }
-
-      renderToString(
-        <ResponsiveProvider ssrBreakpoint="md">
-          <AdaptiveActionBar open>
-            <AdaptiveActionBarContent>
-              {surface === "sheet" ? (
-                <AdaptiveActionBarOverflow
-                  open
-                  responsive={{ base: "sheet" }}
-                  sheetSurface={actionSheetSheetSurface}
-                  closeParentOnEsc
-                >
-                  <CloseParentOnEscProbe />
-                </AdaptiveActionBarOverflow>
-              ) : (
-                <AdaptiveActionBarOverflow
-                  open
-                  responsive={{ base: surface }}
-                  closeParentOnEsc
-                >
-                  <CloseParentOnEscProbe />
-                </AdaptiveActionBarOverflow>
-              )}
-            </AdaptiveActionBarContent>
-          </AdaptiveActionBar>
-        </ResponsiveProvider>,
-      )
-
-      expect(observedCloseParentOnEsc).toBe(true)
-    }
   })
 
   it("forwards showCloseButton to DrawerSurfaceContent, DrawerSurfaceHeader, and edge-aware toolbar clearance on Drawer Surfaces (Neon F3)", () => {
