@@ -78,16 +78,12 @@ describe("Overlays family showcase page", () => {
 })
 
 describe("Menus family showcase page", () => {
-  const EXTENDED_MENUS = [
-    "adaptive-context-menu",
-    "adaptive-dropdown-menu",
-    "adaptive-menubar",
-  ] as const
+  const EXTENDED_MENUS = ["menu-list"] as const
 
   const STOCK_MENUS = ["context-menu", "dropdown-menu", "menubar"] as const
 
   it(
-    "renders all 3 extended demos and 3 live stock menu primitives with valid headings and unique IDs",
+    "renders the extended MenuList demo and 3 live stock menu primitives with valid headings and unique IDs",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(
@@ -138,7 +134,7 @@ describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
     "adaptive-action-bar",
-    "adaptive-navigation-menu",
+    "nav-list",
     "scroll-progress",
   ] as const
 

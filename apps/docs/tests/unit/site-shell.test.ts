@@ -95,7 +95,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 90 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("filters all 88 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
@@ -105,10 +105,8 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     )!
     expect(getCatalogMatchHref(byInputMatch)).toBe("/docs/components/by-input")
 
-    const menuMatches = filterCatalogQuickMatches("adaptive-dropdown-menu")
-    expect(
-      menuMatches.some((entry) => entry.name === "adaptive-dropdown-menu"),
-    ).toBe(true)
+    const menuMatches = filterCatalogQuickMatches("menu-list")
+    expect(menuMatches.some((entry) => entry.name === "menu-list")).toBe(true)
 
     const codeBlockMatches = filterCatalogQuickMatches("code-block")
     expect(codeBlockMatches[0]?.name).toBe("code-block")
@@ -136,10 +134,10 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("90")
+    expect(componentsDest?.subtitle).toContain("88")
     expect(componentsDest?.subtitle).toContain("9")
     expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("90")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("88")
     expect(SITE_SEARCH_DESCRIPTION).toContain("9")
     expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
 
@@ -186,9 +184,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(filterCatalogQuickMatches("adaptive")[0]?.name).toBe("adaptive")
     expect(filterCatalogQuickMatches("by-input")[0]?.name).toBe("by-input")
     expect(filterCatalogQuickMatches("by input")[0]?.name).toBe("by-input")
-    expect(filterCatalogQuickMatches("adaptive dropdown")[0]?.name).toBe(
-      "adaptive-dropdown-menu",
-    )
+    expect(filterCatalogQuickMatches("menu list")[0]?.name).toBe("menu-list")
     expect(filterCatalogQuickMatches("adaptive combobox")[0]?.name).toBe(
       "adaptive-combobox",
     )
@@ -267,7 +263,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">90<")
+    expect(html).toContain(">88<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -281,7 +277,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 90 default cards, source & 9-family filters, and /families link", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 88 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -296,7 +292,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(90)
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(88)
     expect(html).toContain('data-component-card="alert-drawer"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
@@ -318,7 +314,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
 describe("landing-hero preview registration & flagship Landing (/) showcase", () => {
   it("registers and prerenders /preview/landing-hero", () => {
     expect(hasPreviewDemo("landing-hero")).toBe(true)
-    expect(hasPreviewDemo("adaptive-dropdown-menu-demo")).toBe(true)
+    expect(hasPreviewDemo("menu-list-demo")).toBe(true)
     expect(hasPreviewDemo("does-not-exist")).toBe(false)
     expect(reactRouterConfig.prerender).toContain("/preview/landing-hero")
   })
@@ -369,7 +365,7 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 90 Components")
+    expect(html).toContain("Explore 88 Components")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")

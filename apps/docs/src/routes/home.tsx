@@ -28,10 +28,10 @@ import { normalizePackageManager } from "../lib/style-preference"
 export const CURATED_LANDING_SLUGS: readonly string[] = [
   "adaptive",
   "navbar",
-  "adaptive-dropdown-menu",
+  "menu-list",
+  "nav-list",
+  "drilldown",
   "adaptive-time-picker",
-  "adaptive-faceted-filter",
-  "adaptive-command-dialog",
 ]
 
 const ARCHITECTURE_PILLARS: ReadonlyArray<{

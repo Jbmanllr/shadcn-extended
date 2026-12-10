@@ -129,9 +129,9 @@ export const FAMILY_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] =
 const FEATURED_COMPONENT_SLUGS: readonly string[] = [
   "adaptive",
   "navbar",
-  "adaptive-dropdown-menu",
-  "adaptive-time-picker",
-  "adaptive-faceted-filter",
+  "menu-list",
+  "nav-list",
+  "drilldown",
   "adaptive-command-dialog",
 ]
 

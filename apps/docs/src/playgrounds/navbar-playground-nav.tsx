@@ -3,13 +3,18 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react"
 import { BookmarkIcon, MenuIcon } from "lucide-react"
 
-import {
-  AdaptiveNavigationMenu,
-  AdaptiveNavigationMenuList,
-  AdaptiveNavigationMenuMobileTrigger,
-  AdaptiveNavigationMenuPanel,
-} from "@/components/ui/adaptive-navigation-menu"
+import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { NavList, type NavListMode } from "@/components/ui/nav-list"
 import {
   NavbarBadge,
   NavbarIndicator,
@@ -21,13 +26,30 @@ import {
   NavbarSeparator,
   type NavIndicatorActivePolicy,
 } from "@/components/ui/navbar"
-import { sheetSurface } from "@/components/ui/sheet-surface"
+import {
+  NavigationMenu,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import {
+  useBarRetractionLock,
+  useBarRetractionLockContext,
+} from "@/lib/bar-retraction-lock-context"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 import { SECTION_LINKS, type SectionId } from "./navbar-playground-sections"
@@ -167,43 +189,89 @@ export function PlaygroundTooltipNav({
 
 export interface PlaygroundResponsiveNavMenuProps {
   readonly ariaLabel?: string
-  readonly indicator?: boolean
-  readonly indicatorActivePolicy?: NavIndicatorActivePolicy
-  readonly header?: ReactNode
+  readonly title?: ReactNode
+  readonly description?: ReactNode
   readonly footer?: ReactNode
+  readonly mode?: NavListMode
   readonly children: ReactNode
 }
 
 export function PlaygroundResponsiveNavMenu({
   ariaLabel,
-  indicator = true,
-  indicatorActivePolicy,
-  header,
+  title = "Navigation",
+  description,
   footer,
+  mode = "accordion",
   children,
 }: PlaygroundResponsiveNavMenuProps) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "navigation-menu",
+    responsive: NAV_MENU_RESPONSIVE,
+  })
+  const lockContext = useBarRetractionLockContext()
+  useBarRetractionLock(overlay.open)
+
+  const insideNavLandmark = lockContext?.insideNavigationLandmark === true
+  const mobileTrigger = (
+    <Button type="button" variant="outline" size="sm">
+      <MenuIcon aria-hidden="true" data-icon="inline-start" />
+      <NavbarLabel>Menu</NavbarLabel>
+    </Button>
+  )
+
   return (
-    <AdaptiveNavigationMenu
-      aria-label={ariaLabel}
-      responsive={NAV_MENU_RESPONSIVE}
-      sheetSurface={sheetSurface}
-    >
-      <AdaptiveNavigationMenuMobileTrigger
-        render={<Button type="button" variant="outline" size="sm" />}
-      >
-        <MenuIcon aria-hidden="true" data-icon="inline-start" />
-        <NavbarLabel>Menu</NavbarLabel>
-      </AdaptiveNavigationMenuMobileTrigger>
-      <AdaptiveNavigationMenuPanel>
-        {header}
-        <AdaptiveNavigationMenuList
-          indicator={indicator}
-          indicatorActivePolicy={indicatorActivePolicy}
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
         >
-          {children}
-        </AdaptiveNavigationMenuList>
-        {footer}
-      </AdaptiveNavigationMenuPanel>
-    </AdaptiveNavigationMenu>
+          <DrawerTrigger {...overlay.trigger} render={mobileTrigger} />
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+              {description ? (
+                <DrawerDescription>{description}</DrawerDescription>
+              ) : null}
+            </DrawerHeader>
+            <div className="p-4 pt-2">
+              <NavList mode={mode} onNavigate={overlay.close}>
+                {children}
+              </NavList>
+            </div>
+            {footer ? <DrawerFooter>{footer}</DrawerFooter> : null}
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger {...overlay.trigger} render={mobileTrigger} />
+          <SheetContent {...overlay.content}>
+            <SheetHeader>
+              <SheetTitle>{title}</SheetTitle>
+              {description ? (
+                <SheetDescription>{description}</SheetDescription>
+              ) : null}
+            </SheetHeader>
+            <div className="px-4 pb-4">
+              <NavList mode={mode} onNavigate={overlay.close}>
+                {children}
+              </NavList>
+            </div>
+            {footer ? <SheetFooter>{footer}</SheetFooter> : null}
+          </SheetContent>
+        </Sheet>
+      }
+      md={
+        <NavigationMenu
+          render={insideNavLandmark ? <div /> : undefined}
+          aria-label={insideNavLandmark ? undefined : ariaLabel}
+        >
+          <NavigationMenuList>{children}</NavigationMenuList>
+        </NavigationMenu>
+      }
+    />
   )
 }

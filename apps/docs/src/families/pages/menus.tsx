@@ -534,22 +534,22 @@ export default function MenusFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={3}
-        description="Adaptive Systheme menu components that transition between Native Surface menus and touch-friendly Action Sheet Drawers or Sheets."
+        count={1}
+        description="Polymorphic MenuList composes a single Menu* subtree with unmodified stock DropdownMenu, ContextMenu, or Menubar on desktop and touch-safe Drawer, Sheet, or Dialog overlays via Adaptive."
       >
-        <FamilyShowcaseCard slug="adaptive-context-menu">
-          <ExtendedDemoCanvas name="adaptive-context-menu" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-dropdown-menu">
-          <ExtendedDemoCanvas name="adaptive-dropdown-menu" />
-        </FamilyShowcaseCard>
-
-        <FamilyShowcaseCard slug="adaptive-menubar" fullWidth>
+        <FamilyShowcaseCard slug="menu-list" fullWidth>
           <ExtendedDemoCanvas
-            name="adaptive-menubar"
+            name="menu-list"
             className="flex-col items-stretch"
           />
+          <p className="mt-3 text-xs text-muted-foreground">
+            Compose one shared <code>MenuItem</code> / <code>MenuSub</code>{" "}
+            subtree inside stock <code>DropdownMenu</code>,{" "}
+            <code>ContextMenu</code>, or <code>Menubar</code> on desktop and
+            inside <code>MenuList</code> within <code>Drawer</code>,{" "}
+            <code>Sheet</code>, or <code>Dialog</code> using{" "}
+            <code>Adaptive</code>.
+          </p>
         </FamilyShowcaseCard>
       </FamilySection>
 

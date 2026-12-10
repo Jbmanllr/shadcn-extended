@@ -89,8 +89,7 @@ function extractItemCss(item) {
 const TOP_ALIGNED_COMPONENTS = new Set([
   "navbar",
   "scroll-progress",
-  "adaptive-navigation-menu",
-  "adaptive-menubar",
+  "nav-list",
 ])
 
 const SMALL_HEIGHT_COMPONENTS = new Set([
@@ -100,7 +99,6 @@ const SMALL_HEIGHT_COMPONENTS = new Set([
 
 const LARGE_HEIGHT_COMPONENTS = new Set([
   "navbar",
-  "adaptive-navigation-menu",
   "adaptive-filters",
   "adaptive-date-range-picker",
   "adaptive-date-time-picker",

@@ -214,14 +214,14 @@ describe("63-item stock @shadcn Base UI catalog", () => {
   })
 })
 
-describe("90-item unified catalog partition", () => {
-  it("partitions all 27 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
-    // Generated extended catalog holds 27 public components across 5 extended categories.
-    expect(CATALOG_COMPONENTS).toHaveLength(27)
+describe("88-item unified catalog partition", () => {
+  it("partitions all 25 extended and 63 stock components across 9 families with zero orphans and zero duplicates", () => {
+    // Generated extended catalog holds 25 public components across 5 extended categories.
+    expect(CATALOG_COMPONENTS).toHaveLength(25)
 
-    expect(UNIFIED_COUNTS).toEqual({ total: 90, extended: 27, stock: 63 })
-    expect(UNIFIED_COMPONENTS).toHaveLength(90)
-    expect(UNIFIED_COMPONENT_MAP.size).toBe(90)
+    expect(UNIFIED_COUNTS).toEqual({ total: 88, extended: 25, stock: 63 })
+    expect(UNIFIED_COMPONENTS).toHaveLength(88)
+    expect(UNIFIED_COMPONENT_MAP.size).toBe(88)
 
     const seenNames = new Set<string>()
     for (const item of UNIFIED_COMPONENTS) {
@@ -258,7 +258,7 @@ describe("90-item unified catalog partition", () => {
       })),
     ).toEqual([
       { slug: "overlays", extended: 3, stock: 7, total: 10 },
-      { slug: "menus", extended: 3, stock: 3, total: 6 },
+      { slug: "menus", extended: 1, stock: 3, total: 4 },
       { slug: "navigation", extended: 4, stock: 5, total: 9 },
       { slug: "layout", extended: 2, stock: 8, total: 10 },
       { slug: "pickers", extended: 15, stock: 4, total: 19 },
@@ -272,7 +272,7 @@ describe("90-item unified catalog partition", () => {
       (sum, summary) => sum + summary.total,
       0,
     )
-    expect(totalFromSummaries).toBe(90)
+    expect(totalFromSummaries).toBe(88)
 
     for (const slug of FAMILY_ORDER) {
       const summary = getFamilySummary(slug)
@@ -406,7 +406,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html).toContain("90")
+    expect(html).toContain("88")
     for (const slug of FAMILY_ORDER) {
       expect(html).toContain(`href="/families/${slug}"`)
       expect(html).toContain(`data-family-overview-card="${slug}"`)

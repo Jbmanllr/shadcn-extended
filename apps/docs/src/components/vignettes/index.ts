@@ -22,17 +22,8 @@ export { VignetteFrame } from "./vignette-frame"
 
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   overlays: ["alert-drawer", "drawer-keyboard-shell", "drilldown"],
-  menus: [
-    "adaptive-context-menu",
-    "adaptive-dropdown-menu",
-    "adaptive-menubar",
-  ],
-  navigation: [
-    "navbar",
-    "adaptive-action-bar",
-    "adaptive-navigation-menu",
-    "scroll-progress",
-  ],
+  menus: ["menu-list"],
+  navigation: ["navbar", "adaptive-action-bar", "nav-list", "scroll-progress"],
   layout: ["adaptive", "by-input"],
   pickers: [
     "date-time-picker",

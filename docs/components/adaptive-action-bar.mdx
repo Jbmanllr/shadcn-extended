@@ -5,7 +5,7 @@ component: adaptive-action-bar
 status: stable
 related:
   - navbar
-  - adaptive-dropdown-menu
+  - menu-list
   - alert-drawer
   - adaptive
 ---
@@ -18,11 +18,11 @@ related:
 
 - Presenting contextual bulk actions (archive, tag, move, delete) when one or more rows, cards, or canvas items are selected.
 - Keeping the underlying table or canvas interactive via non-modal defaults (`modal={false}`) across `"bar"`, **Drawer**, and **Sheet**.
-- Overflowing secondary actions into an adaptive `AdaptiveActionBarOverflow` menu (**DropdownMenu** | **Action Sheet** **Drawer** | **Action Sheet** **Sheet**) without corrupting `@base-ui/react/toolbar` roving tabindex.
+- Overflowing secondary actions into an adaptive `AdaptiveActionBarOverflow` menu (`DropdownMenu` on desktop, `Drawer` + [`MenuList`](/docs/components/menu-list) on mobile) without corrupting `@base-ui/react/toolbar` roving tabindex.
 
 ### Avoid when
 
-- Building persistent site-wide or section-level navigation — use **Navbar** or **Adaptive Navigation Menu**.
+- Building persistent site-wide or section-level navigation — use **Navbar** or **NavList**.
 - Requiring a blocking confirmation step before destructive execution — compose `<Adaptive overlay={overlay}>` with `AlertDrawer` and stock `AlertDialog` via `render={<AlertDialogTrigger />}` / `render={<AlertDrawerTrigger />}` on a toolbar action.
 
 ## Installation
@@ -32,8 +32,8 @@ related:
 ### Prerequisites & Related Registry Items
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` (via `sheet-surface` for the bar or `action-sheet-sheet-surface` for `Overflow`) and `responsive-drilldown` are **opt-in**.
-- Installs zero standalone `toolbar`, zero `adaptive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
+- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`) are resolved from your project's configured `base-*` style and never overwritten. `sheet` (via `sheet-surface` for the bar) is **opt-in**.
+- Installs zero standalone `toolbar`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
 
 Runnable demo:
 
@@ -101,10 +101,9 @@ export function Example({
 
 ### Opt-In Overflow & 3-Way Sheet
 
-Add `AdaptiveActionBarOverflow` (with optional `sheetSurface={actionSheetSheetSurface}` for 3-way `"sheet"` overflow menus) and pass `sheetSurface={sheetSurface}` on `AdaptiveActionBar` if you also want the bar itself to adapt into a non-modal **Sheet**.
+Add `AdaptiveActionBarOverflow` (which composes `MenuList` inside `Drawer` on mobile and stock `DropdownMenu` on desktop) and pass `sheetSurface={sheetSurface}` on `AdaptiveActionBar` if you also want the bar itself to adapt into a non-modal **Sheet**.
 
 ```tsx
-import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
 import {
   AdaptiveActionBar,
   AdaptiveActionBarAction,
@@ -128,8 +127,7 @@ export function ThreeWayActionBar({ open }: { readonly open: boolean }) {
         <AdaptiveActionBarGroup>
           <AdaptiveActionBarAction>Archive</AdaptiveActionBarAction>
           <AdaptiveActionBarOverflow
-            responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
-            sheetSurface={actionSheetSheetSurface}
+            responsive={{ base: "drawer", lg: "dropdown" }}
           >
             <AdaptiveActionBarOverflowTrigger />
             <AdaptiveActionBarOverflowContent>
@@ -412,7 +410,7 @@ Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolb
 
 - **Root `responsive` default (hoisted zero-listener `{ base: "bar" }`)**: omitting `responsive` locks the root bar to its `"bar"` **Native Surface** across all **Breakpoints** with zero root `MediaQueryStore` listeners. Opt into non-modal **Drawer** or **Sheet** adaptation explicitly (for example `responsive="md"` or `responsive={{ base: "sheet-bottom", lg: "bar" }}`).
 - **Non-modal canvas-safe defaults**: defaults to `modal={false}` across `"bar"`, **Drawer**, and **Sheet** so users can keep selecting table rows or canvas items while the bar is open. On **Sheet**, non-modal mode renders 100% unmodified host `SheetContent` with `data-non-modal=""` hiding stock `SheetOverlay` via CSS `:has(~)` (ADR-0015), and `showCloseButton` reserves logical inline-end clearance (`pe-12`) on `SheetHeader` when titled or on the inner toolbar when title-less so controls never overlap the corner close button in LTR or RTL layouts. On **Drawer**, `initialFocus={false}` prevents focus theft when selection appears, and `ResponsiveDrawerContentShell` owns bottom safe-area inset clearance across all four **Edge Directions** (`top`, `bottom`, `left`, `right`).
-- **Responsive `Overflow` menu**: `AdaptiveActionBarOverflow` adapts independently across `"dropdown" | "drawer" | "sheet"` using Tier 1 `responsive-action-sheet` (zero `adaptive-dropdown-menu` dependency) while strictly isolating portaled menu items from `@base-ui/react/toolbar`'s `CompositeList` so toolbar roving focus is never corrupted.
+- **Responsive `Overflow` menu**: `AdaptiveActionBarOverflow` adapts independently across `"dropdown" | "drawer"` using Tier 1 [`MenuList`](/docs/components/menu-list) while strictly isolating portaled menu items from `@base-ui/react/toolbar`'s `CompositeList` so toolbar roving focus is never corrupted.
 - **Conditional Breakpoint mounting (never CSS-hide `Toolbar.Button`s)**: Base UI's `Toolbar` roving tabindex (`ArrowLeft` / `ArrowRight`) walks mounted `Toolbar.Button` items inside its `CompositeList`. To move secondary actions into `AdaptiveActionBarOverflow` at narrow **Breakpoints**, conditionally mount or unmount `<AdaptiveActionBarAction>` by **Breakpoint** rather than hiding buttons with CSS (`hidden sm:inline-flex`), which leaves invisible focusable stops in the roving arrow sequence.
 - **Cross-family composition**:
   - **Disabled action tooltips**: wrap a disabled `<AdaptiveActionBarAction disabled>` inside stock `<TooltipTrigger>` (inverted composition) to preserve `focusableWhenDisabled`, hover tooltips, and uninterrupted toolbar arrow roving focus.
@@ -421,7 +419,7 @@ Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolb
 ### Inherited Host Primitive Boundaries & Platform Notes
 
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/input`, `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched while encapsulating `@base-ui/react/toolbar` directly.
-- **Capability isolation**: consumes only standalone zero-dependency `use-virtual-keyboard` for keyboard inset tracking; installs zero standalone `toolbar`, zero `adaptive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
+- **Capability isolation**: consumes only standalone zero-dependency `use-virtual-keyboard` for keyboard inset tracking; installs zero standalone `toolbar`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
 - **Fixed bottom `visualViewport` tracking (`use-virtual-keyboard`)**: when `position="fixed"` and `anchor="bottom"` are active on `"bar"`, `AdaptiveActionBarContent` delegates virtual-keyboard tracking to the standalone zero-dependency `use-virtual-keyboard` hook configured with `--action-bar-keyboard-inset` (`subscribeKeyboardOpen` disabled), applying passive DOM-ref writes (`--action-bar-keyboard-inset` and `data-keyboard-open`) with pinch-zoom and orientation-change guards and zero React re-renders.
 - **Shared LIFO `Escape` dismissal (`keyboard-shortcut-store`)**: on the `"bar"` **Native Surface**, `Escape` dismissal registers on the shared `keyboard-shortcut-store` queue alongside `Navbar`, unwinding open surfaces in LIFO order while yielding to editable targets and already-handled (`defaultPrevented`) overlay keydowns.

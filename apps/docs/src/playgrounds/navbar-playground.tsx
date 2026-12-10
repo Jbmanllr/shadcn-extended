@@ -52,16 +52,7 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import {
-  AdaptiveNavigationMenuContent,
-  AdaptiveNavigationMenuDescription,
-  AdaptiveNavigationMenuFooter,
-  AdaptiveNavigationMenuHeader,
-  AdaptiveNavigationMenuItem,
-  AdaptiveNavigationMenuLink,
-  AdaptiveNavigationMenuTitle,
-  AdaptiveNavigationMenuTrigger,
-} from "@/components/ui/adaptive-navigation-menu"
+import { NavLink, NavSection } from "@/components/ui/nav-list"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {
@@ -208,85 +199,64 @@ function WorkbenchBarSurface({
         {navigationKind === "responsive-menu" ? (
           <PlaygroundResponsiveNavMenu
             ariaLabel={navAriaLabel}
-            indicator={indicatorEnabled}
-            indicatorActivePolicy={resolvedPolicy}
-            header={
-              <AdaptiveNavigationMenuHeader>
-                <AdaptiveNavigationMenuTitle>
-                  4-Edge Navigation Menu
-                </AdaptiveNavigationMenuTitle>
-                <AdaptiveNavigationMenuDescription>
-                  Adapts across Drawer, Sheet, and NavigationMenu with automatic
-                  Retraction Lock and inward popupSide ({layout.popupSide}).
-                </AdaptiveNavigationMenuDescription>
-              </AdaptiveNavigationMenuHeader>
-            }
+            title="4-Edge Navigation"
+            description={`Adapts across Drawer, Sheet, and stock NavigationMenu via Adaptive + NavList (popupSide: ${layout.popupSide}).`}
             footer={
-              <AdaptiveNavigationMenuFooter>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => onJumpToSection("pricing")}
-                >
-                  Jump to Pricing
-                </Button>
-              </AdaptiveNavigationMenuFooter>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onJumpToSection("pricing")}
+              >
+                Jump to Pricing
+              </Button>
             }
           >
-            <AdaptiveNavigationMenuItem value="sections">
-              <AdaptiveNavigationMenuTrigger>
-                <LayersIcon aria-hidden="true" />
-                <NavbarLabel>Sections</NavbarLabel>
-              </AdaptiveNavigationMenuTrigger>
-              <AdaptiveNavigationMenuContent>
-                <div className="grid w-full gap-1 p-2 md:w-72">
-                  <AdaptiveNavigationMenuLink
-                    href="#hero"
-                    active={activeSection === "hero"}
-                    onClick={handleLinkClick("hero")}
-                  >
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-medium">Hero Landmark</span>
-                      <span className="text-xs text-muted-foreground">
-                        4-edge shell entry and glass backdrop layer
-                      </span>
-                    </span>
-                  </AdaptiveNavigationMenuLink>
-                  <AdaptiveNavigationMenuLink
-                    href="#features"
-                    active={activeSection === "features"}
-                    onClick={handleLinkClick("features")}
-                  >
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-medium">Architecture</span>
-                      <span className="text-xs text-muted-foreground">
-                        Zero-CLS grid, split contexts, and Retraction Lock
-                      </span>
-                    </span>
-                  </AdaptiveNavigationMenuLink>
-                </div>
-              </AdaptiveNavigationMenuContent>
-            </AdaptiveNavigationMenuItem>
-            <AdaptiveNavigationMenuItem>
-              <AdaptiveNavigationMenuLink
-                href="#pricing"
-                active={activeSection === "pricing"}
-                onClick={handleLinkClick("pricing")}
+            <NavSection
+              value="sections"
+              title="Sections"
+              description="4-edge shell entry and architecture."
+            >
+              <NavLink
+                href="#hero"
+                active={activeSection === "hero"}
+                onClick={handleLinkClick("hero")}
               >
-                <CreditCardIcon aria-hidden="true" />
-                <NavbarLabel>Pricing</NavbarLabel>
-              </AdaptiveNavigationMenuLink>
-            </AdaptiveNavigationMenuItem>
-            <AdaptiveNavigationMenuItem>
-              <AdaptiveNavigationMenuLink
-                href="#footer"
-                active={activeSection === "footer"}
-                onClick={handleLinkClick("footer")}
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">Hero Landmark</span>
+                  <span className="text-xs text-muted-foreground">
+                    4-edge shell entry and glass backdrop layer
+                  </span>
+                </span>
+              </NavLink>
+              <NavLink
+                href="#features"
+                active={activeSection === "features"}
+                onClick={handleLinkClick("features")}
               >
-                <BellIcon aria-hidden="true" />
-                <NavbarLabel>Runway</NavbarLabel>
-              </AdaptiveNavigationMenuLink>
-            </AdaptiveNavigationMenuItem>
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">Architecture</span>
+                  <span className="text-xs text-muted-foreground">
+                    Zero-CLS grid, split contexts, and Retraction Lock
+                  </span>
+                </span>
+              </NavLink>
+            </NavSection>
+            <NavLink
+              href="#pricing"
+              active={activeSection === "pricing"}
+              onClick={handleLinkClick("pricing")}
+            >
+              <CreditCardIcon aria-hidden="true" />
+              <NavbarLabel>Pricing</NavbarLabel>
+            </NavLink>
+            <NavLink
+              href="#footer"
+              active={activeSection === "footer"}
+              onClick={handleLinkClick("footer")}
+            >
+              <BellIcon aria-hidden="true" />
+              <NavbarLabel>Runway</NavbarLabel>
+            </NavLink>
           </PlaygroundResponsiveNavMenu>
         ) : null}
 

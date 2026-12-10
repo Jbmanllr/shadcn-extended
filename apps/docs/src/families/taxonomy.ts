@@ -38,7 +38,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Menus",
     shortLabel: "Menus",
     description:
-      "Context menus, dropdown menus, and menubars alongside Action Sheet adaptations across Breakpoints.",
+      "Polymorphic MenuList alongside stock context menus, dropdown menus, and menubars adapting across Breakpoints.",
     extendedCategory: "menus",
     order: 1,
   },

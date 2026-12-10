@@ -593,7 +593,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "adaptive-dropdown-menu-demo",
+              value: "menu-list-demo",
             },
           ],
           children: [],
@@ -605,7 +605,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "name",
-              value: "adaptive-dropdown-menu",
+              value: "menu-list",
             },
           ],
           children: [],
@@ -643,7 +643,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
               name: "names",
               value: {
                 type: "mdxJsxAttributeValueExpression",
-                value: '["adaptive-dropdown-menu", "navbar"]',
+                value: '["menu-list", "navbar"]',
                 data: {
                   estree: {
                     body: [
@@ -654,7 +654,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                           elements: [
                             {
                               type: "Literal",
-                              value: "adaptive-dropdown-menu",
+                              value: "menu-list",
                             },
                             { type: "Literal", value: "navbar" },
                           ],
@@ -673,7 +673,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
     for (const tree of syntheticPages) {
       await (plugin as (tree: unknown, file: unknown) => Promise<void>)(tree, {
-        path: "docs/components/adaptive-dropdown-menu.mdx",
+        path: "docs/components/menu-list.mdx",
       })
     }
 
@@ -701,8 +701,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(104)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(27)
+    expect(CATALOG_ITEMS).toHaveLength(96)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(25)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -772,14 +772,14 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
           {
             type: "mdxJsxAttribute",
             name: "name",
-            value: "adaptive-dropdown-menu",
+            value: "menu-list",
           },
         ],
         children: [],
       },
     ])
     await plugin(shortSlugTree, {
-      path: "docs/components/adaptive-dropdown-menu.mdx",
+      path: "docs/components/menu-list.mdx",
     })
     const shortSlugPreviewNode = (
       shortSlugTree.children as Array<Record<string, unknown>>
@@ -790,9 +790,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       (attr) => attr.name === "code",
     )?.value
     const expectedDemoCode =
-      REGISTRY_SOURCES["adaptive-dropdown-menu-demo"]?.files[0]?.content
-    const componentUiCode =
-      REGISTRY_SOURCES["adaptive-dropdown-menu"]?.files[0]?.content
+      REGISTRY_SOURCES["menu-list-demo"]?.files[0]?.content
+    const componentUiCode = REGISTRY_SOURCES["menu-list"]?.files[0]?.content
     expect(expectedDemoCode).toBeTruthy()
     expect(injectedCode).toBe(expectedDemoCode)
     expect(injectedCode).not.toBe(componentUiCode)
@@ -851,7 +850,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 98 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 96 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -892,7 +891,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 27 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 25 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -905,7 +904,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                 name: "names",
                 value: {
                   type: "mdxJsxAttributeValueExpression",
-                  value: '["adaptive-dropdown-menu", "use-responsive-surface"]',
+                  value: '["menu-list", "use-responsive-surface"]',
                   data: {
                     estree: {
                       body: [
@@ -916,7 +915,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
                             elements: [
                               {
                                 type: "Literal",
-                                value: "adaptive-dropdown-menu",
+                                value: "menu-list",
                               },
                               {
                                 type: "Literal",
@@ -1150,7 +1149,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         '<ComponentSource name="navbar" />',
         "",
-        '<RelatedComponents names={["adaptive-dropdown-menu"]} />',
+        '<RelatedComponents names={["menu-list"]} />',
         "",
       ].join("\n"),
       "utf8",
@@ -1167,7 +1166,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         "",
         "const componentDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
-        '  docs: { files: ["adaptive-dropdown-menu.mdx"], postprocess },',
+        '  docs: { files: ["menu-list.mdx"], postprocess },',
         "})",
         "const guideDocs = defineDocs({",
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
@@ -1233,18 +1232,16 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
       const menuPage = mod.testSource
         .getPages()
-        .find((page) => page.url === "/docs/components/adaptive-dropdown-menu")
+        .find((page) => page.url === "/docs/components/menu-list")
       expect(menuPage).toBeDefined()
       const menuMarkdown = await renderDocPageMarkdown(menuPage!)
       expect(findUnexpandedCustomTags(menuMarkdown)).toEqual([])
-      expect(menuMarkdown).toContain("export function AdaptiveDropdownMenuDemo")
+      expect(menuMarkdown).toContain("export function MenuListDemo")
       expect(menuMarkdown).toContain("pnpm dlx shadcn@latest add")
-      expect(menuMarkdown).toContain(
-        "[Adaptive Context Menu](/docs/components/adaptive-context-menu)",
-      )
+      expect(menuMarkdown).toContain("[Drilldown](/docs/components/drilldown)")
       expect(menuMarkdown).toMatch(/\|\s*Prop\s*\|\s*Type\s*\|/)
-      expect(menuMarkdown).toContain("### AdaptiveDropdownMenuProps")
-      expect(menuMarkdown).toContain("`modal?`")
+      expect(menuMarkdown).toContain("### MenuListProps")
+      expect(menuMarkdown).toContain("`subMode?`")
       expect(menuMarkdown).not.toContain("`aria-activedescendant?`")
 
       const gettingStartedPage = mod.testSource
@@ -1256,9 +1253,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       )
       expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
       expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
-      expect(gettingStartedMarkdown).toContain(
-        "export function AdaptiveDropdownMenuDemo",
-      )
+      expect(gettingStartedMarkdown).toContain("export function MenuListDemo")
 
       const fixturePage = mod.testSource
         .getPages()
@@ -1269,7 +1264,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
       expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
       expect(fixtureMarkdown).toContain(
-        "[Adaptive Dropdown Menu](/docs/components/adaptive-dropdown-menu)",
+        "[Menu List](/docs/components/menu-list)",
       )
     } finally {
       await server.close()
@@ -1403,10 +1398,10 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     ).toThrow(/accepts "name" XOR "package"/i)
 
     const cliHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { name: "adaptive-dropdown-menu" }),
+      createElement(InstallTabs, { name: "menu-list" }),
     )
     expect(cliHtml).toContain("shadcn@latest add")
-    expect(cliHtml).toContain("adaptive-dropdown-menu")
+    expect(cliHtml).toContain("menu-list")
 
     const pkgHtml = renderToStaticMarkup(
       createElement(InstallTabs, { package: "@systheme/time" }),
@@ -1474,19 +1469,20 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     // Without a matching MDX page in source, even a known catalog slug returns 404 (no legacy fallback).
     await expect(
       docsLoader({
-        params: { "*": "components/adaptive-dropdown-menu" },
+        params: { "*": "components/menu-list" },
       } as never),
     ).rejects.toMatchObject({ init: { status: 404 } })
 
     const stubPage = {
-      url: "/docs/components/adaptive-dropdown-menu",
-      slugs: ["components", "adaptive-dropdown-menu"],
+      url: "/docs/components/menu-list",
+      slugs: ["components", "menu-list"],
       data: {
-        title: "Adaptive Dropdown Menu",
-        description: "Adaptive dropdown menu, drawer, and sheet.",
-        component: "adaptive-dropdown-menu",
-        related: ["adaptive-context-menu", "adaptive-menubar"],
-        info: { fullPath: "docs/components/adaptive-dropdown-menu.mdx" },
+        title: "Menu List",
+        description:
+          "Overlay-agnostic polymorphic menu list across DropdownMenu, ContextMenu, Menubar, Drawer, Sheet, and Dialog.",
+        component: "menu-list",
+        related: ["adaptive", "drilldown"],
+        info: { fullPath: "docs/components/menu-list.mdx" },
         preload: async () => {},
         load: async () => ({
           toc: [{ title: "Usage", url: "#usage", depth: 2 }],
@@ -1499,7 +1495,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         Array.isArray(slugs) &&
         slugs.length === 2 &&
         slugs[0] === "components" &&
-        slugs[1] === "adaptive-dropdown-menu"
+        slugs[1] === "menu-list"
       ) {
         return stubPage as never
       }
@@ -1507,11 +1503,11 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     }) as typeof source.getPage)
 
     const loaderData = await docsLoader({
-      params: { "*": "components/adaptive-dropdown-menu" },
+      params: { "*": "components/menu-list" },
     } as never)
 
     expect(loaderData.kind).toBe("mdx")
-    expect(loaderData.pathname).toBe("/docs/components/adaptive-dropdown-menu")
+    expect(loaderData.pathname).toBe("/docs/components/menu-list")
     const metaTags = docsMeta({ loaderData } as never)
     expect(
       metaTags.some(
@@ -1521,7 +1517,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
           tag.rel === "alternate" &&
           tag.type === "text/markdown" &&
           typeof tag.href === "string" &&
-          tag.href.endsWith("/docs/components/adaptive-dropdown-menu.md"),
+          tag.href.endsWith("/docs/components/menu-list.md"),
       ),
     ).toBe(true)
 
