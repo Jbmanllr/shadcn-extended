@@ -900,19 +900,13 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
   })
 })
 
-function loadSplitSurfaceManifests() {
+function loadOverlayManifests() {
   const read = (relPath: string) =>
     JSON.parse(fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")) as Record<
       string,
       unknown
     >
   return {
-    drawerManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
-    ),
-    sheetManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-    ),
     drawerKeyboardShellManifest: read(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     ),
@@ -923,15 +917,13 @@ function loadSplitSurfaceManifests() {
 }
 
 describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
-  it("verifies real split surface & overlay manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
-    const splitSurfacePaths = [
-      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
-      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
+  it("verifies real overlay manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
+    const overlayManifestPaths = [
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
       "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
       "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
     ] as const
-    const manifestEntries = splitSurfacePaths.map((relPath) => ({
+    const manifestEntries = overlayManifestPaths.map((relPath) => ({
       relPath,
       item: JSON.parse(
         fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
@@ -1028,8 +1020,7 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       }
     `
     const syncErrors = validateSplitSurfaceCssGovernance({
-      ...loadSplitSurfaceManifests(),
-      sheetSource: `export function A() { return null }`,
+      ...loadOverlayManifests(),
       indexCssSource: layeredIndexCss,
     })
     expect(syncErrors).toHaveLength(1)
@@ -1155,19 +1146,21 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
       ),
     ).toEqual([])
 
-    // validateSplitSurfaceCssGovernance owns non-modal :has(~) sync and raw Dialog checks only (no duplicate :root/.dark errors).
-    const splitManifests = loadSplitSurfaceManifests()
+    // validateSplitSurfaceCssGovernance owns non-modal :has(~) sync only (no duplicate :root/.dark errors).
+    const overlayManifests = loadOverlayManifests()
     expect(
       validateSplitSurfaceCssGovernance({
-        ...splitManifests,
-        sheetManifest: {
-          ...splitManifests.sheetManifest,
+        ...overlayManifests,
+        drawerKeyboardShellManifest: {
+          ...overlayManifests.drawerKeyboardShellManifest,
           css: {
             ":root": { "--custom": "1" },
-            ...(splitManifests.sheetManifest.css as Record<string, unknown>),
+            ...(overlayManifests.drawerKeyboardShellManifest.css as Record<
+              string,
+              unknown
+            >),
           },
         },
-        sheetSource: `export function A() { return null }`,
         indexCssSource: `[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }`,
       }),
     ).toEqual([])
@@ -1234,7 +1227,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     ).toEqual([])
   })
 
-  it("restricts @systheme/time/range inside registry/ exclusively to time-range-picker* modules and their two demos", () => {
+  it("restricts @systheme/time/range inside registry/ exclusively to time-range-picker* modules and its demo", () => {
     const rangeImport = `import { formatDuration } from "@systheme/time/range"\nexport { formatDuration }`
     const gridImport = `import { isOvernightWindow } from "@systheme/time/grid"\nexport { isOvernightWindow }`
 
@@ -1242,9 +1235,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
       "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
       "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
-      "registry/shadcn/ui/pickers/time/adaptive-time-range-picker.tsx",
       "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-      "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
       "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {
@@ -1257,7 +1248,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     for (const forbiddenPath of [
       "registry/shadcn/ui/pickers/time/time-picker.tsx",
       "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
-      "registry/core/lib/date-picker-helpers.ts",
+      "registry/core/lib/pickers/calendar-date-helpers.ts",
       "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
       "registry/shadcn/examples/other/time-range-picker-demo.tsx",
     ]) {
@@ -1924,32 +1915,22 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       })
       expect(capErrors.some((err) => err.includes("lucide-react"))).toBe(true)
 
-      // validateSplitSurfaceCssGovernance reuses pre-parsed ASTs directly
-      const preParsedBadSheet = parseWithParents(
-        'import { Dialog } from "@base-ui/react/dialog"\nexport const X = () => <Dialog.Portal />\n',
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-      )
+      // validateSplitSurfaceCssGovernance executes with zero disk reads
       const nonModalErrors = validateSplitSurfaceCssGovernance({
-        drawerManifest: assembled.items.find(
-          (item) => item.name === "drawer-surface",
-        ) as Record<string, unknown> | undefined,
-        sheetManifest: assembled.items.find(
-          (item) => item.name === "sheet-surface",
-        ) as Record<string, unknown> | undefined,
         drawerKeyboardShellManifest: assembled.items.find(
           (item) => item.name === "drawer-keyboard-shell",
         ) as Record<string, unknown> | undefined,
         alertDrawerOverlayManifest: assembled.items.find(
           (item) => item.name === "alert-drawer",
         ) as Record<string, unknown> | undefined,
-        sheetSource: "",
         indexCssSource:
           '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
-        parsedSheetSource: preParsedBadSheet,
       })
-      expect(nonModalErrors.some((err) => err.includes("Dialog.Portal"))).toBe(
-        true,
-      )
+      expect(
+        nonModalErrors.some((err) =>
+          err.includes("drawer-keyboard-shell.manifest.json"),
+        ),
+      ).toBe(true)
 
       expect(readSpy).not.toHaveBeenCalled()
       expect(jsonParseSpy).not.toHaveBeenCalled()

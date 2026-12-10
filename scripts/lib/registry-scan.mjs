@@ -19,22 +19,15 @@ export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/systheme/"
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
-  "drawer-surface",
-  "sheet-surface",
-  "responsive-drilldown",
-  "responsive-picker-frame",
-  "selection-commit",
+  "calendar-adapter",
+  "date-time-picker-base",
+  "nav-indicator-classes",
   "picker-form-field",
   "picker-shell",
   "picker-tabs",
-  "adaptive-picker-overlay",
-  "calendar-adapter",
+  "selection-commit",
   "time-picker-base",
   "time-range-picker-base",
-  "date-picker-base",
-  "date-time-picker-base",
-  "sheet-filters-surface",
-  "nav-indicator-classes",
 ])
 
 export const VALID_SHADCN_TARGET_ALIASES = new Set([

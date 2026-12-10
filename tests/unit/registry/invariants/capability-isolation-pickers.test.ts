@@ -12,159 +12,105 @@ describe(
   "capability-isolation transitive dependency rules (pickers & non-Sheet isolation)",
   { timeout: 15_000 },
   () => {
-    it("enforces strict capability isolation on adaptive-date-time-picker (forbidding use-input-capability, responsive-action-sheet, command-panel, and date-picker-base)", () => {
+    it("enforces strict capability isolation on command-panel (forbidding cmdk, Radix, overlay surfaces, and selection-commit)", () => {
       const itemsByName = getAssembledRegistryMap()
-      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
-        "adaptive-date-time-picker",
-      )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("command-panel")
 
-      const rdtpGraph = resolveTransitiveRegistryGraph(
-        "adaptive-date-time-picker",
+      const cmdGraph = resolveTransitiveRegistryGraph(
+        "command-panel",
         itemsByName,
         ROOT_DIR,
       )
-      expect(rdtpGraph.found).toBe(true)
-
-      for (const required of [
-        "calendar-adapter",
-        "calendar-date-helpers",
-        "date-time-picker-base",
-        "picker-shell",
-        "picker-tabs",
-        "tabs",
-      ]) {
-        expect(
-          rdtpGraph.registryDependencies.has(required),
-          `Expected adaptive-date-time-picker to include "${required}"`,
-        ).toBe(true)
-      }
-      expect(
-        rdtpGraph.transitiveDependencies.has("@systheme/time@^0.1.0"),
-      ).toBe(true)
+      expect(cmdGraph.found).toBe(true)
+      expect(Array.from(cmdGraph.registryDependencies).sort()).toEqual([
+        "dom-utils",
+        "input-group",
+        "kbd",
+        "picker-value-utils",
+        "react-utils",
+        "runtime-primitives",
+        "separator",
+      ])
 
       for (const forbidden of [
+        "button",
+        "command",
+        "dialog",
+        "drawer",
+        "sheet",
+        "responsive-engine",
+        "selection-commit",
         "use-input-capability",
-        "responsive-action-sheet",
-        "command-panel",
-        "date-picker-base",
       ]) {
-        expect(rdtpGraph.registryDependencies.has(forbidden)).toBe(false)
+        expect(cmdGraph.registryDependencies.has(forbidden)).toBe(false)
       }
 
-      const poisonedResponsiveDateTime = [
+      const poisonedCommandPanel = [
         {
-          name: "adaptive-date-time-picker",
+          name: "command-panel",
           type: "registry:ui",
-          dependencies: ["vaul"],
+          dependencies: ["cmdk", "@radix-ui/react-dialog"],
           registryDependencies: [
+            "dialog",
+            "drawer",
+            "sheet",
+            "Jbmanllr/systheme/responsive-engine",
+            "Jbmanllr/systheme/selection-commit",
             "Jbmanllr/systheme/use-input-capability",
-            "Jbmanllr/systheme/responsive-action-sheet",
-            "Jbmanllr/systheme/command-panel",
-            "Jbmanllr/systheme/date-picker-base",
           ],
           files: [],
         },
       ]
 
-      const errors = validateCapabilityIsolation(poisonedResponsiveDateTime)
+      const errors = validateCapabilityIsolation(poisonedCommandPanel)
       for (const forbidden of [
+        "dialog",
+        "drawer",
+        "sheet",
+        "responsive-engine",
+        "selection-commit",
         "use-input-capability",
-        "responsive-action-sheet",
-        "command-panel",
-        "date-picker-base",
-        "vaul",
+        "cmdk",
+        "@radix-ui/",
       ]) {
         expect(
           errors.some(
-            (e) =>
-              e.includes("adaptive-date-time-picker") && e.includes(forbidden),
+            (e) => e.includes("command-panel") && e.includes(forbidden),
           ),
-          `Expected adaptive-date-time-picker isolation error for "${forbidden}"`,
+          `Expected command-panel isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })
 
-    it("enforces authored-dependency capability isolation on adaptive-combobox while stopping at external stock host items", () => {
+    it("enforces zero-Sheet isolation across all 15 public UI components and zero-responsive-drilldown on menus, lists, drilldown, and action-bar with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
-
-      const comboboxGraph = resolveTransitiveRegistryGraph(
-        "adaptive-combobox",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(comboboxGraph.found).toBe(true)
-      for (const forbidden of [
-        "combobox",
-        "responsive-action-sheet",
+      const allPublicUiComponents = [
+        "action-bar",
+        "adaptive",
+        "alert-drawer",
+        "by-input",
         "command-panel",
-        "use-async-facet-items",
-        "use-virtual-facet-list",
-        "dropdown-menu",
-      ]) {
-        expect(comboboxGraph.registryDependencies.has(forbidden)).toBe(false)
-      }
-
-      const poisonedItems = [
-        {
-          name: "adaptive-combobox",
-          type: "registry:ui",
-          dependencies: ["cmdk"],
-          registryDependencies: [
-            "combobox",
-            "dropdown-menu",
-            "Jbmanllr/systheme/responsive-action-sheet",
-            "Jbmanllr/systheme/command-panel",
-            "Jbmanllr/systheme/use-async-facet-items",
-            "Jbmanllr/systheme/use-virtual-facet-list",
-          ],
-          files: [],
-        },
-      ]
-
-      const errors = validateCapabilityIsolation(poisonedItems)
-      for (const [itemName, forbidden] of [
-        ["adaptive-combobox", "combobox"],
-        ["adaptive-combobox", "responsive-action-sheet"],
-        ["adaptive-combobox", "command-panel"],
-        ["adaptive-combobox", "use-async-facet-items"],
-        ["adaptive-combobox", "use-virtual-facet-list"],
-        ["adaptive-combobox", "dropdown-menu"],
-        ["adaptive-combobox", "cmdk"],
-      ] as const) {
-        expect(
-          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
-          `Expected ${itemName} isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
-    })
-
-    it("enforces zero-Sheet isolation on all 13 non-Sheet default adaptive/list components and zero-responsive-drilldown on menus, lists, and Drawer Filters with negative controls", () => {
-      const itemsByName = getAssembledRegistryMap()
-      const nonSheetAdaptiveComponents = [
+        "date-time-picker",
+        "drawer-keyboard-shell",
+        "drilldown",
+        "faceted-filter",
         "menu-list",
         "nav-list",
-        "adaptive-action-bar",
-        "adaptive-select",
-        "adaptive-combobox",
-        "adaptive-command-dialog",
-        "adaptive-faceted-filter",
-        "adaptive-filters",
-        "adaptive-date-picker",
-        "adaptive-date-range-picker",
-        "adaptive-time-picker",
-        "adaptive-time-range-picker",
-        "adaptive-date-time-picker",
+        "navbar",
+        "scroll-progress",
+        "time-picker",
+        "time-range-picker",
       ] as const
-      expect(nonSheetAdaptiveComponents).toHaveLength(13)
+      expect(allPublicUiComponents).toHaveLength(15)
 
       const zeroDrilldownComponents = [
+        "action-bar",
+        "drilldown",
         "menu-list",
         "nav-list",
-        "adaptive-action-bar",
-        "adaptive-filters",
       ] as const
 
-      for (const name of nonSheetAdaptiveComponents) {
+      for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
           name,
           itemsByName,
@@ -197,9 +143,9 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet-surface on any of the 13 non-Sheet components
-      // or responsive-drilldown on MenuList / NavList / ActionBar / Drawer Filters must fail loudly.
-      const poisonedSheetLeak = nonSheetAdaptiveComponents.map((name) => ({
+      // Negative controls: leaking sheet or sheet-surface on ANY of the 15 public UI components
+      // or responsive-drilldown on ActionBar / Drilldown / MenuList / NavList must fail loudly.
+      const poisonedSheetLeak = allPublicUiComponents.map((name) => ({
         name,
         type: "registry:ui",
         dependencies: [],
@@ -207,7 +153,7 @@ describe(
         files: [],
       }))
       const sheetErrors = validateCapabilityIsolation(poisonedSheetLeak)
-      for (const name of nonSheetAdaptiveComponents) {
+      for (const name of allPublicUiComponents) {
         expect(
           sheetErrors.some((e) => e.includes(name) && e.includes("sheet")),
           `Expected sheet isolation failure for ${name}`,

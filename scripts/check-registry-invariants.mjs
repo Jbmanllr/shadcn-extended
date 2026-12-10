@@ -1507,25 +1507,13 @@ export function runRegistryInvariants() {
 
   errors.push(
     ...validateSplitSurfaceCssGovernance({
-      drawerManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
-      ),
-      sheetManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-      ),
       drawerKeyboardShellManifest: loadedManifestByRelPath.get(
         "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
       ),
       alertDrawerOverlayManifest: loadedManifestByRelPath.get(
         "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
       ),
-      sheetSource: registrySourceByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-      ),
       indexCssSource,
-      parsedSheetSource: parsedSourceByRelPath.get(
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-      ),
     }),
   )
 

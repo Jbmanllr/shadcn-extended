@@ -67,7 +67,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 25/25), public/llms.txt, README.md, demos, and the 25-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 15/15), public/llms.txt, README.md, demos, and the 15-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -166,13 +166,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (25 === 25, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (15 === 15, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(25)
-    expect(publicUiNames).toHaveLength(25)
+    expect(docSlugs).toHaveLength(15)
+    expect(publicUiNames).toHaveLength(15)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -212,7 +212,7 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 25-demo smoke fixture mounts every *-demo
+    // Root 15-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,
@@ -474,7 +474,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     const mixedExtensions = new Map<string, ".md" | ".mdx">([
       ["alert-drawer", ".mdx"],
       ["navbar", ".mdx"],
-      ["adaptive-select", ".md"],
+      ["command-panel", ".md"],
     ])
 
     const withoutSiteUrl = renderRootLlmsTxt({
@@ -485,7 +485,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     })
     expect(withoutSiteUrl).toContain("docs/components/alert-drawer.mdx")
     expect(withoutSiteUrl).toContain("docs/components/navbar.mdx")
-    expect(withoutSiteUrl).toContain("docs/components/adaptive-select.md")
+    expect(withoutSiteUrl).toContain("docs/components/command-panel.md")
     expect(withoutSiteUrl).not.toContain("docs/components/alert-drawer.md)")
     expect(withoutSiteUrl).not.toContain("/llms.txt)")
 
@@ -504,9 +504,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("25 Public UI Components")
-    expect(appendix).toContain("11 Public Hooks")
-    expect(appendix).toContain("25 Runnable Demos")
+    expect(appendix).toContain("15 Public UI Components")
+    expect(appendix).toContain("12 Public Hooks")
+    expect(appendix).toContain("15 Runnable Demos")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })
@@ -609,13 +609,13 @@ describe("Strict .mdx-only component docs parity and single-pass MDX schema vali
   const publicUiSlugs = new Set([
     "alert-drawer",
     "drawer-keyboard-shell",
-    "adaptive-select",
-    "adaptive-combobox",
+    "command-panel",
+    "faceted-filter",
     "navbar",
   ])
   const demoSlugs = new Set([
     "alert-drawer-demo",
-    "adaptive-select-demo",
+    "command-panel-demo",
     "navbar-demo",
   ])
 
@@ -625,8 +625,8 @@ description: Non-dismissible confirmation Drawer surface with role="alertdialog"
 component: alert-drawer
 related:
   - drawer-keyboard-shell
-  - adaptive-select
-  - adaptive-combobox
+  - command-panel
+  - faceted-filter
 playground: /playgrounds/navbar
 status: new
 ---
@@ -686,10 +686,10 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
         "utf8",
       )
       fs.writeFileSync(
-        path.join(compDir, "adaptive-select.mdx"),
-        VALID_COMPONENT_MDX.replaceAll("alert-drawer", "adaptive-select")
-          .replace("Alert Drawer", "Systheme Select")
-          .replace("- adaptive-select", "- alert-drawer"),
+        path.join(compDir, "command-panel.mdx"),
+        VALID_COMPONENT_MDX.replaceAll("alert-drawer", "command-panel")
+          .replace("Alert Drawer", "Command Panel")
+          .replace("- command-panel", "- alert-drawer"),
         "utf8",
       )
       fs.writeFileSync(
@@ -703,7 +703,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
 
 <InstallTabs package="@systheme/time" />
 
-<RelatedComponents names={["alert-drawer", "adaptive-select"]} />
+<RelatedComponents names={["alert-drawer", "command-panel"]} />
 `,
         "utf8",
       )
@@ -711,7 +711,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
       const { slugs, errors: dirErrors } =
         collectStrictMdxComponentDocs(compDir)
       expect(dirErrors).toEqual([])
-      expect(slugs).toEqual(["adaptive-select", "alert-drawer"])
+      expect(slugs).toEqual(["alert-drawer", "command-panel"])
 
       const readSpy = vi.spyOn(fs, "readFileSync")
       try {
@@ -738,13 +738,13 @@ description: Install and configure shadcn-systheme in a Base UI project.
         path.join(tmpDir, "alert-drawer.mdx"),
         VALID_COMPONENT_MDX,
       )
-      fs.writeFileSync(path.join(tmpDir, "adaptive-select.md"), "# Legacy\n")
+      fs.writeFileSync(path.join(tmpDir, "command-panel.md"), "# Legacy\n")
       const { slugs, errors } = collectStrictMdxComponentDocs(tmpDir)
       expect(slugs).toEqual(["alert-drawer"])
       expect(errors).toHaveLength(2)
       expect(errors[0]).toMatch(/\.md component documentation is forbidden/i)
-      expect(errors[0]).toContain("adaptive-select.md")
-      expect(errors[1]).toContain("alert-drawer.md")
+      expect(errors[0]).toContain("alert-drawer.md")
+      expect(errors[1]).toContain("command-panel.md")
     })
   })
 
@@ -763,7 +763,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
       content: `---
 title: ""
 description: "[link](https://example.com) ${"x".repeat(160)}"
-component: adaptive-select
+component: command-panel
 related:
   - alert-drawer
   - drawer-keyboard-shell
@@ -848,7 +848,7 @@ description: Non-dismissible confirmation Drawer surface with role="alertdialog"
 component: alert-drawer
 related:
   - drawer-keyboard-shell
-  - adaptive-select
+  - action-bar
 ---
 
 <Callout title="Note" />
@@ -861,7 +861,7 @@ related:
 
 <InstallTabs name="alert-drawer" package="foo" />
 
-<RelatedComponents names={["adaptive-select"]} />
+<RelatedComponents names={["action-bar"]} />
 `,
       kind: "component",
       publicUiSlugs,

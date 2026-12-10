@@ -23,14 +23,6 @@ export const ICON_LIBRARY_PACKAGES = Object.freeze([
   "@heroicons/react",
 ])
 
-const DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS = Object.freeze([
-  "sheet",
-  "sheet-surface",
-  "sheet-filters-surface",
-  "responsive-overlay",
-  "responsive-picker-shell",
-])
-
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",
   "adaptive-faceted-filter",
@@ -309,53 +301,52 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "drawer-surface": {
-    forbiddenTransitiveRegistryDeps: [
-      "sheet",
-      "dialog",
-      "popover",
-      "alert-dialog",
-      "sheet-surface",
-      "responsive-overlay",
-      "responsive-drilldown",
-      "responsive-action-sheet",
-      "adaptive-handle",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
+  "use-staged-value": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
   },
-  "sheet-surface": {
+  "action-bar": {
+    allowedTransitiveRegistryDeps: [
+      "badge",
+      "button",
+      "dom-utils",
+      "input",
+      "keyboard-shortcut-store",
+      "react-utils",
+      "runtime-primitives",
+      "use-virtual-keyboard",
+    ],
     forbiddenTransitiveRegistryDeps: [
       "drawer",
+      "sheet",
       "dialog",
       "popover",
       "alert-dialog",
+      "sheet-surface",
       "drawer-surface",
+      "dropdown-menu",
+      "menu-list",
+      "drilldown",
+      "use-drilldown",
       "responsive-overlay",
       "responsive-drilldown",
-      "responsive-action-sheet",
-      "adaptive-handle",
+      "responsive-engine",
+      "use-responsive-surface",
+      "use-adaptive-overlay",
       "use-input-capability",
+      "adaptive-handle",
+      "toolbar",
+      "navbar",
+      "use-scroll-state",
+      "bar-retraction-lock-context",
+      "use-nav-indicator",
+      "nav-indicator-classes",
     ],
     forbiddenTransitivePackages: [
+      "class-variance-authority",
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
-  },
-  "responsive-drilldown": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "responsive-overlay",
-      "sheet",
-      "sheet-surface",
-      "separator",
-      "dialog",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "menu-list": {
     allowedTransitiveRegistryDeps: [
@@ -495,17 +486,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
-  "responsive-picker-frame": {
-    allowedTransitiveRegistryDeps: [
-      "responsive-config",
-      "responsive-engine",
-      "runtime-primitives",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
   "selection-commit": {
     allowedTransitiveRegistryDeps: [
       "button",
@@ -545,19 +525,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-engine",
       "responsive-config",
       "input-capability-context",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "adaptive-picker-overlay": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "adaptive-handle",
-      "dialog",
-      "alert-dialog",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -646,23 +613,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "adaptive-time-picker": {
-    forbiddenTransitiveRegistryDeps: [
-      "tabs",
-      "picker-tabs",
-      "calendar",
-      "date-picker-base",
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
   "time-range-picker-base": {
     allowedTransitiveRegistryDeps: [
       "button",
@@ -739,30 +689,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "react-day-picker",
       ...FORBIDDEN_PACKAGES,
     ],
-  },
-  "adaptive-time-range-picker": {
-    forbiddenTransitiveRegistryDeps: [
-      "calendar",
-      "date-picker-base",
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "date-picker-base": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "date-time-picker-base": {
     allowedTransitiveRegistryDeps: [
@@ -841,44 +767,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
-  "adaptive-date-picker": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "adaptive-date-range-picker": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "adaptive-date-time-picker": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      "date-picker-base",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "adaptive-select": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "responsive-action-sheet",
-      "command-panel",
-      "combobox",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
   "selection-commit-core": {
     allowedTransitiveRegistryDeps: ["runtime-primitives"],
     forbidAllNonReactPackages: true,
@@ -888,21 +776,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-engine",
       "selection-commit",
       "button",
-    ],
-  },
-  "responsive-filters-context": {
-    forbidAllNonReactPackages: true,
-    forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "selection-commit",
-      "responsive-picker-frame",
-      "adaptive-filters",
-      "responsive-overlay",
-      "drawer",
-      "sheet",
-      "button",
-      "use-input-capability",
     ],
   },
   "faceted-filter": {
@@ -923,31 +796,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "adaptive-faceted-filter",
       "drawer",
       "sheet",
+      "sheet-surface",
       "use-async-facet-items",
       "use-virtual-facet-list",
-    ],
-    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
-  },
-  "adaptive-faceted-filter": {
-    forbiddenTransitiveRegistryDeps: [
-      "adaptive-filters",
-      "responsive-action-sheet",
-      "command-panel",
-      "use-async-facet-items",
-      "use-virtual-facet-list",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
-  },
-  "adaptive-filters": {
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-action-sheet",
-      "responsive-drilldown",
-      "command-panel",
-      "use-async-facet-items",
-      "use-virtual-facet-list",
-      "use-input-capability",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
     ],
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
@@ -982,27 +833,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-responsive-surface",
     ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
-  },
-  "adaptive-command-dialog": {
-    forbiddenTransitiveRegistryDeps: [
-      "selection-commit",
-      "selection-commit-core",
-      "command",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
-  },
-  "adaptive-combobox": {
-    forbiddenTransitiveRegistryDeps: [
-      "combobox",
-      "responsive-action-sheet",
-      "command-panel",
-      "use-async-facet-items",
-      "use-virtual-facet-list",
-      "dropdown-menu",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "use-async-facet-items": {
     forbidAllNonReactPackages: true,
@@ -1062,6 +892,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
       "sheet",
+      "sheet-surface",
       "sidebar",
       "navigation-menu",
       "accordion",
@@ -1074,21 +905,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
-  },
-  "adaptive-action-bar": {
-    forbiddenTransitiveRegistryDeps: [
-      "use-input-capability",
-      "adaptive-handle",
-      "toolbar",
-      "responsive-drilldown",
-      ...DEFAULT_NON_SHEET_ADAPTIVE_FORBIDDEN_DEPS,
-      "navbar",
-      "use-scroll-state",
-      "bar-retraction-lock-context",
-      "use-nav-indicator",
-      "nav-indicator-classes",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "scroll-progress": {
     allowedTransitiveRegistryDeps: ["use-scroll-state", "button"],

@@ -116,199 +116,191 @@ export function App() {
   )
 }
 `,
-  selectDefault: `
-import {
-  AdaptiveSelect,
-  AdaptiveSelectContent,
-  AdaptiveSelectItem,
-  AdaptiveSelectTrigger,
-  AdaptiveSelectValue,
-} from "@/components/ui/adaptive-select"
+  useStagedValueStandalone: `
+import { useState } from "react"
+import { useStagedValue } from "@/hooks/use-staged-value"
 
 export function App() {
+  const [committed, setCommitted] = useState("us-east-1")
+  const [open, setOpen] = useState(false)
+  const staged = useStagedValue({
+    value: committed,
+    onCommit: setCommitted,
+    open,
+  })
   return (
-    <AdaptiveSelect defaultValue="us-east-1">
-      <AdaptiveSelectTrigger>
-        <AdaptiveSelectValue placeholder="Region" />
-      </AdaptiveSelectTrigger>
-      <AdaptiveSelectContent>
-        <AdaptiveSelectItem value="us-east-1">US East</AdaptiveSelectItem>
-        <AdaptiveSelectItem value="eu-west-1">EU West</AdaptiveSelectItem>
-      </AdaptiveSelectContent>
-    </AdaptiveSelect>
+    <section data-testid="staged-value-standalone">
+      <span>{staged.draft}</span>
+      <button type="button" onClick={() => setOpen((prev) => !prev)}>
+        Toggle
+      </button>
+      <button type="button" onClick={() => staged.commit()}>
+        Apply
+      </button>
+    </section>
   )
 }
 `,
-  comboboxDefault: `
+  adaptiveOverlayWithStagedValue: `
+import { useState } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveCombobox,
-  AdaptiveComboboxContent,
-  AdaptiveComboboxEmpty,
-  AdaptiveComboboxInput,
-  AdaptiveComboboxItem,
-  AdaptiveComboboxList,
-  createComboboxItems,
-} from "@/components/ui/adaptive-combobox"
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
 
-const ITEMS = createComboboxItems(
-  [
-    { id: "next", name: "Next.js" },
-    { id: "vite", name: "Vite" },
-  ],
-  { getValue: (item) => item.id, getLabel: (item) => item.name },
-)
+export function App() {
+  const [committed, setCommitted] = useState("draft")
+  const overlay = useAdaptiveOverlay()
+  const staged = useStagedValue({
+    value: committed,
+    onCommit: setCommitted,
+    overlay,
+  })
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root}>
+          <DrawerTrigger {...overlay.trigger}>Open</DrawerTrigger>
+          <DrawerContent {...overlay.content} data-testid="staged-overlay-drawer">
+            <DrawerHeader>
+              <DrawerTitle>{staged.draft}</DrawerTitle>
+            </DrawerHeader>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.trigger}>Open</DialogTrigger>
+          <DialogContent {...overlay.content} data-testid="staged-overlay-dialog">
+            <DialogHeader>
+              <DialogTitle>{staged.draft}</DialogTitle>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+`,
+  commandPanelStandalone: `
+import {
+  CommandPanel,
+  CommandPanelEmpty,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+
+const ITEMS = [
+  { value: "docs", label: "Documentation" },
+  { value: "api", label: "API Reference" },
+]
 
 export function App() {
   return (
-    <AdaptiveCombobox items={ITEMS}>
-      <AdaptiveComboboxInput placeholder="Framework" />
-      <AdaptiveComboboxContent>
-        <AdaptiveComboboxList>
+    <CommandPanel items={ITEMS}>
+      <CommandPanelInput placeholder="Search..." />
+      <CommandPanelList>
+        {(item) => (
+          <CommandPanelItem key={item.value} value={item.value}>
+            {item.label}
+          </CommandPanelItem>
+        )}
+      </CommandPanelList>
+      <CommandPanelEmpty>No matches</CommandPanelEmpty>
+    </CommandPanel>
+  )
+}
+`,
+  facetedFilterStandalone: `
+import {
+  createFacetItems,
+  FacetedFilter,
+  FacetedFilterContent,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterTrigger,
+} from "@/components/ui/faceted-filter"
+
+const STATUS_ITEMS = createFacetItems([
+  { value: "todo", label: "Todo" },
+  { value: "done", label: "Done" },
+])
+
+export function App() {
+  return (
+    <FacetedFilter title="Status" items={STATUS_ITEMS}>
+      <FacetedFilterTrigger />
+      <FacetedFilterContent>
+        <FacetedFilterList>
           {(item) => (
-            <AdaptiveComboboxItem key={item.value} value={item.value}>
+            <FacetedFilterItem key={item.value} value={item.value}>
               {item.label}
-            </AdaptiveComboboxItem>
+            </FacetedFilterItem>
           )}
-        </AdaptiveComboboxList>
-        <AdaptiveComboboxEmpty>No matches</AdaptiveComboboxEmpty>
-      </AdaptiveComboboxContent>
-    </AdaptiveCombobox>
+        </FacetedFilterList>
+      </FacetedFilterContent>
+    </FacetedFilter>
   )
 }
 `,
-  datePickerDefault: `
+  timePickerStandalone: `
 import {
-  AdaptiveDatePicker,
-  AdaptiveDatePickerCalendar,
-  AdaptiveDatePickerContent,
-  AdaptiveDatePickerHeader,
-  AdaptiveDatePickerTitle,
-  AdaptiveDatePickerTrigger,
-  AdaptiveDatePickerValue,
-} from "@/components/ui/adaptive-date-picker"
+  TimePicker,
+  TimePickerColumns,
+  TimePickerContent,
+  TimePickerTrigger,
+  TimePickerValue,
+} from "@/components/ui/time-picker"
 
 export function App() {
   return (
-    <AdaptiveDatePicker>
-      <AdaptiveDatePickerTrigger>
-        <AdaptiveDatePickerValue placeholder="Pick date" />
-      </AdaptiveDatePickerTrigger>
-      <AdaptiveDatePickerContent>
-        <AdaptiveDatePickerHeader>
-          <AdaptiveDatePickerTitle>Date</AdaptiveDatePickerTitle>
-        </AdaptiveDatePickerHeader>
-        <AdaptiveDatePickerCalendar />
-      </AdaptiveDatePickerContent>
-    </AdaptiveDatePicker>
+    <TimePicker defaultValue="09:30">
+      <TimePickerTrigger>
+        <TimePickerValue placeholder="Pick time" />
+      </TimePickerTrigger>
+      <TimePickerContent>
+        <TimePickerColumns />
+      </TimePickerContent>
+    </TimePicker>
   )
 }
 `,
-  filtersDefault: `
+  dateTimePickerStandalone: `
 import {
-  AdaptiveFacetedFilter,
-  AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterItem,
-  AdaptiveFacetedFilterList,
-  AdaptiveFacetedFilterTrigger,
-  createFacetItems,
-} from "@/components/ui/adaptive-faceted-filter"
-import {
-  AdaptiveFilters,
-  AdaptiveFiltersContent,
-  AdaptiveFiltersFooter,
-  AdaptiveFiltersHeader,
-  AdaptiveFiltersList,
-  AdaptiveFiltersTitle,
-  AdaptiveFiltersTrigger,
-} from "@/components/ui/adaptive-filters"
-
-const STATUS_ITEMS = createFacetItems([
-  { value: "todo", label: "Todo" },
-  { value: "done", label: "Done" },
-])
+  DateTimePicker,
+  DateTimePickerCalendar,
+  DateTimePickerContent,
+  DateTimePickerTimeColumns,
+  DateTimePickerTrigger,
+  DateTimePickerValue,
+} from "@/components/ui/date-time-picker"
 
 export function App() {
   return (
-    <AdaptiveFilters defaultValue={{ status: [] }}>
-      <AdaptiveFiltersTrigger />
-      <AdaptiveFiltersContent>
-        <AdaptiveFiltersHeader>
-          <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
-        </AdaptiveFiltersHeader>
-        <AdaptiveFiltersList>
-          <AdaptiveFacetedFilter name="status" title="Status" items={STATUS_ITEMS}>
-            <AdaptiveFacetedFilterTrigger />
-            <AdaptiveFacetedFilterContent>
-              <AdaptiveFacetedFilterList>
-                {(item) => (
-                  <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
-                    {item.label}
-                  </AdaptiveFacetedFilterItem>
-                )}
-              </AdaptiveFacetedFilterList>
-            </AdaptiveFacetedFilterContent>
-          </AdaptiveFacetedFilter>
-        </AdaptiveFiltersList>
-        <AdaptiveFiltersFooter />
-      </AdaptiveFiltersContent>
-    </AdaptiveFilters>
-  )
-}
-`,
-  filtersWithSheet: `
-import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
-import {
-  AdaptiveFacetedFilter,
-  AdaptiveFacetedFilterContent,
-  AdaptiveFacetedFilterItem,
-  AdaptiveFacetedFilterList,
-  AdaptiveFacetedFilterTrigger,
-  createFacetItems,
-} from "@/components/ui/adaptive-faceted-filter"
-import {
-  AdaptiveFilters,
-  AdaptiveFiltersContent,
-  AdaptiveFiltersFooter,
-  AdaptiveFiltersHeader,
-  AdaptiveFiltersList,
-  AdaptiveFiltersTitle,
-  AdaptiveFiltersTrigger,
-} from "@/components/ui/adaptive-filters"
-
-const STATUS_ITEMS = createFacetItems([
-  { value: "todo", label: "Todo" },
-  { value: "done", label: "Done" },
-])
-
-export function App() {
-  return (
-    <AdaptiveFilters
-      defaultValue={{ status: [] }}
-      responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
-      sheetSurface={sheetFiltersSurface}
-    >
-      <AdaptiveFiltersTrigger />
-      <AdaptiveFiltersContent>
-        <AdaptiveFiltersHeader>
-          <AdaptiveFiltersTitle>Filters</AdaptiveFiltersTitle>
-        </AdaptiveFiltersHeader>
-        <AdaptiveFiltersList>
-          <AdaptiveFacetedFilter name="status" title="Status" items={STATUS_ITEMS}>
-            <AdaptiveFacetedFilterTrigger />
-            <AdaptiveFacetedFilterContent>
-              <AdaptiveFacetedFilterList>
-                {(item) => (
-                  <AdaptiveFacetedFilterItem key={item.value} value={item.value}>
-                    {item.label}
-                  </AdaptiveFacetedFilterItem>
-                )}
-              </AdaptiveFacetedFilterList>
-            </AdaptiveFacetedFilterContent>
-          </AdaptiveFacetedFilter>
-        </AdaptiveFiltersList>
-        <AdaptiveFiltersFooter />
-      </AdaptiveFiltersContent>
-    </AdaptiveFilters>
+    <DateTimePicker>
+      <DateTimePickerTrigger>
+        <DateTimePickerValue placeholder="Pick date and time" />
+      </DateTimePickerTrigger>
+      <DateTimePickerContent>
+        <DateTimePickerCalendar />
+        <DateTimePickerTimeColumns />
+      </DateTimePickerContent>
+    </DateTimePicker>
   )
 }
 `,
@@ -338,19 +330,20 @@ export function App() {
 `,
 } as const
 
-describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bundle gate (T1)", () => {
+describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-chunk bundle gate (T1)", () => {
   it(
-    "enforces literal 0 B Sheet, Dialog, drill-down, handle, and Brick 1 isolation across all reachable chunks with positive opt-in controls",
+    "enforces literal 0 B Sheet, overlay, calendar, handle, and Brick 1 isolation across all reachable chunks with positive retention controls",
     { timeout: 30_000 },
     async () => {
       const [
         adaptiveOverlayComposition,
         adaptiveOverlayWithHandle,
-        selectDefault,
-        comboboxDefault,
-        datePickerDefault,
-        filtersDefault,
-        filtersWithSheet,
+        useStagedValueStandalone,
+        adaptiveOverlayWithStagedValue,
+        commandPanelStandalone,
+        facetedFilterStandalone,
+        timePickerStandalone,
+        dateTimePickerStandalone,
         adaptiveBranch,
         byInputBranch,
       ] = await Promise.all([
@@ -360,19 +353,22 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveOverlayWithHandle, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.selectDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.useStagedValueStandalone, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.comboboxDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveOverlayWithStagedValue, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.datePickerDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.commandPanelStandalone, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.filtersDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.facetedFilterStandalone, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.filtersWithSheet, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.timePickerStandalone, {
+          multiChunk: true,
+        }),
+        bundleFixture(SURFACE_SPLIT_FIXTURES.dateTimePickerStandalone, {
           multiChunk: true,
         }),
         bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveBranch, {
@@ -395,11 +391,28 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
           adaptiveOverlayWithHandle,
           ["adaptive-overlay-handle-drawer", "adaptive-overlay-handle-dialog"],
         ],
-        ["select-default", selectDefault, ["adaptive-select"]],
-        ["combobox-default", comboboxDefault, ["adaptive-combobox"]],
-        ["date-picker-default", datePickerDefault, ["adaptive-date-picker"]],
-        ["filters-default", filtersDefault, ["adaptive-filters"]],
-        ["filters-with-sheet", filtersWithSheet, ["adaptive-filters"]],
+        [
+          "use-staged-value-standalone",
+          useStagedValueStandalone,
+          ["staged-value-standalone"],
+        ],
+        [
+          "adaptive-overlay-with-staged-value",
+          adaptiveOverlayWithStagedValue,
+          ["staged-overlay-drawer", "staged-overlay-dialog"],
+        ],
+        ["command-panel-standalone", commandPanelStandalone, ["command-panel"]],
+        [
+          "faceted-filter-standalone",
+          facetedFilterStandalone,
+          ["faceted-filter"],
+        ],
+        ["time-picker-standalone", timePickerStandalone, ["time-picker"]],
+        [
+          "date-time-picker-standalone",
+          dateTimePickerStandalone,
+          ["date-time-picker"],
+        ],
         [
           "adaptive-branch",
           adaptiveBranch,
@@ -422,24 +435,18 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         }
       }
 
-      // Default <Adaptive overlay={overlay} /> composition & pickers: literal 0 B stock sheet.tsx, 0 B sheet-surface.tsx, 0 B adaptive-handle.ts
+      // Default overlay compositions & pickers: literal 0 B stock sheet.tsx and 0 B adaptive-handle.ts (except handle opt-in)
       for (const [name, bundle] of [
         ["adaptive-overlay-composition", adaptiveOverlayComposition],
-        ["select-default", selectDefault],
-        ["combobox-default", comboboxDefault],
-        ["date-picker-default", datePickerDefault],
-        ["filters-default", filtersDefault],
+        ["adaptive-overlay-with-staged-value", adaptiveOverlayWithStagedValue],
+        ["command-panel-standalone", commandPanelStandalone],
+        ["faceted-filter-standalone", facetedFilterStandalone],
+        ["time-picker-standalone", timePickerStandalone],
+        ["date-time-picker-standalone", dateTimePickerStandalone],
       ] as const) {
         expect(
           getRenderedLength(bundle, "src/components/ui/sheet.tsx"),
           `${name}: stock sheet.tsx must be literal 0 B`,
-        ).toBe(0)
-        expect(
-          getRenderedLength(
-            bundle,
-            "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-          ),
-          `${name}: sheet-surface.tsx must be literal 0 B`,
         ).toBe(0)
         expect(
           getRenderedLength(
@@ -456,45 +463,132 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
           adaptiveOverlayComposition,
           "registry/core/providers/adaptive.tsx",
         ),
-        "adaptive-overlay-composition: must retain adaptive.tsx",
       ).toBeGreaterThan(0)
       expect(
         getRenderedLength(
           adaptiveOverlayComposition,
           "registry/core/hooks/use-adaptive-overlay.ts",
         ),
-        "adaptive-overlay-composition: must retain use-adaptive-overlay.ts",
       ).toBeGreaterThan(0)
       expect(
         getRenderedLength(
           adaptiveOverlayComposition,
           "src/components/ui/dialog.tsx",
         ),
-        "adaptive-overlay-composition: must retain stock dialog.tsx",
       ).toBeGreaterThan(0)
       expect(
         getRenderedLength(
           adaptiveOverlayComposition,
           "src/components/ui/drawer.tsx",
         ),
-        "adaptive-overlay-composition: must retain stock drawer.tsx",
       ).toBeGreaterThan(0)
 
-      // Default Drawer AdaptiveFilters additionally stays literal 0 B responsive-drilldown.tsx and 0 B sheet-filters-surface.tsx
+      // Zero-dep useStagedValue standalone: literal 0 B UI / shadcn / responsive-engine / overlay runtime
+      expect(
+        findActiveModulesMatching(
+          useStagedValueStandalone,
+          /^src\/components\/ui\//,
+        ),
+        "use-staged-value-standalone: stock UI modules must be literal 0 B",
+      ).toEqual([])
+      expect(
+        findActiveModulesMatching(
+          useStagedValueStandalone,
+          /^registry\/shadcn\//,
+        ),
+        "use-staged-value-standalone: shadcn target modules must be literal 0 B",
+      ).toEqual([])
+      for (const forbidden of [
+        "registry/core/lib/responsive-engine.ts",
+        "registry/core/hooks/use-adaptive-overlay.ts",
+        "registry/core/lib/overlay/adaptive-handle.ts",
+        "registry/core/hooks/use-input-capability.ts",
+      ] as const) {
+        expect(
+          getRenderedLength(useStagedValueStandalone, forbidden),
+          `use-staged-value-standalone: ${forbidden} must be literal 0 B`,
+        ).toBe(0)
+      }
       expect(
         getRenderedLength(
-          filtersDefault,
-          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
+          useStagedValueStandalone,
+          "registry/core/hooks/use-staged-value.ts",
         ),
-        "filters-default: responsive-drilldown.tsx must be literal 0 B",
-      ).toBe(0)
+      ).toBeGreaterThan(0)
       expect(
         getRenderedLength(
-          filtersDefault,
-          "registry/shadcn/ui/pickers/facets/sheet-filters-surface.tsx",
+          adaptiveOverlayWithStagedValue,
+          "registry/core/hooks/use-staged-value.ts",
         ),
-        "filters-default: sheet-filters-surface.tsx must be literal 0 B",
-      ).toBe(0)
+      ).toBeGreaterThan(0)
+
+      // Standalone pickers & command-panel stay literal 0 B drawer.tsx, responsive-engine.ts, use-input-capability.ts
+      for (const [name, bundle, expectedModule] of [
+        [
+          "command-panel-standalone",
+          commandPanelStandalone,
+          "registry/shadcn/ui/pickers/command-panel.tsx",
+        ],
+        [
+          "faceted-filter-standalone",
+          facetedFilterStandalone,
+          "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
+        ],
+        [
+          "time-picker-standalone",
+          timePickerStandalone,
+          "registry/shadcn/ui/pickers/time/time-picker.tsx",
+        ],
+        [
+          "date-time-picker-standalone",
+          dateTimePickerStandalone,
+          "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
+        ],
+      ] as const) {
+        expect(
+          getRenderedLength(bundle, expectedModule),
+          `${name}: must retain ${expectedModule}`,
+        ).toBeGreaterThan(0)
+        for (const forbidden of [
+          "src/components/ui/drawer.tsx",
+          "src/components/ui/sheet.tsx",
+          "registry/core/lib/responsive-engine.ts",
+          "registry/core/hooks/use-responsive-surface.ts",
+          "registry/core/hooks/use-input-capability.ts",
+        ] as const) {
+          expect(
+            getRenderedLength(bundle, forbidden),
+            `${name}: ${forbidden} must be literal 0 B`,
+          ).toBe(0)
+        }
+      }
+
+      // TimePicker stays literal 0 B calendar, picker-tabs, tabs, date-fns, react-day-picker
+      for (const forbidden of [
+        "src/components/ui/calendar.tsx",
+        "src/components/ui/tabs.tsx",
+        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
+      ] as const) {
+        expect(
+          getRenderedLength(timePickerStandalone, forbidden),
+          `time-picker-standalone: ${forbidden} must be literal 0 B`,
+        ).toBe(0)
+      }
+      expect(
+        findActiveModulesMatching(
+          timePickerStandalone,
+          /(?:^|\/)(?:date-fns|react-day-picker)\//,
+        ),
+        "time-picker-standalone: date-fns and react-day-picker must be literal 0 B",
+      ).toEqual([])
+      expect(
+        getRenderedLength(
+          dateTimePickerStandalone,
+          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+        ),
+        "date-time-picker-standalone: positive control must retain calendar-adapter.tsx",
+      ).toBeGreaterThan(0)
 
       // Brick 1 <Adaptive>: literal 0 B UI / shadcn / use-input-capability / adaptive-handle
       expect(
@@ -593,7 +687,7 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         "by-input-branch: must retain use-input-capability.ts",
       ).toBeGreaterThan(0)
 
-      // Paired positive opt-in controls visibly retain their respective modules
+      // Paired positive opt-in control: createAdaptiveOverlayHandle visibly retains adaptive-handle.ts while keeping Sheet 0 B
       expect(
         getRenderedLength(
           adaptiveOverlayWithHandle,
@@ -606,41 +700,8 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
           adaptiveOverlayWithHandle,
           "src/components/ui/sheet.tsx",
         ),
-        "adaptive-overlay-with-handle: stock sheet.tsx remains literal 0 B without sheetSurface",
+        "adaptive-overlay-with-handle: stock sheet.tsx remains literal 0 B",
       ).toBe(0)
-      expect(
-        getRenderedLength(
-          adaptiveOverlayWithHandle,
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-        ),
-        "adaptive-overlay-with-handle: sheet-surface.tsx remains literal 0 B without sheetSurface",
-      ).toBe(0)
-
-      expect(
-        getRenderedLength(filtersWithSheet, "src/components/ui/sheet.tsx"),
-        "filters-with-sheet: opt-in sheetFiltersSurface must retain stock sheet.tsx",
-      ).toBeGreaterThan(0)
-      expect(
-        getRenderedLength(
-          filtersWithSheet,
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-        ),
-        "filters-with-sheet: opt-in sheetFiltersSurface must retain sheet-surface.tsx",
-      ).toBeGreaterThan(0)
-      expect(
-        getRenderedLength(
-          filtersWithSheet,
-          "registry/shadcn/ui/pickers/facets/sheet-filters-surface.tsx",
-        ),
-        "filters-with-sheet: opt-in sheetFiltersSurface must retain sheet-filters-surface.tsx",
-      ).toBeGreaterThan(0)
-      expect(
-        getRenderedLength(
-          filtersWithSheet,
-          "registry/shadcn/ui/foundation/responsive-drilldown.tsx",
-        ),
-        "filters-with-sheet: opt-in sheetFiltersSurface must retain responsive-drilldown.tsx",
-      ).toBeGreaterThan(0)
     },
   )
 })

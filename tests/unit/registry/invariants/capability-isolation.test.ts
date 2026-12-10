@@ -43,24 +43,6 @@ describe(
         facetedGraph.registryDependencies.has("responsive-filters-context"),
       ).toBe(false)
 
-      const filtersContextGraph = resolveTransitiveRegistryGraph(
-        "responsive-filters-context",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(filtersContextGraph.found).toBe(true)
-      expect(
-        filtersContextGraph.registryDependencies.has("selection-commit-core"),
-      ).toBe(true)
-      expect(
-        filtersContextGraph.registryDependencies.has("responsive-engine"),
-      ).toBe(false)
-      expect(
-        filtersContextGraph.registryDependencies.has("selection-commit"),
-      ).toBe(false)
-      expect(filtersContextGraph.registryDependencies.has("button")).toBe(false)
-      expect(filtersContextGraph.transitiveDependencies.has("cn")).toBe(false)
-
       const scrollProgressDemo = itemsByName.get("scroll-progress-demo") as
         | {
             readonly categories?: readonly string[]
@@ -71,52 +53,14 @@ describe(
       expect(scrollProgressDemo?.categories).toContain("demo")
       expect(scrollProgressDemo?.files?.[0]?.target).toBeUndefined()
 
-      const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
-        "adaptive-faceted-filter",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(responsiveFacetedGraph.found).toBe(true)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has("faceted-filter"),
-      ).toBe(true)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has(
-          "use-async-facet-items",
-        ),
-      ).toBe(false)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has(
-          "use-virtual-facet-list",
-        ),
-      ).toBe(false)
-
-      const responsiveFiltersGraph = resolveTransitiveRegistryGraph(
-        "adaptive-filters",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(responsiveFiltersGraph.found).toBe(true)
-      expect(
-        responsiveFiltersGraph.registryDependencies.has("responsive-drilldown"),
-      ).toBe(false)
-      expect(responsiveFiltersGraph.registryDependencies.has("sheet")).toBe(
-        false,
-      )
-      expect(
-        responsiveFiltersGraph.registryDependencies.has(
-          "responsive-action-sheet",
-        ),
-      ).toBe(false)
-
       const leakyItems = [
         {
-          name: "adaptive-filters",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/responsive-action-sheet"],
+          name: "command-panel",
+          dependencies: ["cmdk", "@radix-ui/react-dialog"],
+          registryDependencies: ["Jbmanllr/systheme/selection-commit"],
         },
         {
-          name: "adaptive-faceted-filter",
+          name: "faceted-filter",
           dependencies: [],
           registryDependencies: ["Jbmanllr/systheme/helper-a"],
         },
@@ -124,28 +68,18 @@ describe(
           name: "helper-a",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/systheme/adaptive-filters",
             "Jbmanllr/systheme/responsive-action-sheet",
-            "Jbmanllr/systheme/command-panel",
             "Jbmanllr/systheme/use-async-facet-items",
             "Jbmanllr/systheme/use-virtual-facet-list",
           ],
-        },
-        {
-          name: "command-panel",
-          dependencies: ["cmdk", "@radix-ui/react-dialog"],
-          registryDependencies: ["Jbmanllr/systheme/selection-commit"],
         },
       ]
 
       const errors = validateCapabilityIsolation(leakyItems)
       for (const [itemName, forbidden] of [
-        ["adaptive-filters", "responsive-action-sheet"],
-        ["adaptive-faceted-filter", "adaptive-filters"],
-        ["adaptive-faceted-filter", "responsive-action-sheet"],
-        ["adaptive-faceted-filter", "command-panel"],
-        ["adaptive-faceted-filter", "use-async-facet-items"],
-        ["adaptive-faceted-filter", "use-virtual-facet-list"],
+        ["faceted-filter", "responsive-action-sheet"],
+        ["faceted-filter", "use-async-facet-items"],
+        ["faceted-filter", "use-virtual-facet-list"],
         ["command-panel", "selection-commit"],
         ["command-panel", "cmdk"],
         ["command-panel", "@radix-ui/"],
@@ -686,7 +620,7 @@ describe(
       }
     })
 
-    it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on adaptive-action-bar", () => {
+    it("enforces zero-dependency capability isolation on use-virtual-keyboard, use-staged-value, and tightened boundaries on action-bar", () => {
       const itemsByName = getAssembledRegistryMap()
 
       const vkGraph = resolveTransitiveRegistryGraph(
@@ -702,16 +636,45 @@ describe(
         ),
       ).toEqual(["react"])
 
+      const stagedGraph = resolveTransitiveRegistryGraph(
+        "use-staged-value",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(stagedGraph.found).toBe(true)
+      expect(Array.from(stagedGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(stagedGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual(["react"])
+
       const actionBarGraph = resolveTransitiveRegistryGraph(
-        "adaptive-action-bar",
+        "action-bar",
         itemsByName,
         ROOT_DIR,
       )
       expect(actionBarGraph.found).toBe(true)
-      expect(
-        actionBarGraph.registryDependencies.has("use-virtual-keyboard"),
-      ).toBe(true)
+      expect(Array.from(actionBarGraph.registryDependencies).sort()).toEqual([
+        "badge",
+        "button",
+        "dom-utils",
+        "input",
+        "keyboard-shortcut-store",
+        "react-utils",
+        "runtime-primitives",
+        "use-virtual-keyboard",
+      ])
       for (const forbidden of [
+        "drawer",
+        "sheet",
+        "sheet-surface",
+        "drawer-surface",
+        "dropdown-menu",
+        "menu-list",
+        "drilldown",
+        "responsive-drilldown",
+        "use-input-capability",
         "navbar",
         "use-scroll-state",
         "bar-retraction-lock-context",
@@ -736,15 +699,33 @@ describe(
           registryDependencies: [
             "drawer",
             "Jbmanllr/systheme/responsive-engine",
-            "Jbmanllr/systheme/adaptive-action-bar",
+            "Jbmanllr/systheme/action-bar",
           ],
           files: [],
         },
         {
-          name: "adaptive-action-bar",
-          type: "registry:ui",
-          dependencies: [],
+          name: "use-staged-value",
+          type: "registry:hook",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
           registryDependencies: [
+            "drawer",
+            "Jbmanllr/systheme/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "action-bar",
+          type: "registry:ui",
+          dependencies: ["lucide-react", "class-variance-authority"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "dropdown-menu",
+            "Jbmanllr/systheme/sheet-surface",
+            "Jbmanllr/systheme/drawer-surface",
+            "Jbmanllr/systheme/menu-list",
+            "Jbmanllr/systheme/responsive-drilldown",
+            "Jbmanllr/systheme/use-input-capability",
             "Jbmanllr/systheme/navbar",
             "Jbmanllr/systheme/use-scroll-state",
             "Jbmanllr/systheme/bar-retraction-lock-context",
@@ -759,15 +740,30 @@ describe(
       for (const [itemName, forbidden] of [
         ["use-virtual-keyboard", "drawer"],
         ["use-virtual-keyboard", "responsive-engine"],
-        ["use-virtual-keyboard", "adaptive-action-bar"],
+        ["use-virtual-keyboard", "action-bar"],
         ["use-virtual-keyboard", "@base-ui/react"],
         ["use-virtual-keyboard", "cn"],
         ["use-virtual-keyboard", "lucide-react"],
-        ["adaptive-action-bar", "navbar"],
-        ["adaptive-action-bar", "use-scroll-state"],
-        ["adaptive-action-bar", "bar-retraction-lock-context"],
-        ["adaptive-action-bar", "use-nav-indicator"],
-        ["adaptive-action-bar", "nav-indicator-classes"],
+        ["use-staged-value", "drawer"],
+        ["use-staged-value", "responsive-engine"],
+        ["use-staged-value", "@base-ui/react"],
+        ["use-staged-value", "cn"],
+        ["use-staged-value", "lucide-react"],
+        ["action-bar", "drawer"],
+        ["action-bar", "sheet"],
+        ["action-bar", "sheet-surface"],
+        ["action-bar", "drawer-surface"],
+        ["action-bar", "dropdown-menu"],
+        ["action-bar", "menu-list"],
+        ["action-bar", "responsive-drilldown"],
+        ["action-bar", "use-input-capability"],
+        ["action-bar", "navbar"],
+        ["action-bar", "use-scroll-state"],
+        ["action-bar", "bar-retraction-lock-context"],
+        ["action-bar", "use-nav-indicator"],
+        ["action-bar", "nav-indicator-classes"],
+        ["action-bar", "lucide-react"],
+        ["action-bar", "class-variance-authority"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -872,9 +868,8 @@ describe(
         "drilldown",
         "drawer-keyboard-shell",
         "alert-drawer",
-        "drawer-surface",
-        "sheet-surface",
-        "responsive-drilldown",
+        "use-staged-value",
+        "action-bar",
         "menu-list",
         "nav-list",
       ]) {
@@ -883,15 +878,25 @@ describe(
       }
 
       for (const tier2Key of [
-        "adaptive-picker-overlay",
+        "calendar-date-helpers",
+        "calendar-adapter",
+        "facet-items",
         "keyboard-shortcut-store",
+        "picker-value-utils",
         "picker-roving-navigation",
-        "responsive-picker-frame",
         "selection-commit",
-        "date-picker-base",
-        "adaptive-date-picker",
-        "adaptive-date-range-picker",
-        "adaptive-select",
+        "picker-form-field",
+        "picker-shell",
+        "picker-tabs",
+        "time-picker-base",
+        "time-picker",
+        "time-range-picker-base",
+        "time-range-picker",
+        "date-time-picker-base",
+        "date-time-picker",
+        "selection-commit-core",
+        "faceted-filter",
+        "command-panel",
       ]) {
         expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier2Key)
       }
@@ -901,46 +906,16 @@ describe(
           ?.allowedTransitiveRegistryDeps,
       ).toEqual(["use-scroll-state", "button"])
 
-      const drawerSurfaceGraph = resolveTransitiveRegistryGraph(
-        "drawer-surface",
+      const drawerShellGraph = resolveTransitiveRegistryGraph(
+        "drawer-keyboard-shell",
         itemsByName,
         ROOT_DIR,
       )
-      expect(drawerSurfaceGraph.found).toBe(true)
-      expect(drawerSurfaceGraph.registryDependencies.has("dialog")).toBe(false)
-      expect(drawerSurfaceGraph.registryDependencies.has("sheet")).toBe(false)
+      expect(drawerShellGraph.found).toBe(true)
+      expect(drawerShellGraph.registryDependencies.has("dialog")).toBe(false)
+      expect(drawerShellGraph.registryDependencies.has("sheet")).toBe(false)
       expect(itemsByName.has("responsive-overlay")).toBe(false)
       expect(itemsByName.has("responsive-picker-shell")).toBe(false)
-
-      const drilldownGraph = resolveTransitiveRegistryGraph(
-        "responsive-drilldown",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(drilldownGraph.found).toBe(true)
-      for (const forbidden of [
-        "use-input-capability",
-        "responsive-action-sheet",
-        "separator",
-        "dialog",
-      ]) {
-        expect(drilldownGraph.registryDependencies.has(forbidden)).toBe(false)
-      }
-
-      const pickerOverlayGraph = resolveTransitiveRegistryGraph(
-        "adaptive-picker-overlay",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(pickerOverlayGraph.found).toBe(true)
-      expect(pickerOverlayGraph.registryDependencies.has("sheet")).toBe(false)
-      expect(pickerOverlayGraph.registryDependencies.has("sheet-surface")).toBe(
-        false,
-      )
-      expect(
-        pickerOverlayGraph.registryDependencies.has("adaptive-handle"),
-      ).toBe(false)
-      expect(pickerOverlayGraph.registryDependencies.has("dialog")).toBe(false)
 
       const menuListGraph = resolveTransitiveRegistryGraph(
         "menu-list",
@@ -971,14 +946,6 @@ describe(
         expect(menuListGraph.registryDependencies.has(forbidden)).toBe(false)
       }
 
-      const datePickerBaseItem = itemsByName.get("date-picker-base") as
-        { readonly dependencies?: readonly string[] } | undefined
-      expect(datePickerBaseItem?.dependencies).not.toContain("date-fns@^4.0.0")
-      expect(datePickerBaseItem?.dependencies).not.toContain("date-fns")
-      expect(datePickerBaseItem?.dependencies).toContain(
-        "react-day-picker@^10.0.0",
-      )
-
       const poisoned = [
         {
           name: "input-capability-context",
@@ -1008,17 +975,6 @@ describe(
           files: [],
         },
         {
-          name: "adaptive-picker-overlay",
-          dependencies: ["lucide-react"],
-          registryDependencies: [
-            "sheet",
-            "Jbmanllr/systheme/sheet-surface",
-            "Jbmanllr/systheme/adaptive-handle",
-            "Jbmanllr/systheme/use-input-capability",
-          ],
-          files: [],
-        },
-        {
           name: "menu-list",
           dependencies: ["lucide-react"],
           registryDependencies: [
@@ -1037,12 +993,6 @@ describe(
           files: [],
         },
         {
-          name: "responsive-picker-frame",
-          dependencies: ["lucide-react"],
-          registryDependencies: ["drawer"],
-          files: [],
-        },
-        {
           name: "selection-commit",
           dependencies: ["lucide-react"],
           registryDependencies: [
@@ -1050,17 +1000,6 @@ describe(
             "Jbmanllr/systheme/responsive-engine",
             "Jbmanllr/systheme/responsive-config",
             "Jbmanllr/systheme/input-capability-context",
-          ],
-          files: [],
-        },
-        {
-          name: "responsive-drilldown",
-          dependencies: ["vaul"],
-          registryDependencies: [
-            "separator",
-            "dialog",
-            "Jbmanllr/systheme/use-input-capability",
-            "Jbmanllr/systheme/responsive-action-sheet",
           ],
           files: [],
         },
@@ -1093,30 +1032,6 @@ describe(
             "Jbmanllr/systheme/responsive-config",
             "Jbmanllr/systheme/input-capability-context",
           ],
-          files: [],
-        },
-        {
-          name: "responsive-filters-context",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/responsive-engine"],
-          files: [],
-        },
-        {
-          name: "adaptive-select",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
-          files: [],
-        },
-        {
-          name: "adaptive-date-picker",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
-          files: [],
-        },
-        {
-          name: "adaptive-date-range-picker",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
           files: [],
         },
         {
@@ -1249,11 +1164,6 @@ describe(
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
         ["use-responsive-surface", "use-input-capability"],
-        ["adaptive-picker-overlay", "lucide-react"],
-        ["adaptive-picker-overlay", "sheet"],
-        ["adaptive-picker-overlay", "sheet-surface"],
-        ["adaptive-picker-overlay", "adaptive-handle"],
-        ["adaptive-picker-overlay", "use-input-capability"],
         ["menu-list", "lucide-react"],
         ["menu-list", "sheet"],
         ["menu-list", "sheet-surface"],
@@ -1262,18 +1172,11 @@ describe(
         ["menu-list", "responsive-drilldown"],
         ["keyboard-shortcut-store", "cn"],
         ["keyboard-shortcut-store", "responsive-engine"],
-        ["responsive-picker-frame", "drawer"],
-        ["responsive-picker-frame", "lucide-react"],
         ["selection-commit", "popover"],
         ["selection-commit", "lucide-react"],
         ["selection-commit", "responsive-engine"],
         ["selection-commit", "responsive-config"],
         ["selection-commit", "input-capability-context"],
-        ["responsive-drilldown", "vaul"],
-        ["responsive-drilldown", "separator"],
-        ["responsive-drilldown", "dialog"],
-        ["responsive-drilldown", "use-input-capability"],
-        ["responsive-drilldown", "responsive-action-sheet"],
         ["picker-shell", "responsive-engine"],
         ["time-picker", "responsive-engine"],
         ["time-range-picker", "responsive-engine"],
@@ -1281,10 +1184,6 @@ describe(
         ["time-range-picker", "input-capability-context"],
         ["time-range-picker-base", "responsive-config"],
         ["time-range-picker-base", "input-capability-context"],
-        ["responsive-filters-context", "responsive-engine"],
-        ["adaptive-select", "use-input-capability"],
-        ["adaptive-date-picker", "use-input-capability"],
-        ["adaptive-date-range-picker", "use-input-capability"],
         ["scroll-progress", "use-responsive-surface"],
         ["scroll-progress", "popover"],
         ["scroll-progress", "lucide-react"],
@@ -1326,16 +1225,35 @@ describe(
       }
     })
 
-    it("registers picker-shell and picker-tabs in INTERNAL_UI_ITEMS (with responsive-picker-shell retired) and enforces strict isolation with zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
+    it("registers the exact 9 kept internal UI items in INTERNAL_UI_ITEMS and enforces strict isolation with zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
       const itemsByName = getAssembledRegistryMap()
-      expect(INTERNAL_UI_ITEMS.has("picker-shell")).toBe(true)
-      expect(INTERNAL_UI_ITEMS.has("adaptive-picker-overlay")).toBe(true)
-      expect(INTERNAL_UI_ITEMS.has("dialog-surface")).toBe(false)
-      expect(INTERNAL_UI_ITEMS.has("popover-surface")).toBe(false)
-      expect(INTERNAL_UI_ITEMS.has("alert-drawer-surface")).toBe(false)
-      expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(false)
-      expect(INTERNAL_UI_ITEMS.has("responsive-overlay")).toBe(false)
-      expect(INTERNAL_UI_ITEMS.has("picker-tabs")).toBe(true)
+      expect(Array.from(INTERNAL_UI_ITEMS).sort()).toEqual([
+        "calendar-adapter",
+        "date-time-picker-base",
+        "nav-indicator-classes",
+        "picker-form-field",
+        "picker-shell",
+        "picker-tabs",
+        "selection-commit",
+        "time-picker-base",
+        "time-range-picker-base",
+      ])
+      for (const retired of [
+        "adaptive-picker-overlay",
+        "date-picker-base",
+        "drawer-surface",
+        "responsive-drilldown",
+        "responsive-picker-frame",
+        "sheet-filters-surface",
+        "sheet-surface",
+        "dialog-surface",
+        "popover-surface",
+        "alert-drawer-surface",
+        "responsive-picker-shell",
+        "responsive-overlay",
+      ]) {
+        expect(INTERNAL_UI_ITEMS.has(retired)).toBe(false)
+      }
 
       const invariantsSource = fs.readFileSync(
         path.join(ROOT_DIR, "scripts", "check-registry-invariants.mjs"),
@@ -1404,52 +1322,40 @@ describe(
 
       expect(itemsByName.has("responsive-picker-shell")).toBe(false)
 
-      const responsiveTimePickerGraph = resolveTransitiveRegistryGraph(
-        "adaptive-time-picker",
+      const timePickerGraph = resolveTransitiveRegistryGraph(
+        "time-picker",
         itemsByName,
         ROOT_DIR,
       )
-      expect(responsiveTimePickerGraph.found).toBe(true)
-      expect(
-        responsiveTimePickerGraph.registryDependencies.has("time-picker-base"),
-      ).toBe(true)
-      expect(
-        responsiveTimePickerGraph.registryDependencies.has("picker-shell"),
-      ).toBe(true)
-      expect(
-        responsiveTimePickerGraph.registryDependencies.has(
-          "responsive-picker-shell",
-        ),
-      ).toBe(false)
-      expect(
-        responsiveTimePickerGraph.registryDependencies.has(
-          "responsive-picker-frame",
-        ),
-      ).toBe(true)
+      expect(timePickerGraph.found).toBe(true)
+      expect(timePickerGraph.registryDependencies.has("time-picker-base")).toBe(
+        true,
+      )
+      expect(timePickerGraph.registryDependencies.has("picker-shell")).toBe(
+        true,
+      )
       for (const forbidden of [
         "tabs",
         "picker-tabs",
         "calendar",
         "date-picker-base",
-        "use-input-capability",
-        "responsive-action-sheet",
-        "command-panel",
+        "drawer",
+        "sheet",
+        "responsive-engine",
       ]) {
-        expect(
-          responsiveTimePickerGraph.registryDependencies.has(forbidden),
-        ).toBe(false)
+        expect(timePickerGraph.registryDependencies.has(forbidden)).toBe(false)
       }
       for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
         expect(
-          Array.from(responsiveTimePickerGraph.transitiveDependencies).some(
+          Array.from(timePickerGraph.transitiveDependencies).some(
             (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
           ),
         ).toBe(false)
       }
 
-      const poisonedResponsiveTimePicker = [
+      const poisonedTimePicker = [
         {
-          name: "adaptive-time-picker",
+          name: "time-picker",
           type: "registry:ui",
           dependencies: ["date-fns", "react-day-picker"],
           registryDependencies: [
@@ -1461,9 +1367,7 @@ describe(
           files: [],
         },
       ]
-      const rtpErrors = validateCapabilityIsolation(
-        poisonedResponsiveTimePicker,
-      )
+      const tpErrors = validateCapabilityIsolation(poisonedTimePicker)
       for (const forbidden of [
         "tabs",
         "picker-tabs",
@@ -1473,57 +1377,52 @@ describe(
         "react-day-picker",
       ]) {
         expect(
-          rtpErrors.some(
-            (e) => e.includes("adaptive-time-picker") && e.includes(forbidden),
+          tpErrors.some(
+            (e) => e.includes("time-picker") && e.includes(forbidden),
           ),
-          `Expected adaptive-time-picker isolation error for "${forbidden}"`,
+          `Expected time-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
 
-      const responsiveTimeRangePickerGraph = resolveTransitiveRegistryGraph(
-        "adaptive-time-range-picker",
+      const timeRangePickerGraph = resolveTransitiveRegistryGraph(
+        "time-range-picker",
         itemsByName,
         ROOT_DIR,
       )
-      expect(responsiveTimeRangePickerGraph.found).toBe(true)
+      expect(timeRangePickerGraph.found).toBe(true)
       for (const expectedDep of [
         "time-range-picker-base",
         "picker-shell",
-        "responsive-picker-frame",
         "picker-tabs",
         "tabs",
       ]) {
-        expect(
-          responsiveTimeRangePickerGraph.registryDependencies.has(expectedDep),
-        ).toBe(true)
+        expect(timeRangePickerGraph.registryDependencies.has(expectedDep)).toBe(
+          true,
+        )
       }
       for (const forbidden of [
         "calendar",
         "date-picker-base",
         "responsive-picker-shell",
+        "drawer",
         "sheet",
-        "sheet-surface",
-        "use-input-capability",
-        "responsive-action-sheet",
-        "command-panel",
+        "responsive-engine",
       ]) {
-        expect(
-          responsiveTimeRangePickerGraph.registryDependencies.has(forbidden),
-        ).toBe(false)
+        expect(timeRangePickerGraph.registryDependencies.has(forbidden)).toBe(
+          false,
+        )
       }
       for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
         expect(
-          Array.from(
-            responsiveTimeRangePickerGraph.transitiveDependencies,
-          ).some(
+          Array.from(timeRangePickerGraph.transitiveDependencies).some(
             (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
           ),
         ).toBe(false)
       }
 
-      const poisonedResponsiveTimeRangePicker = [
+      const poisonedTimeRangePicker = [
         {
-          name: "adaptive-time-range-picker",
+          name: "time-range-picker",
           type: "registry:ui",
           dependencies: ["date-fns", "react-day-picker"],
           registryDependencies: [
@@ -1533,9 +1432,7 @@ describe(
           files: [],
         },
       ]
-      const rtrpErrors = validateCapabilityIsolation(
-        poisonedResponsiveTimeRangePicker,
-      )
+      const trpErrors = validateCapabilityIsolation(poisonedTimeRangePicker)
       for (const forbidden of [
         "calendar",
         "date-picker-base",
@@ -1543,16 +1440,15 @@ describe(
         "react-day-picker",
       ]) {
         expect(
-          rtrpErrors.some(
-            (e) =>
-              e.includes("adaptive-time-range-picker") && e.includes(forbidden),
+          trpErrors.some(
+            (e) => e.includes("time-range-picker") && e.includes(forbidden),
           ),
-          `Expected adaptive-time-range-picker isolation error for "${forbidden}"`,
+          `Expected time-range-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })
 
-    it("enforces strict capability isolation on calendar-date-helpers, calendar-adapter (INTERNAL_UI_ITEMS), and trimmed date-picker-base", () => {
+    it("enforces strict capability isolation on calendar-date-helpers and calendar-adapter (INTERNAL_UI_ITEMS)", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(INTERNAL_UI_ITEMS.has("calendar-adapter")).toBe(true)
       expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
@@ -1593,25 +1489,6 @@ describe(
         "react-utils",
         "runtime-primitives",
       ])
-
-      const datePickerBase = itemsByName.get("date-picker-base") as
-        | {
-            readonly dependencies?: readonly string[]
-            readonly registryDependencies?: readonly string[]
-          }
-        | undefined
-      expect(datePickerBase).toBeDefined()
-      expect(datePickerBase?.dependencies ?? []).not.toContain("lucide-react")
-      expect(datePickerBase?.registryDependencies ?? []).not.toContain(
-        "calendar",
-      )
-      expect(datePickerBase?.registryDependencies ?? []).not.toContain("button")
-      expect(datePickerBase?.registryDependencies ?? []).toContain(
-        "Jbmanllr/systheme/calendar-adapter",
-      )
-      expect(datePickerBase?.registryDependencies ?? []).toContain(
-        "Jbmanllr/systheme/calendar-date-helpers",
-      )
 
       const poisonedCalendarItems = [
         {

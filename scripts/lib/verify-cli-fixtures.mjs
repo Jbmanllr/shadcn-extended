@@ -28,6 +28,8 @@ const TIME_PICKER_FORBIDDEN_PACKAGES = [
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
 ]
 
+const ZERO_DEP_CORE_HOOK_NAMES = ["use-staged-value"]
+
 const ZERO_DEP_BAR_HOOK_NAMES = [
   "use-scroll-state",
   "use-nav-indicator",
@@ -40,11 +42,10 @@ const OPT_IN_FACET_HOOK_NAMES = [
 ]
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
+  "action-bar",
   "menu-list",
   "nav-list",
   "faceted-filter",
-  "adaptive-faceted-filter",
-  "adaptive-combobox",
   "navbar",
   "scroll-progress",
   "time-picker",
@@ -53,6 +54,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
 ]
 
 const T2_ISOLATED_HOOK_TARGETS = [
+  ...ZERO_DEP_CORE_HOOK_NAMES,
   ...OPT_IN_FACET_HOOK_NAMES,
   ...ZERO_DEP_BAR_HOOK_NAMES,
 ]
@@ -60,8 +62,8 @@ const T2_ISOLATED_HOOK_TARGETS = [
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
   "nav-list",
-  "adaptive-time-picker",
-  "adaptive-date-time-picker",
+  "time-picker",
+  "date-time-picker",
 ]
 
 const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
@@ -461,49 +463,34 @@ export function buildTimeRangePickerSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildAdaptiveTimePickerSmokeSource(componentsJson) {
+export function buildActionBarSmokeSource(componentsJson) {
   return [
     "import {",
-    "  AdaptiveTimePicker,",
-    "  AdaptiveTimePickerApply,",
-    "  AdaptiveTimePickerClear,",
-    "  AdaptiveTimePickerColumns,",
-    "  AdaptiveTimePickerContent,",
-    "  AdaptiveTimePickerFooter,",
-    "  AdaptiveTimePickerHeader,",
-    "  AdaptiveTimePickerInput,",
-    "  AdaptiveTimePickerList,",
-    "  AdaptiveTimePickerNow,",
-    "  AdaptiveTimePickerTitle,",
-    "  AdaptiveTimePickerTrigger,",
-    "  AdaptiveTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/adaptive-time-picker"`,
+    "  ActionBar,",
+    "  ActionBarAction,",
+    "  ActionBarClear,",
+    "  ActionBarContent,",
+    "  ActionBarCount,",
+    "  ActionBarGroup,",
+    "  ActionBarInput,",
+    "  ActionBarLink,",
+    "  ActionBarSeparator,",
+    `} from "${componentsJson.aliases.ui}/action-bar"`,
     "",
-    "export function AdaptiveTimePickerSmoke() {",
+    "export function ActionBarSmoke() {",
     "  return (",
-    "    <AdaptiveTimePicker",
-    '      responsive={{ base: "drawer", lg: "popover" }}',
-    '      commitMode={{ drawer: "staged" }}',
-    '      defaultValue="09:00"',
-    "      minuteStep={15}",
-    "    >",
-    "      <AdaptiveTimePickerTrigger>",
-    '        <AdaptiveTimePickerValue placeholder="Pick time" />',
-    "      </AdaptiveTimePickerTrigger>",
-    "      <AdaptiveTimePickerContent>",
-    "        <AdaptiveTimePickerHeader>",
-    "          <AdaptiveTimePickerTitle>Reminder time</AdaptiveTimePickerTitle>",
-    '          <AdaptiveTimePickerInput aria-label="Reminder input" />',
-    "        </AdaptiveTimePickerHeader>",
-    "        <AdaptiveTimePickerColumns />",
-    "        <AdaptiveTimePickerList />",
-    "        <AdaptiveTimePickerFooter>",
-    "          <AdaptiveTimePickerNow />",
-    "          <AdaptiveTimePickerClear />",
-    "          <AdaptiveTimePickerApply />",
-    "        </AdaptiveTimePickerFooter>",
-    "      </AdaptiveTimePickerContent>",
-    "    </AdaptiveTimePicker>",
+    "    <ActionBar defaultOpen>",
+    '      <ActionBarContent aria-label="Bulk actions">',
+    "        <ActionBarCount count={3}>3 selected</ActionBarCount>",
+    "        <ActionBarSeparator />",
+    "        <ActionBarGroup>",
+    "          <ActionBarAction>Archive</ActionBarAction>",
+    '          <ActionBarLink href="#export">Export</ActionBarLink>',
+    '          <ActionBarInput aria-label="Filter selection" />',
+    "        </ActionBarGroup>",
+    "        <ActionBarClear />",
+    "      </ActionBarContent>",
+    "    </ActionBar>",
     "  )",
     "}",
     "",
@@ -573,75 +560,6 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
     "        </DateTimePickerPanel>",
     "      </DateTimePicker>",
     "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildAdaptiveDateTimePickerSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  AdaptiveDateTimePicker,",
-    "  AdaptiveDateTimePickerApply,",
-    "  AdaptiveDateTimePickerCalendar,",
-    "  AdaptiveDateTimePickerClear,",
-    "  AdaptiveDateTimePickerContent,",
-    "  AdaptiveDateTimePickerFooter,",
-    "  AdaptiveDateTimePickerHeader,",
-    "  AdaptiveDateTimePickerNow,",
-    "  AdaptiveDateTimePickerTab,",
-    "  AdaptiveDateTimePickerTabPanel,",
-    "  AdaptiveDateTimePickerTabs,",
-    "  AdaptiveDateTimePickerTabsList,",
-    "  AdaptiveDateTimePickerTimeColumns,",
-    "  AdaptiveDateTimePickerTitle,",
-    "  AdaptiveDateTimePickerTrigger,",
-    "  AdaptiveDateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/adaptive-date-time-picker"`,
-    'import { resolveWallDateTime } from "@systheme/time/dst"',
-    "",
-    "const INITIAL_SCHEDULE = new Date(",
-    "  resolveWallDateTime(",
-    "    { year: 2026, month: 7, day: 15, hour: 9, minute: 30, second: 0 },",
-    '    { timeZone: "America/New_York" },',
-    "  ).epochMs ?? Date.UTC(2026, 6, 15, 13, 30, 0),",
-    ")",
-    "",
-    "export function AdaptiveDateTimePickerSmoke() {",
-    "  return (",
-    "    <AdaptiveDateTimePicker",
-    '      responsive={{ base: "drawer", lg: "popover" }}',
-    "      defaultValue={INITIAL_SCHEDULE}",
-    '      timeZone="America/New_York"',
-    '      locale="en-US"',
-    "    >",
-    "      <AdaptiveDateTimePickerTrigger>",
-    '        <AdaptiveDateTimePickerValue placeholder="Schedule" />',
-    "      </AdaptiveDateTimePickerTrigger>",
-    "      <AdaptiveDateTimePickerContent>",
-    "        <AdaptiveDateTimePickerHeader>",
-    "          <AdaptiveDateTimePickerTitle>Schedule</AdaptiveDateTimePickerTitle>",
-    "        </AdaptiveDateTimePickerHeader>",
-    '        <AdaptiveDateTimePickerTabs layout="auto">',
-    "          <AdaptiveDateTimePickerTabsList>",
-    '            <AdaptiveDateTimePickerTab value="date" />',
-    '            <AdaptiveDateTimePickerTab value="time" />',
-    "          </AdaptiveDateTimePickerTabsList>",
-    '          <AdaptiveDateTimePickerTabPanel value="date">',
-    "            <AdaptiveDateTimePickerCalendar />",
-    "          </AdaptiveDateTimePickerTabPanel>",
-    '          <AdaptiveDateTimePickerTabPanel value="time">',
-    "            <AdaptiveDateTimePickerTimeColumns />",
-    "          </AdaptiveDateTimePickerTabPanel>",
-    "        </AdaptiveDateTimePickerTabs>",
-    "        <AdaptiveDateTimePickerFooter>",
-    "          <AdaptiveDateTimePickerNow />",
-    "          <AdaptiveDateTimePickerClear />",
-    "          <AdaptiveDateTimePickerApply />",
-    "        </AdaptiveDateTimePickerFooter>",
-    "      </AdaptiveDateTimePickerContent>",
-    "    </AdaptiveDateTimePicker>",
     "  )",
     "}",
     "",
@@ -830,6 +748,60 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
+    if (hasTargetOverlay("action-bar")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["action-bar"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["action-bar"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `action-bar-${aliasMode}`,
+          itemName: "action-bar",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: [
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+          forbidIconImportsInBasenames: ["action-bar.tsx"],
+          smokeSourceFactory: buildActionBarSmokeSource,
+        })
+      }
+    }
+
+    for (const coreHook of ZERO_DEP_CORE_HOOK_NAMES) {
+      if (!hasTargetHook(coreHook)) {
+        continue
+      }
+      const requiredBasenames = deriveRequiredBasenames([coreHook], itemsByName)
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        [coreHook],
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `${coreHook}-${aliasMode}`,
+          itemName: coreHook,
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: requiredBasenames,
+        })
+      }
+    }
+
     if (hasTargetOverlay("menu-list")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["menu-list"],
@@ -942,44 +914,6 @@ export function buildIsolatedCapabilityFixtures({
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         })
       }
-    }
-
-    if (hasTargetOverlay("adaptive-faceted-filter")) {
-      fixtures.push({
-        name: "adaptive-faceted-filter",
-        itemName: "adaptive-faceted-filter",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-faceted-filter"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-faceted-filter"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-      })
-    }
-
-    if (hasTargetOverlay("adaptive-combobox")) {
-      fixtures.push({
-        name: "adaptive-combobox",
-        itemName: "adaptive-combobox",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-combobox"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-combobox"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-      })
     }
 
     for (const spec of createZeroDepBarHookSpecs(registryObj)) {
@@ -1172,43 +1106,43 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("adaptive-time-picker")) {
+    if (hasTargetOverlay("time-picker")) {
       fixtures.push({
-        name: "adaptive-time-picker-multi-style-base-vega",
-        itemName: "adaptive-time-picker",
+        name: "time-picker-multi-style-base-vega",
+        itemName: "time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-time-picker"],
+          ["time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-time-picker"],
+          ["time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildAdaptiveTimePickerSmokeSource,
+        smokeSourceFactory: buildTimePickerSmokeSource,
       })
     }
 
-    if (hasTargetOverlay("adaptive-date-time-picker")) {
+    if (hasTargetOverlay("date-time-picker")) {
       fixtures.push({
-        name: "adaptive-date-time-picker-multi-style-base-vega",
-        itemName: "adaptive-date-time-picker",
+        name: "date-time-picker-multi-style-base-vega",
+        itemName: "date-time-picker",
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
         requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-date-time-picker"],
+          ["date-time-picker"],
           itemsByName,
         ),
         forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-date-time-picker"],
+          ["date-time-picker"],
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildAdaptiveDateTimePickerSmokeSource,
+        smokeSourceFactory: buildDateTimePickerSmokeSource,
       })
     }
   }

@@ -360,7 +360,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     },
   )
 
-  it("enforces distributed split-surface manifest CSS sync across all 5 base-* styles with fail-fast negative controls", () => {
+  it("enforces distributed overlay manifest CSS sync across all 5 base-* styles with fail-fast negative controls", () => {
     const readJson = (relPath: string) =>
       JSON.parse(
         fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
@@ -368,47 +368,25 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const readText = (relPath: string) =>
       fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
 
-    const drawerManifest = readJson(
-      "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
-    )
-    const sheetManifest = readJson(
-      "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-    )
     const drawerKeyboardShellManifest = readJson(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     )
     const alertDrawerOverlayManifest = readJson(
       "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
     )
-    const sheetSource = readText(
-      "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-    )
     const indexCssSource = readText("src/index.css")
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
     const allGovernanceInputs = {
-      drawerManifest,
-      sheetManifest,
       drawerKeyboardShellManifest,
       alertDrawerOverlayManifest,
-      sheetSource,
       indexCssSource,
     }
 
-    // Positive control: live split surface & overlay manifests pass full governance + stylesheet mirror sync
+    // Positive control: live overlay manifests pass full governance + stylesheet mirror sync
     expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
-    const surfaceManifestEntries = [
-      {
-        relPath:
-          "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
-        item: drawerManifest,
-      },
-      {
-        relPath:
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-        item: sheetManifest,
-      },
+    const overlayManifestEntries = [
       {
         relPath:
           "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
@@ -420,10 +398,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       },
     ]
     expect(
-      validateManifestCssMirrorSync(surfaceManifestEntries, indexCssSource),
+      validateManifestCssMirrorSync(overlayManifestEntries, indexCssSource),
     ).toEqual([])
     expect(
-      validateManifestCssMirrorSync(surfaceManifestEntries, docsAppCssSource, {
+      validateManifestCssMirrorSync(overlayManifestEntries, docsAppCssSource, {
         indexCssPath: "apps/docs/src/app.css",
       }),
     ).toEqual([])
@@ -437,42 +415,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       expect(styleCss).toContain(".cn-alert-dialog-overlay")
     }
 
-    // Negative control 1: missing manifest fails loudly (fail-fast, never vacuous)
-    expect(
-      validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        drawerManifest: undefined,
-      }).some((e) => e.includes("Missing required surface manifest")),
-    ).toBe(true)
-
-    // Negative control 2: drawer-surface missing Chromium #12665 transition-property fix
-    expect(
-      validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        drawerManifest: { ...drawerManifest, css: {} },
-      }).some((e) => e.includes("#12665")),
-    ).toBe(true)
-
-    // Negative control 3: sheet-surface using adjacent '+' combinator & missing coarse close target
-    const badSheetManifest = {
-      ...sheetManifest,
-      css: {
-        '[data-slot="sheet-overlay"]:has(+ [data-slot="sheet-content"][data-non-modal])':
-          { display: "none" },
-      },
-    }
-    const sheetErrors = validateSplitSurfaceCssGovernance({
-      ...allGovernanceInputs,
-      sheetManifest: badSheetManifest,
-    })
-    expect(sheetErrors.some((e) => e.includes("adjacent sibling '+'"))).toBe(
-      true,
-    )
-    expect(sheetErrors.some((e) => e.includes("any-pointer: coarse"))).toBe(
-      true,
-    )
-
-    // Negative control 4: drawer-keyboard-shell missing Chromium #12665, non-modal :has(~), coarse close targets, and reduced-motion dialog-overlay
+    // Negative control 1: drawer-keyboard-shell missing Chromium #12665, non-modal :has(~), coarse close targets, and reduced-motion dialog-overlay
     const keyboardShellErrors = validateSplitSurfaceCssGovernance({
       ...allGovernanceInputs,
       drawerKeyboardShellManifest: {
@@ -499,7 +442,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toBe(true)
 
-    // Negative control 4b: drawer-keyboard-shell using adjacent '+' combinator fails loudly
+    // Negative control 2: drawer-keyboard-shell using adjacent '+' combinator fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
@@ -513,7 +456,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("adjacent sibling '+'")),
     ).toBe(true)
 
-    // Negative control 5: alert-drawer missing reduced-motion alert-dialog-overlay
+    // Negative control 3: alert-drawer missing reduced-motion alert-dialog-overlay
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
@@ -521,21 +464,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("alert-dialog-overlay")),
     ).toBe(true)
 
-    // Negative control 6: raw @base-ui/react/dialog Popup/Portal (direct, aliased, and destructured) in sheet-surface
-    const rawDialogFork = `
-      import { Dialog as BaseDialog } from "@base-ui/react/dialog"
-      const { Portal } = BaseDialog
-      const HOISTED_POPUP = <BaseDialog.Popup />
-      export const Bad = () => <>{HOISTED_POPUP}<Portal /></>
-    `
-    expect(
-      validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        sheetSource: rawDialogFork,
-      }).filter((e) => e.includes("must not render raw @base-ui/react/dialog")),
-    ).toHaveLength(2)
-
-    // Negative control 7: root src/index.css missing non-modal :has(~) rules or undefined
+    // Negative control 4: root src/index.css missing non-modal :has(~) rules or undefined
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
@@ -549,7 +478,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("Missing required stylesheet")),
     ).toBe(true)
 
-    // Negative control 8: removing [data-adaptive-swapped] from ANY of the 4 governed manifests fails loudly
+    // Negative control 5: removing [data-adaptive-swapped] from ANY governed overlay manifest fails loudly
     const stripAdaptiveSwapped = (manifest: Record<string, unknown>) => {
       const css = (manifest.css ?? {}) as Record<string, unknown>
       const filtered = Object.fromEntries(
@@ -560,8 +489,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       return { ...manifest, css: filtered }
     }
     for (const [key, manifest] of [
-      ["drawerManifest", drawerManifest],
-      ["sheetManifest", sheetManifest],
       ["drawerKeyboardShellManifest", drawerKeyboardShellManifest],
       ["alertDrawerOverlayManifest", alertDrawerOverlayManifest],
     ] as const) {
@@ -575,7 +502,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ).toBe(true)
     }
 
-    // Negative control 9: missing drawer-keyboard-shell or alert-drawer manifest fails loudly
+    // Negative control 6: missing drawer-keyboard-shell or alert-drawer manifest fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
@@ -590,45 +517,25 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toBe(true)
   })
 
-  it("enforces validateSingleInsetPaddingOwner across grouped surface shells, DrawerKeyboardShell, and Adaptive* tags with anti-vacuous negative controls", () => {
-    // Tag matcher recognizes grouped surface shells, Brick 2 shells, and Adaptive* shells while excluding AdaptiveSelectItemContent, NavbarContent, and retired Systheme* tags
+  it("enforces validateSingleInsetPaddingOwner across DrawerKeyboardShell and kept overlay/picker shell tags with anti-vacuous negative controls", () => {
+    // Tag matcher recognizes kept overlay & picker shells while excluding NavbarContent and retired Systheme* tags
     for (const tag of [
-      "DrawerSurfaceContent",
-      "SheetSurfaceContent",
       "DrawerKeyboardShell",
       "AlertDrawerContent",
-      "DrawerFiltersContent",
-      "SheetFiltersContent",
-      "DrawerHubFacetShell",
-      "SheetHubFacetShell",
-      "AdaptivePickerOverlayContent",
-      "AdaptiveSelectContent",
-      "AdaptiveComboboxContent",
-      "AdaptiveCommandDialogContent",
-      "AdaptiveDatePickerContent",
-      "AdaptiveTimePickerContent",
-      "AdaptiveFiltersContent",
+      "FacetedFilterContent",
+      "TimePickerContent",
+      "TimeRangePickerContent",
+      "DateTimePickerContent",
+      "PickerShell",
+      "PickerShellContent",
     ]) {
       expect(isOverlayShellTagName(tag), `Expected ${tag} to match`).toBe(true)
     }
-    expect(isOverlayShellTagName("AdaptiveSelectItemContent")).toBe(false)
     expect(isOverlayShellTagName("NavbarContent")).toBe(false)
     expect(isOverlayShellTagName("SysthemeFiltersContent")).toBe(false)
     expect(isOverlayShellTagName("SysthemeComboboxContent")).toBe(false)
 
-    // Negative controls: removing the picker inset CSS token from each grouped surface or DrawerKeyboardShell fails loudly
-    expect(
-      validateSingleInsetPaddingOwner(
-        `export function DrawerSurfaceContent() { return <div className="pb-4" /> }`,
-        "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateSingleInsetPaddingOwner(
-        `export function SheetSurfaceContent() { return <div className="pb-4" /> }`,
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-      ),
-    ).toHaveLength(1)
+    // Negative control: removing the picker inset CSS token from DrawerKeyboardShell fails loudly
     expect(
       validateSingleInsetPaddingOwner(
         `export function DrawerKeyboardShell() { return <div className="pb-4" /> }`,
@@ -636,35 +543,35 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toHaveLength(1)
 
-    // Negative controls: forbidden pb-0 in innerClassName on grouped surfaces & Adaptive* tags wrapping ResponsivePickerFrame
+    // Negative controls: forbidden pb-0 in innerClassName on kept overlay/picker shells wrapping ResponsivePickerFrame
     // covering same-file const bindings, as/satisfies, computed spread keys, hoisted JSX, parameter shadowing, cross-function non-interference, and duplicates
-    const adaptiveInsetSource = `
+    const insetSource = `
       const BAD_PB = "data-[surface=drawer]:pb-0" as const
       const INNER_KEY = "innerClassName" satisfies string
       const SPREAD_BAD = { [INNER_KEY]: ("pb-0" as string) }
       const HOISTED_FRAME = <ResponsivePickerFrame />
       const HOISTED_SHELL = (
-        <AdaptivePickerOverlayContent innerClassName={BAD_PB}>
+        <DrawerKeyboardShell innerClassName={BAD_PB}>
           {HOISTED_FRAME}
-        </AdaptivePickerOverlayContent>
+        </DrawerKeyboardShell>
       )
 
-      export function BadAdaptiveAndSurfaces() {
+      export function BadShells() {
         return (
           <>
             {HOISTED_SHELL}
-            <DrawerSurfaceContent innerClassName="pb-0">
+            <AlertDrawerContent innerClassName="pb-0">
               <ResponsivePickerFrame />
-            </DrawerSurfaceContent>
-            <SheetSurfaceContent {...SPREAD_BAD}>
+            </AlertDrawerContent>
+            <PickerShellContent {...SPREAD_BAD}>
               <ResponsivePickerFrame />
-            </SheetSurfaceContent>
-            <AdaptiveTimePickerContent innerClassName={BAD_PB}>
+            </PickerShellContent>
+            <TimePickerContent innerClassName={BAD_PB}>
               <ResponsivePickerFrame />
-            </AdaptiveTimePickerContent>
-            <AdaptiveDatePickerContent {...SPREAD_BAD}>
+            </TimePickerContent>
+            <DateTimePickerContent {...SPREAD_BAD}>
               {HOISTED_FRAME}
-            </AdaptiveDatePickerContent>
+            </DateTimePickerContent>
           </>
         )
       }
@@ -672,12 +579,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedParam(BAD_PB: string, SPREAD_BAD: Record<string, unknown>) {
         return (
           <>
-            <AdaptivePickerOverlayContent innerClassName={BAD_PB}>
+            <DrawerKeyboardShell innerClassName={BAD_PB}>
               <ResponsivePickerFrame />
-            </AdaptivePickerOverlayContent>
-            <AdaptiveSelectContent {...SPREAD_BAD}>
+            </DrawerKeyboardShell>
+            <FacetedFilterContent {...SPREAD_BAD}>
               <ResponsivePickerFrame />
-            </AdaptiveSelectContent>
+            </FacetedFilterContent>
           </>
         )
       }
@@ -685,14 +592,14 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function CrossFunctionClean() {
         const localClass = "gap-2"
         return (
-          <AdaptiveCommandDialogContent innerClassName={localClass}>
+          <TimeRangePickerContent innerClassName={localClass}>
             <ResponsivePickerFrame />
-          </AdaptiveCommandDialogContent>
+          </TimeRangePickerContent>
         )
       }
     `
     const insetErrors = validateSingleInsetPaddingOwner(
-      adaptiveInsetSource,
+      insetSource,
       "registry/shadcn/ui/pickers/sample.tsx",
     )
     expect(insetErrors).toHaveLength(5)
@@ -701,23 +608,23 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toBe(true)
   })
 
-  it("enforces overlay shell data-slot override bans and picker-zone inset override bans loudly on Adaptive*, CommandPanel, and grouped surface tags", () => {
+  it("enforces overlay shell data-slot override bans and picker-zone inset override bans loudly on kept overlay, CommandPanel, and picker shell tags", () => {
     const dataSlotSource = `
       const SLOT_KEY = "data-slot" as const
       const BAD_SPREAD = { [SLOT_KEY]: ("custom-override" satisfies string) }
-      const HOISTED_ADAPTIVE = <AdaptiveCommandDialogContent {...BAD_SPREAD} />
+      const HOISTED_SHELL = <PickerShell {...BAD_SPREAD} />
 
       export function Violations() {
         return (
           <>
-            {HOISTED_ADAPTIVE}
-            <AdaptivePickerOverlayContent data-slot="bad-picker-overlay" />
-            <AdaptiveSelectContent {...(BAD_SPREAD as Record<string, unknown>)} />
-            <DrawerSurfaceContent data-slot="bad-drawer-surface" />
-            <SheetSurfaceContent {...BAD_SPREAD} />
+            {HOISTED_SHELL}
+            <PickerShellContent data-slot="bad-picker-shell" />
+            <FacetedFilterContent {...(BAD_SPREAD as Record<string, unknown>)} />
+            <TimePickerContent data-slot="bad-time-picker" />
+            <DateTimePickerContent {...BAD_SPREAD} />
             <DrawerKeyboardShell data-slot="bad-keyboard-shell" />
             <AlertDrawerContent data-slot="bad-alert-drawer" />
-            <AdaptiveCommandDialogContent data-slot="bad-duplicate" />
+            <TimeRangePickerContent data-slot="bad-duplicate" />
           </>
         )
       }
@@ -725,8 +632,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedAndExcluded(BAD_SPREAD: Record<string, unknown>) {
         return (
           <>
-            <AdaptiveCommandDialogContent {...BAD_SPREAD} />
-            <AdaptiveSelectItemContent data-slot="adaptive-select-item-content" />
+            <PickerShell {...BAD_SPREAD} />
             <NavbarContent data-slot="navbar-content" />
           </>
         )
@@ -734,7 +640,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
       export function IsolatedClean() {
         const localProps = { "data-adaptive-part": "content" }
-        return <AdaptivePickerOverlayContent {...localProps} />
+        return <PickerShellContent {...localProps} />
       }
     `
     const slotErrors = validateNoOverlayShellDataSlotOverride(
@@ -752,17 +658,17 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       const INSET_CLS = "pb-[env(safe-area-inset-bottom,0px)]" as const
       const KEY_CLS = "className" satisfies string
       const SPREAD_INSET = { [KEY_CLS]: ("pb-[var(--drawer-keyboard-inset,0px)]" as string) }
-      const HOISTED_ZONE = <AdaptiveFiltersFooter className={INSET_CLS} />
+      const HOISTED_ZONE = <PickerFooter className={INSET_CLS} />
 
       export function Violations() {
         return (
           <>
             {HOISTED_ZONE}
-            <AdaptiveSelectFooter {...SPREAD_INSET} />
-            <AdaptiveComboboxFooter className="pb-[var(--picker-bottom-inset,0px)]" />
-            <AdaptiveFacetedFilterFooter className={INSET_CLS} />
-            <AdaptiveDatePickerFooter className={INSET_CLS} />
-            <AdaptiveDateRangePickerFooter {...SPREAD_INSET} />
+            <SelectionCommitFooter {...SPREAD_INSET} />
+            <FacetedFilterFooter className="pb-[var(--picker-bottom-inset,0px)]" />
+            <TimePickerFooter className={INSET_CLS} />
+            <DateTimePickerFooter className={INSET_CLS} />
+            <TimeRangePickerFooter {...SPREAD_INSET} />
             <CommandPanelFooter className={INSET_CLS} />
             <CommandPanelList className="pb-[var(--drawer-keyboard-inset,0px)]" />
             <CommandPanelFooter className={INSET_CLS} />
@@ -773,7 +679,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedParam(INSET_CLS: string, SPREAD_INSET: Record<string, unknown>) {
         return (
           <>
-            <AdaptiveFiltersFooter className={INSET_CLS} />
+            <PickerFooter className={INSET_CLS} />
             <CommandPanelFooter {...SPREAD_INSET} />
           </>
         )
@@ -783,7 +689,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         const localCls = "px-3 py-2"
         return (
           <>
-            <AdaptiveFiltersFooter className={localCls} />
+            <PickerFooter className={localCls} />
             <CommandPanelFooter className="px-3 py-2" />
           </>
         )
@@ -800,24 +706,36 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toBe(true)
 
-    // Time-range subpath matcher permits adaptive-time-range-picker* & its demo, and rejects non-range + retired systheme-* paths
+    // Time-range subpath matcher permits time-range-picker* & its demo, and rejects non-range + retired adaptive-*/systheme-* paths
     const rangeImport = `import { normalizeTimeRange } from "@systheme/time/range"\nexport const x = normalizeTimeRange\n`
+    expect(
+      validateTimePackageSubpathIsolation(
+        rangeImport,
+        "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
+      ),
+    ).toEqual([])
+    expect(
+      validateTimePackageSubpathIsolation(
+        rangeImport,
+        "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
+      ),
+    ).toEqual([])
+    expect(
+      validateTimePackageSubpathIsolation(
+        rangeImport,
+        "registry/shadcn/ui/pickers/time/time-picker.tsx",
+      ),
+    ).toHaveLength(1)
     expect(
       validateTimePackageSubpathIsolation(
         rangeImport,
         "registry/shadcn/ui/pickers/time/adaptive-time-range-picker.tsx",
       ),
-    ).toEqual([])
+    ).toHaveLength(1)
     expect(
       validateTimePackageSubpathIsolation(
         rangeImport,
         "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
-      ),
-    ).toEqual([])
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/ui/pickers/time/adaptive-time-picker.tsx",
       ),
     ).toHaveLength(1)
     expect(
@@ -835,22 +753,22 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   })
 
   it(
-    "enforces scoped ESLint overrides on sheet-surface.tsx while rejecting bypasses on sibling files",
+    "enforces scoped ESLint overrides on scroll-progress.tsx while rejecting bypasses on sibling files",
     { timeout: 15_000 },
     async () => {
       const eslint = new ESLint({ cwd: ROOT_DIR })
-      const sheetFilePath = path.join(
+      const scrollProgressFilePath = path.join(
         ROOT_DIR,
-        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
+        "registry/shadcn/ui/navigation/scroll-progress.tsx",
       )
-      const drawerFilePath = path.join(
+      const siblingFilePath = path.join(
         ROOT_DIR,
-        "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+        "registry/shadcn/ui/navigation/nav-list.tsx",
       )
 
       const [allowedResult] = await eslint.lintText(
-        `export function Ok() { return <div className="[:where(&)]:gap-[inherit]" /> }\n`,
-        { filePath: sheetFilePath },
+        `export function Ok() { return <div className="bg-[Highlight]" /> }\n`,
+        { filePath: scrollProgressFilePath },
       )
       expect(
         allowedResult?.messages.filter(
@@ -859,8 +777,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ).toEqual([])
 
       const [rejectedSiblingResult] = await eslint.lintText(
-        `export function BadSibling() { return <div className="[:where(&)]:gap-[inherit]" /> }\n`,
-        { filePath: drawerFilePath },
+        `export function BadSibling() { return <div className="bg-[Highlight]" /> }\n`,
+        { filePath: siblingFilePath },
       )
       expect(
         rejectedSiblingResult?.messages.some(
@@ -870,7 +788,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
       const [rejectedArbitraryResult] = await eslint.lintText(
         `export function BadArbitrary() { return <div className="gap-[13px]" /> }\n`,
-        { filePath: sheetFilePath },
+        { filePath: scrollProgressFilePath },
       )
       expect(
         rejectedArbitraryResult?.messages.some(
