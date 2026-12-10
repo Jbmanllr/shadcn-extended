@@ -67,7 +67,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 34/34), public/llms.txt, README.md, demos, and the 34-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 26/26), public/llms.txt, README.md, demos, and the 26-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -166,13 +166,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (34 === 34, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (26 === 26, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(34)
-    expect(publicUiNames).toHaveLength(34)
+    expect(docSlugs).toHaveLength(26)
+    expect(publicUiNames).toHaveLength(26)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -212,7 +212,7 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 30-demo smoke fixture mounts every *-demo
+    // Root 26-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,
@@ -472,9 +472,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       }))
 
     const mixedExtensions = new Map<string, ".md" | ".mdx">([
-      ["adaptive-dialog", ".mdx"],
+      ["alert-drawer", ".mdx"],
       ["navbar", ".mdx"],
-      ["adaptive-sheet", ".md"],
+      ["adaptive-select", ".md"],
     ])
 
     const withoutSiteUrl = renderRootLlmsTxt({
@@ -483,10 +483,10 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       glossaryTerms,
       adrs,
     })
-    expect(withoutSiteUrl).toContain("docs/components/adaptive-dialog.mdx")
+    expect(withoutSiteUrl).toContain("docs/components/alert-drawer.mdx")
     expect(withoutSiteUrl).toContain("docs/components/navbar.mdx")
-    expect(withoutSiteUrl).toContain("docs/components/adaptive-sheet.md")
-    expect(withoutSiteUrl).not.toContain("docs/components/adaptive-dialog.md)")
+    expect(withoutSiteUrl).toContain("docs/components/adaptive-select.md")
+    expect(withoutSiteUrl).not.toContain("docs/components/alert-drawer.md)")
     expect(withoutSiteUrl).not.toContain("/llms.txt)")
 
     const withSiteUrl = renderRootLlmsTxt({
@@ -504,20 +504,20 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("34 Public UI Components")
+    expect(appendix).toContain("26 Public UI Components")
     expect(appendix).toContain("10 Public Hooks")
-    expect(appendix).toContain("34 Runnable Demos")
+    expect(appendix).toContain("26 Runnable Demos")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })
 
   it("rejects duplicate .md and .mdx files for the same component slug in discoverComponentDocExtensions", () => {
     withTempDir("systheme-llms-dup-", (tmpDir) => {
-      fs.writeFileSync(path.join(tmpDir, "adaptive-dialog.md"), "# MD\n")
-      fs.writeFileSync(path.join(tmpDir, "adaptive-dialog.mdx"), "---\n---\n")
+      fs.writeFileSync(path.join(tmpDir, "alert-drawer.md"), "# MD\n")
+      fs.writeFileSync(path.join(tmpDir, "alert-drawer.mdx"), "---\n---\n")
 
       expect(() => discoverComponentDocExtensions(tmpDir)).toThrow(
-        /adaptive-dialog/,
+        /alert-drawer/,
       )
     })
   })
@@ -607,42 +607,42 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
 
 describe("Strict .mdx-only component docs parity and single-pass MDX schema validator", () => {
   const publicUiSlugs = new Set([
-    "adaptive-dialog",
-    "adaptive-alert-dialog",
-    "adaptive-sheet",
-    "adaptive-popover",
+    "alert-drawer",
+    "drawer-keyboard-shell",
+    "adaptive-select",
+    "adaptive-combobox",
     "navbar",
   ])
   const demoSlugs = new Set([
-    "adaptive-dialog-demo",
-    "adaptive-sheet-demo",
+    "alert-drawer-demo",
+    "adaptive-select-demo",
     "navbar-demo",
   ])
 
   const VALID_COMPONENT_MDX = `---
-title: Systheme Dialog
-description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
-component: adaptive-dialog
+title: Alert Drawer
+description: Non-dismissible confirmation Drawer surface with role="alertdialog" and Cancel-first focus.
+component: alert-drawer
 related:
-  - adaptive-alert-dialog
-  - adaptive-sheet
-  - adaptive-popover
+  - drawer-keyboard-shell
+  - adaptive-select
+  - adaptive-combobox
 playground: /playgrounds/navbar
 status: new
 ---
 
-<ComponentPreview name="adaptive-dialog-demo" />
+<ComponentPreview name="alert-drawer-demo" />
 
 ## Installation
 
-<InstallTabs name="adaptive-dialog" />
+<InstallTabs name="alert-drawer" />
 
 ## Usage
 
 \`\`\`tsx
 # Comment inside code block is allowed
 export function Example() {
-  return <AdaptiveDialog><Button>Open</Button></AdaptiveDialog>
+  return <AlertDrawer><Button>Open</Button></AlertDrawer>
 }
 \`\`\`
 
@@ -651,13 +651,13 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
 ## API Reference
 
 <auto-type-table
-  path="registry/shadcn/ui/overlays/adaptive-dialog.tsx"
-  name="AdaptiveDialogProps"
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerProps"
 />
 
 ## Source
 
-<ComponentSource name="adaptive-dialog" />
+<ComponentSource name="alert-drawer" />
 
 ## Related
 
@@ -667,7 +667,7 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
   it("accepts a valid component MDX with all 5 self-closing allowlisted tags and reads each .mdx file once", () => {
     expect(
       validateMdxDocument({
-        filePath: "docs/components/adaptive-dialog.mdx",
+        filePath: "docs/components/alert-drawer.mdx",
         content: VALID_COMPONENT_MDX,
         kind: "component",
         publicUiSlugs,
@@ -681,15 +681,15 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
       fs.mkdirSync(compDir, { recursive: true })
       fs.mkdirSync(guidesDir, { recursive: true })
       fs.writeFileSync(
-        path.join(compDir, "adaptive-dialog.mdx"),
+        path.join(compDir, "alert-drawer.mdx"),
         VALID_COMPONENT_MDX,
         "utf8",
       )
       fs.writeFileSync(
-        path.join(compDir, "adaptive-sheet.mdx"),
-        VALID_COMPONENT_MDX.replaceAll("adaptive-dialog", "adaptive-sheet")
-          .replace("Systheme Dialog", "Systheme Sheet")
-          .replace("- adaptive-sheet", "- adaptive-dialog"),
+        path.join(compDir, "adaptive-select.mdx"),
+        VALID_COMPONENT_MDX.replaceAll("alert-drawer", "adaptive-select")
+          .replace("Alert Drawer", "Systheme Select")
+          .replace("- adaptive-select", "- alert-drawer"),
         "utf8",
       )
       fs.writeFileSync(
@@ -703,7 +703,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
 
 <InstallTabs package="@systheme/time" />
 
-<RelatedComponents names={["adaptive-dialog", "adaptive-sheet"]} />
+<RelatedComponents names={["alert-drawer", "adaptive-select"]} />
 `,
         "utf8",
       )
@@ -711,7 +711,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
       const { slugs, errors: dirErrors } =
         collectStrictMdxComponentDocs(compDir)
       expect(dirErrors).toEqual([])
-      expect(slugs).toEqual(["adaptive-dialog", "adaptive-sheet"])
+      expect(slugs).toEqual(["adaptive-select", "alert-drawer"])
 
       const readSpy = vi.spyOn(fs, "readFileSync")
       try {
@@ -733,24 +733,24 @@ description: Install and configure shadcn-systheme in a Base UI project.
 
   it("rejects any .md component docs (standalone or alongside .mdx)", () => {
     withTempDir("systheme-mdx-only-check-", (tmpDir) => {
-      fs.writeFileSync(path.join(tmpDir, "adaptive-dialog.md"), "# MD\n")
+      fs.writeFileSync(path.join(tmpDir, "alert-drawer.md"), "# MD\n")
       fs.writeFileSync(
-        path.join(tmpDir, "adaptive-dialog.mdx"),
+        path.join(tmpDir, "alert-drawer.mdx"),
         VALID_COMPONENT_MDX,
       )
-      fs.writeFileSync(path.join(tmpDir, "adaptive-sheet.md"), "# Legacy\n")
+      fs.writeFileSync(path.join(tmpDir, "adaptive-select.md"), "# Legacy\n")
       const { slugs, errors } = collectStrictMdxComponentDocs(tmpDir)
-      expect(slugs).toEqual(["adaptive-dialog"])
+      expect(slugs).toEqual(["alert-drawer"])
       expect(errors).toHaveLength(2)
       expect(errors[0]).toMatch(/\.md component documentation is forbidden/i)
-      expect(errors[0]).toContain("adaptive-dialog.md")
-      expect(errors[1]).toContain("adaptive-sheet.md")
+      expect(errors[0]).toContain("adaptive-select.md")
+      expect(errors[1]).toContain("alert-drawer.md")
     })
   })
 
   it("rejects invalid frontmatter, self/duplicate/out-of-range related slugs, and duplicated registry.json metadata", () => {
     const missingFrontmatter = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
+      filePath: "docs/components/alert-drawer.mdx",
       content: "## Overview\n",
       kind: "component",
       publicUiSlugs,
@@ -759,15 +759,15 @@ description: Install and configure shadcn-systheme in a Base UI project.
     expect(missingFrontmatter[0]).toMatch(/frontmatter/i)
 
     const badSchema = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
+      filePath: "docs/components/alert-drawer.mdx",
       content: `---
 title: ""
 description: "[link](https://example.com) ${"x".repeat(160)}"
-component: adaptive-sheet
+component: adaptive-select
 related:
-  - adaptive-dialog
-  - adaptive-alert-dialog
-  - adaptive-alert-dialog
+  - alert-drawer
+  - drawer-keyboard-shell
+  - drawer-keyboard-shell
   - unknown-slug
 playground: /not-a-playground
 status: deprecated
@@ -782,7 +782,7 @@ registryDependencies:
   - dialog
 files:
   - foo.tsx
-demoName: adaptive-dialog-demo
+demoName: alert-drawer-demo
 ---
 
 ## Overview
@@ -809,11 +809,8 @@ demoName: adaptive-dialog-demo
 
   it("rejects body # Title (ATX, Setext, and HTML <h1>) while permitting ## headings", () => {
     const atxErrors = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
-      content: VALID_COMPONENT_MDX.replace(
-        "## Installation",
-        "# Systheme Dialog",
-      ),
+      filePath: "docs/components/alert-drawer.mdx",
+      content: VALID_COMPONENT_MDX.replace("## Installation", "# Alert Drawer"),
       kind: "component",
       publicUiSlugs,
       demoSlugs,
@@ -821,10 +818,10 @@ demoName: adaptive-dialog-demo
     expect(atxErrors.some((msg) => /ATX "# Title"/i.test(msg))).toBe(true)
 
     const setextErrors = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
+      filePath: "docs/components/alert-drawer.mdx",
       content: VALID_COMPONENT_MDX.replace(
         "## Installation",
-        "Systheme Dialog\n=================",
+        "Alert Drawer\n============",
       ),
       kind: "component",
       publicUiSlugs,
@@ -833,7 +830,7 @@ demoName: adaptive-dialog-demo
     expect(setextErrors.some((msg) => /Setext <h1>/i.test(msg))).toBe(true)
 
     const htmlH1Errors = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
+      filePath: "docs/components/alert-drawer.mdx",
       content: `${VALID_COMPONENT_MDX}\n<h1 className="x">Heading</h1>\n`,
       kind: "component",
       publicUiSlugs,
@@ -844,27 +841,27 @@ demoName: adaptive-dialog-demo
 
   it("rejects disallowed JSX/HTML tags, non-self-closing allowlisted tags, wrapped prose, and invalid tag props", () => {
     const badJsxErrors = validateMdxDocument({
-      filePath: "docs/components/adaptive-dialog.mdx",
+      filePath: "docs/components/alert-drawer.mdx",
       content: `---
-title: Systheme Dialog
-description: 3-way responsive dialog adapting across Dialog, Drawer, and Sheet by Breakpoint.
-component: adaptive-dialog
+title: Alert Drawer
+description: Non-dismissible confirmation Drawer surface with role="alertdialog" and Cancel-first focus.
+component: alert-drawer
 related:
-  - adaptive-alert-dialog
-  - adaptive-sheet
+  - drawer-keyboard-shell
+  - adaptive-select
 ---
 
 <Callout title="Note" />
 
 <div>Wrapped prose inside HTML</div>
 
-<ComponentPreview name="adaptive-dialog-demo">
+<ComponentPreview name="alert-drawer-demo">
   Wrapped prose inside allowlisted tag
 </ComponentPreview>
 
-<InstallTabs name="adaptive-dialog" package="foo" />
+<InstallTabs name="alert-drawer" package="foo" />
 
-<RelatedComponents names={["adaptive-sheet"]} />
+<RelatedComponents names={["adaptive-select"]} />
 `,
       kind: "component",
       publicUiSlugs,

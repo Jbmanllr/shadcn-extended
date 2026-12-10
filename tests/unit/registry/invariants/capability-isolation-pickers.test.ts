@@ -9,7 +9,7 @@ import {
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe(
-  "capability-isolation transitive dependency rules (pickers & hover-card)",
+  "capability-isolation transitive dependency rules (pickers & non-Sheet isolation)",
   { timeout: 15_000 },
   () => {
     it("enforces strict capability isolation on adaptive-date-time-picker (forbidding use-input-capability, responsive-action-sheet, command-panel, and date-picker-base)", () => {
@@ -84,7 +84,7 @@ describe(
       }
     })
 
-    it("enforces authored-dependency capability isolation on adaptive-combobox and adaptive-hover-card while stopping at external stock host items", () => {
+    it("enforces authored-dependency capability isolation on adaptive-combobox while stopping at external stock host items", () => {
       const itemsByName = getAssembledRegistryMap()
 
       const comboboxGraph = resolveTransitiveRegistryGraph(
@@ -104,29 +104,6 @@ describe(
         expect(comboboxGraph.registryDependencies.has(forbidden)).toBe(false)
       }
 
-      const hoverCardGraph = resolveTransitiveRegistryGraph(
-        "adaptive-hover-card",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(hoverCardGraph.found).toBe(true)
-      expect(hoverCardGraph.registryDependencies.has("sheet")).toBe(false)
-      expect(hoverCardGraph.registryDependencies.has("sheet-surface")).toBe(
-        false,
-      )
-      expect(hoverCardGraph.registryDependencies.has("drawer")).toBe(true)
-      expect(hoverCardGraph.transitiveDependencies.has("lucide-react")).toBe(
-        false,
-      )
-      for (const forbidden of [
-        "responsive-action-sheet",
-        "command-panel",
-        "tooltip",
-        "dropdown-menu",
-      ]) {
-        expect(hoverCardGraph.registryDependencies.has(forbidden)).toBe(false)
-      }
-
       const poisonedItems = [
         {
           name: "adaptive-combobox",
@@ -142,18 +119,6 @@ describe(
           ],
           files: [],
         },
-        {
-          name: "adaptive-hover-card",
-          type: "registry:ui",
-          dependencies: ["lucide-react", "vaul"],
-          registryDependencies: [
-            "tooltip",
-            "dropdown-menu",
-            "Jbmanllr/systheme/responsive-action-sheet",
-            "Jbmanllr/systheme/command-panel",
-          ],
-          files: [],
-        },
       ]
 
       const errors = validateCapabilityIsolation(poisonedItems)
@@ -165,12 +130,6 @@ describe(
         ["adaptive-combobox", "use-virtual-facet-list"],
         ["adaptive-combobox", "dropdown-menu"],
         ["adaptive-combobox", "cmdk"],
-        ["adaptive-hover-card", "responsive-action-sheet"],
-        ["adaptive-hover-card", "command-panel"],
-        ["adaptive-hover-card", "tooltip"],
-        ["adaptive-hover-card", "dropdown-menu"],
-        ["adaptive-hover-card", "lucide-react"],
-        ["adaptive-hover-card", "vaul"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
@@ -179,20 +138,14 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation on all 21 non-Sheet default adaptive components and zero-drilldown on default menus and Drawer Filters with negative controls", () => {
+    it("enforces zero-Sheet isolation on all 15 non-Sheet default adaptive components and zero-drilldown on default menus and Drawer Filters with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const nonSheetAdaptiveComponents = [
-        "adaptive-dialog",
-        "adaptive-popover",
-        "adaptive-alert-dialog",
-        "adaptive-hover-card",
         "adaptive-dropdown-menu",
         "adaptive-context-menu",
         "adaptive-menubar",
-        "adaptive-breadcrumb",
         "adaptive-navigation-menu",
         "adaptive-action-bar",
-        "adaptive-inspector",
         "adaptive-select",
         "adaptive-combobox",
         "adaptive-command-dialog",
@@ -204,14 +157,13 @@ describe(
         "adaptive-time-range-picker",
         "adaptive-date-time-picker",
       ] as const
-      expect(nonSheetAdaptiveComponents).toHaveLength(21)
+      expect(nonSheetAdaptiveComponents).toHaveLength(15)
 
       const zeroDrilldownComponents = [
         "adaptive-dropdown-menu",
         "adaptive-context-menu",
         "adaptive-menubar",
         "adaptive-action-bar",
-        "adaptive-breadcrumb",
         "adaptive-filters",
       ] as const
 
@@ -249,7 +201,7 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet-surface on any of the 21 non-Sheet components
+      // Negative controls: leaking sheet-surface on any of the 15 non-Sheet components
       // or responsive-drilldown on default menus / Drawer Filters must fail loudly.
       const poisonedSheetLeak = nonSheetAdaptiveComponents.map((name) => ({
         name,

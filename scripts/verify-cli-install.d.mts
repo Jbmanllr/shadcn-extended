@@ -207,7 +207,6 @@ export function buildIsolatedCapabilityFixtures(options: {
   readonly targets: TargetRegistryItems
   readonly mode: "t2" | "multi-style"
   readonly tier?: number | undefined
-  readonly authoredBasenames?: readonly string[] | undefined
   readonly registryObj?:
     | {
         readonly items: readonly Record<string, unknown>[]

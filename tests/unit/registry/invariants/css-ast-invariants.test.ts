@@ -374,15 +374,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const sheetManifest = readJson(
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
     )
-    const dialogManifest = readJson(
-      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-    )
-    const alertDrawerManifest = readJson(
-      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
-    )
-    const popoverManifest = readJson(
-      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-    )
     const drawerKeyboardShellManifest = readJson(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     )
@@ -392,26 +383,19 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const sheetSource = readText(
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
     )
-    const dialogSource = readText(
-      "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-    )
     const indexCssSource = readText("src/index.css")
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
     const allGovernanceInputs = {
       drawerManifest,
       sheetManifest,
-      dialogManifest,
-      popoverManifest,
-      alertDrawerManifest,
       drawerKeyboardShellManifest,
       alertDrawerOverlayManifest,
       sheetSource,
-      dialogSource,
       indexCssSource,
     }
 
-    // Positive control: live split surface manifests pass full governance + stylesheet mirror sync
+    // Positive control: live split surface & overlay manifests pass full governance + stylesheet mirror sync
     expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
     const surfaceManifestEntries = [
@@ -427,18 +411,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       },
       {
         relPath:
-          "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-        item: dialogManifest,
+          "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+        item: drawerKeyboardShellManifest,
       },
       {
-        relPath:
-          "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
-        item: alertDrawerManifest,
-      },
-      {
-        relPath:
-          "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-        item: popoverManifest,
+        relPath: "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+        item: alertDrawerOverlayManifest,
       },
     ]
     expect(
@@ -494,22 +472,39 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       true,
     )
 
-    // Negative control 4: dialog-surface missing reduced-motion dialog-overlay + missing :has(~)
-    const dialogErrors = validateSplitSurfaceCssGovernance({
+    // Negative control 4: drawer-keyboard-shell missing Chromium #12665, non-modal :has(~), coarse close targets, and reduced-motion dialog-overlay
+    const keyboardShellErrors = validateSplitSurfaceCssGovernance({
       ...allGovernanceInputs,
-      dialogManifest: { ...dialogManifest, css: {} },
+      drawerKeyboardShellManifest: {
+        ...drawerKeyboardShellManifest,
+        css: {},
+      },
     })
-    expect(dialogErrors.some((e) => e.includes("dialog-overlay"))).toBe(true)
+    expect(keyboardShellErrors.some((e) => e.includes("#12665"))).toBe(true)
+    expect(keyboardShellErrors.some((e) => e.includes("dialog-overlay"))).toBe(
+      true,
+    )
+    expect(keyboardShellErrors.some((e) => e.includes("sheet-overlay"))).toBe(
+      true,
+    )
+    expect(keyboardShellErrors.some((e) => e.includes("dialog-close"))).toBe(
+      true,
+    )
+    expect(keyboardShellErrors.some((e) => e.includes("sheet-close"))).toBe(
+      true,
+    )
     expect(
-      dialogErrors.some((e) => e.includes("prefers-reduced-motion: reduce")),
+      keyboardShellErrors.some((e) =>
+        e.includes("prefers-reduced-motion: reduce"),
+      ),
     ).toBe(true)
 
-    // Negative control 4b: dialog-surface using adjacent '+' combinator fails loudly
+    // Negative control 4b: drawer-keyboard-shell using adjacent '+' combinator fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
-        dialogManifest: {
-          ...dialogManifest,
+        drawerKeyboardShellManifest: {
+          ...drawerKeyboardShellManifest,
           css: {
             '[data-slot="dialog-overlay"]:has(+ [data-slot="dialog-content"][data-non-modal])':
               { display: "none" },
@@ -518,15 +513,15 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("adjacent sibling '+'")),
     ).toBe(true)
 
-    // Negative control 5: alert-drawer-surface missing reduced-motion alert-dialog-overlay
+    // Negative control 5: alert-drawer missing reduced-motion alert-dialog-overlay
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
-        alertDrawerManifest: { ...alertDrawerManifest, css: {} },
+        alertDrawerOverlayManifest: { ...alertDrawerOverlayManifest, css: {} },
       }).some((e) => e.includes("alert-dialog-overlay")),
     ).toBe(true)
 
-    // Negative control 6: raw @base-ui/react/dialog Popup/Portal (direct, aliased, and destructured) in grouped surface modules
+    // Negative control 6: raw @base-ui/react/dialog Popup/Portal (direct, aliased, and destructured) in sheet-surface
     const rawDialogFork = `
       import { Dialog as BaseDialog } from "@base-ui/react/dialog"
       const { Portal } = BaseDialog
@@ -537,9 +532,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
         sheetSource: rawDialogFork,
-        dialogSource: rawDialogFork,
       }).filter((e) => e.includes("must not render raw @base-ui/react/dialog")),
-    ).toHaveLength(4)
+    ).toHaveLength(2)
 
     // Negative control 7: root src/index.css missing non-modal :has(~) rules or undefined
     expect(
@@ -555,7 +549,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("Missing required stylesheet")),
     ).toBe(true)
 
-    // Negative control 8: removing [data-adaptive-swapped] from ANY of the 5 surface manifests fails loudly
+    // Negative control 8: removing [data-adaptive-swapped] from ANY of the 4 governed manifests fails loudly
     const stripAdaptiveSwapped = (manifest: Record<string, unknown>) => {
       const css = (manifest.css ?? {}) as Record<string, unknown>
       const filtered = Object.fromEntries(
@@ -568,9 +562,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     for (const [key, manifest] of [
       ["drawerManifest", drawerManifest],
       ["sheetManifest", sheetManifest],
-      ["dialogManifest", dialogManifest],
-      ["popoverManifest", popoverManifest],
-      ["alertDrawerManifest", alertDrawerManifest],
+      ["drawerKeyboardShellManifest", drawerKeyboardShellManifest],
+      ["alertDrawerOverlayManifest", alertDrawerOverlayManifest],
     ] as const) {
       const swapErrors = validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
@@ -582,29 +575,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ).toBe(true)
     }
 
-    // Negative control 9: drawer-keyboard-shell.manifest.json missing Chromium #12665 rule or manifest fails loudly
-    expect(
-      validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        drawerKeyboardShellManifest: {
-          ...drawerKeyboardShellManifest,
-          css: {},
-        },
-      }).some((e) => e.includes("#12665")),
-    ).toBe(true)
+    // Negative control 9: missing drawer-keyboard-shell or alert-drawer manifest fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
         drawerKeyboardShellManifest: undefined,
       }).some((e) => e.includes("drawer-keyboard-shell.manifest.json")),
-    ).toBe(true)
-
-    // Negative control 10: alert-drawer.manifest.json missing alert-dialog-overlay reduced-motion rule or manifest fails loudly
-    expect(
-      validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        alertDrawerOverlayManifest: { ...alertDrawerOverlayManifest, css: {} },
-      }).some((e) => e.includes("alert-dialog-overlay")),
     ).toBe(true)
     expect(
       validateSplitSurfaceCssGovernance({
@@ -619,19 +595,13 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     for (const tag of [
       "DrawerSurfaceContent",
       "SheetSurfaceContent",
-      "DialogSurfaceContent",
-      "PopoverSurfaceContent",
-      "AlertDrawerSurfaceContent",
       "DrawerKeyboardShell",
       "AlertDrawerContent",
       "DrawerFiltersContent",
       "SheetFiltersContent",
       "DrawerHubFacetShell",
       "SheetHubFacetShell",
-      "AdaptiveDialogContent",
-      "AdaptivePopoverContent",
-      "AdaptiveSheetContent",
-      "AdaptiveAlertDialogContent",
+      "AdaptivePickerOverlayContent",
       "AdaptiveSelectContent",
       "AdaptiveComboboxContent",
       "AdaptiveCommandDialogContent",
@@ -661,12 +631,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toHaveLength(1)
     expect(
       validateSingleInsetPaddingOwner(
-        `export function AlertDrawerSurfaceContent() { return <div className="pb-4" /> }`,
-        "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateSingleInsetPaddingOwner(
         `export function DrawerKeyboardShell() { return <div className="pb-4" /> }`,
         "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
       ),
@@ -680,9 +644,9 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       const SPREAD_BAD = { [INNER_KEY]: ("pb-0" as string) }
       const HOISTED_FRAME = <ResponsivePickerFrame />
       const HOISTED_SHELL = (
-        <AdaptivePopoverContent innerClassName={BAD_PB}>
+        <AdaptivePickerOverlayContent innerClassName={BAD_PB}>
           {HOISTED_FRAME}
-        </AdaptivePopoverContent>
+        </AdaptivePickerOverlayContent>
       )
 
       export function BadAdaptiveAndSurfaces() {
@@ -708,9 +672,9 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedParam(BAD_PB: string, SPREAD_BAD: Record<string, unknown>) {
         return (
           <>
-            <AdaptivePopoverContent innerClassName={BAD_PB}>
+            <AdaptivePickerOverlayContent innerClassName={BAD_PB}>
               <ResponsivePickerFrame />
-            </AdaptivePopoverContent>
+            </AdaptivePickerOverlayContent>
             <AdaptiveSelectContent {...SPREAD_BAD}>
               <ResponsivePickerFrame />
             </AdaptiveSelectContent>
@@ -721,9 +685,9 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function CrossFunctionClean() {
         const localClass = "gap-2"
         return (
-          <AdaptiveDialogContent innerClassName={localClass}>
+          <AdaptiveCommandDialogContent innerClassName={localClass}>
             <ResponsivePickerFrame />
-          </AdaptiveDialogContent>
+          </AdaptiveCommandDialogContent>
         )
       }
     `
@@ -741,21 +705,19 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const dataSlotSource = `
       const SLOT_KEY = "data-slot" as const
       const BAD_SPREAD = { [SLOT_KEY]: ("custom-override" satisfies string) }
-      const HOISTED_ADAPTIVE = <AdaptiveDialogContent {...BAD_SPREAD} />
+      const HOISTED_ADAPTIVE = <AdaptiveCommandDialogContent {...BAD_SPREAD} />
 
       export function Violations() {
         return (
           <>
             {HOISTED_ADAPTIVE}
-            <AdaptivePopoverContent data-slot="bad-popover" />
+            <AdaptivePickerOverlayContent data-slot="bad-picker-overlay" />
             <AdaptiveSelectContent {...(BAD_SPREAD as Record<string, unknown>)} />
             <DrawerSurfaceContent data-slot="bad-drawer-surface" />
             <SheetSurfaceContent {...BAD_SPREAD} />
-            <DialogSurfaceContent data-slot="bad-dialog-surface" />
-            <AlertDrawerSurfaceContent data-slot="bad-alert-drawer-surface" />
             <DrawerKeyboardShell data-slot="bad-keyboard-shell" />
             <AlertDrawerContent data-slot="bad-alert-drawer" />
-            <AdaptiveDialogContent data-slot="bad-duplicate" />
+            <AdaptiveCommandDialogContent data-slot="bad-duplicate" />
           </>
         )
       }
@@ -763,7 +725,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedAndExcluded(BAD_SPREAD: Record<string, unknown>) {
         return (
           <>
-            <AdaptiveDialogContent {...BAD_SPREAD} />
+            <AdaptiveCommandDialogContent {...BAD_SPREAD} />
             <AdaptiveSelectItemContent data-slot="adaptive-select-item-content" />
             <NavbarContent data-slot="navbar-content" />
           </>
@@ -772,14 +734,14 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
       export function IsolatedClean() {
         const localProps = { "data-adaptive-part": "content" }
-        return <AdaptivePopoverContent {...localProps} />
+        return <AdaptivePickerOverlayContent {...localProps} />
       }
     `
     const slotErrors = validateNoOverlayShellDataSlotOverride(
       dataSlotSource,
       "registry/shadcn/ui/overlays/sample.tsx",
     )
-    expect(slotErrors).toHaveLength(10)
+    expect(slotErrors).toHaveLength(8)
     expect(
       slotErrors.every((e) =>
         e.includes("[no-overlay-shell-data-slot-override]"),

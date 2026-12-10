@@ -45,15 +45,6 @@ function loadSplitSurfaceManifests() {
     sheetManifest: read(
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
     ),
-    dialogManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-    ),
-    popoverManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-    ),
-    alertDrawerManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
-    ),
     drawerKeyboardShellManifest: read(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     ),
@@ -371,7 +362,7 @@ describe(
 
       const isolationErrors = validateCapabilityIsolation([
         {
-          name: "adaptive-alert-dialog",
+          name: "alert-drawer",
           dependencies: ["lucide-react@^1.0.0"],
           files: [],
         },
@@ -816,12 +807,12 @@ describe(
             <MenubarSubContent data-slot="bad-mb-sub" />
             <ActionSheetSurfaceContent data-slot="bad-as" />
             <ActionSheetSubContent data-slot="bad-sub" />
-            <HybridTooltipContent data-slot="bad-ht" />
+            <DrawerKeyboardShell data-slot="bad-ks" />
             <FacetedFilterContent data-slot="bad-ff" />
-            <AdaptiveHoverCardContent data-slot="bad-hc" />
+            <AdaptiveDatePickerContent data-slot="bad-dp" />
             <AdaptiveDropdownMenuSubContent data-slot="bad-dd" />
             <AdaptiveCommandDialogContent data-slot="bad-cmd" />
-            <AdaptiveInspectorContent data-slot="bad-insp" />
+            <AdaptiveFiltersContent data-slot="bad-flt" />
             <NavbarContent data-slot="navbar-content" />
             <AdaptiveSelectItemContent data-slot="select-item-content" />
           </>
@@ -839,13 +830,13 @@ describe(
       ).toBe(false)
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <AdaptiveDialogContent data-slot="bad" />`,
+          `export const D = <AdaptiveCommandDialogContent data-slot="bad" />`,
           "dev/sample.tsx",
         ),
       ).toEqual([])
       expect(
         validateNoOverlayShellDataSlotOverride(
-          `export const D = <AdaptiveDialogContent data-slot="bad" />`,
+          `export const D = <AdaptiveCommandDialogContent data-slot="bad" />`,
           "apps/docs/src/playgrounds/sample.tsx",
         ),
       ).toHaveLength(1)
@@ -1035,12 +1026,12 @@ describe(
         const pickerFrame = <ResponsivePickerFrame surface="drawer" />
         return (
           <>
-            <AdaptivePopoverContent innerClassName="pb-0">
+            <AdaptivePickerOverlayContent innerClassName="pb-0">
               <ResponsivePickerFrame surface="drawer" />
-            </AdaptivePopoverContent>
-            <AdaptiveDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
+            </AdaptivePickerOverlayContent>
+            <AdaptiveCommandDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
               <ResponsivePickerFrame surface="sheet" />
-            </AdaptiveDialogContent>
+            </AdaptiveCommandDialogContent>
             <ResponsiveDrawerContentShell edge="bottom" innerClassName="data-[surface=drawer]:pb-0">
               {pickerFrame}
             </ResponsiveDrawerContentShell>
@@ -1069,9 +1060,9 @@ describe(
       const pickerGood = `
       export function Picker() {
         return (
-          <AdaptiveDialogContent innerClassName={cn("gap-0", innerClassName)}>
+          <AdaptiveCommandDialogContent innerClassName={cn("gap-0", innerClassName)}>
             <ResponsivePickerFrame surface="drawer" />
-          </AdaptiveDialogContent>
+          </AdaptiveCommandDialogContent>
         )
       }
     `
@@ -1144,13 +1135,6 @@ describe(
 
       // 5. [non-modal-has-css-sync] & split surface governance
       const splitManifests = loadSplitSurfaceManifests()
-      const realDialogSurfaceSource = fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-        ),
-        "utf8",
-      )
       const realIndexCssSource = fs.readFileSync(
         path.join(ROOT_DIR, "src/index.css"),
         "utf8",
@@ -1159,7 +1143,6 @@ describe(
         validateSplitSurfaceCssGovernance({
           ...splitManifests,
           sheetSource: realSheetSurfaceSource,
-          dialogSource: realDialogSurfaceSource,
           indexCssSource: realIndexCssSource,
         }),
       ).toEqual([])
@@ -1175,7 +1158,6 @@ describe(
           },
         },
         sheetSource: realSheetSurfaceSource,
-        dialogSource: realDialogSurfaceSource,
         indexCssSource: realIndexCssSource,
       })
       expect(
@@ -1189,7 +1171,6 @@ describe(
         ...splitManifests,
         sheetManifest: {},
         sheetSource: realSheetSurfaceSource,
-        dialogSource: realDialogSurfaceSource,
         indexCssSource: realIndexCssSource,
       })
       expect(
@@ -1200,7 +1181,6 @@ describe(
       const rawPopupForkErrors = validateSplitSurfaceCssGovernance({
         ...splitManifests,
         sheetSource: `import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"\n${realSheetSurfaceSource}\nfunction Fork() { return <DialogPrimitive.Popup /> }`,
-        dialogSource: realDialogSurfaceSource,
         indexCssSource: realIndexCssSource,
       })
       expect(
@@ -1842,7 +1822,6 @@ describe(
         validateSplitSurfaceCssGovernance({
           ...splitManifests,
           sheetSource: cleanSource,
-          dialogSource: cleanSource,
           indexCssSource: validIndexCss,
         }),
       ).toEqual([])
@@ -1856,7 +1835,6 @@ describe(
         const cssErrors = validateSplitSurfaceCssGovernance({
           ...splitManifests,
           sheetSource: cleanSource,
-          dialogSource: cleanSource,
           indexCssSource: badCss,
         })
         expect(
@@ -1887,7 +1865,6 @@ describe(
       const aliasedErrors = validateSplitSurfaceCssGovernance({
         ...splitManifests,
         sheetSource: badAliasedAndBindings,
-        dialogSource: cleanSource,
         indexCssSource: validIndexCss,
       })
       expect(aliasedErrors).toHaveLength(7)
@@ -1922,7 +1899,6 @@ describe(
         validateSplitSurfaceCssGovernance({
           ...splitManifests,
           sheetSource: shadowedAndSafeSource,
-          dialogSource: shadowedAndSafeSource,
           indexCssSource: validIndexCss,
         }),
       ).toEqual([])

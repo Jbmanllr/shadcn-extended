@@ -7,182 +7,112 @@ import {
 } from "../../setup/rolldown-bundle-helper"
 
 const SURFACE_SPLIT_FIXTURES = {
-  dialogDefault: `
+  adaptiveOverlayComposition: `
+import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveDialog,
-  AdaptiveDialogBody,
-  AdaptiveDialogClose,
-  AdaptiveDialogContent,
-  AdaptiveDialogDescription,
-  AdaptiveDialogFooter,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-  AdaptiveDialogTrigger,
-} from "@/components/ui/adaptive-dialog"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function App() {
+  const overlay = useAdaptiveOverlay()
   return (
-    <AdaptiveDialog>
-      <AdaptiveDialogTrigger>Open</AdaptiveDialogTrigger>
-      <AdaptiveDialogContent>
-        <AdaptiveDialogHeader>
-          <AdaptiveDialogTitle>Profile</AdaptiveDialogTitle>
-          <AdaptiveDialogDescription>Update settings</AdaptiveDialogDescription>
-        </AdaptiveDialogHeader>
-        <AdaptiveDialogBody>Body</AdaptiveDialogBody>
-        <AdaptiveDialogFooter>
-          <AdaptiveDialogClose>Close</AdaptiveDialogClose>
-        </AdaptiveDialogFooter>
-      </AdaptiveDialogContent>
-    </AdaptiveDialog>
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root}>
+          <DrawerTrigger {...overlay.trigger}>Open</DrawerTrigger>
+          <DrawerContent {...overlay.content} data-testid="adaptive-overlay-drawer">
+            <DrawerHeader>
+              <DrawerTitle>Profile</DrawerTitle>
+              <DrawerDescription>Update settings</DrawerDescription>
+            </DrawerHeader>
+            <DrawerFooter>Done</DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.trigger}>Open</DialogTrigger>
+          <DialogContent {...overlay.content} data-testid="adaptive-overlay-dialog">
+            <DialogHeader>
+              <DialogTitle>Profile</DialogTitle>
+              <DialogDescription>Update settings</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>Done</DialogFooter>
+          </DialogContent>
+        </Dialog>
+      }
+    />
   )
 }
 `,
-  dialogWithSheet: `
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import {
-  AdaptiveDialog,
-  AdaptiveDialogContent,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-  AdaptiveDialogTrigger,
-} from "@/components/ui/adaptive-dialog"
-
-export function App() {
-  return (
-    <AdaptiveDialog
-      responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
-      sheetSurface={sheetSurface}
-    >
-      <AdaptiveDialogTrigger>Open</AdaptiveDialogTrigger>
-      <AdaptiveDialogContent>
-        <AdaptiveDialogHeader>
-          <AdaptiveDialogTitle>Profile</AdaptiveDialogTitle>
-        </AdaptiveDialogHeader>
-      </AdaptiveDialogContent>
-    </AdaptiveDialog>
-  )
-}
-`,
-  dialogWithHandle: `
+  adaptiveOverlayWithHandle: `
 import { useState } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveDialog,
-  AdaptiveDialogContent,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-  AdaptiveDialogTrigger,
-} from "@/components/ui/adaptive-dialog"
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 export function App() {
   const [handle] = useState(() => createAdaptiveOverlayHandle<string>())
+  const overlay = useAdaptiveOverlay({ handle })
   return (
-    <AdaptiveDialog handle={handle}>
-      <AdaptiveDialogTrigger handle={handle} payload="row-1">
-        Open
-      </AdaptiveDialogTrigger>
-      <AdaptiveDialogContent>
-        {({ payload }) => (
-          <AdaptiveDialogHeader>
-            <AdaptiveDialogTitle>{payload ?? "Item"}</AdaptiveDialogTitle>
-          </AdaptiveDialogHeader>
-        )}
-      </AdaptiveDialogContent>
-    </AdaptiveDialog>
-  )
-}
-`,
-  popoverDefault: `
-import {
-  AdaptivePopover,
-  AdaptivePopoverBody,
-  AdaptivePopoverClose,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverFooter,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-} from "@/components/ui/adaptive-popover"
-
-export function App() {
-  return (
-    <AdaptivePopover>
-      <AdaptivePopoverTrigger>Dimensions</AdaptivePopoverTrigger>
-      <AdaptivePopoverContent>
-        <AdaptivePopoverHeader>
-          <AdaptivePopoverTitle>Dimensions</AdaptivePopoverTitle>
-          <AdaptivePopoverDescription>Size</AdaptivePopoverDescription>
-        </AdaptivePopoverHeader>
-        <AdaptivePopoverBody>Width 100%</AdaptivePopoverBody>
-        <AdaptivePopoverFooter>
-          <AdaptivePopoverClose>Done</AdaptivePopoverClose>
-        </AdaptivePopoverFooter>
-      </AdaptivePopoverContent>
-    </AdaptivePopover>
-  )
-}
-`,
-  alertDialogDefault: `
-import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogTitle,
-  AdaptiveAlertDialogTrigger,
-} from "@/components/ui/adaptive-alert-dialog"
-
-export function App() {
-  return (
-    <AdaptiveAlertDialog>
-      <AdaptiveAlertDialogTrigger>Delete</AdaptiveAlertDialogTrigger>
-      <AdaptiveAlertDialogContent>
-        <AdaptiveAlertDialogHeader>
-          <AdaptiveAlertDialogTitle>Delete project</AdaptiveAlertDialogTitle>
-          <AdaptiveAlertDialogDescription>Irreversible</AdaptiveAlertDialogDescription>
-        </AdaptiveAlertDialogHeader>
-        <AdaptiveAlertDialogFooter>
-          <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
-          <AdaptiveAlertDialogAction>Delete</AdaptiveAlertDialogAction>
-        </AdaptiveAlertDialogFooter>
-      </AdaptiveAlertDialogContent>
-    </AdaptiveAlertDialog>
-  )
-}
-`,
-  sheetDefault: `
-import {
-  AdaptiveSheet,
-  AdaptiveSheetBody,
-  AdaptiveSheetClose,
-  AdaptiveSheetContent,
-  AdaptiveSheetDescription,
-  AdaptiveSheetFooter,
-  AdaptiveSheetHeader,
-  AdaptiveSheetTitle,
-  AdaptiveSheetTrigger,
-} from "@/components/ui/adaptive-sheet"
-
-export function App() {
-  return (
-    <AdaptiveSheet>
-      <AdaptiveSheetTrigger>Open sheet</AdaptiveSheetTrigger>
-      <AdaptiveSheetContent>
-        <AdaptiveSheetHeader>
-          <AdaptiveSheetTitle>Settings</AdaptiveSheetTitle>
-          <AdaptiveSheetDescription>Configure</AdaptiveSheetDescription>
-        </AdaptiveSheetHeader>
-        <AdaptiveSheetBody>Fields</AdaptiveSheetBody>
-        <AdaptiveSheetFooter>
-          <AdaptiveSheetClose>Done</AdaptiveSheetClose>
-        </AdaptiveSheetFooter>
-      </AdaptiveSheetContent>
-    </AdaptiveSheet>
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root}>
+          <DrawerTrigger {...overlay.getTriggerProps({ payload: "row-1" })}>
+            Open
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content} data-testid="adaptive-overlay-handle-drawer">
+            <DrawerHeader>
+              <DrawerTitle>{overlay.payload ?? "Item"}</DrawerTitle>
+            </DrawerHeader>
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.getTriggerProps({ payload: "row-1" })}>
+            Open
+          </DialogTrigger>
+          <DialogContent {...overlay.content} data-testid="adaptive-overlay-handle-dialog">
+            <DialogHeader>
+              <DialogTitle>{overlay.payload ?? "Item"}</DialogTitle>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+      }
+    />
   )
 }
 `,
@@ -414,12 +344,8 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
     { timeout: 30_000 },
     async () => {
       const [
-        dialogDefault,
-        dialogWithSheet,
-        dialogWithHandle,
-        popoverDefault,
-        alertDialogDefault,
-        sheetDefault,
+        adaptiveOverlayComposition,
+        adaptiveOverlayWithHandle,
         selectDefault,
         comboboxDefault,
         datePickerDefault,
@@ -428,22 +354,10 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         adaptiveBranch,
         byInputBranch,
       ] = await Promise.all([
-        bundleFixture(SURFACE_SPLIT_FIXTURES.dialogDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveOverlayComposition, {
           multiChunk: true,
         }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.dialogWithSheet, {
-          multiChunk: true,
-        }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.dialogWithHandle, {
-          multiChunk: true,
-        }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.popoverDefault, {
-          multiChunk: true,
-        }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.alertDialogDefault, {
-          multiChunk: true,
-        }),
-        bundleFixture(SURFACE_SPLIT_FIXTURES.sheetDefault, {
+        bundleFixture(SURFACE_SPLIT_FIXTURES.adaptiveOverlayWithHandle, {
           multiChunk: true,
         }),
         bundleFixture(SURFACE_SPLIT_FIXTURES.selectDefault, {
@@ -471,12 +385,16 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
 
       // Anti-vacuous entry export, multi-chunk split, and positive marker checks
       for (const [name, bundle, markers] of [
-        ["dialog-default", dialogDefault, ["adaptive-dialog"]],
-        ["dialog-with-sheet", dialogWithSheet, ["adaptive-dialog"]],
-        ["dialog-with-handle", dialogWithHandle, ["adaptive-dialog"]],
-        ["popover-default", popoverDefault, ["adaptive-popover"]],
-        ["alert-dialog-default", alertDialogDefault, ["adaptive-alert-dialog"]],
-        ["sheet-default", sheetDefault, ["adaptive-sheet"]],
+        [
+          "adaptive-overlay-composition",
+          adaptiveOverlayComposition,
+          ["adaptive-overlay-drawer", "adaptive-overlay-dialog"],
+        ],
+        [
+          "adaptive-overlay-with-handle",
+          adaptiveOverlayWithHandle,
+          ["adaptive-overlay-handle-drawer", "adaptive-overlay-handle-dialog"],
+        ],
         ["select-default", selectDefault, ["adaptive-select"]],
         ["combobox-default", comboboxDefault, ["adaptive-combobox"]],
         ["date-picker-default", datePickerDefault, ["adaptive-date-picker"]],
@@ -504,11 +422,9 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         }
       }
 
-      // Default overlays & pickers: literal 0 B stock sheet.tsx, 0 B sheet-surface.tsx, 0 B adaptive-handle.ts
+      // Default <Adaptive overlay={overlay} /> composition & pickers: literal 0 B stock sheet.tsx, 0 B sheet-surface.tsx, 0 B adaptive-handle.ts
       for (const [name, bundle] of [
-        ["dialog-default", dialogDefault],
-        ["popover-default", popoverDefault],
-        ["alert-dialog-default", alertDialogDefault],
+        ["adaptive-overlay-composition", adaptiveOverlayComposition],
         ["select-default", selectDefault],
         ["combobox-default", comboboxDefault],
         ["date-picker-default", datePickerDefault],
@@ -534,6 +450,36 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         ).toBe(0)
       }
 
+      // Positive retention checks for <Adaptive overlay={overlay} /> + stock Dialog/Drawer composition
+      expect(
+        getRenderedLength(
+          adaptiveOverlayComposition,
+          "registry/core/providers/adaptive.tsx",
+        ),
+        "adaptive-overlay-composition: must retain adaptive.tsx",
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          adaptiveOverlayComposition,
+          "registry/core/hooks/use-adaptive-overlay.ts",
+        ),
+        "adaptive-overlay-composition: must retain use-adaptive-overlay.ts",
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          adaptiveOverlayComposition,
+          "src/components/ui/dialog.tsx",
+        ),
+        "adaptive-overlay-composition: must retain stock dialog.tsx",
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          adaptiveOverlayComposition,
+          "src/components/ui/drawer.tsx",
+        ),
+        "adaptive-overlay-composition: must retain stock drawer.tsx",
+      ).toBeGreaterThan(0)
+
       // Default Drawer AdaptiveFilters additionally stays literal 0 B responsive-drilldown.tsx and 0 B sheet-filters-surface.tsx
       expect(
         getRenderedLength(
@@ -549,38 +495,6 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
         ),
         "filters-default: sheet-filters-surface.tsx must be literal 0 B",
       ).toBe(0)
-
-      // AdaptiveSheet: literal 0 B stock dialog.tsx, 0 B dialog-surface.tsx, 0 B adaptive-handle.ts,
-      // and positive retained stock sheet.tsx + sheet-surface.tsx
-      expect(
-        getRenderedLength(sheetDefault, "src/components/ui/dialog.tsx"),
-        "sheet-default: stock dialog.tsx must be literal 0 B",
-      ).toBe(0)
-      expect(
-        getRenderedLength(
-          sheetDefault,
-          "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
-        ),
-        "sheet-default: dialog-surface.tsx must be literal 0 B",
-      ).toBe(0)
-      expect(
-        getRenderedLength(
-          sheetDefault,
-          "registry/core/lib/overlay/adaptive-handle.ts",
-        ),
-        "sheet-default: adaptive-handle.ts must be literal 0 B when handle is omitted",
-      ).toBe(0)
-      expect(
-        getRenderedLength(sheetDefault, "src/components/ui/sheet.tsx"),
-        "sheet-default: must retain stock sheet.tsx",
-      ).toBeGreaterThan(0)
-      expect(
-        getRenderedLength(
-          sheetDefault,
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-        ),
-        "sheet-default: must retain sheet-surface.tsx",
-      ).toBeGreaterThan(0)
 
       // Brick 1 <Adaptive>: literal 0 B UI / shadcn / use-input-capability / adaptive-handle
       expect(
@@ -681,41 +595,25 @@ describe("surface-split overlay, picker, and Brick 1 Rolldown 0 B multi-chunk bu
 
       // Paired positive opt-in controls visibly retain their respective modules
       expect(
-        getRenderedLength(dialogWithSheet, "src/components/ui/sheet.tsx"),
-        "dialog-with-sheet: opt-in sheetSurface must retain stock sheet.tsx",
-      ).toBeGreaterThan(0)
-      expect(
         getRenderedLength(
-          dialogWithSheet,
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-        ),
-        "dialog-with-sheet: opt-in sheetSurface must retain sheet-surface.tsx",
-      ).toBeGreaterThan(0)
-      expect(
-        getRenderedLength(
-          dialogWithSheet,
+          adaptiveOverlayWithHandle,
           "registry/core/lib/overlay/adaptive-handle.ts",
         ),
-        "dialog-with-sheet: adaptive-handle.ts remains literal 0 B without handle",
-      ).toBe(0)
-
-      expect(
-        getRenderedLength(
-          dialogWithHandle,
-          "registry/core/lib/overlay/adaptive-handle.ts",
-        ),
-        "dialog-with-handle: opt-in createAdaptiveOverlayHandle must retain adaptive-handle.ts",
+        "adaptive-overlay-with-handle: opt-in createAdaptiveOverlayHandle must retain adaptive-handle.ts",
       ).toBeGreaterThan(0)
       expect(
-        getRenderedLength(dialogWithHandle, "src/components/ui/sheet.tsx"),
-        "dialog-with-handle: stock sheet.tsx remains literal 0 B without sheetSurface",
+        getRenderedLength(
+          adaptiveOverlayWithHandle,
+          "src/components/ui/sheet.tsx",
+        ),
+        "adaptive-overlay-with-handle: stock sheet.tsx remains literal 0 B without sheetSurface",
       ).toBe(0)
       expect(
         getRenderedLength(
-          dialogWithHandle,
+          adaptiveOverlayWithHandle,
           "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
         ),
-        "dialog-with-handle: sheet-surface.tsx remains literal 0 B without sheetSurface",
+        "adaptive-overlay-with-handle: sheet-surface.tsx remains literal 0 B without sheetSurface",
       ).toBe(0)
 
       expect(

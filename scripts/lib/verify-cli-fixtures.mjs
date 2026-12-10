@@ -43,9 +43,6 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "faceted-filter",
   "adaptive-faceted-filter",
   "adaptive-combobox",
-  "hybrid-tooltip",
-  "adaptive-alert-dialog",
-  "adaptive-hover-card",
   "navbar",
   "scroll-progress",
   "adaptive-navigation-menu",
@@ -636,7 +633,6 @@ export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
   tier,
-  authoredBasenames = [],
   registryObj,
 }) {
   if (!registryObj) {
@@ -795,72 +791,6 @@ export function buildIsolatedCapabilityFixtures({
           itemsByName,
         ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-      })
-    }
-
-    if (hasTargetOverlay("hybrid-tooltip")) {
-      fixtures.push({
-        name: "hybrid-tooltip",
-        itemName: "hybrid-tooltip",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["hybrid-tooltip"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["hybrid-tooltip"],
-          itemsByName,
-        ),
-      })
-    }
-
-    if (hasTargetOverlay("adaptive-alert-dialog")) {
-      fixtures.push({
-        name: "adaptive-alert-dialog",
-        itemName: "adaptive-alert-dialog",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-alert-dialog"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-alert-dialog"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: [
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
-        installHostIconLibraryForTypecheck: true,
-        forbidIconImportsInBasenames: [...authoredBasenames],
-      })
-    }
-
-    if (hasTargetOverlay("adaptive-hover-card")) {
-      fixtures.push({
-        name: "adaptive-hover-card",
-        itemName: "adaptive-hover-card",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["adaptive-hover-card"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["adaptive-hover-card"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: [
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
-        installHostIconLibraryForTypecheck: true,
-        forbidIconImportsInBasenames: [...authoredBasenames],
       })
     }
 

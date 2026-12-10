@@ -39,7 +39,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:Adaptive|Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|DrawerSurface|SheetSurface|DialogSurface|PopoverSurface|AlertDrawerSurface|AlertDrawer|DrawerKeyboard|DrawerFilters|SheetFilters|DrawerHubFacet|SheetHubFacet)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:Adaptive|Responsive|ActionSheet|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|DrawerSurface|SheetSurface|AlertDrawer|DrawerKeyboard|DrawerFilters|SheetFilters|DrawerHubFacet|SheetHubFacet)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -750,10 +750,6 @@ export const SINGLE_INSET_SHELL_OWNERS = new Map([
   [
     "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
     ["SheetSurfaceContent"],
-  ],
-  [
-    "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.tsx",
-    ["AlertDrawerSurfaceContent"],
   ],
   [
     "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",

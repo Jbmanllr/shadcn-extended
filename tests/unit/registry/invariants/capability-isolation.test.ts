@@ -866,19 +866,15 @@ describe(
         "use-adaptive-overlay",
         "use-adaptive-selection",
         "use-overlay-outside-dismiss",
+        "drawer-keyboard-shell",
+        "alert-drawer",
         "drawer-surface",
         "sheet-surface",
-        "dialog-surface",
-        "popover-surface",
-        "alert-drawer-surface",
         "responsive-drilldown",
         "action-sheet-core",
         "action-sheet-items",
         "action-sheet-drawer-surface",
         "action-sheet-sheet-surface",
-        "adaptive-dialog",
-        "adaptive-popover",
-        "adaptive-sheet",
         "adaptive-dropdown-menu",
       ]) {
         expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
@@ -886,6 +882,7 @@ describe(
       }
 
       for (const tier2Key of [
+        "adaptive-picker-overlay",
         "keyboard-shortcut-store",
         "picker-roving-navigation",
         "responsive-picker-frame",
@@ -929,22 +926,20 @@ describe(
         expect(drilldownGraph.registryDependencies.has(forbidden)).toBe(false)
       }
 
-      const sheetGraph = resolveTransitiveRegistryGraph(
-        "adaptive-sheet",
+      const pickerOverlayGraph = resolveTransitiveRegistryGraph(
+        "adaptive-picker-overlay",
         itemsByName,
         ROOT_DIR,
       )
-      expect(sheetGraph.found).toBe(true)
-      expect(sheetGraph.registryDependencies.has("dialog")).toBe(false)
-
-      const dialogGraph = resolveTransitiveRegistryGraph(
-        "adaptive-dialog",
-        itemsByName,
-        ROOT_DIR,
+      expect(pickerOverlayGraph.found).toBe(true)
+      expect(pickerOverlayGraph.registryDependencies.has("sheet")).toBe(false)
+      expect(pickerOverlayGraph.registryDependencies.has("sheet-surface")).toBe(
+        false,
       )
-      expect(dialogGraph.found).toBe(true)
-      expect(dialogGraph.registryDependencies.has("button")).toBe(true)
-      expect(dialogGraph.registryDependencies.has("dialog")).toBe(true)
+      expect(
+        pickerOverlayGraph.registryDependencies.has("adaptive-handle"),
+      ).toBe(false)
+      expect(pickerOverlayGraph.registryDependencies.has("dialog")).toBe(false)
 
       const dropdownGraph = resolveTransitiveRegistryGraph(
         "adaptive-dropdown-menu",
@@ -993,21 +988,14 @@ describe(
           files: [],
         },
         {
-          name: "adaptive-dialog",
+          name: "adaptive-picker-overlay",
           dependencies: ["lucide-react"],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
-          files: [],
-        },
-        {
-          name: "adaptive-popover",
-          dependencies: ["lucide-react"],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
-          files: [],
-        },
-        {
-          name: "adaptive-sheet",
-          dependencies: ["lucide-react"],
-          registryDependencies: ["Jbmanllr/systheme/use-input-capability"],
+          registryDependencies: [
+            "sheet",
+            "Jbmanllr/systheme/sheet-surface",
+            "Jbmanllr/systheme/adaptive-handle",
+            "Jbmanllr/systheme/use-input-capability",
+          ],
           files: [],
         },
         {
@@ -1235,12 +1223,11 @@ describe(
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
         ["use-responsive-surface", "use-input-capability"],
-        ["adaptive-dialog", "lucide-react"],
-        ["adaptive-dialog", "use-input-capability"],
-        ["adaptive-popover", "lucide-react"],
-        ["adaptive-popover", "use-input-capability"],
-        ["adaptive-sheet", "lucide-react"],
-        ["adaptive-sheet", "use-input-capability"],
+        ["adaptive-picker-overlay", "lucide-react"],
+        ["adaptive-picker-overlay", "sheet"],
+        ["adaptive-picker-overlay", "sheet-surface"],
+        ["adaptive-picker-overlay", "adaptive-handle"],
+        ["adaptive-picker-overlay", "use-input-capability"],
         ["adaptive-dropdown-menu", "use-input-capability"],
         ["keyboard-shortcut-store", "cn"],
         ["keyboard-shortcut-store", "responsive-engine"],
@@ -1311,6 +1298,10 @@ describe(
     it("registers picker-shell and picker-tabs in INTERNAL_UI_ITEMS (with responsive-picker-shell retired) and enforces strict isolation with zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(INTERNAL_UI_ITEMS.has("picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("adaptive-picker-overlay")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("dialog-surface")).toBe(false)
+      expect(INTERNAL_UI_ITEMS.has("popover-surface")).toBe(false)
+      expect(INTERNAL_UI_ITEMS.has("alert-drawer-surface")).toBe(false)
       expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(false)
       expect(INTERNAL_UI_ITEMS.has("responsive-overlay")).toBe(false)
       expect(INTERNAL_UI_ITEMS.has("picker-tabs")).toBe(true)
@@ -1340,7 +1331,7 @@ describe(
         "tabs",
         "calendar",
         "responsive-overlay",
-        "adaptive-popover",
+        "adaptive-picker-overlay",
         "responsive-picker-frame",
         "responsive-engine",
         "responsive-config",
@@ -1705,7 +1696,7 @@ describe(
         "tabs",
         "picker-tabs",
         "responsive-overlay",
-        "adaptive-popover",
+        "adaptive-picker-overlay",
         "responsive-picker-frame",
         "responsive-picker-shell",
         "responsive-engine",
@@ -1799,7 +1790,7 @@ describe(
         "drawer",
         "sheet",
         "responsive-overlay",
-        "adaptive-popover",
+        "adaptive-picker-overlay",
         "responsive-picker-frame",
         "responsive-picker-shell",
         "responsive-engine",
@@ -1825,7 +1816,7 @@ describe(
             "sheet",
             "tabs",
             "Jbmanllr/systheme/responsive-overlay",
-            "Jbmanllr/systheme/adaptive-popover",
+            "Jbmanllr/systheme/adaptive-picker-overlay",
             "Jbmanllr/systheme/responsive-picker-frame",
             "Jbmanllr/systheme/responsive-picker-shell",
             "Jbmanllr/systheme/responsive-engine",

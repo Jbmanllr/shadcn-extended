@@ -913,15 +913,6 @@ function loadSplitSurfaceManifests() {
     sheetManifest: read(
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
     ),
-    dialogManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-    ),
-    popoverManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/popover-surface.manifest.json",
-    ),
-    alertDrawerManifest: read(
-      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
-    ),
     drawerKeyboardShellManifest: read(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     ),
@@ -932,12 +923,12 @@ function loadSplitSurfaceManifests() {
 }
 
 describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
-  it("verifies real split surface manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
+  it("verifies real split surface & overlay manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
     const splitSurfacePaths = [
       "registry/shadcn/ui/foundation/surfaces/drawer-surface.manifest.json",
       "registry/shadcn/ui/foundation/surfaces/sheet-surface.manifest.json",
-      "registry/shadcn/ui/foundation/surfaces/dialog-surface.manifest.json",
-      "registry/shadcn/ui/foundation/surfaces/alert-drawer-surface.manifest.json",
+      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
+      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
       "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
     ] as const
     const manifestEntries = splitSurfacePaths.map((relPath) => ({
@@ -1039,7 +1030,6 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     const syncErrors = validateSplitSurfaceCssGovernance({
       ...loadSplitSurfaceManifests(),
       sheetSource: `export function A() { return null }`,
-      dialogSource: `export function B() { return null }`,
       indexCssSource: layeredIndexCss,
     })
     expect(syncErrors).toHaveLength(1)
@@ -1178,7 +1168,6 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
           },
         },
         sheetSource: `export function A() { return null }`,
-        dialogSource: `export function B() { return null }`,
         indexCssSource: `[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }`,
       }),
     ).toEqual([])
@@ -1936,9 +1925,9 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect(capErrors.some((err) => err.includes("lucide-react"))).toBe(true)
 
       // validateSplitSurfaceCssGovernance reuses pre-parsed ASTs directly
-      const preParsedBadDialog = parseWithParents(
+      const preParsedBadSheet = parseWithParents(
         'import { Dialog } from "@base-ui/react/dialog"\nexport const X = () => <Dialog.Portal />\n',
-        "registry/shadcn/ui/foundation/surfaces/dialog-surface.tsx",
+        "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
       )
       const nonModalErrors = validateSplitSurfaceCssGovernance({
         drawerManifest: assembled.items.find(
@@ -1947,15 +1936,6 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
         sheetManifest: assembled.items.find(
           (item) => item.name === "sheet-surface",
         ) as Record<string, unknown> | undefined,
-        dialogManifest: assembled.items.find(
-          (item) => item.name === "dialog-surface",
-        ) as Record<string, unknown> | undefined,
-        popoverManifest: assembled.items.find(
-          (item) => item.name === "popover-surface",
-        ) as Record<string, unknown> | undefined,
-        alertDrawerManifest: assembled.items.find(
-          (item) => item.name === "alert-drawer-surface",
-        ) as Record<string, unknown> | undefined,
         drawerKeyboardShellManifest: assembled.items.find(
           (item) => item.name === "drawer-keyboard-shell",
         ) as Record<string, unknown> | undefined,
@@ -1963,14 +1943,9 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
           (item) => item.name === "alert-drawer",
         ) as Record<string, unknown> | undefined,
         sheetSource: "",
-        dialogSource: "",
         indexCssSource:
           '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
-        parsedSheetSource: parseWithParents(
-          "export const ok = 1\n",
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-        ),
-        parsedDialogSource: preParsedBadDialog,
+        parsedSheetSource: preParsedBadSheet,
       })
       expect(nonModalErrors.some((err) => err.includes("Dialog.Portal"))).toBe(
         true,

@@ -21,9 +21,6 @@ export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 export const INTERNAL_UI_ITEMS = new Set([
   "drawer-surface",
   "sheet-surface",
-  "dialog-surface",
-  "popover-surface",
-  "alert-drawer-surface",
   "action-sheet-core",
   "action-sheet-items",
   "action-sheet-drawer-surface",
@@ -34,6 +31,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "picker-form-field",
   "picker-shell",
   "picker-tabs",
+  "adaptive-picker-overlay",
   "calendar-adapter",
   "time-picker-base",
   "time-range-picker-base",

@@ -63,7 +63,6 @@ const IMPLICIT_LANDMARK_ROLE_BY_TAG = new Map<string, string>([
   ["NavbarNav", "navigation"],
   ["AdaptiveNavigationMenu", "navigation"],
   ["AdaptiveNavigationMenuDrilldown", "navigation"],
-  ["AdaptiveBreadcrumb", "navigation"],
   ["aside", "complementary"],
   ["main", "main"],
   ["section", "region"],
