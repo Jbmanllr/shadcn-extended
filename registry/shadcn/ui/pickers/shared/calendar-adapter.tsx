@@ -718,7 +718,8 @@ export const CalendarAdapter = memo(function CalendarAdapter({
 
   let surfaceCalendarClass: string
   if (!adapted) {
-    surfaceCalendarClass = "any-pointer-coarse:[--cell-size:--spacing(11)]"
+    surfaceCalendarClass =
+      "bg-transparent any-pointer-coarse:[--cell-size:--spacing(11)]"
   } else if (showWeekNumber) {
     surfaceCalendarClass =
       "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"

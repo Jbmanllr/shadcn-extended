@@ -997,13 +997,16 @@ export function StudioOverlayPayloadBody({
 
     case "calendar":
       return (
-        <div className="flex flex-col items-center gap-2.5 py-1">
+        <div
+          data-slot="card-content"
+          className="flex flex-col items-center gap-2.5 py-1"
+        >
           {stagedBanner}
           <Calendar
             mode="single"
             selected={ctx.overlayDate}
             onSelect={ctx.onOverlayDateChange}
-            className="w-fit"
+            className="mx-auto w-fit"
           />
           {swapper}
         </div>
@@ -1011,13 +1014,16 @@ export function StudioOverlayPayloadBody({
 
     case "calendar-range":
       return (
-        <div className="flex flex-col items-center gap-2.5 py-1">
+        <div
+          data-slot="card-content"
+          className="flex flex-col items-center gap-2.5 py-1"
+        >
           {stagedBanner}
           <Calendar
             mode="range"
             selected={ctx.overlayDateRange}
             onSelect={ctx.onOverlayDateRangeChange}
-            className="w-fit"
+            className="mx-auto w-fit"
           />
           {swapper}
         </div>
@@ -1097,7 +1103,7 @@ export function StudioOverlayPayloadBody({
           >
             <DateTimePickerPanel className="w-full overflow-hidden">
               <div className="flex flex-col sm:flex-row">
-                <DateTimePickerCalendar />
+                <DateTimePickerCalendar className="mx-auto sm:mx-0" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
                   <DateTimePickerTimeSlots
                     aria-label="Overlay date-time slots"

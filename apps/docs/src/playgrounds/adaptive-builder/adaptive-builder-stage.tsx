@@ -907,7 +907,10 @@ function renderStageBranch(
     case "calendar":
       return (
         <div className="flex flex-col items-center gap-2">
-          <div className="rounded-xl border border-border bg-card p-1">
+          <div
+            data-slot="card-content"
+            className="rounded-xl border border-border bg-card p-1"
+          >
             <Calendar
               mode="single"
               selected={ctx.committedDate}
@@ -1006,7 +1009,7 @@ function renderStageBranch(
             </DateTimePickerTrigger>
             <DateTimePickerContent align="start">
               <div className="flex flex-col sm:flex-row">
-                <DateTimePickerCalendar />
+                <DateTimePickerCalendar className="mx-auto sm:mx-0" />
                 <div className="border-t border-border p-2 sm:border-t-0 sm:border-s">
                   <DateTimePickerTimeColumns />
                 </div>

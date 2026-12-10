@@ -355,7 +355,7 @@ function DateTimeInlineSection() {
             </DateTimePickerDescription>
           </DateTimePickerHeader>
           <div className="flex flex-col sm:flex-row">
-            <DateTimePickerCalendar />
+            <DateTimePickerCalendar className="mx-auto sm:mx-0" />
             <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">
               <DateTimePickerTimeSlots
                 aria-label="DateTimePicker Inline consultation slots"
