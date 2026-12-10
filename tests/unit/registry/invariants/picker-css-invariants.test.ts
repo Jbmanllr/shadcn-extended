@@ -19,10 +19,9 @@ describe("picker governance closures", () => {
             <DateTimePickerContent data-slot="bad-dtp" />
             <PickerShell data-slot="bad-ps" />
             <PickerShellContent data-slot="bad-ps-content" />
-            <AdaptiveTimePickerContent data-slot="bad-rtp" />
-            <AdaptiveTimeRangePickerContent data-slot="bad-rtrp" />
-            <AdaptiveDateTimePickerContent data-slot="bad-rdtp" />
-            <ResponsivePickerShell data-slot="bad-rps" />
+            <DrawerKeyboardShell data-slot="bad-dks" />
+            <AlertDrawerContent data-slot="bad-adc" />
+            <FacetedFilterContent data-slot="bad-ffc" />
             <TimePickerContent data-slot="bad-tp-duplicate" />
           </>
         )
@@ -38,7 +37,7 @@ describe("picker governance closures", () => {
       "registry/shadcn/ui/pickers/time/sample.tsx",
       parsedDirect,
     )
-    expect(directErrors).toHaveLength(11)
+    expect(directErrors).toHaveLength(10)
     expect(
       directErrors.every((e) =>
         e.includes("[no-overlay-shell-data-slot-override]"),
@@ -127,10 +126,8 @@ describe("picker governance closures", () => {
         return (
           <>
             <TimePickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
-            <AdaptiveTimePickerFooter className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]" />
             <TimeRangePickerFooter className="pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             <DateTimePickerFooter className="data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]" />
-            <AdaptiveDateTimePickerFooter className="pb-[var(--picker-bottom-inset,0px)]" />
             <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimeRangePickerList className="pb-[var(--drawer-keyboard-inset,0px)]" />
@@ -150,7 +147,7 @@ describe("picker governance closures", () => {
       "registry/shadcn/ui/pickers/time/sample.tsx",
       parsedDirect,
     )
-    expect(directErrors).toHaveLength(10)
+    expect(directErrors).toHaveLength(8)
     expect(
       directErrors.every((e) => e.includes("[picker-zone-no-inset-override]")),
     ).toBe(true)
@@ -253,12 +250,12 @@ describe("picker governance closures", () => {
 
     const parsedIndirect = parseSourceFile(
       indirectAndDuplicates,
-      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
       true,
     )
     const indirectErrors = validateNoBaseUiDataSelectedVariant(
       indirectAndDuplicates,
-      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
       parsedIndirect,
     )
     // Expect 5 distinct site-level violations:
@@ -311,7 +308,7 @@ describe("picker governance closures", () => {
 
     const scopingErrors = validateNoBaseUiDataSelectedVariant(
       scopingSource,
-      "registry/shadcn/ui/pickers/date/date-picker-base.tsx",
+      "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
     )
     // Line 1 (unused top-level forbidden constant) and line 14 (FnA JSX) are flagged;
     // lines 4 (ShadowedParam), 9 (ShadowedLocal), and 19 (FnB) are never flagged.

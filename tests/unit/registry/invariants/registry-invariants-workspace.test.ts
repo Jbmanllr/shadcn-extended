@@ -29,12 +29,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./src/components/ui/*",
       "./registry/core/providers/*",
       "./registry/shadcn/ui/foundation/*",
-      "./registry/shadcn/ui/foundation/surfaces/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
-      "./registry/shadcn/ui/pickers/combobox/*",
-      "./registry/shadcn/ui/pickers/date/*",
       "./registry/shadcn/ui/pickers/facets/*",
       "./registry/shadcn/ui/pickers/shared/*",
       "./registry/shadcn/ui/pickers/time/*",
@@ -95,11 +92,14 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(resolveChunk("registry/core/hooks/use-responsive-surface.ts")).toBe(
       "registry-foundation",
     )
+    expect(resolveChunk("registry/core/hooks/use-staged-value.ts")).toBe(
+      "registry-foundation",
+    )
     expect(resolveChunk("registry/core/lib/runtime/react-utils.ts")).toBe(
       "registry-foundation",
     )
     expect(
-      resolveChunk("registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx"),
+      resolveChunk("registry/shadcn/ui/foundation/selection-commit.tsx"),
     ).toBe("registry-foundation")
     expect(resolveChunk("registry/shadcn/ui/overlays/alert-drawer.tsx")).toBe(
       "registry-overlays-menus",
@@ -110,6 +110,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/core/lib/navigation/bar-axis-engine.ts"),
     ).toBe("registry-navigation")
+    expect(resolveChunk("registry/shadcn/ui/navigation/action-bar.tsx")).toBe(
+      "registry-navigation",
+    )
     expect(resolveChunk("registry/shadcn/ui/navigation/nav-list.tsx")).toBe(
       "registry-navigation",
     )

@@ -5,12 +5,11 @@ import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
+import * as ActionBarPublicExports from "@/components/ui/action-bar"
 import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
 import * as MenuListPublicExports from "@/components/ui/menu-list"
 import * as NavListPublicExports from "@/components/ui/nav-list"
 import * as NavbarPublicExports from "@/components/ui/navbar"
-import * as AdaptiveDateTimePickerPublicExports from "@/components/ui/adaptive-date-time-picker"
-import * as AdaptiveTimePickerPublicExports from "@/components/ui/adaptive-time-picker"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
 import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
@@ -23,14 +22,13 @@ import {
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import {
+  buildActionBarSmokeSource,
   buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
-  buildAdaptiveDateTimePickerSmokeSource,
-  buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   collectPrecustomizedHostPrimitives,
@@ -52,9 +50,9 @@ describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {
     const syntheticRegistry = {
       items: [
-        { name: "adaptive-sheet", type: "registry:ui", meta: { tier: 1 } },
-        { name: "adaptive-dialog", type: "registry:ui", meta: { tier: 1 } },
-        { name: "drawer-surface", type: "registry:ui", meta: { tier: 1 } },
+        { name: "alert-drawer", type: "registry:ui", meta: { tier: 1 } },
+        { name: "action-bar", type: "registry:ui", meta: { tier: 1 } },
+        { name: "picker-shell", type: "registry:ui", meta: { tier: 2 } },
         { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
         { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
         { name: "use-scroll-state", type: "registry:hook", meta: { tier: 3 } },
@@ -74,7 +72,7 @@ describe("verify-cli-install helpers", () => {
           meta: { tier: 3 },
         },
         {
-          name: "adaptive-dialog-demo",
+          name: "alert-drawer-demo",
           type: "registry:component",
           meta: { tier: 1 },
         },
@@ -83,8 +81,8 @@ describe("verify-cli-install helpers", () => {
 
     const allTargets = collectTargetRegistryItems(syntheticRegistry)
     expect(allTargets.overlays).toEqual([
-      "adaptive-dialog",
-      "adaptive-sheet",
+      "action-bar",
+      "alert-drawer",
       "navbar",
     ])
     expect(allTargets.hooks).toEqual([
@@ -92,7 +90,7 @@ describe("verify-cli-install helpers", () => {
       "use-scroll-state",
       "use-virtual-keyboard",
     ])
-    expect(allTargets.demos).toEqual(["adaptive-dialog-demo", "navbar-demo"])
+    expect(allTargets.demos).toEqual(["alert-drawer-demo", "navbar-demo"])
     expect(allTargets.allTargetNames).toEqual([
       ...allTargets.overlays,
       ...allTargets.hooks,
@@ -429,7 +427,7 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "navbar.tsx",
           "navbar-core.tsx",
-          "adaptive-action-bar.tsx",
+          "action-bar.tsx",
           "use-scroll-state.ts",
           "use-nav-indicator.ts",
         ]),
@@ -644,22 +642,10 @@ describe("verify-cli-install helpers", () => {
     }
 
     const pickerTargets = {
-      overlays: [
-        "time-picker",
-        "time-range-picker",
-        "adaptive-time-picker",
-        "date-time-picker",
-        "adaptive-date-time-picker",
-      ],
+      overlays: ["time-picker", "time-range-picker", "date-time-picker"],
       hooks: [],
       demos: [],
-      allTargetNames: [
-        "time-picker",
-        "time-range-picker",
-        "adaptive-time-picker",
-        "date-time-picker",
-        "adaptive-date-time-picker",
-      ],
+      allTargetNames: ["time-picker", "time-range-picker", "date-time-picker"],
     }
 
     const t2Fixtures = buildIsolatedCapabilityFixtures({
@@ -761,54 +747,57 @@ describe("verify-cli-install helpers", () => {
       )
     }
 
-    // T3 multi-style: adaptive-time-picker & adaptive-date-time-picker (base-vega)
+    // T3 multi-style: time-picker & date-time-picker (base-vega)
     const t3Fixtures = buildIsolatedCapabilityFixtures({
       targets: pickerTargets,
       mode: "multi-style",
       tier: 2,
     })
-    const rtp = t3Fixtures.find(
-      (f) => f.name === "adaptive-time-picker-multi-style-base-vega",
+    const tpMulti = t3Fixtures.find(
+      (f) => f.name === "time-picker-multi-style-base-vega",
     )
-    expect(rtp).toBeDefined()
-    expect(rtp?.style).toBe("base-vega")
-    expect(rtp?.forbiddenBasenames).toEqual(
+    expect(tpMulti).toBeDefined()
+    expect(tpMulti?.style).toBe("base-vega")
+    expect(tpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "tabs.tsx",
         "picker-tabs.tsx",
         "calendar.tsx",
         "date-picker-base.tsx",
-        "use-input-capability.ts",
+        "drawer.tsx",
+        "sheet.tsx",
       ]),
     )
-    expect(rtp?.forbidPackageJsonDeps).toEqual(
+    expect(tpMulti?.forbidPackageJsonDeps).toEqual(
       expect.arrayContaining(["date-fns", "react-day-picker"]),
     )
 
-    const rdtp = t3Fixtures.find(
-      (f) => f.name === "adaptive-date-time-picker-multi-style-base-vega",
+    const dtpMulti = t3Fixtures.find(
+      (f) => f.name === "date-time-picker-multi-style-base-vega",
     )
-    expect(rdtp).toBeDefined()
-    expect(rdtp?.style).toBe("base-vega")
-    expect(rdtp?.requiredBasenames).toEqual(
+    expect(dtpMulti).toBeDefined()
+    expect(dtpMulti?.style).toBe("base-vega")
+    expect(dtpMulti?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "adaptive-date-time-picker.tsx",
+        "date-time-picker.tsx",
         "calendar-adapter.tsx",
         "calendar-date-helpers.ts",
         "picker-shell.tsx",
-        "drawer-surface.tsx",
-        "picker-tabs.tsx",
-        "tabs.tsx",
+        "time-picker-base.tsx",
       ]),
     )
-    expect(rdtp?.forbiddenBasenames).toEqual(
+    expect(dtpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "date-picker-base.tsx",
+        "drawer.tsx",
+        "sheet.tsx",
+        "picker-tabs.tsx",
+        "tabs.tsx",
         "use-input-capability.ts",
       ]),
     )
 
-    // Verify all 5 picker consumer smoke sources under custom ~/ aliases and real public exports
+    // Verify picker & action-bar consumer smoke sources under custom ~/ aliases and real public exports
     const tildeConfig = createFixtureConfig({
       style: "base-vega",
       aliasMode: "tilde",
@@ -846,19 +835,24 @@ describe("verify-cli-install helpers", () => {
       expect(TimeRangePickerPublicExports).toHaveProperty(sym)
     }
 
-    const rtpSmoke = buildAdaptiveTimePickerSmokeSource(tildeConfig)
-    expect(rtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/adaptive-time-picker"`,
+    const actionBarSmoke = buildActionBarSmokeSource(tildeConfig)
+    expect(actionBarSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/action-bar"`,
     )
-    expect(rtpSmoke).not.toContain("@/")
+    expect(actionBarSmoke).not.toContain("@/")
     for (const sym of [
-      "AdaptiveTimePicker",
-      "AdaptiveTimePickerColumns",
-      "AdaptiveTimePickerList",
-      "AdaptiveTimePickerInput",
+      "ActionBar",
+      "ActionBarAction",
+      "ActionBarClear",
+      "ActionBarContent",
+      "ActionBarCount",
+      "ActionBarGroup",
+      "ActionBarInput",
+      "ActionBarLink",
+      "ActionBarSeparator",
     ]) {
-      expect(rtpSmoke).toContain(sym)
-      expect(AdaptiveTimePickerPublicExports).toHaveProperty(sym)
+      expect(actionBarSmoke).toContain(sym)
+      expect(ActionBarPublicExports).toHaveProperty(sym)
     }
 
     const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
@@ -881,28 +875,7 @@ describe("verify-cli-install helpers", () => {
     expect(dtpSmoke).toContain("resolveWallDateTime")
     expect(DateTimeHelpersPublicExports).toHaveProperty("resolveWallDateTime")
 
-    const rdtpSmoke = buildAdaptiveDateTimePickerSmokeSource(tildeConfig)
-    expect(rdtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/adaptive-date-time-picker"`,
-    )
-    expect(rdtpSmoke).not.toContain("@/")
-    for (const sym of [
-      "AdaptiveDateTimePicker",
-      "AdaptiveDateTimePickerTabs",
-      "AdaptiveDateTimePickerCalendar",
-      "AdaptiveDateTimePickerTimeColumns",
-    ]) {
-      expect(rdtpSmoke).toContain(sym)
-      expect(AdaptiveDateTimePickerPublicExports).toHaveProperty(sym)
-    }
-    expect(rdtpSmoke).toContain(
-      `import { resolveWallDateTime } from "@systheme/time/dst"`,
-    )
-    expect(AdaptiveDateTimePickerPublicExports).not.toHaveProperty(
-      "resolveWallDateTime",
-    )
-
-    for (const source of [tpSmoke, trpSmoke, rtpSmoke, dtpSmoke, rdtpSmoke]) {
+    for (const source of [tpSmoke, trpSmoke, actionBarSmoke, dtpSmoke]) {
       const transpiled = ts.transpileModule(source, {
         reportDiagnostics: true,
         compilerOptions: {
@@ -915,29 +888,54 @@ describe("verify-cli-install helpers", () => {
     }
   })
 
-  it("plans isolated CLI capability fixtures for adaptive-combobox and navbar", () => {
+  it("plans isolated CLI capability fixtures for action-bar, use-staged-value, and navbar", () => {
     const targets = collectTargetRegistryItems(assembleRegistryObject())
     const fixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode: "t2",
     })
 
-    const comboboxFixture = fixtures.find((f) => f.name === "adaptive-combobox")
-    expect(comboboxFixture).toBeDefined()
-    expect(comboboxFixture?.requiredBasenames).toEqual(
+    const actionBarFixture = fixtures.find(
+      (f) => f.name === "action-bar-standard",
+    )
+    expect(actionBarFixture).toBeDefined()
+    expect(actionBarFixture?.requiredBasenames).toEqual(
       expect.arrayContaining([
-        "adaptive-combobox.tsx",
-        "adaptive-combobox-core.tsx",
+        "action-bar.tsx",
+        "badge.tsx",
+        "button.tsx",
+        "input.tsx",
+        "use-virtual-keyboard.ts",
       ]),
     )
-    expect(comboboxFixture?.forbiddenBasenames).toEqual(
+    expect(actionBarFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
-        "combobox.tsx",
-        "responsive-action-sheet.tsx",
-        "command-panel.tsx",
-        "use-async-facet-items.ts",
-        "use-virtual-facet-list.ts",
+        "drawer.tsx",
+        "sheet.tsx",
         "dropdown-menu.tsx",
+        "menu-list.tsx",
+        "use-input-capability.ts",
+        "navbar.tsx",
+      ]),
+    )
+    expect(actionBarFixture?.forbidPackageJsonDeps).toEqual(
+      expect.arrayContaining(["lucide-react", "vaul"]),
+    )
+
+    const stagedValueFixture = fixtures.find(
+      (f) => f.name === "use-staged-value-standard",
+    )
+    expect(stagedValueFixture).toBeDefined()
+    expect(stagedValueFixture?.includeBaseShadcnDeps).toBe(false)
+    expect(stagedValueFixture?.requiredBasenames).toEqual([
+      "use-staged-value.ts",
+    ])
+    expect(stagedValueFixture?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "utils.ts",
+        "drawer.tsx",
+        "sheet.tsx",
+        "action-bar.tsx",
       ]),
     )
 
@@ -983,14 +981,12 @@ describe("verify-cli-install helpers", () => {
       buildIsolatedCapabilityFixtures({
         targets: {
           ...allTargets,
-          overlays: allTargets.overlays.filter(
-            (name) => name !== "adaptive-combobox",
-          ),
+          overlays: allTargets.overlays.filter((name) => name !== "action-bar"),
         },
         mode: "t2",
         registryObj,
       }),
-    ).toThrow(/adaptive-combobox/)
+    ).toThrow(/action-bar/)
 
     expect(() =>
       buildIsolatedCapabilityFixtures({
@@ -1010,13 +1006,13 @@ describe("verify-cli-install helpers", () => {
         targets: {
           ...allTargets,
           overlays: allTargets.overlays.filter(
-            (name) => name !== "adaptive-time-picker",
+            (name) => name !== "time-picker",
           ),
         },
         mode: "multi-style",
         registryObj,
       }),
-    ).toThrow(/adaptive-time-picker/)
+    ).toThrow(/time-picker/)
 
     // Tiered selection scopes fixtures cleanly without throwing on other-tier items.
     const tier1T2FromAll = buildIsolatedCapabilityFixtures({
@@ -1032,6 +1028,10 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     expect(tier1T2FromAll.map((f) => f.name)).toEqual([
+      "action-bar-standard",
+      "action-bar-tilde",
+      "use-staged-value-standard",
+      "use-staged-value-tilde",
       "menu-list-standard",
       "menu-list-tilde",
       "nav-list-standard",
@@ -1064,9 +1064,11 @@ describe("verify-cli-install helpers", () => {
     expect(tier2T2FromAll.map((f) => f.name)).toEqual(
       tier2T2FromFiltered.map((f) => f.name),
     )
-    expect(tier2T2FromAll.some((f) => f.name === "adaptive-combobox")).toBe(
-      true,
-    )
+    expect(
+      tier2T2FromAll.some(
+        (f) => f.name === "faceted-filter-base-nova-standard",
+      ),
+    ).toBe(true)
     expect(tier2T2FromAll.some((f) => f.name === "navbar-standard")).toBe(false)
 
     const tier3MultiStyleFromAll = buildIsolatedCapabilityFixtures({

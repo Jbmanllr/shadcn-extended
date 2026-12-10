@@ -28,14 +28,13 @@ import {
   walkFiles,
 } from "./lib/registry-scan.mjs"
 import {
+  buildActionBarSmokeSource,
   buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
-  buildAdaptiveDateTimePickerSmokeSource,
-  buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   createZeroDepBarHookSpecs,
@@ -81,13 +80,12 @@ export function buildIsolatedCapabilityFixtures({
 }
 
 export {
+  buildActionBarSmokeSource,
   buildDateTimePickerSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
-  buildAdaptiveDateTimePickerSmokeSource,
-  buildAdaptiveTimePickerSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
 }

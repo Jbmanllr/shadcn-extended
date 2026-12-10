@@ -33,15 +33,11 @@ export function buildTimeRangePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
-export function buildAdaptiveTimePickerSmokeSource(
+export function buildActionBarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
 export function buildDateTimePickerSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildAdaptiveDateTimePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

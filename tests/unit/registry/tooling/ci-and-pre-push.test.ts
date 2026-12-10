@@ -562,13 +562,10 @@ describe.concurrent(
           "calendar-date-helpers",
           "time-picker-base",
           "time-picker",
-          "adaptive-time-picker",
           "time-range-picker-base",
           "time-range-picker",
-          "adaptive-time-range-picker",
           "date-time-picker-base",
           "date-time-picker",
-          "adaptive-date-time-picker",
         ] as const
 
         const webkitPaths = new Set([
@@ -581,8 +578,6 @@ describe.concurrent(
           "registry/core/hooks/use-overlay-outside-dismiss.ts",
           "registry/core/hooks/use-responsive-surface.ts",
           "registry/core/providers/responsive-provider.tsx",
-          "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
-          "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
           "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
           "registry/shadcn/ui/overlays/alert-drawer.tsx",
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
@@ -592,7 +587,6 @@ describe.concurrent(
           "tests/components/pickers/time/time-picker-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-views.test.tsx",
           "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
-          "tests/components/pickers/datetime/adaptive-date-time-picker.test.tsx",
           "registry/core/hooks/navigation/use-scroll-state.ts",
           "registry/core/hooks/navigation/use-nav-indicator.ts",
           "registry/core/hooks/navigation/use-virtual-keyboard.ts",

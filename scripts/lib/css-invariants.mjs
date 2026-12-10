@@ -30,16 +30,13 @@ import {
 export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
 export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"
 
-const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
-  "NavbarContent",
-  "AdaptiveSelectItemContent",
-])
+const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
 
 const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:Adaptive|Responsive|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|DrawerSurface|SheetSurface|AlertDrawer|DrawerKeyboard|DrawerFilters|SheetFilters|DrawerHubFacet|SheetHubFacet)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:Adaptive|Responsive|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -81,7 +78,7 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:(?:Adaptive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|CommandPanel|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
+  /^(?:(?:CommandPanel|FacetedFilter)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
@@ -743,14 +740,6 @@ function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
 }
 
 export const SINGLE_INSET_SHELL_OWNERS = new Map([
-  [
-    "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
-    ["DrawerSurfaceContent"],
-  ],
-  [
-    "registry/shadcn/ui/foundation/surfaces/sheet-surface.tsx",
-    ["SheetSurfaceContent"],
-  ],
   [
     "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
     ["DrawerKeyboardShell"],

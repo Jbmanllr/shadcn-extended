@@ -106,7 +106,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     // Capability isolation also rejects the 3 canonical icon libraries on icon-free items
     const iconIsolationErrors = validateCapabilityIsolation([
       {
-        name: "drawer-surface",
+        name: "drawer-keyboard-shell",
         type: "registry:ui",
         dependencies: [
           "@hugeicons/core-free-icons",
@@ -116,7 +116,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         registryDependencies: [],
         files: [
           {
-            path: "registry/shadcn/ui/foundation/surfaces/drawer-surface.tsx",
+            path: "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
             content: [
               'import { SearchIcon } from "@hugeicons/core-free-icons"',
               'import { RiSearchLine } from "@remixicon/react"',
@@ -844,7 +844,18 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       expect(byInputGraph.registryDependencies.has(forbidden)).toBe(false)
     }
 
-    // Negative controls: poisoned adaptive / by-input graphs must fail loud
+    const stagedValueGraph = resolveTransitiveRegistryGraph(
+      "use-staged-value",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(stagedValueGraph.found).toBe(true)
+    expect(Array.from(stagedValueGraph.registryDependencies)).toEqual([])
+    expect(Array.from(stagedValueGraph.transitiveDependencies)).toEqual([
+      "react",
+    ])
+
+    // Negative controls: poisoned adaptive / by-input / use-staged-value graphs must fail loud
     const poisoned = [
       {
         name: "adaptive",
@@ -868,6 +879,13 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         ],
         files: [],
       },
+      {
+        name: "use-staged-value",
+        type: "registry:hook",
+        dependencies: ["cn", "@base-ui/react"],
+        registryDependencies: ["drawer", "Jbmanllr/systheme/react-utils"],
+        files: [],
+      },
     ]
     const errors = validateCapabilityIsolation(poisoned)
     for (const token of ["use-input-capability", "dialog", "drawer", "cn"]) {
@@ -885,6 +903,14 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       expect(
         errors.some((e) => e.includes('"by-input"') && e.includes(token)),
         `Expected by-input isolation violation for ${token}`,
+      ).toBe(true)
+    }
+    for (const token of ["cn", "@base-ui/react", "drawer", "react-utils"]) {
+      expect(
+        errors.some(
+          (e) => e.includes('"use-staged-value"') && e.includes(token),
+        ),
+        `Expected use-staged-value isolation violation for ${token}`,
       ).toBe(true)
     }
   })

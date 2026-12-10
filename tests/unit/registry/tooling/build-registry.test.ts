@@ -787,15 +787,7 @@ const RETIRED_COMPONENT_SLUGS_BY_LEN = [...RETIRED_COMPONENT_SLUGS].sort(
 )
 
 const ALLOWED_2B_SHADCN_EXPORT_FILES = new Set([
-  "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
   "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
-])
-
-const ALLOWED_2B_CORE_REEXPORTS = new Set([
-  "ResponsiveFiltersContextValue",
-  "ResponsiveFiltersSurface",
-  "useResponsiveFilterSlice",
-  "useResponsiveFilters",
 ])
 
 const DATA_SLOT_PROP_NAMES = new Set([
@@ -835,18 +827,8 @@ function findStaleResponsivePublicExports(
   const sf = parseWithParents(source, relPath)
   const violations: string[] = []
 
-  const checkSymbol = (
-    name: string,
-    node: ts.Node,
-    reExportSource?: string,
-  ): void => {
+  const checkSymbol = (name: string, node: ts.Node): void => {
     if (!/^(?:use)?(?:Responsive|Systheme)[A-Z]/.test(name)) {
-      return
-    }
-    if (
-      reExportSource === "@/lib/responsive-filters-context" &&
-      ALLOWED_2B_CORE_REEXPORTS.has(name)
-    ) {
       return
     }
     const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
@@ -886,12 +868,8 @@ function findStaleResponsivePublicExports(
       stmt.exportClause &&
       ts.isNamedExports(stmt.exportClause)
     ) {
-      const moduleSpec =
-        stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)
-          ? stmt.moduleSpecifier.text
-          : undefined
       for (const spec of stmt.exportClause.elements) {
-        checkSymbol(spec.name.text, spec.name, moduleSpec)
+        checkSymbol(spec.name.text, spec.name)
       }
     }
   }
@@ -1118,8 +1096,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 96-item registry under name 'systheme' with zero retired responsive-<comp> slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 68-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 68-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1134,8 +1112,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(96)
-    expect(checkedIn.items).toHaveLength(96)
+    expect(assembled.items).toHaveLength(68)
+    expect(checkedIn.items).toHaveLength(68)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1143,10 +1121,10 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(19)
-    expect(countsByType.get("registry:hook")).toBe(11)
-    expect(countsByType.get("registry:ui")).toBe(41)
-    expect(countsByType.get("registry:component")).toBe(25)
+    expect(countsByType.get("registry:lib")).toBe(17)
+    expect(countsByType.get("registry:hook")).toBe(12)
+    expect(countsByType.get("registry:ui")).toBe(24)
+    expect(countsByType.get("registry:component")).toBe(15)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1154,15 +1132,37 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(25)
-    expect(INTERNAL_UI_ITEMS.size).toBe(16)
+    expect(publicUiCount).toBe(15)
+    expect(INTERNAL_UI_ITEMS.size).toBe(9)
 
-    const retiredSet = new Set<string>(RETIRED_COMPONENT_SLUGS)
+    const prunedSlugs = new Set<string>([
+      ...RETIRED_COMPONENT_SLUGS,
+      "adaptive-action-bar",
+      "adaptive-command-dialog",
+      "adaptive-combobox",
+      "adaptive-select",
+      "adaptive-date-picker",
+      "adaptive-date-range-picker",
+      "adaptive-date-time-picker",
+      "adaptive-time-picker",
+      "adaptive-time-range-picker",
+      "adaptive-faceted-filter",
+      "adaptive-filters",
+      "adaptive-picker-overlay",
+      "date-picker-base",
+      "drawer-surface",
+      "responsive-drilldown",
+      "responsive-picker-frame",
+      "sheet-filters-surface",
+      "sheet-surface",
+      "picker-overlay-helpers",
+      "responsive-filters-context",
+    ])
     const retiredHits = assembled.items
       .map((item) => String(item.name))
       .filter((name) => {
         const base = name.endsWith("-demo") ? name.slice(0, -5) : name
-        return retiredSet.has(base)
+        return prunedSlugs.has(base)
       })
     expect(retiredHits).toEqual([])
   })
@@ -1176,12 +1176,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
         export function useResponsiveCommand() { return null }
         const Internal = () => null
         export { Internal as ResponsiveCommand }
-        export {
-          useResponsiveFilters,
-          type ResponsiveFiltersContextValue,
-        } from "@/lib/responsive-filters-context"
       `,
-      "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
+      "registry/shadcn/ui/overlays/alert-drawer.tsx",
     )
     expect(staleInFixture).toHaveLength(5)
     expect(staleInFixture.some((v) => v.includes("ResponsiveDialog"))).toBe(
@@ -1199,28 +1195,25 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
     expect(staleInFixture.some((v) => v.includes("ResponsiveCommand"))).toBe(
       true,
     )
-    expect(staleInFixture.some((v) => v.includes("useResponsiveFilters"))).toBe(
-      false,
-    )
 
     // 2B foundation modules are permitted to export Responsive* functional APIs
     expect(
       findStaleResponsivePublicExports(
         `export function ResponsiveOverlayProvider() { return null }`,
-        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        "registry/shadcn/ui/foundation/adaptive.tsx",
       ),
     ).toEqual([])
     expect(
       findStaleResponsivePublicExports(
-        `export function ResponsivePickerShell() { return null }`,
-        "registry/shadcn/ui/pickers/shared/responsive-picker-shell.tsx",
+        `export function ResponsiveCalendarAdapter() { return null }`,
+        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
       ),
     ).toEqual([])
 
     const uiFiles = walkFiles(path.join(REGISTRY_SHADCN_DIR, "ui")).filter(
       (filePath) => SOURCE_EXTENSIONS_RE.test(path.basename(filePath)),
     )
-    expect(uiFiles.length).toBeGreaterThanOrEqual(50)
+    expect(uiFiles.length).toBeGreaterThanOrEqual(40)
 
     const liveViolations: string[] = []
     for (const fullPath of uiFiles) {
@@ -1344,49 +1337,22 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
     const topOneQueries = [
       ["adaptive", "adaptive"],
       ["by-input", "by-input"],
+      ["action bar", "action-bar"],
+      ["use staged value", "use-staged-value"],
       ["alert drawer", "alert-drawer"],
       ["drawer keyboard shell", "drawer-keyboard-shell"],
+      ["drilldown", "drilldown"],
       ["menu list", "menu-list"],
       ["nav list", "nav-list"],
+      ["navbar", "navbar"],
+      ["scroll progress", "scroll-progress"],
       ["command panel", "command-panel"],
-      ["adaptive date picker", "adaptive-date-picker"],
-      ["adaptive date range picker", "adaptive-date-range-picker"],
-      ["adaptive select", "adaptive-select"],
-      ["adaptive combobox", "adaptive-combobox"],
-      ["adaptive filters", "adaptive-filters"],
-      ["adaptive command dialog", "adaptive-command-dialog"],
+      ["faceted filter", "faceted-filter"],
+      ["time picker", "time-picker"],
+      ["time range picker", "time-range-picker"],
+      ["date time picker", "date-time-picker"],
+      ["action-bar-demo", "action-bar-demo"],
       ["alert-drawer-demo", "alert-drawer-demo"],
-    ] as const
-
-    const adaptiveVsStaticPickerPairs = [
-      {
-        adaptiveQuery: "adaptive time picker",
-        responsiveQuery: "responsive time picker",
-        staticQuery: "time picker",
-        adaptiveSlug: "adaptive-time-picker",
-        staticSlug: "time-picker",
-      },
-      {
-        adaptiveQuery: "adaptive time range picker",
-        responsiveQuery: "responsive time range picker",
-        staticQuery: "time range picker",
-        adaptiveSlug: "adaptive-time-range-picker",
-        staticSlug: "time-range-picker",
-      },
-      {
-        adaptiveQuery: "adaptive date time picker",
-        responsiveQuery: "responsive date time picker",
-        staticQuery: "date time picker",
-        adaptiveSlug: "adaptive-date-time-picker",
-        staticSlug: "date-time-picker",
-      },
-      {
-        adaptiveQuery: "adaptive faceted filter",
-        responsiveQuery: "responsive faceted filter",
-        staticQuery: "faceted filter",
-        adaptiveSlug: "adaptive-faceted-filter",
-        staticSlug: "faceted-filter",
-      },
     ] as const
 
     for (const profile of searchProfiles) {
@@ -1403,7 +1369,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
           })
           .map((hit) => hit.obj.name)
 
-      // Core, overlay, menu, command, and adaptive picker #1 queries
+      // All public UI, hook, and demo #1 queries
       for (const [query, expectedSlug] of topOneQueries) {
         const top = rankAll(query, items, 3)
         expect(
@@ -1411,44 +1377,6 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 96-
           `${profile.label}: expected ${expectedSlug} #1 for "${query}", got [${top.join(", ")}]`,
         ).toBe(expectedSlug)
       }
-
-      // All four adaptive vs static picker query pairs rank #1 and outrank their counterpart
-      for (const pair of adaptiveVsStaticPickerPairs) {
-        for (const query of [pair.adaptiveQuery, pair.responsiveQuery]) {
-          const ranked = rankAll(query)
-          const adaptiveIdx = ranked.indexOf(pair.adaptiveSlug)
-          const staticIdx = ranked.indexOf(pair.staticSlug)
-          expect(
-            adaptiveIdx,
-            `${profile.label}: expected ${pair.adaptiveSlug} #1 for "${query}", got [${ranked.slice(0, 3).join(", ")}]`,
-          ).toBe(0)
-          if (staticIdx !== -1) {
-            expect(
-              adaptiveIdx,
-              `${profile.label}: expected ${pair.adaptiveSlug} (${adaptiveIdx}) to outrank ${pair.staticSlug} (${staticIdx}) for "${query}"`,
-            ).toBeLessThan(staticIdx)
-          }
-        }
-
-        const staticRanked = rankAll(pair.staticQuery)
-        const staticIdx = staticRanked.indexOf(pair.staticSlug)
-        const adaptiveIdx = staticRanked.indexOf(pair.adaptiveSlug)
-        expect(
-          staticIdx,
-          `${profile.label}: expected ${pair.staticSlug} #1 for "${pair.staticQuery}", got [${staticRanked.slice(0, 3).join(", ")}]`,
-        ).toBe(0)
-        if (adaptiveIdx !== -1) {
-          expect(
-            staticIdx,
-            `${profile.label}: expected ${pair.staticSlug} (${staticIdx}) to outrank ${pair.adaptiveSlug} (${adaptiveIdx}) for "${pair.staticQuery}"`,
-          ).toBeLessThan(adaptiveIdx)
-        }
-      }
-
-      // "responsive filters" ranks within top 2
-      expect(rankAll("responsive filters", items, 2)).toContain(
-        "adaptive-filters",
-      )
     }
   })
 })
