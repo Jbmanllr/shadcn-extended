@@ -11,9 +11,7 @@
     "Jbmanllr/systheme/use-adaptive-overlay",
     "Jbmanllr/systheme/overlay-surface-contract",
     "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/use-responsive-surface"
+    "Jbmanllr/systheme/responsive-engine"
   ],
   "files": [
     {

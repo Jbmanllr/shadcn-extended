@@ -5,11 +5,10 @@ import {
   use,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
-  useSyncExternalStore,
   type ComponentProps,
+  type ComponentType,
   type CSSProperties,
   type MouseEvent,
   type ReactElement,
@@ -36,101 +35,85 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import {
-  AlertDrawerSurfaceClose,
-  AlertDrawerSurfaceContent,
-  AlertDrawerSurfaceDescription,
-  AlertDrawerSurfaceFooter,
-  AlertDrawerSurfaceHeader,
-  AlertDrawerSurfaceRoot,
-  AlertDrawerSurfaceTitle,
-  AlertDrawerSurfaceTrigger,
+  alertDrawerSurface,
+  type AlertDrawerSurfaceContentProps,
 } from "@/components/ui/alert-drawer-surface"
 import { Button } from "@/components/ui/button"
 import {
   useAdaptiveOverlay,
-  useHandleSheetSurface,
+  useAdaptiveOverlayTrigger,
   useSyncHandleSheetSurface,
   type AdaptiveOverlayChangeEventDetails,
-  type AdaptiveOverlayHandleLike,
   type UseAdaptiveOverlayResult,
+  type UseAdaptiveOverlayTriggerOptions,
 } from "@/hooks/use-adaptive-overlay"
 import {
+  getOverlayPrimitiveHandle,
   hasAccessibleDialogName,
   resolveEmptyStateClassName,
   resolveOverlayChildren,
+  type AdaptiveOverlaySurfaceHandleLike,
   type OverlaySheetSurfaceAdapter,
+  type OverlaySheetSurfaceContentProps,
   type OverlaySurfacePayloadRenderFn,
   type OverlaySurfaceRenderProp,
   type ResponsiveOverlayInputWithoutSheet,
   type ResponsiveOverlayInputWithSheet,
 } from "@/lib/overlay-surface-contract"
 import {
-  useIsomorphicLayoutEffect,
   useMergedRefs,
   useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
-import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   isDevEnvironment,
   type Breakpoint,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
-import { subscribeNoop } from "@/lib/runtime-primitives"
 
 /** Active presentation **Surface** rendered by `<AdaptiveAlertDialog>`. */
 export type AdaptiveAlertDialogSurface = "alert-dialog" | "drawer" | "sheet"
-
 /** Union of Base UI change-event details emitted by `AlertDialog`, `Drawer`, and `Dialog` (`Sheet`). */
 export type AdaptiveAlertDialogChangeEventDetails =
   | AlertDialogPrimitive.Root.ChangeEventDetails
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
-
-export interface AdaptiveAlertDialogHandleLike<
-  Payload = unknown,
-> extends AdaptiveOverlayHandleLike<Payload> {
-  readonly subscribeSurface?: ((listener: () => void) => () => void) | undefined
-  readonly getSurfaceSnapshot?:
-    | (() => {
-        readonly activeSurface: string | null
-        readonly activeEdge: EdgeDirection | null
-      })
-    | undefined
-  readonly getServerSurfaceSnapshot?:
-    | (() => {
-        readonly activeSurface: string | null
-        readonly activeEdge: EdgeDirection | null
-      })
-    | undefined
-  readonly getPrimitiveHandle?:
-    (<THandle>(key: string, factory: () => THandle) => THandle) | undefined
-}
+export type AdaptiveAlertDialogHandleLike<Payload = unknown> =
+  AdaptiveOverlaySurfaceHandleLike<Payload>
+export type AdaptiveAlertDialogTriggerState = AlertDialogPrimitive.Trigger.State
+export type AdaptiveAlertDialogContentState = Pick<
+  AlertDialogPrimitive.Popup.State,
+  "open" | "transitionStatus"
+>
+export type AdaptiveAlertDialogContentSize = "default" | "sm"
+export type AdaptiveAlertDialogHeaderProps = ComponentProps<"div">
+export type AdaptiveAlertDialogFooterProps = ComponentProps<"div">
+export type AdaptiveAlertDialogMediaProps = ComponentProps<"div">
+export type AdaptiveAlertDialogTitleProps = AlertDialogPrimitive.Title.Props
+export type AdaptiveAlertDialogDescriptionProps =
+  AlertDialogPrimitive.Description.Props
+export type AdaptiveAlertDialogActionProps = ComponentProps<typeof Button>
+export type AdaptiveAlertDialogCancelProps = Omit<
+  AlertDialogPrimitive.Close.Props,
+  "className"
+> &
+  Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">
 
 interface AdaptiveAlertDialogBaseProps<Payload = unknown> {
-  /** Controlled open state. */
   readonly open?: boolean | undefined
-  /** Initial uncontrolled open state. */
   readonly defaultOpen?: boolean | undefined
-  /** Cancelable open-state change callback; non-dismissible backdrop/swipe interactions are blocked internally. */
   readonly onOpenChange?:
     | ((
         open: boolean,
         eventDetails: AdaptiveAlertDialogChangeEventDetails,
       ) => void)
     | undefined
-  /** Callback invoked after open/close transitions finish. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
-  /** Imperative handle exposing `close()` and `unmount()` actions. */
   readonly actionsRef?:
     RefObject<AlertDialogPrimitive.Root.Actions | null> | undefined
-  /** Detached overlay handle (`createAdaptiveOverlayHandle()`) for external triggers and payloads. */
   readonly handle?: AdaptiveAlertDialogHandleLike<Payload> | undefined
-  /** Controlled active trigger id when sharing one dialog across multiple triggers. */
   readonly triggerId?: string | null | undefined
-  /** Initial uncontrolled trigger id when sharing one dialog across multiple triggers. */
   readonly defaultTriggerId?: string | null | undefined
-  /** Static children or payload-aware render callback `(ctx) => ReactNode`. */
   readonly children?:
     ReactNode | OverlaySurfacePayloadRenderFn<Payload> | undefined
 }
@@ -140,14 +123,12 @@ type AdaptiveAlertDialogSheetSurfaceOptInProps<
 > =
   | {
       readonly sheetSurface?: undefined
-      /** Breakpoint-to-Surface map adapting between `"alert-dialog"` (**Native Surface**) and `"drawer"`. Pass `sheetSurface` to unlock `"sheet"`. */
       readonly responsive?:
         | ResponsiveOverlayInputWithoutSheet<"alert-dialog", TBreakpoint>
         | undefined
     }
   | {
       readonly sheetSurface: OverlaySheetSurfaceAdapter
-      /** Breakpoint-to-Surface map adapting between `"alert-dialog"` (**Native Surface**), `"drawer"`, and `"sheet"`. */
       readonly responsive?:
         ResponsiveOverlayInputWithSheet<"alert-dialog", TBreakpoint> | undefined
     }
@@ -159,98 +140,42 @@ export type AdaptiveAlertDialogProps<
 > = AdaptiveAlertDialogBaseProps<Payload> &
   AdaptiveAlertDialogSheetSurfaceOptInProps<TBreakpoint>
 
-/** State passed to `AdaptiveAlertDialogTrigger` render callbacks. */
-export type AdaptiveAlertDialogTriggerState = AlertDialogPrimitive.Trigger.State
-
 /** Props for `<AdaptiveAlertDialogTrigger>`. */
 export interface AdaptiveAlertDialogTriggerProps<
   Payload = unknown,
 > extends Omit<AlertDialogPrimitive.Trigger.Props<Payload>, "handle"> {
-  /** Detached overlay handle linking an external trigger to `<AdaptiveAlertDialog>`. */
   readonly handle?: AdaptiveAlertDialogHandleLike<Payload> | undefined
   readonly sheetSurface?: OverlaySheetSurfaceAdapter | undefined
 }
-
-/** State exposed to `AdaptiveAlertDialogContent` style and `render` callbacks. */
-export type AdaptiveAlertDialogContentState = Pick<
-  AlertDialogPrimitive.Popup.State,
-  "open" | "transitionStatus"
->
-
-/** Width preset for `<AdaptiveAlertDialogContent>` on the `"alert-dialog"` **Native Surface**. */
-export type AdaptiveAlertDialogContentSize = "default" | "sm"
 
 /** Props for `<AdaptiveAlertDialogContent>`. */
 export interface AdaptiveAlertDialogContentProps extends Omit<
   AlertDialogPrimitive.Popup.Props,
   "className" | "render" | "style"
 > {
-  /** Width preset (`"default"` or `"sm"`) forwarded to `AlertDialogContent`. */
   readonly size?: AdaptiveAlertDialogContentSize | undefined
-  /** Class name applied to the outer popup element. */
   readonly className?: string | undefined
-  /** Class name applied to the inner layout container when adapted to **Drawer** or **Sheet**. */
   readonly innerClassName?: string | undefined
-  /** Inline style object or state-derived style callback. */
   readonly style?:
     | CSSProperties
     | ((state: AdaptiveAlertDialogContentState) => CSSProperties | undefined)
     | undefined
-  /** Custom element or Base UI render callback for the popup element. */
   readonly render?:
     | ReactElement
     | ComponentRenderFn<HTMLProps, AdaptiveAlertDialogContentState>
     | undefined
 }
 
-/** Props for `<AdaptiveAlertDialogHeader>`. */
-export type AdaptiveAlertDialogHeaderProps = ComponentProps<"div">
-
-/** Props for `<AdaptiveAlertDialogFooter>`. */
-export type AdaptiveAlertDialogFooterProps = ComponentProps<"div">
-
-/** Props for `<AdaptiveAlertDialogMedia>`. */
-export type AdaptiveAlertDialogMediaProps = ComponentProps<"div">
-
-/** Props for `<AdaptiveAlertDialogTitle>`. */
-export type AdaptiveAlertDialogTitleProps = AlertDialogPrimitive.Title.Props
-
-/** Props for `<AdaptiveAlertDialogDescription>`. */
-export type AdaptiveAlertDialogDescriptionProps =
-  AlertDialogPrimitive.Description.Props
-
-/** Props for `<AdaptiveAlertDialogAction>`. */
-export type AdaptiveAlertDialogActionProps = ComponentProps<typeof Button>
-
-/** Props for `<AdaptiveAlertDialogCancel>`. */
-export type AdaptiveAlertDialogCancelProps = Omit<
-  AlertDialogPrimitive.Close.Props,
-  "className"
-> &
-  Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">
-
-const EMPTY_SURFACE_SNAPSHOT = Object.freeze({
-  activeSurface: null as string | null,
-  activeEdge: null as EdgeDirection | null,
-})
-
-function getEmptySurfaceSnapshot() {
-  return EMPTY_SURFACE_SNAPSHOT
-}
+const ALERT_DIALOG_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
 
 interface AlertDialogFocusContextValue {
-  readonly setCancelElement: (
-    node: HTMLElement | null,
-    previous: HTMLElement | null,
-  ) => void
-  readonly setActionElement: (
+  readonly setElement: (
+    kind: "cancel" | "action",
     node: HTMLElement | null,
     previous: HTMLElement | null,
   ) => void
 }
-
-const AlertDialogFocusContext =
-  createContext<AlertDialogFocusContextValue | null>(null)
 
 interface AdaptiveAlertDialogSurfaceContextValue {
   readonly surface: AdaptiveAlertDialogSurface
@@ -263,139 +188,187 @@ interface AdaptiveAlertDialogRuntimeContextValue {
   readonly getContentProps: UseAdaptiveOverlayResult<"alert-dialog">["getContentProps"]
 }
 
+const AlertDialogFocusContext =
+  createContext<AlertDialogFocusContextValue | null>(null)
 const AdaptiveAlertDialogSurfaceContext =
   createContext<AdaptiveAlertDialogSurfaceContextValue | null>(null)
 const AdaptiveAlertDialogOpenContext = createContext<boolean | null>(null)
 const AdaptiveAlertDialogRuntimeContext =
   createContext<AdaptiveAlertDialogRuntimeContextValue | null>(null)
 
-function useAlertDialogSurfaceContext(
-  partName: string,
-): AdaptiveAlertDialogSurfaceContextValue {
-  const context = use(AdaptiveAlertDialogSurfaceContext)
-  if (context === null) {
+function useAlertDialogPartContext(partName: string) {
+  const surfaceContext = use(AdaptiveAlertDialogSurfaceContext)
+  const runtimeContext = use(AdaptiveAlertDialogRuntimeContext)
+  if (surfaceContext === null || runtimeContext === null) {
     throw new Error(`${partName} must be used within an AdaptiveAlertDialog.`)
   }
-  return context
+  return { ...surfaceContext, ...runtimeContext }
 }
 
-function useAlertDialogRuntimeContext(
-  partName: string,
-): AdaptiveAlertDialogRuntimeContextValue {
-  const context = use(AdaptiveAlertDialogRuntimeContext)
-  if (context === null) {
-    throw new Error(`${partName} must be used within an AdaptiveAlertDialog.`)
-  }
-  return context
-}
-
-function getAlertDialogPrimitiveHandle<Payload>(
-  handle: AdaptiveAlertDialogHandleLike<Payload> | undefined,
-  active = true,
-): AlertDialogPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("alert-dialog", () =>
-        AlertDialogPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-function getDrawerPrimitiveHandle<Payload>(
-  handle: AdaptiveAlertDialogHandleLike<Payload> | undefined,
-  active = true,
-): DrawerPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("drawer", () =>
-        DrawerPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-function getSheetPrimitiveHandle<Payload>(
-  handle: AdaptiveAlertDialogHandleLike<Payload> | undefined,
-  active = true,
-): DialogPrimitive.Handle<Payload> | undefined {
-  return handle !== undefined &&
-    active &&
-    handle.getPrimitiveHandle !== undefined
-    ? handle.getPrimitiveHandle("sheet", () =>
-        DialogPrimitive.createHandle<Payload>(),
-      )
-    : undefined
-}
-
-function isResponsiveAlertDialogSurface(
+function isAdaptiveAlertDialogSurface(
   value: string | null | undefined,
 ): value is AdaptiveAlertDialogSurface {
   return value === "alert-dialog" || value === "drawer" || value === "sheet"
+}
+
+function getAdaptedSurface(
+  surface: AdaptiveAlertDialogSurface,
+  sheetSurface: OverlaySheetSurfaceAdapter | undefined,
+) {
+  return surface === "sheet" && sheetSurface !== undefined
+    ? sheetSurface
+    : alertDrawerSurface
 }
 
 function isBlockedDismissReason(
   surface: AdaptiveAlertDialogSurface,
   reason: string,
 ): boolean {
-  if (reason === "outside-press" || reason === "focus-out") {
-    return true
-  }
-  return surface === "drawer" && reason === "swipe"
+  return (
+    reason === "outside-press" ||
+    reason === "focus-out" ||
+    (surface === "drawer" && reason === "swipe")
+  )
 }
 
 function isFocusableTarget(
   element: HTMLElement | null,
 ): element is HTMLElement {
-  if (element === null || !element.isConnected) {
-    return false
-  }
   if (
+    element === null ||
+    !element.isConnected ||
     element.hasAttribute("disabled") ||
-    element.getAttribute("aria-disabled") === "true"
+    element.getAttribute("aria-disabled") === "true" ||
+    (typeof element.matches === "function" && element.matches(":disabled")) ||
+    (typeof element.closest === "function" &&
+      (element.closest("[hidden]") !== null ||
+        element.closest("[inert]") !== null)) ||
+    (typeof element.tabIndex === "number" && element.tabIndex < 0)
   ) {
-    return false
-  }
-  if (typeof element.matches === "function" && element.matches(":disabled")) {
-    return false
-  }
-  if (
-    typeof element.closest === "function" &&
-    (element.closest("[hidden]") !== null ||
-      element.closest("[inert]") !== null)
-  ) {
-    return false
-  }
-  if (typeof element.tabIndex === "number" && element.tabIndex < 0) {
     return false
   }
   if (typeof element.checkVisibility === "function") {
-    if (
-      !element.checkVisibility({
-        checkOpacity: false,
-        checkVisibilityCSS: true,
-      })
+    return element.checkVisibility({
+      checkOpacity: false,
+      checkVisibilityCSS: true,
+    })
+  }
+  const ownerView = element.ownerDocument?.defaultView
+  if (typeof ownerView?.getComputedStyle === "function") {
+    for (
+      let el: HTMLElement | null = element;
+      el !== null;
+      el = el.parentElement
     ) {
-      return false
-    }
-  } else {
-    const ownerView = element.ownerDocument?.defaultView
-    if (typeof ownerView?.getComputedStyle === "function") {
-      let current: HTMLElement | null = element
-      while (current !== null) {
-        const computed = ownerView.getComputedStyle(current)
-        if (
-          computed.display === "none" ||
-          computed.visibility === "hidden" ||
-          computed.visibility === "collapse"
-        ) {
-          return false
-        }
-        current = current.parentElement
+      const { display, visibility } = ownerView.getComputedStyle(el)
+      if (
+        display === "none" ||
+        visibility === "hidden" ||
+        visibility === "collapse"
+      ) {
+        return false
       }
     }
   }
   return true
+}
+
+function useAlertFocusRef<TElement extends HTMLElement>(
+  kind: "cancel" | "action",
+  ref: Ref<TElement> | undefined,
+) {
+  const focusContext = use(AlertDialogFocusContext)
+  const nodeRef = useRef<HTMLElement | null>(null)
+  const attachRef = useCallback(
+    (node: HTMLElement | null) => {
+      focusContext?.setElement(kind, node, nodeRef.current)
+      nodeRef.current = node
+    },
+    [focusContext, kind],
+  )
+  return useMergedRefs(attachRef, ref)
+}
+
+function resolveDisabledClassProp(
+  className: ComponentProps<typeof Button>["className"],
+  disabled: boolean | undefined,
+) {
+  const resolved =
+    typeof className === "function"
+      ? className({ disabled: Boolean(disabled) })
+      : className
+  return resolved !== undefined ? { className: resolved } : {}
+}
+
+type AdaptedEdgeTextProps<TProps> = Omit<TProps, "className"> & {
+  readonly edge?: EdgeDirection | undefined
+  readonly className?: string | undefined
+}
+
+function AdaptiveAlertTextPart<
+  TElement extends HTMLHeadingElement | HTMLParagraphElement,
+  TProps extends
+    AdaptiveAlertDialogTitleProps | AdaptiveAlertDialogDescriptionProps,
+>({
+  surfacePart,
+  partName,
+  NativeComponent,
+  className,
+  id,
+  render,
+  ref,
+  ...props
+}: TProps & {
+  readonly surfacePart: "Title" | "Description"
+  readonly partName: string
+  readonly NativeComponent: ComponentType<
+    TProps & { readonly "data-surface"?: string }
+  >
+}) {
+  const { surface, edge, sheetSurface } = useAlertDialogPartContext(partName)
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<TElement>({
+    render,
+    id,
+    ref: ref as Ref<TElement> | undefined,
+  })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const resolvedId = render === undefined ? id : syncedId
+  const resolvedClassName = resolveEmptyStateClassName(className)
+
+  if (surface === "alert-dialog") {
+    return (
+      <NativeComponent
+        data-surface="alert-dialog"
+        {...(props as unknown as TProps)}
+        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+        {...(resolvedClassName !== undefined
+          ? { className: resolvedClassName }
+          : {})}
+        render={effectiveRender}
+        ref={mergedRef}
+      />
+    )
+  }
+
+  const AdaptedPart = getAdaptedSurface(surface, sheetSurface)[
+    surfacePart
+  ] as ComponentType<AdaptedEdgeTextProps<TProps>>
+  return (
+    <AdaptedPart
+      edge={edge}
+      id={id}
+      render={render}
+      ref={ref}
+      {...(resolvedClassName !== undefined
+        ? { className: resolvedClassName }
+        : {})}
+      {...(props as unknown as Omit<TProps, "className">)}
+    />
+  )
 }
 
 /**
@@ -404,79 +377,34 @@ function isFocusableTarget(
  * 3-way **Sheet** adaptation) while blocking outside-press and swipe dismissal
  * to preserve `alertdialog` semantics.
  */
-function AdaptiveAlertDialog<
+export function AdaptiveAlertDialog<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
 >({
-  responsive,
   sheetSurface,
-  open,
-  defaultOpen,
-  onOpenChange,
-  onOpenChangeComplete,
-  actionsRef,
-  handle,
-  triggerId,
-  defaultTriggerId,
   children,
+  ...overlayProps
 }: AdaptiveAlertDialogProps<Payload, TBreakpoint>) {
-  const defaultEdge = useResponsiveDefaultEdge()
-
+  const { handle, triggerId, defaultTriggerId } = overlayProps
   useSyncHandleSheetSurface(handle, sheetSurface)
 
   const overlay = useAdaptiveOverlay<"alert-dialog", Payload, TBreakpoint>({
-    responsive,
+    ...overlayProps,
     nativeSurface: "alert-dialog",
     allowSheet: sheetSurface !== undefined,
-    open,
-    defaultOpen,
-    onOpenChange: onOpenChange as
-      | ((
-          open: boolean,
-          eventDetails: AdaptiveOverlayChangeEventDetails,
-        ) => void)
-      | undefined,
-    onOpenChangeComplete,
     modal: true,
     defaultModal: true,
-    handle,
-    triggerId,
-    defaultTriggerId,
     componentName: "AdaptiveAlertDialog",
   })
 
-  useIsomorphicLayoutEffect(() => {
-    if (actionsRef === undefined) {
-      return
-    }
-    const currentActions = overlay.actionsRef.current
-    actionsRef.current = currentActions
-    return () => {
-      if (actionsRef.current === currentActions) {
-        actionsRef.current = null
-      }
-    }
-  }, [actionsRef, overlay.actionsRef])
-
   const surface: AdaptiveAlertDialogSurface =
-    overlay.surface === "sheet" && sheetSurface !== undefined
-      ? "sheet"
-      : overlay.surface === "drawer"
-        ? "drawer"
-        : "alert-dialog"
-  const edge: EdgeDirection | undefined =
-    surface === "alert-dialog"
-      ? undefined
-      : (overlay.edge ??
-        (surface === "drawer" ? defaultEdge.drawer : defaultEdge.sheet))
-
-  const rootProps = overlay.getRootProps()
+    overlay.surface === "sheet" && sheetSurface === undefined
+      ? "drawer"
+      : overlay.surface
+  const edge = surface === "alert-dialog" ? undefined : overlay.edge
+  const rootProps = overlay.root
   const resolvedTriggerId =
-    triggerId !== undefined
-      ? triggerId
-      : handle !== undefined
-        ? overlay.activeTriggerId
-        : undefined
+    triggerId ?? (handle !== undefined ? overlay.activeTriggerId : undefined)
 
   const guardedOnOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: AdaptiveOverlayChangeEventDetails) => {
@@ -493,7 +421,6 @@ function AdaptiveAlertDialog<
     () => ({ surface, edge }),
     [edge, surface],
   )
-
   const runtimeValue = useMemo<AdaptiveAlertDialogRuntimeContextValue>(
     () => ({
       sheetSurface,
@@ -505,57 +432,63 @@ function AdaptiveAlertDialog<
   )
 
   const renderedChildren = resolveOverlayChildren(children, overlay.payload)
+  const sharedRootProps = {
+    open: rootProps.open,
+    onOpenChangeComplete: rootProps.onOpenChangeComplete,
+    actionsRef: rootProps.actionsRef,
+    triggerId: resolvedTriggerId,
+    defaultTriggerId,
+  }
 
   let rootTree: ReactNode
   if (surface === "alert-dialog") {
     rootTree = (
       <AlertDialog
-        open={rootProps.open}
+        {...sharedRootProps}
         onOpenChange={
           guardedOnOpenChange as AlertDialogPrimitive.Root.Props["onOpenChange"]
         }
-        onOpenChangeComplete={rootProps.onOpenChangeComplete}
-        actionsRef={rootProps.actionsRef}
-        handle={getAlertDialogPrimitiveHandle(handle, true)}
-        triggerId={resolvedTriggerId}
-        defaultTriggerId={defaultTriggerId}
+        handle={getOverlayPrimitiveHandle(
+          handle,
+          "alert-dialog",
+          AlertDialogPrimitive.createHandle<Payload>,
+        )}
       >
         {renderedChildren}
       </AlertDialog>
     )
   } else if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetRoot = sheetSurface.Root
     rootTree = (
-      <SheetRoot
-        open={rootProps.open}
+      <sheetSurface.Root
+        {...sharedRootProps}
         modal={true}
         disablePointerDismissal={true}
         onOpenChange={guardedOnOpenChange}
-        onOpenChangeComplete={rootProps.onOpenChangeComplete}
-        actionsRef={rootProps.actionsRef}
-        handle={getSheetPrimitiveHandle(handle, true)}
-        triggerId={resolvedTriggerId}
-        defaultTriggerId={defaultTriggerId}
+        handle={getOverlayPrimitiveHandle(
+          handle,
+          "sheet",
+          DialogPrimitive.createHandle<Payload>,
+        )}
       >
         {renderedChildren}
-      </SheetRoot>
+      </sheetSurface.Root>
     )
   } else {
     rootTree = (
-      <AlertDrawerSurfaceRoot
-        open={rootProps.open}
+      <alertDrawerSurface.Root
+        {...sharedRootProps}
         edge={edge}
         onOpenChange={
           guardedOnOpenChange as DrawerPrimitive.Root.Props["onOpenChange"]
         }
-        onOpenChangeComplete={rootProps.onOpenChangeComplete}
-        actionsRef={rootProps.actionsRef}
-        handle={getDrawerPrimitiveHandle(handle, true)}
-        triggerId={resolvedTriggerId}
-        defaultTriggerId={defaultTriggerId}
+        handle={getOverlayPrimitiveHandle(
+          handle,
+          "drawer",
+          DrawerPrimitive.createHandle<Payload>,
+        )}
       >
         {renderedChildren}
-      </AlertDrawerSurfaceRoot>
+      </alertDrawerSurface.Root>
     )
   }
 
@@ -571,7 +504,7 @@ function AdaptiveAlertDialog<
 }
 
 /** Trigger button opening `<AdaptiveAlertDialog>` on the active **Surface**. */
-function AdaptiveAlertDialogTrigger<Payload = unknown>({
+export function AdaptiveAlertDialogTrigger<Payload = unknown>({
   handle,
   sheetSurface: sheetSurfaceProp,
   id,
@@ -582,167 +515,85 @@ function AdaptiveAlertDialogTrigger<Payload = unknown>({
 }: AdaptiveAlertDialogTriggerProps<Payload>) {
   const surfaceContext = use(AdaptiveAlertDialogSurfaceContext)
   const runtimeContext = use(AdaptiveAlertDialogRuntimeContext)
-  const generatedId = useId()
-  const isDetached = handle !== undefined
 
-  if (!isDetached && (surfaceContext === null || runtimeContext === null)) {
+  if (
+    handle === undefined &&
+    (surfaceContext === null || runtimeContext === null)
+  ) {
     throw new Error(
       "AdaptiveAlertDialogTrigger must be used within an AdaptiveAlertDialog or provided a handle prop.",
     )
   }
 
-  const surfaceSnapshot = useSyncExternalStore(
-    handle?.subscribeSurface ?? subscribeNoop,
-    handle?.getSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-    handle?.getServerSurfaceSnapshot ?? getEmptySurfaceSnapshot,
-  )
-
-  const handleSheetSurface = useHandleSheetSurface(
+  const {
+    surface,
+    edge,
+    resolvedSheetSurface,
+    resolvedId,
+    isDetached,
+    triggerRef,
+    triggerOnClick,
+  } = useAdaptiveOverlayTrigger({
     handle,
-    isDetached && sheetSurfaceProp === undefined,
-  )
-  const resolvedSheetSurface =
-    !isDetached && runtimeContext !== null
-      ? runtimeContext.sheetSurface
-      : (sheetSurfaceProp ?? handleSheetSurface)
+    id,
+    payload,
+    onClick: onClick as
+      ((event: MouseEvent<HTMLButtonElement>) => void) | undefined,
+    ref: ref as Ref<HTMLButtonElement> | undefined,
+    nativeSurface: "alert-dialog",
+    isValidSurface: isAdaptiveAlertDialogSurface,
+    contextSurface: surfaceContext?.surface,
+    contextEdge: surfaceContext?.edge,
+    contextSheetSurface: runtimeContext?.sheetSurface,
+    sheetSurface: sheetSurfaceProp,
+    runtimeGetTriggerProps: runtimeContext?.getTriggerProps as
+      | UseAdaptiveOverlayTriggerOptions<
+          AdaptiveAlertDialogSurface,
+          Payload
+        >["runtimeGetTriggerProps"]
+      | undefined,
+  })
 
-  const rawSurface: AdaptiveAlertDialogSurface =
-    !isDetached && surfaceContext !== null
-      ? surfaceContext.surface
-      : isResponsiveAlertDialogSurface(surfaceSnapshot.activeSurface)
-        ? surfaceSnapshot.activeSurface
-        : "alert-dialog"
-  const surface: AdaptiveAlertDialogSurface =
-    rawSurface === "sheet" && resolvedSheetSurface === undefined
-      ? "drawer"
-      : rawSurface
-  const edge: EdgeDirection | undefined =
+  const SurfaceTrigger = (
     surface === "alert-dialog"
-      ? undefined
-      : !isDetached && surfaceContext !== null
-        ? surfaceContext.edge
-        : (surfaceSnapshot.activeEdge ?? undefined)
-
-  const resolvedId = id ?? (isDetached ? generatedId : undefined)
-  const elementRef = useRef<HTMLButtonElement | null>(null)
-  const payloadRef = useRef(payload)
-  const unregisterRef = useRef<(() => void) | null>(null)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isDetached || handle === undefined || resolvedId === undefined) {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-      return
+      ? AlertDialogTrigger
+      : surface === "sheet" && resolvedSheetSurface
+        ? resolvedSheetSurface.Trigger
+        : alertDrawerSurface.Trigger
+  ) as ComponentType<
+    Omit<
+      AdaptiveAlertDialogTriggerProps<Payload>,
+      "handle" | "sheetSurface"
+    > & {
+      readonly edge?: EdgeDirection | undefined
+      readonly handle?: unknown
+      readonly "data-surface"?: string | undefined
     }
-    unregisterRef.current = handle.registerTrigger(resolvedId, {
-      payload: payloadRef.current,
-      element: elementRef.current,
-    })
-    return () => {
-      unregisterRef.current?.()
-      unregisterRef.current = null
-    }
-  }, [handle, isDetached, resolvedId])
+  >
 
-  useIsomorphicLayoutEffect(() => {
-    payloadRef.current = payload
-    if (!isDetached || handle === undefined || resolvedId === undefined) {
-      return
-    }
-    unregisterRef.current = handle.registerTrigger(resolvedId, {
-      payload,
-      element: elementRef.current,
-    })
-  }, [handle, isDetached, payload, resolvedId])
-
-  const attachDetachedRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      elementRef.current = node
-      if (isDetached && handle !== undefined && resolvedId !== undefined) {
-        if (node !== null) {
-          unregisterRef.current = handle.registerTrigger(resolvedId, {
-            payload: payloadRef.current,
-            element: node,
-          })
-        } else {
-          unregisterRef.current?.()
-          unregisterRef.current = null
-        }
-      }
-    },
-    [handle, isDetached, resolvedId],
+  const primitiveHandle = getOverlayPrimitiveHandle(
+    handle,
+    surface,
+    () =>
+      surface === "alert-dialog"
+        ? AlertDialogPrimitive.createHandle<Payload>()
+        : surface === "sheet"
+          ? DialogPrimitive.createHandle<Payload>()
+          : DrawerPrimitive.createHandle<Payload>(),
+    isDetached,
   )
-
-  const detachedMergedRef = useMergedRefs<HTMLButtonElement>(
-    attachDetachedRef,
-    ref,
-  )
-
-  const inlineTriggerProps =
-    !isDetached && runtimeContext !== null
-      ? runtimeContext.getTriggerProps({
-          id: resolvedId,
-          payload,
-          onClick: onClick as
-            ((event: MouseEvent<HTMLElement>) => void) | undefined,
-        })
-      : undefined
-
-  const triggerRef = useMergedRefs<HTMLButtonElement>(
-    inlineTriggerProps !== undefined
-      ? (inlineTriggerProps.ref as Ref<HTMLButtonElement>)
-      : detachedMergedRef,
-    inlineTriggerProps !== undefined ? ref : undefined,
-  )
-  const triggerOnClick =
-    inlineTriggerProps !== undefined
-      ? (inlineTriggerProps.onClick as ComponentProps<"button">["onClick"])
-      : onClick
-
-  if (surface === "alert-dialog") {
-    return (
-      <AlertDialogTrigger
-        ref={triggerRef as Ref<HTMLButtonElement>}
-        id={resolvedId}
-        handle={getAlertDialogPrimitiveHandle(handle, isDetached)}
-        payload={payload}
-        onClick={triggerOnClick}
-        data-surface="alert-dialog"
-        {...props}
-      />
-    )
-  }
-
-  if (surface === "sheet" && resolvedSheetSurface !== undefined) {
-    const SheetTrigger = resolvedSheetSurface.Trigger
-    return (
-      <SheetTrigger
-        edge={edge}
-        ref={triggerRef as Ref<HTMLButtonElement>}
-        id={resolvedId}
-        handle={getSheetPrimitiveHandle(handle, isDetached)}
-        payload={payload}
-        onClick={triggerOnClick}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Trigger"]>[0],
-          "edge" | "ref" | "id" | "handle" | "payload" | "onClick"
-        >)}
-      />
-    )
-  }
 
   return (
-    <AlertDrawerSurfaceTrigger
-      edge={edge}
-      ref={triggerRef as Ref<HTMLButtonElement>}
+    <SurfaceTrigger
+      {...props}
+      {...(surface === "alert-dialog"
+        ? { "data-surface": "alert-dialog" }
+        : { edge })}
+      ref={triggerRef}
       id={resolvedId}
-      handle={getDrawerPrimitiveHandle(handle, isDetached)}
+      handle={primitiveHandle}
       payload={payload}
       onClick={triggerOnClick}
-      {...(props as Omit<
-        ComponentProps<typeof AlertDrawerSurfaceTrigger<Payload>>,
-        "edge" | "ref" | "id" | "handle" | "payload" | "onClick"
-      >)}
     />
   )
 }
@@ -751,7 +602,7 @@ function AdaptiveAlertDialogTrigger<Payload = unknown>({
  * Alert dialog popup container (`role="alertdialog"`) with cancel-first initial
  * focus on pointer/keyboard open and safe popup focus on touch.
  */
-function AdaptiveAlertDialogContent({
+export function AdaptiveAlertDialogContent({
   size = "default",
   initialFocus,
   finalFocus,
@@ -762,17 +613,11 @@ function AdaptiveAlertDialogContent({
   ref,
   ...props
 }: AdaptiveAlertDialogContentProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
-    "AdaptiveAlertDialogContent",
-  )
+  const { surface, edge, sheetSurface, getContentProps } =
+    useAlertDialogPartContext("AdaptiveAlertDialogContent")
   const open = use(AdaptiveAlertDialogOpenContext) ?? false
-  const { sheetSurface, getContentProps } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogContent",
-  )
   const popupRef = useRef<HTMLDivElement | null>(null)
-  const contentProps = getContentProps({
-    finalFocus,
-  })
+  const contentProps = getContentProps({ finalFocus })
   const mergedContentRef = useMergedRefs<HTMLDivElement>(
     popupRef,
     contentProps.ref as Ref<HTMLDivElement>,
@@ -782,46 +627,29 @@ function AdaptiveAlertDialogContent({
   const actionRef = useRef<HTMLElement | null>(null)
   const warnedMissingNameRef = useRef(false)
 
-  const setCancelElement = useCallback(
-    (node: HTMLElement | null, previous: HTMLElement | null) => {
-      if (node !== null) {
-        cancelRef.current = node
-      } else if (cancelRef.current === previous) {
-        cancelRef.current = null
-      }
+  const setElement = useCallback(
+    (
+      kind: "cancel" | "action",
+      node: HTMLElement | null,
+      previous: HTMLElement | null,
+    ) => {
+      const slot = kind === "cancel" ? cancelRef : actionRef
+      if (node !== null) slot.current = node
+      else if (slot.current === previous) slot.current = null
     },
     [],
   )
-
-  const setActionElement = useCallback(
-    (node: HTMLElement | null, previous: HTMLElement | null) => {
-      if (node !== null) {
-        actionRef.current = node
-      } else if (actionRef.current === previous) {
-        actionRef.current = null
-      }
-    },
-    [],
-  )
-
   const focusContextValue = useMemo<AlertDialogFocusContextValue>(
-    () => ({ setCancelElement, setActionElement }),
-    [setActionElement, setCancelElement],
+    () => ({ setElement }),
+    [setElement],
   )
 
   const defaultInitialFocus = useCallback((openType: string) => {
-    if (openType === "touch") {
-      return popupRef.current ?? true
-    }
-    if (isFocusableTarget(cancelRef.current)) {
-      return cancelRef.current
-    }
-    if (isFocusableTarget(actionRef.current)) {
-      return actionRef.current
-    }
+    if (openType === "touch") return popupRef.current ?? true
+    if (isFocusableTarget(cancelRef.current)) return cancelRef.current
+    if (isFocusableTarget(actionRef.current)) return actionRef.current
     return true
   }, [])
-
   const resolvedInitialFocus = initialFocus ?? defaultInitialFocus
 
   useEffect(() => {
@@ -834,18 +662,13 @@ function AdaptiveAlertDialogContent({
       return
     }
     const runCheck = () => {
-      if (warnedMissingNameRef.current) {
-        return
-      }
       const element = popupRef.current
-      if (!element) {
-        return
-      }
+      if (warnedMissingNameRef.current || !element) return
       const role = element.getAttribute("role")
-      if (role !== "dialog" && role !== "alertdialog") {
-        return
-      }
-      if (hasAccessibleDialogName(element)) {
+      if (
+        (role !== "dialog" && role !== "alertdialog") ||
+        hasAccessibleDialogName(element)
+      ) {
         return
       }
       warnedMissingNameRef.current = true
@@ -855,154 +678,107 @@ function AdaptiveAlertDialogContent({
     }
     if (typeof requestAnimationFrame === "function") {
       const frameId = requestAnimationFrame(runCheck)
-      return () => {
-        cancelAnimationFrame(frameId)
-      }
+      return () => cancelAnimationFrame(frameId)
     }
     runCheck()
     return undefined
   }, [open, surface])
 
+  const focusedChildren = (
+    <AlertDialogFocusContext value={focusContextValue}>
+      {children}
+    </AlertDialogFocusContext>
+  )
+  const commonProps = {
+    ref: mergedContentRef,
+    "data-adaptive-swapped": contentProps["data-adaptive-swapped"],
+    initialFocus: resolvedInitialFocus,
+    finalFocus: contentProps.finalFocus,
+  }
+
   if (surface === "alert-dialog") {
     return (
       <AlertDialogContent
-        ref={mergedContentRef}
+        {...props}
+        {...commonProps}
         size={size}
         data-surface="alert-dialog"
-        data-adaptive-swapped={contentProps["data-adaptive-swapped"]}
-        initialFocus={resolvedInitialFocus}
-        finalFocus={contentProps.finalFocus}
-        className={cn(
-          "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0",
-          className,
-        )}
+        className={cn(ALERT_DIALOG_REDUCED_MOTION_CLASS, className)}
         render={render as ComponentProps<typeof AlertDialogContent>["render"]}
-        {...props}
       >
-        <AlertDialogFocusContext value={focusContextValue}>
-          {children}
-        </AlertDialogFocusContext>
+        {focusedChildren}
       </AlertDialogContent>
     )
   }
 
+  const adaptedProps = {
+    ...commonProps,
+    open,
+    innerDataSlot: "adaptive-alert-dialog-inner",
+    padUnstructured: true,
+    innerClassName,
+    componentName: "AdaptiveAlertDialog",
+  }
+
   if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetContent = sheetSurface.Content
     return (
-      <SheetContent
+      <sheetSurface.Content
+        {...(props as OverlaySheetSurfaceContentProps)}
+        {...adaptedProps}
         edge={edge ?? "right"}
-        ref={mergedContentRef}
         modal={true}
-        open={open}
         disablePointerDismissal={true}
         showCloseButton={false}
-        innerDataSlot="adaptive-alert-dialog-inner"
-        padUnstructured
-        innerClassName={innerClassName}
         data-size={size}
-        data-adaptive-swapped={contentProps["data-adaptive-swapped"]}
-        initialFocus={resolvedInitialFocus}
-        finalFocus={contentProps.finalFocus}
-        componentName="AdaptiveAlertDialog"
         className={cn("group/alert-dialog-content", className)}
         render={render as OverlaySurfaceRenderProp | undefined}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Content"]>[0],
-          | "edge"
-          | "ref"
-          | "modal"
-          | "open"
-          | "disablePointerDismissal"
-          | "showCloseButton"
-          | "innerDataSlot"
-          | "padUnstructured"
-          | "innerClassName"
-          | "initialFocus"
-          | "finalFocus"
-          | "componentName"
-          | "className"
-          | "render"
-        >)}
         role="alertdialog"
       >
-        <AlertDialogFocusContext value={focusContextValue}>
-          {children}
-        </AlertDialogFocusContext>
-      </SheetContent>
+        {focusedChildren}
+      </sheetSurface.Content>
     )
   }
 
   return (
-    <AlertDrawerSurfaceContent
+    <alertDrawerSurface.Content
+      {...(props as AlertDrawerSurfaceContentProps)}
+      {...adaptedProps}
       edge={edge ?? "bottom"}
       size={size}
-      open={open}
-      ref={mergedContentRef}
-      innerDataSlot="adaptive-alert-dialog-inner"
-      padUnstructured
-      innerClassName={innerClassName}
-      data-adaptive-swapped={contentProps["data-adaptive-swapped"]}
-      initialFocus={resolvedInitialFocus}
-      finalFocus={contentProps.finalFocus}
-      componentName="AdaptiveAlertDialog"
       className={className}
-      render={
-        render as ComponentProps<typeof AlertDrawerSurfaceContent>["render"]
-      }
-      {...(props as Omit<
-        ComponentProps<typeof AlertDrawerSurfaceContent>,
-        | "edge"
-        | "size"
-        | "open"
-        | "ref"
-        | "innerDataSlot"
-        | "padUnstructured"
-        | "innerClassName"
-        | "initialFocus"
-        | "finalFocus"
-        | "componentName"
-        | "className"
-        | "render"
-      >)}
+      render={render as AlertDrawerSurfaceContentProps["render"]}
     >
-      <AlertDialogFocusContext value={focusContextValue}>
-        {children}
-      </AlertDialogFocusContext>
-    </AlertDrawerSurfaceContent>
+      {focusedChildren}
+    </alertDrawerSurface.Content>
   )
 }
 
 /** Header region for `<AdaptiveAlertDialogTitle>` and `<AdaptiveAlertDialogDescription>`. */
-function AdaptiveAlertDialogHeader(props: AdaptiveAlertDialogHeaderProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
+export function AdaptiveAlertDialogHeader(
+  props: AdaptiveAlertDialogHeaderProps,
+) {
+  const { surface, edge, sheetSurface } = useAlertDialogPartContext(
     "AdaptiveAlertDialogHeader",
   )
-  const { sheetSurface } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogHeader",
-  )
-
   if (surface === "alert-dialog") {
     return <AlertDialogHeader data-surface="alert-dialog" {...props} />
   }
   if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetHeader = sheetSurface.Header
-    return <SheetHeader edge={edge} clearCloseButton={false} {...props} />
+    return (
+      <sheetSurface.Header edge={edge} clearCloseButton={false} {...props} />
+    )
   }
-  return <AlertDrawerSurfaceHeader edge={edge} {...props} />
+  return <alertDrawerSurface.Header edge={edge} {...props} />
 }
 
 /** Footer action bar rendering confirmation and cancel controls. */
-function AdaptiveAlertDialogFooter({
+export function AdaptiveAlertDialogFooter({
   className,
   ...props
 }: AdaptiveAlertDialogFooterProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
+  const { surface, edge, sheetSurface } = useAlertDialogPartContext(
     "AdaptiveAlertDialogFooter",
   )
-  const { sheetSurface } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogFooter",
-  )
-
   if (surface === "alert-dialog") {
     return (
       <AlertDialogFooter
@@ -1012,30 +788,25 @@ function AdaptiveAlertDialogFooter({
       />
     )
   }
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetFooter = sheetSurface.Footer
-    return (
-      <SheetFooter
-        edge={edge}
-        className={cn("flex-col-reverse", className)}
-        {...props}
-      />
-    )
-  }
+  const isSheet = surface === "sheet" && sheetSurface !== undefined
+  const Footer = isSheet ? sheetSurface.Footer : alertDrawerSurface.Footer
   return (
-    <AlertDrawerSurfaceFooter edge={edge} className={className} {...props} />
+    <Footer
+      edge={edge}
+      className={isSheet ? cn("flex-col-reverse", className) : className}
+      {...props}
+    />
   )
 }
 
 /** Optional leading media/icon slot inside `<AdaptiveAlertDialogHeader>`. */
-function AdaptiveAlertDialogMedia({
+export function AdaptiveAlertDialogMedia({
   className,
   ...props
 }: AdaptiveAlertDialogMediaProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
+  const { surface, edge } = useAlertDialogPartContext(
     "AdaptiveAlertDialogMedia",
   )
-
   return (
     <AlertDialogMedia
       data-surface={surface}
@@ -1051,170 +822,45 @@ function AdaptiveAlertDialogMedia({
 }
 
 /** Accessible dialog heading wired to `aria-labelledby`. */
-function AdaptiveAlertDialogTitle({
-  className,
-  id,
-  render,
-  ref,
-  ...props
-}: AdaptiveAlertDialogTitleProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
-    "AdaptiveAlertDialogTitle",
-  )
-  const { sheetSurface } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogTitle",
-  )
-
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLHeadingElement>({ render, id, ref })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const resolvedId = render === undefined ? id : syncedId
-  const resolvedClassName = resolveEmptyStateClassName(className)
-
-  if (surface === "alert-dialog") {
-    return (
-      <AlertDialogTitle
-        data-surface="alert-dialog"
-        {...props}
-        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-        {...(resolvedClassName !== undefined
-          ? { className: resolvedClassName }
-          : {})}
-        render={effectiveRender}
-        ref={mergedRef}
-      />
-    )
-  }
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetTitle = sheetSurface.Title
-    return (
-      <SheetTitle
-        edge={edge}
-        id={id}
-        render={render as OverlaySurfaceRenderProp | undefined}
-        ref={ref}
-        {...(resolvedClassName !== undefined
-          ? { className: resolvedClassName }
-          : {})}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Title"]>[0],
-          "edge" | "id" | "render" | "ref" | "className"
-        >)}
-      />
-    )
-  }
+export function AdaptiveAlertDialogTitle(props: AdaptiveAlertDialogTitleProps) {
   return (
-    <AlertDrawerSurfaceTitle
-      edge={edge}
-      id={id}
-      render={render}
-      ref={ref}
-      className={className}
+    <AdaptiveAlertTextPart<HTMLHeadingElement, AdaptiveAlertDialogTitleProps>
+      surfacePart="Title"
+      partName="AdaptiveAlertDialogTitle"
+      NativeComponent={AlertDialogTitle}
       {...props}
     />
   )
 }
 
 /** Accessible dialog description wired to `aria-describedby`. */
-function AdaptiveAlertDialogDescription({
-  className,
-  id,
-  render,
-  ref,
-  ...props
-}: AdaptiveAlertDialogDescriptionProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
-    "AdaptiveAlertDialogDescription",
-  )
-  const { sheetSurface } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogDescription",
-  )
-
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLParagraphElement>({ render, id, ref })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const resolvedId = render === undefined ? id : syncedId
-  const resolvedClassName = resolveEmptyStateClassName(className)
-
-  if (surface === "alert-dialog") {
-    return (
-      <AlertDialogDescription
-        data-surface="alert-dialog"
-        {...props}
-        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-        {...(resolvedClassName !== undefined
-          ? { className: resolvedClassName }
-          : {})}
-        render={effectiveRender}
-        ref={mergedRef}
-      />
-    )
-  }
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetDescription = sheetSurface.Description
-    return (
-      <SheetDescription
-        edge={edge}
-        id={id}
-        render={render as OverlaySurfaceRenderProp | undefined}
-        ref={ref}
-        {...(resolvedClassName !== undefined
-          ? { className: resolvedClassName }
-          : {})}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Description"]>[0],
-          "edge" | "id" | "render" | "ref" | "className"
-        >)}
-      />
-    )
-  }
+export function AdaptiveAlertDialogDescription(
+  props: AdaptiveAlertDialogDescriptionProps,
+) {
   return (
-    <AlertDrawerSurfaceDescription
-      edge={edge}
-      id={id}
-      render={render}
-      ref={ref}
-      className={className}
+    <AdaptiveAlertTextPart<
+      HTMLParagraphElement,
+      AdaptiveAlertDialogDescriptionProps
+    >
+      surfacePart="Description"
+      partName="AdaptiveAlertDialogDescription"
+      NativeComponent={AlertDialogDescription}
       {...props}
     />
   )
 }
 
 /** Primary confirmation action button tracked for alert-dialog focus fallback. */
-function AdaptiveAlertDialogAction({
+export function AdaptiveAlertDialogAction({
   className,
   disabled,
   ref,
   ...props
 }: AdaptiveAlertDialogActionProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
+  const { surface, edge } = useAlertDialogPartContext(
     "AdaptiveAlertDialogAction",
   )
-  const focusContext = use(AlertDialogFocusContext)
-  const nodeRef = useRef<HTMLElement | null>(null)
-
-  const attachActionRef = useCallback(
-    (node: HTMLElement | null) => {
-      focusContext?.setActionElement(node, nodeRef.current)
-      nodeRef.current = node
-    },
-    [focusContext],
-  )
-
-  const mergedRef = useMergedRefs(attachActionRef, ref)
-  const resolvedClassName =
-    typeof className === "function"
-      ? className({ disabled: Boolean(disabled) })
-      : className
-  const actionClassProps =
-    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
-
+  const mergedRef = useAlertFocusRef("action", ref)
   return (
     <AlertDialogAction
       ref={mergedRef}
@@ -1222,43 +868,24 @@ function AdaptiveAlertDialogAction({
       data-edge={edge}
       disabled={disabled}
       {...props}
-      {...actionClassProps}
+      {...resolveDisabledClassProp(className, disabled)}
     />
   )
 }
 
 /** Cancel/dismiss button tracked for default initial focus inside `<AdaptiveAlertDialogContent>`. */
-function AdaptiveAlertDialogCancel({
+export function AdaptiveAlertDialogCancel({
   variant = "outline",
   size = "default",
   className,
   ref,
   ...props
 }: AdaptiveAlertDialogCancelProps) {
-  const { surface, edge } = useAlertDialogSurfaceContext(
+  const { surface, edge, sheetSurface } = useAlertDialogPartContext(
     "AdaptiveAlertDialogCancel",
   )
-  const { sheetSurface } = useAlertDialogRuntimeContext(
-    "AdaptiveAlertDialogCancel",
-  )
-  const focusContext = use(AlertDialogFocusContext)
-  const nodeRef = useRef<HTMLElement | null>(null)
-
-  const attachCancelRef = useCallback(
-    (node: HTMLElement | null) => {
-      focusContext?.setCancelElement(node, nodeRef.current)
-      nodeRef.current = node
-    },
-    [focusContext],
-  )
-
-  const mergedRef = useMergedRefs(attachCancelRef, ref)
-  const resolvedClassName =
-    typeof className === "function"
-      ? className({ disabled: Boolean(props.disabled) })
-      : className
-  const cancelClassProps =
-    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
+  const mergedRef = useAlertFocusRef("cancel", ref)
+  const cancelClassProps = resolveDisabledClassProp(className, props.disabled)
 
   if (surface === "alert-dialog") {
     return (
@@ -1273,24 +900,13 @@ function AdaptiveAlertDialogCancel({
     )
   }
 
-  if (surface === "sheet" && sheetSurface !== undefined) {
-    const SheetClose = sheetSurface.Close
-    return (
-      <SheetClose
-        edge={edge}
-        ref={mergedRef}
-        render={<Button variant={variant} size={size} />}
-        {...(props as Omit<
-          Parameters<OverlaySheetSurfaceAdapter["Close"]>[0],
-          "edge" | "ref" | "render" | "className"
-        >)}
-        {...cancelClassProps}
-      />
-    )
-  }
-
+  const Close = getAdaptedSurface(surface, sheetSurface).Close as ComponentType<
+    AdaptedEdgeTextProps<
+      Omit<AdaptiveAlertDialogCancelProps, "variant" | "size">
+    >
+  >
   return (
-    <AlertDrawerSurfaceClose
+    <Close
       edge={edge}
       ref={mergedRef}
       render={<Button variant={variant} size={size} />}
@@ -1298,17 +914,4 @@ function AdaptiveAlertDialogCancel({
       {...cancelClassProps}
     />
   )
-}
-
-export {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogMedia,
-  AdaptiveAlertDialogTitle,
-  AdaptiveAlertDialogTrigger,
 }
