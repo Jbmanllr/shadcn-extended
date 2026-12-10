@@ -46,26 +46,16 @@ import type {
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
+import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
 import { NavListDemo } from "../../../registry/shadcn/examples/navigation/nav-list-demo"
 import { NavbarDemo } from "../../../registry/shadcn/examples/navigation/navbar-demo"
-import { AdaptiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/adaptive-action-bar-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/alert-drawer-demo"
 import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
 import { DrilldownDemo } from "../../../registry/shadcn/examples/overlays/drilldown-demo"
-import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
-import { AdaptiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/adaptive-date-time-picker-demo"
-import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
-import { AdaptiveComboboxDemo } from "../../../registry/shadcn/examples/pickers/adaptive-combobox-demo"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
-import { AdaptiveCommandDialogDemo } from "../../../registry/shadcn/examples/pickers/adaptive-command-dialog-demo"
-import { AdaptiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/adaptive-date-picker-demo"
-import { AdaptiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/adaptive-date-range-picker-demo"
-import { AdaptiveFacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/adaptive-faceted-filter-demo"
-import { AdaptiveFiltersDemo } from "../../../registry/shadcn/examples/pickers/adaptive-filters-demo"
-import { AdaptiveSelectDemo } from "../../../registry/shadcn/examples/pickers/adaptive-select-demo"
-import { AdaptiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/adaptive-time-picker-demo"
-import { AdaptiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo"
+import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
+import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../setup/axe"
@@ -217,16 +207,8 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
   },
   {
     id: "tier2-heading",
-    heading: "Tier 2 — SaaS Pickers & Menus",
+    heading: "Tier 2 — Pickers & Filters",
     demos: [
-      {
-        id: "demo-adaptive-combobox",
-        title: "AdaptiveCombobox",
-        description:
-          "Single- and multi-select combobox with inline input or button triggers, Staged Draft commits, and filtered remote-style lists.",
-        surfaces: "Combobox · Drawer · Sheet",
-        Demo: AdaptiveComboboxDemo,
-      },
       {
         id: "demo-command-panel",
         title: "CommandPanel",
@@ -234,30 +216,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Standalone embedded command list built on Base UI Autocomplete with accent-insensitive filtering, virtualized items support, and zero overlay dependencies.",
         surfaces: "Embedded",
         Demo: CommandPanelDemo,
-      },
-      {
-        id: "demo-adaptive-command-dialog",
-        title: "AdaptiveCommandDialog",
-        description:
-          "3-way ⌘K command palette overlay with deduplicated keyboard shortcuts and in-place nested sub-pages across Dialog, Drawer, and Sheet.",
-        surfaces: "Dialog · Drawer · Sheet",
-        Demo: AdaptiveCommandDialogDemo,
-      },
-      {
-        id: "demo-adaptive-date-picker",
-        title: "AdaptiveDatePicker",
-        description:
-          "Single-date picker with quick presets and month/year dropdown navigation across Popover, Drawer, and Sheet.",
-        surfaces: "Popover · Drawer · Sheet",
-        Demo: AdaptiveDatePickerDemo,
-      },
-      {
-        id: "demo-adaptive-date-range-picker",
-        title: "AdaptiveDateRangePicker",
-        description:
-          "Date-range picker adapting 2-to-1 months with presets, half-range protection, and mobile Staged Draft commits.",
-        surfaces: "Popover · Drawer · Sheet",
-        Demo: AdaptiveDateRangePickerDemo,
       },
       {
         id: "demo-time-picker",
@@ -269,15 +227,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: TimePickerDemo,
       },
       {
-        id: "demo-adaptive-time-picker",
-        title: "AdaptiveTimePicker",
-        description:
-          "3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with touch-safe focus, swipe-protected staged Columns, Presets, and Now.",
-        surfaces: "Popover · Drawer · Sheet",
-        fullWidth: true,
-        Demo: AdaptiveTimePickerDemo,
-      },
-      {
         id: "demo-time-range-picker",
         title: "TimeRangePicker",
         description:
@@ -285,15 +234,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Popover · Inline · Tabs · Input",
         fullWidth: true,
         Demo: TimeRangePickerDemo,
-      },
-      {
-        id: "demo-adaptive-time-range-picker",
-        title: "AdaptiveTimeRangePicker",
-        description:
-          "3-Surface Wall Time range picker adapting across Popover, Drawer, and Sheet with 44 px PickerTabs, List duration hints, and allowOvernight +1d.",
-        surfaces: "Popover · Drawer · Sheet · Tabs",
-        fullWidth: true,
-        Demo: AdaptiveTimeRangePickerDemo,
       },
       {
         id: "demo-date-time-picker",
@@ -305,23 +245,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: DateTimePickerDemo,
       },
       {
-        id: "demo-adaptive-date-time-picker",
-        title: "AdaptiveDateTimePicker",
-        description:
-          "3-Surface Date & Time picker with pure-CSS 0 px AdaptiveDateTimePickerTabs, America/New_York DST disambiguation, and min/max bounds.",
-        surfaces: "Popover · Drawer · Sheet",
-        fullWidth: true,
-        Demo: AdaptiveDateTimePickerDemo,
-      },
-      {
-        id: "demo-adaptive-select",
-        title: "AdaptiveSelect",
-        description:
-          "Adaptive select for long lists and rich option rows with native HTML form submission across Select, Drawer, and Sheet.",
-        surfaces: "Select · Drawer · Sheet",
-        Demo: AdaptiveSelectDemo,
-      },
-      {
         id: "demo-faceted-filter",
         title: "FacetedFilter",
         description:
@@ -330,36 +253,20 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         fullWidth: true,
         Demo: FacetedFilterDemo,
       },
-      {
-        id: "demo-adaptive-faceted-filter",
-        title: "AdaptiveFacetedFilter",
-        description:
-          "Standalone faceted filter with searchable multi-select, single-select, and compact trigger count badges across Popover, Drawer, and Sheet.",
-        surfaces: "Popover · Drawer · Sheet",
-        Demo: AdaptiveFacetedFilterDemo,
-      },
-      {
-        id: "demo-adaptive-filters",
-        title: "AdaptiveFilters",
-        description:
-          "Multi-facet filter hub adapting across an inline bar, nested mobile Drawers, and Sheet drill-down with atomic Staged Draft commits.",
-        surfaces: "Bar · Drawer · Sheet",
-        Demo: AdaptiveFiltersDemo,
-      },
     ],
   },
   {
     id: "tier3-heading",
-    heading: "Tier 3 — Specialized, Contextual & Hybrid Touch Components",
+    heading: "Tier 3 — Navigation & Contextual Bars",
     demos: [
       {
-        id: "demo-adaptive-action-bar",
-        title: "AdaptiveActionBar",
+        id: "demo-action-bar",
+        title: "ActionBar",
         description:
-          "Bulk-selection toolbar with an adaptive Overflow menu and opt-in non-modal Drawer or Sheet presets on smaller Breakpoints.",
-        surfaces: "Bar · Drawer · Sheet · Overflow",
+          "Overlay-free floating selection toolbar with roving keyboard navigation, LIFO Escape dismissal, and composable Adaptive overflow menus.",
+        surfaces: "Toolbar · Composable",
         fullWidth: true,
-        Demo: AdaptiveActionBarDemo,
+        Demo: ActionBarDemo,
       },
       {
         id: "demo-navbar",
@@ -412,7 +319,7 @@ function ShowcaseStatusBar() {
       <Badge variant="outline" data-testid="showcase-input-capability">
         Input Capability: {inputCapability}
       </Badge>
-      <Badge variant="secondary" data-testid="showcase-sheet-surface">
+      <Badge variant="secondary" data-testid="showcase-default-surface">
         Inherited default: {sheetResolved.surface}
         {"edge" in sheetResolved ? ` (${sheetResolved.edge})` : ""}
       </Badge>
@@ -510,7 +417,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 25 registry demos.
+            Stock base-nova root smoke fixture across all 15 registry demos.
           </p>
         </header>
 
@@ -575,8 +482,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 25-demo showcase smoke fixture", () => {
-  it("mounts all 25 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 15-demo showcase smoke fixture", () => {
+  it("mounts all 15 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -596,7 +503,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(25)
+    ).toHaveLength(15)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -616,21 +523,6 @@ describe("Root 25-demo showcase smoke fixture", () => {
       .element(page.getByRole("alertdialog", { name: "Revoke signing key?" }))
       .not.toBeInTheDocument()
 
-    const commandSection = page.getByRole("region", {
-      name: "AdaptiveCommandDialog",
-      exact: true,
-    })
-    await commandSection
-      .getByRole("button", { name: /Open Command Palette/i })
-      .click()
-    await expect
-      .element(page.getByRole("dialog", { name: "Command Palette" }))
-      .toHaveAttribute("data-surface", "dialog")
-    await userEvent.keyboard("{Escape}")
-    await expect
-      .element(page.getByRole("dialog", { name: "Command Palette" }))
-      .not.toBeInTheDocument()
-
     const facetedFilterSection = page.getByRole("region", {
       name: "FacetedFilter",
     })
@@ -643,11 +535,12 @@ describe("Root 25-demo showcase smoke fixture", () => {
       .element(page.getByRole("heading", { name: "Filter by status" }))
       .not.toBeInTheDocument()
 
-    const filtersSection = page.getByRole("region", {
-      name: "AdaptiveFilters",
+    const actionBarSection = page.getByRole("region", {
+      name: "ActionBar",
+      exact: true,
     })
     await expect
-      .element(filtersSection.getByRole("button", { name: /Status/i }))
+      .element(actionBarSection.getByText("Q4 Launch Plan"))
       .toBeVisible()
 
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -668,47 +561,20 @@ describe("Root 25-demo showcase smoke fixture", () => {
       .getByRole("combobox", { name: "ResponsiveProvider preset" })
       .click()
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
-
-    await page.viewport(768, 900)
-    const datePickerSection = page.getByRole("region", {
-      name: "AdaptiveDatePicker",
-      exact: true,
-    })
-    await datePickerSection
-      .getByRole("button", { name: /Pick a date/i })
-      .click()
-    const leftSheet = page.getByRole("dialog", { name: "Schedule date" })
-    await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
-    await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
-    await userEvent.keyboard("{Escape}")
-    await expect.element(leftSheet).not.toBeInTheDocument()
+    await expect
+      .element(page.getByTestId("showcase-default-surface"))
+      .toHaveTextContent("Inherited default: sheet (left)")
 
     await page.viewport(390, 844)
-    await datePickerSection
-      .getByRole("button", { name: /Pick a date/i })
-      .click()
-    const topDrawer = page.getByRole("dialog", { name: "Schedule date" })
-    await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
-    await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
+    await expect
+      .element(page.getByTestId("showcase-breakpoint"))
+      .toHaveTextContent("Breakpoint: base")
+    await expect
+      .element(page.getByTestId("showcase-default-surface"))
+      .toHaveTextContent("Inherited default: drawer (top)")
 
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
-
-    await userEvent.keyboard("{Escape}")
-    await expect.element(topDrawer).not.toBeInTheDocument()
-
-    const filtersSection = page.getByRole("region", {
-      name: "AdaptiveFilters",
-    })
-    await filtersSection.getByRole("button", { name: /^Filters\b/i }).click()
-    const filtersDrawer = page.getByRole("dialog", { name: "Filters" })
-    await expect
-      .element(filtersDrawer)
-      .toHaveAttribute("data-surface", "drawer")
-    await filtersDrawer.getByRole("button", { name: "Cancel" }).click()
-    await expect
-      .poll(() => document.querySelector('[role="dialog"]'))
-      .toBeNull()
 
     await page
       .getByRole("combobox", { name: "ResponsiveProvider preset" })
@@ -733,7 +599,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 25 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 15 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -878,7 +744,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
     const view = await render(<ShowcaseSmokeApp />)
 
     await expect
-      .element(page.getByTestId("showcase-sheet-surface"))
+      .element(page.getByTestId("showcase-default-surface"))
       .toHaveTextContent("Inherited default: sheet (right)")
 
     const commandCard = document.querySelector(
@@ -904,7 +770,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
         .getByRole("option", { name: "Top Drawer / Left Sheet" })
         .click()
       await expect
-        .element(page.getByTestId("showcase-sheet-surface"))
+        .element(page.getByTestId("showcase-default-surface"))
         .toHaveTextContent("Inherited default: sheet (left)")
 
       expect(
@@ -919,7 +785,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
         .click()
       await page.getByRole("option", { name: "Always Drawer" }).click()
       await expect
-        .element(page.getByTestId("showcase-sheet-surface"))
+        .element(page.getByTestId("showcase-default-surface"))
         .toHaveTextContent("Inherited default: drawer (bottom)")
       expect(commandCardMutations).toBe(0)
 

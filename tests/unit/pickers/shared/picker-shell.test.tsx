@@ -50,13 +50,6 @@ import {
   type PickerShellState,
 } from "@/components/ui/picker-shell"
 import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
-import {
-  areOverlayOptionsEqual,
-  createTimeViewInitialFocusTarget,
-  getTimeViewFocusSelectors,
-  useStabilizedOverlayOptions,
-  useStabilizedResponsiveInput,
-} from "@/lib/picker-overlay-helpers"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -1216,82 +1209,5 @@ describe("PickerShell & PickerFormField", () => {
     expect(capturedOverlay!.modal).toBe("trap-focus")
     expect(capturedOverlay!.edge).toBe("bottom")
     expect(typeof capturedOverlay!.onOpenChange).toBe("function")
-  })
-
-  it("exposes relocated pure picker focus and stabilization helpers from picker-overlay-helpers", () => {
-    expect(getTimeViewFocusSelectors("time-picker", true)[0]).toContain(
-      '[data-slot="time-picker-input"]',
-    )
-    expect(getTimeViewFocusSelectors("time-picker", false)[0]).not.toContain(
-      "time-picker-input",
-    )
-
-    const target = { id: "slot-0" } as unknown as HTMLElement
-    const selectors: string[] = []
-    const popup = {
-      querySelector: vi.fn((sel: string) => {
-        selectors.push(sel)
-        return target
-      }),
-    } as unknown as HTMLDivElement
-
-    const finder = createTimeViewInitialFocusTarget("custom-time")
-    expect(finder(null)).toBeNull()
-    expect(finder(popup)).toBe(target)
-    expect(selectors[0]).toContain('[data-slot="custom-time-input"]')
-
-    const tabTarget = { id: "tab-opt" } as unknown as HTMLElement
-    const resolveInTabs = vi.fn(() => tabTarget)
-    const tabbedFinder = createTimeViewInitialFocusTarget("custom-range", {
-      includeInput: false,
-      resolveInTabs,
-    })
-    expect(tabbedFinder(popup)).toBe(tabTarget)
-    expect(resolveInTabs).toHaveBeenCalledWith(
-      popup,
-      expect.not.stringContaining("custom-range-input"),
-    )
-
-    expect(areOverlayOptionsEqual(undefined, undefined)).toBe(true)
-    expect(
-      areOverlayOptionsEqual(
-        { showSwipeHandle: true, snapPoints: [0.5, 1] },
-        { showSwipeHandle: true, snapPoints: [0.5, 1] },
-      ),
-    ).toBe(true)
-    expect(
-      areOverlayOptionsEqual(
-        { showSwipeHandle: true, snapPoints: [0.5, 1] },
-        { showSwipeHandle: true, snapPoints: [0.5, 0.9] },
-      ),
-    ).toBe(false)
-    expect(
-      areOverlayOptionsEqual(
-        { showSwipeHandle: true, disablePointerDismissal: false },
-        { disablePointerDismissal: false, showSwipeHandle: true },
-      ),
-    ).toBe(false)
-
-    let capturedResponsive: unknown = null
-    let capturedOptions: unknown = null
-    function HelpersProbe() {
-      capturedResponsive = useStabilizedResponsiveInput({
-        base: "drawer",
-        lg: "popover",
-      })
-      capturedOptions = useStabilizedOverlayOptions({
-        showSwipeHandle: true,
-        snapPoints: [0.5, 1],
-      })
-      return null
-    }
-    renderToString(<HelpersProbe />)
-    expect(capturedResponsive).toEqual({ base: "drawer", lg: "popover" })
-    expect(Object.isFrozen(capturedResponsive)).toBe(true)
-    expect(capturedOptions).toEqual({
-      showSwipeHandle: true,
-      snapPoints: [0.5, 1],
-    })
-    expect(Object.isFrozen(capturedOptions)).toBe(true)
   })
 })

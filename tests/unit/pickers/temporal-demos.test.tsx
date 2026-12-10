@@ -1,40 +1,18 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { AdaptiveDatePickerDemo } from "../../../registry/shadcn/examples/pickers/adaptive-date-picker-demo"
-import { AdaptiveDateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/adaptive-date-range-picker-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
-import { AdaptiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/adaptive-date-time-picker-demo"
-import { AdaptiveTimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/adaptive-time-picker-demo"
-import { AdaptiveTimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-range-picker-demo"
 
 const TEMPORAL_DEMO_COMPONENTS = [
-  ["AdaptiveDatePickerDemo", AdaptiveDatePickerDemo],
-  ["AdaptiveDateRangePickerDemo", AdaptiveDateRangePickerDemo],
   ["TimePickerDemo", TimePickerDemo],
-  ["AdaptiveTimePickerDemo", AdaptiveTimePickerDemo],
   ["TimeRangePickerDemo", TimeRangePickerDemo],
-  ["AdaptiveTimeRangePickerDemo", AdaptiveTimeRangePickerDemo],
   ["DateTimePickerDemo", DateTimePickerDemo],
-  ["AdaptiveDateTimePickerDemo", AdaptiveDateTimePickerDemo],
 ] as const
 
 describe("Temporal showcase demos (SSR behavioral invariants)", () => {
-  it("adds aria-hidden='true' to decorative CalendarIcons in AdaptiveDatePickerDemo and AdaptiveDateRangePickerDemo", () => {
-    for (const Demo of [
-      AdaptiveDatePickerDemo,
-      AdaptiveDateRangePickerDemo,
-    ] as const) {
-      const html = renderToString(<Demo />)
-      const iconTag = html.match(/<svg[^>]*data-icon="inline-start"[^>]*>/)?.[0]
-      expect(iconTag).toBeDefined()
-      expect(iconTag).toContain('aria-hidden="true"')
-    }
-  })
-
-  it("keeps all 8 temporal demo headings at h4+, emits zero data-testid, and renders deterministically across SSR passes", () => {
+  it("keeps all 3 temporal demo headings at h4+, emits zero data-testid, and renders deterministically across SSR passes", () => {
     for (const [name, Demo] of TEMPORAL_DEMO_COMPONENTS) {
       const firstPass = renderToString(<Demo />)
       const secondPass = renderToString(<Demo />)
@@ -87,23 +65,7 @@ describe("Temporal showcase demos (SSR behavioral invariants)", () => {
     expect(html).toContain('value="2026-06-18T14:00:00-04:00"')
   })
 
-  it("renders staged dismiss-policy pickers in AdaptiveTimePickerDemo and dual form proxies plus bounded inline slots in TimeRangePickerDemo", () => {
-    const rtpHtml = renderToString(<AdaptiveTimePickerDemo />).replaceAll(
-      "<!-- -->",
-      "",
-    )
-    expect(rtpHtml).toContain("Staged Dismiss Policies")
-    expect(rtpHtml).toContain("commit: 11:00")
-    expect(rtpHtml).toContain("prevent: 15:30")
-    const rtpTriggerValues = Array.from(
-      rtpHtml.matchAll(
-        /<span[^>]*data-slot="time-picker-value"[^>]*>([^<]+)<\/span>/g,
-      ),
-      (m) => m[1],
-    )
-    expect(rtpTriggerValues).toContain("11:00")
-    expect(rtpTriggerValues).toContain("15:30")
-
+  it("renders dual form proxies plus bounded inline slots in TimeRangePickerDemo", () => {
     const trpHtml = renderToString(<TimeRangePickerDemo />).replaceAll(
       "<!-- -->",
       "",

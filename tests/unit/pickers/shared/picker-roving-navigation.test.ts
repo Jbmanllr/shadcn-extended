@@ -732,7 +732,7 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
       attrs: { role: "option", "aria-selected": "true" },
     })
 
-    // Standard AdaptiveSelect mode: disabling or unmounting active item promotes preferred selected option
+    // Standard listbox mode: disabling or unmounting active item promotes preferred selected option
     const listboxContainer = createMockContainer(() => [opt1, opt3])
     const promoted = ensureValidActiveOption(store, listboxContainer, "opt-2", {
       reason: "disabled",
@@ -882,7 +882,7 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
     let activeEl: MockRovingItem | null = items[0] ?? null
     const store = createActiveOptionStore("a")
 
-    // 1. AdaptiveSelect mode: horizontalKeys: "ignore" leaves ArrowLeft/ArrowRight unprevented
+    // 1. Listbox mode: horizontalKeys: "ignore" leaves ArrowLeft/ArrowRight unprevented
     const leftIgnored = createMockKeyEvent("ArrowLeft")
     const rightIgnored = createMockKeyEvent("ArrowRight")
     expect(

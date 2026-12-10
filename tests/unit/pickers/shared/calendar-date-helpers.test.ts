@@ -22,12 +22,6 @@ import {
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
-import {
-  formatDateFormValue,
-  formatDateRangeValue,
-  resolveDatePresetMonth,
-  resolveDateRangePresetMonth,
-} from "@/lib/date-picker-helpers"
 import { areDatesEqual } from "@/lib/selection-commit-core"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -154,7 +148,7 @@ describe("calendar-date-helpers", () => {
     expect(withoutWeekdayFmt.format(sample)).toBe("July 15, 2026")
   })
 
-  it("guards invalid Date and invalid timeZone inputs in formatDateValue and formatDateRangeValue without throwing RangeError", () => {
+  it("guards invalid Date and invalid timeZone inputs in formatDateValue without throwing RangeError", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const invalid = new Date(Number.NaN)
     const valid = new Date("2026-07-15T23:30:00.000Z")
@@ -178,35 +172,6 @@ describe("calendar-date-helpers", () => {
     ).toBe(
       new Intl.DateTimeFormat("en-US", { dateStyle: "short" }).format(valid),
     )
-
-    expect(
-      formatDateRangeValue(
-        { from: invalid, to: valid },
-        { locale: "en-US", timeZone: "UTC" },
-      ),
-    ).toBe("")
-    expect(
-      formatDateRangeValue(
-        { from: valid, to: invalid },
-        { locale: "en-US", timeZone: "UTC" },
-      ),
-    ).toBe(
-      new Intl.DateTimeFormat("en-US", {
-        dateStyle: "medium",
-        timeZone: "UTC",
-      }).format(valid),
-    )
-    expect(
-      formatDateRangeValue(
-        { from: valid, to: new Date("2026-07-20T23:30:00.000Z") },
-        { locale: "en-US", timeZone: "-00:47" },
-      ),
-    ).toBe(
-      new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).formatRange(
-        valid,
-        new Date("2026-07-20T23:30:00.000Z"),
-      ),
-    )
     expect(warnSpy).toHaveBeenCalled()
   })
 
@@ -229,7 +194,7 @@ describe("calendar-date-helpers", () => {
     expect(fromInvalidTz.getHours()).toBe(0)
   })
 
-  it("re-zones UTC instants in resolvedTimeZone before startOfMonth across startOfMonthInTimeZone and preset month helpers", () => {
+  it("re-zones UTC instants in resolvedTimeZone before startOfMonth in startOfMonthInTimeZone", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
 
     // 2026-12-01T00:00:00.000Z is Dec 1 09:00 in Asia/Tokyo and Nov 30 19:00 in America/New_York
@@ -251,47 +216,6 @@ describe("calendar-date-helpers", () => {
 
     expect(
       startOfMonthInTimeZone(new Date(Number.NaN), "Asia/Tokyo"),
-    ).toBeUndefined()
-
-    const singlePresetTokyo = resolveDatePresetMonth(boundaryInstant, {
-      timeZone: "Asia/Tokyo",
-    })
-    expect(singlePresetTokyo).toBeInstanceOf(TZDate)
-    expect(singlePresetTokyo?.getMonth()).toBe(11)
-
-    const singlePresetNy = resolveDatePresetMonth(boundaryInstant, {
-      timeZone: "America/New_York",
-    })
-    expect(singlePresetNy).toBeInstanceOf(TZDate)
-    expect(singlePresetNy?.getMonth()).toBe(10)
-
-    expect(
-      resolveDatePresetMonth(new Date(Number.NaN), { timeZone: "Asia/Tokyo" }),
-    ).toBeUndefined()
-
-    // Retroactive same-month range in Asia/Tokyo (Dec 1 -> Dec 5) aligns to [Nov, Dec] when numberOfMonths=2
-    const rangePresetTokyo = resolveDateRangePresetMonth(
-      {
-        from: new Date("2026-12-01T00:00:00.000Z"),
-        to: new Date("2026-12-05T00:00:00.000Z"),
-      },
-      {
-        numberOfMonths: 2,
-        today: new Date("2026-12-10T00:00:00.000Z"),
-        timeZone: "Asia/Tokyo",
-      },
-    )
-    expect(rangePresetTokyo).toBeInstanceOf(TZDate)
-    expect(rangePresetTokyo?.getMonth()).toBe(10)
-
-    expect(
-      resolveDateRangePresetMonth(
-        {
-          from: new Date(Number.NaN),
-          to: new Date("2026-12-05T00:00:00.000Z"),
-        },
-        { numberOfMonths: 2, timeZone: "Asia/Tokyo" },
-      ),
     ).toBeUndefined()
   })
 
@@ -626,199 +550,13 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
     },
   )
 
-  it(
-    "exports resolveCivilDateInTimeZone and keeps resolveDateRangePresetMonth host-TZ-deterministic across DST folds, spring-forward midnights, and year rollovers without direct date-fns",
-    { timeout: 20_000 },
-    async () => {
-      // Direct resolveCivilDateInTimeZone contract
-      const havanaFold = resolveCivilDateInTimeZone(
-        2026,
-        11,
-        1,
-        "America/Havana",
-      )
-      expect(havanaFold).toBeInstanceOf(TZDate)
-      expect((havanaFold as TZDate).timeZone).toBe("America/Havana")
-      expect(havanaFold.toISOString()).toBe("2026-11-01T00:00:00.000-04:00")
-      expect(havanaFold.getTime()).toBe(Date.parse("2026-11-01T04:00:00.000Z"))
-
-      // Year rollover on retroactive January range (2026-01 -> 2025-12)
-      const janRollover = resolveDateRangePresetMonth(
-        {
-          from: new Date("2026-01-05T12:00:00.000Z"),
-          to: new Date("2026-01-15T12:00:00.000Z"),
-        },
-        {
-          numberOfMonths: 2,
-          today: new Date("2026-01-20T12:00:00.000Z"),
-          timeZone: "UTC",
-        },
-      )
-      expect(janRollover?.getTime()).toBe(
-        Date.parse("2025-12-01T00:00:00.000Z"),
-      )
-
-      // America/Asuncion midnight spring-forward (2023-10-01 00:00 -> 01:00):
-      // stepping back one month must land on 2023-09-01 00:00 (zero 01:00 drift)
-      const asuncionPrev = resolveDateRangePresetMonth(
-        {
-          from: new Date("2023-10-05T12:00:00.000Z"),
-          to: new Date("2023-10-15T12:00:00.000Z"),
-        },
-        {
-          numberOfMonths: 2,
-          today: new Date("2023-10-15T12:00:00.000Z"),
-          timeZone: "America/Asuncion",
-        },
-      )
-      expect(asuncionPrev).toBeInstanceOf(TZDate)
-      expect(asuncionPrev?.getHours()).toBe(0)
-      expect(asuncionPrev?.getFullYear()).toBe(2023)
-      expect(asuncionPrev?.getMonth()).toBe(8)
-      expect(asuncionPrev?.getDate()).toBe(1)
-
-      // Zero direct date-fns imports in date-picker-helpers.ts & date-picker-base.manifest.json
-      const helpersSource = fs.readFileSync(
-        path.join(ROOT_DIR, "registry/core/lib/date-picker-helpers.ts"),
-        "utf8",
-      )
-      expect(helpersSource).not.toMatch(/from\s+["']date-fns/)
-      const datePickerBaseManifest = JSON.parse(
-        fs.readFileSync(
-          path.join(
-            ROOT_DIR,
-            "registry/shadcn/ui/pickers/date/date-picker-base.manifest.json",
-          ),
-          "utf8",
-        ),
-      ) as { readonly dependencies?: readonly string[] }
-      expect(
-        (datePickerBaseManifest.dependencies ?? []).some((dep) =>
-          dep.startsWith("date-fns"),
-        ),
-      ).toBe(false)
-
-      // Subprocess host-TZ matrix: America/Havana fall-back fold 2026-11-01 across UTC, LA, Lord Howe
-      const hostTimeZones = [
-        "UTC",
-        "America/Los_Angeles",
-        "Australia/Lord_Howe",
-      ] as const
-      const tmpDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "shadcn-date-range-preset-tz-"),
-      )
-      try {
-        const runtimeSourcePath = path.join(
-          ROOT_DIR,
-          "registry/core/lib/runtime/runtime-primitives.ts",
-        )
-        const dstDistPath = path.join(ROOT_DIR, "packages/time/dist/dst.js")
-        const calSourcePath = path.join(
-          ROOT_DIR,
-          "registry/core/lib/pickers/calendar-date-helpers.ts",
-        )
-        const dpSourcePath = path.join(
-          ROOT_DIR,
-          "registry/core/lib/date-picker-helpers.ts",
-        )
-
-        const runtimeOut = path.join(tmpDir, "runtime-primitives.mjs")
-        const calOut = path.join(tmpDir, "calendar-date-helpers.mjs")
-        const dpOut = path.join(tmpDir, "date-picker-helpers.mjs")
-
-        const transpileToEsm = (srcPath: string) =>
-          ts.transpileModule(fs.readFileSync(srcPath, "utf8"), {
-            fileName: srcPath,
-            compilerOptions: {
-              module: ts.ModuleKind.ESNext,
-              target: ts.ScriptTarget.ES2022,
-            },
-          }).outputText
-
-        const resolveSpecUrl = (spec: string) => {
-          if (spec === "@/lib/runtime-primitives") {
-            return pathToFileURL(runtimeOut).href
-          }
-          if (spec === "@systheme/time/dst") {
-            return pathToFileURL(dstDistPath).href
-          }
-          if (spec === "@/lib/calendar-date-helpers") {
-            return pathToFileURL(calOut).href
-          }
-          const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })
-          return pathToFileURL(resolved).href
-        }
-        const rewriteImports = (code: string) =>
-          code.replace(
-            /from\s+["']([^"']+)["']/g,
-            (_match, spec: string) =>
-              `from ${JSON.stringify(resolveSpecUrl(spec))}`,
-          )
-
-        fs.writeFileSync(runtimeOut, transpileToEsm(runtimeSourcePath), "utf8")
-        fs.writeFileSync(
-          calOut,
-          rewriteImports(transpileToEsm(calSourcePath)),
-          "utf8",
-        )
-        fs.writeFileSync(
-          dpOut,
-          rewriteImports(transpileToEsm(dpSourcePath)),
-          "utf8",
-        )
-
-        const runnerPath = path.join(tmpDir, "runner.mjs")
-        fs.writeFileSync(
-          runnerPath,
-          `
-import { resolveDateRangePresetMonth } from ${JSON.stringify(pathToFileURL(dpOut).href)};
-const singleMonthFold = resolveDateRangePresetMonth(
-  { from: new Date("2026-11-15T12:00:00.000Z"), to: new Date("2026-11-20T12:00:00.000Z") },
-  { numberOfMonths: 1, today: new Date("2026-11-20T12:00:00.000Z"), timeZone: "America/Havana" },
-);
-const retroactiveFold = resolveDateRangePresetMonth(
-  { from: new Date("2026-12-01T12:00:00.000Z"), to: new Date("2026-12-15T12:00:00.000Z") },
-  { numberOfMonths: 2, today: new Date("2026-12-15T12:00:00.000Z"), timeZone: "America/Havana" },
-);
-process.stdout.write(JSON.stringify({
-  singleMonthEpoch: singleMonthFold?.getTime() ?? null,
-  retroactiveEpoch: retroactiveFold?.getTime() ?? null,
-}));
-`,
-          "utf8",
-        )
-
-        const outputs = await Promise.all(
-          hostTimeZones.map(async (hostTz) => {
-            const { stdout } = await execFileAsync(
-              process.execPath,
-              [runnerPath],
-              { env: { ...process.env, TZ: hostTz } },
-            )
-            return {
-              hostTz,
-              data: JSON.parse(stdout) as {
-                readonly singleMonthEpoch: number | null
-                readonly retroactiveEpoch: number | null
-              },
-            }
-          }),
-        )
-
-        const expectedFoldEpoch = Date.parse("2026-11-01T04:00:00.000Z")
-        for (const { hostTz, data } of outputs) {
-          expect(data.singleMonthEpoch, `TZ=${hostTz} singleMonth`).toBe(
-            expectedFoldEpoch,
-          )
-          expect(data.retroactiveEpoch, `TZ=${hostTz} retroactive`).toBe(
-            expectedFoldEpoch,
-          )
-        }
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true })
-      }
-    },
-  )
+  it("exports resolveCivilDateInTimeZone with DST-fold accuracy", () => {
+    const havanaFold = resolveCivilDateInTimeZone(2026, 11, 1, "America/Havana")
+    expect(havanaFold).toBeInstanceOf(TZDate)
+    expect((havanaFold as TZDate).timeZone).toBe("America/Havana")
+    expect(havanaFold.toISOString()).toBe("2026-11-01T00:00:00.000-04:00")
+    expect(havanaFold.getTime()).toBe(Date.parse("2026-11-01T04:00:00.000Z"))
+  })
 
   it("invalidates implicit host-timezone formatter cache on process.env.TZ mutations and OS offset changes with zero steady-state allocations (astra:F39)", () => {
     const sample = new Date("2026-07-15T23:30:00.000Z")
@@ -968,15 +706,9 @@ process.stdout.write(JSON.stringify({
     expect(warnSpy).toHaveBeenCalled()
   })
 
-  it("handles valid cross-realm Date instances from node:vm across calendar-date and date-picker helpers (astra:F40)", () => {
+  it("handles valid cross-realm Date instances from node:vm across calendar-date helpers (astra:F40)", () => {
     const vmDate = vm.runInNewContext(
       'new Date("2026-07-15T23:30:00.000Z")',
-    ) as Date
-    const vmEndDate = vm.runInNewContext(
-      'new Date("2026-07-20T12:00:00.000Z")',
-    ) as Date
-    const vmToday = vm.runInNewContext(
-      'new Date("2026-07-25T12:00:00.000Z")',
     ) as Date
     const vmInvalid = vm.runInNewContext("new Date(NaN)") as Date
     const vmOverriddenNaN = vm.runInNewContext(`
@@ -989,25 +721,6 @@ process.stdout.write(JSON.stringify({
     expect(vmDate instanceof Date).toBe(false)
     expect(normalizeValidDate(vmOverriddenNaN)).toBeUndefined()
     expect(formatDateValue(vmOverriddenNaN, { timeZone: "UTC" })).toBe("")
-    expect(formatDateFormValue(vmOverriddenNaN, "iso-date", "UTC")).toBe("")
-
-    expect(formatDateFormValue(vmDate, "iso-date", "Asia/Tokyo")).toBe(
-      "2026-07-16",
-    )
-    expect(formatDateFormValue(vmDate, "iso-date", "America/New_York")).toBe(
-      "2026-07-15",
-    )
-    expect(formatDateFormValue(vmDate, "iso-utc")).toBe(
-      "2026-07-15T23:30:00.000Z",
-    )
-    expect(
-      formatDateFormValue(
-        vmDate,
-        (d, ctx) => `${d instanceof Date}:${ctx.timeZone}:${d.getTime()}`,
-        "UTC",
-      ),
-    ).toBe(`true:UTC:${Date.parse("2026-07-15T23:30:00.000Z")}`)
-    expect(formatDateFormValue(vmInvalid, "iso-date", "UTC")).toBe("")
 
     expect(
       formatDateValue(vmDate, { locale: "en-US", timeZone: "Asia/Tokyo" }),
@@ -1016,20 +729,6 @@ process.stdout.write(JSON.stringify({
         dateStyle: "medium",
         timeZone: "Asia/Tokyo",
       }).format(new Date("2026-07-15T23:30:00.000Z")),
-    )
-    expect(
-      formatDateRangeValue(
-        { from: vmDate, to: vmEndDate },
-        { locale: "en-US", timeZone: "UTC" },
-      ),
-    ).toBe(
-      new Intl.DateTimeFormat("en-US", {
-        dateStyle: "medium",
-        timeZone: "UTC",
-      }).formatRange(
-        new Date("2026-07-15T23:30:00.000Z"),
-        new Date("2026-07-20T12:00:00.000Z"),
-      ),
     )
 
     const tokyoToday = getTodayInTimeZone("Asia/Tokyo", vmDate)
@@ -1041,16 +740,5 @@ process.stdout.write(JSON.stringify({
     const tokyoMonth = startOfMonthInTimeZone(vmDate, "Asia/Tokyo")
     expect(tokyoMonth?.getMonth()).toBe(6)
     expect(startOfMonthInTimeZone(vmInvalid, "Asia/Tokyo")).toBeUndefined()
-
-    const presetMonth = resolveDatePresetMonth(vmDate, {
-      timeZone: "Asia/Tokyo",
-    })
-    expect(presetMonth?.getMonth()).toBe(6)
-
-    const rangePresetMonth = resolveDateRangePresetMonth(
-      { from: vmDate, to: vmEndDate },
-      { numberOfMonths: 2, today: vmToday, timeZone: "UTC" },
-    )
-    expect(rangePresetMonth?.getMonth()).toBe(5)
   })
 })

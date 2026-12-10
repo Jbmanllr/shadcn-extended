@@ -5,15 +5,13 @@ import { page, userEvent } from "vitest/browser"
 
 import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveActionBar,
-  AdaptiveActionBarAction,
-  AdaptiveActionBarContent,
-  AdaptiveActionBarCount,
-  AdaptiveActionBarGroup,
-  AdaptiveActionBarSelection,
-  AdaptiveActionBarSeparator,
-  AdaptiveActionBarTitle,
-} from "@/components/ui/adaptive-action-bar"
+  ActionBar,
+  ActionBarAction,
+  ActionBarContent,
+  ActionBarCount,
+  ActionBarGroup,
+  ActionBarSeparator,
+} from "@/components/ui/action-bar"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,19 +86,14 @@ function CrossFamilyCompositionFixture({
   }
 
   const renderActionBar = (deleteTrigger: ReactElement) => (
-    <AdaptiveActionBar open={true}>
-      <AdaptiveActionBarContent position="sticky" anchor="bottom">
-        <AdaptiveActionBarTitle>Bulk Selection Actions</AdaptiveActionBarTitle>
-        <AdaptiveActionBarSelection>
-          <AdaptiveActionBarCount>2 selected</AdaptiveActionBarCount>
-        </AdaptiveActionBarSelection>
-        <AdaptiveActionBarSeparator />
-        <AdaptiveActionBarGroup>
-          <AdaptiveActionBarAction
-            onClick={() => setStatus("Archived 2 items")}
-          >
+    <ActionBar open={true} position="bottom" anchor="center">
+      <ActionBarContent aria-label="Bulk Selection Actions">
+        <ActionBarCount count={2}>2 selected</ActionBarCount>
+        <ActionBarSeparator />
+        <ActionBarGroup>
+          <ActionBarAction onClick={() => setStatus("Archived 2 items")}>
             Archive
-          </AdaptiveActionBarAction>
+          </ActionBarAction>
 
           {/* <ByInput> composes stock Tooltip on fine pointers while keeping the disabled action inert on coarse touch */}
           <ByInput
@@ -108,10 +101,7 @@ function CrossFamilyCompositionFixture({
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <AdaptiveActionBarAction
-                      disabled
-                      onClick={onDisabledClick}
-                    />
+                    <ActionBarAction disabled onClick={onDisabledClick} />
                   }
                 >
                   Purge locked
@@ -122,25 +112,23 @@ function CrossFamilyCompositionFixture({
               </Tooltip>
             }
             coarse={
-              <AdaptiveActionBarAction disabled onClick={onDisabledClick}>
+              <ActionBarAction disabled onClick={onDisabledClick}>
                 Purge locked
-              </AdaptiveActionBarAction>
+              </ActionBarAction>
             }
           />
 
-          {/* AdaptiveActionBarAction composing stock AlertDialogTrigger / AlertDrawerTrigger via render */}
-          <AdaptiveActionBarAction variant="outline" render={deleteTrigger}>
+          {/* ActionBarAction composing stock AlertDialogTrigger / AlertDrawerTrigger via render */}
+          <ActionBarAction variant="outline" render={deleteTrigger}>
             Delete selected
-          </AdaptiveActionBarAction>
+          </ActionBarAction>
 
-          <AdaptiveActionBarAction
-            onClick={() => setStatus("Exported 2 items")}
-          >
+          <ActionBarAction onClick={() => setStatus("Exported 2 items")}>
             Export
-          </AdaptiveActionBarAction>
-        </AdaptiveActionBarGroup>
-      </AdaptiveActionBarContent>
-    </AdaptiveActionBar>
+          </ActionBarAction>
+        </ActionBarGroup>
+      </ActionBarContent>
+    </ActionBar>
   )
 
   return (
@@ -226,7 +214,7 @@ function CrossFamilyCompositionFixture({
 }
 
 describe("Tier 3 cross-family composition", () => {
-  it("preserves toolbar roving focus and opens fine Tooltip via ByInput wrapping a disabled AdaptiveActionBarAction", async () => {
+  it("preserves toolbar roving focus and opens fine Tooltip via ByInput wrapping a disabled ActionBarAction", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -290,7 +278,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("keeps disabled AdaptiveActionBarAction inert and opens ByInput Popover infotip under coarse Input Capability", async () => {
+  it("keeps disabled ActionBarAction inert and opens ByInput Popover infotip under coarse Input Capability", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -354,7 +342,7 @@ describe("Tier 3 cross-family composition", () => {
     }
   })
 
-  it("composes AdaptiveActionBarAction with Adaptive overlay AlertDialog and AlertDrawer with focus restoration and zero axe violations", async () => {
+  it("composes ActionBarAction with Adaptive overlay AlertDialog and AlertDrawer with focus restoration and zero axe violations", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

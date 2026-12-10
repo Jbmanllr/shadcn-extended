@@ -20,14 +20,6 @@ import {
   useCommandMeta,
   useCommandPanel,
 } from "@/components/ui/command-panel"
-import {
-  AdaptiveCommandBreadcrumb,
-  AdaptiveCommandDialog,
-  AdaptiveCommandDialogContent,
-  AdaptiveCommandPage,
-  AdaptiveCommandPageTrigger,
-  useCommandPagesActions,
-} from "@/components/ui/adaptive-command-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
@@ -409,37 +401,6 @@ describe("CommandPanel", () => {
     expect(coarseProfileEl.hasAttribute("data-highlighted")).toBe(false)
 
     await coarseView.unmount()
-
-    // 3. AdaptiveCommandDialog automatically derives highlightItemOnHover={!isCoarse} from useInputCapability.
-    const coarseDialogView = await render(
-      <ResponsiveProvider inputCapability="coarse">
-        <AdaptiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
-          <AdaptiveCommandDialogContent>
-            <CommandPanelInput placeholder="Search..." />
-            <CommandPanelList>
-              <CommandPanelItem value="first">First</CommandPanelItem>
-              <CommandPanelItem data-testid="dialog-item-second" value="second">
-                Second
-              </CommandPanelItem>
-            </CommandPanelList>
-          </AdaptiveCommandDialogContent>
-        </AdaptiveCommandDialog>
-      </ResponsiveProvider>,
-    )
-    await nextFrames(3)
-    const coarseDialogSecond = page
-      .getByTestId("dialog-item-second")
-      .element() as HTMLElement
-    coarseDialogSecond.dispatchEvent(
-      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
-    )
-    coarseDialogSecond.dispatchEvent(
-      new MouseEvent("mousemove", { bubbles: true }),
-    )
-    await nextFrames(2)
-    expect(coarseDialogSecond.hasAttribute("data-highlighted")).toBe(false)
-
-    await coarseDialogView.unmount()
   })
 
   it("wires useCommandShortcut in real DOM with LIFO order and contenteditable suppression vs input allowance", async () => {
@@ -543,92 +504,6 @@ describe("CommandPanel", () => {
       }),
     )
     expect(events).toEqual(["secondary", "primary"])
-
-    await view.unmount()
-  })
-
-  it("invokes controlled onValueChange when PageTrigger, Breadcrumb, and Escape pop clear search (SPEC-6)", async () => {
-    const changes: string[] = []
-
-    function ControlledPagedCommand() {
-      const [query, setQuery] = useState("")
-      return (
-        <main className="p-4">
-          <AdaptiveCommandDialog
-            defaultOpen
-            responsive={{ base: "dialog" }}
-            value={query}
-            onValueChange={(next) => {
-              changes.push(next)
-              setQuery(next)
-            }}
-          >
-            <AdaptiveCommandDialogContent>
-              <CommandPanelInput
-                data-testid="ctrl-cmd-input"
-                placeholder="Search..."
-              />
-              <AdaptiveCommandBreadcrumb data-testid="ctrl-cmd-breadcrumb" />
-              <CommandPanelList>
-                <AdaptiveCommandPage>
-                  <AdaptiveCommandPageTrigger
-                    data-testid="ctrl-trigger-theme"
-                    page="theme"
-                    pageLabel="Theme"
-                    value="change theme"
-                  >
-                    Change Theme
-                  </AdaptiveCommandPageTrigger>
-                </AdaptiveCommandPage>
-                <AdaptiveCommandPage page="theme">
-                  <CommandPanelItem data-testid="ctrl-item-dark" value="dark">
-                    Dark
-                  </CommandPanelItem>
-                </AdaptiveCommandPage>
-              </CommandPanelList>
-            </AdaptiveCommandDialogContent>
-          </AdaptiveCommandDialog>
-          <output data-testid="ctrl-query-output">{query}</output>
-        </main>
-      )
-    }
-
-    const view = await render(<ControlledPagedCommand />)
-    const input = page.getByTestId("ctrl-cmd-input")
-
-    // Type query and navigate into sub-page -> controlled query resets to "".
-    await userEvent.click(input)
-    await userEvent.type(input, "theme")
-    await expect.element(input).toHaveValue("theme")
-    await page.getByTestId("ctrl-trigger-theme").click()
-    await expect.element(page.getByTestId("ctrl-item-dark")).toBeVisible()
-    await expect.element(input).toHaveValue("")
-    await expect
-      .element(page.getByTestId("ctrl-query-output"))
-      .toHaveTextContent("")
-    expect(changes.at(-1)).toBe("")
-
-    // Type query on sub-page and click Breadcrumb Back -> controlled query resets to "".
-    await userEvent.type(input, "da")
-    await expect.element(input).toHaveValue("da")
-    await userEvent.click(
-      document.querySelector(
-        '[data-slot="adaptive-command-dialog-breadcrumb-back"]',
-      ) as HTMLElement,
-    )
-    await expect.element(page.getByTestId("ctrl-trigger-theme")).toBeVisible()
-    await expect.element(input).toHaveValue("")
-    expect(changes.at(-1)).toBe("")
-
-    // Re-enter sub-page, type query, press Escape -> pops sub-page and clears controlled query.
-    await page.getByTestId("ctrl-trigger-theme").click()
-    await expect.element(page.getByTestId("ctrl-item-dark")).toBeVisible()
-    await userEvent.type(input, "da")
-    await expect.element(input).toHaveValue("da")
-    await userEvent.keyboard("{Escape}")
-    await expect.element(page.getByTestId("ctrl-trigger-theme")).toBeVisible()
-    await expect.element(input).toHaveValue("")
-    expect(changes.at(-1)).toBe("")
 
     await view.unmount()
   })
@@ -795,213 +670,6 @@ describe("CommandPanel", () => {
     await view.unmount()
   })
 
-  it("guards Backspace and embedded Escape against IME composition, keeps actions context stable, and avoids coarse touch focus ambush", async () => {
-    const seenActions = new Set<unknown>()
-    const seenPageActions = new Set<unknown>()
-
-    function ActionsStabilityProbe() {
-      const actions = useCommandActions()
-      const pageActions = useCommandPagesActions()
-      useEffect(() => {
-        seenActions.add(actions)
-      }, [actions])
-      useEffect(() => {
-        seenPageActions.add(pageActions)
-      }, [pageActions])
-      return null
-    }
-
-    function HardeningHarness() {
-      const [tick, setTick] = useState(0)
-      return (
-        <main className="p-4">
-          <AdaptiveCommandDialog
-            defaultOpen
-            responsive={{ base: "dialog" }}
-            defaultPages={["theme"]}
-            onValueChange={() => {}}
-            onPagesChange={() => {}}
-          >
-            <AdaptiveCommandDialogContent>
-              <button
-                type="button"
-                data-testid="rerender-inline-handlers"
-                onClick={() => setTick((n) => n + 1)}
-              >
-                Rerender {tick}
-              </button>
-              <ActionsStabilityProbe />
-              <CommandPanelInput
-                data-testid="hardening-input"
-                placeholder="Search..."
-              />
-              <AdaptiveCommandBreadcrumb />
-              <CommandPanelList>
-                <AdaptiveCommandPage>
-                  <AdaptiveCommandPageTrigger
-                    data-testid="hardening-page-trigger"
-                    page="theme"
-                    pageLabel="Theme"
-                  >
-                    Theme
-                  </AdaptiveCommandPageTrigger>
-                </AdaptiveCommandPage>
-                <AdaptiveCommandPage page="theme">
-                  <AdaptiveCommandPageTrigger
-                    data-testid="hardening-nested-trigger"
-                    page="accent"
-                    pageLabel="Accent"
-                  >
-                    Accent
-                  </AdaptiveCommandPageTrigger>
-                </AdaptiveCommandPage>
-                <AdaptiveCommandPage page="accent">
-                  <CommandPanelItem data-testid="hardening-leaf" value="blue">
-                    Blue
-                  </CommandPanelItem>
-                </AdaptiveCommandPage>
-              </CommandPanelList>
-            </AdaptiveCommandDialogContent>
-          </AdaptiveCommandDialog>
-        </main>
-      )
-    }
-
-    const view = await render(<HardeningHarness />)
-    await nextFrames(3)
-
-    // 1. Fresh inline onValueChange/onPagesChange handlers preserve command and page actions identity
-    expect(seenActions.size).toBe(1)
-    expect(seenPageActions.size).toBe(1)
-    await userEvent.click(page.getByTestId("rerender-inline-handlers"))
-    await userEvent.click(page.getByTestId("rerender-inline-handlers"))
-    await nextFrames(2)
-    expect(seenActions.size).toBe(1)
-    expect(seenPageActions.size).toBe(1)
-
-    // 2. IME composition guards Backspace and embedded Escape from popping sub-pages
-    const input = page
-      .getByTestId("hardening-input")
-      .element() as HTMLInputElement
-    input.focus()
-
-    const composingBackspace = new KeyboardEvent("keydown", {
-      key: "Backspace",
-      bubbles: true,
-      cancelable: true,
-    })
-    Object.defineProperty(composingBackspace, "isComposing", { value: true })
-    input.dispatchEvent(composingBackspace)
-
-    const keyCode229Backspace = new KeyboardEvent("keydown", {
-      key: "Backspace",
-      keyCode: 229,
-      bubbles: true,
-      cancelable: true,
-    })
-    input.dispatchEvent(keyCode229Backspace)
-
-    const composingEscape = new KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-    })
-    Object.defineProperty(composingEscape, "isComposing", { value: true })
-    input.dispatchEvent(composingEscape)
-
-    const keyCode229Escape = new KeyboardEvent("keydown", {
-      key: "Escape",
-      keyCode: 229,
-      bubbles: true,
-      cancelable: true,
-    })
-    input.dispatchEvent(keyCode229Escape)
-    await nextFrames(2)
-    await expect
-      .element(page.getByTestId("hardening-nested-trigger"))
-      .toBeVisible()
-
-    // 3. Coarse-touch sub-page trigger & breadcrumb taps do NOT ambush-focus inactive search input
-    await emulateCoarseTouch(390, 844)
-    await nextFrames(3)
-
-    input.blur()
-    expect(document.activeElement).not.toBe(input)
-
-    await userEvent.click(page.getByTestId("hardening-nested-trigger"))
-    await expect.element(page.getByTestId("hardening-leaf")).toBeVisible()
-    expect(document.activeElement).not.toBe(input)
-
-    const backBtn = document.querySelector<HTMLButtonElement>(
-      '[data-slot="adaptive-command-dialog-breadcrumb-back"]',
-    )!
-    await userEvent.click(backBtn)
-    await expect
-      .element(page.getByTestId("hardening-nested-trigger"))
-      .toBeVisible()
-    expect(document.activeElement).not.toBe(input)
-
-    // When search input IS already active on coarse touch, pushing a page keeps focus in input
-    input.focus()
-    expect(document.activeElement).toBe(input)
-    await userEvent.click(page.getByTestId("hardening-nested-trigger"))
-    await expect.element(page.getByTestId("hardening-leaf")).toBeVisible()
-    expect(document.activeElement).toBe(input)
-
-    await view.unmount()
-  })
-
-  it("preserves search when controlled pages declines onPagesChange", async () => {
-    const onPagesChange = vi.fn()
-
-    const view = await render(
-      <main className="p-4">
-        <AdaptiveCommandDialog
-          defaultOpen
-          responsive={{ base: "dialog" }}
-          pages={[]}
-          onPagesChange={onPagesChange}
-        >
-          <AdaptiveCommandDialogContent>
-            <CommandPanelInput
-              data-testid="declined-cmd-input"
-              placeholder="Search..."
-            />
-            <CommandPanelList>
-              <AdaptiveCommandPage>
-                <AdaptiveCommandPageTrigger
-                  data-testid="declined-push-theme"
-                  page="theme"
-                  pageLabel="Theme"
-                  value="theme"
-                >
-                  Theme
-                </AdaptiveCommandPageTrigger>
-              </AdaptiveCommandPage>
-              <AdaptiveCommandPage page="theme">
-                <CommandPanelItem value="dark">Dark</CommandPanelItem>
-              </AdaptiveCommandPage>
-            </CommandPanelList>
-          </AdaptiveCommandDialogContent>
-        </AdaptiveCommandDialog>
-      </main>,
-    )
-
-    const input = page.getByTestId("declined-cmd-input")
-    await userEvent.click(input)
-    await userEvent.type(input, "the")
-    await expect.element(input).toHaveValue("the")
-
-    // Clicking trigger calls onPagesChange(["theme"]), which parent declines (pages stays [])
-    await userEvent.click(page.getByTestId("declined-push-theme"))
-    await nextFrames(3)
-    expect(onPagesChange).toHaveBeenCalledWith(["theme"])
-    await expect.element(input).toHaveValue("the")
-    await expect.element(page.getByTestId("declined-push-theme")).toBeVisible()
-
-    await view.unmount()
-  })
-
   it("supports virtualized={true} with generic items, CommandPanelCollection, keyboard navigation, and empty transitions", async () => {
     interface ActionItem {
       readonly id: string
@@ -1091,110 +759,62 @@ describe("CommandPanel", () => {
     await view.unmount()
   })
 
-  it("resets stale activeIndex on sub-page switch and renders axe-clean Separator + Autocomplete.Status Empty/Loading", async () => {
-    const onSelect = vi.fn()
-
-    function SubpageHarness() {
+  it("renders axe-clean Separator + Autocomplete.Status Empty/Loading in CommandPanel", async () => {
+    function StatusHarness() {
       const [loading, setLoading] = useState(false)
       return (
         <main className="mx-auto w-96 p-4">
-          <AdaptiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
-            <AdaptiveCommandDialogContent>
-              <button
-                type="button"
-                data-testid="toggle-cmd-loading"
-                onClick={() => setLoading((prev) => !prev)}
+          <button
+            type="button"
+            data-testid="toggle-cmd-loading"
+            onClick={() => setLoading((prev) => !prev)}
+          >
+            Toggle loading
+          </button>
+          <CommandPanel>
+            <CommandPanelInput
+              data-testid="status-input"
+              placeholder="Search..."
+            />
+            <CommandPanelList data-testid="status-list">
+              <CommandPanelGroup heading="Root">
+                <CommandPanelItem value="r0">Root 0</CommandPanelItem>
+                <CommandPanelItem value="r1">Root 1</CommandPanelItem>
+                <CommandPanelSeparator data-testid="status-sep" />
+                <CommandPanelItem value="r2">Root 2</CommandPanelItem>
+              </CommandPanelGroup>
+            </CommandPanelList>
+            {loading ? (
+              <CommandPanelLoading
+                label="Fetching items"
+                data-testid="status-loading"
               >
-                Toggle loading
-              </button>
-              <CommandPanelInput
-                data-testid="subpage-input"
-                placeholder="Search..."
-              />
-              <AdaptiveCommandBreadcrumb />
-              <CommandPanelList data-testid="subpage-list">
-                <AdaptiveCommandPage>
-                  <CommandPanelGroup heading="Root">
-                    <CommandPanelItem value="r0">Root 0</CommandPanelItem>
-                    <CommandPanelItem value="r1">Root 1</CommandPanelItem>
-                    <CommandPanelItem value="r2">Root 2</CommandPanelItem>
-                    <CommandPanelSeparator data-testid="subpage-sep" />
-                    <AdaptiveCommandPageTrigger
-                      data-testid="open-short-subpage"
-                      page="short"
-                      pageLabel="Short"
-                      value="short"
-                    >
-                      Open Short Page
-                    </AdaptiveCommandPageTrigger>
-                  </CommandPanelGroup>
-                </AdaptiveCommandPage>
-                <AdaptiveCommandPage page="short">
-                  <CommandPanelItem
-                    data-testid="short-item-0"
-                    value="short-0"
-                    closeOnSelect={false}
-                    onSelect={onSelect}
-                  >
-                    Short 0
-                  </CommandPanelItem>
-                </AdaptiveCommandPage>
-              </CommandPanelList>
-              {loading ? (
-                <CommandPanelLoading
-                  label="Fetching items"
-                  data-testid="subpage-loading"
-                >
-                  Loading...
-                </CommandPanelLoading>
-              ) : null}
-              <CommandPanelEmpty data-testid="subpage-empty">
-                No matches
-              </CommandPanelEmpty>
-            </AdaptiveCommandDialogContent>
-          </AdaptiveCommandDialog>
+                Loading...
+              </CommandPanelLoading>
+            ) : null}
+            <CommandPanelEmpty data-testid="status-empty">
+              No matches
+            </CommandPanelEmpty>
+          </CommandPanel>
         </main>
       )
     }
 
-    const view = await render(<SubpageHarness />)
+    const view = await render(<StatusHarness />)
     await nextFrames(3)
 
     // Separator uses presentation role inside listbox so axe stays clean
-    const sep = page.getByTestId("subpage-sep")
+    const sep = page.getByTestId("status-sep")
     await expect.element(sep).toHaveAttribute("role", "presentation")
     await expect.element(sep).toHaveAttribute("aria-hidden", "true")
-
-    // Highlight index 3 ("Open Short Page") and enter the 1-item sub-page
-    const input = page.getByTestId("subpage-input")
-    await userEvent.click(input)
-    await userEvent.keyboard(
-      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}",
-    )
-    await nextFrames(4)
-
-    await expect.element(page.getByTestId("short-item-0")).toBeVisible()
-
-    // aria-activedescendant must never point to an unmounted root option
-    const activeDesc = (input.element() as HTMLInputElement).getAttribute(
-      "aria-activedescendant",
-    )
-    if (activeDesc) {
-      expect(document.getElementById(activeDesc)).not.toBeNull()
-    }
 
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
-    // ArrowDown + Enter on the 1-item sub-page activates Short 0
-    await userEvent.keyboard("{ArrowDown}{Enter}")
-    await nextFrames(2)
-    expect(onSelect).toHaveBeenCalledWith("short-0")
-
     // Indeterminate Loading mounts via Autocomplete.Status with role="status" + aria-label
     await userEvent.click(page.getByTestId("toggle-cmd-loading"))
     await nextFrames(2)
-    const loadingEl = page.getByTestId("subpage-loading")
+    const loadingEl = page.getByTestId("status-loading")
     await expect.element(loadingEl).toBeVisible()
     await expect.element(loadingEl).toHaveAttribute("role", "status")
     await expect
@@ -1332,69 +952,6 @@ describe("CommandPanel", () => {
     expect(commitCounts.meta).toBe(metaBefore)
     expect(commitCounts.child).toBe(childBefore)
     await isoView.unmount()
-
-    // 4. Coarse pointer shorter sub-page switch resyncs activeIndex to 0 without open ping-pong or input blur.
-    await emulateCoarseTouch(390, 844, {
-      setViewport: false,
-      settleFrames: 0,
-    })
-    const coarseSelected: string[] = []
-    const coarseSubpageView = await render(
-      <ResponsiveProvider inputCapability="coarse">
-        <AdaptiveCommandDialog defaultOpen responsive={{ base: "dialog" }}>
-          <AdaptiveCommandDialogContent>
-            <CommandPanelInput
-              data-testid="coarse-sub-input"
-              placeholder="Search…"
-            />
-            <CommandPanelList>
-              <AdaptiveCommandPage>
-                <CommandPanelItem value="r0">Root 0</CommandPanelItem>
-                <CommandPanelItem value="r1">Root 1</CommandPanelItem>
-                <AdaptiveCommandPageTrigger
-                  data-testid="coarse-open-short"
-                  page="short"
-                  value="short"
-                >
-                  Open Short
-                </AdaptiveCommandPageTrigger>
-              </AdaptiveCommandPage>
-              <AdaptiveCommandPage page="short">
-                <CommandPanelItem
-                  data-testid="coarse-short-0"
-                  value="short-0"
-                  closeOnSelect={false}
-                  onSelect={(val) => coarseSelected.push(val)}
-                >
-                  Short 0
-                </CommandPanelItem>
-              </AdaptiveCommandPage>
-            </CommandPanelList>
-          </AdaptiveCommandDialogContent>
-        </AdaptiveCommandDialog>
-      </ResponsiveProvider>,
-    )
-    await nextFrames(3)
-
-    const coarseInput = page
-      .getByTestId("coarse-sub-input")
-      .element() as HTMLInputElement
-    coarseInput.focus()
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}")
-    await expect.element(page.getByTestId("coarse-short-0")).toBeVisible()
-    await nextFrames(2)
-
-    // Input stayed focused, aria-activedescendant points to mounted option 0, ArrowDown + Enter selects short-0.
-    expect(document.activeElement).toBe(coarseInput)
-    const activeId = coarseInput.getAttribute("aria-activedescendant")
-    expect(activeId).not.toBeNull()
-    expect(document.getElementById(activeId!)).toBe(
-      page.getByTestId("coarse-short-0").element(),
-    )
-    await userEvent.keyboard("{ArrowDown}{Enter}")
-    await nextFrames(2)
-    expect(coarseSelected).toEqual(["short-0"])
-    await coarseSubpageView.unmount()
   })
 
   it("renders expanded CommandPanelDemo with loading, custom filter, and virtualized collection axe-clean", async () => {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from "react"
+import { memo, useCallback, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -19,26 +19,8 @@ import {
   useDateTimePicker,
 } from "@/components/ui/date-time-picker"
 import { useDateTimePickerConfig } from "@/components/ui/date-time-picker-base"
-import {
-  AdaptiveDateTimePicker,
-  AdaptiveDateTimePickerCalendar,
-  AdaptiveDateTimePickerContent,
-  AdaptiveDateTimePickerFooter,
-  AdaptiveDateTimePickerHeader,
-  AdaptiveDateTimePickerTab,
-  AdaptiveDateTimePickerTabPanel,
-  AdaptiveDateTimePickerTabs,
-  AdaptiveDateTimePickerTabsList,
-  AdaptiveDateTimePickerTimeColumns,
-  AdaptiveDateTimePickerTimeInput,
-  AdaptiveDateTimePickerTitle,
-  AdaptiveDateTimePickerTrigger,
-  AdaptiveDateTimePickerValue,
-  type AdaptiveDateTimePickerTabValue,
-} from "@/components/ui/adaptive-date-time-picker"
 import { runAxe } from "../../../setup/axe"
 import {
-  emulateCoarseTouch,
   emulateFineDesktop,
   nextFrames,
   resetEmulation,
@@ -691,148 +673,6 @@ describe("DateTimePicker hardening", () => {
     )
 
     await screen.unmount()
-  })
-
-  it("honors side-by-side TabPanel custom render with merged refs and clears pendingAutoAdvanceRef on declined controlled activeTab and manual tab switches", async () => {
-    const capturedElRef = { current: null as HTMLElement | null }
-    const capturedFnRef = { current: null as HTMLElement | null }
-
-    // 1. Side-by-side element-form & function-form render parity with merged refs
-    const desktopScreen = await render(
-      <main>
-        <AdaptiveDateTimePicker
-          responsive={{ base: "popover" }}
-          defaultValue={new Date("2026-06-15T10:00:00.000Z")}
-          timeZone="UTC"
-          open
-        >
-          <AdaptiveDateTimePickerTrigger>
-            <AdaptiveDateTimePickerValue />
-          </AdaptiveDateTimePickerTrigger>
-          <AdaptiveDateTimePickerContent>
-            <AdaptiveDateTimePickerTabs layout="side-by-side">
-              <AdaptiveDateTimePickerTabPanel
-                value="date"
-                className="p-2"
-                ref={(node) => {
-                  capturedElRef.current = node
-                }}
-                render={<section data-el-pane="yes" className="border-t" />}
-              >
-                <AdaptiveDateTimePickerCalendar />
-              </AdaptiveDateTimePickerTabPanel>
-              <AdaptiveDateTimePickerTabPanel
-                value="time"
-                className="p-3"
-                ref={(node) => {
-                  capturedFnRef.current = node
-                }}
-                render={(props) => <article data-fn-pane="yes" {...props} />}
-              >
-                <AdaptiveDateTimePickerTimeColumns />
-              </AdaptiveDateTimePickerTabPanel>
-            </AdaptiveDateTimePickerTabs>
-          </AdaptiveDateTimePickerContent>
-        </AdaptiveDateTimePicker>
-      </main>,
-    )
-    await nextFrames(3)
-
-    expect(capturedElRef.current?.tagName).toBe("SECTION")
-    expect(capturedElRef.current?.getAttribute("data-el-pane")).toBe("yes")
-    expect(capturedElRef.current?.getAttribute("data-tab-value")).toBe("date")
-    expect(capturedElRef.current?.className).toContain("p-2")
-    expect(capturedElRef.current?.className).toContain("border-t")
-
-    expect(capturedFnRef.current?.tagName).toBe("ARTICLE")
-    expect(capturedFnRef.current?.getAttribute("data-fn-pane")).toBe("yes")
-    expect(capturedFnRef.current?.getAttribute("data-tab-value")).toBe("time")
-    expect(capturedFnRef.current?.className).toContain("p-3")
-
-    await desktopScreen.unmount()
-
-    // 2. Controlled activeTab declining auto-advance clears pendingAutoAdvanceRef cleanly
-    await emulateCoarseTouch(390, 844)
-    const tabRequests: AdaptiveDateTimePickerTabValue[] = []
-
-    function ControlledTabsHarness() {
-      const [activeTab, setActiveTab] =
-        useState<AdaptiveDateTimePickerTabValue>("date")
-      const allowSwitchRef = useRef(false)
-
-      return (
-        <main>
-          <button
-            type="button"
-            data-testid="force-time-tab"
-            onClick={() => setActiveTab("time")}
-          >
-            Force Time Tab
-          </button>
-          <AdaptiveDateTimePicker
-            responsive={{ base: "drawer-bottom" }}
-            defaultMonth={new Date("2026-06-01T12:00:00.000Z")}
-            timeZone="UTC"
-            activeTab={activeTab}
-            onActiveTabChange={(next) => {
-              tabRequests.push(next)
-              if (allowSwitchRef.current) {
-                setActiveTab(next)
-              }
-            }}
-            open
-          >
-            <AdaptiveDateTimePickerTrigger>
-              <AdaptiveDateTimePickerValue placeholder="Pick" />
-            </AdaptiveDateTimePickerTrigger>
-            <AdaptiveDateTimePickerContent>
-              <AdaptiveDateTimePickerHeader>
-                <AdaptiveDateTimePickerTitle>
-                  Select date &amp; time
-                </AdaptiveDateTimePickerTitle>
-              </AdaptiveDateTimePickerHeader>
-              <AdaptiveDateTimePickerTabs layout="tabs">
-                <AdaptiveDateTimePickerTabsList>
-                  <AdaptiveDateTimePickerTab value="date" />
-                  <AdaptiveDateTimePickerTab value="time" />
-                </AdaptiveDateTimePickerTabsList>
-                <AdaptiveDateTimePickerTabPanel value="date">
-                  <AdaptiveDateTimePickerCalendar />
-                </AdaptiveDateTimePickerTabPanel>
-                <AdaptiveDateTimePickerTabPanel value="time">
-                  <AdaptiveDateTimePickerTimeInput aria-label="Drawer time" />
-                  <AdaptiveDateTimePickerTimeColumns />
-                </AdaptiveDateTimePickerTabPanel>
-              </AdaptiveDateTimePickerTabs>
-              <AdaptiveDateTimePickerFooter />
-            </AdaptiveDateTimePickerContent>
-          </AdaptiveDateTimePicker>
-        </main>
-      )
-    }
-
-    const mobileScreen = await render(<ControlledTabsHarness />)
-    await nextFrames(3)
-
-    // Click a calendar day while controlled activeTab declines the switch
-    await userEvent.click(findCalendarDayButton(15))
-    await nextFrames(3)
-    expect(tabRequests).toEqual(["time"])
-
-    // Later switching activeTab="time" externally must NOT replay stale auto-advance focus into Time panel
-    const forceBtn = page
-      .getByTestId("force-time-tab")
-      .element() as HTMLButtonElement
-    forceBtn.focus()
-    forceBtn.click()
-    await nextFrames(3)
-
-    const timePanel = document.querySelector<HTMLElement>(
-      '[data-slot="date-time-picker-tab-panel"][data-tab-value="time"]',
-    )!
-    expect(timePanel.contains(document.activeElement)).toBe(false)
-
-    await mobileScreen.unmount()
   })
 
   it("keeps controlled openRef intact on ignored close and never leaks staged partial draft into form validity", async () => {

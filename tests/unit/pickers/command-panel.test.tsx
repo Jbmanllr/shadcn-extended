@@ -136,10 +136,8 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     }
 
     const forbiddenDeps = [
-      "adaptive-picker-overlay",
       "responsive-overlay",
       "responsive-engine",
-      "responsive-picker-frame",
       "use-input-capability",
       "keyboard-shortcut-store",
       "breadcrumb",
@@ -162,13 +160,6 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       "@ui/command-panel-core.tsx",
       "@ui/command-panel.tsx",
     ])
-
-    expect("AdaptiveCommandDialog" in CommandPanelModule).toBe(false)
-    expect("AdaptiveCommandDialogContent" in CommandPanelModule).toBe(false)
-    expect("AdaptiveCommandTrigger" in CommandPanelModule).toBe(false)
-    expect("AdaptiveCommandPage" in CommandPanelModule).toBe(false)
-    expect("AdaptiveCommandPageTrigger" in CommandPanelModule).toBe(false)
-    expect("AdaptiveCommandBreadcrumb" in CommandPanelModule).toBe(false)
   })
 
   it("renders embedded CommandPanel cleanly on the server with Empty/Loading outside listbox and InputGroupInput", () => {
