@@ -42,8 +42,10 @@ import {
   ActionSheetSlotsProvider,
   NativeMenuContentSurface,
   toBooleanModal,
+  useActionSheetCloseAll,
   useActionSheetMenu,
   useActionSheetMenuDisabled,
+  useActionSheetSnapPointsDevWarning,
   useOptionalActionSheetMenuStable,
   useOptionalActionSheetSheetSurface,
   warnDroppedMenuPortalProps,
@@ -125,6 +127,7 @@ import {
 import type {
   Breakpoint,
   EdgeDirection,
+  ResponsiveInput,
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
@@ -697,6 +700,14 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
 
   const isControlled = openProp !== undefined
 
+  useActionSheetSnapPointsDevWarning({
+    componentName: "AdaptiveMenubar",
+    responsive: responsive as
+      ResponsiveInput<AdaptiveMenubarSurface, string> | undefined,
+    nativeSurface: "menubar",
+    drawerProps,
+  })
+
   const overlay = useAdaptiveOverlay<"menubar", unknown, TBreakpoint>({
     responsive,
     nativeSurface: "menubar",
@@ -836,10 +847,8 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
     [disabled, overlay],
   )
 
-  const closeAll = useCallback((): boolean => {
-    overlay.close()
-    return true
-  }, [overlay])
+  const rootProps = overlay.getRootProps()
+  const closeAll = useActionSheetCloseAll(rootProps.onOpenChange)
 
   const runtimeValue = useMemo<MenubarRuntimeContextValue>(
     () => ({
@@ -858,7 +867,6 @@ export function AdaptiveMenubar<TBreakpoint extends string = Breakpoint>({
     ],
   )
 
-  const rootProps = overlay.getRootProps()
   const overlayContentProps = overlay.getContentProps({ finalFocus })
   const mergedPopupRef = useMergedRefs<HTMLDivElement>(
     popupRef,
@@ -1941,55 +1949,50 @@ export type AdaptiveMenubarDescriptionProps = ActionSheetChromeDescriptionProps
 export type AdaptiveMenubarFooterProps = ActionSheetChromeFooterProps
 export type AdaptiveMenubarCloseProps = ActionSheetChromeCloseProps
 
-function useMenubarAdaptedChrome(): {
-  readonly isNative: boolean
-  readonly useSheet: boolean
-  readonly sheetSurface: ActionSheetSheetSurfaceAdapter | null
-} {
+function useMenubarAdaptedSheetSurface():
+  ActionSheetSheetSurfaceAdapter | null | undefined {
   const surface = useActionSheetMenu<AdaptiveMenubarSurface>().state.surface
   const sheetSurface = useOptionalActionSheetSheetSurface()
-  return {
-    isNative: surface === "menubar",
-    useSheet: surface === "sheet" && sheetSurface !== null,
-    sheetSurface,
-  }
+  return surface === "menubar"
+    ? undefined
+    : surface === "sheet"
+      ? sheetSurface
+      : null
 }
 
 export function AdaptiveMenubarHeader(props: AdaptiveMenubarHeaderProps) {
-  const { isNative, useSheet, sheetSurface } = useMenubarAdaptedChrome()
-  if (isNative) return null
-  const Part = useSheet ? sheetSurface!.Header : ActionSheetDrawerHeader
+  const sheet = useMenubarAdaptedSheetSurface()
+  if (sheet === undefined) return null
+  const Part = sheet?.Header ?? ActionSheetDrawerHeader
   return <Part {...props} />
 }
 
 export function AdaptiveMenubarTitle(props: AdaptiveMenubarTitleProps) {
-  const { isNative, useSheet, sheetSurface } = useMenubarAdaptedChrome()
-  if (isNative) return null
-  const Part = useSheet ? sheetSurface!.Title : ActionSheetDrawerTitle
+  const sheet = useMenubarAdaptedSheetSurface()
+  if (sheet === undefined) return null
+  const Part = sheet?.Title ?? ActionSheetDrawerTitle
   return <Part {...props} />
 }
 
 export function AdaptiveMenubarDescription(
   props: AdaptiveMenubarDescriptionProps,
 ) {
-  const { isNative, useSheet, sheetSurface } = useMenubarAdaptedChrome()
-  if (isNative) return null
-  const Part = useSheet
-    ? sheetSurface!.Description
-    : ActionSheetDrawerDescription
+  const sheet = useMenubarAdaptedSheetSurface()
+  if (sheet === undefined) return null
+  const Part = sheet?.Description ?? ActionSheetDrawerDescription
   return <Part {...props} />
 }
 
 export function AdaptiveMenubarFooter(props: AdaptiveMenubarFooterProps) {
-  const { isNative, useSheet, sheetSurface } = useMenubarAdaptedChrome()
-  if (isNative) return null
-  const Part = useSheet ? sheetSurface!.Footer : ActionSheetDrawerFooter
+  const sheet = useMenubarAdaptedSheetSurface()
+  if (sheet === undefined) return null
+  const Part = sheet?.Footer ?? ActionSheetDrawerFooter
   return <Part {...props} />
 }
 
 export function AdaptiveMenubarClose(props: AdaptiveMenubarCloseProps) {
-  const { isNative, useSheet, sheetSurface } = useMenubarAdaptedChrome()
-  if (isNative) return null
-  const Part = useSheet ? sheetSurface!.Close : ActionSheetDrawerClose
+  const sheet = useMenubarAdaptedSheetSurface()
+  if (sheet === undefined) return null
+  const Part = sheet?.Close ?? ActionSheetDrawerClose
   return <Part {...props} />
 }

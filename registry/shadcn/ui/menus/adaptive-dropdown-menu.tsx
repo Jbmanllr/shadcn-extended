@@ -5,6 +5,7 @@ import {
   Fragment,
   use,
   useCallback,
+  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -31,9 +32,11 @@ import {
   ActionSheetMenuProvider,
   NativeMenuContentSurface,
   toBooleanModal,
+  useActionSheetCloseAll,
   useActionSheetInlineTriggerRegistry,
   useActionSheetMenu,
   useActionSheetMenuDisabled,
+  useActionSheetSnapPointsDevWarning,
   useOptionalActionSheetMenuStable,
   useOptionalActionSheetSheetSurface,
   warnDroppedMenuPortalProps,
@@ -110,11 +113,42 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import type {
   Breakpoint,
   EdgeDirection,
+  ResponsiveInput,
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
-import { subscribeNoop } from "@/lib/runtime-primitives"
+import { isDevEnvironment, subscribeNoop } from "@/lib/runtime-primitives"
 
 export type AdaptiveDropdownMenuSurface = "dropdown" | "drawer" | "sheet"
+
+const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = /*#__PURE__*/ Object.freeze(
+  [],
+)
+
+function getEmptyInlineTriggerIds(): readonly string[] {
+  return EMPTY_INLINE_TRIGGER_IDS
+}
+
+function resolveAnchoredDropdownTriggerId(
+  requestedTriggerId: string | null | undefined,
+  detachedTriggerIds: readonly string[],
+  inlineTriggerIds: readonly string[],
+): string | null {
+  const mounted = new Set<string>([...inlineTriggerIds, ...detachedTriggerIds])
+  if (
+    requestedTriggerId !== null &&
+    requestedTriggerId !== undefined &&
+    requestedTriggerId.length > 0
+  ) {
+    return mounted.has(requestedTriggerId) ? requestedTriggerId : null
+  }
+  if (inlineTriggerIds.length === 1) {
+    return inlineTriggerIds[0] ?? null
+  }
+  if (inlineTriggerIds.length === 0 && detachedTriggerIds.length === 1) {
+    return detachedTriggerIds[0] ?? null
+  }
+  return null
+}
 
 function isDropdownMenuSurface(
   value: string | null | undefined,
@@ -301,6 +335,17 @@ export function AdaptiveDropdownMenu<
     payload: undefined,
   }))
 
+  const componentName = contentIdentity?.componentName ?? "AdaptiveDropdownMenu"
+
+  useActionSheetSnapPointsDevWarning({
+    componentName,
+    responsive: responsive as
+      ResponsiveInput<AdaptiveDropdownMenuSurface, string> | undefined,
+    nativeSurface: "dropdown",
+    defaultDrawerEdge: inheritedDrawerEdge,
+    drawerProps,
+  })
+
   const overlay = useAdaptiveOverlay<"dropdown", Payload, TBreakpoint>({
     responsive,
     nativeSurface: "dropdown",
@@ -327,7 +372,7 @@ export function AdaptiveDropdownMenu<
     handle,
     triggerId,
     defaultTriggerId,
-    componentName: contentIdentity?.componentName ?? "AdaptiveDropdownMenu",
+    componentName,
   })
 
   useImperativeHandle(
@@ -404,10 +449,60 @@ export function AdaptiveDropdownMenu<
     [disabled, overlay],
   )
 
-  const closeAll = useCallback((): boolean => {
-    overlay.close()
-    return true
-  }, [overlay])
+  const rootProps = overlay.getRootProps()
+  const closeAll = useActionSheetCloseAll(rootProps.onOpenChange)
+
+  const inlineTriggerIds = useSyncExternalStore(
+    handle !== undefined && activeSurface === "dropdown" && overlay.open
+      ? inlineTriggers.subscribe
+      : subscribeNoop,
+    handle !== undefined && activeSurface === "dropdown"
+      ? inlineTriggers.getIds
+      : getEmptyInlineTriggerIds,
+    getEmptyInlineTriggerIds,
+  )
+
+  const resolvedDropdownTriggerId =
+    handle !== undefined && activeSurface === "dropdown"
+      ? resolveAnchoredDropdownTriggerId(
+          activeTriggerId,
+          handle.getTriggerIds(),
+          inlineTriggerIds,
+        )
+      : activeTriggerId
+
+  const canAnchorDropdown =
+    handle === undefined ||
+    activeSurface !== "dropdown" ||
+    resolvedDropdownTriggerId !== null
+
+  useEffect(() => {
+    if (handle === undefined || activeSurface !== "dropdown" || !overlay.open) {
+      return
+    }
+    const anchorId = resolveAnchoredDropdownTriggerId(
+      activeTriggerId,
+      handle.getTriggerIds(),
+      inlineTriggerIds,
+    )
+    if (anchorId !== null) {
+      return
+    }
+    if (isDevEnvironment()) {
+      console.warn(
+        `[systheme] ${componentName}: Cannot open anchored "dropdown" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
+      )
+    }
+    closeAll()
+  }, [
+    activeSurface,
+    activeTriggerId,
+    closeAll,
+    componentName,
+    handle,
+    inlineTriggerIds,
+    overlay.open,
+  ])
 
   const onInlineTriggerActivate = useCallback(
     (id: string, payload: Payload | undefined) => {
@@ -416,7 +511,6 @@ export function AdaptiveDropdownMenu<
     [],
   )
 
-  const rootProps = overlay.getRootProps()
   const renderedChildren = resolveOverlayChildren(children, activePayload)
 
   const menuHandle =
@@ -465,7 +559,7 @@ export function AdaptiveDropdownMenu<
   if (activeSurface === "dropdown") {
     surfaceTree = (
       <DropdownMenu
-        open={rootProps.open}
+        open={canAnchorDropdown ? rootProps.open : false}
         modal={toBooleanModal(rootProps.modal)}
         onOpenChange={
           rootProps.onOpenChange as MenuPrimitive.Root.Props["onOpenChange"]
@@ -473,7 +567,7 @@ export function AdaptiveDropdownMenu<
         onOpenChangeComplete={rootProps.onOpenChangeComplete}
         actionsRef={rootProps.actionsRef}
         handle={menuHandle}
-        triggerId={activeTriggerId}
+        triggerId={resolvedDropdownTriggerId}
         defaultTriggerId={defaultTriggerId}
         loopFocus={loopFocus}
         highlightItemOnHover={highlightItemOnHover}
@@ -625,6 +719,17 @@ export function AdaptiveDropdownMenuTrigger<Payload = unknown>({
   const effectiveDisabled = isFocusableAriaDisabled
     ? false
     : Boolean(disabledProp || (!isDetached && parentDisabled))
+
+  const registerInlineTriggerId = !isDetached
+    ? runtime?.inlineTriggers.registerId
+    : undefined
+
+  useIsomorphicLayoutEffect(() => {
+    if (registerInlineTriggerId === undefined) {
+      return
+    }
+    return registerInlineTriggerId(effectiveId)
+  }, [effectiveId, registerInlineTriggerId])
 
   const registerTriggerElement = useCallback(
     (node: HTMLButtonElement | null) => {

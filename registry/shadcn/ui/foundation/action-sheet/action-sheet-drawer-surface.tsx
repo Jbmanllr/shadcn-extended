@@ -246,7 +246,6 @@ export function ActionSheetDrawerContent({
   const titleStore = titleStoreProp ?? ownTitleStore
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const mergedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
   const mergedLeadingSlotRef = useMergedRefs<HTMLDivElement>(
@@ -263,23 +262,44 @@ export function ActionSheetDrawerContent({
       ? defaultAriaLabel
       : undefined
 
-  useIsomorphicLayoutEffect(() => {
-    const syncTitleAria = () => {
-      const snapshot = titleStore.getSnapshot()
-      syncActionSheetTitleAria({
-        popup: popupRef.current,
-        list: listRef.current,
-        hasMountedTitle: snapshot.hasMountedTitle,
-        titleId: snapshot.titleId,
-        ariaLabel,
-        ariaLabelledBy,
-        fallbackAriaLabel,
-      })
-    }
+  const syncTitleAria = useCallback(() => {
+    const snapshot = titleStore.getSnapshot()
+    syncActionSheetTitleAria({
+      popup: popupRef.current,
+      list: listRef.current,
+      hasMountedTitle: snapshot.hasMountedTitle,
+      titleId: snapshot.titleId,
+      ariaLabel,
+      ariaLabelledBy,
+      fallbackAriaLabel,
+    })
+  }, [ariaLabel, ariaLabelledBy, fallbackAriaLabel, titleStore])
 
+  const syncTitleAriaRef = useRef(syncTitleAria)
+  useIsomorphicLayoutEffect(() => {
+    syncTitleAriaRef.current = syncTitleAria
+  }, [syncTitleAria])
+
+  const attachPopupRef = useCallback((node: HTMLDivElement | null) => {
+    popupRef.current = node
+    if (node !== null) {
+      syncTitleAriaRef.current()
+    }
+  }, [])
+
+  const attachListRef = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node
+    if (node !== null) {
+      syncTitleAriaRef.current()
+    }
+  }, [])
+
+  const mergedPopupRef = useMergedRefs<HTMLDivElement>(attachPopupRef, ref)
+
+  useIsomorphicLayoutEffect(() => {
     syncTitleAria()
     return titleStore.subscribe(syncTitleAria)
-  }, [ariaLabel, ariaLabelledBy, fallbackAriaLabel, resolvedOpen, titleStore])
+  }, [resolvedOpen, syncTitleAria, titleStore])
 
   const initialPopupAriaLabel =
     ariaLabel ?? (ariaLabelledBy === undefined ? fallbackAriaLabel : undefined)
@@ -307,7 +327,7 @@ export function ActionSheetDrawerContent({
     listAriaProps = { "aria-label": fallbackAriaLabel }
   }
 
-  return (
+  const surfaceContent = (
     <ActionSheetSlotsProvider
       leadingSlot={leadingSlot}
       trailingSlot={trailingSlot}
@@ -345,7 +365,7 @@ export function ActionSheetDrawerContent({
         />
         <DrawerSurfaceBody dataSlot={bodyDataSlot} edge={resolvedEdge}>
           <ActionSheetList
-            ref={listRef}
+            ref={attachListRef}
             loopFocus={resolvedLoopFocus}
             rovingStore={rovingStore}
             listRuntimeRef={listRuntimeRef}
@@ -362,6 +382,19 @@ export function ActionSheetDrawerContent({
         />
       </DrawerSurfaceContent>
     </ActionSheetSlotsProvider>
+  )
+
+  return menuContext === null ? (
+    <ActionSheetMenuProvider
+      surface="drawer"
+      edge={resolvedEdge}
+      open={resolvedOpen}
+      loopFocus={resolvedLoopFocus}
+    >
+      {surfaceContent}
+    </ActionSheetMenuProvider>
+  ) : (
+    surfaceContent
   )
 }
 
@@ -391,16 +424,7 @@ export function ActionSheetDrawerHeader({
 }: ActionSheetChromeHeaderProps) {
   const edge = useResolvedDrawerEdge(edgeProp)
   const slotElements = useActionSheetSlotElements()
-  const slotActions = useActionSheetSlotActions()
   const slotShowClose = useActionSheetShowCloseButton()
-  const registerLeading = slotActions?.registerLeading
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerLeading === undefined) {
-      return
-    }
-    return registerLeading()
-  }, [registerLeading])
 
   const content = (
     <ActionSheetInsideHeaderContext value={true}>
@@ -438,7 +462,6 @@ export function ActionSheetDrawerTitle({
   const localRef = useRef<HTMLHeadingElement | null>(null)
 
   const registerTitle = slotActions?.registerTitle
-  const registerLeading = slotActions?.registerLeading
   const needsSlotPortal = !insideHeader && slotElements !== null
   const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
   const {
@@ -488,18 +511,7 @@ export function ActionSheetDrawerTitle({
         element.setAttribute("data-action-sheet-leading", "")
       }
     }
-    if (registerLeading === undefined || hiddenChrome) {
-      return
-    }
-    return registerLeading()
-  }, [
-    canRender,
-    insideHeader,
-    props.hidden,
-    registerLeading,
-    render,
-    resolvedClassName,
-  ])
+  }, [canRender, insideHeader, props.hidden, render, resolvedClassName])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetTitle",
@@ -542,11 +554,9 @@ export function ActionSheetDrawerDescription({
 }: ActionSheetChromeDescriptionProps) {
   const edge = useResolvedDrawerEdge(edgeProp)
   const insideHeader = use(ActionSheetInsideHeaderContext)
-  const slotActions = useActionSheetSlotActions()
   const slotElements = useActionSheetSlotElements(!insideHeader)
   const localRef = useRef<HTMLParagraphElement | null>(null)
   const mergedRef = useMergedRefs<HTMLParagraphElement>(localRef, ref)
-  const registerLeading = slotActions?.registerLeading
   const needsSlotPortal = !insideHeader && slotElements !== null
   const canRender = !needsSlotPortal || slotElements.leadingSlot !== null
   const resolvedClassName = resolveEmptyStateClassName(className)
@@ -577,18 +587,7 @@ export function ActionSheetDrawerDescription({
         element.setAttribute("data-action-sheet-leading", "")
       }
     }
-    if (registerLeading === undefined || hiddenChrome) {
-      return
-    }
-    return registerLeading()
-  }, [
-    canRender,
-    insideHeader,
-    props.hidden,
-    registerLeading,
-    render,
-    resolvedClassName,
-  ])
+  }, [canRender, insideHeader, props.hidden, render, resolvedClassName])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetDescription",
@@ -626,15 +625,6 @@ export function ActionSheetDrawerFooter({
 }: ActionSheetChromeFooterProps) {
   const edge = useResolvedDrawerEdge(edgeProp)
   const slotElements = useActionSheetSlotElements()
-  const slotActions = useActionSheetSlotActions()
-  const registerTrailing = slotActions?.registerTrailing
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerTrailing === undefined) {
-      return
-    }
-    return registerTrailing()
-  }, [registerTrailing])
 
   const content = (
     <ActionSheetInsideFooterContext value={true}>

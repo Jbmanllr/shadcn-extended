@@ -48,16 +48,22 @@ import {
 import {
   useIsomorphicLayoutEffect,
   useRequiredContext,
-  useSlotRegistrationStore,
   type TitleRegistryStore,
 } from "@/lib/react-utils"
-import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
+  ResponsiveDefaultResponsiveContext,
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+} from "@/lib/responsive-config-context"
+import {
+  compileResponsiveTable,
+  getResolvedSurfaceEdge,
   resolveSurfaceEdge,
   type DrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
   type ResponsiveConfig,
+  type ResponsiveInput,
 } from "@/lib/responsive-engine"
 import { isDevEnvironment, NOOP, warnDevOnce } from "@/lib/runtime-primitives"
 
@@ -197,6 +203,72 @@ export function resolveDrawerSnapPointsForEdge(
     onSnapPointChange: drawerProps.onSnapPointChange,
     snapToSequentialPoints: drawerProps.snapToSequentialPoints,
   }
+}
+
+export function useActionSheetSnapPointsDevWarning<TNative extends string>({
+  componentName,
+  responsive,
+  nativeSurface,
+  defaultDrawerEdge,
+  drawerProps,
+}: {
+  readonly componentName: string
+  readonly responsive:
+    ResponsiveInput<TNative | "drawer" | "sheet", string> | undefined
+  readonly nativeSurface: TNative
+  readonly defaultDrawerEdge?: EdgeDirection | undefined
+  readonly drawerProps: OverlayDrawerOptions | undefined
+}): void {
+  const breakpointConfig = useResponsiveBreakpointConfig()
+  const contextDefaultEdge = useResponsiveDefaultEdge()
+  const defaultResponsive =
+    responsive === undefined
+      ? use(ResponsiveDefaultResponsiveContext)
+      : undefined
+  const hasSnapPoints =
+    drawerProps?.snapPoints !== undefined && drawerProps.snapPoints.length > 0
+  const warnedRef = useRef(false)
+
+  useEffect(() => {
+    if (!isDevEnvironment() || !hasSnapPoints || warnedRef.current) {
+      return
+    }
+    const defaultEdge =
+      defaultDrawerEdge !== undefined
+        ? { ...contextDefaultEdge, drawer: defaultDrawerEdge }
+        : contextDefaultEdge
+    const compiled = compileResponsiveTable<
+      TNative | "drawer" | "sheet",
+      Readonly<Record<string, string>>
+    >(responsive, nativeSurface, {
+      breakpoints: breakpointConfig.breakpoints,
+      defaultEdge,
+      defaultResponsive,
+      ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+    })
+    const hasVerticalDrawer = Object.values(compiled.table).some(
+      (variant) =>
+        variant.surface === "drawer" &&
+        isVerticalEdge(getResolvedSurfaceEdge(variant)),
+    )
+    if (hasVerticalDrawer) {
+      return
+    }
+    warnedRef.current = true
+    console.warn(
+      `[systheme] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
+    )
+  }, [
+    breakpointConfig.breakpoints,
+    breakpointConfig.ssrBreakpoint,
+    componentName,
+    contextDefaultEdge,
+    defaultDrawerEdge,
+    defaultResponsive,
+    hasSnapPoints,
+    nativeSurface,
+    responsive,
+  ])
 }
 
 export function warnDroppedMenuPortalProps(
@@ -632,8 +704,8 @@ export interface ActionSheetSlotElements {
 }
 
 export interface ActionSheetSlotActions {
-  readonly registerLeading: () => () => void
-  readonly registerTrailing: () => () => void
+  readonly registerLeading?: (() => () => void) | undefined
+  readonly registerTrailing?: (() => () => void) | undefined
   readonly registerTitle: ((id?: string) => () => void) | undefined
 }
 
@@ -665,9 +737,6 @@ export function ActionSheetSlotsProvider({
   registerTitle,
   children,
 }: ActionSheetSlotsProviderProps) {
-  const leadingStore = useSlotRegistrationStore()
-  const trailingStore = useSlotRegistrationStore()
-
   const elementsValue = useMemo<ActionSheetSlotElements>(
     () => ({
       leadingSlot,
@@ -678,11 +747,9 @@ export function ActionSheetSlotsProvider({
 
   const actionsValue = useMemo<ActionSheetSlotActions>(
     () => ({
-      registerLeading: leadingStore.register,
-      registerTrailing: trailingStore.register,
       registerTitle,
     }),
-    [leadingStore.register, registerTitle, trailingStore.register],
+    [registerTitle],
   )
 
   return (
@@ -1245,10 +1312,49 @@ export function ActionSheetMenuProvider<S extends string = string>({
 // recovery across Surface Swaps without importing responsive-overlay)
 // ---------------------------------------------------------------------------
 
+const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = /*#__PURE__*/ Object.freeze(
+  [],
+)
+
+function areTriggerIdListsEqual(
+  prev: readonly string[],
+  next: readonly string[],
+): boolean {
+  if (prev.length !== next.length) {
+    return false
+  }
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i] !== next[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 export interface InlineMenuTriggerEntry<Payload = unknown> {
   readonly id: string
   readonly element: HTMLElement | null
   readonly payload: Payload | undefined
+}
+
+export function useActionSheetCloseAll(
+  onOpenChange: (
+    open: boolean,
+    eventDetails?: ActionSheetSyntheticChangeEventDetails,
+  ) => void,
+): () => boolean {
+  const onOpenChangeRef = useRef(onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  return useCallback((): boolean => {
+    const details = createActionSheetChangeEventDetails({
+      reason: "imperative-action",
+    })
+    onOpenChangeRef.current(false, details)
+    return !details.isCanceled
+  }, [])
 }
 
 export interface ActionSheetInlineTriggerRegistry<Payload = unknown> {
@@ -1259,17 +1365,62 @@ export interface ActionSheetInlineTriggerRegistry<Payload = unknown> {
       readonly payload: Payload | undefined
     },
   ) => () => void
+  readonly registerId: (id: string) => () => void
   readonly getById: (id: string) => InlineMenuTriggerEntry<Payload> | undefined
   readonly findByElement: (
     element: Element | null | undefined,
   ) => InlineMenuTriggerEntry<Payload> | undefined
   readonly getFirstConnectedElement: () => HTMLElement | null
+  readonly getIds: () => readonly string[]
+  readonly subscribe: (listener: () => void) => () => void
 }
 
 export function useActionSheetInlineTriggerRegistry<
   Payload = unknown,
 >(): ActionSheetInlineTriggerRegistry<Payload> {
   const entriesRef = useRef(new Map<string, InlineMenuTriggerEntry<Payload>>())
+  const mountedIdCountsRef = useRef(new Map<string, number>())
+  const idsSnapshotRef = useRef<readonly string[]>(EMPTY_INLINE_TRIGGER_IDS)
+  const listenersRef = useRef(new Set<() => void>())
+
+  const syncIdsSnapshot = useCallback(() => {
+    const nextIds = Array.from(mountedIdCountsRef.current.keys())
+    if (areTriggerIdListsEqual(idsSnapshotRef.current, nextIds)) {
+      return
+    }
+    idsSnapshotRef.current =
+      nextIds.length === 0 ? EMPTY_INLINE_TRIGGER_IDS : Object.freeze(nextIds)
+    for (const listener of [...listenersRef.current]) {
+      if (listenersRef.current.has(listener)) {
+        listener()
+      }
+    }
+  }, [])
+
+  const registerId = useCallback(
+    (id: string) => {
+      const nextCount = (mountedIdCountsRef.current.get(id) ?? 0) + 1
+      mountedIdCountsRef.current.set(id, nextCount)
+      if (nextCount === 1) {
+        syncIdsSnapshot()
+      }
+      let unregistered = false
+      return () => {
+        if (unregistered) {
+          return
+        }
+        unregistered = true
+        const currentCount = mountedIdCountsRef.current.get(id) ?? 0
+        if (currentCount <= 1) {
+          mountedIdCountsRef.current.delete(id)
+          syncIdsSnapshot()
+        } else {
+          mountedIdCountsRef.current.set(id, currentCount - 1)
+        }
+      }
+    },
+    [syncIdsSnapshot],
+  )
 
   const register = useCallback(
     (
@@ -1279,6 +1430,10 @@ export function useActionSheetInlineTriggerRegistry<
         readonly payload: Payload | undefined
       },
     ) => {
+      if (entry.element === null) {
+        entriesRef.current.delete(id)
+        return NOOP
+      }
       const record: InlineMenuTriggerEntry<Payload> = {
         id,
         element: entry.element,
@@ -1320,14 +1475,34 @@ export function useActionSheetInlineTriggerRegistry<
     return null
   }, [])
 
+  const getIds = useCallback(() => idsSnapshotRef.current, [])
+
+  const subscribe = useCallback((listener: () => void) => {
+    listenersRef.current.add(listener)
+    return () => {
+      listenersRef.current.delete(listener)
+    }
+  }, [])
+
   return useMemo(
     () => ({
       register,
+      registerId,
       getById,
       findByElement,
       getFirstConnectedElement,
+      getIds,
+      subscribe,
     }),
-    [findByElement, getById, getFirstConnectedElement, register],
+    [
+      findByElement,
+      getById,
+      getFirstConnectedElement,
+      getIds,
+      register,
+      registerId,
+      subscribe,
+    ],
   )
 }
 

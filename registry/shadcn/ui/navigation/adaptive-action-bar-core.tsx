@@ -66,8 +66,13 @@ import {
   useSyncedRenderElementId,
   useTitleRegistry,
 } from "@/lib/react-utils"
-import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+} from "@/lib/responsive-config-context"
+import {
+  compileResponsiveTable,
+  getResolvedSurfaceEdge,
   resolveSurfaceEdge,
   type Breakpoint,
   type EdgeDirection,
@@ -75,7 +80,7 @@ import {
   type ResponsiveInput,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
-import { NOOP } from "@/lib/runtime-primitives"
+import { isDevEnvironment, NOOP } from "@/lib/runtime-primitives"
 
 export type AdaptiveActionBarSurface = "bar" | "drawer" | "sheet"
 
@@ -572,6 +577,42 @@ export function AdaptiveActionBar<TBreakpoint extends string = Breakpoint>({
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
     [drawerProps],
   )
+
+  const breakpointConfig = useResponsiveBreakpointConfig()
+  const contextDefaultEdge = useResponsiveDefaultEdge()
+  const hasSnapPoints =
+    normalizedDrawerProps?.snapPoints !== undefined &&
+    normalizedDrawerProps.snapPoints.length > 0
+  const warnedSnapPointsRef = useRef(false)
+
+  useEffect(() => {
+    if (!isDevEnvironment() || !hasSnapPoints || warnedSnapPointsRef.current) {
+      return
+    }
+    const compiled = compileResponsiveTable(effectiveResponsive, "bar", {
+      breakpoints: breakpointConfig.breakpoints,
+      defaultEdge: contextDefaultEdge,
+      ssrBreakpoint: breakpointConfig.ssrBreakpoint,
+    })
+    const hasVerticalDrawer = Object.values(compiled.table).some(
+      (variant) =>
+        variant.surface === "drawer" &&
+        isVerticalEdge(getResolvedSurfaceEdge(variant)),
+    )
+    if (hasVerticalDrawer) {
+      return
+    }
+    warnedSnapPointsRef.current = true
+    console.warn(
+      '[systheme] AdaptiveActionBar: `snapPoints` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. `snapPoints` props have been ignored.',
+    )
+  }, [
+    breakpointConfig.breakpoints,
+    breakpointConfig.ssrBreakpoint,
+    contextDefaultEdge,
+    effectiveResponsive,
+    hasSnapPoints,
+  ])
 
   const overlay = useAdaptiveOverlay<"bar", unknown, string>({
     responsive: effectiveResponsive,
