@@ -3,18 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page } from "vitest/browser"
 
-import { sheetSurface } from "@/components/ui/sheet-surface"
-import { Button } from "@/components/ui/button"
+import { Adaptive } from "@/components/ui/adaptive"
 import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogTitle,
-} from "@/components/ui/adaptive-alert-dialog"
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+} from "@/components/ui/alert-drawer"
+import { Button } from "@/components/ui/button"
 import {
   CommandPanelInput,
   CommandPanelItem,
@@ -25,13 +25,27 @@ import {
   AdaptiveCommandDialogContent,
 } from "@/components/ui/adaptive-command-dialog"
 import {
-  AdaptiveDialog,
-  AdaptiveDialogContent,
-  AdaptiveDialogDescription,
-  AdaptiveDialogFooter,
-  AdaptiveDialogHeader,
-  AdaptiveDialogTitle,
-} from "@/components/ui/adaptive-dialog"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import {
+  DrawerSurfaceBody,
+  DrawerSurfaceContent,
+  DrawerSurfaceFooter,
+  DrawerSurfaceHeader,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+} from "@/components/ui/drawer-surface"
 import {
   AdaptiveFacetedFilter,
   AdaptiveFacetedFilterContent,
@@ -48,36 +62,17 @@ import {
   AdaptiveFiltersList,
   AdaptiveFiltersTitle,
 } from "@/components/ui/adaptive-filters"
+import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 import {
-  AdaptiveHoverCard,
-  AdaptiveHoverCardContent,
-  AdaptiveHoverCardHeader,
-  AdaptiveHoverCardTitle,
-  AdaptiveHoverCardTrigger,
-} from "@/components/ui/adaptive-hover-card"
-import {
-  AdaptiveInspector,
-  AdaptiveInspectorBody,
-  AdaptiveInspectorContent,
-  AdaptiveInspectorHeader,
-  AdaptiveInspectorTitle,
-} from "@/components/ui/adaptive-inspector"
-import {
-  AdaptivePopover,
-  AdaptivePopoverBody,
-  AdaptivePopoverContent,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-} from "@/components/ui/adaptive-popover"
-import {
-  AdaptiveSheet,
-  AdaptiveSheetBody,
-  AdaptiveSheetContent,
-  AdaptiveSheetFooter,
-  AdaptiveSheetHeader,
-  AdaptiveSheetTitle,
-} from "@/components/ui/adaptive-sheet"
+  sheetSurface,
+  SheetSurfaceBody,
+  SheetSurfaceContent,
+  SheetSurfaceFooter,
+  SheetSurfaceHeader,
+  SheetSurfaceRoot,
+  SheetSurfaceTitle,
+} from "@/components/ui/sheet-surface"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -87,7 +82,6 @@ import {
   supportsCdp,
   waitForSettledOpacity,
 } from "../../setup/browser-helpers"
-import { sheetFiltersSurface } from "@/components/ui/sheet-filters-surface"
 
 const FACET_ITEMS = createFacetItems([
   { value: "open", label: "Open" },
@@ -166,58 +160,8 @@ afterEach(async () => {
 })
 
 describe("Overlay chrome harmonization (#200)", () => {
-  it("resolves showCloseButton matrix (undefined, false, true, per-Surface map) across overlays and mounts opt-in Drawer close outside inner container", async () => {
-    // 1. Omitted showCloseButton keeps Drawer close off on Popover, HoverCard, Filters, FacetedFilter, and CommandDialog (default false)
-    await page.viewport(390, 844)
-
-    const popoverDefault = await render(
-      <AdaptivePopover
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet" }}
-      >
-        <AdaptivePopoverTrigger render={<Button variant="outline" />}>
-          Open Popover
-        </AdaptivePopoverTrigger>
-        <AdaptivePopoverContent aria-label="Default popover drawer">
-          <p>Popover body</p>
-        </AdaptivePopoverContent>
-      </AdaptivePopover>,
-    )
-    await waitForDrawerPopupSettled()
-    expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "Default popover drawer" }))
-      .toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
-    await popoverDefault.unmount()
-
-    await page.viewport(390, 844)
-    const hoverCardDefault = await render(
-      <AdaptiveHoverCard
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet" }}
-      >
-        <AdaptiveHoverCardTrigger>Hover trigger</AdaptiveHoverCardTrigger>
-        <AdaptiveHoverCardContent>
-          <AdaptiveHoverCardHeader>
-            <AdaptiveHoverCardTitle>Hover details</AdaptiveHoverCardTitle>
-          </AdaptiveHoverCardHeader>
-          <p>Hover card body</p>
-        </AdaptiveHoverCardContent>
-      </AdaptiveHoverCard>,
-    )
-    await waitForDrawerPopupSettled()
-    expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "Hover details" }))
-      .toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
-    await hoverCardDefault.unmount()
-
+  it("resolves showCloseButton matrix across kept overlays/surfaces, mounts opt-in Drawer close outside inner container, and swaps stock Drawer/Dialog via Adaptive overlay", async () => {
+    // 1. Omitted showCloseButton keeps Drawer close off on FacetedFilter and CommandDialog (default false)
     await page.viewport(390, 844)
     const facetedDefault = await render(
       <AdaptiveFacetedFilter
@@ -248,8 +192,7 @@ describe("Overlay chrome harmonization (#200)", () => {
     expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
     await facetedDefault.unmount()
 
-    // CommandDialog keeps intentional showCloseButton=false default across all Surfaces,
-    // and supports opt-in map + closeIcon.
+    // CommandDialog keeps intentional showCloseButton=false default across all Surfaces.
     await page.viewport(1200, 800)
     const commandDefault = await render(
       <AdaptiveCommandDialog
@@ -276,26 +219,24 @@ describe("Overlay chrome harmonization (#200)", () => {
     expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
     await commandDefault.unmount()
 
-    // 2. Opt-in { drawer: true } renders DrawerClose as a direct sibling of inner shell (never inside inner)
+    // 2. Opt-in DrawerSurface showCloseButton renders DrawerClose as a direct sibling of inner shell (never inside inner)
     await page.viewport(390, 844)
-    const optInDialog = await render(
-      <AdaptiveDialog
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
-      >
-        <AdaptiveDialogContent showCloseButton={{ drawer: true, sheet: false }}>
-          <AdaptiveDialogHeader>
-            <AdaptiveDialogTitle>Opt-in Drawer Close</AdaptiveDialogTitle>
-          </AdaptiveDialogHeader>
+    const optInDrawer = await render(
+      <DrawerSurfaceRoot defaultOpen edge="bottom">
+        <DrawerSurfaceContent edge="bottom" showCloseButton>
+          <DrawerSurfaceHeader edge="bottom">
+            <DrawerSurfaceTitle edge="bottom">
+              Opt-in Drawer Close
+            </DrawerSurfaceTitle>
+          </DrawerSurfaceHeader>
           <p data-body-item="">Content paragraph</p>
-        </AdaptiveDialogContent>
-      </AdaptiveDialog>,
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
 
     const drawerPopup = await waitForDrawerPopupSettled()
     const drawerInner = drawerPopup.querySelector<HTMLElement>(
-      '[data-slot="adaptive-dialog-inner"]',
+      '[data-slot="drawer-surface-inner"]',
     )!
     const drawerClose = drawerPopup.querySelector<HTMLElement>(
       '[data-slot="drawer-close"]',
@@ -308,80 +249,87 @@ describe("Overlay chrome harmonization (#200)", () => {
     )
     expect((await runAxe(document.body)).violations).toEqual([])
 
-    // Omitted dialog key defaults true; explicit sheet: false hides on Sheet
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "Opt-in Drawer Close" }))
-      .toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
-
-    await page.viewport(1200, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "Opt-in Drawer Close" }))
-      .toHaveAttribute("data-surface", "dialog")
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull()
-
-    await page.viewport(390, 844)
-    await waitForDrawerPopupSettled()
     await page.getByRole("button", { name: "Close" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Opt-in Drawer Close" }))
       .not.toBeInTheDocument()
-    await optInDialog.unmount()
+    await optInDrawer.unmount()
 
-    // 3. AdaptiveSheet per-Surface map { sheet: false, drawer: true } and sibling placement
-    await page.viewport(390, 844)
-    const optInSheet = await render(
-      <AdaptiveSheet defaultOpen responsive={{ base: "drawer", md: "sheet" }}>
-        <AdaptiveSheetContent showCloseButton={{ drawer: true, sheet: false }}>
-          <AdaptiveSheetHeader>
-            <AdaptiveSheetTitle>Mapped Sheet</AdaptiveSheetTitle>
-          </AdaptiveSheetHeader>
-          <p>Sheet content</p>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
-    )
-    const sheetDrawerPopup = await waitForDrawerPopupSettled()
-    const sheetDrawerInner = sheetDrawerPopup.querySelector<HTMLElement>(
-      '[data-slot="adaptive-sheet-inner"]',
-    )!
-    const sheetDrawerClose = sheetDrawerPopup.querySelector<HTMLElement>(
-      '[data-slot="drawer-close"]',
-    )!
-    expect(sheetDrawerClose.parentElement).toBe(sheetDrawerInner.parentElement)
-    expect(sheetDrawerInner.contains(sheetDrawerClose)).toBe(false)
-
+    // 3. SheetSurface showCloseButton={false} hides close chrome
     await page.viewport(1024, 768)
-    await expect
-      .element(page.getByRole("dialog", { name: "Mapped Sheet" }))
-      .toHaveAttribute("data-surface", "sheet")
-    expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
-    await optInSheet.unmount()
-
-    // 4. Scalar showCloseButton={false} hides close chrome on Drawer and Sheet
-    await page.viewport(390, 844)
-    const scalarFalse = await render(
-      <AdaptivePopover
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet" }}
-      >
-        <AdaptivePopoverContent
-          showCloseButton={false}
-          aria-label="No close popover"
-        >
-          <p>No close</p>
-        </AdaptivePopoverContent>
-      </AdaptivePopover>,
+    const noCloseSheet = await render(
+      <SheetSurfaceRoot defaultOpen>
+        <SheetSurfaceContent edge="right" showCloseButton={false}>
+          <SheetSurfaceHeader edge="right">
+            <SheetSurfaceTitle edge="right">No close sheet</SheetSurfaceTitle>
+          </SheetSurfaceHeader>
+          <p>Sheet content</p>
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
     )
-    await waitForDrawerPopupSettled()
-    expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "No close popover" }))
-      .toHaveAttribute("data-surface", "sheet")
+    await waitForSettledOpacity('[data-slot="sheet-content"]')
     expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
-    await scalarFalse.unmount()
+    await noCloseSheet.unmount()
+
+    // 4. <Adaptive overlay={overlay}> composing stock Drawer (mobile) and stock Dialog (desktop)
+    function StockAdaptiveDrawerDialog() {
+      const overlay = useAdaptiveOverlay({ defaultOpen: true })
+      const rootProps = overlay.getRootProps()
+      const contentProps = overlay.getContentProps()
+
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer {...rootProps} swipeDirection="down">
+              <DrawerContent {...contentProps}>
+                <DrawerHeader>
+                  <DrawerTitle>Adaptive Stock Overlay</DrawerTitle>
+                  <DrawerDescription>
+                    Composed with stock Drawer on small viewports.
+                  </DrawerDescription>
+                </DrawerHeader>
+                <p className="p-4">Overlay body</p>
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <Dialog {...rootProps}>
+              <DialogContent {...contentProps}>
+                <DialogHeader>
+                  <DialogTitle>Adaptive Stock Overlay</DialogTitle>
+                  <DialogDescription>
+                    Composed with stock Dialog on desktop viewports.
+                  </DialogDescription>
+                </DialogHeader>
+                <p>Overlay body</p>
+              </DialogContent>
+            </Dialog>
+          }
+        />
+      )
+    }
+
+    await page.viewport(390, 844)
+    const adaptiveView = await render(<StockAdaptiveDrawerDialog />)
+    await waitForDrawerPopupSettled()
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Stock Overlay" }))
+      .toHaveAttribute("data-slot", "drawer-popup")
+    expect(document.querySelector('[data-slot="drawer-close"]')).toBeNull()
+
+    await page.viewport(1200, 800)
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Stock Overlay" }))
+      .toHaveAttribute("data-slot", "dialog-content")
+    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await page.getByRole("button", { name: "Close" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Stock Overlay" }))
+      .not.toBeInTheDocument()
+    await adaptiveView.unmount()
   })
 
   it("expands Drawer close button hit area to >= 44x44px via ::after without overlapping adjacent header actions and gates Sheet ::after on coarse pointer", async () => {
@@ -472,17 +420,19 @@ describe("Overlay chrome harmonization (#200)", () => {
       .not.toBeInTheDocument()
     await view.unmount()
 
-    // Non-modal Sheet ResponsiveOverlayCloseButton gates ::after strictly on pointer-coarse
+    // Non-modal SheetSurface gates ::after strictly on pointer-coarse
     await page.viewport(1024, 768)
     const sheetView = await render(
-      <AdaptiveSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
-        <AdaptiveSheetContent>
-          <AdaptiveSheetHeader>
-            <AdaptiveSheetTitle>Coarse gated sheet</AdaptiveSheetTitle>
-          </AdaptiveSheetHeader>
+      <SheetSurfaceRoot defaultOpen modal={false}>
+        <SheetSurfaceContent edge="right" open modal={false}>
+          <SheetSurfaceHeader edge="right">
+            <SheetSurfaceTitle edge="right">
+              Coarse gated sheet
+            </SheetSurfaceTitle>
+          </SheetSurfaceHeader>
           <p>Sheet content</p>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const sheetClose = document.querySelector<HTMLElement>(
@@ -500,26 +450,22 @@ describe("Overlay chrome harmonization (#200)", () => {
     await sheetView.unmount()
   })
 
-  it("aligns close controls to inline-end in dir='rtl' across Sheet, Drawer, Dialog, and Inspector", async () => {
+  it("aligns close controls to inline-end in dir='rtl' across SheetSurface and Drawer surfaces", async () => {
     document.documentElement.dir = "rtl"
 
-    // 1. Modal Sheet (stock SheetContent + preset-aware RTL flip) & footer close preserved
+    // 1. Modal SheetSurface (stock SheetContent + preset-aware RTL flip) & footer close preserved
     await page.viewport(1024, 768)
     const modalSheetView = await render(
-      <AdaptiveDialog
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "sheet" }}
-      >
-        <AdaptiveDialogContent>
-          <AdaptiveDialogHeader className="pe-12">
-            <AdaptiveDialogTitle>
+      <SheetSurfaceRoot defaultOpen>
+        <SheetSurfaceContent edge="right">
+          <SheetSurfaceHeader edge="right" className="pe-12">
+            <SheetSurfaceTitle edge="right">
               عنوان اللوحة الجانبية الطويل جداً
-            </AdaptiveDialogTitle>
-          </AdaptiveDialogHeader>
-          <AdaptiveDialogFooter showCloseButton />
-        </AdaptiveDialogContent>
-      </AdaptiveDialog>,
+            </SheetSurfaceTitle>
+          </SheetSurfaceHeader>
+          <SheetSurfaceFooter edge="right" showCloseButton />
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const modalSheetEl = document.querySelector<HTMLElement>(
@@ -557,16 +503,21 @@ describe("Overlay chrome harmonization (#200)", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
     await modalSheetView.unmount()
 
-    // 2. Non-modal Sheet (authored ResponsiveOverlayCloseButton with end-3)
+    // 2. Non-modal SheetSurface with custom closeIcon (authored close button with end-3)
     const nonModalSheetView = await render(
-      <AdaptiveSheet defaultOpen modal={false} responsive={{ base: "sheet" }}>
-        <AdaptiveSheetContent>
-          <AdaptiveSheetHeader className="pe-12">
-            <AdaptiveSheetTitle>لوحة غير مشروطة</AdaptiveSheetTitle>
-          </AdaptiveSheetHeader>
+      <SheetSurfaceRoot defaultOpen modal={false}>
+        <SheetSurfaceContent
+          edge="right"
+          open
+          modal={false}
+          closeIcon={<span data-custom-sheet-close-icon="">✕</span>}
+        >
+          <SheetSurfaceHeader edge="right" className="pe-12">
+            <SheetSurfaceTitle edge="right">لوحة غير مشروطة</SheetSurfaceTitle>
+          </SheetSurfaceHeader>
           <p>محتوى</p>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
     const nonModalSheetEl = document.querySelector<HTMLElement>(
@@ -637,14 +588,14 @@ describe("Overlay chrome harmonization (#200)", () => {
     await bottomDrawerRtl.unmount()
 
     const leftDrawerRtl = await render(
-      <AdaptiveSheet defaultOpen responsive={{ base: "drawer-left" }}>
-        <AdaptiveSheetContent showCloseButton={{ drawer: true }}>
-          <AdaptiveSheetHeader className="pe-12">
-            <AdaptiveSheetTitle>درج جانبي</AdaptiveSheetTitle>
-          </AdaptiveSheetHeader>
+      <DrawerSurfaceRoot defaultOpen edge="left">
+        <DrawerSurfaceContent edge="left" showCloseButton>
+          <DrawerSurfaceHeader edge="left" className="pe-12">
+            <DrawerSurfaceTitle edge="left">درج جانبي</DrawerSurfaceTitle>
+          </DrawerSurfaceHeader>
           <p>محتوى</p>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
     const leftDrawerEl = await waitForDrawerPopupSettled()
     expect(leftDrawerEl.getAttribute("data-swipe-direction")).toBe("left")
@@ -660,360 +611,197 @@ describe("Overlay chrome harmonization (#200)", () => {
     await leftDrawerClose.click()
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
     await leftDrawerRtl.unmount()
-
-    // 4. AdaptiveDialog Native Surface ("dialog"): stock DialogContent RTL flip + custom closeIcon RTL end-2
-    await page.viewport(1200, 800)
-    const stockDialogRtl = await render(
-      <AdaptiveDialog defaultOpen responsive={{ base: "dialog" }}>
-        <AdaptiveDialogContent>
-          <AdaptiveDialogHeader className="pe-8">
-            <AdaptiveDialogTitle>تعديل الملف الشخصي</AdaptiveDialogTitle>
-            <AdaptiveDialogDescription>
-              قم بتحديث بياناتك.
-            </AdaptiveDialogDescription>
-          </AdaptiveDialogHeader>
-          <AdaptiveDialogFooter showCloseButton />
-        </AdaptiveDialogContent>
-      </AdaptiveDialog>,
-    )
-    await waitForSettledOpacity('[data-slot="dialog-content"]')
-    const dialogEl = document.querySelector<HTMLElement>(
-      '[data-slot="dialog-content"]',
-    )!
-    const dialogClose = dialogEl.querySelector<HTMLElement>(
-      ':scope > [data-slot="dialog-close"]',
-    )!
-    const dialogFooterClose = dialogEl.querySelector<HTMLElement>(
-      '[data-slot="dialog-footer"] button',
-    )!
-    const dialogTitle = dialogEl.querySelector<HTMLElement>(
-      '[data-slot="dialog-title"]',
-    )!
-    expect(
-      dialogClose.getBoundingClientRect().left -
-        dialogEl.getBoundingClientRect().left,
-    ).toBeLessThanOrEqual(14)
-    expect(dialogTitle.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-      dialogClose.getBoundingClientRect().right,
-    )
-    expect(dialogFooterClose.getBoundingClientRect().top).toBeGreaterThan(
-      dialogTitle.getBoundingClientRect().bottom,
-    )
-    expect((await runAxe(document.body)).violations).toEqual([])
-    await dialogClose.click()
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
-    await stockDialogRtl.unmount()
-
-    const customDialogRtl = await render(
-      <AdaptiveDialog defaultOpen responsive={{ base: "dialog" }}>
-        <AdaptiveDialogContent
-          closeIcon={<span data-custom-dialog-close-icon="">✕</span>}
-        >
-          <AdaptiveDialogHeader className="pe-8">
-            <AdaptiveDialogTitle>حوار مخصص</AdaptiveDialogTitle>
-          </AdaptiveDialogHeader>
-        </AdaptiveDialogContent>
-      </AdaptiveDialog>,
-    )
-    await waitForSettledOpacity('[data-slot="dialog-content"]')
-    const customDialogEl = document.querySelector<HTMLElement>(
-      '[data-slot="dialog-content"]',
-    )!
-    const customDialogClose = customDialogEl.querySelector<HTMLElement>(
-      ':scope > [data-slot="dialog-close"]',
-    )!
-    expect(
-      customDialogClose.querySelector("[data-custom-dialog-close-icon]"),
-    ).not.toBeNull()
-    expect(
-      customDialogClose.getBoundingClientRect().left -
-        customDialogEl.getBoundingClientRect().left,
-    ).toBeLessThanOrEqual(14)
-    await customDialogClose.click()
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
-    await customDialogRtl.unmount()
-
-    // 5. AdaptiveInspector "panel" in RTL
-    const inspectorRtl = await render(
-      <AdaptiveInspector defaultOpen responsive={{ base: "panel" }}>
-        <AdaptiveInspectorContent>
-          <AdaptiveInspectorHeader>
-            <AdaptiveInspectorTitle>تفاصيل العنصر</AdaptiveInspectorTitle>
-          </AdaptiveInspectorHeader>
-          <AdaptiveInspectorBody>
-            <p>بيانات العنصر</p>
-          </AdaptiveInspectorBody>
-        </AdaptiveInspectorContent>
-      </AdaptiveInspector>,
-    )
-    const panelEl = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-inspector-panel"]',
-    )!
-    const panelClose = panelEl.querySelector<HTMLElement>(
-      '[data-slot="adaptive-inspector-close"]',
-    )!
-    const panelTitle = panelEl.querySelector<HTMLElement>(
-      '[data-slot="adaptive-inspector-title"]',
-    )!
-    expect(
-      panelClose.getBoundingClientRect().left -
-        panelEl.getBoundingClientRect().left,
-    ).toBeLessThanOrEqual(20)
-    expect(panelTitle.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-      panelClose.getBoundingClientRect().right,
-    )
-    expect((await runAxe(document.body)).violations).toEqual([])
-    await panelClose.click()
-    await expect
-      .element(page.getByRole("complementary"))
-      .not.toBeInTheDocument()
-    await inspectorRtl.unmount()
   })
 
-  it("applies custom closeIcon, innerClassName, unstructured Drawer gap-4, Sheet PopoverBody, and Drawer FiltersHeader clearance", async () => {
+  it("applies custom closeIcon, innerClassName, unstructured Drawer gap-4, SheetSurfaceBody geometry, and Drawer FiltersHeader clearance", async () => {
     const customIcon = <span data-custom-close-icon="">×</span>
 
-    // 1. Custom closeIcon across AdaptiveDialog (dialog, drawer, sheet) and AdaptiveInspector (panel, drawer, sheet)
-    await page.viewport(1200, 800)
-    const dialogIconView = await render(
-      <AdaptiveDialog
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
-      >
-        <AdaptiveDialogContent
-          showCloseButton={{ dialog: true, drawer: true, sheet: true }}
+    // 1. Custom closeIcon across DrawerSurface and SheetSurface
+    await page.viewport(390, 844)
+    const drawerIconView = await render(
+      <DrawerSurfaceRoot defaultOpen edge="bottom">
+        <DrawerSurfaceContent
+          edge="bottom"
+          showCloseButton
           closeIcon={customIcon}
         >
-          <AdaptiveDialogHeader>
-            <AdaptiveDialogTitle>Custom icon dialog</AdaptiveDialogTitle>
-          </AdaptiveDialogHeader>
-        </AdaptiveDialogContent>
-      </AdaptiveDialog>,
+          <DrawerSurfaceHeader edge="bottom">
+            <DrawerSurfaceTitle edge="bottom">
+              Custom icon drawer
+            </DrawerSurfaceTitle>
+          </DrawerSurfaceHeader>
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
-    expect(
-      document.querySelector(
-        '[data-slot="dialog-close"] [data-custom-close-icon]',
-      ),
-    ).not.toBeNull()
-
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("dialog", { name: "Custom icon dialog" }))
-      .toHaveAttribute("data-surface", "sheet")
-    expect(
-      document.querySelector(
-        '[data-slot="sheet-close"] [data-custom-close-icon]',
-      ),
-    ).not.toBeNull()
-
-    await page.viewport(390, 844)
     await waitForDrawerPopupSettled()
     expect(
       document.querySelector(
         '[data-slot="drawer-close"] [data-custom-close-icon]',
       ),
     ).not.toBeNull()
-    await dialogIconView.unmount()
-
-    await page.viewport(1200, 800)
-    const inspectorIconView = await render(
-      <AdaptiveInspector
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet", lg: "panel" }}
-        sheetSurface={sheetSurface}
-      >
-        <AdaptiveInspectorContent
-          showCloseButton={{ panel: true, drawer: true, sheet: true }}
-          closeIcon={customIcon}
-        >
-          <AdaptiveInspectorHeader>
-            <AdaptiveInspectorTitle>
-              Custom icon inspector
-            </AdaptiveInspectorTitle>
-          </AdaptiveInspectorHeader>
-        </AdaptiveInspectorContent>
-      </AdaptiveInspector>,
-    )
-    expect(
-      document.querySelector(
-        '[data-slot="adaptive-inspector-close"] [data-custom-close-icon]',
-      ),
-    ).not.toBeNull()
+    await drawerIconView.unmount()
 
     await page.viewport(720, 800)
+    const sheetIconView = await render(
+      <SheetSurfaceRoot defaultOpen>
+        <SheetSurfaceContent
+          edge="right"
+          showCloseButton
+          closeIcon={customIcon}
+        >
+          <SheetSurfaceHeader edge="right">
+            <SheetSurfaceTitle edge="right">
+              Custom icon sheet
+            </SheetSurfaceTitle>
+          </SheetSurfaceHeader>
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
+    )
     await expect
-      .element(page.getByRole("dialog", { name: "Custom icon inspector" }))
+      .element(page.getByRole("dialog", { name: "Custom icon sheet" }))
       .toHaveAttribute("data-surface", "sheet")
     expect(
       document.querySelector(
         '[data-slot="sheet-close"] [data-custom-close-icon]',
       ),
     ).not.toBeNull()
+    await sheetIconView.unmount()
 
-    await page.viewport(390, 844)
-    await waitForDrawerPopupSettled()
-    expect(
-      document.querySelector(
-        '[data-slot="drawer-close"] [data-custom-close-icon]',
-      ),
-    ).not.toBeNull()
-    await inspectorIconView.unmount()
-
-    // 2. innerClassName cascade overrides on AdaptiveAlertDialog (Drawer + Sheet, ignored on alert-dialog)
+    // 2. innerClassName cascade overrides on AlertDrawer (DrawerKeyboardShell)
     await page.viewport(390, 844)
     const alertInnerView = await render(
-      <AdaptiveAlertDialog
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet", lg: "alert-dialog" }}
-      >
-        <AdaptiveAlertDialogContent innerClassName="gap-8 px-6">
-          <AdaptiveAlertDialogHeader>
-            <AdaptiveAlertDialogTitle>
-              Alert innerClassName
-            </AdaptiveAlertDialogTitle>
-            <AdaptiveAlertDialogDescription>
+      <AlertDrawer defaultOpen edge="bottom">
+        <AlertDrawerContent innerClassName="gap-8 px-6">
+          <AlertDrawerHeader>
+            <AlertDrawerTitle>Alert innerClassName</AlertDrawerTitle>
+            <AlertDrawerDescription>
               Verifies innerClassName forwarding.
-            </AdaptiveAlertDialogDescription>
-          </AdaptiveAlertDialogHeader>
-          <AdaptiveAlertDialogFooter>
-            <AdaptiveAlertDialogCancel>Cancel</AdaptiveAlertDialogCancel>
-            <AdaptiveAlertDialogAction>Confirm</AdaptiveAlertDialogAction>
-          </AdaptiveAlertDialogFooter>
-        </AdaptiveAlertDialogContent>
-      </AdaptiveAlertDialog>,
+            </AlertDrawerDescription>
+          </AlertDrawerHeader>
+          <AlertDrawerFooter>
+            <AlertDrawerCancel>Cancel</AlertDrawerCancel>
+            <AlertDrawerAction>Confirm</AlertDrawerAction>
+          </AlertDrawerFooter>
+        </AlertDrawerContent>
+      </AlertDrawer>,
     )
     await waitForDrawerPopupSettled()
     const alertDrawerInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-alert-dialog-inner"]',
+      '[data-slot="alert-drawer-inner"]',
     )!
     expect(parsePx(getComputedStyle(alertDrawerInner).rowGap)).toBe(32)
     expect(parsePx(getComputedStyle(alertDrawerInner).paddingLeft)).toBe(24)
-
-    await page.viewport(720, 800)
-    await expect
-      .element(page.getByRole("alertdialog", { name: "Alert innerClassName" }))
-      .toHaveAttribute("data-surface", "sheet")
-    const alertSheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-alert-dialog-inner"]',
-    )!
-    expect(parsePx(getComputedStyle(alertSheetInner).rowGap)).toBe(32)
-    expect(parsePx(getComputedStyle(alertSheetInner).paddingLeft)).toBe(24)
-
-    await page.viewport(1200, 800)
-    const alertNative = page.getByRole("alertdialog", {
-      name: "Alert innerClassName",
-    })
-    await expect
-      .element(alertNative)
-      .toHaveAttribute("data-surface", "alert-dialog")
-    expect(
-      document.querySelector('[data-slot="adaptive-alert-dialog-inner"]'),
-    ).toBeNull()
     await alertInnerView.unmount()
 
-    // 3. AdaptiveSheet unstructured Drawer 16px gap, innerClassName="gap-0" override, and unchanged structured Body spacing
+    // 3. DrawerSurface unstructured 16px gap, innerClassName="gap-0" override, and structured Body spacing
     await page.viewport(390, 844)
-    const sheetUnstructured = await render(
-      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
-        <AdaptiveSheetContent aria-label="Unstructured sheet drawer">
+    const drawerUnstructured = await render(
+      <DrawerSurfaceRoot defaultOpen edge="bottom">
+        <DrawerSurfaceContent
+          edge="bottom"
+          padUnstructured
+          aria-label="Unstructured drawer"
+        >
           <div>Row A</div>
           <div>Row B</div>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
     await waitForDrawerPopupSettled()
     const unstructuredInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-sheet-inner"]',
+      '[data-slot="drawer-surface-inner"]',
     )!
     expect(parsePx(getComputedStyle(unstructuredInner).rowGap)).toBe(16)
-    await sheetUnstructured.unmount()
+    await drawerUnstructured.unmount()
 
-    const sheetUnstructuredOverride = await render(
-      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
-        <AdaptiveSheetContent
-          aria-label="Unstructured sheet drawer override"
+    const drawerUnstructuredOverride = await render(
+      <DrawerSurfaceRoot defaultOpen edge="bottom">
+        <DrawerSurfaceContent
+          edge="bottom"
+          padUnstructured
+          aria-label="Unstructured drawer override"
           innerClassName="gap-0"
         >
           <div>Row A</div>
           <div>Row B</div>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
     await waitForDrawerPopupSettled()
     const overriddenInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-sheet-inner"]',
+      '[data-slot="drawer-surface-inner"]',
     )!
     expect(parsePx(getComputedStyle(overriddenInner).rowGap)).toBe(0)
-    await sheetUnstructuredOverride.unmount()
+    await drawerUnstructuredOverride.unmount()
 
-    const sheetStructured = await render(
-      <AdaptiveSheet defaultOpen responsive={{ base: "drawer" }}>
-        <AdaptiveSheetContent>
-          <AdaptiveSheetHeader>
-            <AdaptiveSheetTitle>Structured sheet drawer</AdaptiveSheetTitle>
-          </AdaptiveSheetHeader>
-          <AdaptiveSheetBody>
+    const drawerStructured = await render(
+      <DrawerSurfaceRoot defaultOpen edge="bottom">
+        <DrawerSurfaceContent edge="bottom" padUnstructured>
+          <DrawerSurfaceHeader edge="bottom">
+            <DrawerSurfaceTitle edge="bottom">
+              Structured drawer
+            </DrawerSurfaceTitle>
+          </DrawerSurfaceHeader>
+          <DrawerSurfaceBody edge="bottom">
             <p>Structured body</p>
-          </AdaptiveSheetBody>
-          <AdaptiveSheetFooter>
+          </DrawerSurfaceBody>
+          <DrawerSurfaceFooter edge="bottom">
             <Button type="button">Done</Button>
-          </AdaptiveSheetFooter>
-        </AdaptiveSheetContent>
-      </AdaptiveSheet>,
+          </DrawerSurfaceFooter>
+        </DrawerSurfaceContent>
+      </DrawerSurfaceRoot>,
     )
     await waitForDrawerPopupSettled()
     const structuredInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-sheet-inner"]',
+      '[data-slot="drawer-surface-inner"]',
     )!
-    // Structured AdaptiveSheetBody turns off the :not(:has([data-responsive-overlay-body])) gap-4 fallback
+    // Structured DrawerSurfaceBody turns off the :not(:has([data-responsive-overlay-body])) gap-4 fallback
     expect(getComputedStyle(structuredInner).rowGap).toBe("normal")
     const structuredHeader = structuredInner.querySelector<HTMLElement>(
       '[data-slot="drawer-header"]',
     )!
     const structuredBody = structuredInner.querySelector<HTMLElement>(
-      '[data-slot="adaptive-sheet-body"]',
+      '[data-slot="drawer-surface-body"]',
     )!
     const structuredBodyText = structuredBody.querySelector("p")!
-    // Unchanged 16px header-to-body spacing (DrawerHeader pb-0/p-4 + AdaptiveSheetBody py-4)
+    // Unchanged 16px header-to-body spacing (DrawerHeader pb-0/p-4 + DrawerSurfaceBody py-4)
     expect(
       Math.round(
         structuredBodyText.getBoundingClientRect().top -
           structuredHeader.getBoundingClientRect().bottom,
       ),
     ).toBe(16)
-    await sheetStructured.unmount()
+    const drawerBodyStyle = getComputedStyle(structuredBody)
+    expect(parsePx(drawerBodyStyle.paddingTop)).toBe(16)
+    expect(parsePx(drawerBodyStyle.paddingBottom)).toBe(16)
+    expect(parsePx(drawerBodyStyle.paddingLeft)).toBe(16)
+    await drawerStructured.unmount()
 
-    // 4. Adapted Sheet AdaptivePopoverBody geometry vs Drawer px-4 py-4
+    // 4. SheetSurfaceBody geometry (-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4)
     await page.viewport(720, 800)
-    const popoverBodyView = await render(
-      <AdaptivePopover
-        sheetSurface={sheetSurface}
-        defaultOpen
-        responsive={{ base: "drawer", sm: "sheet" }}
-      >
-        <AdaptivePopoverContent closeIcon={customIcon}>
-          <AdaptivePopoverHeader>
-            <AdaptivePopoverTitle>Popover body spacing</AdaptivePopoverTitle>
-          </AdaptivePopoverHeader>
-          <AdaptivePopoverBody>
+    const sheetBodyView = await render(
+      <SheetSurfaceRoot defaultOpen>
+        <SheetSurfaceContent edge="right" closeIcon={customIcon}>
+          <SheetSurfaceHeader edge="right">
+            <SheetSurfaceTitle edge="right">
+              Sheet body spacing
+            </SheetSurfaceTitle>
+          </SheetSurfaceHeader>
+          <SheetSurfaceBody edge="right">
             <p>Aligned body</p>
-          </AdaptivePopoverBody>
-        </AdaptivePopoverContent>
-      </AdaptivePopover>,
+          </SheetSurfaceBody>
+        </SheetSurfaceContent>
+      </SheetSurfaceRoot>,
     )
     await waitForSettledOpacity('[data-slot="sheet-content"]')
-    const popoverSheetInner = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-inner"]',
+    const sheetBodyInner = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-surface-inner"]',
     )!
-    const popoverSheetBody = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-body"]',
+    const sheetBody = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-surface-body"]',
     )!
-    expect(parsePx(getComputedStyle(popoverSheetInner).rowGap)).toBe(16)
-    // Matches AdaptiveDialogBody & AdaptiveSheetBody on Sheet:
-    // -my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4 (here header precedes, body is last-child)
-    const sheetBodyStyle = getComputedStyle(popoverSheetBody)
+    expect(parsePx(getComputedStyle(sheetBodyInner).rowGap)).toBe(16)
+    const sheetBodyStyle = getComputedStyle(sheetBody)
     expect(parsePx(sheetBodyStyle.marginTop)).toBe(-4)
     expect(parsePx(sheetBodyStyle.paddingTop)).toBe(4)
     expect(parsePx(sheetBodyStyle.marginBottom)).toBe(0)
@@ -1023,17 +811,7 @@ describe("Overlay chrome harmonization (#200)", () => {
         '[data-slot="sheet-close"] [data-custom-close-icon]',
       ),
     ).not.toBeNull()
-
-    await page.viewport(390, 844)
-    await waitForDrawerPopupSettled()
-    const popoverDrawerBody = document.querySelector<HTMLElement>(
-      '[data-slot="adaptive-popover-body"]',
-    )!
-    const drawerBodyStyle = getComputedStyle(popoverDrawerBody)
-    expect(parsePx(drawerBodyStyle.paddingTop)).toBe(16)
-    expect(parsePx(drawerBodyStyle.paddingBottom)).toBe(16)
-    expect(parsePx(drawerBodyStyle.paddingLeft)).toBe(16)
-    await popoverBodyView.unmount()
+    await sheetBodyView.unmount()
 
     // 5. AdaptiveFiltersHeader pe-12 clearance on opt-in Drawer + innerClassName forwarding + omitted default
     await page.viewport(390, 844)

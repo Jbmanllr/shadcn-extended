@@ -7,27 +7,6 @@ import { registryItemCssSchema } from "shadcn/schema"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  AlertDrawerSurfaceAction,
-  AlertDrawerSurfaceCancel,
-  AlertDrawerSurfaceContent,
-  AlertDrawerSurfaceDescription,
-  AlertDrawerSurfaceFooter,
-  AlertDrawerSurfaceHeader,
-  AlertDrawerSurfaceRoot,
-  AlertDrawerSurfaceTitle,
-  AlertDrawerSurfaceTrigger,
-} from "@/components/ui/alert-drawer-surface"
-import {
-  DialogSurfaceBody,
-  DialogSurfaceContent,
-  DialogSurfaceDescription,
-  DialogSurfaceFooter,
-  DialogSurfaceHeader,
-  DialogSurfaceRoot,
-  DialogSurfaceTitle,
-  DialogSurfaceTrigger,
-} from "@/components/ui/dialog-surface"
-import {
   DrawerSurfaceBody,
   DrawerSurfaceContent,
   DrawerSurfaceDescription,
@@ -38,16 +17,6 @@ import {
   DrawerSurfaceTrigger,
   useNestedDrawerFinalFocus,
 } from "@/components/ui/drawer-surface"
-import {
-  PopoverSurfaceBody,
-  PopoverSurfaceContent,
-  PopoverSurfaceDescription,
-  PopoverSurfaceFooter,
-  PopoverSurfaceHeader,
-  PopoverSurfaceRoot,
-  PopoverSurfaceTitle,
-  PopoverSurfaceTrigger,
-} from "@/components/ui/popover-surface"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   sheetSurface,
@@ -443,13 +412,7 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
       "registry/shadcn/ui/foundation/surfaces",
     )
     const foundationDir = path.join(ROOT_DIR, "registry/shadcn/ui/foundation")
-    const surfaceNames = [
-      "drawer-surface",
-      "sheet-surface",
-      "dialog-surface",
-      "popover-surface",
-      "alert-drawer-surface",
-    ] as const
+    const surfaceNames = ["drawer-surface", "sheet-surface"] as const
 
     const foundationSourceMembers = fs
       .readdirSync(foundationDir, { withFileTypes: true })
@@ -465,7 +428,10 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
       )
     expect(foundationSourceMembers.length).toBeLessThanOrEqual(15)
     expect(surfacesSourceMembers.length).toBeLessThanOrEqual(15)
-    expect(surfacesSourceMembers.length).toBe(5)
+    const surfacesSourceNames = surfacesSourceMembers.map((entry) => entry.name)
+    for (const surfaceName of surfaceNames) {
+      expect(surfacesSourceNames).toContain(`${surfaceName}.tsx`)
+    }
 
     const rootTsconfig = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
@@ -484,9 +450,6 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
       {
         "drawer-surface": "drawer",
         "sheet-surface": "sheet",
-        "dialog-surface": "dialog",
-        "popover-surface": "popover",
-        "alert-drawer-surface": "drawer",
       }
     const allStockSurfaces = [
       "drawer",
@@ -640,7 +603,7 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
     mounted.unmount()
   })
 
-  it("renders all 5 isolated surface modules cleanly (SSR + sheetSurface adapter + useNestedDrawerFinalFocus)", () => {
+  it("renders both isolated surface modules cleanly (SSR + sheetSurface adapter + useNestedDrawerFinalFocus)", () => {
     // 1. DrawerSurface SSR & useNestedDrawerFinalFocus
     const drawerHtml = renderToString(
       <DrawerSurfaceRoot open edge="bottom">
@@ -712,106 +675,44 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
     )
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="right"')
-
-    // 3. DialogSurface
-    const dialogHtml = renderToString(
-      <DialogSurfaceRoot open modal="trap-focus">
-        <DialogSurfaceTrigger>Open Dialog</DialogSurfaceTrigger>
-        <DialogSurfaceContent modal="trap-focus">
-          <DialogSurfaceHeader>
-            <DialogSurfaceTitle>Dialog Title</DialogSurfaceTitle>
-            <DialogSurfaceDescription>
-              Dialog description
-            </DialogSurfaceDescription>
-          </DialogSurfaceHeader>
-          <DialogSurfaceBody>Dialog body</DialogSurfaceBody>
-          <DialogSurfaceFooter showCloseButton />
-        </DialogSurfaceContent>
-      </DialogSurfaceRoot>,
-    )
-    expect(dialogHtml).toContain('data-surface="dialog"')
-
-    // 4. PopoverSurface
-    const popoverHtml = renderToString(
-      <PopoverSurfaceRoot open>
-        <PopoverSurfaceTrigger>Open Popover</PopoverSurfaceTrigger>
-        <PopoverSurfaceContent>
-          <PopoverSurfaceHeader>
-            <PopoverSurfaceTitle>Popover Title</PopoverSurfaceTitle>
-            <PopoverSurfaceDescription>
-              Popover description
-            </PopoverSurfaceDescription>
-          </PopoverSurfaceHeader>
-          <PopoverSurfaceBody>Popover body</PopoverSurfaceBody>
-          <PopoverSurfaceFooter showCloseButton />
-        </PopoverSurfaceContent>
-      </PopoverSurfaceRoot>,
-    )
-    expect(popoverHtml).toContain('data-surface="popover"')
-
-    // 5. AlertDrawerSurface
-    const alertHtml = renderToString(
-      <AlertDrawerSurfaceRoot open edge="bottom">
-        <AlertDrawerSurfaceTrigger edge="bottom">
-          Open Alert
-        </AlertDrawerSurfaceTrigger>
-        <AlertDrawerSurfaceContent edge="bottom">
-          <AlertDrawerSurfaceHeader edge="bottom">
-            <AlertDrawerSurfaceTitle edge="bottom">
-              Delete workspace?
-            </AlertDrawerSurfaceTitle>
-            <AlertDrawerSurfaceDescription edge="bottom">
-              This action cannot be undone.
-            </AlertDrawerSurfaceDescription>
-          </AlertDrawerSurfaceHeader>
-          <AlertDrawerSurfaceFooter edge="bottom">
-            <AlertDrawerSurfaceCancel edge="bottom">
-              Cancel
-            </AlertDrawerSurfaceCancel>
-            <AlertDrawerSurfaceAction edge="bottom">
-              Confirm
-            </AlertDrawerSurfaceAction>
-          </AlertDrawerSurfaceFooter>
-        </AlertDrawerSurfaceContent>
-      </AlertDrawerSurfaceRoot>,
-    )
-    expect(alertHtml).toContain('data-surface="drawer"')
-    expect(alertHtml).toContain('data-edge="bottom"')
   })
 
-  it("respects explicit data-has-close overrides on DialogSurfaceHeader matching SheetSurfaceHeader", () => {
+  it("respects explicit data-has-close overrides on SheetSurfaceHeader", () => {
     const overriddenOff = renderToString(
-      <DialogSurfaceHeader
+      <SheetSurfaceHeader
+        edge="right"
         {...({ "data-has-close": false } as Record<string, unknown>)}
       >
         Header without close clearance
-      </DialogSurfaceHeader>,
+      </SheetSurfaceHeader>,
     )
     expect(overriddenOff).not.toContain("data-has-close")
     expect(overriddenOff).not.toContain("pe-12")
 
     const overriddenStringFalse = renderToString(
-      <DialogSurfaceHeader
+      <SheetSurfaceHeader
+        edge="right"
         {...({ "data-has-close": "false" } as Record<string, unknown>)}
       >
         Header string false
-      </DialogSurfaceHeader>,
+      </SheetSurfaceHeader>,
     )
     expect(overriddenStringFalse).not.toContain("data-has-close")
     expect(overriddenStringFalse).not.toContain("pe-12")
 
     const overriddenOn = renderToString(
-      <DialogSurfaceHeader
+      <SheetSurfaceHeader
+        edge="right"
         {...({ "data-has-close": "" } as Record<string, unknown>)}
       >
         Header with explicit close clearance
-      </DialogSurfaceHeader>,
+      </SheetSurfaceHeader>,
     )
     expect(overriddenOn).toContain('data-has-close=""')
     expect(overriddenOn).toContain("pe-12")
   })
 
-  it("dismisses uncontrolled SheetSurfaceRoot and DialogSurfaceRoot modal='trap-focus' on outside pointerdown", async () => {
+  it("dismisses uncontrolled SheetSurfaceRoot modal='trap-focus' on outside pointerdown", async () => {
     const prevWindow = globalThis.window
     const prevDocument = globalThis.document
     const prevNode = globalThis.Node
@@ -980,7 +881,6 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
     ).IS_REACT_ACT_ENVIRONMENT = true
 
     const sheetActionsCloseSpy = vi.fn()
-    const dialogActionsCloseSpy = vi.fn()
 
     vi.resetModules()
     vi.doMock("@/components/ui/sheet", () => ({
@@ -1032,55 +932,6 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
         <button type="button">{props.children}</button>
       ),
     }))
-    vi.doMock("@/components/ui/dialog", () => ({
-      Dialog(props: {
-        readonly actionsRef?: {
-          current: { close: () => void; unmount: () => void } | null
-        }
-        readonly children?: ReactNode
-      }) {
-        if (props.actionsRef) {
-          props.actionsRef.current = {
-            close: dialogActionsCloseSpy,
-            unmount: () => {},
-          }
-        }
-        return <div data-mock-dialog="">{props.children}</div>
-      },
-      DialogContent(props: {
-        readonly ref?: React.Ref<HTMLDivElement>
-        readonly children?: ReactNode
-      }) {
-        return (
-          <div
-            ref={props.ref}
-            role="dialog"
-            aria-label="Test dialog"
-            data-open=""
-          >
-            {props.children}
-          </div>
-        )
-      },
-      DialogTrigger: (props: { readonly children?: ReactNode }) => (
-        <button type="button">{props.children}</button>
-      ),
-      DialogHeader: (props: { readonly children?: ReactNode }) => (
-        <div>{props.children}</div>
-      ),
-      DialogFooter: (props: { readonly children?: ReactNode }) => (
-        <div>{props.children}</div>
-      ),
-      DialogTitle: (props: { readonly children?: ReactNode }) => (
-        <h2>{props.children}</h2>
-      ),
-      DialogDescription: (props: { readonly children?: ReactNode }) => (
-        <p>{props.children}</p>
-      ),
-      DialogClose: (props: { readonly children?: ReactNode }) => (
-        <button type="button">{props.children}</button>
-      ),
-    }))
 
     const container = fakeDoc.createElement("div")
     const outsideTarget = fakeDoc.createElement("button")
@@ -1089,19 +940,10 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
     const root = createRoot(container as unknown as HTMLElement)
 
     try {
-      const [
-        {
-          SheetSurfaceRoot: ScopedSheetRoot,
-          SheetSurfaceContent: ScopedSheetContent,
-        },
-        {
-          DialogSurfaceRoot: ScopedDialogRoot,
-          DialogSurfaceContent: ScopedDialogContent,
-        },
-      ] = await Promise.all([
-        import("@/components/ui/sheet-surface"),
-        import("@/components/ui/dialog-surface"),
-      ])
+      const {
+        SheetSurfaceRoot: ScopedSheetRoot,
+        SheetSurfaceContent: ScopedSheetContent,
+      } = await import("@/components/ui/sheet-surface")
 
       const onSheetOpenChange = vi.fn()
       await act(async () => {
@@ -1130,42 +972,11 @@ describe("isolated per-Surface foundations & opt-in sheetSurface contract", () =
       expect(onSheetOpenChange.mock.calls[0]?.[0]).toBe(false)
       expect(onSheetOpenChange.mock.calls[0]?.[1]?.reason).toBe("outside-press")
       expect(sheetActionsCloseSpy).toHaveBeenCalledTimes(1)
-
-      const onDialogOpenChange = vi.fn()
-      await act(async () => {
-        root.render(
-          <ScopedDialogRoot
-            defaultOpen
-            modal="trap-focus"
-            onOpenChange={onDialogOpenChange}
-          >
-            <ScopedDialogContent>Dialog body</ScopedDialogContent>
-          </ScopedDialogRoot>,
-        )
-      })
-      act(() => {
-        fakeDoc.dispatch("pointerdown", {
-          pointerType: "mouse",
-          button: 0,
-          pointerId: 2,
-          clientX: 10,
-          clientY: 10,
-          target: outsideTarget,
-          composedPath: () => [outsideTarget, fakeDoc.body],
-        })
-      })
-      expect(onDialogOpenChange).toHaveBeenCalledTimes(1)
-      expect(onDialogOpenChange.mock.calls[0]?.[0]).toBe(false)
-      expect(onDialogOpenChange.mock.calls[0]?.[1]?.reason).toBe(
-        "outside-press",
-      )
-      expect(dialogActionsCloseSpy).toHaveBeenCalledTimes(1)
     } finally {
       await act(async () => {
         root.unmount()
       })
       vi.doUnmock("@/components/ui/sheet")
-      vi.doUnmock("@/components/ui/dialog")
       vi.resetModules()
       Object.defineProperty(globalThis, "window", {
         configurable: true,

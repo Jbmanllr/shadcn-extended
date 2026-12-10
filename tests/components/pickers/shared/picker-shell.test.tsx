@@ -1,10 +1,19 @@
-import { memo, useLayoutEffect, useState } from "react"
+import { memo, useLayoutEffect, useState, type ReactNode } from "react"
 import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
+import {
+  DrawerSurfaceContent,
+  DrawerSurfaceDescription,
+  DrawerSurfaceHeader,
+  DrawerSurfaceRoot,
+  DrawerSurfaceTitle,
+  DrawerSurfaceTrigger,
+} from "@/components/ui/drawer-surface"
 import {
   PickerFormField,
   usePickerFormField,
@@ -28,17 +37,23 @@ import {
   usePickerShellChrome,
   usePickerShellOpen,
 } from "@/components/ui/picker-shell"
-import { useSelectionCommitContext } from "@/components/ui/selection-commit"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  AdaptivePopover,
-  AdaptivePopoverContent,
-  AdaptivePopoverDescription,
-  AdaptivePopoverHeader,
-  AdaptivePopoverTitle,
-  AdaptivePopoverTrigger,
-  type AdaptivePopoverChangeEventDetails,
-} from "@/components/ui/adaptive-popover"
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useSelectionCommitContext } from "@/components/ui/selection-commit"
+import {
+  SheetSurfaceContent,
+  SheetSurfaceDescription,
+  SheetSurfaceHeader,
+  SheetSurfaceRoot,
+  SheetSurfaceTitle,
+  SheetSurfaceTrigger,
+} from "@/components/ui/sheet-surface"
 import {
   AdaptiveTimePicker,
   AdaptiveTimePickerColumns,
@@ -54,6 +69,10 @@ import {
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/time-picker"
+import {
+  useAdaptiveOverlay,
+  type AdaptiveOverlayChangeEventDetails,
+} from "@/hooks/use-adaptive-overlay"
 import { runAxe } from "../../../setup/axe"
 
 afterEach(async () => {
@@ -133,7 +152,7 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           open={open}
           onOpenChange={(
             nextOpen: boolean,
-            details: AdaptivePopoverChangeEventDetails,
+            details: AdaptiveOverlayChangeEventDetails,
           ) => {
             if (!nextOpen && mode === "cancel-details") {
               details.cancel()
@@ -419,7 +438,59 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
     expect(panelEl.getAttribute("aria-describedby")).toBe("inline-fn-desc-2")
     inlineScreen.unmount()
 
-    // 2. PickerShell renderOverlay + AdaptivePopover across Popover, Drawer, and Sheet
+    // 2. PickerShell renderOverlay + <Adaptive overlay={overlay}> across stock Popover, DrawerSurface, and SheetSurface
+    function AdaptiveSurfaceOverlayHost({
+      surface,
+      open,
+      onOpenChange,
+      children,
+    }: {
+      readonly surface: "popover" | "drawer" | "sheet"
+      readonly open: boolean
+      readonly onOpenChange: (
+        nextOpen: boolean,
+        details: AdaptiveOverlayChangeEventDetails,
+      ) => void
+      readonly children: ReactNode
+    }) {
+      const overlay = useAdaptiveOverlay({ open, onOpenChange })
+      const rootProps = overlay.getRootProps()
+      const { modal: _popoverModal, ...popoverRootProps } = rootProps
+
+      if (surface === "drawer") {
+        return (
+          <Adaptive
+            overlay={overlay}
+            base={
+              <DrawerSurfaceRoot {...rootProps} edge="bottom">
+                {children}
+              </DrawerSurfaceRoot>
+            }
+          />
+        )
+      }
+      if (surface === "sheet") {
+        return (
+          <Adaptive
+            overlay={overlay}
+            base={
+              <SheetSurfaceRoot {...rootProps}>{children}</SheetSurfaceRoot>
+            }
+          />
+        )
+      }
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Popover {...popoverRootProps} modal={false}>
+              {children}
+            </Popover>
+          }
+        />
+      )
+    }
+
     for (const surface of ["popover", "drawer", "sheet"] as const) {
       await page.viewport(surface === "popover" ? 1280 : 375, 812)
       const titleId = `resp-${surface}-title`
@@ -432,9 +503,8 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
           defaultValue="09:00"
           defaultOpen
           renderOverlay={({ open, onOpenChange, children }) => (
-            <AdaptivePopover
-              responsive={{ base: surface }}
-              sheetSurface={sheetSurface}
+            <AdaptiveSurfaceOverlayHost
+              surface={surface}
               open={open}
               onOpenChange={(nextOpen, details) =>
                 onOpenChange(
@@ -444,38 +514,76 @@ describe("PickerShell & adaptive overlay seam hardening", () => {
               }
             >
               {children}
-            </AdaptivePopover>
+            </AdaptiveSurfaceOverlayHost>
           )}
         >
-          <AdaptivePopoverTrigger render={<Button variant="outline" />}>
-            Open {surface}
-          </AdaptivePopoverTrigger>
-          <AdaptivePopoverContent>
-            <AdaptivePopoverHeader>
-              <AdaptivePopoverTitle
-                render={
-                  surface === "drawer" ? (
-                    (props) => <h2 {...props} id={titleId} />
-                  ) : (
-                    <h2 id={titleId} />
-                  )
-                }
+          {surface === "drawer" ? (
+            <>
+              <DrawerSurfaceTrigger
+                edge="bottom"
+                render={<Button variant="outline" />}
               >
-                {surface} Title
-              </AdaptivePopoverTitle>
-              <AdaptivePopoverDescription
-                render={
-                  surface === "sheet" ? (
-                    <p id={descId} />
-                  ) : (
-                    (props) => <p {...props} id={descId} />
-                  )
-                }
+                Open {surface}
+              </DrawerSurfaceTrigger>
+              <DrawerSurfaceContent edge="bottom">
+                <DrawerSurfaceHeader edge="bottom">
+                  <DrawerSurfaceTitle
+                    edge="bottom"
+                    render={(props) => <h2 {...props} id={titleId} />}
+                  >
+                    {surface} Title
+                  </DrawerSurfaceTitle>
+                  <DrawerSurfaceDescription
+                    edge="bottom"
+                    render={(props) => <p {...props} id={descId} />}
+                  >
+                    {surface} Description
+                  </DrawerSurfaceDescription>
+                </DrawerSurfaceHeader>
+              </DrawerSurfaceContent>
+            </>
+          ) : surface === "sheet" ? (
+            <>
+              <SheetSurfaceTrigger
+                edge="right"
+                render={<Button variant="outline" />}
               >
-                {surface} Description
-              </AdaptivePopoverDescription>
-            </AdaptivePopoverHeader>
-          </AdaptivePopoverContent>
+                Open {surface}
+              </SheetSurfaceTrigger>
+              <SheetSurfaceContent edge="right">
+                <SheetSurfaceHeader edge="right">
+                  <SheetSurfaceTitle edge="right" render={<h2 id={titleId} />}>
+                    {surface} Title
+                  </SheetSurfaceTitle>
+                  <SheetSurfaceDescription
+                    edge="right"
+                    render={<p id={descId} />}
+                  >
+                    {surface} Description
+                  </SheetSurfaceDescription>
+                </SheetSurfaceHeader>
+              </SheetSurfaceContent>
+            </>
+          ) : (
+            <>
+              <PopoverTrigger render={<Button variant="outline" />}>
+                Open {surface}
+              </PopoverTrigger>
+              <PopoverContent>
+                <PopoverHeader>
+                  <PopoverTitle id={titleId} render={<h2 />}>
+                    {surface} Title
+                  </PopoverTitle>
+                  <PopoverDescription
+                    id={descId}
+                    render={(props) => <p {...props} />}
+                  >
+                    {surface} Description
+                  </PopoverDescription>
+                </PopoverHeader>
+              </PopoverContent>
+            </>
+          )}
         </PickerShell>,
       )
 

@@ -4,12 +4,18 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { actionSheetSheetSurface } from "@/components/ui/action-sheet-sheet-surface"
-import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
-  HybridActionTooltip,
-  HybridTooltipContent,
-  HybridTooltipTrigger,
-} from "@/components/ui/hybrid-tooltip"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { sheetSurface } from "@/components/ui/sheet-surface"
 import {
   AdaptiveActionBar,
   AdaptiveActionBarAction,
@@ -40,19 +46,13 @@ import {
   AdaptiveActionBarTitle,
   type AdaptiveActionBarChangeEventDetails,
 } from "@/components/ui/adaptive-action-bar"
-import {
-  AdaptiveAlertDialog,
-  AdaptiveAlertDialogAction,
-  AdaptiveAlertDialogCancel,
-  AdaptiveAlertDialogContent,
-  AdaptiveAlertDialogDescription,
-  AdaptiveAlertDialogFooter,
-  AdaptiveAlertDialogHeader,
-  AdaptiveAlertDialogTitle,
-  AdaptiveAlertDialogTrigger,
-} from "@/components/ui/adaptive-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { TooltipProvider } from "@/components/ui/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { runPortalAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
@@ -311,7 +311,7 @@ describe("AdaptiveActionBar", () => {
     await verticalView.unmount()
   })
 
-  it("supports disabled Action with focusableWhenDisabled under inverted HybridTooltipTrigger and Action wrapping AdaptiveAlertDialogTrigger via render", async () => {
+  it("supports disabled Action with focusableWhenDisabled under inverted TooltipTrigger and Action wrapping AlertDialogTrigger via render", async () => {
     await page.viewport(1200, 800)
     const onDeleteConfirmed = vi.fn()
 
@@ -329,46 +329,42 @@ describe("AdaptiveActionBar", () => {
             <AdaptiveActionBar open>
               <AdaptiveActionBarContent>
                 <AdaptiveActionBarClear />
-                <HybridActionTooltip>
-                  <HybridTooltipTrigger
+                <Tooltip>
+                  <TooltipTrigger
                     render={
                       <AdaptiveActionBarAction disabled>
                         Locked Export
                       </AdaptiveActionBarAction>
                     }
                   />
-                  <HybridTooltipContent>
+                  <TooltipContent>
                     Select an unlocked item to export
-                  </HybridTooltipContent>
-                </HybridActionTooltip>
+                  </TooltipContent>
+                </Tooltip>
 
-                <AdaptiveAlertDialog>
+                <AlertDialog>
                   <AdaptiveActionBarAction
                     variant="destructive"
                     disabled={deleteDisabled}
-                    render={<AdaptiveAlertDialogTrigger />}
+                    render={<AlertDialogTrigger />}
                   >
                     Delete Selected
                   </AdaptiveActionBarAction>
-                  <AdaptiveAlertDialogContent>
-                    <AdaptiveAlertDialogHeader>
-                      <AdaptiveAlertDialogTitle>
-                        Confirm bulk delete
-                      </AdaptiveAlertDialogTitle>
-                      <AdaptiveAlertDialogDescription>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Confirm bulk delete</AlertDialogTitle>
+                      <AlertDialogDescription>
                         This permanently removes the selected rows.
-                      </AdaptiveAlertDialogDescription>
-                    </AdaptiveAlertDialogHeader>
-                    <AdaptiveAlertDialogFooter>
-                      <AdaptiveAlertDialogCancel>
-                        Cancel
-                      </AdaptiveAlertDialogCancel>
-                      <AdaptiveAlertDialogAction onClick={onDeleteConfirmed}>
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={onDeleteConfirmed}>
                         Confirm Delete
-                      </AdaptiveAlertDialogAction>
-                    </AdaptiveAlertDialogFooter>
-                  </AdaptiveAlertDialogContent>
-                </AdaptiveAlertDialog>
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </AdaptiveActionBarContent>
             </AdaptiveActionBar>
           </main>
@@ -396,16 +392,16 @@ describe("AdaptiveActionBar", () => {
     await userEvent.keyboard("{ArrowRight}")
     expect(document.activeElement).toBe(lockedExportBtn)
 
-    // Inverted HybridTooltipTrigger opens tooltip on focus of disabled Action
+    // Inverted TooltipTrigger opens tooltip on focus of disabled Action
     await expect
       .element(page.getByText("Select an unlocked item to export"))
       .toBeVisible()
 
-    // ArrowRight continues to Delete Selected (Action wrapping AdaptiveAlertDialogTrigger)
+    // ArrowRight continues to Delete Selected (Action wrapping AlertDialogTrigger)
     await userEvent.keyboard("{ArrowRight}")
     expect(document.activeElement).toBe(deleteBtn)
 
-    // Clicking Delete Selected opens AdaptiveAlertDialog
+    // Clicking Delete Selected opens AlertDialog
     await page.getByRole("button", { name: "Delete Selected" }).click()
     await expect
       .element(page.getByRole("alertdialog", { name: "Confirm bulk delete" }))
@@ -415,7 +411,7 @@ describe("AdaptiveActionBar", () => {
       .poll(() => document.querySelector('[role="alertdialog"]'))
       .toBeNull()
 
-    // Disabling Action forwards disabled to wrapped AdaptiveAlertDialogTrigger
+    // Disabling Action forwards disabled to wrapped AlertDialogTrigger
     await page.getByRole("button", { name: "Toggle delete disabled" }).click()
     await expect
       .poll(() => deleteBtn.getAttribute("aria-disabled"))

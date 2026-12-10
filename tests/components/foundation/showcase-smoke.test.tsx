@@ -50,18 +50,10 @@ import { AdaptiveContextMenuDemo } from "../../../registry/shadcn/examples/menus
 import { AdaptiveMenubarDemo } from "../../../registry/shadcn/examples/menus/adaptive-menubar-demo"
 import { NavbarDemo } from "../../../registry/shadcn/examples/navigation/navbar-demo"
 import { AdaptiveActionBarDemo } from "../../../registry/shadcn/examples/navigation/adaptive-action-bar-demo"
-import { AdaptiveBreadcrumbDemo } from "../../../registry/shadcn/examples/navigation/adaptive-breadcrumb-demo"
-import { AdaptiveInspectorDemo } from "../../../registry/shadcn/examples/navigation/adaptive-inspector-demo"
 import { AdaptiveNavigationMenuDemo } from "../../../registry/shadcn/examples/navigation/adaptive-navigation-menu-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/alert-drawer-demo"
 import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
-import { HybridTooltipDemo } from "../../../registry/shadcn/examples/overlays/hybrid-tooltip-demo"
-import { AdaptiveAlertDialogDemo } from "../../../registry/shadcn/examples/overlays/adaptive-alert-dialog-demo"
-import { AdaptiveDialogDemo } from "../../../registry/shadcn/examples/overlays/adaptive-dialog-demo"
-import { AdaptiveHoverCardDemo } from "../../../registry/shadcn/examples/overlays/adaptive-hover-card-demo"
-import { AdaptivePopoverDemo } from "../../../registry/shadcn/examples/overlays/adaptive-popover-demo"
-import { AdaptiveSheetDemo } from "../../../registry/shadcn/examples/overlays/adaptive-sheet-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { AdaptiveDateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/adaptive-date-time-picker-demo"
 import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
@@ -198,36 +190,12 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: AlertDrawerDemo,
       },
       {
-        id: "demo-adaptive-dialog",
-        title: "AdaptiveDialog",
-        description:
-          "Adapts from a Drawer on phones to a Sheet on tablets and a centered Dialog Native Surface on desktop.",
-        surfaces: "Dialog · Drawer · Sheet",
-        Demo: AdaptiveDialogDemo,
-      },
-      {
-        id: "demo-adaptive-popover",
-        title: "AdaptivePopover",
-        description:
-          "Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults.",
-        surfaces: "Popover · Drawer · Sheet",
-        Demo: AdaptivePopoverDemo,
-      },
-      {
         id: "demo-adaptive-dropdown-menu",
         title: "AdaptiveDropdownMenu",
         description:
           "Adapts across Drawer Action Sheet, Sheet Action Sheet with single-portal drill-down, and DropdownMenu Native Surface.",
         surfaces: "DropdownMenu · Action Sheet",
         Demo: AdaptiveDropdownMenuDemo,
-      },
-      {
-        id: "demo-adaptive-sheet",
-        title: "AdaptiveSheet",
-        description:
-          "2-way overlay inheriting ResponsiveProvider defaults (Drawer below md, Sheet at md+).",
-        surfaces: "Sheet · Drawer",
-        Demo: AdaptiveSheetDemo,
       },
     ],
   },
@@ -377,45 +345,12 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
     heading: "Tier 3 — Specialized, Contextual & Hybrid Touch Components",
     demos: [
       {
-        id: "demo-hybrid-tooltip",
-        title: "HybridTooltip",
-        description:
-          "Switches dedicated infotips from Tooltip to a tap-friendly Popover on coarse touch pointers while keeping action buttons and links tap-safe.",
-        surfaces: "Tooltip · Popover",
-        Demo: HybridTooltipDemo,
-      },
-      {
-        id: "demo-adaptive-hover-card",
-        title: "AdaptiveHoverCard",
-        description:
-          "Adapts across HoverCard, dual-modality Popover, Drawer, and Sheet—keeping entity cards interactive on touch while letting link previews stay native.",
-        surfaces: "HoverCard · Popover · Drawer · Sheet",
-        Demo: AdaptiveHoverCardDemo,
-      },
-      {
         id: "demo-adaptive-menubar",
         title: "AdaptiveMenubar",
         description:
           "Application menubar adapting across Menubar Native Surface and Drawer or Sheet Action Sheet, hiding keyboard shortcuts on touch-only devices.",
         surfaces: "Menubar · Action Sheet",
         Demo: AdaptiveMenubarDemo,
-      },
-      {
-        id: "demo-adaptive-breadcrumb",
-        title: "AdaptiveBreadcrumb",
-        description:
-          "Breadcrumb trail with Breakpoint-driven collapsing and adaptive ellipsis menus across Dropdown, Drawer, and Sheet.",
-        surfaces: "Breadcrumb · Dropdown · Action Sheet",
-        Demo: AdaptiveBreadcrumbDemo,
-      },
-      {
-        id: "demo-adaptive-alert-dialog",
-        title: "AdaptiveAlertDialog",
-        description:
-          "Strict-lock confirmation overlay blocking swipe and backdrop dismissal across AlertDialog, Drawer, and Sheet, with Cancel focused by default.",
-        surfaces: "AlertDialog · Drawer · Sheet",
-        fullWidth: true,
-        Demo: AdaptiveAlertDialogDemo,
       },
       {
         id: "demo-adaptive-navigation-menu",
@@ -434,15 +369,6 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Bar · Drawer · Sheet · Overflow",
         fullWidth: true,
         Demo: AdaptiveActionBarDemo,
-      },
-      {
-        id: "demo-adaptive-inspector",
-        title: "AdaptiveInspector",
-        description:
-          "Persistent companion workspace adapting across a docked Panel, non-modal snap-point Drawer, and zero-backdrop Sheet without blocking canvas clicks.",
-        surfaces: "Panel · Drawer · Sheet",
-        fullWidth: true,
-        Demo: AdaptiveInspectorDemo,
       },
       {
         id: "demo-navbar",
@@ -593,7 +519,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 34 registry demos.
+            Stock base-nova root smoke fixture across all 26 registry demos.
           </p>
         </header>
 
@@ -658,8 +584,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 34-demo showcase smoke fixture", () => {
-  it("mounts all 34 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 26-demo showcase smoke fixture", () => {
+  it("mounts all 26 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -679,19 +605,24 @@ describe("Root 34-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(34)
+    ).toHaveLength(26)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
 
-    const dialogSection = page.getByRole("region", { name: "AdaptiveDialog" })
-    await dialogSection.getByRole("button", { name: "Edit Profile" }).click()
+    const alertDrawerSection = page.getByRole("region", {
+      name: "AlertDrawer",
+      exact: true,
+    })
+    await alertDrawerSection
+      .getByRole("button", { name: "Revoke signing key" })
+      .click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit Profile" }))
-      .toHaveAttribute("data-surface", "dialog")
+      .element(page.getByRole("alertdialog", { name: "Revoke signing key?" }))
+      .toBeVisible()
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Edit Profile" }))
+      .element(page.getByRole("alertdialog", { name: "Revoke signing key?" }))
       .not.toBeInTheDocument()
 
     const commandSection = page.getByRole("region", {
@@ -747,24 +678,27 @@ describe("Root 34-demo showcase smoke fixture", () => {
       .click()
     await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
 
-    const sheetSection = page.getByRole("region", { name: "AdaptiveSheet" })
-    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
-    const leftSheet = page.getByRole("dialog", { name: "Edit Profile" })
+    await page.viewport(768, 900)
+    const dropdownSection = page.getByRole("region", {
+      name: "AdaptiveDropdownMenu",
+    })
+    await dropdownSection.getByRole("button", { name: "Actions" }).click()
+    const leftSheet = page.getByRole("dialog", { name: "Document Actions" })
     await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
     await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
-    await page.getByRole("button", { name: "Cancel" }).click()
+    await leftSheet.getByRole("button", { name: "Cancel" }).click()
     await expect.element(leftSheet).not.toBeInTheDocument()
 
     await page.viewport(390, 844)
-    await sheetSection.getByRole("button", { name: "Edit Profile" }).click()
-    const topDrawer = page.getByRole("dialog", { name: "Edit Profile" })
+    await dropdownSection.getByRole("button", { name: "Actions" }).click()
+    const topDrawer = page.getByRole("dialog", { name: "Document Actions" })
     await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
     await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
 
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
 
-    await page.getByRole("button", { name: "Cancel" }).click()
+    await topDrawer.getByRole("button", { name: "Cancel" }).click()
     await expect.element(topDrawer).not.toBeInTheDocument()
 
     const filtersSection = page.getByRole("region", {
@@ -788,29 +722,22 @@ describe("Root 34-demo showcase smoke fixture", () => {
       .element(page.getByTestId("showcase-input-capability"))
       .toHaveTextContent("Input Capability: coarse")
 
-    const hybridTooltipSection = page.getByRole("region", {
-      name: "HybridTooltip",
+    const byInputSection = page.getByRole("region", {
+      name: "ByInput",
+      exact: true,
     })
-    await hybridTooltipSection
-      .getByRole("button", { name: "Billing cycle details" })
-      .click()
     await expect
-      .poll(() =>
-        document
-          .querySelector(
-            '[data-slot="popover-content"][data-surface="popover"]',
-          )
-          ?.getAttribute("data-surface"),
+      .element(
+        byInputSection.getByRole("button", { name: "Tap to save draft" }),
       )
-      .toBe("popover")
-    await userEvent.keyboard("{Escape}")
+      .toBeVisible()
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })
 
-  it("renders all 34 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 26 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
