@@ -690,7 +690,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           const oskGroup = drawerPopup.getByRole("group", {
             name: "Adaptive Time Picker drawer OSK simulator",
           })
-          await oskGroup.getByRole("button", { name: "320px" }).click()
+          await oskGroup
+            .getByRole("button", { name: "320px", exact: true })
+            .click()
           await expect
             .poll(async () =>
               drawerPopup.evaluate((el) => {
@@ -714,7 +716,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           await runAxeAudit(page, {
             label: `${routePath} (open DrawerKeyboardShell OSK 320px)`,
           })
-          await oskGroup.getByRole("button", { name: "0px" }).click()
+          await oskGroup
+            .getByRole("button", { name: "0px", exact: true })
+            .click()
           await drawerPopup.getByTestId("adaptive-time-picker-cancel").click()
           await drawerPopup.waitFor({ state: "hidden" })
         }
