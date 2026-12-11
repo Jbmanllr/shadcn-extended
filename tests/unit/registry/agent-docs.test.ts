@@ -271,7 +271,7 @@ function validateAgentDocRetiredPaths(content: string): string[] {
 }
 
 const RETIRED_WRAPPER_IDENTIFIER_RE =
-  /\b(?:AdaptiveDialog|AdaptivePopover|AdaptiveSelect|AdaptiveCombobox|AdaptiveDropdownMenu|AdaptiveContextMenu|AdaptiveMenubar|AdaptiveNavigationMenu|AdaptiveAlertDialog|AdaptiveHoverCard|AdaptiveActionBar|AdaptiveBreadcrumb|AdaptiveCommand|AdaptiveCommandDialog|AdaptiveDatePicker|AdaptiveDateRangePicker|AdaptiveDateTimePicker|AdaptiveFacetedFilter|AdaptiveFilters|AdaptiveInspector|AdaptiveSheet|AdaptiveTimePicker|AdaptiveTimeRangePicker|HybridTooltip|sheetSurface|useFilterDraft|responsive-drilldown)\b|foundation\/(?:surfaces|action-sheet)\b|(?<!data-)responsive-picker-frame\b/g
+  /\b(?:AdaptiveDialog|AdaptivePopover|AdaptiveSelect|AdaptiveCombobox|AdaptiveDropdownMenu|AdaptiveContextMenu|AdaptiveMenubar|AdaptiveNavigationMenu|AdaptiveAlertDialog|AdaptiveHoverCard|AdaptiveActionBar|AdaptiveBreadcrumb|AdaptiveCommand|AdaptiveCommandDialog|AdaptiveDatePicker|AdaptiveDateRangePicker|AdaptiveDateTimePicker|AdaptiveFacetedFilter|AdaptiveFilters|AdaptiveInspector|AdaptiveSheet|AdaptiveTimePicker|AdaptiveTimeRangePicker|HybridTooltip|sheetSurface|useFilterDraft|responsive-drilldown|responsive-picker-frame|hubMeta|hubState|activeFacet)\b|foundation\/(?:surfaces|action-sheet)\b/g
 
 const REPO_BACKTICK_PATH_PREFIX_RE =
   /^(?:\.\/)?(?:scripts|registry|apps\/docs|docs|tests|packages|src|public|\.githooks|\.github)\/[^\s`]+$/
@@ -378,6 +378,7 @@ function getAgentDocFiles(): string[] {
     path.join(REPO_ROOT, "AGENTS.md"),
     path.join(REPO_ROOT, "CLAUDE.md"),
     path.join(REPO_ROOT, "CODING_STANDARDS.md"),
+    path.join(REPO_ROOT, "GLOSSARY.md"),
     path.join(REPO_ROOT, "README.md"),
     path.join(REPO_ROOT, "packages", "time", "README.md"),
     path.join(REPO_ROOT, "docs", "testing.md"),
@@ -387,6 +388,7 @@ function getAgentDocFiles(): string[] {
 
 function getPublicMdxDocFiles(): string[] {
   return [
+    path.join(REPO_ROOT, "docs", "index.mdx"),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "components")),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "guides")),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "packages")),
@@ -477,7 +479,7 @@ describe("agent-facing documentation invariants", () => {
       validateRetiredWrapperIdentifiers(
         [
           "Keep: `Adaptive`, `ByInput`, `useAdaptiveOverlay`, `useAdaptiveSelection`, `DrawerKeyboardShell`, `AlertDrawer`, `MenuList`, `NavList`, `Drilldown`, `FacetedFilter`, `CommandPanel`.",
-          "Retired: `AdaptiveDialog`, `AdaptiveSelect`, `HybridTooltip`, `sheetSurface`, `foundation/surfaces`, `foundation/action-sheet`, `responsive-drilldown`, `responsive-picker-frame`, `useFilterDraft`.",
+          "Retired: `AdaptiveDialog`, `AdaptiveSelect`, `HybridTooltip`, `sheetSurface`, `foundation/surfaces`, `foundation/action-sheet`, `responsive-drilldown`, `responsive-picker-frame`, `data-responsive-picker-frame`, `useFilterDraft`, `hubMeta`, `hubState`, `activeFacet`.",
         ].join("\n"),
       ),
     ).toEqual([
@@ -489,7 +491,11 @@ describe("agent-facing documentation invariants", () => {
       "line 2: retired identifier (foundation/action-sheet)",
       "line 2: retired identifier (responsive-drilldown)",
       "line 2: retired identifier (responsive-picker-frame)",
+      "line 2: retired identifier (responsive-picker-frame)",
       "line 2: retired identifier (useFilterDraft)",
+      "line 2: retired identifier (hubMeta)",
+      "line 2: retired identifier (hubState)",
+      "line 2: retired identifier (activeFacet)",
     ])
   })
 

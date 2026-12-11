@@ -2,7 +2,7 @@
   "name": "drawer-keyboard-shell",
   "type": "registry:ui",
   "title": "Drawer Keyboard Shell",
-  "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, single-owner picker-frame deduplication, element/function children parity, and Chromium #12665 ending-style transition parity.",
+  "description": "Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": ["drawer", "Jbmanllr/systheme/runtime-primitives"],
   "css": {
