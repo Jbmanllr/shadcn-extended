@@ -32,7 +32,6 @@ import {
   type PickerShellFamilyConfig,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
-  type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
@@ -85,8 +84,6 @@ export interface TimePickerScrollBodyProps {
 
 export type TimePickerScrollBodyAdapter =
   ComponentType<TimePickerScrollBodyProps>
-
-export type TimePickerTriggerAdapter = ComponentType<PickerShellTriggerProps>
 
 export function DefaultScrollBodyAdapter({
   children,
@@ -240,7 +237,6 @@ export interface TimePickerConfigContextValue {
   readonly onInvalidInput: ((rawText: string) => void) | undefined
   readonly onResolveTypedWallTime?: TimePickerResolveTypedWallTimeFn | undefined
   readonly scrollBodyAdapter: TimePickerScrollBodyAdapter
-  readonly triggerAdapter: TimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
   readonly isTimeNonexistent?: ((parts: TimeParts) => boolean) | undefined
@@ -508,7 +504,6 @@ export interface TimePickerRootBaseProps<
   readonly shellComponent?:
     ComponentType<TimePickerShellRenderProps<TDetails>> | undefined
   readonly scrollBodyAdapter?: TimePickerScrollBodyAdapter | undefined
-  readonly triggerAdapter?: TimePickerTriggerAdapter | undefined
   readonly componentName?: string | undefined
   readonly children?: ReactNode | undefined
 }
@@ -872,7 +867,6 @@ function TimePickerBaseInner({
     grid,
     firstEnabled,
     closeOnSelect,
-    triggerAdapter,
   } = staticConfig
   const shell = usePickerShell<TimeValue>()
   const { commit } = shell
@@ -1244,7 +1238,6 @@ function TimePickerBaseInner({
       onCancel: cancel,
       onNow: now,
       registerFocusTarget,
-      triggerAdapter,
     }),
     [
       ariaInvalid,
@@ -1258,7 +1251,6 @@ function TimePickerBaseInner({
       readOnly,
       registerFocusTarget,
       reset,
-      triggerAdapter,
     ],
   )
 
@@ -1450,7 +1442,6 @@ export function TimePickerRootBase<
     renderOverlay,
     shellComponent,
     scrollBodyAdapter = DefaultScrollBodyAdapter,
-    triggerAdapter,
     componentName = "TimePicker",
     children,
   } = props
@@ -1577,7 +1568,6 @@ export function TimePickerRootBase<
       format: fmt.format,
       formatSegment: fmt.formatSegment,
       scrollBodyAdapter,
-      triggerAdapter,
       componentName,
       form,
     }),
@@ -1599,7 +1589,6 @@ export function TimePickerRootBase<
       required,
       scrollBodyAdapter,
       stabilizedLabels,
-      triggerAdapter,
     ],
   )
 

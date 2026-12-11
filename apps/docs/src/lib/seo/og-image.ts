@@ -11,24 +11,22 @@ import { Renderer } from "takumi-js/node"
 
 import {
   CATALOG_COMPONENTS,
-  CATALOG_HOOKS,
   CATALOG_STATS,
   type CatalogComponentEntry,
-  type CatalogHookEntry,
-} from "../.generated/catalog.ts"
+} from "../../.generated/catalog.ts"
 import {
   EXTENDED_CATEGORY_LABELS,
   FAMILY_ORDER,
   isFamilySlug,
-} from "../families/taxonomy.ts"
+} from "../../families/taxonomy.ts"
 import {
   getFamilySummary,
   UNIFIED_COUNTS,
-} from "../families/unified-catalog.ts"
+} from "../../families/unified-catalog.ts"
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../playgrounds/playground-catalog.ts"
+} from "../../playgrounds/playground-catalog.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -98,7 +96,7 @@ const require = createRequire(import.meta.url)
 
 const DEFAULT_CACHE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../.cache/og",
+  "../../../.cache/og",
 )
 
 const GEIST_FONT_PATH =
@@ -226,17 +224,8 @@ export function buildComponentCapabilityPills(
   return pills
 }
 
-export function buildHookCapabilityPills(
-  hook: CatalogHookEntry,
-): readonly string[] {
-  return ["Hook", `Tier ${hook.tier}`, "Zero Radix"]
-}
-
 const COMPONENT_BY_SLUG = new Map(
   CATALOG_COMPONENTS.map((entry) => [entry.name, entry] as const),
-)
-const HOOK_BY_SLUG = new Map(
-  CATALOG_HOOKS.map((entry) => [entry.name, entry] as const),
 )
 
 export function resolveOgSpecForPathname(
@@ -330,21 +319,6 @@ export function resolveOgSpecForPathname(
     }
   }
 
-  if (normalized.startsWith("/components/")) {
-    const slug = normalized.slice("/components/".length)
-    const component = COMPONENT_BY_SLUG.get(slug)
-    if (component) {
-      return {
-        pathname: normalized,
-        eyebrow:
-          EXTENDED_CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
-        title: component.title,
-        description: component.description,
-        pills: buildComponentCapabilityPills(component),
-      }
-    }
-  }
-
   if (normalized.startsWith("/docs/components/")) {
     const slug = normalized.slice("/docs/components/".length)
     const component = COMPONENT_BY_SLUG.get(slug)
@@ -356,20 +330,6 @@ export function resolveOgSpecForPathname(
         title: fallback?.title ?? component.title,
         description: fallback?.description ?? component.description,
         pills: buildComponentCapabilityPills(component),
-      }
-    }
-  }
-
-  if (normalized.startsWith("/docs/hooks/")) {
-    const slug = normalized.slice("/docs/hooks/".length)
-    const hook = HOOK_BY_SLUG.get(slug)
-    if (hook) {
-      return {
-        pathname: normalized,
-        eyebrow: "HOOK",
-        title: fallback?.title ?? hook.title,
-        description: fallback?.description ?? hook.description,
-        pills: buildHookCapabilityPills(hook),
       }
     }
   }

@@ -25,7 +25,7 @@ import {
   toPosixPath,
 } from "./registry-scan.mjs"
 
-export const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
+const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
   "cn",
   "clsx",
   "tailwind-merge",

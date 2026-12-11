@@ -7,9 +7,7 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
-  type ComponentProps,
   type ReactNode,
-  type Ref,
 } from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
@@ -24,7 +22,6 @@ import {
   type FacetedFilterHighlightListener,
   type FacetedFilterInternalBridge,
   type FacetedFilterItemLock,
-  type FacetedFilterPickerSurface,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
   type FacetedFilterSurfaceKind,
@@ -51,86 +48,8 @@ export type FacetedFilterActions = PopoverPrimitive.Root.Actions
 export type FacetedFilterOpenChangeDetails =
   PopoverPrimitive.Root.ChangeEventDetails
 
-export interface FacetedFilterRenderTriggerProps {
-  readonly disabled: boolean
-  readonly active: boolean
-  readonly render?: PopoverPrimitive.Trigger.Props["render"]
-  readonly nativeButton?: boolean | undefined
-  readonly className?: string | undefined
-  readonly style?: PopoverPrimitive.Trigger.Props["style"]
-  readonly triggerProps?:
-    | Omit<
-        ComponentProps<"button">,
-        "className" | "disabled" | "children" | "style"
-      >
-    | undefined
-  readonly children?: ReactNode | undefined
-}
-
-export interface FacetedFilterRenderScrollWrapperProps extends Omit<
-  ComponentProps<"div">,
-  "className" | "children" | "ref"
-> {
-  readonly children: ReactNode
-  readonly className?: string | undefined
-  readonly scrollRef?: Ref<HTMLDivElement> | undefined
-}
-
-export interface FacetedFilterRenderFooterWrapperProps extends Omit<
-  ComponentProps<"div">,
-  "className" | "children"
-> {
-  readonly children: ReactNode
-  readonly className?: string | undefined
-}
-
-export interface FacetedFilterRenderTitleProps extends Omit<
-  PopoverPrimitive.Title.Props,
-  "id" | "ref"
-> {
-  readonly id: string
-  readonly titleRef: Ref<HTMLHeadingElement>
-}
-
-export interface FacetedFilterRenderDescriptionProps extends Omit<
-  PopoverPrimitive.Description.Props,
-  "id" | "ref"
-> {
-  readonly id: string
-  readonly descriptionRef: Ref<HTMLParagraphElement>
-}
-
 export interface FacetedFilterCoreActions {
   readonly resetInputOnClose: () => void
-}
-
-/**
- * Static surface & render adapter seam injected by `FacetedFilter` and
- * `FacetedFilterInline` so one Combobox engine serves every surface
- * without importing overlay adapters or `selection-commit` and without
- * invalidating `FacetedFilterMetaContext` on selection edits.
- */
-export interface FacetedFilterRenderAdapter {
-  readonly surface?: FacetedFilterSurfaceKind | undefined
-  readonly pickerSurface?: FacetedFilterPickerSurface | undefined
-  readonly isCoarse?: boolean | undefined
-  readonly isHubMode?: boolean | undefined
-  readonly isHubAdapted?: boolean | undefined
-  readonly renderInputWrapper?: ((children: ReactNode) => ReactNode) | undefined
-  readonly renderScrollWrapper?:
-    ((props: FacetedFilterRenderScrollWrapperProps) => ReactNode) | undefined
-  readonly renderFooterWrapper?:
-    ((props: FacetedFilterRenderFooterWrapperProps) => ReactNode) | undefined
-  readonly renderTriggerPrimitive?:
-    ((props: FacetedFilterRenderTriggerProps) => ReactNode) | undefined
-  readonly renderHeaderPrimitive?:
-    ((props: ComponentProps<"div">) => ReactNode) | undefined
-  readonly renderTitlePrimitive?:
-    ((props: FacetedFilterRenderTitleProps) => ReactNode) | undefined
-  readonly renderDescriptionPrimitive?:
-    ((props: FacetedFilterRenderDescriptionProps) => ReactNode) | undefined
-  readonly renderClosePrimitive?:
-    ((props: PopoverPrimitive.Close.Props) => ReactNode) | undefined
 }
 
 export interface FacetedFilterInternalState {
@@ -139,12 +58,8 @@ export interface FacetedFilterInternalState {
   readonly icon: ReactNode | undefined
   readonly selectionMode: FacetedFilterSelectionMode
   readonly surface: FacetedFilterSurfaceKind
-  readonly pickerSurface: FacetedFilterPickerSurface
   readonly isInline: boolean
-  readonly isCoarse: boolean
-  readonly isHubMode: boolean
-  readonly isHubAdapted: boolean
-  readonly commitMode: "immediate" | "staged"
+  readonly highlightItemOnHover: boolean
   readonly open: boolean
   readonly disabled: boolean
   readonly virtualized: boolean
@@ -343,7 +258,7 @@ export interface FacetedFilterInternalMeta extends FacetedFilterInternalBridge {
   readonly filter:
     null | ((item: FacetOption<string>, query: string) => boolean) | undefined
   readonly locale: Intl.LocalesArgument | undefined
-  readonly adapter: FacetedFilterRenderAdapter
+  readonly surface: FacetedFilterSurfaceKind
   readonly titleRegistryStore: TitleRegistryStore
   readonly inputSlotStore: SlotRegistrationStore
 }

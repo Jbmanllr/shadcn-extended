@@ -15,7 +15,7 @@ import { FAMILY_PAGE_REGISTRY } from "../families/registry"
 import { getAdjacentFamilies, isFamilySlug } from "../families/taxonomy"
 import { getFamilySummary } from "../families/unified-catalog"
 import { formatUnifiedAddCommand, usePackageManager } from "../lib/cli-command"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 
 export function meta({ params }: Route.MetaArgs) {
   const rawFamily = params.family

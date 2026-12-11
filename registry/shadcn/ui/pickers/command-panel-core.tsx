@@ -454,7 +454,6 @@ export interface CommandPanelActions {
   readonly setSearch: (next: string) => void
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
   readonly resetScroll: () => void
-  readonly popPage: (() => void) | undefined
   readonly closeDialog: (() => void) | undefined
 }
 
@@ -463,7 +462,6 @@ export interface CommandPanelMeta {
   readonly isDialog: boolean
   readonly visibilityStore: CommandVisibilityStore
   readonly hasItemsProp: boolean
-  readonly hasActivePage: boolean
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly listRef: RefObject<HTMLDivElement | null>
 }
@@ -637,9 +635,6 @@ export interface CommandPanelBodyProps<ItemValue = string> extends Omit<
   readonly nav: CommandSearchSlice
   readonly surface: CommandPanelSurface
   readonly isCoarse?: boolean | undefined
-  readonly pageKey?: string | undefined
-  readonly hasActivePage?: boolean | undefined
-  readonly onPopPage?: (() => void) | undefined
   readonly closeDialog: (() => void) | undefined
 }
 
@@ -647,9 +642,6 @@ export function CommandPanelBody<ItemValue = string>({
   nav,
   surface,
   isCoarse = false,
-  pageKey = "",
-  hasActivePage = false,
-  onPopPage,
   closeDialog,
   items,
   filteredItems,
@@ -820,11 +812,8 @@ export function CommandPanelBody<ItemValue = string>({
   const itemsEmptyState =
     filteredLeafCount !== undefined ? filteredLeafCount === 0 : undefined
 
-  const prevPageKeyRef = useRef<string>(pageKey)
   useIsomorphicLayoutEffect(() => {
     visibilityStore.markCommitted()
-    const pageChanged = prevPageKeyRef.current !== pageKey
-    prevPageKeyRef.current = pageKey
 
     const visibleCount =
       filteredLeafCount !== undefined
@@ -834,7 +823,7 @@ export function CommandPanelBody<ItemValue = string>({
     if (
       visibleCount > 0 &&
       lastHighlightedIndexRef.current >= 0 &&
-      (pageChanged || lastHighlightedIndexRef.current >= visibleCount)
+      lastHighlightedIndexRef.current >= visibleCount
     ) {
       resyncActiveIndexToFirstOption()
     }
@@ -842,7 +831,6 @@ export function CommandPanelBody<ItemValue = string>({
     customFilter,
     filteredLeafCount,
     nav.search,
-    pageKey,
     resyncActiveIndexToFirstOption,
     shouldFilter,
     visibilityStore,
@@ -881,12 +869,10 @@ export function CommandPanelBody<ItemValue = string>({
       isDialog,
       visibilityStore,
       hasItemsProp,
-      hasActivePage,
       inputRef: nav.inputRef,
       listRef: nav.listRef,
     }),
     [
-      hasActivePage,
       hasItemsProp,
       isDialog,
       nav.inputRef,
@@ -900,10 +886,9 @@ export function CommandPanelBody<ItemValue = string>({
     () => ({
       setSearch,
       resetScroll,
-      popPage: onPopPage,
       closeDialog,
     }),
-    [closeDialog, onPopPage, resetScroll, setSearch],
+    [closeDialog, resetScroll, setSearch],
   )
 
   const filterState = useMemo<CommandPanelFilterState>(

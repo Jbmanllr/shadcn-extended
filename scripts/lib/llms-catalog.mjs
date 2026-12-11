@@ -3,10 +3,10 @@ import path from "node:path"
 
 import { INTERNAL_UI_ITEMS, ROOT_DIR } from "./registry-scan.mjs"
 
-export const DEFAULT_REPO_BLOB_BASE_URL =
+const DEFAULT_REPO_BLOB_BASE_URL =
   "https://github.com/Jbmanllr/systheme/blob/main"
 
-export const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
+const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
 const TIER_ORDER = [1, 2, 3]
 
@@ -102,7 +102,7 @@ function getExtensionFromMap(slug, componentDocExtensions) {
   return componentDocExtensions[slug] ?? ".md"
 }
 
-export function resolveComponentDocRelPath(slug, componentDocExtensions) {
+function resolveComponentDocRelPath(slug, componentDocExtensions) {
   const ext = getExtensionFromMap(slug, componentDocExtensions)
   return `docs/components/${slug}${ext}`
 }

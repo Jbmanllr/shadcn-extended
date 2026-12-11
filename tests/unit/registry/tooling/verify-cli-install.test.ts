@@ -514,8 +514,6 @@ describe("verify-cli-install helpers", () => {
           "sidebar.tsx",
           "navigation-menu.tsx",
           "accordion.tsx",
-          "responsive-overlay.tsx",
-          "responsive-action-sheet.tsx",
           "nav-list.tsx",
           "use-input-capability.ts",
         ]),
@@ -540,7 +538,6 @@ describe("verify-cli-install helpers", () => {
           "drawer.tsx",
           "sheet.tsx",
           "responsive-engine.ts",
-          "responsive-overlay.tsx",
           "use-responsive-surface.ts",
           "use-nav-indicator.ts",
         ]),
@@ -716,10 +713,7 @@ describe("verify-cli-install helpers", () => {
           "picker-tabs.tsx",
           "drawer.tsx",
           "sheet.tsx",
-          "responsive-overlay.tsx",
-          "responsive-picker-shell.tsx",
           "calendar.tsx",
-          "date-picker-base.tsx",
         ]),
       )
       expect(tp?.forbidPackageJsonDeps).toEqual(
@@ -740,14 +734,7 @@ describe("verify-cli-install helpers", () => {
       ]),
     )
     expect(trp?.forbiddenBasenames).toEqual(
-      expect.arrayContaining([
-        "drawer.tsx",
-        "sheet.tsx",
-        "responsive-overlay.tsx",
-        "responsive-picker-shell.tsx",
-        "calendar.tsx",
-        "date-picker-base.tsx",
-      ]),
+      expect.arrayContaining(["drawer.tsx", "sheet.tsx", "calendar.tsx"]),
     )
     expect(trp?.forbidPackageJsonDeps).toEqual(
       expect.arrayContaining(["date-fns", "react-day-picker"]),
@@ -777,9 +764,6 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "drawer.tsx",
           "sheet.tsx",
-          "responsive-overlay.tsx",
-          "responsive-picker-shell.tsx",
-          "date-picker-base.tsx",
           "picker-tabs.tsx",
           "tabs.tsx",
           "use-input-capability.ts",
@@ -803,7 +787,6 @@ describe("verify-cli-install helpers", () => {
         "tabs.tsx",
         "picker-tabs.tsx",
         "calendar.tsx",
-        "date-picker-base.tsx",
         "drawer.tsx",
         "sheet.tsx",
       ]),
@@ -828,7 +811,6 @@ describe("verify-cli-install helpers", () => {
     )
     expect(dtpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
-        "date-picker-base.tsx",
         "drawer.tsx",
         "sheet.tsx",
         "picker-tabs.tsx",

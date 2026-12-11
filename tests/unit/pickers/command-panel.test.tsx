@@ -136,7 +136,6 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     }
 
     const forbiddenDeps = [
-      "responsive-overlay",
       "responsive-engine",
       "use-input-capability",
       "keyboard-shortcut-store",

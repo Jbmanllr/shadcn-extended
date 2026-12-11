@@ -130,7 +130,6 @@ export type {
   TimeListDisabledBehavior,
   TimePickerScrollBodyAdapter,
   TimePickerScrollBodyProps,
-  TimePickerTriggerAdapter,
   TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker-base"
 export { TimeRangePickerRootBase } from "@/components/ui/time-range-picker-base-controls"
@@ -380,7 +379,7 @@ export function TimeRangePickerDurationBase({
   )
 }
 
-export function TimeRangePickerOverlayScope({
+function TimeRangePickerOverlayScope({
   children,
 }: {
   readonly children: ReactNode

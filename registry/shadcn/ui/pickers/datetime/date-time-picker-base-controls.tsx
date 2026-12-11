@@ -202,7 +202,6 @@ export function DateTimePickerBaseInner({
     ariaInvalid,
     closeOnSelect,
     formValueFormat,
-    triggerAdapter,
   } = staticConfig
   const shell = usePickerShell<DateTimeDraft>()
   const { commit } = shell
@@ -1355,7 +1354,6 @@ export function DateTimePickerBaseInner({
       onNow: now,
       registerApplyButton,
       registerFocusTarget,
-      triggerAdapter,
     }),
     [
       ariaInvalid,
@@ -1369,7 +1367,6 @@ export function DateTimePickerBaseInner({
       registerApplyButton,
       registerFocusTarget,
       reset,
-      triggerAdapter,
     ],
   )
 

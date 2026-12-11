@@ -10,7 +10,7 @@ import {
   ALL_FAMILY_SUMMARIES,
   UNIFIED_COUNTS,
 } from "../families/unified-catalog"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 
 const MAX_PREVIEW_CHIPS = 8
 

@@ -45,12 +45,6 @@ import {
   type FacetedFilterInternalState,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterQueryState,
-  type FacetedFilterRenderAdapter,
-  type FacetedFilterRenderDescriptionProps,
-  type FacetedFilterRenderFooterWrapperProps,
-  type FacetedFilterRenderScrollWrapperProps,
-  type FacetedFilterRenderTitleProps,
-  type FacetedFilterRenderTriggerProps,
   type FacetedFilterSelectionState,
   type FacetedFilterSelectionStore,
 } from "@/components/ui/faceted-filter-context"
@@ -66,7 +60,6 @@ import {
   normalizeFacetSelectionBounds,
   toFacetValuesArray,
   useFacetedFilterBridgeController,
-  type FacetedFilterPickerSurface,
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
@@ -110,12 +103,6 @@ export {
   type FacetedFilterInternalState,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterQueryState,
-  type FacetedFilterRenderAdapter,
-  type FacetedFilterRenderDescriptionProps,
-  type FacetedFilterRenderFooterWrapperProps,
-  type FacetedFilterRenderScrollWrapperProps,
-  type FacetedFilterRenderTitleProps,
-  type FacetedFilterRenderTriggerProps,
   type FacetedFilterSelectionState,
 }
 
@@ -188,18 +175,8 @@ export interface FacetedFilterCoreProps<
   readonly closeOnSelect?: boolean | undefined
   readonly resetInputOnClose?: boolean | undefined
   readonly open?: boolean | undefined
-  readonly commitMode?: "immediate" | "staged" | undefined
-  readonly draftValuesOverride?: readonly string[] | undefined
-  readonly committedValuesOverride?: readonly string[] | undefined
-  readonly canClearOverride?: boolean | undefined
-  readonly canClearCommittedOverride?: boolean | undefined
-  readonly canResetOverride?: boolean | undefined
-  readonly onSelectValues?: ((nextValues: string[]) => void) | undefined
-  readonly onClearOverride?: (() => void) | undefined
-  readonly onClearCommittedOverride?: (() => void) | undefined
-  readonly onResetOverride?: (() => void) | undefined
   readonly onRequestClose?: (() => void) | undefined
-  readonly adapter?: FacetedFilterRenderAdapter | undefined
+  readonly surface?: FacetedFilterSurfaceKind | undefined
   readonly coreActionsRef?:
     RefObject<FacetedFilterCoreActions | null> | undefined
 }
@@ -211,7 +188,6 @@ interface FacetedFilterTransientSelection {
   readonly max: number | undefined
 }
 
-const DEFAULT_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({})
 const EMPTY_FACET_OPTIONS: readonly FacetOption<string>[] = Object.freeze([])
 
 export function FacetedFilterCore<
@@ -256,29 +232,12 @@ export function FacetedFilterCore<
   onLoadMore,
   onRetryLoadMore,
   open: openProp,
-  commitMode: commitModeProp,
-  draftValuesOverride,
-  committedValuesOverride,
-  canClearOverride,
-  canClearCommittedOverride,
-  canResetOverride,
-  onSelectValues,
-  onClearOverride,
-  onClearCommittedOverride,
-  onResetOverride,
   onRequestClose,
-  adapter = DEFAULT_ADAPTER,
+  surface = "popover",
   coreActionsRef,
   children,
 }: FacetedFilterCoreProps<TItem>) {
-  const surface: FacetedFilterSurfaceKind = adapter.surface ?? "popover"
-  const pickerSurface: FacetedFilterPickerSurface =
-    adapter.pickerSurface ?? "native"
   const isInline = surface === "inline"
-  const isCoarse = adapter.isCoarse ?? !highlightItemOnHover
-  const isHubMode = adapter.isHubMode ?? false
-  const isHubAdapted = adapter.isHubAdapted ?? false
-  const commitMode = commitModeProp ?? "immediate"
   const isOpen = isInline ? true : (openProp ?? false)
   const isLoadingControlled = isLoadingProp !== undefined
   const isLoading = isLoadingProp ?? false
@@ -320,22 +279,13 @@ export function FacetedFilterCore<
   >(() => toFacetValuesArray(defaultValueProp))
 
   const baseCommittedValues: readonly string[] = useMemo(() => {
-    if (committedValuesOverride !== undefined) {
-      return committedValuesOverride
-    }
     if (isValueControlled) {
       return toFacetValuesArray(valueProp)
     }
     return uncontrolledValues
-  }, [
-    committedValuesOverride,
-    isValueControlled,
-    uncontrolledValues,
-    valueProp,
-  ])
+  }, [isValueControlled, uncontrolledValues, valueProp])
 
-  const baseDraftValues: readonly string[] =
-    draftValuesOverride ?? baseCommittedValues
+  const baseDraftValues: readonly string[] = baseCommittedValues
 
   // Transient uncommitted state for immediate-mode exact-count (min === max && K > 1).
   // Paired with the committed baseline and bounds snapshot so external controlled value
@@ -346,7 +296,6 @@ export function FacetedFilterCore<
   const isTransientSelectionValid =
     transientSelection !== null &&
     bounds.isExactCountMultiple &&
-    commitMode === "immediate" &&
     transientSelection.min === bounds.min &&
     transientSelection.max === bounds.max &&
     areFacetStringArraysEqual(baseDraftValues, transientSelection.baseline)
@@ -382,17 +331,11 @@ export function FacetedFilterCore<
   )
 
   const isEmpty = draftValues.length === 0
-  const canClear = canClearOverride ?? (!isEmpty && bounds.min === 0)
-  const canClearCommitted =
-    canClearCommittedOverride ??
-    (committedValues.length > 0 && bounds.min === 0)
+  const canClear = !isEmpty && bounds.min === 0
+  const canClearCommitted = committedValues.length > 0 && bounds.min === 0
   const canReset =
-    activeTransientValues !== null
-      ? !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
-        isResetTargetValid
-      : (canResetOverride ??
-        (!areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
-          isResetTargetValid))
+    !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
+    isResetTargetValid
 
   const isInputControlled = inputValueProp !== undefined
   const [uncontrolledInputValue, setUncontrolledInputValue] =
@@ -781,24 +724,16 @@ export function FacetedFilterCore<
     bounds,
     canClear,
     canClearCommitted,
-    canClearOverride,
     canReset,
-    canResetOverride,
     closeOnSelect,
-    commitMode,
     disabled,
     draftValues,
     draftValueSet,
     formatSelectionLimit,
     isInline,
-    isOpen,
     isResetTargetValid,
     isValueControlled,
-    onClearCommittedOverride,
-    onClearOverride,
     onRequestClose,
-    onResetOverride,
-    onSelectValues,
     onSelectionLimit,
     onValueChange,
     resolvedResetValues,
@@ -810,24 +745,16 @@ export function FacetedFilterCore<
     live.bounds = bounds
     live.canClear = canClear
     live.canClearCommitted = canClearCommitted
-    live.canClearOverride = canClearOverride
     live.canReset = canReset
-    live.canResetOverride = canResetOverride
     live.closeOnSelect = closeOnSelect
-    live.commitMode = commitMode
     live.disabled = disabled
     live.draftValues = draftValues
     live.draftValueSet = draftValueSet
     live.formatSelectionLimit = formatSelectionLimit
     live.isInline = isInline
-    live.isOpen = isOpen
     live.isResetTargetValid = isResetTargetValid
     live.isValueControlled = isValueControlled
-    live.onClearCommittedOverride = onClearCommittedOverride
-    live.onClearOverride = onClearOverride
     live.onRequestClose = onRequestClose
-    live.onResetOverride = onResetOverride
-    live.onSelectValues = onSelectValues
     live.onSelectionLimit = onSelectionLimit
     live.onValueChange = onValueChange
     live.resolvedResetValues = resolvedResetValues
@@ -837,46 +764,31 @@ export function FacetedFilterCore<
     bounds,
     canClear,
     canClearCommitted,
-    canClearOverride,
     canReset,
-    canResetOverride,
     closeOnSelect,
-    commitMode,
     disabled,
     draftValueSet,
     draftValues,
     formatSelectionLimit,
     isInline,
-    isOpen,
     isResetTargetValid,
     isValueControlled,
-    onClearCommittedOverride,
-    onClearOverride,
     onRequestClose,
-    onResetOverride,
-    onSelectValues,
     onSelectionLimit,
     onValueChange,
     resolvedResetValues,
     selectionMode,
   ])
 
-  const syncLiveDraftSnapshot = useCallback(
-    (nextValues: readonly string[], isTransient: boolean) => {
-      const live = latestSelectionRef.current
-      live.draftValues = nextValues
-      live.draftValueSet = new Set(nextValues)
-      if (live.canClearOverride === undefined) {
-        live.canClear = nextValues.length > 0 && live.bounds.min === 0
-      }
-      if (isTransient || live.canResetOverride === undefined) {
-        live.canReset =
-          !areFacetStringArraysEqual(nextValues, live.resolvedResetValues) &&
-          live.isResetTargetValid
-      }
-    },
-    [],
-  )
+  const syncLiveDraftSnapshot = useCallback((nextValues: readonly string[]) => {
+    const live = latestSelectionRef.current
+    live.draftValues = nextValues
+    live.draftValueSet = new Set(nextValues)
+    live.canClear = nextValues.length > 0 && live.bounds.min === 0
+    live.canReset =
+      !areFacetStringArraysEqual(nextValues, live.resolvedResetValues) &&
+      live.isResetTargetValid
+  }, [])
 
   const applyTransientValues = useCallback(
     (nextValues: readonly string[]) => {
@@ -887,7 +799,7 @@ export function FacetedFilterCore<
         min: live.bounds.min,
         max: live.bounds.max,
       })
-      syncLiveDraftSnapshot(nextValues, true)
+      syncLiveDraftSnapshot(nextValues)
     },
     [syncLiveDraftSnapshot],
   )
@@ -923,21 +835,14 @@ export function FacetedFilterCore<
     (nextValues: string[]) => {
       const live = latestSelectionRef.current
       setTransientSelection(null)
-      if (live.onSelectValues !== undefined) {
-        if (live.commitMode === "staged" || !live.isValueControlled) {
-          syncLiveDraftSnapshot(nextValues, false)
-        }
-        live.onSelectValues(nextValues)
-        return
-      }
       if (!live.isValueControlled) {
         setUncontrolledValues(nextValues)
         live.baseDraftValues = nextValues
-        syncLiveDraftSnapshot(nextValues, false)
+        syncLiveDraftSnapshot(nextValues)
       } else {
         // Transient cleared while controlled prop has not yet re-rendered:
         // restore ref to authoritative baseDraftValues until render commit.
-        syncLiveDraftSnapshot(live.baseDraftValues, false)
+        syncLiveDraftSnapshot(live.baseDraftValues)
       }
       live.onValueChange?.(nextValues)
     },
@@ -959,11 +864,7 @@ export function FacetedFilterCore<
         const added = rawNextValues.find((val) => !live.draftValueSet.has(val))
         if (added !== undefined) {
           commitValues([added])
-          if (
-            !live.isInline &&
-            live.commitMode === "immediate" &&
-            live.closeOnSelect
-          ) {
+          if (!live.isInline && live.closeOnSelect) {
             requestClose()
           }
           return
@@ -975,11 +876,7 @@ export function FacetedFilterCore<
             return
           }
           commitValues([])
-          if (
-            !live.isInline &&
-            live.commitMode === "immediate" &&
-            live.closeOnSelect
-          ) {
+          if (!live.isInline && live.closeOnSelect) {
             requestClose()
           }
           return
@@ -987,11 +884,7 @@ export function FacetedFilterCore<
 
         const latest = rawNextValues[rawNextValues.length - 1]
         commitValues(latest !== undefined ? [latest] : [])
-        if (
-          !live.isInline &&
-          live.commitMode === "immediate" &&
-          live.closeOnSelect
-        ) {
+        if (!live.isInline && live.closeOnSelect) {
           requestClose()
         }
         return
@@ -1009,10 +902,7 @@ export function FacetedFilterCore<
           notifySelectionLimit("max-blocked", attempted)
           return
         }
-        if (
-          live.bounds.isExactCountMultiple &&
-          live.commitMode === "immediate"
-        ) {
+        if (live.bounds.isExactCountMultiple) {
           if (nextCount === live.bounds.min) {
             commitValues(dedupedNext)
           } else {
@@ -1034,11 +924,7 @@ export function FacetedFilterCore<
       if (nextCount < prevCount) {
         if (live.bounds.min > 0 && nextCount < live.bounds.min) {
           if (live.bounds.isExactCountMultiple) {
-            if (live.commitMode === "immediate") {
-              applyTransientValues(dedupedNext)
-            } else {
-              commitValues(dedupedNext)
-            }
+            applyTransientValues(dedupedNext)
             return
           }
           const nextSet = new Set(dedupedNext)
@@ -1089,34 +975,15 @@ export function FacetedFilterCore<
       return
     }
     setTransientSelection(null)
-    if (live.onClearOverride !== undefined) {
-      if (live.commitMode === "staged" || !live.isValueControlled) {
-        syncLiveDraftSnapshot(EMPTY_STRING_VALUES, false)
-      }
-      live.onClearOverride()
-      return
-    }
     commitValues([])
-  }, [commitValues, syncLiveDraftSnapshot])
+  }, [commitValues])
 
   const clearCommitted = useCallback(() => {
     const live = latestSelectionRef.current
-    if (
-      live.disabled ||
-      !live.canClearCommitted ||
-      (live.commitMode === "staged" && live.isOpen)
-    ) {
+    if (live.disabled || !live.canClearCommitted) {
       return
     }
     setTransientSelection(null)
-    if (live.onClearCommittedOverride !== undefined) {
-      live.onClearCommittedOverride()
-      return
-    }
-    if (live.onClearOverride !== undefined) {
-      live.onClearOverride()
-      return
-    }
     commitValues([])
   }, [commitValues])
 
@@ -1126,15 +993,8 @@ export function FacetedFilterCore<
       return
     }
     setTransientSelection(null)
-    if (live.onResetOverride !== undefined) {
-      if (live.commitMode === "staged" || !live.isValueControlled) {
-        syncLiveDraftSnapshot(live.resolvedResetValues, false)
-      }
-      live.onResetOverride()
-      return
-    }
     commitValues([...live.resolvedResetValues])
-  }, [commitValues, syncLiveDraftSnapshot])
+  }, [commitValues])
 
   const latestAsyncRef = useRef({
     disabled,
@@ -1276,12 +1136,8 @@ export function FacetedFilterCore<
       icon,
       selectionMode,
       surface,
-      pickerSurface,
       isInline,
-      isCoarse,
-      isHubMode,
-      isHubAdapted,
-      commitMode,
+      highlightItemOnHover,
       open: isOpen,
       disabled,
       virtualized,
@@ -1295,17 +1151,13 @@ export function FacetedFilterCore<
       bounds.isExactCountMultiple,
       bounds.max,
       bounds.min,
-      commitMode,
       disabled,
+      highlightItemOnHover,
       icon,
-      isCoarse,
-      isHubAdapted,
-      isHubMode,
       isInline,
       isOpen,
       isResetTargetValid,
       name,
-      pickerSurface,
       resolvedResetValues,
       selectionMode,
       surface,
@@ -1431,17 +1283,17 @@ export function FacetedFilterCore<
       collection,
       filter: normalizedFilter,
       locale,
-      adapter,
+      surface,
       titleRegistryStore,
       inputSlotStore,
     }),
     [
-      adapter,
       bridgeValue,
       collection,
       inputSlotStore,
       locale,
       normalizedFilter,
+      surface,
       titleRegistryStore,
     ],
   )

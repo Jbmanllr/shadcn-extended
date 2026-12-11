@@ -1,6 +1,6 @@
 import type { Route } from "./+types/404"
 import { NotFoundApp } from "../components/not-found-app"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({

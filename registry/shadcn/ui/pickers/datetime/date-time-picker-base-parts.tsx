@@ -313,13 +313,7 @@ export const DateTimePickerCloseBase = PickerShellClose
 // ---------------------------------------------------------------------------
 
 /** Shared calendar grid props for date-time pickers (`required={true}` internally). */
-export type DateTimePickerCalendarBaseProps = Omit<
-  DatePickerCalendarBaseProps,
-  "numberOfMonths"
-> & {
-  /** Number of visible calendar months. Defaults to `1`. */
-  readonly numberOfMonths?: number | undefined
-}
+export type DateTimePickerCalendarBaseProps = DatePickerCalendarBaseProps
 
 export function DateTimePickerCalendarBase({
   disabled: disabledProp,
@@ -584,7 +578,7 @@ export function DateTimePickerCalendarBase({
 }
 
 // ---------------------------------------------------------------------------
-// Four Spec 1 Time Views under `Time*` Prefix
+// Four TimePickerBase Time Views under `Time*` Prefix
 // ---------------------------------------------------------------------------
 
 export type DateTimePickerTimeColumnsBaseProps = TimePickerColumnsBaseProps

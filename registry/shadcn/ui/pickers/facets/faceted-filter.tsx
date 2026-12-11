@@ -36,7 +36,6 @@ import {
   type FacetedFilterActions,
   type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
-  type FacetedFilterRenderAdapter,
   type FacetedFilterSharedProps,
 } from "@/components/ui/faceted-filter-core"
 import {
@@ -377,16 +376,6 @@ function useFacetedFilterModeValueChange(props: FacetedFilterModeChangeProps) {
   )
 }
 
-const POPOVER_RENDER_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({
-  surface: "popover",
-  pickerSurface: "native",
-})
-
-const INLINE_RENDER_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({
-  surface: "inline",
-  pickerSurface: "native",
-})
-
 function isImeDismissEvent(event: unknown): boolean {
   if (event === null || typeof event !== "object") {
     return false
@@ -501,9 +490,8 @@ export function FacetedFilter<
       }
       resetInputOnClose={resetInputOnClose}
       open={isOpen}
-      commitMode="immediate"
       onRequestClose={handleRequestClose}
-      adapter={POPOVER_RENDER_ADAPTER}
+      surface="popover"
       coreActionsRef={coreActionsRef}
     >
       <Popover
@@ -597,8 +585,7 @@ export function FacetedFilterInline<
       closeOnSelect={false}
       resetInputOnClose={false}
       open
-      commitMode="immediate"
-      adapter={INLINE_RENDER_ADAPTER}
+      surface="inline"
     >
       <FacetedFilterInlinePanel
         id={id}
@@ -625,10 +612,6 @@ export function FacetedFilterTriggerGroup({
   className,
   ...props
 }: FacetedFilterTriggerGroupProps) {
-  const meta = useFacetedFilterMeta()
-  if (meta.adapter.isHubAdapted) {
-    return null
-  }
   return (
     <div
       data-slot="faceted-filter-trigger-group"
@@ -651,9 +634,8 @@ export interface FacetedFilterTriggerClearProps extends Omit<
 /**
  * Sibling quick-clear button for split-button trigger composition. Derives
  * visibility from committed selection state (`committedValues.length > 0 &&
- * minSelection === 0 && !state.disabled`), locks while a non-modal staged
- * overlay is open, commits clear directly when closed on staged surfaces, and
- * maintains `>= 24x24px` fine and `>= 44x44px` coarse touch targets.
+ * minSelection === 0 && !state.disabled`) and maintains `>= 24x24px` fine and
+ * `>= 44x44px` coarse touch targets.
  */
 export function FacetedFilterTriggerClear({
   variant = "outline",
@@ -671,12 +653,11 @@ export function FacetedFilterTriggerClear({
   )
   const actions = useFacetedFilterActions()
 
-  if (!canClearCommitted || state.disabled || state.isHubAdapted) {
+  if (!canClearCommitted || state.disabled) {
     return null
   }
 
-  const isStagedOpenLocked = state.commitMode === "staged" && state.open
-  const resolvedDisabled = Boolean(disabledProp) || isStagedOpenLocked
+  const resolvedDisabled = Boolean(disabledProp)
 
   const facetLabel =
     typeof state.title === "string" && state.title.length > 0
@@ -737,8 +718,8 @@ export interface FacetedFilterTriggerBadgesProps {
 
 /**
  * Reusable O(1) active selection badge renderer for both default and custom
- * triggers. Reads `state.committedValues` so staged overlays never flicker
- * before commit.
+ * triggers. Reads `state.committedValues` so exact-count transient edits never
+ * flicker before commit.
  */
 export function FacetedFilterTriggerBadges({
   maxBadges = 2,
@@ -846,11 +827,6 @@ export function FacetedFilterTrigger({
 }: FacetedFilterTriggerProps) {
   const state = useFacetedFilterState()
   const isActive = useFacetedFilterSelectionFlag(selectHasCommittedSelection)
-  const meta = useFacetedFilterMeta()
-
-  if (state.isHubAdapted) {
-    return null
-  }
 
   const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
@@ -892,23 +868,6 @@ export function FacetedFilterTrigger({
   )
 
   const customTriggerProps = hasCustomRender ? props : undefined
-
-  if (meta.adapter.renderTriggerPrimitive !== undefined) {
-    return meta.adapter.renderTriggerPrimitive({
-      disabled: resolvedDisabled,
-      active: isActive,
-      render: resolvedRender,
-      nativeButton,
-      ...(hasCustomRender
-        ? {
-            className,
-            style,
-            triggerProps: customTriggerProps,
-          }
-        : {}),
-      children: children ?? defaultContent,
-    })
-  }
 
   return (
     <PopoverTrigger
@@ -990,13 +949,7 @@ export function FacetedFilterHeader({
   ...props
 }: FacetedFilterHeaderProps) {
   const meta = useFacetedFilterMeta()
-  if (meta.adapter.isHubAdapted) {
-    return null
-  }
-  if (meta.adapter.renderHeaderPrimitive !== undefined) {
-    return meta.adapter.renderHeaderPrimitive({ className, ...props })
-  }
-  if (meta.adapter.surface === "inline") {
+  if (meta.surface === "inline") {
     return (
       <div
         data-slot="faceted-filter-header"
@@ -1071,8 +1024,7 @@ export function FacetedFilterTitle({
 }: FacetedFilterTitleProps) {
   const meta = useFacetedFilterMeta()
   const { registerTitle } = useFacetedFilterActions()
-  const isHubAdapted = meta.adapter.isHubAdapted ?? false
-  const isInline = meta.adapter.surface === "inline"
+  const isInline = meta.surface === "inline"
   const {
     fallbackId,
     syncedId,
@@ -1081,33 +1033,14 @@ export function FacetedFilterTitle({
     render,
     id: idProp,
     ref,
-    ready: !isHubAdapted,
   })
   const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const attachTitle = useCallback(
-    (element: HTMLHeadingElement | null) => mergedRef(element),
-    [mergedRef],
+
+  useIsomorphicLayoutEffect(
+    () => registerTitle(syncedId),
+    [registerTitle, syncedId],
   )
 
-  useIsomorphicLayoutEffect(() => {
-    if (isHubAdapted) {
-      return
-    }
-    return registerTitle(syncedId)
-  }, [isHubAdapted, registerTitle, syncedId])
-
-  if (isHubAdapted) {
-    return null
-  }
-  if (meta.adapter.renderTitlePrimitive !== undefined) {
-    return meta.adapter.renderTitlePrimitive({
-      id: fallbackId,
-      titleRef: attachTitle,
-      render,
-      className,
-      ...props,
-    })
-  }
   if (isInline) {
     return (
       <FacetedFilterInlineTitle
@@ -1178,12 +1111,7 @@ export function FacetedFilterDescription({
   ...props
 }: FacetedFilterDescriptionProps) {
   const meta = useFacetedFilterMeta()
-  const isHubAdapted = meta.adapter.isHubAdapted ?? false
-  const isInline = meta.adapter.surface === "inline"
-  const hasAdapterDescription =
-    meta.adapter.renderDescriptionPrimitive !== undefined
-  const shouldSyncPopoverId =
-    !isHubAdapted && !isInline && !hasAdapterDescription
+  const isInline = meta.surface === "inline"
   const {
     fallbackId,
     syncedId,
@@ -1192,26 +1120,10 @@ export function FacetedFilterDescription({
     render,
     id: idProp,
     ref,
-    ready: shouldSyncPopoverId,
+    ready: !isInline,
   })
   const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const attachDescription = useCallback(
-    (element: HTMLParagraphElement | null) => mergedRef(element),
-    [mergedRef],
-  )
 
-  if (isHubAdapted) {
-    return null
-  }
-  if (meta.adapter.renderDescriptionPrimitive !== undefined) {
-    return meta.adapter.renderDescriptionPrimitive({
-      id: fallbackId,
-      descriptionRef: attachDescription,
-      className,
-      render,
-      ...props,
-    })
-  }
   if (isInline) {
     return (
       <FacetedFilterInlineDescription
@@ -1242,16 +1154,13 @@ export function FacetedFilterDescription({
 export type FacetedFilterCloseProps = PopoverPrimitive.Close.Props
 
 /**
- * Overlay close button wrapping `Popover.Close` (or adapter close primitive).
+ * Overlay close button wrapping `Popover.Close`.
  * Returns `null` inside `<FacetedFilterInline>`.
  */
 export function FacetedFilterClose(props: FacetedFilterCloseProps) {
   const meta = useFacetedFilterMeta()
-  if (meta.adapter.surface === "inline") {
+  if (meta.surface === "inline") {
     return null
-  }
-  if (meta.adapter.renderClosePrimitive !== undefined) {
-    return meta.adapter.renderClosePrimitive(props)
   }
   return <PopoverPrimitive.Close data-faceted-filter-part="close" {...props} />
 }

@@ -94,10 +94,7 @@ function matchesCompoundSelector(el: FakeElement, compound: string): boolean {
   return true
 }
 
-export function isNodeConnected(
-  node: FakeNode,
-  docElement: FakeElement,
-): boolean {
+function isNodeConnected(node: FakeNode, docElement: FakeElement): boolean {
   let cur: FakeNode | null = node
   while (cur !== null) {
     if (cur === docElement) return true

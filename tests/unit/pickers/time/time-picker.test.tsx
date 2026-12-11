@@ -697,7 +697,6 @@ describe("TimePicker Node SSR & contract", () => {
       onInvalidInput: undefined,
       onResolveTypedWallTime: undefined,
       scrollBodyAdapter: ({ children }) => <>{children}</>,
-      triggerAdapter: undefined,
       componentName: "TimePicker",
       isTimeNonexistent,
     }

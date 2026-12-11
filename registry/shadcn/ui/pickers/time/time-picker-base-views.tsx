@@ -1762,7 +1762,6 @@ export function TimePickerInputBase({
         ? "HH:mm"
         : "hh:mm AM"
 
-  const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
   const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
   return (
@@ -1815,7 +1814,7 @@ export function TimePickerInputBase({
           {trigger !== undefined ? (
             trigger
           ) : (
-            <TriggerComponent
+            <PickerShellTrigger
               id={config.inputTriggerId}
               data-slot={`${slotPrefix}-input-trigger`}
               data-bound={config.bound}
@@ -1831,7 +1830,7 @@ export function TimePickerInputBase({
               }
             >
               <ClockIcon aria-hidden="true" />
-            </TriggerComponent>
+            </PickerShellTrigger>
           )}
         </InputGroupAddon>
       ) : null}

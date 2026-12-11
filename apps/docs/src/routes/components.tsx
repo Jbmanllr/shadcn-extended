@@ -49,7 +49,7 @@ import {
   type UnifiedCatalogItem,
 } from "../families/unified-catalog"
 import { useBookmarks } from "../lib/bookmarks"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 import {
   getActiveStyleSnapshot,
   getServerStyleSnapshot,

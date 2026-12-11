@@ -27,7 +27,6 @@ export {
   type DateTimePickerScrollBodyAdapter,
   type DateTimePickerScrollBodyProps,
   type DateTimePickerSelectOptions,
-  type DateTimePickerTriggerAdapter,
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base-content"
 

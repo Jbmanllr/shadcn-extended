@@ -1,6 +1,5 @@
 import type ts from "typescript"
 
-export declare const CORE_STYLE_HELPER_PACKAGES: readonly string[]
 export declare const CORE_FORBIDDEN_STYLE_ALIASES: readonly string[]
 export declare const CORE_ALWAYS_FORBIDDEN_PACKAGES: readonly string[]
 export declare const CORE_FORBIDDEN_ROOT_BARRELS: ReadonlySet<string>

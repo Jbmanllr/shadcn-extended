@@ -15,10 +15,6 @@ export interface RegistryAliasPluginOptions {
     Readonly<Record<string, readonly string[]>> | undefined
 }
 
-export declare function loadAliasRootsFromTsconfig(
-  rootDir?: string,
-): readonly AliasRoot[]
-
 export declare const ALIAS_ROOTS: readonly AliasRoot[]
 
 export declare const ROLLDOWN_CODE_SPLITTING_GROUPS: readonly RolldownCodeSplittingGroup[]

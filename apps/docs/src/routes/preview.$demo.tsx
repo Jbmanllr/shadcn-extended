@@ -42,7 +42,7 @@ import {
   type PreviewTheme,
   readPreviewSyncEvent,
 } from "../lib/preview-protocol"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 import {
   applyDocsScopeToDocument,
   DEFAULT_STYLE,

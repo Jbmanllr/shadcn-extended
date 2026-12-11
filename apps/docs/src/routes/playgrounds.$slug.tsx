@@ -12,7 +12,7 @@ import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,

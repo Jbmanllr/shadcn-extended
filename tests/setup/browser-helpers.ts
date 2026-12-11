@@ -298,7 +298,7 @@ export interface DispatchTouchDragFromPointOptions {
  * Dispatches a multi-step CDP touch drag starting at viewport coordinates
  * `(startX, startY)` by `(dx, dy)` (no-op on non-CDP engines).
  */
-export async function dispatchTouchDragFromPoint(
+async function dispatchTouchDragFromPoint(
   startX: number,
   startY: number,
   dx: number,
@@ -717,7 +717,7 @@ function parseAlphaToken(rawToken: string): number {
  * CSS Color 4 slash-alpha (`rgb(... / a)`, `oklch(... / a)`, `color(... / a)`),
  * percentage alpha, and `#rgba`/`#rrggbbaa` hex forms.
  */
-export function parseComputedColorAlpha(color: string): number {
+function parseComputedColorAlpha(color: string): number {
   const trimmed = color.trim().toLowerCase()
   if (trimmed === "" || trimmed === "transparent") {
     return 0

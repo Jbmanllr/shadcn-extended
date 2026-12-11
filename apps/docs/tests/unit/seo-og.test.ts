@@ -13,13 +13,6 @@ import { FAMILY_META, FAMILY_ORDER } from "../../src/families/taxonomy"
 import { getFamilySummary } from "../../src/families/unified-catalog"
 
 import {
-  buildRobotsTxt,
-  buildSitemapXml,
-  isPublicSitemapRoute,
-  resolveGitLastmodMap,
-  routeToCandidateSourcePaths,
-} from "../../src/lib/sitemap-robots"
-import {
   createOgGenerator,
   OG_HEIGHT,
   OG_MAX_BYTES_PER_IMAGE,
@@ -27,7 +20,7 @@ import {
   OG_WIDTH,
   type OgCardSpec,
   resolveOgSpecForPathname,
-} from "../../src/lib/og-image"
+} from "../../src/lib/seo/og-image"
 import {
   buildBreadcrumbListJsonLd,
   buildCollectionPageJsonLd,
@@ -40,7 +33,14 @@ import {
   isIndexable,
   ogImagePath,
   stripMarkdown,
-} from "../../src/lib/seo"
+} from "../../src/lib/seo/seo"
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  isPublicSitemapRoute,
+  resolveGitLastmodMap,
+  routeToCandidateSourcePaths,
+} from "../../src/lib/seo/sitemap-robots"
 
 const tempDirs: string[] = []
 
@@ -600,7 +600,7 @@ describe("takumi-js static OG image pipeline (system-qualities)", () => {
 
     const loadFreshOgModule = async () => {
       vi.resetModules()
-      return await import("../../src/lib/og-image.ts")
+      return await import("../../src/lib/seo/og-image.ts")
     }
 
     // 1. Baseline fresh module: computes renderer + font fingerprint once and memoizes it

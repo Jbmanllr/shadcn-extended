@@ -1,4 +1,4 @@
-import { canonicalUrl, normalizePathname } from "./seo.ts"
+import { canonicalUrl, normalizePathname } from "./seo/seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
 

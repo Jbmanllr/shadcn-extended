@@ -22,7 +22,7 @@ import {
   PACKAGE_MANAGERS,
   usePackageManager,
 } from "../lib/cli-command"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [

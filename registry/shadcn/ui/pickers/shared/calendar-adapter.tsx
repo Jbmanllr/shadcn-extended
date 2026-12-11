@@ -28,12 +28,10 @@ import {
   type ChevronProps,
   type ClassNames,
   type CustomComponents,
-  type DateRange,
   type DayButtonProps,
   type DropdownProps,
   type Locale,
   type PropsBase,
-  type PropsRange,
   type RootProps,
   type WeekNumberProps,
 } from "react-day-picker"
@@ -360,47 +358,30 @@ export const STABLE_CALENDAR_COMPONENTS: Partial<CustomComponents> =
     Dropdown: StableCalendarDropdown,
   })
 
-export type CalendarSurface = "popover" | "drawer" | "sheet"
-
-export type ResponsiveCalendarNumberOfMonths =
-  number | Partial<Record<CalendarSurface, number>>
-
 export type DatePickerCalendarBaseProps = Omit<
   PropsBase,
   "mode" | "required" | "numberOfMonths" | "defaultMonth"
 > & {
-  readonly numberOfMonths?: ResponsiveCalendarNumberOfMonths | undefined
+  /** Number of visible calendar months. Defaults to `1`. */
+  readonly numberOfMonths?: number | undefined
   readonly buttonVariant?: ComponentProps<typeof Button>["variant"] | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-export type CalendarAdapterSelectionProps =
-  | {
-      readonly mode: "single"
-      readonly required: boolean
-      readonly selected: Date | undefined
-      readonly onSelect: (next: Date | undefined) => void
-    }
-  | {
-      readonly mode: "range"
-      readonly required: boolean
-      readonly selected: DateRange | undefined
-      readonly onSelect: (next: DateRange | undefined) => void
-      readonly excludeDisabled?: PropsRange["excludeDisabled"]
-      readonly resetOnSelect?: PropsRange["resetOnSelect"]
-      readonly min?: PropsRange["min"]
-      readonly max?: PropsRange["max"]
-    }
+export interface CalendarAdapterSelectionProps {
+  readonly mode: "single"
+  readonly required: boolean
+  readonly selected: Date | undefined
+  readonly onSelect: (next: Date | undefined) => void
+}
 
 export interface CalendarAdapterProps extends Omit<
   DatePickerCalendarBaseProps,
-  "numberOfMonths" | "ref"
+  "ref"
 > {
   readonly selection: CalendarAdapterSelectionProps
   /** Renders compact uniform `44 px` adapted mobile cells (`aspect-auto h-(--cell-size) min-h-11`) when `true`; preserves `aspect-square` on **Native Surface** when `false`. */
   readonly adapted?: boolean | undefined
-  /** Resolved number of months to display (defaults to `1`). */
-  readonly numberOfMonths?: number | undefined
   /** Optional pre-resolved start-of-day anchor in `timeZone` for dropdown `defaultEndMonth`. */
   readonly resolvedToday?: Date | undefined
 }
@@ -431,7 +412,7 @@ function sanitizeDateForTimeZone(
 
 /**
  * Props-driven zero-fork adapter around unmodified host `Calendar`
- * (`react-day-picker` v10), shared across date and datetime picker families
+ * (`react-day-picker` v10), powering `DateTimePicker`
  * without reading external picker context or rendering scroll chrome:
  * - Merges module-level hoisted `STABLE_CALENDAR_COMPONENTS` under consumer
  *   `components` overrides (preventing DOM remounts, restoring `ref`-backed
@@ -735,60 +716,24 @@ export const CalendarAdapter = memo(function CalendarAdapter({
   }, [selection.onSelect])
 
   const handleSingleSelect = useCallback((next: Date | undefined) => {
-    ;(selectionOnSelectRef.current as (value: Date | undefined) => void)(next)
-  }, [])
-  const handleRangeSelect = useCallback((next: DateRange | undefined) => {
-    ;(selectionOnSelectRef.current as (value: DateRange | undefined) => void)(
-      next,
-    )
+    selectionOnSelectRef.current(next)
   }, [])
 
-  const selectionMode = selection.mode
   const selectionRequired = selection.required
-  const singleSelectedEpochMs =
-    selection.mode === "single" && isValidDate(selection.selected)
-      ? selection.selected.getTime()
-      : undefined
-  const rangeFromEpochMs =
-    selection.mode === "range" && isValidDate(selection.selected?.from)
-      ? selection.selected.from.getTime()
-      : undefined
-  const rangeToEpochMs =
-    selection.mode === "range" && isValidDate(selection.selected?.to)
-      ? selection.selected.to.getTime()
-      : undefined
-  const rangeExcludeDisabled =
-    selection.mode === "range" ? selection.excludeDisabled : undefined
-  const rangeResetOnSelect =
-    selection.mode === "range" ? selection.resetOnSelect : undefined
-  const rangeMin = selection.mode === "range" ? selection.min : undefined
-  const rangeMax = selection.mode === "range" ? selection.max : undefined
+  const singleSelectedEpochMs = isValidDate(selection.selected)
+    ? selection.selected.getTime()
+    : undefined
 
   const selectedSingle = useMemo(
     () =>
-      selectionMode === "single" && singleSelectedEpochMs !== undefined
+      singleSelectedEpochMs !== undefined
         ? sanitizeDateForTimeZone(
             new Date(singleSelectedEpochMs),
             resolvedTimeZone,
           )
         : undefined,
-    [resolvedTimeZone, selectionMode, singleSelectedEpochMs],
+    [resolvedTimeZone, singleSelectedEpochMs],
   )
-
-  const selectedRange = useMemo<DateRange | undefined>(() => {
-    if (selectionMode !== "range") {
-      return undefined
-    }
-    const from =
-      rangeFromEpochMs !== undefined
-        ? sanitizeDateForTimeZone(new Date(rangeFromEpochMs), resolvedTimeZone)
-        : undefined
-    const to =
-      rangeToEpochMs !== undefined
-        ? sanitizeDateForTimeZone(new Date(rangeToEpochMs), resolvedTimeZone)
-        : undefined
-    return from !== undefined || to !== undefined ? { from, to } : undefined
-  }, [rangeFromEpochMs, rangeToEpochMs, resolvedTimeZone, selectionMode])
 
   const localeCode = locale?.code
   const resolvedEndMonth = validEndMonth ?? defaultEndMonth
@@ -797,15 +742,8 @@ export const CalendarAdapter = memo(function CalendarAdapter({
       buildCalendarDayButtonContext(
         localeCode,
         resolvedTimeZone,
-        selectionMode,
         selectionRequired,
         singleSelectedEpochMs,
-        rangeFromEpochMs,
-        rangeToEpochMs,
-        rangeExcludeDisabled,
-        rangeResetOnSelect,
-        rangeMin,
-        rangeMax,
         validMonth,
         validStartMonth,
         resolvedEndMonth,
@@ -857,15 +795,8 @@ export const CalendarAdapter = memo(function CalendarAdapter({
       props.reverseMonths,
       props.showOutsideDays,
       props.weekStartsOn,
-      rangeExcludeDisabled,
-      rangeFromEpochMs,
-      rangeMax,
-      rangeMin,
-      rangeResetOnSelect,
-      rangeToEpochMs,
       resolvedEndMonth,
       resolvedTimeZone,
-      selectionMode,
       selectionRequired,
       singleSelectedEpochMs,
       validMonth,
@@ -874,54 +805,25 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     ],
   )
 
-  const calendarElement =
-    selectionMode === "single" ? (
-      selectionRequired ? (
-        <Calendar
-          {...sharedCalendarProps}
-          mode="single"
-          required
-          selected={selectedSingle}
-          onSelect={handleSingleSelect}
-          className={calendarClassName}
-        />
-      ) : (
-        <Calendar
-          {...sharedCalendarProps}
-          mode="single"
-          required={false}
-          selected={selectedSingle}
-          onSelect={handleSingleSelect}
-          className={calendarClassName}
-        />
-      )
-    ) : selectionRequired ? (
-      <Calendar
-        {...sharedCalendarProps}
-        mode="range"
-        required
-        selected={selectedRange}
-        onSelect={handleRangeSelect}
-        excludeDisabled={rangeExcludeDisabled}
-        resetOnSelect={rangeResetOnSelect}
-        min={rangeMin}
-        max={rangeMax}
-        className={calendarClassName}
-      />
-    ) : (
-      <Calendar
-        {...sharedCalendarProps}
-        mode="range"
-        required={false}
-        selected={selectedRange}
-        onSelect={handleRangeSelect}
-        excludeDisabled={rangeExcludeDisabled}
-        resetOnSelect={rangeResetOnSelect}
-        min={rangeMin}
-        max={rangeMax}
-        className={calendarClassName}
-      />
-    )
+  const calendarElement = selectionRequired ? (
+    <Calendar
+      {...sharedCalendarProps}
+      mode="single"
+      required
+      selected={selectedSingle}
+      onSelect={handleSingleSelect}
+      className={calendarClassName}
+    />
+  ) : (
+    <Calendar
+      {...sharedCalendarProps}
+      mode="single"
+      required={false}
+      selected={selectedSingle}
+      onSelect={handleSingleSelect}
+      className={calendarClassName}
+    />
+  )
 
   return (
     <CalendarDayButtonContext value={dayButtonContextValue}>

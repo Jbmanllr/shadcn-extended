@@ -6,7 +6,7 @@ import { createGetUrl, getSlugs } from "fumadocs-core/source"
 
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
 import { FAMILY_ORDER } from "../families/taxonomy.ts"
-import { isPublicSitemapRoute } from "../lib/sitemap-robots.ts"
+import { isPublicSitemapRoute } from "../lib/seo/sitemap-robots.ts"
 import { PLAYGROUND_CATALOG } from "../playgrounds/playground-catalog.ts"
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))

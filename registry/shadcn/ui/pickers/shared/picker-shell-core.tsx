@@ -10,7 +10,6 @@ import {
   useState,
   useSyncExternalStore,
   type AriaAttributes,
-  type ComponentType,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -344,7 +343,6 @@ export interface PickerShellFamilyConfig {
   readonly registerFocusTarget?:
     | ((role: "trigger" | "panel", element: HTMLElement | null) => () => void)
     | undefined
-  readonly triggerAdapter?: ComponentType<PickerShellTriggerProps> | undefined
 }
 
 export function getPickerShellPartProps(
