@@ -36,7 +36,6 @@ export {
   type TimePickerSelectOptions,
   type TimePickerSetOpenOptions,
   type TimePickerShellRenderProps,
-  type TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base-core"
 
 export {

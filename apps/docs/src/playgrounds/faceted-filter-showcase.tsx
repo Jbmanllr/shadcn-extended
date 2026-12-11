@@ -315,13 +315,10 @@ function VirtualFacetBody({
 }: {
   readonly viewportClassName?: string
 }) {
-  const { state, meta } = useFacetedFilter()
+  const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
   const isCoarse = useHasCoarsePointer()
-  const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" || isCoarse
-      ? 44
-      : 32
+  const itemHeight = isCoarse ? 44 : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,

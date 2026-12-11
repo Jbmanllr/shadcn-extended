@@ -118,9 +118,7 @@ export type FacetedFilterSelectionMode = "multiple" | "single"
 export type FacetedFilterSelectedOrder =
   "natural" | "pinned-on-open" | "pinned-unmatched"
 
-export type FacetedFilterSurfaceKind = "popover" | "drawer" | "sheet" | "inline"
-
-export type FacetedFilterPickerSurface = "native" | "drawer" | "sheet"
+export type FacetedFilterSurfaceKind = "popover" | "inline"
 
 export type FacetedFilterSelectionLimitReason =
   "min-reached" | "min-blocked" | "max-reached" | "max-blocked"

@@ -215,7 +215,6 @@ export function CommandPanelInput({
   ...props
 }: CommandPanelInputProps) {
   const meta = useCommandMeta()
-  const actions = useCommandActions()
 
   const isEmpty = useCommandIsListEmpty(meta)
   const mergedRef = useMergedRefs(meta.inputRef, ref)
@@ -265,19 +264,6 @@ export function CommandPanelInput({
             if (isEmpty && event.key === "Enter") {
               event.preventBaseUIHandler()
               return
-            }
-            if (
-              event.key === "Backspace" &&
-              !event.repeat &&
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.altKey &&
-              event.currentTarget.value.length === 0 &&
-              meta.hasActivePage &&
-              actions.popPage !== undefined
-            ) {
-              event.preventDefault()
-              actions.popPage()
             }
           }}
           className={cn("any-pointer-coarse:text-base", className)}

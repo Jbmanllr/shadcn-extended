@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type AriaAttributes,
-  type ComponentType,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -20,7 +19,6 @@ import {
   type DateTimePickerFormatFn,
   type DateTimePickerScrollBodyAdapter,
   type DateTimePickerStaticConfig,
-  type DateTimePickerTriggerAdapter,
 } from "@/components/ui/date-time-picker-base-content"
 import {
   DateTimePickerBaseInner,
@@ -53,7 +51,6 @@ import {
   isAriaInvalidActive,
   type PickerShellActionsHandle,
   type PickerShellOverlayRenderProps,
-  type PickerShellProps,
 } from "@/components/ui/picker-shell"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
@@ -227,10 +224,7 @@ export interface DateTimePickerRootBaseProps<
   readonly edge?: EdgeDirection | undefined
   readonly renderOverlay?:
     ((props: PickerShellOverlayRenderProps<TDetails>) => ReactNode) | undefined
-  readonly shellComponent?:
-    ComponentType<PickerShellProps<DateTimeDraft, TDetails>> | undefined
   readonly scrollBodyAdapter?: DateTimePickerScrollBodyAdapter | undefined
-  readonly triggerAdapter?: DateTimePickerTriggerAdapter | undefined
   readonly componentName?: string | undefined
   readonly onApplyCountChange?: ((count: number) => void) | undefined
   readonly children?: ReactNode | undefined
@@ -303,9 +297,7 @@ export function DateTimePickerRootBase<
     surface = "popover",
     edge,
     renderOverlay,
-    shellComponent: ShellComponent = PickerShell,
     scrollBodyAdapter = DefaultScrollBodyAdapter,
-    triggerAdapter,
     componentName = "DateTimePicker",
     onApplyCountChange,
     children,
@@ -897,7 +889,6 @@ export function DateTimePickerRootBase<
       formatTime: timeFmt.format,
       formatSegment: timeFmt.formatSegment,
       scrollBodyAdapter,
-      triggerAdapter,
       componentName,
     }),
     [
@@ -931,13 +922,12 @@ export function DateTimePickerRootBase<
       effectiveDisabledDates,
       stabilizedLabels,
       timeFmt,
-      triggerAdapter,
       validToday,
     ],
   )
 
   return (
-    <ShellComponent
+    <PickerShell
       id={id}
       surface={surface}
       edge={edge}
@@ -999,6 +989,6 @@ export function DateTimePickerRootBase<
       >
         {children}
       </DateTimePickerBaseInner>
-    </ShellComponent>
+    </PickerShell>
   )
 }

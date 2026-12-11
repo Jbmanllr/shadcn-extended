@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   DEFAULT_OPTION_SELECTOR,
-  ENABLED_SLOT_BUTTON_SELECTOR,
-  FOCUSABLE_SLOT_BUTTON_SELECTOR,
   activatePreferredOption,
   computeCenterScrollTop,
   createActiveOptionStore,
@@ -691,10 +689,14 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
       attrs: { "aria-pressed": "false", "aria-disabled": "true" },
     })
 
+    const enabledSlotSelector =
+      'button[aria-pressed]:not(:disabled):not([aria-disabled="true"])'
+    const focusableSlotSelector = "button[aria-pressed]:not(:disabled)"
+
     const container = createMockContainer((selector) => {
       if (selector === DEFAULT_OPTION_SELECTOR) return [optA]
-      if (selector === ENABLED_SLOT_BUTTON_SELECTOR) return [slotA]
-      if (selector === FOCUSABLE_SLOT_BUTTON_SELECTOR) {
+      if (selector === enabledSlotSelector) return [slotA]
+      if (selector === focusableSlotSelector) {
         return [slotA, slotDisabled]
       }
       return []
@@ -703,10 +705,8 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
     expect(getRovingItems(container)).toEqual([optA])
     expect(container.lastSelector).toBe(DEFAULT_OPTION_SELECTOR)
 
-    expect(getRovingItems(container, ENABLED_SLOT_BUTTON_SELECTOR)).toEqual([
-      slotA,
-    ])
-    expect(getRovingItems(container, FOCUSABLE_SLOT_BUTTON_SELECTOR)).toEqual([
+    expect(getRovingItems(container, enabledSlotSelector)).toEqual([slotA])
+    expect(getRovingItems(container, focusableSlotSelector)).toEqual([
       slotA,
       slotDisabled,
     ])
@@ -754,6 +754,7 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
     expect(store.getActiveId()).toBe("opt-1")
 
     // Slots "focusable" mode: disabling active slot keeps it focusable and active while mounted
+    const focusableSlotSelector = "button[aria-pressed]:not(:disabled)"
     const slotStore = createActiveOptionStore("opt-2")
     const focusableContainer = createMockContainer(() => [opt1, opt2, opt3])
     const kept = ensureValidActiveOption(
@@ -761,7 +762,7 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
       focusableContainer,
       "opt-2",
       {
-        itemSelector: FOCUSABLE_SLOT_BUTTON_SELECTOR,
+        itemSelector: focusableSlotSelector,
         disabledBehavior: "focusable",
         reason: "disabled",
       },
@@ -775,7 +776,7 @@ describe("PickerRovingNavigation — Duck-typed DOM adapters (zero instanceof El
       focusableContainer,
       "opt-2",
       {
-        itemSelector: FOCUSABLE_SLOT_BUTTON_SELECTOR,
+        itemSelector: focusableSlotSelector,
         disabledBehavior: "focusable",
         reason: "unmount",
       },

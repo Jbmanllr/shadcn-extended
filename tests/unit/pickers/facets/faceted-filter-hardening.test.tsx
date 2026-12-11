@@ -457,7 +457,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
           minSelection={minSelection}
           maxSelection={maxSelection}
           open
-          commitMode="immediate"
         >
           <Probe />
         </FacetedFilterCore>
@@ -530,7 +529,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
           defaultValue={[]}
           onValueChange={onValueChange}
           open
-          commitMode="immediate"
           {...props}
         >
           <Probe />

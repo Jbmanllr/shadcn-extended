@@ -46,7 +46,6 @@ import {
   type TimePickerScrollBodyProps,
   type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
-  type TimePickerTriggerAdapter,
 } from "@/components/ui/time-picker-base"
 import {
   getWallDateTimeParts,
@@ -76,7 +75,6 @@ import type {
 
 export type DateTimePickerScrollBodyProps = TimePickerScrollBodyProps
 export type DateTimePickerScrollBodyAdapter = TimePickerScrollBodyAdapter
-export type DateTimePickerTriggerAdapter = TimePickerTriggerAdapter
 
 export function useStabilizedMatcher(
   matcher: Matcher | Matcher[] | undefined,
@@ -148,7 +146,6 @@ export interface DateTimePickerConfigContextValue {
   readonly getNow: (() => Date) | undefined
   readonly onInvalidInput: ((rawText: string) => void) | undefined
   readonly scrollBodyAdapter: DateTimePickerScrollBodyAdapter
-  readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
   readonly validityOwnershipStore: DateTimePickerOwnerIdStore
@@ -558,7 +555,7 @@ export interface DateTimePickerTimeBridgeProviderProps {
 }
 
 /**
- * Bridges Spec 1's five `TimePicker*` contexts so all four Time Views
+ * Bridges TimePickerBase's five `TimePicker*` contexts so all four Time Views
  * (`TimeColumns`, `TimeColumn`, `TimeSlots`, `TimeSlot`, `TimeList`, `TimeInput`)
  * operate directly over `DateTimePickerBase`'s per-day `TimeGrid` and wall-intent draft.
  */
@@ -599,7 +596,6 @@ export function DateTimePickerTimeBridgeProvider({
     formatSegment,
     onInvalidInput,
     scrollBodyAdapter,
-    triggerAdapter,
     componentName,
     hasLiveRegion,
     timeZone,
@@ -664,7 +660,6 @@ export function DateTimePickerTimeBridgeProvider({
       onInvalidInput,
       onResolveTypedWallTime: resolveTypedWallTime,
       scrollBodyAdapter,
-      triggerAdapter,
       componentName,
       hasLiveRegion,
       isTimeNonexistent,
@@ -704,7 +699,6 @@ export function DateTimePickerTimeBridgeProvider({
       resolveTypedWallTime,
       scrollBodyAdapter,
       surface,
-      triggerAdapter,
     ],
   )
 

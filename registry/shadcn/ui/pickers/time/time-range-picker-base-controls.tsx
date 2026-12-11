@@ -1250,7 +1250,6 @@ function TimeRangePickerBaseInner<
       onCancel: actionsValue.cancel,
       registerApplyButton: actionsValue.registerApplyButton,
       registerFocusTarget: actionsValue.registerFocusTarget,
-      triggerAdapter: staticConfig.triggerAdapter,
     }),
     [actionsValue, staticConfig],
   )
@@ -1420,7 +1419,6 @@ export function TimeRangePickerRootBase<
       getSelectionAnnouncement: stableGetSelectionAnnouncement,
       onInvalidInput: stableOnInvalidInput,
       scrollBodyAdapter,
-      triggerAdapter: props.triggerAdapter,
       componentName,
       form: props.form,
     }),
@@ -1440,7 +1438,6 @@ export function TimeRangePickerRootBase<
       gridSet,
       props.form,
       props.id,
-      props.triggerAdapter,
       readOnly,
       required,
       scrollBodyAdapter,

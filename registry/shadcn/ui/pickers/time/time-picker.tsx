@@ -76,7 +76,6 @@ export interface TimePickerProps extends Omit<
   | "renderOverlay"
   | "shellComponent"
   | "scrollBodyAdapter"
-  | "triggerAdapter"
   | "componentName"
   | "enableLiveRegion"
   | "defaultCommitMode"

@@ -39,7 +39,6 @@ import {
   useFacetedFilterSelection,
   useFacetedFilterSelectionFlag,
   useFacetedFilterState,
-  type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
 import {
   FacetedFilterLoadMore,
@@ -169,51 +168,39 @@ export function FacetedFilterInput({
     }
   }
 
-  const inputGroup = (
-    <InputGroup data-base-ui-swipe-ignore="">
-      <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
-      <Combobox.Input
-        {...props}
-        ref={mergedInputRef}
-        disabled={resolvedDisabled}
-        placeholder={placeholder}
-        onKeyDown={handleKeyDown}
-        data-faceted-filter-part="input"
-        className={className}
-        render={render ?? FACETED_FILTER_INPUT_ELEMENT}
-      />
-      {queryState.inputValue.length > 0 ? (
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-xs"
-            disabled={resolvedDisabled}
-            aria-label={clearLabel}
-            onClick={(event) => {
-              actions.clearQuery("clear-button", event.nativeEvent)
-            }}
-            className={cn(
-              "relative any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2.5",
-              state.pickerSurface !== "native" &&
-                "after:absolute after:-inset-2.5",
-            )}
-          >
-            {CLEAR_ICON}
-          </InputGroupButton>
-        </InputGroupAddon>
-      ) : null}
-    </InputGroup>
-  )
-
-  if (meta.adapter.renderInputWrapper !== undefined) {
-    return meta.adapter.renderInputWrapper(inputGroup)
-  }
-
   return (
     <div
       data-slot="faceted-filter-input-wrapper"
       className="shrink-0 border-b border-border p-2 any-pointer-coarse:[&_input]:text-base"
     >
-      {inputGroup}
+      <InputGroup data-base-ui-swipe-ignore="">
+        <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
+        <Combobox.Input
+          {...props}
+          ref={mergedInputRef}
+          disabled={resolvedDisabled}
+          placeholder={placeholder}
+          onKeyDown={handleKeyDown}
+          data-faceted-filter-part="input"
+          className={className}
+          render={render ?? FACETED_FILTER_INPUT_ELEMENT}
+        />
+        {queryState.inputValue.length > 0 ? (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              disabled={resolvedDisabled}
+              aria-label={clearLabel}
+              onClick={(event) => {
+                actions.clearQuery("clear-button", event.nativeEvent)
+              }}
+              className="relative any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2.5"
+            >
+              {CLEAR_ICON}
+            </InputGroupButton>
+          </InputGroupAddon>
+        ) : null}
+      </InputGroup>
     </div>
   )
 }
@@ -378,7 +365,7 @@ export function FacetedFilterList({
 
   const handlePointerMove = (event: ComboboxListPointerMoveEvent) => {
     onPointerMove?.(event)
-    if (state.isCoarse) {
+    if (!state.highlightItemOnHover) {
       event.preventBaseUIHandler()
     }
   }
@@ -395,8 +382,7 @@ export function FacetedFilterList({
       onKeyDown={handleKeyDown}
       onPointerMove={handlePointerMove}
       className={cn(
-        "flex flex-col gap-0.5 outline-none data-empty:hidden",
-        state.pickerSurface === "drawer" ? "p-2" : "p-1",
+        "flex flex-col gap-0.5 p-1 outline-none data-empty:hidden",
         className,
       )}
       {...props}
@@ -410,7 +396,6 @@ export function FacetedFilterList({
   }
 
   return renderFacetedFilterScrollContainer({
-    adapter: meta.adapter,
     scrollRef: attachScrollContainer,
     children: listElement,
   })
@@ -487,14 +472,14 @@ function FacetedFilterItemBase({
 
   const handleMouseMove = (event: ComboboxItemMouseMoveEvent) => {
     onMouseMove?.(event)
-    if (state.isCoarse && !bridge.isProgrammaticHighlightSync()) {
+    if (!state.highlightItemOnHover && !bridge.isProgrammaticHighlightSync()) {
       event.preventBaseUIHandler()
     }
   }
 
   const handlePointerLeave = (event: ComboboxItemPointerLeaveEvent) => {
     onPointerLeave?.(event)
-    if (state.isCoarse && !bridge.isProgrammaticHighlightSync()) {
+    if (!state.highlightItemOnHover && !bridge.isProgrammaticHighlightSync()) {
       event.preventBaseUIHandler()
     }
   }
@@ -513,7 +498,7 @@ function FacetedFilterItemBase({
       aria-setsize={resolvedAriaSetSize}
       aria-posinset={resolvedAriaPosInSet}
       data-slot="faceted-filter-item"
-      data-surface={state.pickerSurface}
+      data-surface={state.surface}
       data-selection-locked={selectionLock}
       data-faceted-filter-index={index}
       data-label={typeof children === "string" ? children : undefined}
@@ -526,7 +511,7 @@ function FacetedFilterItemBase({
         selectionLock === undefined && "data-disabled:pointer-events-none",
         selectionLock !== undefined && "cursor-not-allowed",
         "data-disabled:opacity-50 data-disabled:data-highlighted:opacity-80",
-        "any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-3 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-3",
+        "any-pointer-coarse:min-h-11",
         !state.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_2.75rem]",
         className,
@@ -609,13 +594,11 @@ export const FacetedFilterItem = memo(function FacetedFilterItem(
 const EMPTY_GROUP_LABEL_RENDER_STATE: Record<string, never> = Object.freeze({})
 
 function renderFacetedFilterScrollContainer({
-  adapter,
   scrollRef,
   className,
   children,
   restProps,
 }: {
-  readonly adapter: FacetedFilterRenderAdapter
   readonly scrollRef: Ref<HTMLDivElement>
   readonly className?: string | undefined
   readonly children: ReactNode
@@ -624,18 +607,6 @@ function renderFacetedFilterScrollContainer({
     "className" | "children" | "ref"
   >
 }): ReactNode {
-  if (adapter.renderScrollWrapper !== undefined) {
-    return adapter.renderScrollWrapper({
-      ...restProps,
-      scrollRef,
-      className: cn(
-        "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
-        className,
-      ),
-      children,
-    })
-  }
-
   return (
     <div
       ref={scrollRef}
@@ -970,7 +941,6 @@ export function FacetedFilterRetry({
       onClick={handleClick}
       className={cn(
         "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
-        state.pickerSurface !== "native" && "min-h-11 min-w-11 px-3",
         className,
       )}
       {...props}
@@ -1096,7 +1066,6 @@ export function FacetedFilterSelectAll({
         className={cn(
           "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent any-pointer-coarse:min-h-11",
           resolvedDisabled && "pointer-events-none opacity-50",
-          state.pickerSurface !== "native" && "min-h-11 px-3",
           className,
         )}
       >
@@ -1173,10 +1142,10 @@ function FacetedFilterFooterActionButton({
       size={size}
       disabled={resolvedDisabled}
       data-slot={dataSlot}
-      data-surface={state.pickerSurface}
+      data-surface={state.surface}
       onClick={handleClick}
       className={cn(
-        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
+        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4",
         className,
       )}
       {...props}
@@ -1259,24 +1228,13 @@ function FacetedFilterFooterShell({
   children,
   ...props
 }: FacetedFilterFooterProps) {
-  const meta = useFacetedFilterMeta()
-  const footerClassName = cn(
-    "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
-    className,
-  )
-
-  if (meta.adapter.renderFooterWrapper !== undefined) {
-    return meta.adapter.renderFooterWrapper({
-      ...props,
-      className: footerClassName,
-      children,
-    })
-  }
-
   return (
     <div
       data-slot="faceted-filter-footer"
-      className={footerClassName}
+      className={cn(
+        "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -1331,8 +1289,7 @@ export interface FacetedFilterViewportProps extends Omit<
  * Single Zone 2 scroll container wrapping `<FacetedFilterList>` and optional
  * sibling `<FacetedFilterLoadMore>` outside `role="listbox"`. Sets a
  * synchronous context flag so `<FacetedFilterList>` does not create a nested
- * scroll container, and delegates to `adapter.renderScrollWrapper` when an
- * enclosing surface supplies a custom scroll wrapper.
+ * scroll container.
  */
 export function FacetedFilterViewport({
   className,
@@ -1347,7 +1304,6 @@ export function FacetedFilterViewport({
   return (
     <FacetedFilterViewportContext value={true}>
       {renderFacetedFilterScrollContainer({
-        adapter: meta.adapter,
         scrollRef: mergedScrollRef,
         className,
         children,

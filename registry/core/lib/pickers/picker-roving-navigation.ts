@@ -432,10 +432,6 @@ export function createTypeaheadMatcher(
 
 export const DEFAULT_OPTION_SELECTOR =
   '[role="option"]:not([aria-disabled="true"])'
-export const ENABLED_SLOT_BUTTON_SELECTOR =
-  'button[aria-pressed]:not(:disabled):not([aria-disabled="true"])'
-export const FOCUSABLE_SLOT_BUTTON_SELECTOR =
-  "button[aria-pressed]:not(:disabled)"
 
 export interface RovingItemElementLike {
   readonly id: string

@@ -183,7 +183,6 @@ export function PickerTriggerButton({
   ...props
 }: PickerTriggerButtonProps) {
   const { family } = usePickerShellChrome()
-  const TriggerComponent = family?.triggerAdapter ?? PickerShellTrigger
   const registerFocusTarget = family?.registerFocusTarget
 
   const registerTriggerRef = useCallback(
@@ -208,7 +207,7 @@ export function PickerTriggerButton({
   const isInvalid = isAriaInvalidActive(resolvedAriaInvalid)
 
   return (
-    <TriggerComponent
+    <PickerShellTrigger
       ref={mergedRef}
       {...getPickerShellPartProps(family, "trigger")}
       data-readonly={family?.readOnly ? "" : undefined}
@@ -219,6 +218,7 @@ export function PickerTriggerButton({
       aria-invalid={resolvedAriaInvalid}
       render={render ?? DEFAULT_TRIGGER_BUTTON_RENDER}
       nativeButton={nativeButton ?? (render === undefined ? true : undefined)}
+      // eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity across PickerShellTrigger
       className={mergePickerStateClassName(
         PICKER_TRIGGER_BUTTON_BASE_CLASS,
         className,
@@ -486,10 +486,7 @@ function preventPendingInputBlurMouseDown(
   }
 }
 
-export function useSyncedBaseUiElementProps<
-  TElement extends HTMLElement,
-  TRender,
->({
+function useSyncedBaseUiElementProps<TElement extends HTMLElement, TRender>({
   render,
   id,
   ref,

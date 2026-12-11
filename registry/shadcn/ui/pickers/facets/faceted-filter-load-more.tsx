@@ -589,10 +589,7 @@ export function FacetedFilterLoadMore({
           onPointerDown={handleLoadMorePointerDown}
           onKeyDown={handleLoadMoreKeyDown}
           onClick={handleRetryClick}
-          className={cn(
-            "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
-            state.pickerSurface !== "native" && "min-h-11 min-w-11 px-3",
-          )}
+          className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3"
         >
           {RETRY_ICON}
           <span>{retryLabel}</span>
@@ -628,10 +625,7 @@ export function FacetedFilterLoadMore({
         onPointerDown={handleLoadMorePointerDown}
         onKeyDown={handleLoadMoreKeyDown}
         onClick={handleLoadMoreClick}
-        className={cn(
-          "w-full justify-center any-pointer-coarse:min-h-11",
-          state.pickerSurface !== "native" && "min-h-11",
-        )}
+        className="w-full justify-center any-pointer-coarse:min-h-11"
       >
         {queryState.isLoadingMore ? (
           <>
