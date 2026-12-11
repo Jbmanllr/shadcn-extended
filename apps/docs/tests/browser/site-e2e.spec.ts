@@ -713,6 +713,21 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
               inset: "320px",
               paddingBottom: 320,
             })
+          await page.evaluate(async () => {
+            const finiteAnimations = document
+              .getAnimations()
+              .filter(
+                (animation) =>
+                  animation.effect?.getComputedTiming().iterations !==
+                  Number.POSITIVE_INFINITY,
+              )
+            await Promise.race([
+              Promise.allSettled(
+                finiteAnimations.map((animation) => animation.finished),
+              ),
+              new Promise((resolve) => setTimeout(resolve, 1000)),
+            ])
+          })
           await runAxeAudit(page, {
             label: `${routePath} (open DrawerKeyboardShell OSK 320px)`,
           })
