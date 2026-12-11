@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { TimePickersPlayground } from "../../../../apps/docs/src/playgrounds/time-pickers-playground"
+import { TimePickersPlayground } from "../../../../apps/docs/src/playgrounds/time-pickers/time-pickers-playground"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

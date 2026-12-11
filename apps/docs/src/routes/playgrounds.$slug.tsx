@@ -31,7 +31,7 @@ const NavbarPlayground = lazy(() =>
 )
 
 const TimePickersPlayground = lazy(() =>
-  import("../playgrounds/time-pickers-playground").then((mod) => ({
+  import("../playgrounds/time-pickers/time-pickers-playground").then((mod) => ({
     default: mod.TimePickersPlayground,
   })),
 )

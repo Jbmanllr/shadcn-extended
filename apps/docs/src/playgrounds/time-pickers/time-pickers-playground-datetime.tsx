@@ -48,7 +48,7 @@ import {
 } from "@systheme/time/dst"
 import { formatDisplayTime, type TimeValue } from "@systheme/time/format"
 
-import { OptionGroup, type OptionGroupItem } from "./option-group"
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 
 type StagedDismissPolicy = NonNullable<DateTimePickerProps["dismissPolicy"]>
 type DateTimeViewChoice = "columns" | "slots" | "list" | "input"

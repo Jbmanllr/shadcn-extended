@@ -221,7 +221,7 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
       "../../src/playgrounds",
     )
     const files = fs
-      .readdirSync(playgroundsDir)
+      .readdirSync(playgroundsDir, { recursive: true, encoding: "utf8" })
       .filter((name) => /\.(ts|tsx)$/.test(name))
 
     expect(files.length).toBeGreaterThanOrEqual(11)

@@ -50,6 +50,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           isolate: false,
+          maxWorkers: 4,
           restoreMocks: true,
           include: ["tests/unit/**/*.test.{ts,tsx}"],
         },

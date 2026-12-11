@@ -99,7 +99,7 @@ import {
 } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-import { OptionGroup, type OptionGroupItem } from "./option-group"
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 import { DateTimeDstInspector } from "./time-pickers-playground-datetime"
 
 export type VirtualKeyboardInsetChoice = "0" | "280" | "320"

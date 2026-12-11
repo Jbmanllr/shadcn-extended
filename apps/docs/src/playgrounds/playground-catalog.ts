@@ -88,10 +88,10 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Time Pickers Workbench",
     sourcePaths: [
-      "apps/docs/src/playgrounds/time-pickers-playground.tsx",
-      "apps/docs/src/playgrounds/time-pickers-playground-adaptive.tsx",
-      "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
-      "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+      "apps/docs/src/playgrounds/time-pickers/time-pickers-playground.tsx",
+      "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-adaptive.tsx",
+      "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",
+      "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-datetime.tsx",
     ],
   },
   {

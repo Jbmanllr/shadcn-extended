@@ -316,22 +316,22 @@ describe("Registry documentation & metadata coverage", () => {
     ).toBe(true)
     expect(
       scannedRelSet.has(
-        "apps/docs/src/playgrounds/time-pickers-playground.tsx",
+        "apps/docs/src/playgrounds/time-pickers/time-pickers-playground.tsx",
       ),
     ).toBe(true)
     expect(
       scannedRelSet.has(
-        "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
+        "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",
       ),
     ).toBe(true)
     expect(
       scannedRelSet.has(
-        "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+        "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-datetime.tsx",
       ),
     ).toBe(true)
     expect(
       scannedRelSet.has(
-        "apps/docs/src/playgrounds/time-pickers-playground-adaptive.tsx",
+        "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-adaptive.tsx",
       ),
     ).toBe(true)
     expect(

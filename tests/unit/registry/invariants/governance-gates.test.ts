@@ -1204,7 +1204,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
       "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
       "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
       "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-      "apps/docs/src/playgrounds/time-pickers-playground-time.tsx",
+      "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",
       "tests/unit/pickers/time/time-range-picker.test.tsx",
     ]) {
       expect(

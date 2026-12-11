@@ -77,7 +77,7 @@ import {
 import type { TimeDisabledPredicate } from "@systheme/time/grid"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-import { OptionGroup, type OptionGroupItem } from "./option-group"
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 
 type TimeFamily = "time" | "time-range"
 type SelectionCommitInput = NonNullable<TimePickerProps["commitMode"]>
