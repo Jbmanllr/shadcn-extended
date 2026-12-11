@@ -361,6 +361,16 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(timeHtml).toContain('data-testid="time-pickers-playground-root"')
       expect(timeHtml).toContain("Back to Playgrounds")
       expect(timeHtml).toContain("VirtualKeyboardProvider Simulator")
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-drawer-composition-section"',
+      )
+      expect(timeHtml).toContain('data-testid="adaptive-time-picker-trigger"')
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-time-range-picker-trigger"',
+      )
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-datetime-picker-trigger"',
+      )
       expect(timeHtml).toContain("DST Disambiguation")
 
       const facetHtml = await renderSlug("faceted-filter")

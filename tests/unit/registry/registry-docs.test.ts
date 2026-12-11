@@ -317,6 +317,11 @@ describe("Registry documentation & metadata coverage", () => {
       ),
     ).toBe(true)
     expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-adaptive.tsx",
+      ),
+    ).toBe(true)
+    expect(
       scannedRelSet.has("apps/docs/src/playgrounds/navbar-playground.tsx"),
     ).toBe(false)
 

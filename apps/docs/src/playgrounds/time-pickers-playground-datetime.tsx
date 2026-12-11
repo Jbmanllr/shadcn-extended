@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import { Field as BaseField } from "@base-ui/react/field"
-import { cn } from "cn"
 import { CalendarClockIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -242,15 +241,12 @@ function DateTimeDstInspector() {
   const { state, actions } = useDateTimePicker()
   const candidates = state.dst.ambiguousCandidates
   const currentMs = state.value?.getTime()
-  const isAdapted = state.surface === "drawer" || state.surface === "sheet"
   const isEarlier =
     candidates !== undefined && currentMs === candidates[0].getTime()
   const isLater =
     candidates !== undefined && currentMs === candidates[1].getTime()
-  const occurrenceButtonClassName = cn(
-    "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11",
-    isAdapted && "min-h-11 min-w-11",
-  )
+  const occurrenceButtonClassName =
+    "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
 
   return (
     <div
@@ -290,13 +286,7 @@ function DateTimeDstInspector() {
   )
 }
 
-export interface DateTimeWorkbenchSectionProps {
-  readonly oskInsetPx: number
-}
-
-export function DateTimeWorkbenchSection({
-  oskInsetPx,
-}: DateTimeWorkbenchSectionProps) {
+export function DateTimeWorkbenchSection() {
   const [timeView, setTimeView] = useState<DateTimeViewChoice>("columns")
   const [dstDisambiguation, setDstDisambiguation] =
     useState<DstDisambiguation>("compatible")
@@ -456,10 +446,9 @@ export function DateTimeWorkbenchSection({
           DateTime &amp; DST Workbench
         </h2>
         <p className="text-xs text-muted-foreground">
-          Exercise DateTimePicker across challenging IANA time zones, DST
-          Disambiguation policies, minDateTime/maxDateTime bounds,
-          showWeekNumber, inline panels, and simulated virtual keyboard
-          clearance.
+          Exercise static Popover and inline DateTimePicker across challenging
+          IANA time zones, DST Disambiguation policies, minDateTime/maxDateTime
+          bounds, and showWeekNumber.
         </p>
       </div>
 
@@ -468,9 +457,7 @@ export function DateTimeWorkbenchSection({
           <CardTitle>
             <h3>DateTime &amp; DST Controls</h3>
           </CardTitle>
-          <CardDescription>
-            {zonePreset.notes} Simulated OSK inset: {oskInsetPx}px.
-          </CardDescription>
+          <CardDescription>{zonePreset.notes}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4">

@@ -22,10 +22,12 @@ import type {
 } from "@/lib/responsive-engine"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
+import {
+  AdaptiveDrawerCompositionSection,
+  type VirtualKeyboardInsetChoice,
+} from "./time-pickers-playground-adaptive"
 import { DateTimeWorkbenchSection } from "./time-pickers-playground-datetime"
 import { TimeWorkbenchSection } from "./time-pickers-playground-time"
-
-type VirtualKeyboardInsetChoice = "0" | "280" | "320"
 
 const OSK_OPTIONS: readonly OptionGroupItem<VirtualKeyboardInsetChoice>[] = [
   { value: "0", label: "OSK Closed (0px)" },
@@ -179,8 +181,9 @@ export function TimePickersPlayground({
             <CardDescription>
               DrawerKeyboardShell wraps DrawerContent in
               Drawer.VirtualKeyboardProvider. Simulate --drawer-keyboard-inset
-              on desktop or tap the coarse-safe input below on iPhone Safari to
-              verify bottom clearance.
+              on desktop for the Adaptive Drawer Composition section below, or
+              tap the coarse-safe input on iPhone Safari to verify native bottom
+              clearance.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -205,11 +208,19 @@ export function TimePickersPlayground({
 
       <Separator />
 
-      <TimeWorkbenchSection oskInsetPx={oskInsetPx} />
+      <AdaptiveDrawerCompositionSection
+        oskChoice={oskChoice}
+        oskInsetPx={oskInsetPx}
+        onOskChoiceChange={setOskChoice}
+      />
 
       <Separator />
 
-      <DateTimeWorkbenchSection oskInsetPx={oskInsetPx} />
+      <TimeWorkbenchSection />
+
+      <Separator />
+
+      <DateTimeWorkbenchSection />
     </>
   )
 

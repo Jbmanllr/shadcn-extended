@@ -681,6 +681,44 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           ).toBeGreaterThan(0)
         }
 
+        if (routePath === "/playgrounds/time-pickers") {
+          await page.getByTestId("adaptive-time-picker-trigger").click()
+          const drawerPopup = page.locator(
+            '[data-testid="adaptive-time-picker-drawer"]',
+          )
+          await drawerPopup.waitFor({ state: "visible" })
+          const oskGroup = drawerPopup.getByRole("group", {
+            name: "Adaptive Time Picker drawer OSK simulator",
+          })
+          await oskGroup.getByRole("button", { name: "320px" }).click()
+          await expect
+            .poll(async () =>
+              drawerPopup.evaluate((el) => {
+                const inner = el.querySelector<HTMLElement>(
+                  '[data-slot="drawer-keyboard-shell-inner"]',
+                )
+                return {
+                  inset: getComputedStyle(el)
+                    .getPropertyValue("--drawer-keyboard-inset")
+                    .trim(),
+                  paddingBottom: inner
+                    ? Number.parseFloat(getComputedStyle(inner).paddingBottom)
+                    : 0,
+                }
+              }),
+            )
+            .toEqual({
+              inset: "320px",
+              paddingBottom: 320,
+            })
+          await runAxeAudit(page, {
+            label: `${routePath} (open DrawerKeyboardShell OSK 320px)`,
+          })
+          await oskGroup.getByRole("button", { name: "0px" }).click()
+          await drawerPopup.getByTestId("adaptive-time-picker-cancel").click()
+          await drawerPopup.waitFor({ state: "hidden" })
+        }
+
         if (routePath === "/playgrounds/faceted-filter") {
           await page.locator('[data-style-option="vega"]').click()
           await expect
