@@ -2,7 +2,14 @@ export interface TargetRegistryItems {
   readonly overlays: readonly string[]
   readonly hooks: readonly string[]
   readonly demos: readonly string[]
+  readonly styles: readonly string[]
   readonly allTargetNames: readonly string[]
+}
+
+export interface RequiredCssRuleSpec {
+  readonly atRules?: readonly string[] | undefined
+  readonly selector: string
+  readonly declarations?: Readonly<Record<string, string>> | undefined
 }
 
 export interface FixtureConfig {
@@ -55,6 +62,7 @@ export function collectPrecustomizedHostPrimitives(
 export interface VerifyCliOptions {
   readonly mode: "t2" | "multi-style"
   readonly tier: number | undefined
+  readonly fixtures: readonly string[]
 }
 
 export function parseVerifyCliArgs(argv: readonly string[]): VerifyCliOptions
@@ -159,6 +167,8 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly forbiddenBasenames: readonly string[]
   readonly forbidIconImportsInBasenames?: readonly string[] | undefined
   readonly forbidPackageJsonDeps?: readonly string[] | undefined
+  readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+  readonly forbiddenCssSelectors?: readonly string[] | undefined
   readonly includeBaseShadcnDeps?: boolean | undefined
   readonly installHostIconLibraryForTypecheck?: boolean | undefined
   readonly smokeSourceFactory?:
@@ -174,6 +184,22 @@ export interface ZeroDepBarHookSpec {
 export function getZeroDepBarHookSpecs(registryObj?: {
   readonly items: readonly Record<string, unknown>[]
 }): readonly ZeroDepBarHookSpec[]
+
+export function buildAdaptiveDialogSheetCssSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildDrawerKeyboardShellSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function validateInstalledConsumerCss(
+  cssSource: string,
+  options?: {
+    readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+    readonly forbiddenCssSelectors?: readonly string[] | undefined
+  },
+): string[]
 
 export function buildMenuListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
@@ -208,7 +234,9 @@ export function buildDateTimePickerSmokeSource(
 ): string
 
 export function buildIsolatedCapabilityFixtures(options: {
-  readonly targets: TargetRegistryItems
+  readonly targets: Omit<TargetRegistryItems, "styles"> & {
+    readonly styles?: readonly string[] | undefined
+  }
   readonly mode: "t2" | "multi-style"
   readonly tier?: number | undefined
   readonly registryObj?:

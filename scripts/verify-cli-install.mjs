@@ -29,7 +29,9 @@ import {
 } from "./lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
+  buildAdaptiveDialogSheetCssSmokeSource,
   buildDateTimePickerSmokeSource,
+  buildDrawerKeyboardShellSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
@@ -38,6 +40,7 @@ import {
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   createZeroDepBarHookSpecs,
+  validateInstalledConsumerCss,
 } from "./lib/verify-cli-fixtures.mjs"
 
 const rootDir = ROOT_DIR
@@ -81,13 +84,16 @@ export function buildIsolatedCapabilityFixtures({
 
 export {
   buildActionBarSmokeSource,
+  buildAdaptiveDialogSheetCssSmokeSource,
   buildDateTimePickerSmokeSource,
+  buildDrawerKeyboardShellSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
+  validateInstalledConsumerCss,
 }
 
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
@@ -174,6 +180,7 @@ function parseTierValue(raw) {
 export function parseVerifyCliArgs(argv) {
   let mode = "t2"
   let tier
+  const fixtures = []
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -188,18 +195,32 @@ export function parseVerifyCliArgs(argv) {
       i += 1
     } else if (arg.startsWith("--tier=")) {
       tier = parseTierValue(arg.slice("--tier=".length))
+    } else if (arg === "--fixture") {
+      const next = argv[i + 1]
+      if (next === undefined || next.startsWith("-") || next.length === 0) {
+        throw new Error("Flag --fixture requires a non-empty fixture name.")
+      }
+      fixtures.push(next)
+      i += 1
+    } else if (arg.startsWith("--fixture=")) {
+      const value = arg.slice("--fixture=".length)
+      if (value.length === 0 || value.startsWith("-")) {
+        throw new Error("Flag --fixture requires a non-empty fixture name.")
+      }
+      fixtures.push(value)
     } else {
       throw new Error(`Unknown verify-cli-install flag: "${arg}"`)
     }
   }
 
-  return { mode, tier }
+  return { mode, tier, fixtures }
 }
 
 export function collectTargetRegistryItems(registryObj, { tier } = {}) {
   const overlays = []
   const hooks = []
   const demos = []
+  const styles = []
 
   for (const item of registryObj.items ?? []) {
     if (typeof item.name !== "string") {
@@ -217,18 +238,22 @@ export function collectTargetRegistryItems(registryObj, { tier } = {}) {
       item.name.endsWith("-demo")
     ) {
       demos.push(item.name)
+    } else if (item.type === "registry:style") {
+      styles.push(item.name)
     }
   }
 
   overlays.sort((a, b) => a.localeCompare(b, "en"))
   hooks.sort((a, b) => a.localeCompare(b, "en"))
   demos.sort((a, b) => a.localeCompare(b, "en"))
+  styles.sort((a, b) => a.localeCompare(b, "en"))
 
   return {
     overlays,
     hooks,
     demos,
-    allTargetNames: [...overlays, ...hooks, ...demos],
+    styles,
+    allTargetNames: [...overlays, ...hooks, ...demos, ...styles],
   }
 }
 
@@ -1006,6 +1031,8 @@ async function verifyIsolatedCapabilityInstall({
   forbiddenBasenames,
   forbidIconImportsInBasenames = [],
   forbidPackageJsonDeps = [],
+  requiredCssRules = [],
+  forbiddenCssSelectors = [],
   includeBaseShadcnDeps = true,
   installHostIconLibraryForTypecheck = false,
   smokeSourceFactory,
@@ -1115,6 +1142,22 @@ async function verifyIsolatedCapabilityInstall({
       }
     }
 
+    if (requiredCssRules.length > 0 || forbiddenCssSelectors.length > 0) {
+      const consumerCss = fs.readFileSync(
+        path.join(fixtureDir, "src", "index.css"),
+        "utf8",
+      )
+      const cssErrors = validateInstalledConsumerCss(consumerCss, {
+        requiredCssRules,
+        forbiddenCssSelectors,
+      })
+      if (cssErrors.length > 0) {
+        throw new Error(
+          `Installed consumer CSS verification failed for "${itemLabel}":\n${cssErrors.map((err) => `  - ${err}`).join("\n")}`,
+        )
+      }
+    }
+
     if (installHostIconLibraryForTypecheck) {
       // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
       // Install it strictly AFTER verifying that `shadcn add` itself added zero icon libraries.
@@ -1164,7 +1207,7 @@ async function verifyIsolatedCapabilityInstall({
   }
 }
 
-async function runCliVerification({ mode, tier }) {
+async function runCliVerification({ mode, tier, fixtures = [] }) {
   const shadcnBin = path.join(rootDir, "node_modules", ".bin", "shadcn")
   const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc")
 
@@ -1297,7 +1340,9 @@ async function runCliVerification({ mode, tier }) {
             },
           ]
 
-    for (const scenario of scenarios) {
+    const requestedFixtures = new Set(fixtures)
+    const activeScenarios = requestedFixtures.size > 0 ? [] : scenarios
+    for (const scenario of activeScenarios) {
       await verifyFixture({
         ...scenario,
         urlPrefix: server.urlPrefix,
@@ -1307,12 +1352,30 @@ async function runCliVerification({ mode, tier }) {
       })
     }
 
-    const isolationFixtures = buildIsolatedCapabilityFixtures({
+    const allIsolationFixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode,
       tier,
       registryObj,
     })
+    const isolationFixtures =
+      requestedFixtures.size > 0
+        ? allIsolationFixtures.filter((fixture) =>
+            requestedFixtures.has(fixture.name),
+          )
+        : allIsolationFixtures
+
+    if (requestedFixtures.size > 0) {
+      const matchedNames = new Set(isolationFixtures.map((f) => f.name))
+      const unknown = [...requestedFixtures].filter(
+        (name) => !matchedNames.has(name),
+      )
+      if (unknown.length > 0) {
+        throw new Error(
+          `Unknown --fixture name(s): ${unknown.join(", ")} (available: ${allIsolationFixtures.map((f) => f.name).join(", ")})`,
+        )
+      }
+    }
 
     for (const fixture of isolationFixtures) {
       await verifyIsolatedCapabilityInstall({
@@ -1324,7 +1387,7 @@ async function runCliVerification({ mode, tier }) {
     }
 
     console.log(
-      `\n[verify-cli] All ${scenarios.length} full + ${isolationFixtures.length} isolated hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per full fixture).`,
+      `\n[verify-cli] All ${activeScenarios.length} full + ${isolationFixtures.length} isolated hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per full fixture).`,
     )
   } finally {
     try {

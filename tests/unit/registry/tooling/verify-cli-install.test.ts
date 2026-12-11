@@ -6,12 +6,15 @@ import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import * as ActionBarPublicExports from "@/components/ui/action-bar"
+import * as AdaptivePublicExports from "@/components/ui/adaptive"
 import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
+import * as DrawerKeyboardShellPublicExports from "@/components/ui/drawer-keyboard-shell"
 import * as MenuListPublicExports from "@/components/ui/menu-list"
 import * as NavListPublicExports from "@/components/ui/nav-list"
 import * as NavbarPublicExports from "@/components/ui/navbar"
 import * as TimePickerPublicExports from "@/components/ui/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
+import * as UseAdaptiveOverlayPublicExports from "@/hooks/use-adaptive-overlay"
 import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
@@ -23,7 +26,9 @@ import {
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
+  buildAdaptiveDialogSheetCssSmokeSource,
   buildDateTimePickerSmokeSource,
+  buildDrawerKeyboardShellSmokeSource,
   buildIsolatedCapabilityFixtures,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
@@ -43,6 +48,7 @@ import {
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
+  validateInstalledConsumerCss,
   verifyBuiltCapabilityIsolation,
 } from "../../../../scripts/verify-cli-install.mjs"
 
@@ -76,6 +82,11 @@ describe("verify-cli-install helpers", () => {
           type: "registry:component",
           meta: { tier: 1 },
         },
+        {
+          name: "adaptive-overlay-css",
+          type: "registry:style",
+          meta: { tier: 1 },
+        },
       ],
     }
 
@@ -91,10 +102,12 @@ describe("verify-cli-install helpers", () => {
       "use-virtual-keyboard",
     ])
     expect(allTargets.demos).toEqual(["alert-drawer-demo", "navbar-demo"])
+    expect(allTargets.styles).toEqual(["adaptive-overlay-css"])
     expect(allTargets.allTargetNames).toEqual([
       ...allTargets.overlays,
       ...allTargets.hooks,
       ...allTargets.demos,
+      ...allTargets.styles,
     ])
 
     const tier3Targets = collectTargetRegistryItems(syntheticRegistry, {
@@ -106,15 +119,36 @@ describe("verify-cli-install helpers", () => {
       "use-virtual-keyboard",
     ])
     expect(tier3Targets.demos).toEqual(["navbar-demo"])
+    expect(tier3Targets.styles).toEqual([])
 
-    expect(parseVerifyCliArgs([])).toEqual({ mode: "t2", tier: undefined })
+    expect(parseVerifyCliArgs([])).toEqual({
+      mode: "t2",
+      tier: undefined,
+      fixtures: [],
+    })
     expect(parseVerifyCliArgs(["--multi-style", "--tier", "3"])).toEqual({
       mode: "multi-style",
       tier: 3,
+      fixtures: [],
     })
     expect(parseVerifyCliArgs(["--tier=3"])).toEqual({
       mode: "t2",
       tier: 3,
+      fixtures: [],
+    })
+    expect(
+      parseVerifyCliArgs([
+        "--fixture",
+        "adaptive-dialog-sheet-css-standard",
+        "--fixture=drawer-keyboard-shell-standard",
+      ]),
+    ).toEqual({
+      mode: "t2",
+      tier: undefined,
+      fixtures: [
+        "adaptive-dialog-sheet-css-standard",
+        "drawer-keyboard-shell-standard",
+      ],
     })
 
     // Strict argument validation (astra:F39)
@@ -123,6 +157,12 @@ describe("verify-cli-install helpers", () => {
     expect(() => parseVerifyCliArgs(["--tier", ""])).toThrow(/tier/i)
     expect(() => parseVerifyCliArgs(["--tier", "--multi-style"])).toThrow(
       /tier/i,
+    )
+    expect(() => parseVerifyCliArgs(["--fixture"])).toThrow(/fixture/i)
+    expect(() => parseVerifyCliArgs(["--fixture", ""])).toThrow(/fixture/i)
+    expect(() => parseVerifyCliArgs(["--fixture="])).toThrow(/fixture/i)
+    expect(() => parseVerifyCliArgs(["--fixture", "--tier"])).toThrow(
+      /fixture/i,
     )
     expect(() => parseVerifyCliArgs(["--multistyle"])).toThrow(/unknown/i)
   })
@@ -1028,6 +1068,10 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     expect(tier1T2FromAll.map((f) => f.name)).toEqual([
+      "adaptive-dialog-sheet-css-standard",
+      "adaptive-dialog-sheet-css-tilde",
+      "drawer-keyboard-shell-standard",
+      "drawer-keyboard-shell-tilde",
       "action-bar-standard",
       "action-bar-tilde",
       "use-staged-value-standard",
@@ -1400,5 +1444,215 @@ describe("verify-cli-install helpers", () => {
       }
       expect(alive).toBe(false)
     })
+  })
+
+  it("plans zero-Drawer adaptive-dialog-sheet-css and transitive drawer-keyboard-shell CLI fixtures with CSS rule validation (#372)", () => {
+    const registryObj = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(registryObj)
+    expect(targets.styles).toContain("adaptive-overlay-css")
+
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      registryObj,
+    })
+
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const zeroDrawerFixture = fixtures.find(
+        (f) => f.name === `adaptive-dialog-sheet-css-${aliasMode}`,
+      )
+      expect(
+        zeroDrawerFixture,
+        `Missing adaptive-dialog-sheet-css-${aliasMode}`,
+      ).toBeDefined()
+      expect(zeroDrawerFixture?.itemNames).toEqual([
+        "adaptive",
+        "use-adaptive-overlay",
+        "adaptive-overlay-css",
+      ])
+      expect(zeroDrawerFixture?.includeBaseShadcnDeps).toBe(false)
+      expect(zeroDrawerFixture?.requiredBasenames).toEqual(
+        expect.arrayContaining(["adaptive.tsx", "use-adaptive-overlay.ts"]),
+      )
+      expect(zeroDrawerFixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "drawer.tsx",
+          "drawer-keyboard-shell.tsx",
+          "alert-drawer.tsx",
+          "sheet.tsx",
+          "dialog.tsx",
+          "utils.ts",
+        ]),
+      )
+      expect(zeroDrawerFixture?.forbidPackageJsonDeps).toEqual(
+        expect.arrayContaining([
+          "@base-ui/react",
+          "cn",
+          "lucide-react",
+          "vaul",
+        ]),
+      )
+      expect(
+        zeroDrawerFixture?.requiredCssRules?.length,
+      ).toBeGreaterThanOrEqual(7)
+      expect(zeroDrawerFixture?.forbiddenCssSelectors).toEqual([
+        '[data-slot="drawer-popup"][data-ending-style]',
+      ])
+
+      const drawerShellFixture = fixtures.find(
+        (f) => f.name === `drawer-keyboard-shell-${aliasMode}`,
+      )
+      expect(
+        drawerShellFixture,
+        `Missing drawer-keyboard-shell-${aliasMode}`,
+      ).toBeDefined()
+      expect(drawerShellFixture?.itemName).toBe("drawer-keyboard-shell")
+      expect(drawerShellFixture?.itemNames).toBeUndefined()
+      expect(drawerShellFixture?.requiredBasenames).toEqual(
+        expect.arrayContaining([
+          "drawer-keyboard-shell.tsx",
+          "drawer.tsx",
+          "runtime-primitives.ts",
+        ]),
+      )
+      expect(drawerShellFixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "sheet.tsx",
+          "dialog.tsx",
+          "popover.tsx",
+          "responsive-engine.ts",
+        ]),
+      )
+      expect(drawerShellFixture?.requiredCssRules?.length).toBe(
+        (zeroDrawerFixture?.requiredCssRules?.length ?? 0) + 1,
+      )
+    }
+
+    // Missing adaptive-overlay-css style target throws on non-tiered T2 runs
+    expect(() =>
+      buildIsolatedCapabilityFixtures({
+        targets: {
+          ...targets,
+          styles: targets.styles.filter(
+            (name: string) => name !== "adaptive-overlay-css",
+          ),
+        },
+        mode: "t2",
+        registryObj,
+      }),
+    ).toThrow(/adaptive-overlay-css/)
+
+    // Verify smoke sources under tilde aliases against real public exports
+    const tildeConfig = createFixtureConfig({
+      style: "base-nova",
+      aliasMode: "tilde",
+    }).componentsJson
+    const zeroDrawerSmoke = buildAdaptiveDialogSheetCssSmokeSource(tildeConfig)
+    expect(zeroDrawerSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/adaptive"`,
+    )
+    expect(zeroDrawerSmoke).toContain(
+      `from "${tildeConfig.aliases.hooks}/use-adaptive-overlay"`,
+    )
+    expect(zeroDrawerSmoke).not.toContain("@/")
+    expect(zeroDrawerSmoke).not.toContain("drawer")
+    expect(AdaptivePublicExports).toHaveProperty("Adaptive")
+    expect(UseAdaptiveOverlayPublicExports).toHaveProperty("useAdaptiveOverlay")
+
+    const drawerShellSmoke = buildDrawerKeyboardShellSmokeSource(tildeConfig)
+    expect(drawerShellSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/drawer-keyboard-shell"`,
+    )
+    expect(drawerShellSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/drawer"`,
+    )
+    expect(drawerShellSmoke).not.toContain("@/")
+    expect(DrawerKeyboardShellPublicExports).toHaveProperty(
+      "DrawerKeyboardShell",
+    )
+    expect(DrawerKeyboardShellPublicExports).toHaveProperty(
+      "DrawerKeyboardShellBody",
+    )
+
+    for (const source of [zeroDrawerSmoke, drawerShellSmoke]) {
+      const transpiled = ts.transpileModule(source, {
+        reportDiagnostics: true,
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
+      })
+      expect(transpiled.diagnostics ?? []).toEqual([])
+    }
+
+    // Validate consumer CSS rule matcher (passes full shared CSS, rejects missing/commented/forbidden rules)
+    const zeroDrawerFixture = fixtures.find(
+      (f) => f.name === "adaptive-dialog-sheet-css-standard",
+    )!
+    const drawerShellFixture = fixtures.find(
+      (f) => f.name === "drawer-keyboard-shell-standard",
+    )!
+    const sharedOverlayCss = [
+      '@import "tailwindcss";',
+      '@import "tw-animate-css";',
+      '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
+      "[data-slot='sheet-overlay']:has(~ [data-slot='sheet-content'][data-non-modal]) { display: none; }",
+      "@media (any-pointer: coarse) {",
+      '  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
+      '  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
+      "}",
+      "@media (prefers-reduced-motion: reduce) {",
+      '  [data-slot="dialog-overlay"] { animation: none; animation-duration: 0s; transition: none; transition-duration: 0s; }',
+      "}",
+      "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style] { animation: none; animation-duration: 0s; transition-duration: 0s; }",
+    ].join("\n")
+
+    expect(
+      validateInstalledConsumerCss(sharedOverlayCss, {
+        requiredCssRules: zeroDrawerFixture.requiredCssRules,
+        forbiddenCssSelectors: zeroDrawerFixture.forbiddenCssSelectors,
+      }),
+    ).toEqual([])
+
+    // Adding drawer-popup ending-style violates zero-Drawer fixture, satisfies drawer-keyboard-shell fixture
+    const withDrawerEndingCss = `${sharedOverlayCss}\n[data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter; }\n`
+    expect(
+      validateInstalledConsumerCss(withDrawerEndingCss, {
+        requiredCssRules: zeroDrawerFixture.requiredCssRules,
+        forbiddenCssSelectors: zeroDrawerFixture.forbiddenCssSelectors,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/forbidden.*drawer-popup/i),
+      ]),
+    )
+    expect(
+      validateInstalledConsumerCss(withDrawerEndingCss, {
+        requiredCssRules: drawerShellFixture.requiredCssRules,
+      }),
+    ).toEqual([])
+
+    // Missing drawer-popup ending-style fails drawer-keyboard-shell fixture
+    expect(
+      validateInstalledConsumerCss(sharedOverlayCss, {
+        requiredCssRules: drawerShellFixture.requiredCssRules,
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(/drawer-popup/i)]))
+
+    // Commented-out or adjacent '+' rule fails zero-Drawer fixture
+    const brokenCss = sharedOverlayCss.replace(
+      '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])',
+      '[data-slot="dialog-overlay"]:has(+ [data-slot="dialog-content"][data-non-modal])',
+    )
+    expect(
+      validateInstalledConsumerCss(brokenCss, {
+        requiredCssRules: zeroDrawerFixture.requiredCssRules,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/dialog-overlay.*non-modal/i),
+      ]),
+    )
   })
 })
