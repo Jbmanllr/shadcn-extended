@@ -392,6 +392,216 @@ describe.concurrent(
       })
     })
 
+    it("keeps .githooks/pre-push docs-affecting detection in parity with .github/workflows/ci.yml docs_affected", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const ciContent = fs.readFileSync(
+          path.join(REPO_ROOT, ".github", "workflows", "ci.yml"),
+          "utf8",
+        )
+        const classifyMatch =
+          /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
+            ciContent,
+          )
+        expect(classifyMatch).not.toBeNull()
+        const rawScript = (classifyMatch?.[1] ?? "")
+          .split("\n")
+          .map((line) =>
+            line.startsWith("          ") ? line.slice(10) : line,
+          )
+          .join("\n")
+
+        const parityCases: ReadonlyArray<{
+          readonly relPath: string
+          readonly expectedDocsAffected: boolean
+        }> = [
+          { relPath: "apps/docs/src/app.css", expectedDocsAffected: true },
+          {
+            relPath: "docs/components/alert-drawer.mdx",
+            expectedDocsAffected: true,
+          },
+          {
+            relPath: "registry/core/lib/responsive-engine.ts",
+            expectedDocsAffected: true,
+          },
+          { relPath: "scripts/build-registry.mjs", expectedDocsAffected: true },
+          { relPath: "packages/time/src/grid.ts", expectedDocsAffected: true },
+          {
+            relPath: "src/components/ui/dialog.tsx",
+            expectedDocsAffected: true,
+          },
+          { relPath: "src/lib/utils.ts", expectedDocsAffected: true },
+          {
+            relPath: "src/hooks/use-highlighted-code.ts",
+            expectedDocsAffected: true,
+          },
+          { relPath: "src/index.css", expectedDocsAffected: true },
+          { relPath: ".github/workflows/ci.yml", expectedDocsAffected: true },
+          { relPath: "registry.json", expectedDocsAffected: true },
+          { relPath: "components.json", expectedDocsAffected: true },
+          { relPath: "package.json", expectedDocsAffected: true },
+          { relPath: "pnpm-lock.yaml", expectedDocsAffected: true },
+          { relPath: "pnpm-workspace.yaml", expectedDocsAffected: true },
+          { relPath: "tsconfig.json", expectedDocsAffected: true },
+          { relPath: ".prettierrc", expectedDocsAffected: true },
+          { relPath: ".prettierignore", expectedDocsAffected: true },
+          { relPath: "README.md", expectedDocsAffected: false },
+          { relPath: "docs/testing.md", expectedDocsAffected: false },
+          {
+            relPath: "tests/components/pickers/facets/faceted-filter.test.tsx",
+            expectedDocsAffected: false,
+          },
+        ]
+
+        const stubDir = makeTempDir("pre-push-ci-parity-")
+        const classifyScriptPath = path.join(stubDir, "classify.sh")
+        const harnessScriptPath = path.join(stubDir, "run-parity.sh")
+        const outFile = path.join(stubDir, ".gh-output")
+        const reportFile = path.join(stubDir, ".report")
+        fs.writeFileSync(classifyScriptPath, `${rawScript}\n`, "utf8")
+
+        const shellQuote = (value: string): string =>
+          `'${value.replace(/'/g, "'\\''")}'`
+
+        const harnessLines = [
+          "set -euo pipefail",
+          "git() {",
+          '  case "$1" in',
+          "    cat-file) return 0 ;;",
+          "    merge-base) printf 'base000\\n'; return 0 ;;",
+          "    diff)",
+          "      printf '%s\\0' \"$STUB_CHANGED_FILE\"",
+          "      return 0",
+          "      ;;",
+          "    *) return 1 ;;",
+          "  esac",
+          "}",
+          "run_case() {",
+          '  export EVENT_NAME="pull_request"',
+          '  export BASE_SHA="base000"',
+          '  export STUB_CHANGED_FILE="$1"',
+          `  export GITHUB_OUTPUT=${shellQuote(outFile)}`,
+          '  : > "$GITHUB_OUTPUT"',
+          `  ( source ${shellQuote(classifyScriptPath)} ) >/dev/null`,
+          '  local val=""',
+          '  val="$(grep "^docs_affected=" "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)"',
+          `  printf '%s=%s\\n' "$1" "$val" >> ${shellQuote(reportFile)}`,
+          "}",
+          `: > ${shellQuote(reportFile)}`,
+          ...parityCases.map(
+            (entry) => `run_case ${shellQuote(entry.relPath)}`,
+          ),
+        ]
+        fs.writeFileSync(
+          harnessScriptPath,
+          `${harnessLines.join("\n")}\n`,
+          "utf8",
+        )
+        await execFileAsync("bash", [harnessScriptPath], {
+          cwd: stubDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        })
+
+        const ciDocsAffectedByPath = new Map<string, boolean>()
+        for (const line of fs
+          .readFileSync(reportFile, "utf8")
+          .split("\n")
+          .filter(Boolean)) {
+          const eq = line.lastIndexOf("=")
+          if (eq > 0) {
+            ciDocsAffectedByPath.set(
+              line.slice(0, eq),
+              line.slice(eq + 1) === "true",
+            )
+          }
+        }
+
+        const repoDir = makeTempDir("pre-push-parity-repo-")
+        initTempGitRepo(repoDir)
+        const prePushStubDir = makeTempDir("pre-push-parity-bin-")
+        const prePushPnpmStub = path.join(prePushStubDir, "pnpm")
+        const prePushLogFile = path.join(prePushStubDir, "pnpm.log")
+        const prePushReportFile = path.join(prePushStubDir, "pre-push.report")
+        const prePushHarnessPath = path.join(
+          prePushStubDir,
+          "run-pre-push-parity.sh",
+        )
+
+        fs.writeFileSync(
+          prePushPnpmStub,
+          `#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(prePushLogFile)}\n`,
+          { mode: 0o755 },
+        )
+
+        const prePushHarnessLines = [
+          "set -euo pipefail",
+          "printf 'base\\n' > .gitkeep",
+          "git add .gitkeep",
+          "git -c user.email=test@example.com -c user.name='Test User' commit -q -m base",
+          `export PATH=${shellQuote(prePushStubDir)}:"$PATH"`,
+          `: > ${shellQuote(prePushReportFile)}`,
+          "run_pre_push_case() {",
+          '  local idx="$1" rel_path="$2"',
+          '  local branch="feat/parity-${idx}"',
+          '  git checkout -q -b "$branch" main',
+          '  mkdir -p "$(dirname "$rel_path")"',
+          '  printf \'changed %s\\n\' "$idx" > "$rel_path"',
+          '  git add "$rel_path"',
+          "  git -c user.email=test@example.com -c user.name='Test User' commit -q -m \"touch $rel_path\"",
+          '  local sha=""',
+          '  sha="$(git rev-parse HEAD)"',
+          `  : > ${shellQuote(prePushLogFile)}`,
+          `  printf 'refs/heads/%s %s refs/heads/%s 0000000000000000000000000000000000000000\\n' "$branch" "$sha" "$branch" | bash ${shellQuote(PRE_PUSH_HOOK_PATH)} >/dev/null`,
+          '  local ran_docs="false"',
+          `  if grep -qx 'docs:check:t1' ${shellQuote(prePushLogFile)}; then ran_docs="true"; fi`,
+          `  printf '%s=%s\\n' "$rel_path" "$ran_docs" >> ${shellQuote(prePushReportFile)}`,
+          "}",
+          ...parityCases.map(
+            (entry, index) =>
+              `run_pre_push_case ${String(index)} ${shellQuote(entry.relPath)}`,
+          ),
+        ]
+        fs.writeFileSync(
+          prePushHarnessPath,
+          `${prePushHarnessLines.join("\n")}\n`,
+          "utf8",
+        )
+        await execFileAsync("bash", [prePushHarnessPath], {
+          cwd: repoDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        })
+
+        const prePushDocsByPath = new Map<string, boolean>()
+        for (const line of fs
+          .readFileSync(prePushReportFile, "utf8")
+          .split("\n")
+          .filter(Boolean)) {
+          const eq = line.lastIndexOf("=")
+          if (eq > 0) {
+            prePushDocsByPath.set(
+              line.slice(0, eq),
+              line.slice(eq + 1) === "true",
+            )
+          }
+        }
+
+        for (const entry of parityCases) {
+          const ciDocsAffected = ciDocsAffectedByPath.get(entry.relPath)
+          const prePushRanDocsT1 = prePushDocsByPath.get(entry.relPath)
+
+          expect(
+            ciDocsAffected,
+            `ci.yml docs_affected for ${entry.relPath}`,
+          ).toBe(entry.expectedDocsAffected)
+          expect(
+            prePushRanDocsT1,
+            `.githooks/pre-push docs:check:t1 parity with ci.yml for ${entry.relPath}`,
+          ).toBe(ciDocsAffected)
+        }
+      })
+    })
+
     it("rejects pushing a non-HEAD commit or dirty tracked working tree in .githooks/pre-push while allowing untracked files", async () => {
       await withLockTestSandbox(async ({ makeTempDir }) => {
         const repoDir = makeTempDir("pre-push-head-guard-")

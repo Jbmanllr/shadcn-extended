@@ -35,11 +35,11 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 
 ## 7. Split-context memoization & identity fast-paths
 
-- When stabilizing a derived reference across split contexts or store slices (for example `hubMeta` and `hubState`), wire the same stabilized reference into every sibling snapshot and keep presence checks (`Object.hasOwn(...)` with `!== undefined`) aligned with the equality comparator.
+- When stabilizing a derived reference across split contexts or store slices (for example `NavbarLayoutContext` / `NavbarScrollContext` or `CommandPanelMetaContext` / `CommandPanelActionsContext`), wire the same stabilized reference into every sibling snapshot and keep presence checks (`Object.hasOwn(...)` with `!== undefined`) aligned with the equality comparator.
 - Reference-equality fast-paths over caller-owned option or record objects must verify full key-list length and order (not only previously cached keys) so in-place key additions, deletions, or mutations cannot be skipped.
 
 ## 8. Committed-value form serialization, controlled `open` symmetry & IME composition guards
 
 - Serialize `<form>` values and enforce `required` / `setCustomValidity` strictly from `committedValue` (never leak an uncommitted **Staged Draft** via an inner Base UI root's `name` or `<Field.Root name>` before Apply); align HTML `<form>` ownership identically across DOM submission, partial-validity delegation (delegate to a visible `<input>` only when connected, `willValidate`, and sharing the same non-null owning `.form` as the proxy), and `reset` listeners (`form` omitted → ancestor `<form>`; `form=""` → dissociated).
-- On controlled overlays (`open !== undefined`), distinguish dismissal _requests_ from actual _transitions_: if the parent keeps `open={true}`, preserve **Staged Draft**, pending inputs, search query, `pages`, and `activeFacet` without invoking `onCancel` or auto-committing; on external `open: true → false`, discard/reset once silently without invoking `onCancel` or `onValueChange`.
+- On controlled overlays (`open !== undefined`), distinguish dismissal _requests_ from actual _transitions_: if the parent keeps `open={true}`, preserve **Staged Draft**, **Partial Selection**, uncommitted text inputs, search query, and drilldown stack without invoking `onCancel` or auto-committing; on external `open: true → false`, discard/reset once silently without invoking `onCancel` or `onValueChange`.
 - Guard text-input key handlers (`Enter`, `Escape`, `Arrow*`, `Backspace`) against active IME composition (`event.nativeEvent.isComposing || event.keyCode === 229`).
