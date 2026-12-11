@@ -324,7 +324,7 @@ function renderOverlayShell(
           {isKb ? (
             <DrawerKeyboardShellBody>{body}</DrawerKeyboardShellBody>
           ) : (
-            <div className="overflow-y-auto px-4 pb-4">{body}</div>
+            <div className="overflow-y-auto px-4 pt-2 pb-4">{body}</div>
           )}
           {footerNodes !== null ? (
             <DrawerFooter>{footerNodes}</DrawerFooter>

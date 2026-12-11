@@ -467,4 +467,102 @@ describe("Drilldown browser contracts", () => {
 
     await view.unmount()
   })
+
+  it("renders a surface-neutral header, suppresses pointer-only focus rings while keeping keyboard rings, and animates forward/back transitions", async () => {
+    await page.viewport(390, 844)
+
+    function DrawerMotionHarness() {
+      const [open, setOpen] = useState(false)
+      const drilldown = useDrilldown<DemoView>({ defaultView: "root" })
+
+      return (
+        <Drawer
+          {...drilldown.bindOverlay({ open, onOpenChange: setOpen })}
+          swipeDirection="down"
+        >
+          <DrawerTrigger render={<Button variant="outline" />}>
+            Open Animated Drawer
+          </DrawerTrigger>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>Animated Settings</DrawerTitle>
+              <DrawerDescription>Nested-drawer motion check</DrawerDescription>
+            </DrawerHeader>
+            <div className="p-4 pt-2">
+              <SettingsViews controller={drilldown} />
+            </div>
+          </DrawerContent>
+        </Drawer>
+      )
+    }
+
+    const view = await render(
+      <StrictMode>
+        <DrawerMotionHarness />
+      </StrictMode>,
+    )
+
+    await page.getByRole("button", { name: "Open Animated Drawer" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Animated Settings" }))
+      .toBeVisible()
+
+    // Initial mount (direction="idle") must not run a slide animation on the root view
+    const initialView = document.querySelector<HTMLElement>(
+      '[data-slot="drilldown-view"]',
+    )
+    expect(initialView?.getAnimations()).toEqual([])
+
+    // Pointer click -> forward transition animates view, header inherits surface (transparent), pointer focus marker set
+    await page.getByRole("button", { name: "Notifications" }).click()
+    const backBtn = page.getByRole("button", { name: "Settings" })
+    await expect.element(backBtn).toBeVisible()
+    await expect.poll(() => document.activeElement).toBe(backBtn.element())
+    expect(backBtn.element().hasAttribute("data-drilldown-pointer-focus")).toBe(
+      true,
+    )
+
+    const headerEl = document.querySelector<HTMLElement>(
+      '[data-slot="drilldown-header"]',
+    )
+    expect(headerEl).not.toBeNull()
+    expect(getComputedStyle(headerEl!).backgroundColor).toBe("rgba(0, 0, 0, 0)")
+
+    const forwardView = document.querySelector<HTMLElement>(
+      '[data-slot="drilldown-view"]',
+    )
+    expect(forwardView?.getAttribute("data-direction")).toBe("forward")
+    expect(forwardView?.getAnimations().length ?? 0).toBeGreaterThan(0)
+
+    // Keyboard interaction clears pointer focus suppression
+    await userEvent.keyboard("{Escape}")
+    const notificationsTrigger = page.getByRole("button", {
+      name: "Notifications",
+    })
+    await expect.element(notificationsTrigger).toBeVisible()
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(notificationsTrigger.element())
+    expect(
+      notificationsTrigger
+        .element()
+        .hasAttribute("data-drilldown-pointer-focus"),
+    ).toBe(false)
+
+    // Keyboard Enter -> forward focus keeps keyboard focus ring visible (no pointer suppression)
+    await userEvent.keyboard("{Enter}")
+    const keyboardBackBtn = page.getByRole("button", { name: "Settings" })
+    await expect.element(keyboardBackBtn).toBeVisible()
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(keyboardBackBtn.element())
+    expect(
+      keyboardBackBtn.element().hasAttribute("data-drilldown-pointer-focus"),
+    ).toBe(false)
+
+    const axeResults = await runAxe(document.body)
+    expect(axeResults.violations).toEqual([])
+
+    await view.unmount()
+  })
 })

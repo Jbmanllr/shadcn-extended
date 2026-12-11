@@ -423,6 +423,18 @@ describe("MenuList browser contracts", () => {
     await expect
       .element(page.getByRole("menuitem", { name: "Copy link" }))
       .toBeVisible()
+    const shareHeader = document.querySelector<HTMLElement>(
+      '[data-slot="drilldown-header"]',
+    )
+    expect(shareHeader).not.toBeNull()
+    expect(getComputedStyle(shareHeader!).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)",
+    )
+    const activePanel = document.querySelector<HTMLElement>(
+      "[data-drilldown-panel]",
+    )
+    expect(activePanel).not.toBeNull()
+    expect(activePanel?.getAnimations().length ?? 0).toBeGreaterThan(0)
     expect((await runAxe(document.body)).violations).toEqual([])
 
     await page.getByRole("menuitem", { name: "Export" }).click()
