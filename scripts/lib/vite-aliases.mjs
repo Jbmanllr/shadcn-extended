@@ -5,7 +5,7 @@ import { ROOT_DIR } from "./registry-scan.mjs"
 
 const EXTENSIONS = ["", ".tsx", ".ts", ".jsx", ".js", ".mjs", ".css"]
 
-export function loadAliasRootsFromTsconfig(rootDir = ROOT_DIR) {
+function loadAliasRootsFromTsconfig(rootDir = ROOT_DIR) {
   const tsconfigPath = path.resolve(rootDir, "tsconfig.json")
   const tsconfig = JSON.parse(fs.readFileSync(tsconfigPath, "utf8"))
   const paths = tsconfig.compilerOptions?.paths ?? {}
@@ -45,7 +45,7 @@ export const ROLLDOWN_CODE_SPLITTING_GROUPS = Object.freeze([
   }),
   Object.freeze({
     name: "registry-foundation",
-    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!(?:navigation|pickers)\/))|shadcn\/ui\/foundation\/)/,
+    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!(?:navigation|pickers)\/))|shadcn\/(?:ui\/foundation|examples\/layout)\/)/,
   }),
   Object.freeze({
     name: "registry-overlays-menus",

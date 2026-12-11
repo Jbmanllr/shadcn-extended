@@ -116,8 +116,6 @@ const VALID_MANIFEST_ITEM_TYPES = new Set([
 
 const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
-const SHARED_INTERNAL_UI_ALLOWLIST = new Set([])
-
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/
 
@@ -447,7 +445,7 @@ export function validateWorkspaceManifests(scanRootDir = rootDir) {
   return errors
 }
 
-export function extractLockfileResolvedPackageKeys(lockfileContent) {
+function extractLockfileResolvedPackageKeys(lockfileContent) {
   const keys = []
   let section = ""
   for (const line of lockfileContent.split(/\r?\n/)) {
@@ -794,7 +792,7 @@ export function collectFoundationUiNames(
   return names
 }
 
-export function collectCoreProviderNames(
+function collectCoreProviderNames(
   coreProvidersDir = path.join(registryCoreDir, "providers"),
 ) {
   const names = new Set()
@@ -1253,7 +1251,6 @@ export function validateManifestDependencySync(
         continue
       }
       const filePosix = toPosixPath(file.path)
-      const isExampleFile = isRegistryExamplePath(filePosix)
       let specifiers
       if (typeof file.content === "string") {
         specifiers = extractImportSpecifiers(file.content, file.path)
@@ -1289,14 +1286,9 @@ export function validateManifestDependencySync(
               }
               const nonEntry = nonEntryUiAliases.get(normalized)
               if (nonEntry) {
-                const isAllowedShared =
-                  !isExampleFile &&
-                  SHARED_INTERNAL_UI_ALLOWLIST.has(nonEntry.baseName)
-                if (!isAllowedShared) {
-                  errors.push(
-                    `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "@/components/ui/${owner}" instead`,
-                  )
-                }
+                errors.push(
+                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "@/components/ui/${owner}" instead`,
+                )
               }
             }
             continue

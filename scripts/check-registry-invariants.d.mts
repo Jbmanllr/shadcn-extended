@@ -57,10 +57,6 @@ export declare function collectFoundationUiNames(
   foundationUiDir?: string,
 ): Set<string>
 
-export declare function collectCoreProviderNames(
-  coreProvidersDir?: string,
-): Set<string>
-
 export declare function validateManifestFilesCoverage(
   manifestEntries: readonly ManifestEntry[],
   registryFiles: readonly string[],
@@ -114,10 +110,6 @@ export declare function discoverWorkspacePackageJsonPaths(
 export declare function validateWorkspaceManifests(
   scanRootDir?: string,
 ): string[]
-
-export declare function extractLockfileResolvedPackageKeys(
-  lockfileContent: string,
-): { readonly section: string; readonly rawKey: string }[]
 
 export declare function validateLockfileForbiddenPackages(
   targetLockfilePath?: string,

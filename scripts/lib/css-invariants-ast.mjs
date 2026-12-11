@@ -112,7 +112,7 @@ export function unwrapTypeExpressions(expr) {
   return current
 }
 
-export function isStatementScope(node) {
+function isStatementScope(node) {
   return (
     ts.isBlock(node) ||
     ts.isSourceFile(node) ||
@@ -629,7 +629,7 @@ export function resolveLexicalPropertyName(nameNode) {
   )
 }
 
-export function findObjectBindingPath(bindingName, targetName) {
+function findObjectBindingPath(bindingName, targetName) {
   if (ts.isIdentifier(bindingName)) {
     return bindingName.text === targetName ? [] : null
   }
@@ -1107,7 +1107,7 @@ export function collectSpreadObjects(rawExpr, visited = new Set()) {
   return []
 }
 
-export function extractStaticTemplateText(expr) {
+function extractStaticTemplateText(expr) {
   if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
     return expr.text
   }
@@ -1138,7 +1138,7 @@ export function collectStringChunks(root) {
   return chunks
 }
 
-export function collectReturnExpressions(block) {
+function collectReturnExpressions(block) {
   const expressions = []
   function visit(node) {
     if (
@@ -1158,7 +1158,7 @@ export function collectReturnExpressions(block) {
   return expressions
 }
 
-export function getStaticPropertyName(nameNode) {
+function getStaticPropertyName(nameNode) {
   if (ts.isIdentifier(nameNode)) {
     return nameNode.text
   }
@@ -1180,7 +1180,7 @@ export function getStaticPropertyName(nameNode) {
   return null
 }
 
-export function bindingPatternContainsIdentifier(bindingName, identifierName) {
+function bindingPatternContainsIdentifier(bindingName, identifierName) {
   if (ts.isIdentifier(bindingName)) {
     return bindingName.text === identifierName
   }

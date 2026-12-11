@@ -28,7 +28,6 @@ export declare function getLineNumber(
 export declare function unwrapTypeExpressions(
   expr: ts.Expression | undefined,
 ): ts.Expression | undefined
-export declare function isStatementScope(node: ts.Node): boolean
 export declare function isIdentifierShadowed(
   identifierName: string,
   fromNode: ts.Node | undefined,
@@ -51,10 +50,6 @@ export declare function resolveStaticKeyExpr(
 export declare function resolveLexicalPropertyName(
   nameNode: ts.PropertyName,
 ): string | null
-export declare function findObjectBindingPath(
-  bindingName: ts.BindingName,
-  targetName: string,
-): string[] | null
 export declare function collectLexicalClassTextNodes(
   rawExpr: ts.Expression | undefined,
   visited?: ReadonlySet<ts.Node>,
@@ -75,20 +70,7 @@ export declare function collectSpreadObjects(
   rawExpr: ts.Expression | undefined,
   visited?: ReadonlySet<ts.Node>,
 ): ts.ObjectLiteralExpression[]
-export declare function extractStaticTemplateText(
-  expr: ts.Node | undefined,
-): string | null
 export declare function collectStringChunks(root: ts.Node): ts.Node[]
-export declare function collectReturnExpressions(
-  block: ts.Block,
-): ts.Expression[]
-export declare function getStaticPropertyName(
-  nameNode: ts.PropertyName,
-): string | null
-export declare function bindingPatternContainsIdentifier(
-  bindingName: ts.BindingName,
-  identifierName: string,
-): boolean
 export declare function getPaddingAxisSignature(classText: string): string
 export declare function hasHorizontalPadding(classText: string): boolean
 export declare function hasVerticalPadding(classText: string): boolean

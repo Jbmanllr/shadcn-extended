@@ -10,7 +10,13 @@ import {
   validateRegistryJsonFreshness,
   validateWorkspaceManifests,
 } from "../../../../scripts/check-registry-invariants.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  REGISTRY_DIR,
+  ROOT_DIR,
+  SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+  walkFiles,
+} from "../../../../scripts/lib/registry-scan.mjs"
 import {
   ALIAS_ROOTS,
   ROLLDOWN_CODE_SPLITTING_GROUPS,
@@ -120,6 +126,35 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts"),
     ).toBe("registry-navigation")
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/adaptive-demo.tsx"),
+    ).toBe("registry-foundation")
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/by-input-demo.tsx"),
+    ).toBe("registry-foundation")
+  })
+
+  it("matches every source file under registry/ to a ROLLDOWN_CODE_SPLITTING_GROUPS chunk", () => {
+    const registryFiles = walkFiles(REGISTRY_DIR).filter((filePath) =>
+      SOURCE_EXTENSIONS_RE.test(filePath),
+    )
+    expect(registryFiles.length).toBeGreaterThan(0)
+
+    const unmatched: string[] = []
+    for (const absPath of registryFiles) {
+      const relPosix = toPosixPath(path.relative(ROOT_DIR, absPath))
+      const matched = ROLLDOWN_CODE_SPLITTING_GROUPS.some((group) =>
+        group.test.test(relPosix),
+      )
+      if (!matched) {
+        unmatched.push(relPosix)
+      }
+    }
+
+    expect(
+      unmatched,
+      `Unmatched registry files in ROLLDOWN_CODE_SPLITTING_GROUPS: ${unmatched.join(", ")}`,
+    ).toEqual([])
   })
 
   it("prepends override directories in registryAliasPlugin without mutating ALIAS_ROOTS", () => {

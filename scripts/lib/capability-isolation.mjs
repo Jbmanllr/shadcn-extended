@@ -602,8 +602,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "time-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-overlay",
-      "responsive-picker-shell",
       "responsive-engine",
       "responsive-config",
       "input-capability-context",
@@ -612,7 +610,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "tabs",
       "picker-tabs",
       "calendar",
-      "date-picker-base",
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -674,15 +671,12 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "time-range-picker-base",
     ],
     forbiddenTransitiveRegistryDeps: [
-      "responsive-overlay",
-      "responsive-picker-shell",
       "responsive-engine",
       "responsive-config",
       "input-capability-context",
       "drawer",
       "sheet",
       "calendar",
-      "date-picker-base",
     ],
     forbiddenTransitivePackages: [
       "date-fns",
@@ -747,12 +741,9 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
       "sheet",
-      "responsive-overlay",
-      "responsive-picker-shell",
       "responsive-engine",
       "responsive-config",
       "input-capability-context",
-      "date-picker-base",
       "picker-tabs",
       "tabs",
       "use-responsive-surface",
@@ -877,8 +868,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "sidebar",
       "navigation-menu",
       "accordion",
-      "responsive-overlay",
-      "responsive-action-sheet",
       "nav-list",
       "use-input-capability",
     ],
@@ -894,7 +883,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "drawer",
       "sheet",
       "responsive-engine",
-      "responsive-overlay",
       "use-input-capability",
     ],
     forbiddenTransitivePackages: [

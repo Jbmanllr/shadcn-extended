@@ -50,9 +50,6 @@ export interface SyncRootLlmsTxtResult {
   readonly changed: boolean
 }
 
-export declare const DEFAULT_REPO_BLOB_BASE_URL: string
-export declare const ROOT_LLMS_PATH: string
-
 export declare function parseGlossaryTerms(
   glossaryContent: string,
 ): readonly GlossaryTermEntry[]
@@ -60,14 +57,6 @@ export declare function parseGlossaryTerms(
 export declare function extractAdrTitle(
   adrContent: string,
   fileName: string,
-): string
-
-export declare function resolveComponentDocRelPath(
-  slug: string,
-  componentDocExtensions?:
-    | ReadonlyMap<string, ComponentDocExtension>
-    | Readonly<Record<string, ComponentDocExtension>>
-    | undefined,
 ): string
 
 export declare function discoverComponentDocExtensions(
