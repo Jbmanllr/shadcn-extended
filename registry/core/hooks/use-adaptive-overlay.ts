@@ -232,10 +232,38 @@ export interface AdaptiveOverlayRootPropOverrides {
   readonly [key: string]: unknown
 }
 
+export interface AdaptiveOverlayNativeRootPropOverrides extends AdaptiveOverlayRootPropOverrides {
+  /**
+   * Optional slot identifier for multi-trigger native hosts (such as stock
+   * `<MenubarMenu>`). When set, only the active slot opens natively while
+   * adapted surfaces receive the active slot via `overlay.activeTriggerId`.
+   */
+  readonly slotId?: string | undefined
+  /**
+   * Whether the native surface is currently active. Defaults to
+   * `overlay.surface === nativeSurface` (when `responsive` is configured).
+   * Pass explicitly when breakpoints are driven externally without passing
+   * `responsive` to `useAdaptiveOverlay()`.
+   */
+  readonly active?: boolean | undefined
+}
+
 export interface AdaptiveOverlayRootProps {
   readonly open: boolean
   readonly modal?: OverlayModalMode | undefined
   readonly actionsRef: RefObject<AdaptiveOverlayPrimitiveActions | null>
+  readonly onOpenChange: (
+    open: boolean,
+    eventDetails?: AdaptiveOverlayChangeEventDetails,
+  ) => void
+  readonly onOpenChangeComplete: (open: boolean) => void
+}
+
+export interface AdaptiveOverlayNativeRootProps {
+  readonly open: boolean
+  readonly modal?: boolean | undefined
+  readonly actionsRef?:
+    RefObject<AdaptiveOverlayPrimitiveActions | null> | undefined
   readonly onOpenChange: (
     open: boolean,
     eventDetails?: AdaptiveOverlayChangeEventDetails,
@@ -318,6 +346,22 @@ export interface UseAdaptiveOverlayResult<
     "open" | "modal" | "actionsRef" | "onOpenChange" | "onOpenChangeComplete"
   > &
     AdaptiveOverlayRootProps
+  readonly getNativeRootProps: {
+    (slotId?: string): AdaptiveOverlayNativeRootProps
+    <TProps extends AdaptiveOverlayNativeRootPropOverrides>(
+      overrides: TProps,
+    ): Omit<
+      TProps,
+      | "open"
+      | "modal"
+      | "actionsRef"
+      | "onOpenChange"
+      | "onOpenChangeComplete"
+      | "slotId"
+      | "active"
+    > &
+      AdaptiveOverlayNativeRootProps
+  }
   readonly getTriggerProps: <
     TProps extends AdaptiveOverlayTriggerPropOverrides<Payload> = Record<
       string,
@@ -768,11 +812,20 @@ export function useAdaptiveOverlay<
         lastOpenTriggerRef.current = openTriggerEl
       }
 
-      if (
+      if (triggerOverride !== undefined && latest.handle === undefined) {
+        latest.activeTriggerId = triggerOverride.activeTriggerId
+        latest.activePayload = triggerOverride.payload
+        setInlineTriggerState({
+          activeTriggerId: triggerOverride.activeTriggerId,
+          payload: triggerOverride.payload,
+        })
+      } else if (
         matchedPendingClick !== null &&
         latest.handle === undefined &&
         matchedPendingClick.hasInlineMeta
       ) {
+        latest.activeTriggerId = matchedPendingClick.id ?? null
+        latest.activePayload = matchedPendingClick.payload
         setInlineTriggerState({
           activeTriggerId: matchedPendingClick.id ?? null,
           payload: matchedPendingClick.payload,
@@ -985,6 +1038,37 @@ export function useAdaptiveOverlay<
     defaultModal,
   )
 
+  const completeTransition = useCallback(
+    (
+      capturedHostGen: number,
+      completedOpen: boolean,
+      callerOnOpenChangeComplete?: (open: boolean) => void,
+    ) => {
+      if (capturedHostGen !== activeHostGenRef.current) {
+        return
+      }
+      if (completedOpen !== effectiveOpenRef.current) {
+        return
+      }
+      if (completedTransitionGenRef.current >= transitionGenRef.current) {
+        return
+      }
+      completedTransitionGenRef.current = transitionGenRef.current
+      if (!completedOpen) {
+        pendingSynthesizedCloseGenRef.current = null
+        pendingPreventedUnmountGenRef.current = null
+        preventUnmountActiveRef.current = false
+        setPreventUnmountActive(false)
+        setOpenTracking((prev) =>
+          prev.isExiting ? { ...prev, isExiting: false } : prev,
+        )
+      }
+      callerOnOpenChangeComplete?.(completedOpen)
+      latestCallbacksRef.current.onOpenChangeComplete?.(completedOpen)
+    },
+    [],
+  )
+
   const getRootProps = useCallback(
     <TProps extends AdaptiveOverlayRootPropOverrides = Record<string, never>>(
       overrides?: TProps,
@@ -1014,27 +1098,11 @@ export function useAdaptiveOverlay<
           applyOpenChange(nextOpen, eventDetails, callerOnOpenChange)
         },
         onOpenChangeComplete(completedOpen: boolean) {
-          if (capturedHostGen !== activeHostGenRef.current) {
-            return
-          }
-          if (completedOpen !== effectiveOpenRef.current) {
-            return
-          }
-          if (completedTransitionGenRef.current >= transitionGenRef.current) {
-            return
-          }
-          completedTransitionGenRef.current = transitionGenRef.current
-          if (!completedOpen) {
-            pendingSynthesizedCloseGenRef.current = null
-            pendingPreventedUnmountGenRef.current = null
-            preventUnmountActiveRef.current = false
-            setPreventUnmountActive(false)
-            setOpenTracking((prev) =>
-              prev.isExiting ? { ...prev, isExiting: false } : prev,
-            )
-          }
-          callerOnOpenChangeComplete?.(completedOpen)
-          latestCallbacksRef.current.onOpenChangeComplete?.(completedOpen)
+          completeTransition(
+            capturedHostGen,
+            completedOpen,
+            callerOnOpenChangeComplete,
+          )
         },
       } as Omit<
         TProps,
@@ -1048,9 +1116,153 @@ export function useAdaptiveOverlay<
     },
     [
       applyOpenChange,
+      completeTransition,
       effectiveOpen,
       hostGeneration,
       includeRootModal,
+      resolvedModal,
+    ],
+  )
+
+  const getNativeRootProps = useCallback(
+    (
+      slotIdOrOverrides?: string | AdaptiveOverlayNativeRootPropOverrides,
+    ): AdaptiveOverlayNativeRootProps => {
+      const overrides: AdaptiveOverlayNativeRootPropOverrides =
+        typeof slotIdOrOverrides === "string"
+          ? { slotId: slotIdOrOverrides }
+          : (slotIdOrOverrides ?? {})
+      const {
+        slotId,
+        active: activeOverride,
+        onOpenChange: callerOnOpenChange,
+        onOpenChangeComplete: callerOnOpenChangeComplete,
+        open: _ignoredOpen,
+        modal: _ignoredModal,
+        actionsRef: _ignoredActionsRef,
+        ...rest
+      } = overrides as Record<string, unknown> &
+        AdaptiveOverlayNativeRootPropOverrides
+
+      const isNativeActive =
+        activeOverride ??
+        (!disableInternalSurfaceListeners && committedSurface === nativeSurface)
+      const isSlotSelected = slotId === undefined || activeTriggerId === slotId
+      const nativeOpen = isNativeActive && effectiveOpen && isSlotSelected
+      const capturedHostGen = hostGeneration
+
+      const resolveTriggerEl = (
+        eventDetails?: AdaptiveOverlayChangeEventDetails,
+      ): HTMLElement | null => {
+        if (isConnectedOverlayHTMLElement(eventDetails?.trigger)) {
+          return eventDetails.trigger
+        }
+        if (
+          typeof document !== "undefined" &&
+          isConnectedOverlayHTMLElement(document.activeElement)
+        ) {
+          return document.activeElement
+        }
+        return null
+      }
+
+      const makeSlotOverride = () => {
+        if (slotId === undefined) {
+          return undefined
+        }
+        const registered = latestCallbacksRef.current.handle?.getTrigger(slotId)
+        return {
+          activeTriggerId: slotId,
+          openedWithoutTrigger: false,
+          payload: registered?.payload,
+        }
+      }
+
+      return {
+        ...rest,
+        open: nativeOpen,
+        ...(includeRootModal ? { modal: resolvedModal === true } : {}),
+        ...(nativeOpen ? { actionsRef: internalPrimitiveActionsRef } : {}),
+        onOpenChange(
+          nextOpen: boolean,
+          eventDetails?: AdaptiveOverlayChangeEventDetails,
+        ) {
+          if (!isNativeActive) {
+            if (!nextOpen) {
+              return
+            }
+            const triggerEl = resolveTriggerEl(eventDetails)
+            if (triggerEl !== null) {
+              lastOpenTriggerRef.current = triggerEl
+            }
+            const redirectedDetails = createSyntheticDetails(
+              eventDetails?.reason ?? "trigger-press",
+              markPreventUnmount,
+              triggerEl ?? undefined,
+            )
+            applyOpenChange(
+              true,
+              redirectedDetails,
+              callerOnOpenChange,
+              makeSlotOverride(),
+            )
+            eventDetails?.cancel?.()
+            return
+          }
+
+          if (nextOpen) {
+            const triggerEl = resolveTriggerEl(eventDetails)
+            if (triggerEl !== null) {
+              lastOpenTriggerRef.current = triggerEl
+            }
+            applyOpenChange(
+              true,
+              eventDetails,
+              callerOnOpenChange,
+              makeSlotOverride(),
+            )
+            return
+          }
+
+          if (slotId !== undefined) {
+            if (
+              eventDetails?.reason === "sibling-open" ||
+              latestCallbacksRef.current.activeTriggerId !== slotId
+            ) {
+              return
+            }
+          }
+          applyOpenChange(false, eventDetails, callerOnOpenChange)
+        },
+        onOpenChangeComplete(completedOpen: boolean) {
+          if (!isNativeActive) {
+            return
+          }
+          if (
+            slotId !== undefined &&
+            latestCallbacksRef.current.activeTriggerId !== slotId
+          ) {
+            return
+          }
+          completeTransition(
+            capturedHostGen,
+            completedOpen,
+            callerOnOpenChangeComplete,
+          )
+        },
+      } as AdaptiveOverlayNativeRootProps
+    },
+    [
+      activeTriggerId,
+      applyOpenChange,
+      committedSurface,
+      completeTransition,
+      disableInternalSurfaceListeners,
+      effectiveOpen,
+      hostGeneration,
+      includeRootModal,
+      markPreventUnmount,
+      nativeSurface,
       resolvedModal,
     ],
   )
@@ -1291,6 +1503,10 @@ export function useAdaptiveOverlay<
     content,
     hoverCardContent,
     getRootProps,
+    getNativeRootProps: getNativeRootProps as UseAdaptiveOverlayResult<
+      TNative,
+      Payload
+    >["getNativeRootProps"],
     getTriggerProps,
     getContentProps,
   }

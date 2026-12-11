@@ -755,17 +755,70 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@systheme/menu-list",
     )
 
+    const menuContextPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "menu-list-context",
+    )!
     const menuContextCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-context")!
-        .config,
+      menuContextPreset.config,
     )
     expect(menuContextCode).toContain("<ContextMenu")
+    expect(menuContextCode).toContain("getNativeRootProps()")
+    const menuContextBaseHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: menuContextPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(menuContextBaseHtml).toContain('data-slot="context-menu-trigger"')
+    expect(menuContextBaseHtml).toContain("Right-click or long-press here")
 
+    const menuMenubarPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "menu-list-menubar",
+    )!
     const menuMenubarCode = generateAdaptiveRuntimeCode(
-      ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "menu-list-menubar")!
-        .config,
+      menuMenubarPreset.config,
     )
     expect(menuMenubarCode).toContain("<Menubar")
+    expect(menuMenubarCode).toContain('getNativeRootProps("file")')
+    const menuMenubarBaseHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: menuMenubarPreset.config,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(menuMenubarBaseHtml).toContain('data-slot="menubar"')
+    expect(menuMenubarBaseHtml).toContain(">File<")
+    expect(menuMenubarBaseHtml).toContain(">Edit<")
+    expect(menuMenubarBaseHtml).toContain(">View<")
+
+    const persistentSelectConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("drawer", "select"),
+          content: createDefaultContent("select", "base"),
+        },
+        md: {
+          container: createDefaultContainer("popover", "select"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    const persistentSelectCode = generateAdaptiveRuntimeCode(
+      persistentSelectConfig,
+    )
+    expect(persistentSelectCode).toContain("<Select")
+    expect(persistentSelectCode).toContain("getNativeRootProps()")
+    const persistentSelectBaseHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        config: persistentSelectConfig,
+        simulationMode: "simulated",
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(persistentSelectBaseHtml).toContain('data-slot="select-trigger"')
 
     // NavList -> NavigationMenu
     const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
