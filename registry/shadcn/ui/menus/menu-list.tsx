@@ -309,6 +309,7 @@ function MenuLevelContainer({
 
   return (
     <div
+      data-drilldown-panel={isActive ? "" : undefined}
       className={
         isActive ? cn("flex min-h-0 flex-col gap-1", className) : "contents"
       }
@@ -317,6 +318,7 @@ function MenuLevelContainer({
       {isActive && header !== undefined ? (
         <DrilldownHeader>
           <DrilldownBack>{header.backLabel}</DrilldownBack>
+          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border/70" />
           <DrilldownTitle className="min-w-0 flex-1">
             {header.title}
           </DrilldownTitle>
@@ -377,7 +379,7 @@ function MenuRowButton({
       data-variant={variant}
       data-checked={selectable && checked ? "" : undefined}
       className={cn(
-        "h-auto min-h-11 w-full justify-start gap-2.5 rounded-md px-3 py-2 text-start text-sm font-normal text-popover-foreground data-inset:ps-9 data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/10 data-[variant=destructive]:hover:text-destructive data-[variant=destructive]:focus-visible:bg-destructive/10 data-[variant=destructive]:focus-visible:text-destructive data-[variant=destructive]:*:[svg]:text-destructive",
+        "h-auto min-h-11 w-full justify-start gap-2.5 rounded-md px-3 py-2 text-start text-sm font-normal text-popover-foreground active:scale-98 focus-visible:border-ring/80 focus-visible:ring-2 focus-visible:ring-ring/50 data-[drilldown-pointer-focus]:border-transparent data-[drilldown-pointer-focus]:ring-0 data-inset:ps-9 data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/10 data-[variant=destructive]:hover:text-destructive data-[variant=destructive]:focus-visible:bg-destructive/10 data-[variant=destructive]:focus-visible:text-destructive data-[variant=destructive]:*:[svg]:text-destructive",
         selectable && "relative pe-10",
         className,
       )}
@@ -1021,7 +1023,7 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
             data-slot="menu-sub-trigger"
             data-inset={inset ? "" : undefined}
             className={cn(
-              "h-auto min-h-11 w-full justify-between gap-2.5 rounded-md px-3 py-2 text-start text-sm font-normal text-popover-foreground data-inset:ps-9",
+              "h-auto min-h-11 w-full justify-between gap-2.5 rounded-md px-3 py-2 text-start text-sm font-normal text-popover-foreground active:scale-98 focus-visible:border-ring/80 focus-visible:ring-2 focus-visible:ring-ring/50 data-inset:ps-9",
               className,
             )}
             onKeyDown={handleForwardKeyDown}
@@ -1115,21 +1117,22 @@ export function MenuSubContent({
   if (menuList.subMode === "nested-drawer") {
     return (
       <DrawerContent className={cn(className)}>
-        <DrawerHeader className="flex-row items-center gap-2 border-b border-border pb-2 text-start">
+        <DrawerHeader className="flex-row items-center gap-2 border-b border-border/60 pb-2.5 text-start md:gap-2">
           <DrawerClose
             render={
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="min-h-11 min-w-11 shrink-0 gap-1 px-2"
+                className="h-auto min-h-11 min-w-11 shrink-0 gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground active:scale-97"
               />
             }
           >
             <MenuGlyph kind="left" />
             <span>{subCtx.backLabel}</span>
           </DrawerClose>
-          <DrawerTitle className="min-w-0 flex-1 truncate text-sm">
+          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border/70" />
+          <DrawerTitle className="min-w-0 flex-1 truncate text-sm font-medium tracking-tight">
             {subCtx.title}
           </DrawerTitle>
         </DrawerHeader>
