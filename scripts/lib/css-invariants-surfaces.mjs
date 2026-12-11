@@ -327,7 +327,7 @@ export function validateSplitSurfaceCssGovernance({
     )
     if (!dependsOnAdaptiveOverlayCss) {
       errors.push(
-        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} must declare "Jbmanllr/systheme/adaptive-overlay-css" in registryDependencies so shared Dialog/Sheet/[data-adaptive-swapped] CSS has a single source of truth.`,
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} must declare "Jbmanllr/shadcn-extended/adaptive-overlay-css" in registryDependencies so shared Dialog/Sheet/[data-adaptive-swapped] CSS has a single source of truth.`,
       )
     }
 

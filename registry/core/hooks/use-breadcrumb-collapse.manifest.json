@@ -5,9 +5,9 @@
   "description": "SSR-safe Breakpoint-aware breadcrumb collapsing hook slicing items into { head, collapsed, tail, isCollapsed } for direct composition with stock Breadcrumb, Adaptive, useAdaptiveOverlay, and MenuList.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/responsive-config",
-    "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/use-responsive-surface"
+    "Jbmanllr/shadcn-extended/responsive-config",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

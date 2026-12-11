@@ -5,12 +5,12 @@
   "description": "Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.",
   "dependencies": ["@base-ui/react", "@systheme/time@^0.1.0", "cn"],
   "registryDependencies": [
-    "Jbmanllr/systheme/picker-shell",
-    "Jbmanllr/systheme/picker-tabs",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/time-picker-base"
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/picker-tabs",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-picker-base"
   ],
   "files": [
     {

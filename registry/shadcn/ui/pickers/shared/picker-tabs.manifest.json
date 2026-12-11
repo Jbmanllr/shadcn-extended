@@ -4,7 +4,7 @@
   "title": "Picker Tabs Foundation",
   "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on coarse pointers and optional Drawer/Sheet surfaces, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
   "dependencies": ["cn"],
-  "registryDependencies": ["tabs", "Jbmanllr/systheme/react-utils"],
+  "registryDependencies": ["tabs", "Jbmanllr/shadcn-extended/react-utils"],
   "files": [
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",

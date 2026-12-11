@@ -38,7 +38,7 @@ import { ThemeToggle } from "./theme-toggle"
 export type ShowcaseNavRoute =
   "home" | "components" | "families" | "docs" | "playgrounds"
 
-export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/systheme"
+export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 interface ShowcaseNavItem {
   readonly id: ShowcaseNavRoute

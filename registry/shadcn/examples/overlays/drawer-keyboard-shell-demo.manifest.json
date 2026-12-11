@@ -10,8 +10,8 @@
     "field",
     "input",
     "toggle-group",
-    "Jbmanllr/systheme/drawer-keyboard-shell",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

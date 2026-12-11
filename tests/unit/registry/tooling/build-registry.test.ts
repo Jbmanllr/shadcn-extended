@@ -33,14 +33,14 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
     expect(
       rewriteDependency(
-        "Jbmanllr/systheme/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-engine",
         "http://127.0.0.1:4123/r",
       ),
     ).toBe("http://127.0.0.1:4123/r/responsive-engine.json")
 
     expect(
       rewriteDependency(
-        "Jbmanllr/systheme/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
         "https://preview.systheme.dev/r/",
       ),
     ).toBe("https://preview.systheme.dev/r/responsive-overlay.json")
@@ -48,21 +48,24 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
 
   it("rewrites internal GitHub dependencies to canonical @namespace addresses", () => {
     expect(
-      rewriteDependency("Jbmanllr/systheme/responsive-engine", "@systheme"),
+      rewriteDependency(
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "@systheme",
+      ),
     ).toBe("@systheme/responsive-engine")
   })
 
   it("preserves .json suffix for root ('/') and current-directory ('./') prefixes", () => {
-    expect(rewriteDependency("Jbmanllr/systheme/navbar", "/")).toBe(
+    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "/")).toBe(
       "/navbar.json",
     )
-    expect(rewriteDependency("Jbmanllr/systheme/navbar", "./")).toBe(
+    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "./")).toBe(
       "./navbar.json",
     )
-    expect(rewriteDependency("Jbmanllr/systheme/navbar", "/r/")).toBe(
+    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "/r/")).toBe(
       "/r/navbar.json",
     )
-    expect(rewriteDependency("Jbmanllr/systheme/navbar", "./r/")).toBe(
+    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "./r/")).toBe(
       "./r/navbar.json",
     )
   })
@@ -86,7 +89,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
       "./r/",
     ]) {
       expect(() =>
-        rewriteDependency("Jbmanllr/systheme/navbar", valid),
+        rewriteDependency("Jbmanllr/shadcn-extended/navbar", valid),
       ).not.toThrow()
     }
 
@@ -112,7 +115,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     ]
     for (const bad of malformed) {
       expect(
-        () => rewriteDependency("Jbmanllr/systheme/navbar", bad),
+        () => rewriteDependency("Jbmanllr/shadcn-extended/navbar", bad),
         `expected rewriteDependency with ${JSON.stringify(bad)} to throw`,
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
     }
@@ -263,7 +266,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
       const priorOwnedContent =
         '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"prior"}\n'
       const unownedContent =
-        '{"custom":"keep-me","registryDependencies":["Jbmanllr/systheme/foo"]}\n'
+        '{"custom":"keep-me","registryDependencies":["Jbmanllr/shadcn-extended/foo"]}\n'
       fs.writeFileSync(priorOwned, priorOwnedContent, "utf8")
       fs.writeFileSync(unownedNavbar, unownedContent, "utf8")
 
@@ -465,7 +468,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "alpha",
           type: "registry:ui",
-          registryDependencies: ["dialog", "Jbmanllr/systheme/beta"],
+          registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
           files: [],
         }),
         "utf8",
@@ -490,7 +493,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
           items: [
             {
               name: "alpha",
-              registryDependencies: ["dialog", "Jbmanllr/systheme/beta"],
+              registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
             },
           ],
         }),
@@ -527,7 +530,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
 
       const unownedDepsRaw = `${JSON.stringify({
         name: "unrelated",
-        registryDependencies: ["Jbmanllr/systheme/beta"],
+        registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
       })}\n`
       const malformedRaw = "{not valid json"
 
@@ -537,7 +540,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
           $schema: "https://ui.shadcn.com/schema/registry-item.json",
           name: "alpha",
           type: "registry:ui",
-          registryDependencies: ["Jbmanllr/systheme/beta"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
           files: [],
         }),
         "utf8",
@@ -556,7 +559,8 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
 
     withTempDir("systheme-staged-dep-prefix-", (tmpOut) => {
       const unownedPath = path.join(tmpOut, "custom.json")
-      const unownedRaw = '{"registryDependencies":["Jbmanllr/systheme/beta"]}\n'
+      const unownedRaw =
+        '{"registryDependencies":["Jbmanllr/shadcn-extended/beta"]}\n'
       fs.writeFileSync(unownedPath, unownedRaw, "utf8")
 
       const status = runRegistryBuild({
@@ -572,7 +576,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
               $schema: "https://ui.shadcn.com/schema/registry-item.json",
               name: "alpha",
               type: "registry:ui",
-              registryDependencies: ["Jbmanllr/systheme/beta"],
+              registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
             }),
             "utf8",
           )
@@ -591,12 +595,12 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
   it("keeps zero-arg assembleRegistryObject byte-identical to default GitHub homepage while allowing custom homepage", () => {
     const defaultRegistry = assembleRegistryObject()
     expect(defaultRegistry.homepage).toBe(
-      "https://github.com/Jbmanllr/systheme",
+      "https://github.com/Jbmanllr/shadcn-extended",
     )
     expect(serializeRegistry(defaultRegistry)).toBe(
       serializeRegistry(
         assembleRegistryObject({
-          homepage: "https://github.com/Jbmanllr/systheme",
+          homepage: "https://github.com/Jbmanllr/shadcn-extended",
         }),
       ),
     )

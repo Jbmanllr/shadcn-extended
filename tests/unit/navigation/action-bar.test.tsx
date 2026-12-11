@@ -65,18 +65,18 @@ describe("ActionBar unit contracts", () => {
       "badge",
       "button",
       "input",
-      "Jbmanllr/systheme/keyboard-shortcut-store",
-      "Jbmanllr/systheme/react-utils",
-      "Jbmanllr/systheme/use-virtual-keyboard",
+      "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+      "Jbmanllr/shadcn-extended/react-utils",
+      "Jbmanllr/shadcn-extended/use-virtual-keyboard",
     ])
     for (const forbidden of [
       "drawer",
       "sheet",
       "dropdown-menu",
-      "Jbmanllr/systheme/drawer-surface",
-      "Jbmanllr/systheme/sheet-surface",
-      "Jbmanllr/systheme/menu-list",
-      "Jbmanllr/systheme/adaptive",
+      "Jbmanllr/shadcn-extended/drawer-surface",
+      "Jbmanllr/shadcn-extended/sheet-surface",
+      "Jbmanllr/shadcn-extended/menu-list",
+      "Jbmanllr/shadcn-extended/adaptive",
     ]) {
       expect(manifest.registryDependencies).not.toContain(forbidden)
     }
@@ -243,10 +243,10 @@ describe("ActionBar unit contracts", () => {
         "checkbox",
         "drawer",
         "dropdown-menu",
-        "Jbmanllr/systheme/action-bar",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/menu-list",
-        "Jbmanllr/systheme/use-adaptive-overlay",
+        "Jbmanllr/shadcn-extended/action-bar",
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/menu-list",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
       ]),
     )
 

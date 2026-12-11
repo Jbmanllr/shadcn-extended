@@ -9,7 +9,7 @@ An open-source modular [Base UI](https://base-ui.com) adaptive component ecosyst
 Install any item directly via the `shadcn` CLI:
 
 ```bash
-pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
 Run the `@systheme/docs` public site, 78-component visual catalog (15 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
@@ -72,7 +72,7 @@ pnpm dev
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
 - Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0019](./docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md))
-- Repository: [Jbmanllr/systheme](https://github.com/Jbmanllr/systheme)
+- Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification
 

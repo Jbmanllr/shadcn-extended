@@ -4,7 +4,7 @@
   "title": "useAdaptiveSelection Hook",
   "description": "Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/systheme/react-utils"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/react-utils"],
   "files": [
     {
       "path": "registry/core/hooks/use-adaptive-selection.ts",

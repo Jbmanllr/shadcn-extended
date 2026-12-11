@@ -64,19 +64,19 @@ describe("@systheme/time/format hardening", () => {
     expect(readme).not.toMatch(/\]\(\//)
     expect(readme).toContain("/docs/packages/time")
     expect(readme).toMatch(
-      /https:\/\/github\.com\/Jbmanllr\/systheme\/blob\/main\/docs\/packages\/time\/index\.mdx/,
+      /https:\/\/github\.com\/Jbmanllr\/shadcn-extended\/blob\/main\/docs\/packages\/time\/index\.mdx/,
     )
     expect(readme).toMatch(
-      /https:\/\/github\.com\/Jbmanllr\/systheme\/blob\/main\/docs\/packages\/time\/grid\.mdx/,
+      /https:\/\/github\.com\/Jbmanllr\/shadcn-extended\/blob\/main\/docs\/packages\/time\/grid\.mdx/,
     )
     expect(readme).toMatch(
-      /https:\/\/github\.com\/Jbmanllr\/systheme\/blob\/main\/docs\/packages\/time\/range\.mdx/,
+      /https:\/\/github\.com\/Jbmanllr\/shadcn-extended\/blob\/main\/docs\/packages\/time\/range\.mdx/,
     )
     expect(readme).toMatch(
-      /https:\/\/github\.com\/Jbmanllr\/systheme\/blob\/main\/docs\/packages\/time\/format\.mdx/,
+      /https:\/\/github\.com\/Jbmanllr\/shadcn-extended\/blob\/main\/docs\/packages\/time\/format\.mdx/,
     )
     expect(readme).toMatch(
-      /https:\/\/github\.com\/Jbmanllr\/systheme\/blob\/main\/docs\/packages\/time\/dst\.mdx/,
+      /https:\/\/github\.com\/Jbmanllr\/shadcn-extended\/blob\/main\/docs\/packages\/time\/dst\.mdx/,
     )
   })
 })

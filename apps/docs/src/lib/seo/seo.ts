@@ -38,7 +38,7 @@ export interface BuildPageMetaInput {
 }
 
 const SITE_NAME = "Systheme"
-const REPOSITORY_URL = "https://github.com/Jbmanllr/systheme"
+const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 export function normalizePathname(rawPath: string): string {
   const trimmed = rawPath.trim()

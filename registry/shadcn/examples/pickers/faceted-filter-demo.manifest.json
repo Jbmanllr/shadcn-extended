@@ -4,7 +4,7 @@
   "title": "Faceted Filter Demo",
   "description": "Runnable standalone static FacetedFilter and FacetedFilterInline demo showcasing grouped multi-select with split-button quick clear, SelectAll, selection bounds, Clear vs Reset, pinned-on-open ordering, custom render trigger composition, searchless single-select, and an embedded inline panel.",
   "dependencies": ["lucide-react"],
-  "registryDependencies": ["button", "Jbmanllr/systheme/faceted-filter"],
+  "registryDependencies": ["button", "Jbmanllr/shadcn-extended/faceted-filter"],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",

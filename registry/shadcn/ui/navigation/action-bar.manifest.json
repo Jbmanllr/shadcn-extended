@@ -8,9 +8,9 @@
     "badge",
     "button",
     "input",
-    "Jbmanllr/systheme/keyboard-shortcut-store",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/use-virtual-keyboard"
+    "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/use-virtual-keyboard"
   ],
   "files": [
     {

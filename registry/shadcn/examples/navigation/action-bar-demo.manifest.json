@@ -11,10 +11,10 @@
     "drawer",
     "dropdown-menu",
     "label",
-    "Jbmanllr/systheme/action-bar",
-    "Jbmanllr/systheme/adaptive",
-    "Jbmanllr/systheme/menu-list",
-    "Jbmanllr/systheme/use-adaptive-overlay"
+    "Jbmanllr/shadcn-extended/action-bar",
+    "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/menu-list",
+    "Jbmanllr/shadcn-extended/use-adaptive-overlay"
   ],
   "files": [
     {

@@ -9,11 +9,11 @@ description: Use the shadcn CLI, shadcn mcp server, /llms.txt, /llms-full.txt, a
 
 Every registry item (`/r/<name>.json`) is published as static JSON with CORS enabled:
 
-| Mode                      | Command Format                                              | When to Use                                                                                                                      |
-| ------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Hosted URL (Default)**  | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json` | Zero-config installs without editing `components.json`                                                                           |
-| **`@systheme` Namespace** | `pnpm dlx shadcn@latest add @systheme/<item>`               | Projects with `"@systheme"` registered in `components.json`                                                                      |
-| **GitHub Fallback**       | `pnpm dlx shadcn@latest add <owner>/<repo>/<item>`          | Direct [GitHub repository](https://github.com/Jbmanllr/systheme/blob/main/registry.json) manifest installs without a hosted site |
+| Mode                      | Command Format                                              | When to Use                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hosted URL (Default)**  | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json` | Zero-config installs without editing `components.json`                                                                                  |
+| **`@systheme` Namespace** | `pnpm dlx shadcn@latest add @systheme/<item>`               | Projects with `"@systheme"` registered in `components.json`                                                                             |
+| **GitHub Fallback**       | `pnpm dlx shadcn@latest add <owner>/<repo>/<item>`          | Direct [GitHub repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json) manifest installs without a hosted site |
 
 ## `shadcn mcp` Configuration
 

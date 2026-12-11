@@ -182,7 +182,7 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
     const uiItem = {
       name: "sample-shell",
       type: "registry:ui",
-      registryDependencies: ["Jbmanllr/systheme/adaptive-overlay-css"],
+      registryDependencies: ["Jbmanllr/shadcn-extended/adaptive-overlay-css"],
       files: [
         {
           path: "registry/shadcn/ui/overlays/sample-shell.tsx",
@@ -206,7 +206,9 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
         {
           name: "bad-lib",
           type: "registry:lib",
-          registryDependencies: ["Jbmanllr/systheme/adaptive-overlay-css"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/adaptive-overlay-css",
+          ],
           files: [
             {
               path: "registry/core/lib/bad-lib.ts",
@@ -217,7 +219,9 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
         {
           name: "bad-hook",
           type: "registry:hook",
-          registryDependencies: ["Jbmanllr/systheme/adaptive-overlay-css"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/adaptive-overlay-css",
+          ],
           files: [
             {
               path: "registry/core/hooks/bad-hook.ts",
@@ -246,7 +250,10 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
           name: "bad-style",
           type: "registry:style",
           dependencies: ["react"],
-          registryDependencies: ["drawer", "Jbmanllr/systheme/sample-shell"],
+          registryDependencies: [
+            "drawer",
+            "Jbmanllr/shadcn-extended/sample-shell",
+          ],
           css: { "[data-x]": { display: "none" } },
         },
         uiItem,
@@ -304,7 +311,7 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
 
     // drawer-keyboard-shell depends on adaptive-overlay-css and keeps ONLY Drawer ending-style CSS
     expect(drawerKeyboardShellManifest.registryDependencies).toContain(
-      "Jbmanllr/systheme/adaptive-overlay-css",
+      "Jbmanllr/shadcn-extended/adaptive-overlay-css",
     )
     expect(
       Object.keys(
@@ -408,7 +415,7 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
         ...drawerKeyboardShellManifest,
         registryDependencies: [
           "drawer",
-          "Jbmanllr/systheme/runtime-primitives",
+          "Jbmanllr/shadcn-extended/runtime-primitives",
         ],
       },
     })
@@ -475,7 +482,7 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
     pollutedMap.set("adaptive-overlay-css", {
       ...(itemsByName.get("adaptive-overlay-css") as Record<string, unknown>),
       dependencies: ["react", "@base-ui/react"],
-      registryDependencies: ["drawer", "Jbmanllr/systheme/drilldown"],
+      registryDependencies: ["drawer", "Jbmanllr/shadcn-extended/drilldown"],
     })
     const capErrors = validateCapabilityIsolation(pollutedMap, {
       rootDir: ROOT_DIR,

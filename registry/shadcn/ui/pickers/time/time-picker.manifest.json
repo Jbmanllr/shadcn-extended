@@ -5,8 +5,8 @@
   "description": "Standalone static Wall Time picker (\"HH:mm\" | \"HH:mm:ss\" | null) with host Popover and inline TimePickerPanel, all four Time Views (Columns, Slots, List, and contextual Input), Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Breakpoint-adaptation, Tabs, or date-library dependencies.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/time-picker-base"
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-picker-base"
   ],
   "files": [
     {

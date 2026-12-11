@@ -10,11 +10,11 @@
     "drawer",
     "navigation-menu",
     "toggle-group",
-    "Jbmanllr/systheme/adaptive",
-    "Jbmanllr/systheme/bar-retraction-lock-context",
-    "Jbmanllr/systheme/nav-list",
-    "Jbmanllr/systheme/navbar",
-    "Jbmanllr/systheme/use-adaptive-overlay"
+    "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/nav-list",
+    "Jbmanllr/shadcn-extended/navbar",
+    "Jbmanllr/shadcn-extended/use-adaptive-overlay"
   ],
   "files": [
     {

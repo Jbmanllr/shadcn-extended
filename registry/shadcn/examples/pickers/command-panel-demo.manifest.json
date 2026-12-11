@@ -4,7 +4,7 @@
   "title": "Command Panel Demo",
   "description": "Runnable demo showcasing standalone embedded CommandPanel with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
   "dependencies": ["lucide-react"],
-  "registryDependencies": ["button", "Jbmanllr/systheme/command-panel"],
+  "registryDependencies": ["button", "Jbmanllr/shadcn-extended/command-panel"],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/command-panel-demo.tsx",

@@ -12,8 +12,8 @@
   "registryDependencies": [
     "button",
     "calendar",
-    "Jbmanllr/systheme/calendar-date-helpers",
-    "Jbmanllr/systheme/react-utils"
+    "Jbmanllr/shadcn-extended/calendar-date-helpers",
+    "Jbmanllr/shadcn-extended/react-utils"
   ],
   "files": [
     {

@@ -4,7 +4,7 @@
   "title": "Calendar Date Helpers",
   "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
   "dependencies": ["@systheme/time@^0.1.0", "react-day-picker@^10.0.0"],
-  "registryDependencies": ["Jbmanllr/systheme/runtime-primitives"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/runtime-primitives"],
   "files": [
     {
       "path": "registry/core/lib/pickers/calendar-date-helpers.ts",

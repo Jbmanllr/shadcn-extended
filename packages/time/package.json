@@ -5,10 +5,10 @@
   "license": "MIT",
   "author": "Jean-Baptiste Manillier",
   "description": "Zero-dependency, pure TypeScript wall-time, time-range, formatting, and DST disambiguation engines for Systheme.",
-  "homepage": "https://github.com/Jbmanllr/systheme/tree/main/packages/time",
+  "homepage": "https://github.com/Jbmanllr/shadcn-extended/tree/main/packages/time",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Jbmanllr/systheme.git",
+    "url": "https://github.com/Jbmanllr/shadcn-extended.git",
     "directory": "packages/time"
   },
   "publishConfig": {

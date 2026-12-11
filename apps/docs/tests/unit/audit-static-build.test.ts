@@ -153,7 +153,7 @@ describe("audit-static-build", () => {
       path.join(clientDir, "registry.json"),
       JSON.stringify({
         name: "systheme",
-        homepage: "https://github.com/Jbmanllr/systheme/tree/main",
+        homepage: "https://github.com/Jbmanllr/shadcn-extended/tree/main",
         items: [],
       }),
     )
@@ -162,8 +162,8 @@ describe("audit-static-build", () => {
       JSON.stringify({
         name: "adaptive-dialog",
         registryDependencies: [
-          "Jbmanllr/shadcn-extended/responsive-overlay",
-          "Jbmanllr/systheme/responsive-engine",
+          "Jbmanllr/systheme/responsive-overlay",
+          "Jbmanllr/shadcn-extended/responsive-engine",
         ],
       }),
     )
@@ -180,13 +180,8 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("byte-identical"))).toBe(true)
     expect(
       result.errors.some(
-        (e) => e.includes("/registry.json") && e.includes("Jbmanllr/systheme/"),
-      ),
-    ).toBe(true)
-    expect(
-      result.errors.some(
         (e) =>
-          e.includes("/r/adaptive-dialog.json") &&
+          e.includes("/registry.json") &&
           e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(true)
@@ -197,25 +192,32 @@ describe("audit-static-build", () => {
           e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
+    expect(
+      result.errors.some(
+        (e) =>
+          e.includes("/r/adaptive-dialog.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
+      ),
+    ).toBe(true)
   })
 
   it("rejects legacy GitHub prefix unconditionally and non-link new CLI leaks in hosted Markdown and LLM outputs while allowing github.com repo links", () => {
     const clientDir = createValidStaticClientFixture()
     fs.appendFileSync(
       path.join(clientDir, "llms.txt"),
-      "\n- Legacy link: https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md\n",
+      "\n- Legacy link: https://github.com/Jbmanllr/systheme/blob/main/GLOSSARY.md\n",
     )
     fs.appendFileSync(
       path.join(clientDir, "llms-full.txt"),
-      "\n```bash\npnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog\n```\n",
+      "\n```bash\npnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive-dialog\n```\n",
     )
     fs.appendFileSync(
       path.join(clientDir, "docs.md"),
-      "\nLegacy: Jbmanllr/shadcn-extended/responsive-dialog\n",
+      "\nLegacy: Jbmanllr/systheme/responsive-dialog\n",
     )
     fs.appendFileSync(
       path.join(clientDir, "docs", "components", "adaptive-dialog.md"),
-      "\nCLI leak: pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog-demo\n",
+      "\nCLI leak: pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive-dialog-demo\n",
     )
 
     const result = auditStaticBuild({
@@ -229,24 +231,25 @@ describe("audit-static-build", () => {
     expect(result.ok).toBe(false)
     expect(
       result.errors.some(
-        (e) =>
-          e.includes("/llms.txt") && e.includes("Jbmanllr/shadcn-extended/"),
+        (e) => e.includes("/llms.txt") && e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
     expect(
       result.errors.some(
-        (e) => e.includes("/llms.txt") && e.includes("Jbmanllr/systheme/"),
+        (e) =>
+          e.includes("/llms.txt") && e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(false)
     expect(
       result.errors.some(
-        (e) => e.includes("/llms-full.txt") && e.includes("Jbmanllr/systheme/"),
+        (e) =>
+          e.includes("/llms-full.txt") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(true)
     expect(
       result.errors.some(
-        (e) =>
-          e.includes("/docs.md") && e.includes("Jbmanllr/shadcn-extended/"),
+        (e) => e.includes("/docs.md") && e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
     expect(result.errors.filter((e) => e.includes("/docs.md")).length).toBe(1)
@@ -254,7 +257,7 @@ describe("audit-static-build", () => {
       result.errors.some(
         (e) =>
           e.includes("/docs/components/adaptive-dialog.md") &&
-          e.includes("Jbmanllr/systheme/"),
+          e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(true)
   })
@@ -268,7 +271,7 @@ describe("audit-static-build", () => {
           id: "docs/adaptive-dialog",
           url: "/docs/components/adaptive-dialog",
           content:
-            "See https://github.com/Jbmanllr/systheme/blob/main/README.md for source.",
+            "See https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md for source.",
         },
       ]),
     )
@@ -291,7 +294,7 @@ describe("audit-static-build", () => {
           id: "docs/legacy",
           url: "/docs/legacy",
           content:
-            "See https://github.com/Jbmanllr/systheme/blob/main/README.md and https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md",
+            "See https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md and https://github.com/Jbmanllr/systheme/blob/main/GLOSSARY.md",
         },
       ]),
     )
@@ -307,14 +310,14 @@ describe("audit-static-build", () => {
     expect(
       legacyLeakResult.errors.some(
         (e) =>
-          e.includes("/api/search.json") &&
-          e.includes("Jbmanllr/shadcn-extended/"),
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(true)
     expect(
       legacyLeakResult.errors.some(
         (e) =>
-          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(false)
 
@@ -326,7 +329,7 @@ describe("audit-static-build", () => {
           id: "docs/cli-leak",
           url: "/docs/cli-leak",
           content:
-            "See https://github.com/Jbmanllr/systheme/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/systheme/adaptive-dialog",
+            "See https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md or run pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive-dialog",
         },
       ]),
     )
@@ -342,14 +345,14 @@ describe("audit-static-build", () => {
     expect(
       cliLeakResult.errors.some(
         (e) =>
-          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
+          e.includes("/api/search.json") &&
+          e.includes("Jbmanllr/shadcn-extended/"),
       ),
     ).toBe(true)
     expect(
       cliLeakResult.errors.some(
         (e) =>
-          e.includes("/api/search.json") &&
-          e.includes("Jbmanllr/shadcn-extended/"),
+          e.includes("/api/search.json") && e.includes("Jbmanllr/systheme/"),
       ),
     ).toBe(false)
   })

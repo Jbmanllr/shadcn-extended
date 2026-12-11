@@ -495,7 +495,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         item: {
           name: "core-hook",
           type: "registry:hook",
-          registryDependencies: ["dialog", "Jbmanllr/systheme/shadcn-comp"],
+          registryDependencies: [
+            "dialog",
+            "Jbmanllr/shadcn-extended/shadcn-comp",
+          ],
           files: [
             {
               path: "registry/core/hooks/core-hook.ts",
@@ -510,8 +513,8 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
           name: "shadcn-comp",
           type: "registry:ui",
           registryDependencies: [
-            "Jbmanllr/systheme/core-hook",
-            "Jbmanllr/systheme/tw-comp",
+            "Jbmanllr/shadcn-extended/core-hook",
+            "Jbmanllr/shadcn-extended/tw-comp",
           ],
           files: [
             {
@@ -527,7 +530,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         item: {
           name: "tw-comp",
           type: "registry:ui",
-          registryDependencies: ["Jbmanllr/systheme/core-hook"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/core-hook"],
           files: [
             {
               path: "registry/tailwind/ui/overlays/tw-comp.tsx",
@@ -862,7 +865,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         type: "registry:ui",
         dependencies: ["cn"],
         registryDependencies: [
-          "Jbmanllr/systheme/use-input-capability",
+          "Jbmanllr/shadcn-extended/use-input-capability",
           "dialog",
           "drawer",
         ],
@@ -873,8 +876,8 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         type: "registry:ui",
         dependencies: ["@base-ui/react"],
         registryDependencies: [
-          "Jbmanllr/systheme/responsive-engine",
-          "Jbmanllr/systheme/use-responsive-surface",
+          "Jbmanllr/shadcn-extended/responsive-engine",
+          "Jbmanllr/shadcn-extended/use-responsive-surface",
           "sheet",
         ],
         files: [],
@@ -883,7 +886,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         name: "use-staged-value",
         type: "registry:hook",
         dependencies: ["cn", "@base-ui/react"],
-        registryDependencies: ["drawer", "Jbmanllr/systheme/react-utils"],
+        registryDependencies: [
+          "drawer",
+          "Jbmanllr/shadcn-extended/react-utils",
+        ],
         files: [],
       },
     ]

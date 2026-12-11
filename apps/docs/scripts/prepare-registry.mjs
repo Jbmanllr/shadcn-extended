@@ -31,7 +31,7 @@ const VALID_PRIMARY_CATEGORIES = new Set([
   "pickers",
 ])
 
-const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 const VALID_NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
 
 function assertValidRegistryDepPrefix(prefix, addressing) {

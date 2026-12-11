@@ -10,13 +10,13 @@
     "react-day-picker@^10.0.0"
   ],
   "registryDependencies": [
-    "Jbmanllr/systheme/calendar-adapter",
-    "Jbmanllr/systheme/calendar-date-helpers",
-    "Jbmanllr/systheme/picker-shell",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/time-picker-base"
+    "Jbmanllr/shadcn-extended/calendar-adapter",
+    "Jbmanllr/shadcn-extended/calendar-date-helpers",
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-picker-base"
   ],
   "files": [
     {

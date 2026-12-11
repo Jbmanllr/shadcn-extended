@@ -85,9 +85,9 @@ describe("NavList unit contracts", () => {
         "button",
         "drawer",
         "navigation-menu",
-        "Jbmanllr/systheme/drilldown",
-        "Jbmanllr/systheme/use-drilldown",
-        "Jbmanllr/systheme/react-utils",
+        "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/use-drilldown",
+        "Jbmanllr/shadcn-extended/react-utils",
       ]),
     )
   })
@@ -279,10 +279,10 @@ describe("NavList unit contracts", () => {
         "drawer",
         "navigation-menu",
         "toggle-group",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/nav-list",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-drilldown",
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/nav-list",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+        "Jbmanllr/shadcn-extended/use-drilldown",
       ]),
     )
 

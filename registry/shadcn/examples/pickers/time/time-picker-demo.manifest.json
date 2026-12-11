@@ -4,7 +4,11 @@
   "title": "Time Picker Demo",
   "description": "Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.",
   "dependencies": ["@base-ui/react", "@systheme/time@^0.1.0", "lucide-react"],
-  "registryDependencies": ["button", "field", "Jbmanllr/systheme/time-picker"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/shadcn-extended/time-picker"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",

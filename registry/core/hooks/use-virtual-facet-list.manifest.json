@@ -5,8 +5,8 @@
   "description": "Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/facet-items",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/facet-items",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {
