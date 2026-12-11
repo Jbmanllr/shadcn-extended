@@ -109,6 +109,10 @@ describe("Registry documentation & metadata coverage", () => {
       .filter((item) => item.type === "registry:hook")
       .map((item) => String(item.name))
       .sort((a, b) => a.localeCompare(b, "en"))
+    const styleNames = registry.items
+      .filter((item) => item.type === "registry:style")
+      .map((item) => String(item.name))
+      .sort((a, b) => a.localeCompare(b, "en"))
     const demoNames = registry.items
       .filter((item) => item.type === "registry:component")
       .map((item) => String(item.name))
@@ -116,6 +120,7 @@ describe("Registry documentation & metadata coverage", () => {
 
     expect(publicUiNames.length).toBeGreaterThan(0)
     expect(publicHookNames.length).toBeGreaterThan(0)
+    expect(styleNames).toContain("adaptive-overlay-css")
     expect(demoNames.length).toBeGreaterThan(0)
 
     // Dynamic catalog counts in README.md and public/llms.txt
@@ -198,10 +203,15 @@ describe("Registry documentation & metadata coverage", () => {
     )
     expect(mdxErrors).toEqual([])
 
-    // Every public registry:hook is indexed in README.md
+    // Every public registry:hook and registry:style is indexed in README.md
     for (const hookName of publicHookNames) {
       expect(readmeContent, `README.md missing hook ${hookName}`).toContain(
         hookName,
+      )
+    }
+    for (const styleName of styleNames) {
+      expect(readmeContent, `README.md missing style ${styleName}`).toContain(
+        styleName,
       )
     }
 

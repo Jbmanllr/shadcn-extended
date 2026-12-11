@@ -1589,6 +1589,26 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   ) {
     pkgs.add("@systheme/use-adaptive-overlay")
   }
+  const hasStockDialogOrSheet = someResolvedPair(
+    resolved,
+    (pair) => pair.container.id === "dialog" || pair.container.id === "sheet",
+  )
+  const hasTransitiveOverlayCss = someResolvedPair(
+    resolved,
+    (pair) =>
+      pair.container.id === "drawer-keyboard-shell" ||
+      pair.container.id === "alert-drawer",
+  )
+  const activeTransitionCount = BUILDER_BREAKPOINTS.filter(
+    (bp) => resolved[bp].isTransition && resolved[bp].effectivePair !== null,
+  ).length
+  if (
+    hasStockDialogOrSheet &&
+    activeTransitionCount > 1 &&
+    !hasTransitiveOverlayCss
+  ) {
+    pkgs.add("@systheme/adaptive-overlay-css")
+  }
   if (someResolvedPair(resolved, pairUsesDrilldown)) {
     pkgs.add("@systheme/use-drilldown")
   }

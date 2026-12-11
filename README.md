@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 70 registry items across Tiers 1–3: 15 public UI components, 13 public hooks, and 15 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 70 registry items across Tiers 1–3: 15 public UI components, 13 public hooks, 1 opt-in functional style (`adaptive-overlay-css`), and 15 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -60,6 +60,10 @@ pnpm dev
 - `use-scroll-state` (Tier 3)
 - `use-nav-indicator` (Tier 3)
 - `use-virtual-keyboard` (Tier 3)
+
+### Opt-in Functional Styles (1 style)
+
+- `adaptive-overlay-css` (Tier 1) — zero-JS functional overlay CSS for stock `Dialog`/`Sheet` compositions without `DrawerKeyboardShell` (pulled transitively by `drawer-keyboard-shell`)
 
 ## Documentation & Agent Discovery
 

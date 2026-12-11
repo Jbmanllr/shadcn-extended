@@ -66,6 +66,16 @@ When working offline from the hosted site or targeting the [Systheme GitHub repo
 pnpm dlx shadcn@latest add <owner>/<repo>/action-bar
 ```
 
+## Opt-in Overlay CSS (`adaptive-overlay-css`)
+
+`<Adaptive>` and `useAdaptiveOverlay()` live in Systheme's style-agnostic core layer and emit **0 B** of CSS. When you compose unmodified stock `Dialog` or `Sheet` overlays across **Breakpoints** (for example `Dialog` ↔ `Sheet` or `Sheet` ↔ inline) or render non-modal `Dialog`/`Sheet` overlays **without** installing `DrawerKeyboardShell`, install `adaptive-overlay-css`:
+
+<InstallTabs name="adaptive-overlay-css" />
+
+`adaptive-overlay-css` is a zero-file, zero-runtime-JS `registry:style` item (0 B React, 0 B stock `Drawer`) that adds only the four functional overlay CSS rule groups: `[data-adaptive-swapped]` enter-animation suppression during live **Surface Swaps**, non-modal `:has(~ ...[data-non-modal])` backdrop hiding, coarse-pointer `44×44 px` close-button hit targets, and `prefers-reduced-motion` `Dialog` overlay suppression.
+
+If your project already installs `drawer-keyboard-shell` (or `alert-drawer`, which depends on `drawer-keyboard-shell`), `adaptive-overlay-css` installs automatically via `registryDependencies`—no separate install step is required.
+
 ## Next.js App Router & React Server Components
 
 Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`, `CommandPanel`, `FacetedFilter`, `TimePicker`, `TimeRangePicker`, `DateTimePicker`, `Navbar`, `ScrollProgress`) and hooks declare `"use client"` and use React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with deterministic SSR snapshots (`ssrBreakpoint` and `ssrInputCapability`), hydrating cleanly with **zero hydration mismatch warnings** across mobile, desktop, and touch-tablet viewports. Pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.

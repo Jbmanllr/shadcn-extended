@@ -22,6 +22,7 @@ status: new
 ### Avoid when
 
 - You need a destructive non-dismissible confirmation prompt that blocks swipe and outside clicks—use `AlertDrawer` instead.
+- You compose stock `Dialog` or `Sheet` overlays without a mobile **Drawer** form—install the zero-JS `adaptive-overlay-css` style item directly instead of pulling `DrawerKeyboardShell` and stock `Drawer`.
 - You have a simple drawer with no text inputs and no overlay CSS needs—unmodified stock `DrawerContent` is sufficient on its own.
 
 ## Installation
@@ -32,7 +33,7 @@ status: new
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - Wraps unmodified stock `@/components/ui/drawer` (`ADR-0002` Exception #5) with zero stock `Sheet`, `Dialog`, or icon-library dependencies.
-- Automatically installs the Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property CSS rule so closing drawers never stall on `[interpolate-size:allow-keywords]`.
+- Automatically installs the `Drawer`-specific Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property CSS rule so closing drawers never stall on `[interpolate-size:allow-keywords]`, and declares `adaptive-overlay-css` as a transitive registry dependency so shared `Dialog`/`Sheet`/`[data-adaptive-swapped]` functional overlay CSS installs automatically with zero duplicate rules.
 
 Add `viewport-fit=cover` to your viewport meta tag so `env(safe-area-inset-bottom)` activates on notched devices:
 
