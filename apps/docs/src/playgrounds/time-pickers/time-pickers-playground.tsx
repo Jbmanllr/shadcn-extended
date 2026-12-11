@@ -21,7 +21,7 @@ import type {
   CompiledBreakpointTable,
 } from "@/lib/responsive-engine"
 
-import { OptionGroup, type OptionGroupItem } from "./option-group"
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 import {
   AdaptiveDrawerCompositionSection,
   type VirtualKeyboardInsetChoice,

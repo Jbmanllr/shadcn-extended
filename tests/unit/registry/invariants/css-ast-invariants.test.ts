@@ -330,6 +330,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         docsDir,
         "src",
         "playgrounds",
+        "time-pickers",
         "time-pickers-playground.tsx",
       )
       const eslint = new ESLint({ cwd: docsDir })
