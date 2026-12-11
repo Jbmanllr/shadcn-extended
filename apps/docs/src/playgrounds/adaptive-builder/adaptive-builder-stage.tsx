@@ -60,7 +60,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { MenuItem } from "@/components/ui/menu-list"
+import { MenuItem, MenuList } from "@/components/ui/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -80,6 +80,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Sheet,
   SheetClose,
@@ -118,13 +126,18 @@ import {
   pairUsesDrilldown,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
+  resolvePersistentTriggerHost,
   type AdaptiveBuilderConfig,
   type BuilderContainerId,
   type BuilderContentId,
   type EffectiveBuilderPair,
+  type PersistentTriggerHostKind,
+  type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 import {
   BreakpointSwapper,
+  FRAMEWORK_OPTIONS,
+  FRAMEWORK_SELECT_ITEMS,
   getContentHeaderCopy,
   getStagedSummaryForContent,
   INITIAL_STUDIO_DATE,
@@ -169,6 +182,9 @@ interface OverlayShellOverrides {
   readonly triggerChildren?: ReactNode | undefined
   readonly bodyOverride?: ReactNode | undefined
   readonly hideFooter?: boolean | undefined
+  readonly hideTrigger?: boolean | undefined
+  readonly titleOverride?: string | undefined
+  readonly descriptionOverride?: string | undefined
 }
 
 function renderOverlayShell(
@@ -181,7 +197,16 @@ function renderOverlayShell(
   const rootProps = resolveDrilldownRootProps(pair, ctx)
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
   const contentProps = syncOverlay ? activeOverlay.content : {}
-  const headerCopy = getContentHeaderCopy(content.id)
+  const baseHeaderCopy = getContentHeaderCopy(content.id)
+  const headerCopy = {
+    ...baseHeaderCopy,
+    ...(overrides.titleOverride !== undefined
+      ? { title: overrides.titleOverride }
+      : {}),
+    ...(overrides.descriptionOverride !== undefined
+      ? { description: overrides.descriptionOverride }
+      : {}),
+  }
   const isCalendar =
     content.id === "calendar" || content.id === "calendar-range"
   const isFormLike = content.id === "form" || content.id === "drilldown"
@@ -265,7 +290,8 @@ function renderOverlayShell(
   }
 
   const wrapHost = (shell: ReactNode): ReactNode => {
-    if (overrides.triggerChildren !== undefined) return shell
+    if (overrides.triggerChildren !== undefined || overrides.hideTrigger)
+      return shell
     if (content.id === "bulk-actions") {
       return (
         <div className="flex w-full flex-col items-center gap-3">
@@ -337,9 +363,11 @@ function renderOverlayShell(
           swipeDirection={edgeToSwipeDirection(edge)}
           showSwipeHandle={container.showSwipeHandle ?? true}
         >
-          <DrawerTrigger {...triggerProps} render={triggerRender}>
-            {makeTriggerLabel(isKb ? `${edge} KB Drawer` : `${edge} Drawer`)}
-          </DrawerTrigger>
+          {overrides.hideTrigger ? null : (
+            <DrawerTrigger {...triggerProps} render={triggerRender}>
+              {makeTriggerLabel(isKb ? `${edge} KB Drawer` : `${edge} Drawer`)}
+            </DrawerTrigger>
+          )}
           {isKb ? (
             <DrawerKeyboardShell {...contentProps} edge={edge}>
               {inner}
@@ -360,9 +388,11 @@ function renderOverlayShell(
       )
       return wrapHost(
         <Sheet {...rootProps}>
-          <SheetTrigger {...triggerProps} render={triggerRender}>
-            {makeTriggerLabel(`${side} Sheet`)}
-          </SheetTrigger>
+          {overrides.hideTrigger ? null : (
+            <SheetTrigger {...triggerProps} render={triggerRender}>
+              {makeTriggerLabel(`${side} Sheet`)}
+            </SheetTrigger>
+          )}
           <SheetContent
             {...contentProps}
             side={side}
@@ -387,9 +417,11 @@ function renderOverlayShell(
         (pair.staged || isConfirm || isFormLike || showFooterClose)
       return wrapHost(
         <Dialog {...rootProps}>
-          <DialogTrigger {...triggerProps} render={triggerRender}>
-            {makeTriggerLabel("Dialog")}
-          </DialogTrigger>
+          {overrides.hideTrigger ? null : (
+            <DialogTrigger {...triggerProps} render={triggerRender}>
+              {makeTriggerLabel("Dialog")}
+            </DialogTrigger>
+          )}
           <DialogContent
             {...contentProps}
             showCloseButton={container.showCloseButton ?? true}
@@ -809,6 +841,276 @@ interface AdaptiveBuilderInnerStageProps {
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
+const STUDIO_MENUBAR_SECONDARY_MENUS = [
+  { id: "edit", label: "Edit", items: ["Undo", "Redo"] },
+  { id: "view", label: "View", items: ["Zoom in", "Reset zoom"] },
+] as const
+
+function renderPersistentTriggerHostStage({
+  hostKind,
+  resolved,
+  activePair,
+  stageCtx,
+}: {
+  readonly hostKind: PersistentTriggerHostKind
+  readonly resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>
+  readonly activePair: EffectiveBuilderPair | null
+  readonly stageCtx: StageRenderContext
+}): ReactNode {
+  const { contentCtx, activeOverlay } = stageCtx
+  const isWithdrawing = activeOverlay.swapPhase === "withdrawing"
+
+  if (hostKind === "menubar") {
+    const isMenubarActive =
+      !isWithdrawing && activePair?.container.id === "menubar"
+    const activeSlot = activeOverlay.activeTriggerId ?? "file"
+    const activeMenuMeta = STUDIO_MENUBAR_SECONDARY_MENUS.find(
+      (menu) => menu.id === activeSlot,
+    )
+
+    const buildMenuBranchProps = (
+      renderNative: (pair: EffectiveBuilderPair) => ReactNode,
+    ): Partial<Record<Breakpoint, ReactNode>> => {
+      const branches: Partial<Record<Breakpoint, ReactNode>> = {}
+      for (const bp of BUILDER_BREAKPOINTS) {
+        const tier = resolved[bp]
+        if (!tier.isTransition) continue
+        branches[bp] =
+          tier.effectivePair?.container.id === "menubar"
+            ? renderNative(tier.effectivePair)
+            : null
+      }
+      return branches
+    }
+
+    const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+    for (const bp of BUILDER_BREAKPOINTS) {
+      const tier = resolved[bp]
+      if (!tier.isTransition) continue
+      const pair = tier.effectivePair
+      if (pair === null || pair.container.id === "menubar") {
+        adaptedBranches[bp] = null
+        continue
+      }
+      const subMode = pair.content.menuSubMode ?? "drilldown"
+      const bodyOverride =
+        activeMenuMeta !== undefined ? (
+          <div className="flex flex-col gap-2 py-1">
+            <MenuList subMode={subMode} onClose={contentCtx.onCloseOverlay}>
+              {activeMenuMeta.items.map((label) => (
+                <MenuItem
+                  key={label}
+                  onClick={() => contentCtx.patch({ lastMenuAction: label })}
+                >
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuList>
+            <BreakpointSwapper ctx={contentCtx} />
+          </div>
+        ) : undefined
+      adaptedBranches[bp] = renderOverlayShell(pair, stageCtx, {
+        hideTrigger: true,
+        titleOverride: activeMenuMeta?.label ?? "File",
+        descriptionOverride:
+          activeMenuMeta !== undefined
+            ? `${activeMenuMeta.label} actions synced with stock Menubar.`
+            : "File actions synced with stock Menubar.",
+        bodyOverride,
+      })
+    }
+
+    return (
+      <StageBadgeFrame badge={menuStatusLabel(contentCtx)}>
+        <Menubar>
+          <MenubarMenu
+            {...activeOverlay.getNativeRootProps({
+              slotId: "file",
+              active: isMenubarActive,
+            })}
+          >
+            <MenubarTrigger>File</MenubarTrigger>
+            <Adaptive
+              overlay={activeOverlay}
+              {...buildMenuBranchProps(() => (
+                <MenubarContent {...activeOverlay.content} className="w-56">
+                  <SharedMenuItems ctx={contentCtx} />
+                </MenubarContent>
+              ))}
+            />
+          </MenubarMenu>
+          {STUDIO_MENUBAR_SECONDARY_MENUS.map((menu) => (
+            <MenubarMenu
+              key={menu.id}
+              {...activeOverlay.getNativeRootProps({
+                slotId: menu.id,
+                active: isMenubarActive,
+              })}
+            >
+              <MenubarTrigger>{menu.label}</MenubarTrigger>
+              <Adaptive
+                overlay={activeOverlay}
+                {...buildMenuBranchProps(() => (
+                  <MenubarContent {...activeOverlay.content} className="w-44">
+                    {menu.items.map((label) => (
+                      <MenuItem
+                        key={label}
+                        onClick={() =>
+                          contentCtx.patch({ lastMenuAction: label })
+                        }
+                      >
+                        {label}
+                      </MenuItem>
+                    ))}
+                  </MenubarContent>
+                ))}
+              />
+            </MenubarMenu>
+          ))}
+        </Menubar>
+        <Adaptive overlay={activeOverlay} {...adaptedBranches} />
+      </StageBadgeFrame>
+    )
+  }
+
+  if (hostKind === "context-menu") {
+    const isContextActive =
+      !isWithdrawing && activePair?.container.id === "context-menu"
+    const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+    const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+    for (const bp of BUILDER_BREAKPOINTS) {
+      const tier = resolved[bp]
+      if (!tier.isTransition) continue
+      const pair = tier.effectivePair
+      if (pair === null) {
+        nativeBranches[bp] = null
+        adaptedBranches[bp] = null
+      } else if (pair.container.id === "context-menu") {
+        nativeBranches[bp] = (
+          <ContextMenuContent {...activeOverlay.content} className="w-56">
+            <SharedMenuItems ctx={contentCtx} />
+          </ContextMenuContent>
+        )
+        adaptedBranches[bp] = null
+      } else {
+        nativeBranches[bp] = null
+        adaptedBranches[bp] = renderOverlayShell(pair, stageCtx, {
+          hideTrigger: true,
+        })
+      }
+    }
+
+    return (
+      <StageBadgeFrame badge={menuStatusLabel(contentCtx)}>
+        <ContextMenu
+          {...activeOverlay.getNativeRootProps({ active: isContextActive })}
+        >
+          <ContextMenuTrigger>
+            <div className="flex h-28 w-64 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-3 text-center text-xs font-medium text-muted-foreground">
+              Right-click or long-press here
+            </div>
+          </ContextMenuTrigger>
+          <Adaptive overlay={activeOverlay} {...nativeBranches} />
+        </ContextMenu>
+        <Adaptive overlay={activeOverlay} {...adaptedBranches} />
+      </StageBadgeFrame>
+    )
+  }
+
+  // Persistent stock Select host
+  const isNativeSelectActive =
+    !isWithdrawing && activePair?.usesNativePopup === true
+  const ctrl = contentCtx.staged.framework
+  const activeStaged = activePair?.staged ?? false
+  const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+  const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+  for (const bp of BUILDER_BREAKPOINTS) {
+    const tier = resolved[bp]
+    if (!tier.isTransition) continue
+    const pair = tier.effectivePair
+    if (pair === null) {
+      nativeBranches[bp] = null
+      adaptedBranches[bp] = null
+    } else if (pair.usesNativePopup) {
+      nativeBranches[bp] = (
+        <SelectContent
+          {...activeOverlay.content}
+          side={pair.container.edge ?? "bottom"}
+          align={pair.container.align ?? "start"}
+        >
+          <SelectGroup>
+            {FRAMEWORK_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+          {pair.staged ? (
+            <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
+              <StagedActionButtons
+                onCancel={() => {
+                  ctrl.discard()
+                  activeOverlay.close()
+                }}
+                onApply={() => {
+                  ctrl.commit()
+                  activeOverlay.close()
+                }}
+              />
+            </div>
+          ) : null}
+        </SelectContent>
+      )
+      adaptedBranches[bp] = null
+    } else {
+      nativeBranches[bp] = null
+      adaptedBranches[bp] = renderOverlayShell(pair, stageCtx, {
+        hideTrigger: true,
+      })
+    }
+  }
+
+  const nativeSelectRootProps = activeOverlay.getNativeRootProps({
+    active: isNativeSelectActive,
+    onOpenChange: activeStaged
+      ? (nextOpen, details) => {
+          if (!nextOpen && details.reason === "item-press") {
+            details.cancel()
+          }
+        }
+      : undefined,
+  })
+
+  return (
+    <div className="flex w-full max-w-xs flex-col gap-2">
+      <Select
+        {...nativeSelectRootProps}
+        items={FRAMEWORK_SELECT_ITEMS}
+        value={
+          (activeStaged ? ctrl.draft : ctrl.committed) ?? FRAMEWORK_OPTIONS[0]!
+        }
+        onValueChange={(next) => {
+          if (typeof next !== "string") return
+          if (activeStaged) ctrl.setDraft(next)
+          else ctrl.commit(next)
+        }}
+      >
+        <SelectTrigger aria-label="Target framework" className="w-full">
+          <SelectValue placeholder="Choose framework" />
+        </SelectTrigger>
+        <Adaptive overlay={activeOverlay} {...nativeBranches} />
+      </Select>
+      <Adaptive overlay={activeOverlay} {...adaptedBranches} />
+      <p className="text-xs text-muted-foreground">
+        Selected:{" "}
+        <span className="font-medium text-foreground">
+          {ctrl.committed ?? "None"}
+        </span>
+      </p>
+    </div>
+  )
+}
+
 function AdaptiveBuilderInnerStage({
   config,
   activeBreakpoint,
@@ -885,17 +1187,22 @@ function AdaptiveBuilderInnerStage({
     syncOverlay,
     externalStagedContentIds,
   }
-  const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const tier = resolved[bp]
-    if (!tier.isTransition) continue
-    branchProps[bp] =
-      tier.effectivePair === null
-        ? null
-        : renderTierPair(tier.effectivePair, stageCtx)
-  }
-
+  const persistentHost = useMemo(
+    () => resolvePersistentTriggerHost(config, resolved),
+    [config, resolved],
+  )
   const activePair = resolved[liveBreakpoint].effectivePair
+  const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
+  if (persistentHost === null) {
+    for (const bp of BUILDER_BREAKPOINTS) {
+      const tier = resolved[bp]
+      if (!tier.isTransition) continue
+      branchProps[bp] =
+        tier.effectivePair === null
+          ? null
+          : renderTierPair(tier.effectivePair, stageCtx)
+    }
+  }
   const drilldownPair =
     activePair !== null && pairUsesDrilldown(activePair)
       ? activePair
@@ -937,11 +1244,20 @@ function AdaptiveBuilderInnerStage({
       className="flex min-h-56 w-full flex-col items-center justify-center gap-4 p-5"
     >
       <div className="flex w-full items-center justify-center">
-        <Adaptive
-          key={syncOverlay ? "synced" : "stateless"}
-          overlay={syncOverlay ? activeOverlay : undefined}
-          {...branchProps}
-        />
+        {persistentHost !== null ? (
+          renderPersistentTriggerHostStage({
+            hostKind: persistentHost,
+            resolved,
+            activePair,
+            stageCtx,
+          })
+        ) : (
+          <Adaptive
+            key={syncOverlay ? "synced" : "stateless"}
+            overlay={syncOverlay ? activeOverlay : undefined}
+            {...branchProps}
+          />
+        )}
       </div>
       {activePair === null ? (
         <div className="rounded-lg border border-dashed border-border px-4 py-3 text-center text-xs text-muted-foreground">

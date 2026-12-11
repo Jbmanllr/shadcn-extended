@@ -1,6 +1,10 @@
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
+  buildPersistentOverlayHookExpr,
+  renderPersistentHostReturnLines,
+} from "./adaptive-builder-codegen-persistent"
+import {
   BUILDER_BREAKPOINTS,
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
@@ -9,6 +13,7 @@ import {
   pairUsesDrilldown,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
+  resolvePersistentTriggerHost,
   type AdaptiveBuilderConfig,
   type BuilderContainerAssignment,
   type BuilderContentId,
@@ -182,6 +187,7 @@ interface ValueBinding {
 
 interface CodegenContext {
   readonly syncOverlay: boolean
+  readonly overlayHookExpr?: string | undefined
   readonly imports: ImportCollector
   readonly stagedHookVars: ReadonlyMap<StagedStateKey, string>
   readonly stagedHookOrder: readonly StagedStateKey[]
@@ -1135,6 +1141,11 @@ function renderOverlayShellLines(
   pair: EffectiveBuilderPair,
   cid: GenericOverlayId,
   ctx: CodegenContext,
+  options?: {
+    readonly omitTrigger?: boolean | undefined
+    readonly titleOverride?: string | undefined
+    readonly bodyLinesOverride?: readonly string[] | undefined
+  },
 ): string[] {
   const { container, content } = pair
   if (
@@ -1144,7 +1155,20 @@ function renderOverlayShellLines(
     return renderPopoverCalendar(pair, ctx)
   }
 
-  const desc = describeOverlay(pair, cid, ctx)
+  const baseDesc = describeOverlay(pair, cid, ctx)
+  const desc: OverlayDesc =
+    options?.titleOverride !== undefined ||
+    options?.bodyLinesOverride !== undefined
+      ? {
+          ...baseDesc,
+          ...(options.titleOverride !== undefined
+            ? { title: options.titleOverride }
+            : {}),
+          ...(options.bodyLinesOverride !== undefined
+            ? { bodyLines: options.bodyLinesOverride }
+            : {}),
+        }
+      : baseDesc
   const bindDrill = pairUsesDrilldown(pair) && cid !== "hover-card"
   if (bindDrill) ctx.helpers.add("drilldown-hook")
 
@@ -1176,11 +1200,12 @@ function renderOverlayShellLines(
     const [pkg, P] = SHELL_PKG[cid]
     const isDrawer = pkg === "drawer"
     const isKb = cid === "drawer-keyboard-shell"
+    const omitTrigger = options?.omitTrigger === true
     uiP(
       ctx,
       pkg,
       P,
-      `. Description Header Title Trigger${isKb ? "" : " Content"}`,
+      `. Description Header Title${omitTrigger ? "" : " Trigger"}${isKb ? "" : " Content"}`,
     )
 
     const rootExtra = isDrawer
@@ -1234,9 +1259,13 @@ function renderOverlayShellLines(
 
     shell = [
       `<${P}${rootS}${rootExtra}>`,
-      `  <${P}Trigger${trigS} ${desc.triggerRender}>`,
-      `    ${desc.triggerLabel}`,
-      `  </${P}Trigger>`,
+      ...(omitTrigger
+        ? []
+        : [
+            `  <${P}Trigger${trigS} ${desc.triggerRender}>`,
+            `    ${desc.triggerLabel}`,
+            `  </${P}Trigger>`,
+          ]),
       `  <${cTag}${contS}${cExtra}>`,
       ...(cornerClose
         ? [
@@ -1449,7 +1478,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
 
   if (ctx.syncOverlay) {
     ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
-    let expr = "useAdaptiveOverlay()"
+    let expr = ctx.overlayHookExpr ?? "useAdaptiveOverlay()"
     for (const key of ctx.stagedHookOrder) {
       const sv = ctx.stagedHookVars.get(key)
       if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
@@ -1694,6 +1723,7 @@ export function generateAdaptiveRuntimeCode(
     (tier) => tier.isTransition,
   )
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
+  const persistentHost = resolvePersistentTriggerHost(config, resolved)
   const { stagedHookOrder, stagedHookVars } = collectStagedPlan(transitionTiers)
 
   const imports = new ImportCollector()
@@ -1701,6 +1731,10 @@ export function generateAdaptiveRuntimeCode(
 
   const ctx: CodegenContext = {
     syncOverlay,
+    overlayHookExpr:
+      persistentHost !== null
+        ? buildPersistentOverlayHookExpr(persistentHost, transitionTiers)
+        : undefined,
     imports,
     stagedHookVars,
     stagedHookOrder,
@@ -1711,23 +1745,53 @@ export function generateAdaptiveRuntimeCode(
       : "{ base: 2 }",
   }
 
-  const propLines: string[] = syncOverlay ? ["      overlay={overlay}"] : []
-  for (const tier of transitionTiers) {
-    const lines =
-      tier.effectivePair === null
-        ? ["null"]
-        : renderPairLines(tier.effectivePair, ctx)
-    propLines.push(formatBranchProp(tier.breakpoint, lines))
+  let bodyLines: string[]
+  if (persistentHost !== null) {
+    bodyLines = renderPersistentHostReturnLines(
+      persistentHost,
+      transitionTiers,
+      {
+        addHelper: (helper) => ctx.helpers.add(helper),
+        addUiImport: (file, spec) => ui(ctx, file, spec),
+        addUiPrefixedImport: (file, prefix, suffixes) =>
+          uiP(ctx, file, prefix, suffixes),
+        formatBranchProp,
+        renderOverlayShell: (pair, overrides) =>
+          renderOverlayShellLines(
+            pair,
+            pair.container.id as GenericOverlayId,
+            ctx,
+            overrides,
+          ),
+        resolveSelectBinding: (pair) => {
+          const binding = resolveBinding(pair, ctx)
+          return {
+            valueExpr: binding.valueExpr,
+            onChangeExpr: binding.onChangeExpr,
+            popupFooterLines: popupStagedFooter(binding, ctx),
+          }
+        },
+      },
+    )
+  } else {
+    const propLines: string[] = syncOverlay ? ["      overlay={overlay}"] : []
+    for (const tier of transitionTiers) {
+      const lines =
+        tier.effectivePair === null
+          ? ["null"]
+          : renderPairLines(tier.effectivePair, ctx)
+      propLines.push(formatBranchProp(tier.breakpoint, lines))
+    }
+    bodyLines =
+      propLines.length === 0
+        ? ["    <Adaptive />"]
+        : [`    <Adaptive\n${propLines.join("\n")}\n    />`]
   }
 
   const decls = buildDeclarations(ctx)
   const moduleDecls = MODULE_FORMATTERS.flatMap(([id, line]) =>
     ctx.helpers.has(id) ? [line] : [],
   )
-  const adaptiveEl =
-    propLines.length === 0
-      ? "    <Adaptive />"
-      : `    <Adaptive\n${propLines.join("\n")}\n    />`
 
   return [
     '"use client"',
@@ -1738,7 +1802,7 @@ export function generateAdaptiveRuntimeCode(
     "export function AdaptiveExample() {",
     ...(decls.length > 0 ? [...decls, ""] : []),
     "  return (",
-    adaptiveEl,
+    ...bodyLines,
     "  )",
     "}",
   ].join("\n")

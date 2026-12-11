@@ -796,6 +796,77 @@ export function edgeToSwipeDirection(
   }
 }
 
+export type PersistentTriggerHostKind = "menubar" | "context-menu" | "select"
+
+const PERSISTENT_ADAPTED_SURFACES = new Set<BuilderContainerId>([
+  "drawer",
+  "drawer-keyboard-shell",
+  "sheet",
+  "dialog",
+])
+
+/**
+ * Detects when a synced responsive configuration keeps one persistent stock
+ * trigger host (`Menubar`, `ContextMenu`, or `Select`) mounted across every
+ * breakpoint while `<Adaptive overlay={overlay} />` swaps only the overlay
+ * surface via `useAdaptiveOverlay().getNativeRootProps()`.
+ */
+export function resolvePersistentTriggerHost(
+  config: AdaptiveBuilderConfig,
+  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
+): PersistentTriggerHostKind | null {
+  if (!config.includeOverlaySync) return null
+  const pairs = BUILDER_BREAKPOINTS.map((bp) => resolved[bp])
+    .filter((tier) => tier.isTransition && tier.effectivePair !== null)
+    .map((tier) => tier.effectivePair!)
+  if (pairs.length < 2) return null
+
+  const hasAdaptedSurface = pairs.some((pair) =>
+    PERSISTENT_ADAPTED_SURFACES.has(pair.container.id),
+  )
+  if (!hasAdaptedSurface) return null
+
+  if (
+    pairs.some((pair) => pair.container.id === "menubar") &&
+    pairs.every(
+      (pair) =>
+        pair.content.id === "menu-list" &&
+        (pair.container.id === "menubar" ||
+          PERSISTENT_ADAPTED_SURFACES.has(pair.container.id)),
+    )
+  ) {
+    return "menubar"
+  }
+
+  if (
+    pairs.some((pair) => pair.container.id === "context-menu") &&
+    pairs.every(
+      (pair) =>
+        pair.content.id === "menu-list" &&
+        (pair.container.id === "context-menu" ||
+          PERSISTENT_ADAPTED_SURFACES.has(pair.container.id)),
+    )
+  ) {
+    return "context-menu"
+  }
+
+  if (
+    pairs.some(
+      (pair) => pair.content.id === "select" && pair.usesNativePopup,
+    ) &&
+    pairs.every(
+      (pair) =>
+        pair.content.id === "select" &&
+        (pair.usesNativePopup ||
+          PERSISTENT_ADAPTED_SURFACES.has(pair.container.id)),
+    )
+  ) {
+    return "select"
+  }
+
+  return null
+}
+
 export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
   const resolved = resolveBuilderCascade(config)
   const pkgs = new Set<string>(["@systheme/adaptive"])
