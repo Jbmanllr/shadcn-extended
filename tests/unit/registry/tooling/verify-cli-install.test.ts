@@ -1654,5 +1654,24 @@ describe("verify-cli-install helpers", () => {
         expect.stringMatching(/dialog-overlay.*non-modal/i),
       ]),
     )
+
+    // Quoted semicolons, quote normalization, and !important spacing parse via shared CSS declaration parser
+    expect(
+      validateInstalledConsumerCss(
+        `[data-slot="dialog-close"]::after { content: ';'; display: none!important; transition-property: transform,  opacity; }`,
+        {
+          requiredCssRules: [
+            {
+              selector: '[data-slot="dialog-close"]::after',
+              declarations: {
+                content: '";"',
+                display: "none !important",
+                "transition-property": "transform, opacity",
+              },
+            },
+          ],
+        },
+      ),
+    ).toEqual([])
   })
 })

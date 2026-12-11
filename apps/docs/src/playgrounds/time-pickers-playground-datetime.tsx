@@ -237,7 +237,15 @@ function formatGapWindow(startSecond: number, endSecond: number): string {
   return `${fmt(startSecond)}–${fmt(endSecond)}`
 }
 
-function DateTimeDstInspector() {
+export interface DateTimeDstInspectorProps {
+  readonly testId?: string
+  readonly showSurfaceBadge?: boolean
+}
+
+export function DateTimeDstInspector({
+  testId = "datetime-playground-dst-inspector",
+  showSurfaceBadge = true,
+}: DateTimeDstInspectorProps = {}) {
   const { state, actions } = useDateTimePicker()
   const candidates = state.dst.ambiguousCandidates
   const currentMs = state.value?.getTime()
@@ -250,11 +258,13 @@ function DateTimeDstInspector() {
 
   return (
     <div
-      data-testid="datetime-playground-dst-inspector"
+      data-testid={testId}
       className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline">Surface: {state.surface}</Badge>
+        {showSurfaceBadge ? (
+          <Badge variant="outline">Surface: {state.surface}</Badge>
+        ) : null}
         <Badge variant="outline">DST: {state.dst.status}</Badge>
         {state.isPartial ? <Badge variant="secondary">Partial</Badge> : null}
       </div>

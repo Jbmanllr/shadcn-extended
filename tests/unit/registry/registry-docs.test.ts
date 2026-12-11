@@ -136,6 +136,9 @@ describe("Registry documentation & metadata coverage", () => {
       `${publicUiNames.length} Public UI Components`,
     )
     expect(llmsContent).toContain(`${publicHookNames.length} Public Hooks`)
+    expect(llmsContent).toContain(
+      `${styleNames.length} Opt-in Functional ${styleNames.length === 1 ? "Style" : "Styles"}`,
+    )
     expect(llmsContent).toContain(`${demoNames.length} Runnable Demos`)
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
@@ -521,7 +524,42 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
     expect(appendix).toContain("15 Public UI Components")
     expect(appendix).toContain("13 Public Hooks")
+    expect(appendix).toContain("1 Opt-in Functional Style")
     expect(appendix).toContain("15 Runnable Demos")
+
+    const multiStyleAppendix = renderLlmsCatalogAppendix({
+      registry: {
+        items: [
+          {
+            name: "style-a",
+            type: "registry:style",
+            description: "Style A.",
+            meta: { tier: 1 },
+          },
+          {
+            name: "style-b",
+            type: "registry:style",
+            description: "Style B.",
+            meta: { tier: 1 },
+          },
+        ],
+      },
+    })
+    expect(multiStyleAppendix).toContain("2 Opt-in Functional Styles")
+
+    const zeroStyleAppendix = renderLlmsCatalogAppendix({
+      registry: {
+        items: [
+          {
+            name: "alpha",
+            type: "registry:ui",
+            description: "Alpha.",
+            meta: { tier: 1 },
+          },
+        ],
+      },
+    })
+    expect(zeroStyleAppendix).not.toContain("Opt-in Functional Style")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })

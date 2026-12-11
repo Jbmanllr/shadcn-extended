@@ -251,9 +251,14 @@ function renderTierCatalogLines(tier, bucket, summary) {
     bucket.demos.length +
     bucket.internalFoundation.length
 
+  const styleSummarySegment =
+    summary.styleCount > 0
+      ? ` · ${summary.styleCount} Opt-in Functional ${summary.styleCount === 1 ? "Style" : "Styles"}`
+      : ""
+
   const heading =
     tier === 3
-      ? `## Tier ${tier} Registry Catalog (${tierTotal} Items — ${summary.totalCount} Registry Items · ${summary.publicUiCount} Public UI Components · ${summary.publicHookCount} Public Hooks · ${summary.demoCount} Runnable Demos Total)`
+      ? `## Tier ${tier} Registry Catalog (${tierTotal} Items — ${summary.totalCount} Registry Items · ${summary.publicUiCount} Public UI Components · ${summary.publicHookCount} Public Hooks${styleSummarySegment} · ${summary.demoCount} Runnable Demos Total)`
       : `## Tier ${tier} Registry Catalog (${tierTotal} Items)`
 
   const lines = [heading]

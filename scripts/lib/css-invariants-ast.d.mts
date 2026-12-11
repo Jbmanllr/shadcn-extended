@@ -120,6 +120,10 @@ export interface ForbiddenThemeTokenHit {
 export declare function getEffectiveClassTextForChunk(chunk: ts.Node): string
 export declare function stripCssComments(cssSource: string): string
 export declare function normalizeCssFragment(fragment: string): string
+export declare function normalizeCssDeclarationValue(value: unknown): string
+export declare function parseCssDeclarationMap(
+  directDecls: string,
+): Map<string, string>
 export declare function splitTopLevelCssSelectors(
   selectorList: string,
 ): string[]

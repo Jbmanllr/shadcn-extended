@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
 import { cn } from "cn"
 import {
   ArrowLeftRightIcon,
@@ -30,7 +30,6 @@ import {
   DateTimePickerTimeInput,
   DateTimePickerTimeList,
   DateTimePickerTimeSlots,
-  useDateTimePicker,
 } from "@/components/ui/date-time-picker"
 import {
   Drawer,
@@ -81,7 +80,10 @@ import {
   TimeRangePickerTabs,
   TimeRangePickerTabsList,
 } from "@/components/ui/time-range-picker"
-import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import {
+  useAdaptiveOverlay,
+  type UseAdaptiveOverlayResult,
+} from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
@@ -98,6 +100,7 @@ import {
 import type { CompleteTimeRange } from "@systheme/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "./option-group"
+import { DateTimeDstInspector } from "./time-pickers-playground-datetime"
 
 export type VirtualKeyboardInsetChoice = "0" | "280" | "320"
 
@@ -474,54 +477,130 @@ function StagedFooterActions({
   )
 }
 
-function AdaptiveDateTimeDstControls() {
-  const { state, actions } = useDateTimePicker()
-  const candidates = state.dst.ambiguousCandidates
-  const currentMs = state.value?.getTime()
-  const isEarlier =
-    candidates !== undefined && currentMs === candidates[0].getTime()
-  const isLater =
-    candidates !== undefined && currentMs === candidates[1].getTime()
+interface ComposedAdaptiveOverlayShellProps {
+  readonly overlay: UseAdaptiveOverlayResult<"popover">
+  readonly testIdPrefix: string
+  readonly title: string
+  readonly drawerDescription: ReactNode
+  readonly popoverDescription: ReactNode
+  readonly popoverContentClassName: string
+  readonly drawerEdge: AdaptiveDrawerEdgeChoice
+  readonly oskChoice: VirtualKeyboardInsetChoice
+  readonly oskInsetPx: number
+  readonly trigger: ReactElement
+  readonly onOskChoiceChange: (next: VirtualKeyboardInsetChoice) => void
+  readonly onSurfaceModeChange: (next: AdaptiveSurfaceMode) => void
+  readonly onClear: () => void
+  readonly onReset: () => void
+  readonly onCancel: () => void
+  readonly onApply: () => void
+  readonly renderBody: (surface: "drawer" | "popover") => ReactNode
+}
+
+function ComposedAdaptiveOverlayShell({
+  overlay,
+  testIdPrefix,
+  title,
+  drawerDescription,
+  popoverDescription,
+  popoverContentClassName,
+  drawerEdge,
+  oskChoice,
+  oskInsetPx,
+  trigger,
+  onOskChoiceChange,
+  onSurfaceModeChange,
+  onClear,
+  onReset,
+  onCancel,
+  onApply,
+  renderBody,
+}: ComposedAdaptiveOverlayShellProps) {
+  const swipeDirection = drawerEdge === "right" ? "right" : "down"
 
   return (
-    <div
-      data-testid="adaptive-datetime-dst-inspector"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs"
-    >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline">DST: {state.dst.status}</Badge>
-        {state.isPartial ? <Badge variant="secondary">Partial</Badge> : null}
-      </div>
-      {state.dst.status === "ambiguous" && candidates !== undefined ? (
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            size="sm"
-            variant={isEarlier ? "default" : "outline"}
-            aria-pressed={isEarlier}
-            className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
-            onClick={() => actions.setAmbiguousOccurrence("earlier")}
+    <Adaptive<AdaptivePreviewTier>
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={swipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerKeyboardShell
+            {...overlay.content}
+            edge={drawerEdge}
+            data-testid={`${testIdPrefix}-drawer`}
           >
-            Earlier
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isLater ? "default" : "outline"}
-            aria-pressed={isLater}
-            className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
-            onClick={() => actions.setAmbiguousOccurrence("later")}
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+              <DrawerDescription>{drawerDescription}</DrawerDescription>
+              <AdaptiveOverlayToolbar
+                testIdPrefix={testIdPrefix}
+                ariaPrefix={title}
+                surface="drawer"
+                oskChoice={oskChoice}
+                oskInsetPx={oskInsetPx}
+                drawerEdge={drawerEdge}
+                onOskChoiceChange={onOskChoiceChange}
+                onSwapSurface={() => onSurfaceModeChange("popover")}
+              />
+            </DrawerHeader>
+            <DrawerKeyboardShellBody>
+              {renderBody("drawer")}
+            </DrawerKeyboardShellBody>
+            <DrawerFooter>
+              <StagedFooterActions
+                testIdPrefix={testIdPrefix}
+                onClear={onClear}
+                onReset={onReset}
+                onCancel={onCancel}
+                onApply={onApply}
+              />
+            </DrawerFooter>
+          </DrawerKeyboardShell>
+        </Drawer>
+      }
+      desktop={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent
+            {...overlay.content}
+            align="start"
+            data-testid={`${testIdPrefix}-popover`}
+            className={popoverContentClassName}
           >
-            Later
-          </Button>
-        </div>
-      ) : null}
-    </div>
+            <PopoverHeader>
+              <PopoverTitle>{title}</PopoverTitle>
+              <PopoverDescription>{popoverDescription}</PopoverDescription>
+            </PopoverHeader>
+            <AdaptiveOverlayToolbar
+              testIdPrefix={testIdPrefix}
+              ariaPrefix={title}
+              surface="popover"
+              oskChoice={oskChoice}
+              oskInsetPx={oskInsetPx}
+              drawerEdge={drawerEdge}
+              onOskChoiceChange={onOskChoiceChange}
+              onSwapSurface={() => onSurfaceModeChange("drawer")}
+            />
+            {renderBody("popover")}
+            <StagedFooterActions
+              testIdPrefix={testIdPrefix}
+              onClear={onClear}
+              onReset={onReset}
+              onCancel={onCancel}
+              onApply={onApply}
+            />
+          </PopoverContent>
+        </Popover>
+      }
+    />
   )
 }
 
 interface ComposedPickerSharedProps {
-  readonly surfaceMode: AdaptiveSurfaceMode
   readonly drawerEdge: AdaptiveDrawerEdgeChoice
   readonly timeView: AdaptiveTimeViewChoice
   readonly hourCycle: TimeHourCycle
@@ -552,7 +631,6 @@ function ComposedAdaptiveTimePickerCard({
   )
   const [panelNonce, setPanelNonce] = useState(0)
 
-  const swipeDirection = drawerEdge === "right" ? "right" : "down"
   const columnsClassName =
     scrollSnap === "proximity"
       ? "[--time-picker-scroll-snap:y_proximity]"
@@ -657,88 +735,29 @@ function ComposedAdaptiveTimePickerCard({
         </p>
       </div>
 
-      <Adaptive<AdaptivePreviewTier>
+      <ComposedAdaptiveOverlayShell
         overlay={overlay}
-        base={
-          <Drawer
-            {...overlay.root}
-            swipeDirection={swipeDirection}
-            showSwipeHandle
-          >
-            <DrawerTrigger {...overlay.trigger} render={trigger} />
-            <DrawerKeyboardShell
-              {...overlay.content}
-              edge={drawerEdge}
-              data-testid="adaptive-time-picker-drawer"
-            >
-              <DrawerHeader>
-                <DrawerTitle>Adaptive Time Picker</DrawerTitle>
-                <DrawerDescription>
-                  Staged Wall Time panel inside DrawerKeyboardShell (edge:{" "}
-                  {drawerEdge}).
-                </DrawerDescription>
-                <AdaptiveOverlayToolbar
-                  testIdPrefix="adaptive-time-picker"
-                  ariaPrefix="Adaptive Time Picker"
-                  surface="drawer"
-                  oskChoice={oskChoice}
-                  oskInsetPx={oskInsetPx}
-                  drawerEdge={drawerEdge}
-                  onOskChoiceChange={onOskChoiceChange}
-                  onSwapSurface={() => onSurfaceModeChange("popover")}
-                />
-              </DrawerHeader>
-              <DrawerKeyboardShellBody>
-                {renderPickerBody("drawer")}
-              </DrawerKeyboardShellBody>
-              <DrawerFooter>
-                <StagedFooterActions
-                  testIdPrefix="adaptive-time-picker"
-                  onClear={handleClear}
-                  onReset={handleReset}
-                  onCancel={handleCancel}
-                  onApply={handleApply}
-                />
-              </DrawerFooter>
-            </DrawerKeyboardShell>
-          </Drawer>
+        testIdPrefix="adaptive-time-picker"
+        title="Adaptive Time Picker"
+        drawerDescription={
+          <>
+            Staged Wall Time panel inside DrawerKeyboardShell (edge:{" "}
+            {drawerEdge}).
+          </>
         }
-        desktop={
-          <Popover {...overlay.root}>
-            <PopoverTrigger {...overlay.trigger} render={trigger} />
-            <PopoverContent
-              {...overlay.content}
-              align="start"
-              data-testid="adaptive-time-picker-popover"
-              className="w-80 max-w-full"
-            >
-              <PopoverHeader>
-                <PopoverTitle>Adaptive Time Picker</PopoverTitle>
-                <PopoverDescription>
-                  Native Surface Popover sharing the same Staged Draft.
-                </PopoverDescription>
-              </PopoverHeader>
-              <AdaptiveOverlayToolbar
-                testIdPrefix="adaptive-time-picker"
-                ariaPrefix="Adaptive Time Picker"
-                surface="popover"
-                oskChoice={oskChoice}
-                oskInsetPx={oskInsetPx}
-                drawerEdge={drawerEdge}
-                onOskChoiceChange={onOskChoiceChange}
-                onSwapSurface={() => onSurfaceModeChange("drawer")}
-              />
-              {renderPickerBody("popover")}
-              <StagedFooterActions
-                testIdPrefix="adaptive-time-picker"
-                onClear={handleClear}
-                onReset={handleReset}
-                onCancel={handleCancel}
-                onApply={handleApply}
-              />
-            </PopoverContent>
-          </Popover>
-        }
+        popoverDescription="Native Surface Popover sharing the same Staged Draft."
+        popoverContentClassName="w-80 max-w-full"
+        drawerEdge={drawerEdge}
+        oskChoice={oskChoice}
+        oskInsetPx={oskInsetPx}
+        trigger={trigger}
+        onOskChoiceChange={onOskChoiceChange}
+        onSurfaceModeChange={onSurfaceModeChange}
+        onClear={handleClear}
+        onReset={handleReset}
+        onCancel={handleCancel}
+        onApply={handleApply}
+        renderBody={renderPickerBody}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -775,7 +794,6 @@ function ComposedAdaptiveTimeRangePickerCard({
   )
   const [panelNonce, setPanelNonce] = useState(0)
 
-  const swipeDirection = drawerEdge === "right" ? "right" : "down"
   const columnsClassName =
     scrollSnap === "proximity"
       ? "[--time-picker-scroll-snap:y_proximity]"
@@ -917,88 +935,24 @@ function ComposedAdaptiveTimeRangePickerCard({
         </p>
       </div>
 
-      <Adaptive<AdaptivePreviewTier>
+      <ComposedAdaptiveOverlayShell
         overlay={overlay}
-        base={
-          <Drawer
-            {...overlay.root}
-            swipeDirection={swipeDirection}
-            showSwipeHandle
-          >
-            <DrawerTrigger {...overlay.trigger} render={trigger} />
-            <DrawerKeyboardShell
-              {...overlay.content}
-              edge={drawerEdge}
-              data-testid="adaptive-time-range-picker-drawer"
-            >
-              <DrawerHeader>
-                <DrawerTitle>Adaptive Time Range Picker</DrawerTitle>
-                <DrawerDescription>
-                  Horizontal Presets rail, Start/End tabs, and overnight (+1d)
-                  support inside DrawerKeyboardShell.
-                </DrawerDescription>
-                <AdaptiveOverlayToolbar
-                  testIdPrefix="adaptive-time-range-picker"
-                  ariaPrefix="Adaptive Time Range Picker"
-                  surface="drawer"
-                  oskChoice={oskChoice}
-                  oskInsetPx={oskInsetPx}
-                  drawerEdge={drawerEdge}
-                  onOskChoiceChange={onOskChoiceChange}
-                  onSwapSurface={() => onSurfaceModeChange("popover")}
-                />
-              </DrawerHeader>
-              <DrawerKeyboardShellBody>
-                {renderPickerBody("drawer")}
-              </DrawerKeyboardShellBody>
-              <DrawerFooter>
-                <StagedFooterActions
-                  testIdPrefix="adaptive-time-range-picker"
-                  onClear={handleClear}
-                  onReset={handleReset}
-                  onCancel={handleCancel}
-                  onApply={handleApply}
-                />
-              </DrawerFooter>
-            </DrawerKeyboardShell>
-          </Drawer>
-        }
-        desktop={
-          <Popover {...overlay.root}>
-            <PopoverTrigger {...overlay.trigger} render={trigger} />
-            <PopoverContent
-              {...overlay.content}
-              align="start"
-              data-testid="adaptive-time-range-picker-popover"
-              className="w-96 max-w-full"
-            >
-              <PopoverHeader>
-                <PopoverTitle>Adaptive Time Range Picker</PopoverTitle>
-                <PopoverDescription>
-                  Native Surface Popover sharing the same Staged Draft.
-                </PopoverDescription>
-              </PopoverHeader>
-              <AdaptiveOverlayToolbar
-                testIdPrefix="adaptive-time-range-picker"
-                ariaPrefix="Adaptive Time Range Picker"
-                surface="popover"
-                oskChoice={oskChoice}
-                oskInsetPx={oskInsetPx}
-                drawerEdge={drawerEdge}
-                onOskChoiceChange={onOskChoiceChange}
-                onSwapSurface={() => onSurfaceModeChange("drawer")}
-              />
-              {renderPickerBody("popover")}
-              <StagedFooterActions
-                testIdPrefix="adaptive-time-range-picker"
-                onClear={handleClear}
-                onReset={handleReset}
-                onCancel={handleCancel}
-                onApply={handleApply}
-              />
-            </PopoverContent>
-          </Popover>
-        }
+        testIdPrefix="adaptive-time-range-picker"
+        title="Adaptive Time Range Picker"
+        drawerDescription="Horizontal Presets rail, Start/End tabs, and overnight (+1d) support inside DrawerKeyboardShell."
+        popoverDescription="Native Surface Popover sharing the same Staged Draft."
+        popoverContentClassName="w-96 max-w-full"
+        drawerEdge={drawerEdge}
+        oskChoice={oskChoice}
+        oskInsetPx={oskInsetPx}
+        trigger={trigger}
+        onOskChoiceChange={onOskChoiceChange}
+        onSurfaceModeChange={onSurfaceModeChange}
+        onClear={handleClear}
+        onReset={handleReset}
+        onCancel={handleCancel}
+        onApply={handleApply}
+        renderBody={renderPickerBody}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1068,7 +1022,6 @@ function ComposedAdaptiveDateTimePickerCard({
   )
   const [panelNonce, setPanelNonce] = useState(0)
 
-  const swipeDirection = drawerEdge === "right" ? "right" : "down"
   const columnsClassName =
     scrollSnap === "proximity"
       ? "[--time-picker-scroll-snap:y_proximity]"
@@ -1107,7 +1060,10 @@ function ComposedAdaptiveDateTimePickerCard({
     >
       <DateTimePickerPanel className="w-full">
         <div className="flex flex-col gap-3 p-3">
-          <AdaptiveDateTimeDstControls />
+          <DateTimeDstInspector
+            testId="adaptive-datetime-dst-inspector"
+            showSurfaceBadge={false}
+          />
           <DateTimePickerPresets
             layout="rail"
             aria-label={`Adaptive DateTime Picker ${surfaceLabel} presets`}
@@ -1194,82 +1150,25 @@ function ComposedAdaptiveDateTimePickerCard({
         </p>
       </div>
 
-      <Adaptive<AdaptivePreviewTier>
+      <ComposedAdaptiveOverlayShell
         overlay={overlay}
-        base={
-          <Drawer
-            {...overlay.root}
-            swipeDirection={swipeDirection}
-            showSwipeHandle
-          >
-            <DrawerTrigger {...overlay.trigger} render={trigger} />
-            <DrawerKeyboardShell
-              {...overlay.content}
-              edge={drawerEdge}
-              data-testid="adaptive-datetime-picker-drawer"
-            >
-              <DrawerHeader>
-                <DrawerTitle>Adaptive DateTime Picker</DrawerTitle>
-                <DrawerDescription>{scenario.notes}</DrawerDescription>
-                <AdaptiveOverlayToolbar
-                  testIdPrefix="adaptive-datetime-picker"
-                  ariaPrefix="Adaptive DateTime Picker"
-                  surface="drawer"
-                  oskChoice={oskChoice}
-                  oskInsetPx={oskInsetPx}
-                  drawerEdge={drawerEdge}
-                  onOskChoiceChange={onOskChoiceChange}
-                  onSwapSurface={() => onSurfaceModeChange("popover")}
-                />
-              </DrawerHeader>
-              <DrawerKeyboardShellBody>
-                {renderDateTimeBody("drawer", false)}
-              </DrawerKeyboardShellBody>
-              <DrawerFooter>
-                <StagedFooterActions
-                  testIdPrefix="adaptive-datetime-picker"
-                  onClear={handleClear}
-                  onReset={handleReset}
-                  onCancel={handleCancel}
-                  onApply={handleApply}
-                />
-              </DrawerFooter>
-            </DrawerKeyboardShell>
-          </Drawer>
-        }
-        desktop={
-          <Popover {...overlay.root}>
-            <PopoverTrigger {...overlay.trigger} render={trigger} />
-            <PopoverContent
-              {...overlay.content}
-              align="start"
-              data-testid="adaptive-datetime-picker-popover"
-              className="w-auto max-w-full"
-            >
-              <PopoverHeader>
-                <PopoverTitle>Adaptive DateTime Picker</PopoverTitle>
-                <PopoverDescription>{scenario.notes}</PopoverDescription>
-              </PopoverHeader>
-              <AdaptiveOverlayToolbar
-                testIdPrefix="adaptive-datetime-picker"
-                ariaPrefix="Adaptive DateTime Picker"
-                surface="popover"
-                oskChoice={oskChoice}
-                oskInsetPx={oskInsetPx}
-                drawerEdge={drawerEdge}
-                onOskChoiceChange={onOskChoiceChange}
-                onSwapSurface={() => onSurfaceModeChange("drawer")}
-              />
-              {renderDateTimeBody("popover", true)}
-              <StagedFooterActions
-                testIdPrefix="adaptive-datetime-picker"
-                onClear={handleClear}
-                onReset={handleReset}
-                onCancel={handleCancel}
-                onApply={handleApply}
-              />
-            </PopoverContent>
-          </Popover>
+        testIdPrefix="adaptive-datetime-picker"
+        title="Adaptive DateTime Picker"
+        drawerDescription={scenario.notes}
+        popoverDescription={scenario.notes}
+        popoverContentClassName="w-auto max-w-full"
+        drawerEdge={drawerEdge}
+        oskChoice={oskChoice}
+        oskInsetPx={oskInsetPx}
+        trigger={trigger}
+        onOskChoiceChange={onOskChoiceChange}
+        onSurfaceModeChange={onSurfaceModeChange}
+        onClear={handleClear}
+        onReset={handleReset}
+        onCancel={handleCancel}
+        onApply={handleApply}
+        renderBody={(surface) =>
+          renderDateTimeBody(surface, surface === "popover")
         }
       />
 
@@ -1330,7 +1229,6 @@ export function AdaptiveDrawerCompositionSection({
     surfaceMode === "popover" ? "desktop" : "base"
 
   const sharedProps: ComposedPickerSharedProps = {
-    surfaceMode,
     drawerEdge,
     timeView,
     hourCycle,

@@ -7,7 +7,9 @@ import {
 } from "./capability-isolation.mjs"
 import {
   extractCssRuleBlocks,
+  normalizeCssDeclarationValue,
   normalizeCssFragment,
+  parseCssDeclarationMap,
   splitTopLevelCssSelectors,
   stripCssComments,
 } from "./css-invariants-ast.mjs"
@@ -202,25 +204,8 @@ function normalizeCssMatchKey(fragment) {
   return normalizeCssFragment(fragment).replaceAll("'", '"')
 }
 
-function parseCssDeclarations(directDecls) {
-  const decls = new Map()
-  for (const part of directDecls.split(";")) {
-    const colonIdx = part.indexOf(":")
-    if (colonIdx === -1) {
-      continue
-    }
-    const prop = part.slice(0, colonIdx).trim().toLowerCase()
-    const val = part
-      .slice(colonIdx + 1)
-      .replace(/\s+/g, " ")
-      .replaceAll("'", '"')
-      .trim()
-      .toLowerCase()
-    if (prop.length > 0 && val.length > 0) {
-      decls.set(prop, val)
-    }
-  }
-  return decls
+function normalizeCssMatchDeclarationValue(value) {
+  return normalizeCssDeclarationValue(value).replaceAll("'", '"').toLowerCase()
 }
 
 function filterConditionalAtRules(atRules) {
@@ -239,7 +224,7 @@ export function validateInstalledConsumerCss(
   const presentSelectors = new Set()
 
   for (const { prelude, directDecls, atRules } of blocks) {
-    const parsedDecls = parseCssDeclarations(directDecls)
+    const parsedDecls = parseCssDeclarationMap(directDecls)
     const atKey = filterConditionalAtRules(atRules).join(" | ")
     for (const sel of splitTopLevelCssSelectors(prelude)) {
       const normalizedSel = normalizeCssMatchKey(sel)
@@ -251,7 +236,7 @@ export function validateInstalledConsumerCss(
         declsByRuleKey.set(ruleKey, merged)
       }
       for (const [prop, val] of parsedDecls) {
-        merged.set(prop, val)
+        merged.set(prop, val.replaceAll("'", '"').toLowerCase())
       }
     }
   }
@@ -272,11 +257,7 @@ export function validateInstalledConsumerCss(
     }
     for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
       const actualVal = actualDecls.get(prop.toLowerCase())
-      const normalizedExpected = String(expectedVal)
-        .replace(/\s+/g, " ")
-        .replaceAll("'", '"')
-        .trim()
-        .toLowerCase()
+      const normalizedExpected = normalizeCssMatchDeclarationValue(expectedVal)
       if (actualVal !== normalizedExpected) {
         errors.push(
           `Consumer CSS declaration "${prop}" on "${rule.selector}"${context} expected "${normalizedExpected}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}.`,
