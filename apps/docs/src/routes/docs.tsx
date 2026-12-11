@@ -61,7 +61,7 @@ import {
 } from "../families/taxonomy"
 import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
-import { type BreadcrumbItem, buildPageMeta } from "../lib/seo"
+import { type BreadcrumbItem, buildPageMeta } from "../lib/seo/seo"
 import { type DocsPageRecord, source } from "../lib/source"
 import {
   getActiveSidebarVariantSnapshot,

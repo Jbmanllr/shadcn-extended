@@ -5,10 +5,10 @@ import {
   getDefaultOgGenerator,
   type OgGenerator,
   resolveOgSpecForPathname,
-} from "../lib/og-image.ts"
-import { normalizePathname } from "../lib/seo.ts"
+} from "../lib/seo/og-image.ts"
+import { normalizePathname } from "../lib/seo/seo.ts"
+import { buildRobotsTxt, buildSitemapXml } from "../lib/seo/sitemap-robots.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
-import { buildRobotsTxt, buildSitemapXml } from "../lib/sitemap-robots.ts"
 import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 
 export interface DevSeoMiddlewareOptions {

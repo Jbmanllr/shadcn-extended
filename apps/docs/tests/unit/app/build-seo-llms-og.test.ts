@@ -26,8 +26,8 @@ import {
   pruneStaleCacheEntries,
   resolveOgSpecForPathname,
   type OgCardSpec,
-} from "../../../src/lib/og-image"
-import { routeToCandidateSourcePaths } from "../../../src/lib/sitemap-robots"
+} from "../../../src/lib/seo/og-image"
+import { routeToCandidateSourcePaths } from "../../../src/lib/seo/sitemap-robots"
 import { PLAYGROUND_CATALOG } from "../../../src/playgrounds/playground-catalog"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))

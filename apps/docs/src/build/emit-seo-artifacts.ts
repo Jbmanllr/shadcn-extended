@@ -7,14 +7,14 @@ import {
   type OgCardSpec,
   type OgGenerator,
   resolveOgSpecForPathname,
-} from "../lib/og-image.ts"
-import { normalizePathname } from "../lib/seo.ts"
-import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
+} from "../lib/seo/og-image.ts"
+import { normalizePathname } from "../lib/seo/seo.ts"
 import {
   buildRobotsTxt,
   buildSitemapXml,
   isPublicSitemapRoute,
-} from "../lib/sitemap-robots.ts"
+} from "../lib/seo/sitemap-robots.ts"
+import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 
 export interface DiscoveredHtmlRoute {
   readonly pathname: string

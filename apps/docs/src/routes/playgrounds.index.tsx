@@ -10,7 +10,7 @@ import { Link } from "react-router"
 
 import type { Route } from "./+types/playgrounds.index"
 import { ShowcaseShell } from "../components/showcase-shell"
-import { buildPageMeta } from "../lib/seo"
+import { buildPageMeta } from "../lib/seo/seo"
 import {
   PLAYGROUND_CATALOG,
   type PlaygroundSlug,

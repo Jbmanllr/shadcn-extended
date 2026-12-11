@@ -143,7 +143,6 @@ html.style-mira {
 [data-slot="select-content"],
 [data-slot="navigation-menu-content"],
 [data-slot="combobox-content"],
-[data-slot="autocomplete-content"],
 [data-slot="toast-viewport"],
 [data-sonner-toaster] {
   --docs-active-font-sans: var(
@@ -202,9 +201,6 @@ html[data-docs-scope="root"] {
     background-color: var(--background);
     color: var(--foreground);
     position: relative;
-  }
-  .root {
-    isolation: isolate;
   }
 }
 

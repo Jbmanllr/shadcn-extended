@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process"
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../playgrounds/playground-catalog.ts"
+} from "../../playgrounds/playground-catalog.ts"
+import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
+import { normalizeOrigin } from "../site-config-core.mjs"
 import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
-import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
-import { normalizeOrigin } from "./site-config-core.mjs"
 
 export type GitExecutor = (args: readonly string[], cwd: string) => string
 
@@ -182,14 +182,6 @@ export function routeToCandidateSourcePaths(
       familyPagePath,
       "apps/docs/src/routes/families.$family.tsx",
       "apps/docs/src/families/taxonomy.ts",
-    ]
-  }
-  if (normalized.startsWith("/components/")) {
-    const slug = normalized.slice("/components/".length)
-    return [
-      "apps/docs/src/routes/components.tsx",
-      `docs/components/${slug}.mdx`,
-      `docs/components/${slug}.md`,
     ]
   }
   if (normalized.startsWith("/docs/")) {

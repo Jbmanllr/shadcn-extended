@@ -848,7 +848,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 69 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 70 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([

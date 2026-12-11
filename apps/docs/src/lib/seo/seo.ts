@@ -1,7 +1,7 @@
 import type { MetaDescriptor } from "react-router"
 
-import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
-import { isIndexableSite, normalizeOrigin } from "./site-config-core.mjs"
+import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
+import { isIndexableSite, normalizeOrigin } from "../site-config-core.mjs"
 
 export type PageType =
   | "website"
