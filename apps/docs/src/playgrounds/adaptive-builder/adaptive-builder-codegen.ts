@@ -49,6 +49,9 @@ type HelperId =
   | "breadcrumb-trail"
   | "breadcrumb-overlay"
   | "scroll-ref"
+  | "date-format"
+  | "date-range-format"
+  | "date-time-format"
 
 interface StateSpec {
   readonly stateVar: string
@@ -272,7 +275,7 @@ function popupStagedFooter(b: ValueBinding, ctx: CodegenContext): string[] {
 }
 
 const dateRangeLabel = (r: string) =>
-  `{${r}?.from ? (${r}.to ? \`\${format(${r}.from, "MMM d")} – \${format(${r}.to, "MMM d")}\` : format(${r}.from, "MMM d")) : "Pick date range"}`
+  `{${r}?.from ? (${r}.to ? \`\${MONTH_DAY_FORMATTER.format(${r}.from)} – \${MONTH_DAY_FORMATTER.format(${r}.to)}\` : MONTH_DAY_FORMATTER.format(${r}.from)) : "Pick date range"}`
 
 const FACET_INNER = [
   '<FacetedFilterInput placeholder="Filter status..." />',
@@ -915,7 +918,7 @@ function describeOverlay(
     case "calendar":
     case "calendar-range": {
       const isRange = content.id === "calendar-range"
-      ctx.imports.add("date-fns/format", "format")
+      ctx.helpers.add(isRange ? "date-range-format" : "date-format")
       ui(ctx, "calendar", "Calendar")
       const onSel =
         !isRange && closeImm
@@ -924,7 +927,7 @@ function describeOverlay(
       return mk(
         isRange
           ? dateRangeLabel(b.triggerReadExpr)
-          : `{${b.triggerReadExpr} ? format(${b.triggerReadExpr}, "PPP") : "Pick a date"}`,
+          : `{${b.triggerReadExpr} ? DATE_FORMATTER.format(${b.triggerReadExpr}) : "Pick a date"}`,
         isRange ? "Pick date range" : "Pick a date",
         isRange ? "Choose start and end dates." : "Choose a calendar date.",
         [
@@ -940,14 +943,14 @@ function describeOverlay(
     case "date-time-picker": {
       const r = b.triggerReadExpr
       if (content.id === "date-time-picker") {
-        ctx.imports.add("date-fns/format", "format")
+        ctx.helpers.add("date-time-format")
       }
       const label =
         content.id === "time-picker"
           ? `{${r} ?? "Pick time"}`
           : content.id === "time-range-picker"
             ? `{${r} ? \`\${${r}.from} – \${${r}.to}\` : "Pick time range"}`
-            : `{${r} ? format(${r}, "PP p") : "Pick date & time"}`
+            : `{${r} ? DATE_TIME_FORMATTER.format(${r}) : "Pick date & time"}`
       return mk(
         label,
         TEMPORAL_SPECS[content.id].title,
@@ -1017,14 +1020,14 @@ function renderPopoverCalendar(
   const { container, content } = pair
   const b = resolveBinding(pair, ctx)
   const isRange = content.id === "calendar-range"
-  ctx.imports.add("date-fns/format", "format")
+  ctx.helpers.add(isRange ? "date-range-format" : "date-format")
   ui(ctx, "button", "Button")
   ui(ctx, "calendar", "Calendar")
   uiP(ctx, "popover", "Popover", ". Content Trigger")
 
   const label = isRange
     ? dateRangeLabel(b.triggerReadExpr)
-    : `{${b.triggerReadExpr} ? format(${b.triggerReadExpr}, "PPP") : "Pick a date"}`
+    : `{${b.triggerReadExpr} ? DATE_FORMATTER.format(${b.triggerReadExpr}) : "Pick a date"}`
   const onSel =
     !isRange && !b.useHookStaging && ctx.syncOverlay
       ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
@@ -1668,6 +1671,21 @@ function formatBranchProp(bp: Breakpoint, lines: readonly string[]): string {
   return `      ${bp}={\n${indent(lines, "        ").join("\n")}\n      }`
 }
 
+const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
+  [
+    "date-format",
+    'const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" })',
+  ],
+  [
+    "date-range-format",
+    'const MONTH_DAY_FORMATTER = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })',
+  ],
+  [
+    "date-time-format",
+    'const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" })',
+  ],
+]
+
 export function generateAdaptiveRuntimeCode(
   config: AdaptiveBuilderConfig,
 ): string {
@@ -1703,6 +1721,9 @@ export function generateAdaptiveRuntimeCode(
   }
 
   const decls = buildDeclarations(ctx)
+  const moduleDecls = MODULE_FORMATTERS.flatMap(([id, line]) =>
+    ctx.helpers.has(id) ? [line] : [],
+  )
   const adaptiveEl =
     propLines.length === 0
       ? "    <Adaptive />"
@@ -1713,6 +1734,7 @@ export function generateAdaptiveRuntimeCode(
     "",
     ...imports.format(),
     "",
+    ...(moduleDecls.length > 0 ? [...moduleDecls, ""] : []),
     "export function AdaptiveExample() {",
     ...(decls.length > 0 ? [...decls, ""] : []),
     "  return (",

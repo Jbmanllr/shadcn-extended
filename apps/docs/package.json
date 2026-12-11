@@ -38,7 +38,6 @@
     "@systheme/time": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "fumadocs-core": "^16.20.0",
     "fumadocs-mdx": "^16.0.0",

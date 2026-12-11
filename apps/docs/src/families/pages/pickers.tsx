@@ -1,4 +1,3 @@
-import { format } from "date-fns"
 import { XIcon } from "lucide-react"
 import { useId, useState } from "react"
 
@@ -87,6 +86,10 @@ const CALENDAR_DAY_LABEL_FORMATTER = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 })
 
+const SELECTED_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+})
+
 function formatCalendarDayLabel(
   date: Date,
   modifiers: { readonly today?: boolean; readonly selected?: boolean },
@@ -124,7 +127,7 @@ function CalendarShowcase() {
       />
       <p className="text-xs text-muted-foreground">
         {selectedDate
-          ? `Selected: ${format(selectedDate, "PPP")}`
+          ? `Selected: ${SELECTED_DATE_FORMATTER.format(selectedDate)}`
           : "Select a date on the calendar."}
       </p>
     </div>
