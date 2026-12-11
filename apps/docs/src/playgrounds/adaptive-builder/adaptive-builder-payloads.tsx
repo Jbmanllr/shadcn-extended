@@ -2,7 +2,6 @@
 
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
-import { format } from "date-fns/format"
 import {
   ArchiveIcon,
   CheckCircle2Icon,
@@ -351,14 +350,27 @@ export interface StudioContentContext {
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
+const DATE_SHORT_FMT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" })
+const MONTH_DAY_FMT = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+})
+const DATE_TIME_SHORT_FMT = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+})
+
 export function formatDateShort(date: Date | undefined): string {
-  return date === undefined ? "None" : format(date, "MMM d, yyyy")
+  return date === undefined ? "None" : DATE_SHORT_FMT.format(date)
 }
 
 export function formatDateRangeShort(range: DateRange | undefined): string {
   if (range?.from === undefined) return "None"
-  if (range.to === undefined) return format(range.from, "MMM d")
-  return `${format(range.from, "MMM d")} – ${format(range.to, "MMM d")}`
+  if (range.to === undefined) return MONTH_DAY_FMT.format(range.from)
+  return `${MONTH_DAY_FMT.format(range.from)} – ${MONTH_DAY_FMT.format(range.to)}`
 }
 
 export function formatTimeRangeShort(range: CompleteTimeRange | null): string {
@@ -366,7 +378,7 @@ export function formatTimeRangeShort(range: CompleteTimeRange | null): string {
 }
 
 export function formatDateTimeShort(date: Date | undefined): string {
-  return date === undefined ? "None" : format(date, "MMM d, HH:mm")
+  return date === undefined ? "None" : DATE_TIME_SHORT_FMT.format(date)
 }
 
 function summarizeStaged<T>(

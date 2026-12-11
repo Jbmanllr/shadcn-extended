@@ -31,6 +31,11 @@ import {
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import {
+  formatDateRangeShort,
+  formatDateShort,
+  formatDateTimeShort,
+} from "../../src/playgrounds/adaptive-builder/adaptive-builder-payloads"
+import {
   ContainerSettingsPopover,
   ContentSettingsPopover,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-settings-popover"
@@ -698,11 +703,29 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(stagedDateCode).toContain("staged.bindOverlay(")
     expect(stagedDateCode).toContain("staged.draft")
     expect(stagedDateCode).toContain("staged.committed")
-    expect(stagedDateCode).toContain("date-fns/format")
-    expect(stagedDateCode).not.toMatch(/from\s+["']date-fns["']/)
+    expect(stagedDateCode).toContain("new Intl.DateTimeFormat(")
+    expect(stagedDateCode).not.toContain("date-fns")
     expect(generateInstallCommand(stagedDatePreset.config)).toContain(
       "@systheme/use-staged-value",
     )
+
+    // Calendar range (Drawer -> Popover) uses Intl.DateTimeFormat with zero date-fns imports
+    const calendarRangeCode = generateAdaptiveRuntimeCode({
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("drawer", "calendar-range"),
+          content: createDefaultContent("calendar-range", "base"),
+        },
+        md: {
+          container: createDefaultContainer("popover", "calendar-range"),
+        },
+      },
+      includeOverlaySync: true,
+    })
+    expect(calendarRangeCode).toContain("new Intl.DateTimeFormat(")
+    expect(calendarRangeCode).toContain("MONTH_DAY_FORMATTER.format(")
+    expect(calendarRangeCode).not.toContain("date-fns")
 
     // FacetedFilter (Drawer [staged] -> native Popover [immediate])
     const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -824,6 +847,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     expect(dateTimeCode).toContain("<DateTimePickerPanel")
     expect(dateTimeCode).toContain("<DateTimePickerTrigger")
+    expect(dateTimeCode).toContain("new Intl.DateTimeFormat(")
+    expect(dateTimeCode).not.toContain("date-fns")
 
     const timeRangeCode = generateAdaptiveRuntimeCode(
       ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "time-range-picker")!
@@ -1171,6 +1196,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }
       const presetTsx = generateAdaptiveRuntimeCode(preset.config)
       expect(presetTsx).toContain("export function AdaptiveExample()")
+      expect(presetTsx).not.toContain("date-fns")
     }
 
     for (const containerMeta of BUILDER_CONTAINER_CATALOG) {
@@ -1229,10 +1255,34 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         html,
         `Content ${contentMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
-      expect(generateAdaptiveRuntimeCode(config)).toContain(
-        "export function AdaptiveExample()",
-      )
+      const contentTsx = generateAdaptiveRuntimeCode(config)
+      expect(contentTsx).toContain("export function AdaptiveExample()")
+      expect(contentTsx).not.toContain("date-fns")
     }
+  })
+
+  it("formats Adaptive Builder date, date-range, and date-time summaries deterministically without date-fns", () => {
+    expect(formatDateShort(undefined)).toBe("None")
+    expect(formatDateShort(new Date(2026, 4, 14))).toBe("May 14, 2026")
+
+    expect(formatDateRangeShort(undefined)).toBe("None")
+    expect(
+      formatDateRangeShort({ from: new Date(2026, 4, 14), to: undefined }),
+    ).toBe("May 14")
+    expect(
+      formatDateRangeShort({
+        from: new Date(2026, 4, 14),
+        to: new Date(2026, 4, 18),
+      }),
+    ).toBe("May 14 – May 18")
+
+    expect(formatDateTimeShort(undefined)).toBe("None")
+    expect(formatDateTimeShort(new Date(2026, 4, 14, 9, 5))).toBe(
+      "May 14, 09:05",
+    )
+    expect(formatDateTimeShort(new Date(2026, 4, 14, 0, 15))).toBe(
+      "May 14, 00:15",
+    )
   })
 
   it("renders live Breadcrumb Collapse preset across base, sm, md, and lg breakpoints with real useBreadcrumbCollapse slicing", () => {
