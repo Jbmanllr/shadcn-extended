@@ -268,8 +268,32 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
+  "adaptive-overlay-css": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+    forbiddenTransitiveRegistryTypes: [
+      "registry:ui",
+      "registry:hook",
+      "registry:lib",
+      "registry:component",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+      "alert-dialog",
+      "drawer-keyboard-shell",
+      "alert-drawer",
+    ],
+  },
   "drawer-keyboard-shell": {
-    allowedTransitiveRegistryDeps: ["drawer", "runtime-primitives"],
+    allowedTransitiveRegistryDeps: [
+      "adaptive-overlay-css",
+      "drawer",
+      "runtime-primitives",
+    ],
     forbiddenTransitiveRegistryDeps: [
       "sheet",
       "dialog",
@@ -287,6 +311,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
   },
   "alert-drawer": {
     allowedTransitiveRegistryDeps: [
+      "adaptive-overlay-css",
       "button",
       "drawer",
       "drawer-keyboard-shell",

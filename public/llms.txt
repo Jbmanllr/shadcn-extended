@@ -43,7 +43,7 @@
 - [Navbar](https://github.com/Jbmanllr/systheme/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/systheme/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (34 Items)
+## Tier 1 Registry Catalog (35 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -66,6 +66,10 @@
 - `use-overlay-outside-dismiss`: Opt-in capture-phase outside-press dismissal hook for modal="trap-focus" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.
 - `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
 - `use-staged-value`: Overlay-agnostic Staged Draft hook for staging draft values inside Dialog, Sheet, and Drawer overlays with commit, discard, reset, custom equality, and structural bindOverlay() lifecycle integration.
+
+### Opt-in Functional Styles (`registry:style`)
+
+- `adaptive-overlay-css`: Opt-in zero-JS functional overlay CSS for stock Dialog and Sheet compositions with <Adaptive> and useAdaptiveOverlay: anti-flash [data-adaptive-swapped] suppression, non-modal :has(~ ...[data-non-modal]) backdrop hiding, coarse-pointer 44x44 close-button hit targets, and prefers-reduced-motion Dialog overlay suppression.
 
 ### Runnable Demos (`registry:component`)
 
@@ -131,7 +135,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (9 Items — 69 Registry Items · 15 Public UI Components · 13 Public Hooks · 15 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 70 Registry Items · 15 Public UI Components · 13 Public Hooks · 15 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

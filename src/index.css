@@ -136,7 +136,7 @@
   }
 }
 
-/* Hide stock Sheet/Dialog backdrop when rendered non-modal or trap-focus (ADR-0015 Option 2; mirrors drawer-keyboard-shell manifest "css") */
+/* Hide stock Sheet/Dialog backdrop when rendered non-modal or trap-focus (ADR-0015 Option 2; mirrors adaptive-overlay-css manifest "css") */
 [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
 [data-slot="dialog-overlay"]:has(
   ~ [data-slot="dialog-content"][data-non-modal]
@@ -209,7 +209,7 @@
   }
 }
 
-/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors drawer-keyboard-shell manifest "css") */
+/* Expand stock SheetContent and DialogContent close hit targets to 44x44px on coarse pointers (WCAG 2.5.8; mirrors adaptive-overlay-css manifest "css") */
 @media (any-pointer: coarse) {
   :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
     content: "";
@@ -236,7 +236,7 @@
   }
 }
 
-/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors drawer-keyboard-shell & alert-drawer manifest "css") */
+/* Disable stock DialogOverlay and AlertDialogOverlay animations and transitions under prefers-reduced-motion (mirrors adaptive-overlay-css & alert-drawer manifest "css") */
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-overlay"],
   [data-slot="alert-dialog-overlay"] {
@@ -247,7 +247,7 @@
   }
 }
 
-/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018; mirrors drawer-keyboard-shell & alert-drawer manifest "css") */
+/* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018; mirrors adaptive-overlay-css & alert-drawer manifest "css") */
 [data-adaptive-swapped][data-open],
 [data-adaptive-swapped][data-starting-style] {
   animation: none;

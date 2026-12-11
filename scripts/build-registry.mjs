@@ -31,6 +31,10 @@ const MANIFEST_CATEGORY_DIRS = Object.freeze([
     dir: path.join(REGISTRY_CORE_DIR, "providers"),
   }),
   Object.freeze({
+    category: "styles",
+    dir: path.join(REGISTRY_SHADCN_DIR, "styles"),
+  }),
+  Object.freeze({
     category: "ui",
     dir: path.join(REGISTRY_SHADCN_DIR, "ui"),
   }),

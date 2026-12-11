@@ -515,6 +515,7 @@ function renderCatalogTs({
     "  readonly publicComponents: number",
     "  readonly internalUiItems: number",
     "  readonly hooks: number",
+    "  readonly styles: number",
     "  readonly libs: number",
     "  readonly demos: number",
     "  readonly categories: Readonly<Record<PrimaryCategory, number>>",
@@ -695,6 +696,7 @@ export function prepareRegistry(options = {}) {
     pickers: 0,
   }
   let internalUiItems = 0
+  let styles = 0
   let libs = 0
   let demos = 0
 
@@ -728,6 +730,11 @@ export function prepareRegistry(options = {}) {
 
     if (item.type === "registry:lib") {
       libs += 1
+      continue
+    }
+
+    if (item.type === "registry:style") {
+      styles += 1
       continue
     }
 
@@ -843,6 +850,7 @@ export function prepareRegistry(options = {}) {
     publicComponents: catalogComponents.length,
     internalUiItems,
     hooks: catalogHooks.length,
+    styles,
     libs,
     demos,
     categories: categoryCounts,

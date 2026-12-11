@@ -674,10 +674,11 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 15 extended across 5 categories, 13 hooks, 69 total items, transitive item deps & manifest CSS)", () => {
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 15 extended across 5 categories, 13 hooks, 1 style, 70 total items, transitive item deps & manifest CSS)", () => {
     expect(CATALOG_STATS.publicComponents).toBe(15)
     expect(CATALOG_STATS.hooks).toBe(13)
-    expect(CATALOG_STATS.totalItems).toBe(69)
+    expect(CATALOG_STATS.styles).toBe(1)
+    expect(CATALOG_STATS.totalItems).toBe(70)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
@@ -687,7 +688,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     })
     expect(CATALOG_COMPONENTS).toHaveLength(15)
     expect(CATALOG_HOOKS).toHaveLength(13)
-    expect(CATALOG_ITEMS).toHaveLength(69)
+    expect(CATALOG_ITEMS).toHaveLength(70)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(2)
@@ -747,7 +748,21 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(actionBarDemoItem?.hostDependencies).toContain("drawer")
     expect(actionBarDemoItem?.hostDependencies).toContain("dropdown-menu")
 
+    const adaptiveOverlayCssItem = CATALOG_ITEMS_BY_NAME["adaptive-overlay-css"]
+    expect(adaptiveOverlayCssItem?.type).toBe("registry:style")
+    expect(adaptiveOverlayCssItem?.css).toBeDefined()
+    expect(
+      Object.keys(adaptiveOverlayCssItem?.css ?? {}).length,
+    ).toBeGreaterThan(0)
+    expect(REGISTRY_SOURCES["adaptive-overlay-css"]?.files).toEqual([])
+    expect(REGISTRY_SOURCES["adaptive-overlay-css"]?.css).toEqual(
+      adaptiveOverlayCssItem?.css,
+    )
+
     const keyboardShellItem = CATALOG_ITEMS_BY_NAME["drawer-keyboard-shell"]
+    expect(keyboardShellItem?.internalDependencies).toContain(
+      "adaptive-overlay-css",
+    )
     expect(keyboardShellItem?.css).toBeDefined()
     expect(Object.keys(keyboardShellItem?.css ?? {}).length).toBeGreaterThan(0)
     expect(REGISTRY_SOURCES["drawer-keyboard-shell"]?.css).toEqual(

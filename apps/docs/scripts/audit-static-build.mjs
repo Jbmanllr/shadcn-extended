@@ -320,7 +320,16 @@ function validateRegistryItemPayload(parsed, expectedName, relPosix, errors) {
   if (typeof parsed.type !== "string" || parsed.type.trim().length === 0) {
     errors.push(`Registry item /${relPosix} missing non-empty "type"`)
   }
-  if (!Array.isArray(parsed.files) || parsed.files.length === 0) {
+  if (parsed.type === "registry:style") {
+    if (Array.isArray(parsed.files) && parsed.files.length > 0) {
+      errors.push(`Registry style item /${relPosix} must not declare "files"`)
+    }
+    if (!isPlainRecord(parsed.css) || Object.keys(parsed.css).length === 0) {
+      errors.push(
+        `Registry style item /${relPosix} missing non-empty "css" object`,
+      )
+    }
+  } else if (!Array.isArray(parsed.files) || parsed.files.length === 0) {
     errors.push(`Registry item /${relPosix} missing non-empty "files" array`)
   } else {
     for (const file of parsed.files) {

@@ -1460,6 +1460,44 @@ export function extractCssRuleBlocks(strippedCss, atRules = []) {
 const FORBIDDEN_THEME_SELECTOR_RE =
   /((?:(?<=^|[\s,>+~(]):root)|(?:(?<!\\)\.dark))(?![\w-])/g
 
+const FORBIDDEN_THEME_AT_RULE_RE = /^@(?:theme\b|custom-variant\s+dark\b)/i
+
+const FORBIDDEN_THEME_TOKEN_NAMES = new Set([
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--destructive-foreground",
+  "--border",
+  "--input",
+  "--ring",
+  "--radius",
+  "--sidebar",
+  "--spacing",
+])
+
+const FORBIDDEN_THEME_TOKEN_PREFIX_RE =
+  /^--(?:color|radius|font|chart|sidebar|text|leading|tracking|font-weight|spacing|rounded)-/i
+
+function isForbiddenThemeTokenProp(propName) {
+  const normalized = propName.trim().toLowerCase()
+  return (
+    FORBIDDEN_THEME_TOKEN_NAMES.has(normalized) ||
+    FORBIDDEN_THEME_TOKEN_PREFIX_RE.test(normalized)
+  )
+}
+
 export function findForbiddenThemeSelectorsInManifestCss(cssObj, atRules = []) {
   if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
     return []
@@ -1489,6 +1527,56 @@ export function findForbiddenThemeSelectorsInManifestCss(cssObj, atRules = []) {
       hits.push({ token: match[1], selector: trimmed, atRules })
     }
     hits.push(...findForbiddenThemeSelectorsInManifestCss(value, atRules))
+  }
+  return hits
+}
+
+export function findForbiddenThemeTokensInManifestCss(
+  cssObj,
+  atRules = [],
+  parentSelector = "",
+) {
+  if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
+    return []
+  }
+  const hits = []
+  for (const [key, value] of Object.entries(cssObj)) {
+    const trimmed = key.trim()
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      if (trimmed.startsWith("@")) {
+        if (FORBIDDEN_THEME_AT_RULE_RE.test(trimmed)) {
+          hits.push({
+            kind: "at-rule",
+            token: trimmed,
+            selector: trimmed,
+            atRules,
+          })
+        }
+        hits.push(
+          ...findForbiddenThemeTokensInManifestCss(
+            value,
+            [...atRules, normalizeCssFragment(trimmed)],
+            trimmed,
+          ),
+        )
+        continue
+      }
+      hits.push(
+        ...findForbiddenThemeTokensInManifestCss(value, atRules, trimmed),
+      )
+      continue
+    }
+    if (
+      (typeof value === "string" || typeof value === "number") &&
+      isForbiddenThemeTokenProp(trimmed)
+    ) {
+      hits.push({
+        kind: "token",
+        token: trimmed.toLowerCase(),
+        selector: parentSelector || trimmed,
+        atRules,
+      })
+    }
   }
   return hits
 }

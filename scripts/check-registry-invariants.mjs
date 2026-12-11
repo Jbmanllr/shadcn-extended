@@ -14,6 +14,10 @@ import {
   validateCrossTargetIsolation,
 } from "./lib/core-purity-invariants.mjs"
 import {
+  findForbiddenThemeSelectorsInManifestCss,
+  findForbiddenThemeTokensInManifestCss,
+} from "./lib/css-invariants-ast.mjs"
+import {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
@@ -107,6 +111,7 @@ const VALID_MANIFEST_ITEM_TYPES = new Set([
   "registry:hook",
   "registry:ui",
   "registry:component",
+  "registry:style",
 ])
 
 const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
@@ -733,6 +738,46 @@ export function validateManifestItemMetadata(item, relManifest) {
     }
   }
 
+  if (item.type === "registry:style") {
+    if (
+      item.files !== undefined &&
+      (!Array.isArray(item.files) || item.files.length > 0)
+    ) {
+      errors.push(
+        `Manifest "${item.name}" of type "registry:style" must not declare "files" (functional CSS-only): ${relManifest}`,
+      )
+    }
+    if (
+      !item.css ||
+      typeof item.css !== "object" ||
+      Array.isArray(item.css) ||
+      Object.keys(item.css).length === 0
+    ) {
+      errors.push(
+        `Manifest "${item.name}" of type "registry:style" must declare a non-empty "css" object: ${relManifest}`,
+      )
+    } else {
+      for (const hit of findForbiddenThemeSelectorsInManifestCss(item.css)) {
+        errors.push(
+          `Manifest "${item.name}" of type "registry:style" must not define theme selector "${hit.token}" ("${hit.selector}"): ${relManifest}`,
+        )
+      }
+      for (const hit of findForbiddenThemeTokensInManifestCss(item.css)) {
+        errors.push(
+          `Manifest "${item.name}" of type "registry:style" must not define non-functional theme ${hit.kind} "${hit.token}" ("${hit.selector}"): ${relManifest}`,
+        )
+      }
+    }
+    if (
+      (Array.isArray(item.dependencies) && item.dependencies.length > 0) ||
+      (Array.isArray(item.devDependencies) && item.devDependencies.length > 0)
+    ) {
+      errors.push(
+        `Manifest "${item.name}" of type "registry:style" must not declare npm dependencies: ${relManifest}`,
+      )
+    }
+  }
+
   return errors
 }
 
@@ -1135,7 +1180,8 @@ export function validateManifestDependencySync(
         if (
           depItem?.type === "registry:ui" ||
           depItem?.type === "registry:hook" ||
-          depItem?.type === "registry:component"
+          depItem?.type === "registry:component" ||
+          depItem?.type === "registry:style"
         ) {
           errors.push(
             `Layer violation: registry:lib manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
@@ -1154,7 +1200,8 @@ export function validateManifestDependencySync(
         const depItem = itemByName.get(internalDep)
         if (
           depItem?.type === "registry:ui" ||
-          depItem?.type === "registry:component"
+          depItem?.type === "registry:component" ||
+          depItem?.type === "registry:style"
         ) {
           errors.push(
             `Layer violation: registry:hook manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
@@ -1165,6 +1212,27 @@ export function validateManifestDependencySync(
         if (stockUiNames.has(hostDep)) {
           errors.push(
             `Layer violation: registry:hook manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
+          )
+        }
+      }
+    } else if (item.type === "registry:style") {
+      for (const internalDep of declaredInternalDeps) {
+        const depItem = itemByName.get(internalDep)
+        if (depItem && depItem.type !== "registry:style") {
+          errors.push(
+            `Layer violation: registry:style manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+          )
+        }
+      }
+      for (const hostDep of declaredHostDeps) {
+        errors.push(
+          `Layer violation: registry:style manifest "${item.name}" must not declare host UI dependency "${hostDep}"`,
+        )
+      }
+      for (const depField of ["dependencies", "devDependencies"]) {
+        for (const dep of item[depField] ?? []) {
+          errors.push(
+            `Layer violation: registry:style manifest "${item.name}" must not declare npm dependency "${dep}"`,
           )
         }
       }
@@ -1281,6 +1349,9 @@ export function validateManifestDependencySync(
     }
 
     for (const internalDep of declaredInternalDeps) {
+      if (itemByName.get(internalDep)?.type === "registry:style") {
+        continue
+      }
       if (!importedInternalDeps.has(internalDep)) {
         errors.push(
           `Manifest "${item.name}" declares unused internal registryDependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
@@ -1556,6 +1627,9 @@ export function runRegistryInvariants() {
 
   errors.push(
     ...validateSplitSurfaceCssGovernance({
+      adaptiveOverlayCssManifest: loadedManifestByRelPath.get(
+        "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
+      ),
       drawerKeyboardShellManifest: loadedManifestByRelPath.get(
         "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
       ),

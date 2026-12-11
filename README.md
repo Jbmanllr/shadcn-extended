@@ -1,6 +1,6 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 69 registry items across Tiers 1–3: 15 public UI components, 13 public hooks, and 15 runnable demos.
+An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 70 registry items across Tiers 1–3: 15 public UI components, 13 public hooks, and 15 runnable demos.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-## Components (15 Public UI Components · 69 Registry Items)
+## Components (15 Public UI Components · 70 Registry Items)
 
 ### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 

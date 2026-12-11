@@ -4,6 +4,7 @@ import ts from "typescript"
 import {
   extractCssRuleBlocks,
   findForbiddenThemeSelectorsInManifestCss,
+  findForbiddenThemeTokensInManifestCss,
   getLineNumber,
   isIdentifierShadowed,
   normalizeCssFragment,
@@ -977,6 +978,12 @@ export function validateManifestCssMirrorSync(
     for (const hit of findForbiddenThemeSelectorsInManifestCss(cssObj)) {
       errors.push(
         `[non-modal-has-css-sync] ${relPosix} "css" must not define theme selector "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
+      )
+    }
+
+    for (const hit of findForbiddenThemeTokensInManifestCss(cssObj)) {
+      errors.push(
+        `[non-modal-has-css-sync] ${relPosix} "css" must not define non-functional theme ${hit.kind} "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
       )
     }
 
