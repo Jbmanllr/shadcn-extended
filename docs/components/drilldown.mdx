@@ -287,6 +287,17 @@ export function InlineSettingsCard() {
   name="DrilldownTriggerProps"
 />
 
+### Header Slots & Context Hook
+
+Use these slots to build custom view headers (for example when setting `showHeader={false}` on `<DrilldownView>`) or to drive navigation from nested components:
+
+| Export                 | Kind            | Role                                                                                                                                              |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DrilldownHeader`      | Structural slot | Sticky top header container (`data-slot="drilldown-header"`, `ComponentProps<"div">`) pairing `<DrilldownBack>` with title and description.       |
+| `DrilldownTitle`       | Structural slot | Truncated view heading (`data-slot="drilldown-title"`, `ComponentProps<"div">`) rendered inside `<DrilldownHeader>`.                              |
+| `DrilldownDescription` | Structural slot | Supporting subtitle text (`data-slot="drilldown-description"`, `ComponentProps<"p">`) rendered beneath `<DrilldownTitle>`.                        |
+| `useDrilldownContext`  | Context Hook    | Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `push`, `pop`, `popTo`, `reset`) inside `<Drilldown>`. |
+
 ### `useDrilldown`
 
 <auto-type-table

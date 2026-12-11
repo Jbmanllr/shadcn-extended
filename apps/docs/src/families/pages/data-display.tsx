@@ -90,7 +90,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
     badge: "Adaptive",
     title: "Native, Drawer, and Sheet",
     description:
-      "Responsive wrappers preserve Base UI semantics across every Breakpoint.",
+      "Composable <Adaptive> branches and additive Systheme bricks preserve Base UI semantics across every Breakpoint.",
     metric: "15 extended components",
   },
   {

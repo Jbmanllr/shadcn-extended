@@ -10,7 +10,7 @@ related:
   - drawer-keyboard-shell
 ---
 
-Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@systheme/time/dst`](/docs/packages/time/dst) and [`@systheme/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
+Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, `Input`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@systheme/time/dst`](/docs/packages/time/dst) and [`@systheme/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
 
 <ComponentPreview name="date-time-picker-demo" />
 
@@ -35,7 +35,7 @@ Standalone static date-and-time picker (`Date | undefined`) pairing unmodified h
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.1.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
 - **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Tabs`, `useResponsiveSurface`, or `useInputCapability`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `calendar`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`popover`, `calendar`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
 
 Runnable demo:
 
@@ -120,7 +120,7 @@ import {
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
-export function ResponsiveDateTimePicker() {
+export function AdaptiveDateTimePickerExample() {
   const staged = useStagedValue<Date | undefined>({ defaultValue: undefined })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({ nativeSurface: "popover" }),

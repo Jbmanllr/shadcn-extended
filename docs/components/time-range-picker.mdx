@@ -10,7 +10,7 @@ related:
   - drawer-keyboard-shell
 ---
 
-Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
+Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, `Input`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
 
 <ComponentPreview name="time-range-picker-demo" />
 
@@ -36,7 +36,7 @@ Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: stri
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
 - **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Calendar`, `date-fns`, or `react-day-picker`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten.
+- **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
 
 Runnable demo:
 
@@ -123,7 +123,7 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
-export function ResponsiveTimeRangePicker() {
+export function AdaptiveTimeRangePickerExample() {
   const staged = useStagedValue<CompleteTimeRange | null>({
     defaultValue: null,
   })
