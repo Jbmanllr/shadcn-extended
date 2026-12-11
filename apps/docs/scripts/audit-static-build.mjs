@@ -23,9 +23,9 @@ export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 export const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
 export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
-const LEGACY_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
-const NEW_GITHUB_PREFIX = "Jbmanllr/systheme/"
-const NEW_GITHUB_CLI_LEAK_RE = /(?<!github\.com\/)Jbmanllr\/systheme\//
+const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
+const NEW_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+const NEW_GITHUB_CLI_LEAK_RE = /(?<!github\.com\/)Jbmanllr\/shadcn-extended\//
 const RETIRED_SYSTHEME_COMPONENT_SLUG_RE =
   /(?:^|[^a-z0-9-])(systheme-(?:action-bar|alert-dialog|breadcrumb|combobox|command-dialog|command|context-menu|date-picker|date-range-picker|date-time-picker|dialog|dropdown-menu|faceted-filter|filters|hover-card|inspector|menubar|navigation-menu|popover|select|sheet|time-picker|time-range-picker)(?:-demo)?)(?=$|[^a-z0-9-])/g
 const CLOUDFLARE_MAX_FILES = 20_000

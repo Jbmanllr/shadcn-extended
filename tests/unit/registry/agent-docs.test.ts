@@ -250,7 +250,7 @@ const RETIRED_PATH_PATTERNS: ReadonlyArray<{
   },
   {
     label: "retired shadcn-extended brand",
-    regex: /\bshadcn-extended\b/gi,
+    regex: /(?<!Jbmanllr\/)\bshadcn-extended\b/gi,
   },
 ]
 

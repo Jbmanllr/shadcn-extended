@@ -14,7 +14,7 @@ export const REGISTRY_CORE_DIR = path.join(REGISTRY_DIR, "core")
 export const REGISTRY_SHADCN_DIR = path.join(REGISTRY_DIR, "shadcn")
 export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
 
-export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/systheme/"
+export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
 
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 

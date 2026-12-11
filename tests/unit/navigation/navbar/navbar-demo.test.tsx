@@ -39,9 +39,9 @@ describe("navbar-demo manifest & SSR (Node renderToString)", () => {
     const regDeps = manifest.registryDependencies ?? []
     expect(regDeps).toContain("button")
     expect(regDeps).toContain("toggle-group")
-    expect(regDeps).toContain("Jbmanllr/systheme/navbar")
-    expect(regDeps).toContain("Jbmanllr/systheme/nav-list")
-    expect(regDeps).toContain("Jbmanllr/systheme/adaptive")
+    expect(regDeps).toContain("Jbmanllr/shadcn-extended/navbar")
+    expect(regDeps).toContain("Jbmanllr/shadcn-extended/nav-list")
+    expect(regDeps).toContain("Jbmanllr/shadcn-extended/adaptive")
     expect(regDeps).not.toContain("sidebar")
     for (const dep of regDeps) {
       expect(dep).not.toMatch(/sidebar/i)

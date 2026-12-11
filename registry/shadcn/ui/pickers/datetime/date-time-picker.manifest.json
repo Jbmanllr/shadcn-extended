@@ -5,8 +5,8 @@
   "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/date-time-picker-base",
-    "Jbmanllr/systheme/selection-commit"
+    "Jbmanllr/shadcn-extended/date-time-picker-base",
+    "Jbmanllr/shadcn-extended/selection-commit"
   ],
   "files": [
     {

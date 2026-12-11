@@ -149,7 +149,7 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       "selection-commit-core",
     ]
     for (const dep of manifest.registryDependencies) {
-      const normalized = dep.replace(/^Jbmanllr\/systheme\//, "")
+      const normalized = dep.replace(/^Jbmanllr\/shadcn-extended\//, "")
       expect(
         forbiddenDeps,
         `command-panel must not depend on "${dep}"`,

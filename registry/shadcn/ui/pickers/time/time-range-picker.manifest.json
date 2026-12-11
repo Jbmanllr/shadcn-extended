@@ -5,8 +5,8 @@
   "description": "Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/selection-commit",
-    "Jbmanllr/systheme/time-range-picker-base"
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-range-picker-base"
   ],
   "files": [
     {

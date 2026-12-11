@@ -4,7 +4,7 @@
   "title": "Adaptive",
   "description": "Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/systheme/use-responsive-surface"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/use-responsive-surface"],
   "files": [
     {
       "path": "registry/core/providers/adaptive.tsx",

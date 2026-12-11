@@ -9,9 +9,9 @@
     "field",
     "input",
     "toggle-group",
-    "Jbmanllr/systheme/alert-drawer",
-    "Jbmanllr/systheme/drawer-keyboard-shell",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/alert-drawer",
+    "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

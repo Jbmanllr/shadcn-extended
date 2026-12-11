@@ -287,7 +287,7 @@ describe("seo helpers", () => {
       "@context": "https://schema.org",
       "@type": "SoftwareSourceCode",
       url: "https://systheme.dev/",
-      codeRepository: "https://github.com/Jbmanllr/systheme",
+      codeRepository: "https://github.com/Jbmanllr/shadcn-extended",
     })
 
     expect(

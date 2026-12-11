@@ -10,10 +10,10 @@
     "drawer",
     "navigation-menu",
     "toggle-group",
-    "Jbmanllr/systheme/adaptive",
-    "Jbmanllr/systheme/nav-list",
-    "Jbmanllr/systheme/use-adaptive-overlay",
-    "Jbmanllr/systheme/use-drilldown"
+    "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/nav-list",
+    "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+    "Jbmanllr/shadcn-extended/use-drilldown"
   ],
   "files": [
     {

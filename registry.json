@@ -1,7 +1,7 @@
 {
   "$schema": "https://ui.shadcn.com/schema/registry.json",
   "name": "systheme",
-  "homepage": "https://github.com/Jbmanllr/systheme",
+  "homepage": "https://github.com/Jbmanllr/shadcn-extended",
   "items": [
     {
       "name": "adaptive-handle",
@@ -10,7 +10,7 @@
       "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -63,7 +63,7 @@
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -138,7 +138,7 @@
       "description": "Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-config"
+        "Jbmanllr/shadcn-extended/responsive-config"
       ],
       "files": [
         {
@@ -164,8 +164,8 @@
       "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -216,7 +216,7 @@
       "description": "Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -242,7 +242,7 @@
       "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and custom roving listboxes.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/roving-core"
+        "Jbmanllr/shadcn-extended/roving-core"
       ],
       "files": [
         {
@@ -342,8 +342,8 @@
       "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/responsive-config",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -416,7 +416,7 @@
       "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -442,11 +442,11 @@
       "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/overlay-surface-contract",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/overlay-surface-contract",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -472,7 +472,7 @@
       "description": "Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -497,9 +497,9 @@
       "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter and FacetedFilterInline featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/facet-items",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -525,9 +525,9 @@
       "description": "SSR-safe Breakpoint-aware breadcrumb collapsing hook slicing items into { head, collapsed, tail, isCollapsed } for direct composition with stock Breadcrumb, Adaptive, useAdaptiveOverlay, and MenuList.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/responsive-config",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -553,7 +553,7 @@
       "description": "Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -579,8 +579,8 @@
       "description": "Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/media-query-store",
-        "Jbmanllr/systheme/input-capability-context"
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
       ],
       "files": [
         {
@@ -635,7 +635,7 @@
       "description": "Opt-in capture-phase outside-press dismissal hook for modal=\"trap-focus\" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -661,10 +661,10 @@
       "description": "SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/media-query-store",
-        "Jbmanllr/systheme/input-capability-context"
+        "Jbmanllr/shadcn-extended/responsive-config",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
       ],
       "files": [
         {
@@ -757,8 +757,8 @@
       "description": "Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/facet-items",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -784,7 +784,7 @@
       "description": "Standalone, zero-npm-dependency virtual-keyboard tracking hook and pure helper with pinch-zoom and orientation-change guards, configurable CSS custom property writes with zero React re-renders, editable-target detection via dom-utils, and opt-in discrete keyboardOpen state.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/dom-utils"
+        "Jbmanllr/shadcn-extended/dom-utils"
       ],
       "files": [
         {
@@ -816,7 +816,7 @@
       "description": "Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -843,7 +843,7 @@
       "description": "Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/use-input-capability"
+        "Jbmanllr/shadcn-extended/use-input-capability"
       ],
       "files": [
         {
@@ -937,9 +937,9 @@
         "badge",
         "button",
         "input",
-        "Jbmanllr/systheme/keyboard-shortcut-store",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/use-virtual-keyboard"
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/use-virtual-keyboard"
       ],
       "files": [
         {
@@ -971,9 +971,9 @@
       "registryDependencies": [
         "button",
         "drawer",
-        "Jbmanllr/systheme/drawer-keyboard-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "css": {
         "@media (prefers-reduced-motion: reduce)": {
@@ -1022,8 +1022,8 @@
       "registryDependencies": [
         "button",
         "calendar",
-        "Jbmanllr/systheme/calendar-date-helpers",
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1057,10 +1057,10 @@
         "input-group",
         "kbd",
         "separator",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/picker-value-utils",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/picker-value-utils",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1096,13 +1096,13 @@
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
-        "Jbmanllr/systheme/calendar-adapter",
-        "Jbmanllr/systheme/calendar-date-helpers",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-picker-base"
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
         {
@@ -1159,8 +1159,8 @@
       "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/date-time-picker-base",
-        "Jbmanllr/systheme/selection-commit"
+        "Jbmanllr/shadcn-extended/date-time-picker-base",
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
@@ -1191,8 +1191,8 @@
       ],
       "registryDependencies": [
         "drawer",
-        "Jbmanllr/systheme/adaptive-overlay-css",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/adaptive-overlay-css",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "css": {
         "[data-slot=\"drawer-popup\"][data-ending-style]": {
@@ -1227,8 +1227,8 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/systheme/use-drilldown",
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/use-drilldown",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1267,10 +1267,10 @@
         "popover",
         "separator",
         "spinner",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/facet-items",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1327,11 +1327,11 @@
         "drawer",
         "dropdown-menu",
         "separator",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/drilldown",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/roving-core",
-        "Jbmanllr/systheme/use-drilldown"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/roving-core",
+        "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [
         {
@@ -1388,9 +1388,9 @@
         "button",
         "drawer",
         "navigation-menu",
-        "Jbmanllr/systheme/drilldown",
-        "Jbmanllr/systheme/use-drilldown",
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/use-drilldown",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1423,18 +1423,18 @@
         "button",
         "separator",
         "badge",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/responsive-config",
-        "Jbmanllr/systheme/responsive-engine",
-        "Jbmanllr/systheme/media-query-store",
-        "Jbmanllr/systheme/use-responsive-surface",
-        "Jbmanllr/systheme/use-scroll-state",
-        "Jbmanllr/systheme/bar-retraction-lock-context",
-        "Jbmanllr/systheme/nav-indicator-classes",
-        "Jbmanllr/systheme/use-nav-indicator",
-        "Jbmanllr/systheme/use-virtual-keyboard",
-        "Jbmanllr/systheme/keyboard-shortcut-store"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-config",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/use-scroll-state",
+        "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/nav-indicator-classes",
+        "Jbmanllr/shadcn-extended/use-nav-indicator",
+        "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
       ],
       "css": {
         ":where([data-slot=\"navbar-list\"][data-minimized]:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"]))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:has(:is([data-active], [aria-current]:not([aria-current=\"false\"]))))), :where([data-slot=\"navbar-list\"][data-minimized]:not(:has([data-slot=\"navbar-item\"]:not([data-minimize-behavior=\"hide\"]) :is([data-active], [aria-current]:not([aria-current=\"false\"])))) > [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"]:not(:nth-child(1 of [data-slot=\"navbar-item\"][data-minimize-behavior=\"auto\"])))": {
@@ -1537,7 +1537,7 @@
       ],
       "registryDependencies": [
         "input",
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1568,10 +1568,10 @@
       "registryDependencies": [
         "button",
         "popover",
-        "Jbmanllr/systheme/picker-form-field",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit"
+        "Jbmanllr/shadcn-extended/picker-form-field",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
@@ -1605,7 +1605,7 @@
       ],
       "registryDependencies": [
         "tabs",
-        "Jbmanllr/systheme/react-utils"
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1634,7 +1634,7 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/systheme/use-scroll-state"
+        "Jbmanllr/shadcn-extended/use-scroll-state"
       ],
       "files": [
         {
@@ -1664,9 +1664,9 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit-core"
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit-core"
       ],
       "files": [
         {
@@ -1700,13 +1700,13 @@
       "registryDependencies": [
         "button",
         "input-group",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/picker-form-field",
-        "Jbmanllr/systheme/picker-roving-navigation",
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit"
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/picker-form-field",
+        "Jbmanllr/shadcn-extended/picker-roving-navigation",
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
@@ -1748,8 +1748,8 @@
       "description": "Standalone static Wall Time picker (\"HH:mm\" | \"HH:mm:ss\" | null) with host Popover and inline TimePickerPanel, all four Time Views (Columns, Slots, List, and contextual Input), Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Breakpoint-adaptation, Tabs, or date-library dependencies.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-picker-base"
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
         {
@@ -1780,12 +1780,12 @@
         "cn"
       ],
       "registryDependencies": [
-        "Jbmanllr/systheme/picker-shell",
-        "Jbmanllr/systheme/picker-tabs",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/runtime-primitives",
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-picker-base"
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/picker-tabs",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
         {
@@ -1822,8 +1822,8 @@
       "description": "Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/systheme/selection-commit",
-        "Jbmanllr/systheme/time-range-picker-base"
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-range-picker-base"
       ],
       "files": [
         {
@@ -1858,10 +1858,10 @@
         "drawer",
         "dropdown-menu",
         "label",
-        "Jbmanllr/systheme/action-bar",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/menu-list",
-        "Jbmanllr/systheme/use-adaptive-overlay"
+        "Jbmanllr/shadcn-extended/action-bar",
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/menu-list",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay"
       ],
       "files": [
         {
@@ -1892,8 +1892,8 @@
         "badge",
         "card",
         "table",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -1923,9 +1923,9 @@
         "field",
         "input",
         "toggle-group",
-        "Jbmanllr/systheme/alert-drawer",
-        "Jbmanllr/systheme/drawer-keyboard-shell",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/alert-drawer",
+        "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -1957,7 +1957,7 @@
         "badge",
         "button",
         "kbd",
-        "Jbmanllr/systheme/by-input"
+        "Jbmanllr/shadcn-extended/by-input"
       ],
       "files": [
         {
@@ -1987,7 +1987,7 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/systheme/command-panel"
+        "Jbmanllr/shadcn-extended/command-panel"
       ],
       "files": [
         {
@@ -2019,7 +2019,7 @@
       "registryDependencies": [
         "button",
         "field",
-        "Jbmanllr/systheme/date-time-picker"
+        "Jbmanllr/shadcn-extended/date-time-picker"
       ],
       "files": [
         {
@@ -2052,8 +2052,8 @@
         "field",
         "input",
         "toggle-group",
-        "Jbmanllr/systheme/drawer-keyboard-shell",
-        "Jbmanllr/systheme/runtime-primitives"
+        "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -2087,10 +2087,10 @@
         "label",
         "sheet",
         "switch",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/drilldown",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-drilldown"
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+        "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [
         {
@@ -2120,7 +2120,7 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/systheme/faceted-filter"
+        "Jbmanllr/shadcn-extended/faceted-filter"
       ],
       "files": [
         {
@@ -2152,10 +2152,10 @@
         "dialog",
         "drawer",
         "dropdown-menu",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/menu-list",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-drilldown"
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/menu-list",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+        "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [
         {
@@ -2187,10 +2187,10 @@
         "drawer",
         "navigation-menu",
         "toggle-group",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/nav-list",
-        "Jbmanllr/systheme/use-adaptive-overlay",
-        "Jbmanllr/systheme/use-drilldown"
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/nav-list",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+        "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [
         {
@@ -2224,11 +2224,11 @@
         "drawer",
         "navigation-menu",
         "toggle-group",
-        "Jbmanllr/systheme/adaptive",
-        "Jbmanllr/systheme/bar-retraction-lock-context",
-        "Jbmanllr/systheme/nav-list",
-        "Jbmanllr/systheme/navbar",
-        "Jbmanllr/systheme/use-adaptive-overlay"
+        "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/nav-list",
+        "Jbmanllr/shadcn-extended/navbar",
+        "Jbmanllr/shadcn-extended/use-adaptive-overlay"
       ],
       "files": [
         {
@@ -2259,7 +2259,7 @@
       ],
       "registryDependencies": [
         "toggle-group",
-        "Jbmanllr/systheme/scroll-progress"
+        "Jbmanllr/shadcn-extended/scroll-progress"
       ],
       "files": [
         {
@@ -2292,7 +2292,7 @@
       "registryDependencies": [
         "button",
         "field",
-        "Jbmanllr/systheme/time-picker"
+        "Jbmanllr/shadcn-extended/time-picker"
       ],
       "files": [
         {
@@ -2325,7 +2325,7 @@
       "registryDependencies": [
         "button",
         "field",
-        "Jbmanllr/systheme/time-range-picker"
+        "Jbmanllr/shadcn-extended/time-range-picker"
       ],
       "files": [
         {

@@ -12,13 +12,13 @@
   "registryDependencies": [
     "button",
     "input-group",
-    "Jbmanllr/systheme/dom-utils",
-    "Jbmanllr/systheme/picker-form-field",
-    "Jbmanllr/systheme/picker-roving-navigation",
-    "Jbmanllr/systheme/picker-shell",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/selection-commit"
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/picker-form-field",
+    "Jbmanllr/shadcn-extended/picker-roving-navigation",
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
+    "Jbmanllr/shadcn-extended/selection-commit"
   ],
   "files": [
     {

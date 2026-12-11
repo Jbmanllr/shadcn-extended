@@ -7,9 +7,9 @@
   "registryDependencies": [
     "button",
     "drawer",
-    "Jbmanllr/systheme/drawer-keyboard-shell",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "css": {
     "@media (prefers-reduced-motion: reduce)": {

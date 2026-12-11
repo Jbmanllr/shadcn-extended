@@ -319,7 +319,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       const syntheticRegistry = {
         $schema: "https://ui.shadcn.com/schema/registry.json",
         name: "systheme",
-        homepage: "https://github.com/Jbmanllr/systheme",
+        homepage: "https://github.com/Jbmanllr/shadcn-extended",
         items: [],
       }
       expect(

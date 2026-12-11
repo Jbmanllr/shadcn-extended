@@ -5,9 +5,9 @@
   "description": "Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter and FacetedFilterInline featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/facet-items",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/facet-items",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

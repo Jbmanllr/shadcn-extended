@@ -4,7 +4,10 @@
   "title": "Scroll Progress Demo",
   "description": "Interactive demo of ScrollProgress composing 4-edge ScrollProgressBar (top, bottom, left, right), circular ScrollProgressRing with ScrollProgressValue and Back-to-Top button, and segmented ScrollProgressSegments.",
   "dependencies": ["cn", "lucide-react"],
-  "registryDependencies": ["toggle-group", "Jbmanllr/systheme/scroll-progress"],
+  "registryDependencies": [
+    "toggle-group",
+    "Jbmanllr/shadcn-extended/scroll-progress"
+  ],
   "files": [
     {
       "path": "registry/shadcn/examples/navigation/scroll-progress-demo.tsx",

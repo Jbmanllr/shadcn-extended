@@ -6,8 +6,8 @@
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "drawer",
-    "Jbmanllr/systheme/adaptive-overlay-css",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/adaptive-overlay-css",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "css": {
     "[data-slot=\"drawer-popup\"][data-ending-style]": {

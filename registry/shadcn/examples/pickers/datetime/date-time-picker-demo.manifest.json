@@ -7,7 +7,7 @@
   "registryDependencies": [
     "button",
     "field",
-    "Jbmanllr/systheme/date-time-picker"
+    "Jbmanllr/shadcn-extended/date-time-picker"
   ],
   "files": [
     {

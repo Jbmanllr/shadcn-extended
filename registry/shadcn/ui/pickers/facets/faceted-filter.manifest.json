@@ -13,10 +13,10 @@
     "popover",
     "separator",
     "spinner",
-    "Jbmanllr/systheme/dom-utils",
-    "Jbmanllr/systheme/facet-items",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives"
+    "Jbmanllr/shadcn-extended/dom-utils",
+    "Jbmanllr/shadcn-extended/facet-items",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [
     {

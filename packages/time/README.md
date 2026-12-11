@@ -19,15 +19,15 @@ This package intentionally exposes **no root barrel export** (`"@systheme/time"`
 
 ## Documentation
 
-Full API reference, auto-extracted type tables, and picker integration guides live in [`docs/packages/time`](https://github.com/Jbmanllr/systheme/tree/main/docs/packages/time):
+Full API reference, auto-extracted type tables, and picker integration guides live in [`docs/packages/time`](https://github.com/Jbmanllr/shadcn-extended/tree/main/docs/packages/time):
 
-- [Overview](https://github.com/Jbmanllr/systheme/blob/main/docs/packages/time/index.mdx) (`index`)
-- [Grid Engine](https://github.com/Jbmanllr/systheme/blob/main/docs/packages/time/grid.mdx) (`@systheme/time/grid`)
-- [Range Engine](https://github.com/Jbmanllr/systheme/blob/main/docs/packages/time/range.mdx) (`@systheme/time/range`)
-- [Formatting & Parsing](https://github.com/Jbmanllr/systheme/blob/main/docs/packages/time/format.mdx) (`@systheme/time/format`)
-- [DST Disambiguation](https://github.com/Jbmanllr/systheme/blob/main/docs/packages/time/dst.mdx) (`@systheme/time/dst`)
+- [Overview](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/packages/time/index.mdx) (`index`)
+- [Grid Engine](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/packages/time/grid.mdx) (`@systheme/time/grid`)
+- [Range Engine](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/packages/time/range.mdx) (`@systheme/time/range`)
+- [Formatting & Parsing](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/packages/time/format.mdx) (`@systheme/time/format`)
+- [DST Disambiguation](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/packages/time/dst.mdx) (`@systheme/time/dst`)
 
-Repository source: [Jbmanllr/systheme](https://github.com/Jbmanllr/systheme/tree/main/packages/time).
+Repository source: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended/tree/main/packages/time).
 
 ## License
 

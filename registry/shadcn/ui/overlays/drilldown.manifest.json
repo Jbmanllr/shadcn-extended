@@ -6,8 +6,8 @@
   "dependencies": ["cn"],
   "registryDependencies": [
     "button",
-    "Jbmanllr/systheme/use-drilldown",
-    "Jbmanllr/systheme/react-utils"
+    "Jbmanllr/shadcn-extended/use-drilldown",
+    "Jbmanllr/shadcn-extended/react-utils"
   ],
   "files": [
     {

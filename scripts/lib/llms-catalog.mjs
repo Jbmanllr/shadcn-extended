@@ -4,7 +4,7 @@ import path from "node:path"
 import { INTERNAL_UI_ITEMS, ROOT_DIR } from "./registry-scan.mjs"
 
 const DEFAULT_REPO_BLOB_BASE_URL =
-  "https://github.com/Jbmanllr/systheme/blob/main"
+  "https://github.com/Jbmanllr/shadcn-extended/blob/main"
 
 const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
@@ -383,7 +383,7 @@ export function renderRootLlmsTxt({
     `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",
-    "  pnpm dlx shadcn@latest add Jbmanllr/systheme/<item>",
+    "  pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>",
     "  ```",
   ]
 

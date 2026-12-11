@@ -126,7 +126,7 @@ describe(
       ).toContain("./responsive-engine")
       expect(
         validateManifestRegistryDependency(
-          "Jbmanllr/systheme/command-panel",
+          "Jbmanllr/shadcn-extended/command-panel",
           "registry/shadcn/ui/pickers/faceted-filter.manifest.json",
         ),
       ).toBeNull()
@@ -339,7 +339,7 @@ describe(
         },
         {
           name: "consumer-ui",
-          registryDependencies: ["Jbmanllr/systheme/base-lib"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/base-lib"],
           files: [
             {
               path: "registry/shadcn/ui/overlays/consumer-ui.tsx",
@@ -351,7 +351,7 @@ describe(
       expect(
         syncErrors.some((e) =>
           e.includes(
-            'unused internal registryDependency "Jbmanllr/systheme/base-lib"',
+            'unused internal registryDependency "Jbmanllr/shadcn-extended/base-lib"',
           ),
         ),
       ).toBe(true)
@@ -752,8 +752,8 @@ describe(
           type: "registry:ui",
           dependencies: ["@tanstack/react-query"],
           registryDependencies: [
-            "Jbmanllr/systheme/use-input-capability",
-            "Jbmanllr/systheme/use-async-facet-items",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/shadcn-extended/use-async-facet-items",
           ],
           files: [],
         },
@@ -1155,7 +1155,10 @@ describe(
           {
             name: "bad-lib",
             type: "registry:lib",
-            registryDependencies: ["Jbmanllr/systheme/some-ui", "button"],
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/some-ui",
+              "button",
+            ],
             files: [
               {
                 path: "registry/core/lib/bad-lib.ts",
@@ -1167,7 +1170,7 @@ describe(
           {
             name: "bad-hook",
             type: "registry:hook",
-            registryDependencies: ["Jbmanllr/systheme/some-ui"],
+            registryDependencies: ["Jbmanllr/shadcn-extended/some-ui"],
             files: [
               {
                 path: "registry/core/hooks/bad-hook.ts",
@@ -1195,8 +1198,8 @@ describe(
             name: "other-ui",
             type: "registry:ui",
             registryDependencies: [
-              "Jbmanllr/systheme/some-ui",
-              "Jbmanllr/systheme/cycle-b",
+              "Jbmanllr/shadcn-extended/some-ui",
+              "Jbmanllr/shadcn-extended/cycle-b",
             ],
             files: [
               {
@@ -1209,7 +1212,7 @@ describe(
           {
             name: "cycle-b",
             type: "registry:ui",
-            registryDependencies: ["Jbmanllr/systheme/other-ui"],
+            registryDependencies: ["Jbmanllr/shadcn-extended/other-ui"],
             files: [
               {
                 path: "registry/shadcn/ui/overlays/cycle-b.tsx",
@@ -1267,7 +1270,7 @@ describe(
           {
             name: "filter-ui",
             type: "registry:ui",
-            registryDependencies: ["Jbmanllr/systheme/faceted-filter"],
+            registryDependencies: ["Jbmanllr/shadcn-extended/faceted-filter"],
             files: [
               {
                 path: "registry/shadcn/ui/pickers/facets/filter-ui.tsx",
@@ -1279,7 +1282,7 @@ describe(
           {
             name: "filter-demo",
             type: "registry:component",
-            registryDependencies: ["Jbmanllr/systheme/faceted-filter"],
+            registryDependencies: ["Jbmanllr/shadcn-extended/faceted-filter"],
             files: [
               {
                 path: "registry/shadcn/examples/pickers/filter-demo.tsx",

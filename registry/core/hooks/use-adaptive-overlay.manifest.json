@@ -5,11 +5,11 @@
   "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
   "dependencies": [],
   "registryDependencies": [
-    "Jbmanllr/systheme/overlay-surface-contract",
-    "Jbmanllr/systheme/react-utils",
-    "Jbmanllr/systheme/runtime-primitives",
-    "Jbmanllr/systheme/responsive-engine",
-    "Jbmanllr/systheme/use-responsive-surface"
+    "Jbmanllr/shadcn-extended/overlay-surface-contract",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

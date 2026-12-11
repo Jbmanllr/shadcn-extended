@@ -4,7 +4,7 @@
   "title": "ByInput",
   "description": "Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/systheme/use-input-capability"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/use-input-capability"],
   "files": [
     {
       "path": "registry/core/providers/by-input.tsx",

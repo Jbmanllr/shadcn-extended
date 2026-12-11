@@ -43,7 +43,7 @@ const MANIFEST_CATEGORY_DIRS = Object.freeze([
     dir: path.join(REGISTRY_SHADCN_DIR, "examples"),
   }),
 ])
-const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/systheme"
+const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
 
 export function discoverManifestPaths() {
   const manifestPaths = []

@@ -8,8 +8,8 @@
     "badge",
     "card",
     "table",
-    "Jbmanllr/systheme/adaptive",
-    "Jbmanllr/systheme/use-responsive-surface"
+    "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

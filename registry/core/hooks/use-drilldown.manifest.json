@@ -4,7 +4,7 @@
   "title": "useDrilldown Hook",
   "description": "Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.",
   "dependencies": [],
-  "registryDependencies": ["Jbmanllr/systheme/react-utils"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/react-utils"],
   "files": [
     {
       "path": "registry/core/hooks/use-drilldown.ts",

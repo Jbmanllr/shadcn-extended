@@ -78,11 +78,11 @@ describe("menu-list unit contracts", () => {
         "drawer",
         "dropdown-menu",
         "separator",
-        "Jbmanllr/systheme/dom-utils",
-        "Jbmanllr/systheme/drilldown",
-        "Jbmanllr/systheme/react-utils",
-        "Jbmanllr/systheme/roving-core",
-        "Jbmanllr/systheme/use-drilldown",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/roving-core",
+        "Jbmanllr/shadcn-extended/use-drilldown",
       ]),
     )
 
@@ -99,7 +99,7 @@ describe("menu-list unit contracts", () => {
     expect(demoManifest.name).toBe("menu-list-demo")
     expect(demoManifest.type).toBe("registry:component")
     expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/systheme/menu-list",
+      "Jbmanllr/shadcn-extended/menu-list",
     )
   })
 

@@ -261,7 +261,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
-    expect(html).toContain("https://github.com/Jbmanllr/systheme")
+    expect(html).toContain("https://github.com/Jbmanllr/shadcn-extended")
 
     const headerMatches = html.match(/<header\b/g) ?? []
     const mainMatches = html.match(/<main\b/g) ?? []

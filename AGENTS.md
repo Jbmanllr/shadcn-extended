@@ -28,7 +28,7 @@ Open-source modular adaptive component ecosystem (**Systheme**) whose `shadcn/ui
 
 ### Issue tracker
 
-When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/systheme`, use the `gh` CLI and read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/shadcn-extended`, use the `gh` CLI and read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
 ### Triage labels
 

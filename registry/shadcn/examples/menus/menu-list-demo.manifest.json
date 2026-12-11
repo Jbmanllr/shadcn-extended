@@ -10,10 +10,10 @@
     "dialog",
     "drawer",
     "dropdown-menu",
-    "Jbmanllr/systheme/adaptive",
-    "Jbmanllr/systheme/menu-list",
-    "Jbmanllr/systheme/use-adaptive-overlay",
-    "Jbmanllr/systheme/use-drilldown"
+    "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/menu-list",
+    "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+    "Jbmanllr/shadcn-extended/use-drilldown"
   ],
   "files": [
     {

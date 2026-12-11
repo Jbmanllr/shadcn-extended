@@ -618,7 +618,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
             registryDependencies: [
               "zebra-host",
               "alpha-host",
-              "Jbmanllr/systheme/internal-dep",
+              "Jbmanllr/shadcn-extended/internal-dep",
               "https://example.com/r/other.json",
               "@systheme/ns-dep",
             ],

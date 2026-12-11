@@ -326,7 +326,9 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Hook",
           categories: ["responsive", "foundation"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/input-capability-context"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/input-capability-context",
+          ],
           files: [
             {
               path: "registry/core/lib/runtime/responsive-config-context.ts",
@@ -348,7 +350,9 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Input capability hook",
           categories: ["responsive", "foundation"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/input-capability-context"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/input-capability-context",
+          ],
           files: [
             {
               path: "registry/core/hooks/use-input-capability.ts",
@@ -391,7 +395,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           dependencies: ["@base-ui/react"],
           registryDependencies: [
             "button",
-            "Jbmanllr/systheme/use-responsive-surface",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
           ],
           files: [
             {
@@ -419,7 +423,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           registryDependencies: [
             "tooltip",
             "popover",
-            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/shadcn-extended/use-input-capability",
           ],
           files: [
             {
@@ -440,8 +444,8 @@ describe("prepare-registry single-pass orchestrator", () => {
           dependencies: ["@base-ui/react"],
           registryDependencies: [
             "popover",
-            "Jbmanllr/systheme/use-responsive-surface",
-            "Jbmanllr/systheme/use-input-capability",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/shadcn-extended/use-input-capability",
           ],
           files: [
             {
@@ -466,7 +470,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/navbar"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/navbar"],
           files: [
             {
               path: "registry/shadcn/examples/navigation/navbar-demo.tsx",
@@ -483,7 +487,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/hybrid-tooltip"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/hybrid-tooltip"],
           files: [
             {
               path: "registry/shadcn/examples/overlays/hybrid-tooltip-demo.tsx",
@@ -500,7 +504,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           description: "Demo",
           categories: ["demo"],
           dependencies: [],
-          registryDependencies: ["Jbmanllr/systheme/custom-picker"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/custom-picker"],
           files: [
             {
               path: "registry/shadcn/examples/pickers/custom-picker-demo.tsx",
@@ -824,7 +828,9 @@ describe("prepare-registry single-pass orchestrator", () => {
             description: "Custom hook",
             categories: ["foundation"],
             dependencies: [],
-            registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/runtime-primitives",
+            ],
             files: [
               {
                 path: "registry/core/hooks/use-custom-hook.ts",
@@ -1151,7 +1157,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     ).toThrow(/Could not extract exported demo symbol/)
   })
 
-  it("throws if any Jbmanllr/systheme/ or legacy Jbmanllr/shadcn-extended/ leak survives rewriting", async () => {
+  it("throws if any Jbmanllr/shadcn-extended/ or legacy Jbmanllr/systheme/ leak survives rewriting", async () => {
     const { prepareRegistry } =
       await import("../../scripts/prepare-registry.mjs")
     const rootDir = makeTempDir("docs-leak-root-")

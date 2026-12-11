@@ -9,9 +9,9 @@
     "button",
     "drawer",
     "navigation-menu",
-    "Jbmanllr/systheme/drilldown",
-    "Jbmanllr/systheme/use-drilldown",
-    "Jbmanllr/systheme/react-utils"
+    "Jbmanllr/shadcn-extended/drilldown",
+    "Jbmanllr/shadcn-extended/use-drilldown",
+    "Jbmanllr/shadcn-extended/react-utils"
   ],
   "files": [
     {

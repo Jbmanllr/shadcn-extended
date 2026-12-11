@@ -4,7 +4,7 @@
   "title": "Picker Form Field",
   "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.",
   "dependencies": ["@base-ui/react"],
-  "registryDependencies": ["input", "Jbmanllr/systheme/react-utils"],
+  "registryDependencies": ["input", "Jbmanllr/shadcn-extended/react-utils"],
   "files": [
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",

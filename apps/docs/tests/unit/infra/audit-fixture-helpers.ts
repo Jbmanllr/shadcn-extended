@@ -355,8 +355,8 @@ export function createValidStaticClientFixture(
       "",
       "## Domain Glossary & Architecture Decisions",
       "",
-      "- [Glossary](https://github.com/Jbmanllr/systheme/blob/main/GLOSSARY.md)",
-      "- [ADR-0017](https://github.com/Jbmanllr/systheme/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md)",
+      "- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md)",
+      "- [ADR-0017](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md)",
       "",
     ].join("\n"),
   )
@@ -367,7 +367,7 @@ export function createValidStaticClientFixture(
   write("docs.md", "# Documentation\n")
   write(
     "docs/components/adaptive-dialog.md",
-    "# Adaptive Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/systheme/blob/main/README.md).\n",
+    "# Adaptive Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md).\n",
   )
 
   const png = buildRealValidPng()
