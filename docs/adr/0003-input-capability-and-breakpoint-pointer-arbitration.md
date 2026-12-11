@@ -1,9 +1,12 @@
 # ADR-0003: Input Capability Hook Contract and Breakpoint × Input Capability Arbitration
 
-- **Status:** Accepted (amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): canonical hyphenated `coarseSurface?: ResponsiveSurfaceSpec<AllowedCoarseSurfaces>` routed through `resolveAdaptedSurfaceVariant` with **Default Fallback Surface** `"drawer"`, headless `<ResponsiveProvider>` relocated to `registry/core/providers/responsive-provider.tsx`, and `1A` `Systheme*` component names; amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): adds stateless orthogonal Brick 1 `<ByInput>` (`registry/core/providers/by-input.tsx`, `0 B` Breakpoint engine), opt-in `sheetSurface` compile-time narrowing on `coarseSurface`, and behavioral `Adaptive*` component names)
+- **Status:** Accepted (amended by [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md): canonical hyphenated `coarseSurface?: ResponsiveSurfaceSpec<AllowedCoarseSurfaces>` routed through `resolveAdaptedSurfaceVariant` with **Default Fallback Surface** `"drawer"`, headless `<ResponsiveProvider>` relocated to `registry/core/providers/responsive-provider.tsx`, and `1A` `Systheme*` component names; amended by [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): adds stateless orthogonal Brick 1 `<ByInput>` (`registry/core/providers/by-input.tsx`, `0 B` Breakpoint engine), opt-in `sheetSurface` compile-time narrowing on `coarseSurface`, and behavioral `Adaptive*` component names; amended by [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md): retires `HybridTooltip`, all 22 `Adaptive*` wrappers, and `sheetSurface` narrowing on `coarseSurface` while preserving `useInputCapability`, `input-capability-context`, and stateless `<ByInput>`)
 - **Date:** 2026-12-01
 - **Source:** [Issue #23](https://github.com/Jbmanllr/shadcn-extended/issues/23), [Issue #21](https://github.com/Jbmanllr/shadcn-extended/issues/21)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+
+> [!NOTE]
+> **ADR-0019 Amendment:** Retires `HybridTooltip`, all 22 `Adaptive*` wrappers, and `sheetSurface` narrowing on `coarseSurface`. `useInputCapability`, `input-capability-context`, and stateless Brick 1 `<ByInput>` (`0 B` Breakpoint engine, composable inside `<Adaptive>`) remain active.
 
 ## Context
 
