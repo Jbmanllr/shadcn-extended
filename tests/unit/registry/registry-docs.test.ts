@@ -109,6 +109,10 @@ describe("Registry documentation & metadata coverage", () => {
       .filter((item) => item.type === "registry:hook")
       .map((item) => String(item.name))
       .sort((a, b) => a.localeCompare(b, "en"))
+    const styleNames = registry.items
+      .filter((item) => item.type === "registry:style")
+      .map((item) => String(item.name))
+      .sort((a, b) => a.localeCompare(b, "en"))
     const demoNames = registry.items
       .filter((item) => item.type === "registry:component")
       .map((item) => String(item.name))
@@ -116,6 +120,7 @@ describe("Registry documentation & metadata coverage", () => {
 
     expect(publicUiNames.length).toBeGreaterThan(0)
     expect(publicHookNames.length).toBeGreaterThan(0)
+    expect(styleNames).toContain("adaptive-overlay-css")
     expect(demoNames.length).toBeGreaterThan(0)
 
     // Dynamic catalog counts in README.md and public/llms.txt
@@ -131,6 +136,9 @@ describe("Registry documentation & metadata coverage", () => {
       `${publicUiNames.length} Public UI Components`,
     )
     expect(llmsContent).toContain(`${publicHookNames.length} Public Hooks`)
+    expect(llmsContent).toContain(
+      `${styleNames.length} Opt-in Functional ${styleNames.length === 1 ? "Style" : "Styles"}`,
+    )
     expect(llmsContent).toContain(`${demoNames.length} Runnable Demos`)
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
@@ -198,10 +206,15 @@ describe("Registry documentation & metadata coverage", () => {
     )
     expect(mdxErrors).toEqual([])
 
-    // Every public registry:hook is indexed in README.md
+    // Every public registry:hook and registry:style is indexed in README.md
     for (const hookName of publicHookNames) {
       expect(readmeContent, `README.md missing hook ${hookName}`).toContain(
         hookName,
+      )
+    }
+    for (const styleName of styleNames) {
+      expect(readmeContent, `README.md missing style ${styleName}`).toContain(
+        styleName,
       )
     }
 
@@ -314,6 +327,11 @@ describe("Registry documentation & metadata coverage", () => {
     expect(
       scannedRelSet.has(
         "apps/docs/src/playgrounds/time-pickers-playground-datetime.tsx",
+      ),
+    ).toBe(true)
+    expect(
+      scannedRelSet.has(
+        "apps/docs/src/playgrounds/time-pickers-playground-adaptive.tsx",
       ),
     ).toBe(true)
     expect(
@@ -506,7 +524,42 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
     expect(appendix).toContain("15 Public UI Components")
     expect(appendix).toContain("13 Public Hooks")
+    expect(appendix).toContain("1 Opt-in Functional Style")
     expect(appendix).toContain("15 Runnable Demos")
+
+    const multiStyleAppendix = renderLlmsCatalogAppendix({
+      registry: {
+        items: [
+          {
+            name: "style-a",
+            type: "registry:style",
+            description: "Style A.",
+            meta: { tier: 1 },
+          },
+          {
+            name: "style-b",
+            type: "registry:style",
+            description: "Style B.",
+            meta: { tier: 1 },
+          },
+        ],
+      },
+    })
+    expect(multiStyleAppendix).toContain("2 Opt-in Functional Styles")
+
+    const zeroStyleAppendix = renderLlmsCatalogAppendix({
+      registry: {
+        items: [
+          {
+            name: "alpha",
+            type: "registry:ui",
+            description: "Alpha.",
+            meta: { tier: 1 },
+          },
+        ],
+      },
+    })
+    expect(zeroStyleAppendix).not.toContain("Opt-in Functional Style")
     expect(appendix).toContain("DST Disambiguation")
     expect(appendix).toContain("docs/adr/0015-")
   })

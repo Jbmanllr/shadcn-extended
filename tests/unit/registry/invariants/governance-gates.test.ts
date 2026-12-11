@@ -871,6 +871,9 @@ function loadOverlayManifests() {
       unknown
     >
   return {
+    adaptiveOverlayCssManifest: read(
+      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
+    ),
     drawerKeyboardShellManifest: read(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     ),
@@ -883,6 +886,7 @@ function loadOverlayManifests() {
 describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
   it("verifies real overlay manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
     const overlayManifestPaths = [
+      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
       "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
       "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
@@ -1881,6 +1885,9 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
 
       // validateSplitSurfaceCssGovernance executes with zero disk reads
       const nonModalErrors = validateSplitSurfaceCssGovernance({
+        adaptiveOverlayCssManifest: assembled.items.find(
+          (item) => item.name === "adaptive-overlay-css",
+        ) as Record<string, unknown> | undefined,
         drawerKeyboardShellManifest: assembled.items.find(
           (item) => item.name === "drawer-keyboard-shell",
         ) as Record<string, unknown> | undefined,
@@ -1890,6 +1897,11 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
         indexCssSource:
           '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]), [data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
       })
+      expect(
+        nonModalErrors.some((err) =>
+          err.includes("adaptive-overlay-css.manifest.json"),
+        ),
+      ).toBe(true)
       expect(
         nonModalErrors.some((err) =>
           err.includes("drawer-keyboard-shell.manifest.json"),

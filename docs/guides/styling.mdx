@@ -21,10 +21,14 @@ Because `shadcn-systheme` does not fork stock `@/components/ui/dialog`, `@/compo
 
 ## Non-Modal Overlays & Distributed Surface CSS
 
-Each overlay shell manifest owns strictly the minimal unlayered CSS required by its host primitive—so installing `DrawerKeyboardShell` or `AlertDrawer` installs only the CSS rules its surfaces need:
+Systheme keeps functional overlay CSS minimal, unlayered, and strictly free of theme tokens (`:root`/`.dark` variables are forbidden by registry invariants), split cleanly across one shared CSS-only style item and two Drawer-specific manifests:
 
-- `drawer-keyboard-shell`: owns the shared stock-overlay functional CSS—hides stock `[data-slot="dialog-overlay"]` and `[data-slot="sheet-overlay"]` when paired with `data-non-modal`, expands coarse close-button hit targets (`44×44 px`) on dialogs and sheets, respects `prefers-reduced-motion` on `[data-slot="dialog-overlay"]`, suppresses `[data-adaptive-swapped]` flash, and applies Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property safety.
-- `alert-drawer`: preserves `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]` and suppresses `[data-adaptive-swapped]` flash.
+- `adaptive-overlay-css` (`registry:style`): zero-file, zero-runtime-JS single source of truth for the four shared stock `Dialog` and `Sheet` functional overlay CSS rule groups—hides stock `[data-slot="dialog-overlay"]` and `[data-slot="sheet-overlay"]` when paired with `data-non-modal`, expands coarse-pointer close-button hit targets (`44×44 px`) on `dialog-close` and `sheet-close`, suppresses `[data-slot="dialog-overlay"]` animation under `prefers-reduced-motion: reduce`, and suppresses `[data-adaptive-swapped]` enter-animation flashes during live **Surface Swaps**. Install it directly when composing stock `Dialog`/`Sheet` overlays without `DrawerKeyboardShell`:
+
+<InstallTabs name="adaptive-overlay-css" />
+
+- `drawer-keyboard-shell`: declares `adaptive-overlay-css` in `registryDependencies` (so installing `DrawerKeyboardShell` pulls all four shared rule groups transitively with zero duplicate rules) and owns only the `Drawer`-specific Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property fix.
+- `alert-drawer`: preserves `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]` and suppresses `[data-adaptive-swapped]` flash while pulling `drawer-keyboard-shell` transitively.
 
 ```css
 [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),

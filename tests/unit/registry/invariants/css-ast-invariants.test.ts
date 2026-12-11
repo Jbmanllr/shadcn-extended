@@ -367,6 +367,9 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const readText = (relPath: string) =>
       fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
 
+    const adaptiveOverlayCssManifest = readJson(
+      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
+    )
     const drawerKeyboardShellManifest = readJson(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     )
@@ -377,6 +380,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
     const allGovernanceInputs = {
+      adaptiveOverlayCssManifest,
       drawerKeyboardShellManifest,
       alertDrawerOverlayManifest,
       indexCssSource,
@@ -386,6 +390,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
     const overlayManifestEntries = [
+      {
+        relPath: "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
+        item: adaptiveOverlayCssManifest,
+      },
       {
         relPath:
           "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
@@ -414,9 +422,13 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       expect(styleCss).toContain(".cn-alert-dialog-overlay")
     }
 
-    // Negative control 1: drawer-keyboard-shell missing Chromium #12665, non-modal :has(~), coarse close targets, and reduced-motion dialog-overlay
+    // Negative control 1: drawer-keyboard-shell missing Chromium #12665 and adaptive-overlay-css missing shared overlay rules
     const keyboardShellErrors = validateSplitSurfaceCssGovernance({
       ...allGovernanceInputs,
+      adaptiveOverlayCssManifest: {
+        ...adaptiveOverlayCssManifest,
+        css: {},
+      },
       drawerKeyboardShellManifest: {
         ...drawerKeyboardShellManifest,
         css: {},
@@ -441,12 +453,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toBe(true)
 
-    // Negative control 2: drawer-keyboard-shell using adjacent '+' combinator fails loudly
+    // Negative control 2: adaptive-overlay-css using adjacent '+' combinator fails loudly
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,
-        drawerKeyboardShellManifest: {
-          ...drawerKeyboardShellManifest,
+        adaptiveOverlayCssManifest: {
+          ...adaptiveOverlayCssManifest,
           css: {
             '[data-slot="dialog-overlay"]:has(+ [data-slot="dialog-content"][data-non-modal])':
               { display: "none" },
@@ -488,7 +500,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       return { ...manifest, css: filtered }
     }
     for (const [key, manifest] of [
-      ["drawerKeyboardShellManifest", drawerKeyboardShellManifest],
+      ["adaptiveOverlayCssManifest", adaptiveOverlayCssManifest],
       ["alertDrawerOverlayManifest", alertDrawerOverlayManifest],
     ] as const) {
       const swapErrors = validateSplitSurfaceCssGovernance({
@@ -501,7 +513,13 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ).toBe(true)
     }
 
-    // Negative control 6: missing drawer-keyboard-shell or alert-drawer manifest fails loudly
+    // Negative control 6: missing adaptive-overlay-css, drawer-keyboard-shell, or alert-drawer manifest fails loudly
+    expect(
+      validateSplitSurfaceCssGovernance({
+        ...allGovernanceInputs,
+        adaptiveOverlayCssManifest: undefined,
+      }).some((e) => e.includes("adaptive-overlay-css.manifest.json")),
+    ).toBe(true)
     expect(
       validateSplitSurfaceCssGovernance({
         ...allGovernanceInputs,

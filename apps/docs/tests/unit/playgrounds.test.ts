@@ -361,6 +361,16 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(timeHtml).toContain('data-testid="time-pickers-playground-root"')
       expect(timeHtml).toContain("Back to Playgrounds")
       expect(timeHtml).toContain("VirtualKeyboardProvider Simulator")
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-drawer-composition-section"',
+      )
+      expect(timeHtml).toContain('data-testid="adaptive-time-picker-trigger"')
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-time-range-picker-trigger"',
+      )
+      expect(timeHtml).toContain(
+        'data-testid="adaptive-datetime-picker-trigger"',
+      )
       expect(timeHtml).toContain("DST Disambiguation")
 
       const facetHtml = await renderSlug("faceted-filter")
@@ -913,6 +923,124 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(standaloneBreadcrumbCode).not.toContain("useAdaptiveOverlay")
     expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
       "@systheme/use-breadcrumb-collapse",
+    )
+  })
+
+  it("emits @systheme/adaptive-overlay-css for multi-tier Dialog/Sheet compositions without DrawerKeyboardShell and omits duplicates", () => {
+    // Multi-tier Sheet -> Dialog without DrawerKeyboardShell emits adaptive-overlay-css
+    const sheetDialogConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("sheet"),
+          content: createDefaultContent("form"),
+        },
+        md: {
+          container: createDefaultContainer("dialog"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    const sheetDialogCli = generateInstallCommand(sheetDialogConfig)
+    expect(sheetDialogCli).toContain("@systheme/adaptive-overlay-css")
+    expect(sheetDialogCli).toContain("@systheme/use-adaptive-overlay")
+    expect(sheetDialogCli).not.toContain("@systheme/drawer-keyboard-shell")
+
+    // Built-in multi-tier presets using Dialog/Sheet without DrawerKeyboardShell emit adaptive-overlay-css
+    const drawerDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "drawer-dialog",
+    )!
+    expect(generateInstallCommand(drawerDialogPreset.config)).toContain(
+      "@systheme/adaptive-overlay-css",
+    )
+    const drawerSheetDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "drawer-sheet-dialog",
+    )!
+    expect(generateInstallCommand(drawerSheetDialogPreset.config)).toContain(
+      "@systheme/adaptive-overlay-css",
+    )
+
+    // Multi-tier Sheet -> Inline emits adaptive-overlay-css
+    const sheetInlineConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("sheet"),
+          content: createDefaultContent("form"),
+        },
+        md: {
+          container: createDefaultContainer("inline"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    expect(generateInstallCommand(sheetInlineConfig)).toContain(
+      "@systheme/adaptive-overlay-css",
+    )
+
+    // Command Palette preset includes drawer-keyboard-shell (which pulls adaptive-overlay-css transitively) -> no duplicate
+    const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "command-palette",
+    )!
+    const commandPaletteCli = generateInstallCommand(
+      commandPalettePreset.config,
+    )
+    expect(commandPaletteCli).toContain("@systheme/drawer-keyboard-shell")
+    expect(commandPaletteCli).not.toContain("@systheme/adaptive-overlay-css")
+
+    // AlertDrawer -> Dialog pulls drawer-keyboard-shell -> adaptive-overlay-css transitively -> no duplicate
+    const alertDrawerDialogConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("alert-drawer"),
+          content: createDefaultContent("alert-confirm"),
+        },
+        md: {
+          container: createDefaultContainer("dialog"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    const alertDrawerDialogCli = generateInstallCommand(alertDrawerDialogConfig)
+    expect(alertDrawerDialogCli).toContain("@systheme/alert-drawer")
+    expect(alertDrawerDialogCli).not.toContain("@systheme/adaptive-overlay-css")
+
+    // Single-tier modal Dialog and single-tier modal Sheet omit adaptive-overlay-css
+    const singleDialogConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("dialog"),
+          content: createDefaultContent("form"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    expect(generateInstallCommand(singleDialogConfig)).not.toContain(
+      "@systheme/adaptive-overlay-css",
+    )
+
+    const singleSheetConfig: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("sheet"),
+          content: createDefaultContent("form"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    expect(generateInstallCommand(singleSheetConfig)).not.toContain(
+      "@systheme/adaptive-overlay-css",
+    )
+
+    // Inline-only composition omits adaptive-overlay-css
+    const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
+      (p) => p.id === "cards-table-split",
+    )!
+    expect(generateInstallCommand(layoutPreset.config)).not.toContain(
+      "@systheme/adaptive-overlay-css",
     )
   })
 

@@ -110,9 +110,20 @@ export interface ForbiddenThemeSelectorHit {
   readonly atRules: readonly string[]
 }
 
+export interface ForbiddenThemeTokenHit {
+  readonly kind: "at-rule" | "token"
+  readonly token: string
+  readonly selector: string
+  readonly atRules: readonly string[]
+}
+
 export declare function getEffectiveClassTextForChunk(chunk: ts.Node): string
 export declare function stripCssComments(cssSource: string): string
 export declare function normalizeCssFragment(fragment: string): string
+export declare function normalizeCssDeclarationValue(value: unknown): string
+export declare function parseCssDeclarationMap(
+  directDecls: string,
+): Map<string, string>
 export declare function splitTopLevelCssSelectors(
   selectorList: string,
 ): string[]
@@ -124,3 +135,8 @@ export declare function findForbiddenThemeSelectorsInManifestCss(
   cssObj: unknown,
   atRules?: readonly string[],
 ): ForbiddenThemeSelectorHit[]
+export declare function findForbiddenThemeTokensInManifestCss(
+  cssObj: unknown,
+  atRules?: readonly string[],
+  parentSelector?: string,
+): ForbiddenThemeTokenHit[]

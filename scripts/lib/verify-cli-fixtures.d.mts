@@ -1,6 +1,7 @@
 import type {
   FixtureConfig,
   IsolatedCapabilityFixtureSpec,
+  RequiredCssRuleSpec,
   TargetRegistryItems,
   ZeroDepBarHookSpec,
 } from "../verify-cli-install.mjs"
@@ -8,6 +9,22 @@ import type {
 export function createZeroDepBarHookSpecs(registryObj: {
   readonly items: readonly Record<string, unknown>[]
 }): readonly ZeroDepBarHookSpec[]
+
+export function buildAdaptiveDialogSheetCssSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildDrawerKeyboardShellSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function validateInstalledConsumerCss(
+  cssSource: string,
+  options?: {
+    readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+    readonly forbiddenCssSelectors?: readonly string[] | undefined
+  },
+): string[]
 
 export function buildMenuListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
@@ -42,7 +59,9 @@ export function buildDateTimePickerSmokeSource(
 ): string
 
 export function buildIsolatedCapabilityFixtures(options: {
-  readonly targets: TargetRegistryItems
+  readonly targets: Omit<TargetRegistryItems, "styles"> & {
+    readonly styles?: readonly string[] | undefined
+  }
   readonly mode: "t2" | "multi-style"
   readonly tier?: number | undefined
   readonly registryObj: {

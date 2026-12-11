@@ -792,4 +792,64 @@ describe("audit-static-build", () => {
       ),
     ).toBe(true)
   })
+
+  it("accepts zero-file registry:style JSON payloads with non-empty css and rejects empty css or non-empty files", () => {
+    const clientDir = createValidStaticClientFixture()
+    const registryJsonPath = path.join(clientDir, "registry.json")
+    const rRegistryJsonPath = path.join(clientDir, "r", "registry.json")
+    const registry = JSON.parse(fs.readFileSync(registryJsonPath, "utf8")) as {
+      items: Array<Record<string, unknown>>
+    }
+
+    const styleItem = {
+      name: "adaptive-overlay-css",
+      type: "registry:style",
+      css: {
+        "[data-adaptive-swapped][data-open]": { animation: "none" },
+      },
+    }
+    registry.items.push(styleItem)
+    const serialized = `${JSON.stringify(registry, null, 2)}\n`
+    fs.writeFileSync(registryJsonPath, serialized)
+    fs.writeFileSync(rRegistryJsonPath, serialized)
+    fs.writeFileSync(
+      path.join(clientDir, "r", "adaptive-overlay-css.json"),
+      JSON.stringify(styleItem),
+    )
+
+    const passResult = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(passResult.errors).toEqual([])
+    expect(passResult.ok).toBe(true)
+
+    // Invalid: registry:style with non-empty files and empty css
+    fs.writeFileSync(
+      path.join(clientDir, "r", "adaptive-overlay-css.json"),
+      JSON.stringify({
+        name: "adaptive-overlay-css",
+        type: "registry:style",
+        files: [{ path: "registry/shadcn/foo.tsx", type: "registry:ui" }],
+        css: {},
+      }),
+    )
+    const failResult = auditStaticBuild({
+      clientDir,
+      env: {
+        SITE_ENV: "production",
+        SITE_URL: "https://systheme.dev",
+      },
+    })
+    expect(failResult.ok).toBe(false)
+    expect(
+      failResult.errors.some((e) => e.includes('must not declare "files"')),
+    ).toBe(true)
+    expect(
+      failResult.errors.some((e) => e.includes('non-empty "css" object')),
+    ).toBe(true)
+  })
 })

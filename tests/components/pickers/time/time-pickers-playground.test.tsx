@@ -669,4 +669,209 @@ describe("TimePickersPlayground workbench (#246)", () => {
       warnSpy.mockRestore()
     }
   })
+
+  it("shifts DrawerKeyboardShell bottom clearance with OSK simulator, commits staged edits, and preserves draft on Surface Swap", async () => {
+    await emulateFineDesktop(1280, 900)
+
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await nextFrames(2)
+
+    // Open composed Time Picker directly in DrawerKeyboardShell on desktop
+    await userEvent.click(page.getByTestId("adaptive-time-picker-trigger"))
+    const drawerPopup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const shellInner = drawerPopup.querySelector<HTMLElement>(
+      '[data-slot="drawer-keyboard-shell-inner"]',
+    )!
+    expect(shellInner).not.toBeNull()
+    expect(
+      drawerPopup.querySelector('[data-slot="drawer-keyboard-shell-body"]'),
+    ).not.toBeNull()
+
+    // Baseline 0px OSK inset
+    expect(Number.parseFloat(getComputedStyle(shellInner).paddingBottom)).toBe(
+      0,
+    )
+
+    // Toggle OSK simulator inside open Drawer: 0px -> 280px -> 320px
+    const drawerOskGroup = page.getByRole("group", {
+      name: "Adaptive Time Picker drawer OSK simulator",
+    })
+    await userEvent.click(drawerOskGroup.getByRole("button", { name: "280px" }))
+    await nextFrames(2)
+    expect(
+      getComputedStyle(drawerPopup)
+        .getPropertyValue("--drawer-keyboard-inset")
+        .trim(),
+    ).toBe("280px")
+    expect(
+      Number.parseFloat(getComputedStyle(shellInner).paddingBottom),
+    ).toBeGreaterThanOrEqual(280)
+    expect(
+      document.querySelector('[data-testid="time-playground-osk-badge"]')
+        ?.textContent,
+    ).toContain("280px")
+
+    await userEvent.click(drawerOskGroup.getByRole("button", { name: "320px" }))
+    await nextFrames(2)
+    expect(
+      getComputedStyle(drawerPopup)
+        .getPropertyValue("--drawer-keyboard-inset")
+        .trim(),
+    ).toBe("320px")
+    expect(
+      Number.parseFloat(getComputedStyle(shellInner).paddingBottom),
+    ).toBeGreaterThanOrEqual(320)
+
+    // Zero axe violations while DrawerKeyboardShell is open with OSK active
+    const openAxe = await runAxe(document.body)
+    expect(openAxe.violations).toEqual([])
+
+    // Reset OSK to 0px and test Staged Draft + live Surface Swap to Popover
+    await userEvent.click(drawerOskGroup.getByRole("button", { name: "0px" }))
+    await nextFrames(2)
+    expect(Number.parseFloat(getComputedStyle(shellInner).paddingBottom)).toBe(
+      0,
+    )
+
+    // Pick 05:45 PM preset -> stages draft without committing
+    const preset1745 = Array.from(
+      drawerPopup.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "05:45 PM")!
+    expect(preset1745).toBeDefined()
+    await userEvent.click(preset1745)
+    await nextFrames(1)
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-draft"]')
+        ?.textContent,
+    ).toContain("17:45")
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-committed"]')
+        ?.textContent,
+    ).toContain("09:30")
+
+    // Live Surface Swap DrawerKeyboardShell -> Popover preserves open session & Staged Draft
+    await userEvent.click(page.getByTestId("adaptive-time-picker-swap-surface"))
+    const popoverEl = await waitForPopupSettled('[data-slot="popover-content"]')
+    expect(popoverEl.getAttribute("data-testid")).toBe(
+      "adaptive-time-picker-popover",
+    )
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-draft"]')
+        ?.textContent,
+    ).toContain("17:45")
+
+    // Cancel discards Staged Draft and closes overlay
+    await userEvent.click(page.getByTestId("adaptive-time-picker-cancel"))
+    await waitForNoEndingOverlays()
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-committed"]')
+        ?.textContent,
+    ).toContain("09:30")
+
+    // Switch back to DrawerKeyboardShell, reopen, exercise Clear -> Reset -> preset -> Apply
+    await userEvent.click(
+      page
+        .getByRole("group", {
+          name: "Time Pickers Playground adaptive surface mode",
+        })
+        .getByRole("button", { name: "DrawerKeyboardShell" }),
+    )
+    await userEvent.click(page.getByTestId("adaptive-time-picker-trigger"))
+    const reopenedDrawer = await waitForPopupSettled(
+      '[data-slot="drawer-popup"]',
+    )
+
+    await userEvent.click(page.getByTestId("adaptive-time-picker-clear"))
+    await nextFrames(1)
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-draft"]')
+        ?.textContent,
+    ).toContain("null")
+    expect(reopenedDrawer.isConnected).toBe(true)
+
+    await userEvent.click(page.getByTestId("adaptive-time-picker-reset"))
+    await nextFrames(1)
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-draft"]')
+        ?.textContent,
+    ).toContain("09:30")
+    expect(reopenedDrawer.isConnected).toBe(true)
+
+    const preset1230 = Array.from(
+      reopenedDrawer.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "12:30 PM")!
+    expect(preset1230).toBeDefined()
+    await userEvent.click(preset1230)
+    await nextFrames(1)
+
+    await userEvent.click(page.getByTestId("adaptive-time-picker-apply"))
+    await waitForNoEndingOverlays()
+    expect(
+      document.querySelector('[data-testid="adaptive-time-picker-committed"]')
+        ?.textContent,
+    ).toContain("12:30")
+  })
+
+  it("renders composed TimeRange and DateTime DST DrawerKeyboardShell pickers with swipe isolation and zero axe violations", async () => {
+    await emulateFineDesktop(1280, 900)
+
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    await nextFrames(2)
+
+    // 1. Composed Time Range Picker in DrawerKeyboardShell
+    await userEvent.click(
+      page.getByTestId("adaptive-time-range-picker-trigger"),
+    )
+    const rangeDrawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    // Presets horizontal rail carries data-base-ui-swipe-ignore="x" and Columns carry "y"
+    expect(
+      rangeDrawer.querySelector('[data-base-ui-swipe-ignore="x"]'),
+    ).not.toBeNull()
+    expect(
+      rangeDrawer.querySelector('[data-base-ui-swipe-ignore="y"]'),
+    ).not.toBeNull()
+
+    const overnightPreset = Array.from(
+      rangeDrawer.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => /\+1d/.test(btn.textContent ?? ""))!
+    expect(overnightPreset).toBeDefined()
+    await userEvent.click(overnightPreset)
+    await nextFrames(1)
+
+    const rangeAxe = await runAxe(document.body)
+    expect(rangeAxe.violations).toEqual([])
+
+    await userEvent.click(page.getByTestId("adaptive-time-range-picker-apply"))
+    await waitForNoEndingOverlays()
+    expect(
+      document.querySelector(
+        '[data-testid="adaptive-time-range-picker-committed"]',
+      )?.textContent,
+    ).toContain("22:00 – 02:00")
+
+    // 2. Composed DateTime Picker (DST) in DrawerKeyboardShell
+    await userEvent.click(page.getByTestId("adaptive-datetime-picker-trigger"))
+    const dtDrawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    const dstInspector = dtDrawer.querySelector<HTMLElement>(
+      '[data-testid="adaptive-datetime-dst-inspector"]',
+    )!
+    expect(dstInspector).not.toBeNull()
+    expect(dstInspector.textContent).toContain("DST: ambiguous")
+
+    const laterBtn = Array.from(
+      dstInspector.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((btn) => btn.textContent?.trim() === "Later")!
+    expect(laterBtn).toBeDefined()
+    await userEvent.click(laterBtn)
+    await nextFrames(2)
+    expect(laterBtn.getAttribute("aria-pressed")).toBe("true")
+
+    const dtAxe = await runAxe(document.body)
+    expect(dtAxe.violations).toEqual([])
+
+    await userEvent.click(page.getByTestId("adaptive-datetime-picker-apply"))
+    await waitForNoEndingOverlays()
+  })
 })

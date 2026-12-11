@@ -305,13 +305,7 @@ function TimeRangeStateReadout() {
   )
 }
 
-export interface TimeWorkbenchSectionProps {
-  readonly oskInsetPx: number
-}
-
-export function TimeWorkbenchSection({
-  oskInsetPx,
-}: TimeWorkbenchSectionProps) {
+export function TimeWorkbenchSection() {
   const [family, setFamily] = useState<TimeFamily>("time")
   const [view, setView] = useState<TimeViewChoice>("columns")
   const [granularity, setGranularity] = useState<TimeGranularity>("minute")
@@ -456,8 +450,8 @@ export function TimeWorkbenchSection({
             <h3>Time Picker Controls</h3>
           </CardTitle>
           <CardDescription>
-            Adjust live parameters and open the overlay or test the inline Panel
-            below. Simulated OSK inset: {oskInsetPx}px.
+            Adjust live parameters and open the static Popover overlay or test
+            the inline Panel below.
           </CardDescription>
         </CardHeader>
         <CardContent>

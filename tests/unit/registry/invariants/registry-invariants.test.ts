@@ -38,6 +38,9 @@ function loadOverlayManifests() {
       unknown
     >
   return {
+    adaptiveOverlayCssManifest: read(
+      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
+    ),
     drawerKeyboardShellManifest: read(
       "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
     ),
@@ -1037,8 +1040,8 @@ describe(
       // Rejects adjacent sibling '+' combinator (breaks across Base UI FocusGuard)
       const adjacentCombinatorErrors = validateSplitSurfaceCssGovernance({
         ...overlayManifests,
-        drawerKeyboardShellManifest: {
-          ...overlayManifests.drawerKeyboardShellManifest,
+        adaptiveOverlayCssManifest: {
+          ...overlayManifests.adaptiveOverlayCssManifest,
           css: {
             '[data-slot="sheet-overlay"]:has(+ [data-slot="sheet-content"][data-non-modal])':
               { display: "none" },
@@ -1055,7 +1058,7 @@ describe(
       // Rejects missing manifest "css" block
       const missingCssErrors = validateSplitSurfaceCssGovernance({
         ...overlayManifests,
-        drawerKeyboardShellManifest: {},
+        adaptiveOverlayCssManifest: {},
         indexCssSource: realIndexCssSource,
       })
       expect(

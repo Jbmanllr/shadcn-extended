@@ -577,6 +577,11 @@ export function validateCoreManifestPurity(item, relManifest) {
   const itemName = typeof item?.name === "string" ? item.name : relPosix
 
   if (manifestLayer === "core") {
+    if (item?.type === "registry:style") {
+      errors.push(
+        `[core-purity-c3] Core manifest "${itemName}" (${relPosix}) must not use type "registry:style" (style manifests belong under a Style Target such as registry/shadcn/styles/).`,
+      )
+    }
     for (const file of item?.files ?? []) {
       if (typeof file?.path !== "string") {
         continue

@@ -4,9 +4,12 @@ import ts from "typescript"
 import {
   extractCssRuleBlocks,
   findForbiddenThemeSelectorsInManifestCss,
+  findForbiddenThemeTokensInManifestCss,
   getLineNumber,
   isIdentifierShadowed,
+  normalizeCssDeclarationValue,
   normalizeCssFragment,
+  parseCssDeclarationMap,
   parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
@@ -839,58 +842,6 @@ export function validateStockFirstZeroRestyle(
   return errors
 }
 
-function normalizeCssDeclarationValue(value) {
-  return normalizeCssFragment(String(value)).replace(
-    /\s*!\s*important$/i,
-    " !important",
-  )
-}
-
-function parseCssDeclarationMap(directDecls) {
-  const decls = new Map()
-  let start = 0
-  let parenDepth = 0
-  let bracketDepth = 0
-  function commit(segment) {
-    const trimmed = segment.trim()
-    if (trimmed.length === 0) {
-      return
-    }
-    const colonIdx = trimmed.indexOf(":")
-    if (colonIdx <= 0) {
-      return
-    }
-    const prop = trimmed.slice(0, colonIdx).trim().toLowerCase()
-    const rawVal = trimmed.slice(colonIdx + 1).trim()
-    if (prop.length > 0 && rawVal.length > 0) {
-      decls.set(prop, normalizeCssDeclarationValue(rawVal))
-    }
-  }
-  for (let i = 0; i < directDecls.length; i += 1) {
-    const ch = directDecls[i]
-    if (ch === '"' || ch === "'") {
-      const quote = ch
-      i += 1
-      while (i < directDecls.length && directDecls[i] !== quote) {
-        i += directDecls[i] === "\\" ? 2 : 1
-      }
-    } else if (ch === "(") {
-      parenDepth += 1
-    } else if (ch === ")" && parenDepth > 0) {
-      parenDepth -= 1
-    } else if (ch === "[") {
-      bracketDepth += 1
-    } else if (ch === "]" && bracketDepth > 0) {
-      bracketDepth -= 1
-    } else if (ch === ";" && parenDepth === 0 && bracketDepth === 0) {
-      commit(directDecls.slice(start, i))
-      start = i + 1
-    }
-  }
-  commit(directDecls.slice(start))
-  return decls
-}
-
 function flattenManifestCssRules(cssObj, atRules = []) {
   if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
     return []
@@ -977,6 +928,12 @@ export function validateManifestCssMirrorSync(
     for (const hit of findForbiddenThemeSelectorsInManifestCss(cssObj)) {
       errors.push(
         `[non-modal-has-css-sync] ${relPosix} "css" must not define theme selector "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
+      )
+    }
+
+    for (const hit of findForbiddenThemeTokensInManifestCss(cssObj)) {
+      errors.push(
+        `[non-modal-has-css-sync] ${relPosix} "css" must not define non-functional theme ${hit.kind} "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
       )
     }
 

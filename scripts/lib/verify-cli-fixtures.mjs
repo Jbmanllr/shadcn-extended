@@ -5,6 +5,14 @@ import {
   ICON_LIBRARY_PACKAGES,
   resolveTransitiveRegistryGraph,
 } from "./capability-isolation.mjs"
+import {
+  extractCssRuleBlocks,
+  normalizeCssDeclarationValue,
+  normalizeCssFragment,
+  parseCssDeclarationMap,
+  splitTopLevelCssSelectors,
+  stripCssComments,
+} from "./css-invariants-ast.mjs"
 import { FORBIDDEN_PACKAGES } from "./registry-scan.mjs"
 
 const THIRD_PARTY_FORBIDDEN_PACKAGES = [
@@ -42,6 +50,8 @@ const OPT_IN_FACET_HOOK_NAMES = [
 ]
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
+  "adaptive",
+  "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
   "nav-list",
@@ -54,10 +64,77 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
 ]
 
 const T2_ISOLATED_HOOK_TARGETS = [
+  "use-adaptive-overlay",
   ...ZERO_DEP_CORE_HOOK_NAMES,
   ...OPT_IN_FACET_HOOK_NAMES,
   ...ZERO_DEP_BAR_HOOK_NAMES,
 ]
+
+const T2_ISOLATED_STYLE_TARGETS = ["adaptive-overlay-css"]
+
+const ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES = Object.freeze([
+  Object.freeze({
+    selector:
+      '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])',
+    declarations: Object.freeze({ display: "none" }),
+  }),
+  Object.freeze({
+    selector:
+      '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal])',
+    declarations: Object.freeze({ display: "none" }),
+  }),
+  Object.freeze({
+    atRules: Object.freeze(["@media (any-pointer: coarse)"]),
+    selector:
+      ':where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after',
+    declarations: Object.freeze({
+      "min-width": "2.75rem",
+      "min-height": "2.75rem",
+    }),
+  }),
+  Object.freeze({
+    atRules: Object.freeze(["@media (any-pointer: coarse)"]),
+    selector:
+      ':where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after',
+    declarations: Object.freeze({
+      "min-width": "2.75rem",
+      "min-height": "2.75rem",
+    }),
+  }),
+  Object.freeze({
+    atRules: Object.freeze(["@media (prefers-reduced-motion: reduce)"]),
+    selector: '[data-slot="dialog-overlay"]',
+    declarations: Object.freeze({
+      animation: "none",
+      "animation-duration": "0s",
+      transition: "none",
+      "transition-duration": "0s",
+    }),
+  }),
+  Object.freeze({
+    selector: "[data-adaptive-swapped][data-open]",
+    declarations: Object.freeze({
+      animation: "none",
+      "animation-duration": "0s",
+      "transition-duration": "0s",
+    }),
+  }),
+  Object.freeze({
+    selector: "[data-adaptive-swapped][data-starting-style]",
+    declarations: Object.freeze({
+      animation: "none",
+      "animation-duration": "0s",
+      "transition-duration": "0s",
+    }),
+  }),
+])
+
+const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
+  selector: '[data-slot="drawer-popup"][data-ending-style]',
+  declarations: Object.freeze({
+    "transition-property": "transform, opacity, filter",
+  }),
+})
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
@@ -75,6 +152,131 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
   "navigation-menu",
   "toolbar",
 ]
+
+export function buildAdaptiveDialogSheetCssSmokeSource(componentsJson) {
+  return [
+    `import { Adaptive } from "${componentsJson.aliases.ui}/adaptive"`,
+    `import { useAdaptiveOverlay } from "${componentsJson.aliases.hooks}/use-adaptive-overlay"`,
+    "",
+    "export function AdaptiveDialogSheetCssSmoke() {",
+    "  const overlay = useAdaptiveOverlay({",
+    '    nativeSurface: "dialog",',
+    '    responsive: { base: "sheet", md: "dialog" },',
+    "    modal: false,",
+    "  })",
+    "  const rootProps = overlay.getRootProps()",
+    "  const contentProps = overlay.getContentProps()",
+    "  return (",
+    "    <Adaptive",
+    "      overlay={overlay}",
+    "      base={<div data-surface={overlay.surface} data-open={rootProps.open} {...contentProps} />}",
+    "      md={<div data-surface={overlay.surface} data-open={rootProps.open} {...contentProps} />}",
+    "    />",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+export function buildDrawerKeyboardShellSmokeSource(componentsJson) {
+  return [
+    `import { Drawer, DrawerTrigger } from "${componentsJson.aliases.ui}/drawer"`,
+    "import {",
+    "  DrawerKeyboardShell,",
+    "  DrawerKeyboardShellBody,",
+    `} from "${componentsJson.aliases.ui}/drawer-keyboard-shell"`,
+    "",
+    "export function DrawerKeyboardShellSmoke() {",
+    "  return (",
+    "    <Drawer>",
+    "      <DrawerTrigger>Open</DrawerTrigger>",
+    '      <DrawerKeyboardShell edge="bottom">',
+    "        <DrawerKeyboardShellBody>Content</DrawerKeyboardShellBody>",
+    "      </DrawerKeyboardShell>",
+    "    </Drawer>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+function normalizeCssMatchKey(fragment) {
+  return normalizeCssFragment(fragment).replaceAll("'", '"')
+}
+
+function normalizeCssMatchDeclarationValue(value) {
+  return normalizeCssDeclarationValue(value).replaceAll("'", '"').toLowerCase()
+}
+
+function filterConditionalAtRules(atRules) {
+  return atRules
+    .filter((rule) => !/^@layer\b/i.test(rule))
+    .map((rule) => normalizeCssMatchKey(rule).toLowerCase())
+}
+
+export function validateInstalledConsumerCss(
+  cssSource,
+  { requiredCssRules = [], forbiddenCssSelectors = [] } = {},
+) {
+  const errors = []
+  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
+  const declsByRuleKey = new Map()
+  const presentSelectors = new Set()
+
+  for (const { prelude, directDecls, atRules } of blocks) {
+    const parsedDecls = parseCssDeclarationMap(directDecls)
+    const atKey = filterConditionalAtRules(atRules).join(" | ")
+    for (const sel of splitTopLevelCssSelectors(prelude)) {
+      const normalizedSel = normalizeCssMatchKey(sel)
+      presentSelectors.add(normalizedSel)
+      const ruleKey = `${atKey} :: ${normalizedSel}`
+      let merged = declsByRuleKey.get(ruleKey)
+      if (!merged) {
+        merged = new Map()
+        declsByRuleKey.set(ruleKey, merged)
+      }
+      for (const [prop, val] of parsedDecls) {
+        merged.set(prop, val.replaceAll("'", '"').toLowerCase())
+      }
+    }
+  }
+
+  for (const rule of requiredCssRules) {
+    const expectedAtKey = filterConditionalAtRules(rule.atRules ?? []).join(
+      " | ",
+    )
+    const normalizedSel = normalizeCssMatchKey(rule.selector)
+    const ruleKey = `${expectedAtKey} :: ${normalizedSel}`
+    const context = expectedAtKey ? ` inside ${expectedAtKey}` : ""
+    const actualDecls = declsByRuleKey.get(ruleKey)
+    if (!actualDecls) {
+      errors.push(
+        `Consumer CSS missing required selector "${rule.selector}"${context}.`,
+      )
+      continue
+    }
+    for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
+      const actualVal = actualDecls.get(prop.toLowerCase())
+      const normalizedExpected = normalizeCssMatchDeclarationValue(expectedVal)
+      if (actualVal !== normalizedExpected) {
+        errors.push(
+          `Consumer CSS declaration "${prop}" on "${rule.selector}"${context} expected "${normalizedExpected}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}.`,
+        )
+      }
+    }
+  }
+
+  for (const forbiddenSelector of forbiddenCssSelectors) {
+    const normalizedForbidden = normalizeCssMatchKey(forbiddenSelector)
+    if (presentSelectors.has(normalizedForbidden)) {
+      errors.push(
+        `Consumer CSS contains forbidden selector "${forbiddenSelector}".`,
+      )
+    }
+  }
+
+  return errors
+}
 
 export function buildNavbarSmokeSource(componentsJson) {
   return [
@@ -699,6 +901,7 @@ export function buildIsolatedCapabilityFixtures({
   const itemsByName = buildRegistryItemsMap(registryObj)
   const targetOverlaySet = new Set(targets.overlays)
   const targetHookSet = new Set(targets.hooks)
+  const targetStyleSet = new Set(targets.styles ?? [])
 
   if (tier === undefined) {
     const expectedOverlays =
@@ -708,9 +911,11 @@ export function buildIsolatedCapabilityFixtures({
           ? MULTI_STYLE_ISOLATED_OVERLAY_TARGETS
           : []
     const expectedHooks = mode === "t2" ? T2_ISOLATED_HOOK_TARGETS : []
+    const expectedStyles = mode === "t2" ? T2_ISOLATED_STYLE_TARGETS : []
     const missing = [
       ...expectedOverlays.filter((name) => !targetOverlaySet.has(name)),
       ...expectedHooks.filter((name) => !targetHookSet.has(name)),
+      ...expectedStyles.filter((name) => !targetStyleSet.has(name)),
     ]
     if (missing.length > 0) {
       throw new Error(
@@ -729,6 +934,7 @@ export function buildIsolatedCapabilityFixtures({
   const hasTargetOverlay = (name) =>
     targetOverlaySet.has(name) && matchesTier(name)
   const hasTargetHook = (name) => targetHookSet.has(name) && matchesTier(name)
+  const hasTargetStyle = (name) => targetStyleSet.has(name) && matchesTier(name)
 
   const fixtures = []
 
@@ -749,6 +955,76 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
+    if (
+      hasTargetOverlay("adaptive") &&
+      hasTargetHook("use-adaptive-overlay") &&
+      hasTargetStyle("adaptive-overlay-css")
+    ) {
+      const zeroDrawerItems = [
+        "adaptive",
+        "use-adaptive-overlay",
+        "adaptive-overlay-css",
+      ]
+      const requiredBasenames = deriveRequiredBasenames(
+        zeroDrawerItems,
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        zeroDrawerItems,
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `adaptive-dialog-sheet-css-${aliasMode}`,
+          itemNames: zeroDrawerItems,
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: requiredBasenames,
+          requiredCssRules: ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
+          forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
+          smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
+        })
+      }
+    }
+
+    if (hasTargetOverlay("drawer-keyboard-shell")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["drawer-keyboard-shell"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["drawer-keyboard-shell"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `drawer-keyboard-shell-${aliasMode}`,
+          itemName: "drawer-keyboard-shell",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: [
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+          forbidIconImportsInBasenames: ["drawer-keyboard-shell.tsx"],
+          requiredCssRules: [
+            ...ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
+            DRAWER_ENDING_STYLE_CSS_RULE,
+          ],
+          smokeSourceFactory: buildDrawerKeyboardShellSmokeSource,
+        })
+      }
+    }
+
     if (hasTargetOverlay("action-bar")) {
       const requiredBasenames = deriveRequiredBasenames(
         ["action-bar"],

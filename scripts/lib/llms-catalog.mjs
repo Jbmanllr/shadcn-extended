@@ -193,6 +193,7 @@ function classifyRegistryItems(items) {
 
   const publicUiItems = []
   const publicHookItems = []
+  const styleItems = []
   const demoItems = []
   const byTier = new Map(
     TIER_ORDER.map((tier) => [
@@ -200,6 +201,7 @@ function classifyRegistryItems(items) {
       {
         publicUi: [],
         publicHooks: [],
+        styles: [],
         demos: [],
         internalFoundation: [],
       },
@@ -220,6 +222,9 @@ function classifyRegistryItems(items) {
     } else if (item.type === "registry:hook") {
       publicHookItems.push(item)
       bucket.publicHooks.push(item)
+    } else if (item.type === "registry:style") {
+      styleItems.push(item)
+      bucket.styles.push(item)
     } else if (item.type === "registry:component") {
       demoItems.push(item)
       bucket.demos.push(item)
@@ -232,6 +237,7 @@ function classifyRegistryItems(items) {
     totalCount: sortedItems.length,
     publicUiCount: publicUiItems.length,
     publicHookCount: publicHookItems.length,
+    styleCount: styleItems.length,
     demoCount: demoItems.length,
     byTier,
   }
@@ -241,12 +247,18 @@ function renderTierCatalogLines(tier, bucket, summary) {
   const tierTotal =
     bucket.publicUi.length +
     bucket.publicHooks.length +
+    bucket.styles.length +
     bucket.demos.length +
     bucket.internalFoundation.length
 
+  const styleSummarySegment =
+    summary.styleCount > 0
+      ? ` · ${summary.styleCount} Opt-in Functional ${summary.styleCount === 1 ? "Style" : "Styles"}`
+      : ""
+
   const heading =
     tier === 3
-      ? `## Tier ${tier} Registry Catalog (${tierTotal} Items — ${summary.totalCount} Registry Items · ${summary.publicUiCount} Public UI Components · ${summary.publicHookCount} Public Hooks · ${summary.demoCount} Runnable Demos Total)`
+      ? `## Tier ${tier} Registry Catalog (${tierTotal} Items — ${summary.totalCount} Registry Items · ${summary.publicUiCount} Public UI Components · ${summary.publicHookCount} Public Hooks${styleSummarySegment} · ${summary.demoCount} Runnable Demos Total)`
       : `## Tier ${tier} Registry Catalog (${tierTotal} Items)`
 
   const lines = [heading]
@@ -261,6 +273,13 @@ function renderTierCatalogLines(tier, bucket, summary) {
   if (bucket.publicHooks.length > 0) {
     lines.push("", "### Public Hooks (`registry:hook`)", "")
     for (const item of bucket.publicHooks) {
+      lines.push(`- \`${item.name}\`: ${normalizeSingleLine(item.description)}`)
+    }
+  }
+
+  if (bucket.styles.length > 0) {
+    lines.push("", "### Opt-in Functional Styles (`registry:style`)", "")
+    for (const item of bucket.styles) {
       lines.push(`- \`${item.name}\`: ${normalizeSingleLine(item.description)}`)
     }
   }
