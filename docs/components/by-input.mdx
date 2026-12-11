@@ -18,12 +18,12 @@ status: new
 - You want to branch JSX strictly by **Input Capability**—rendering hover/keyboard-centric controls for `fine` pointers and explicit 44 px tap-friendly controls for `coarse` touch pointers (such as iPads and touch tablets with wide screens).
 - You want orthogonal two-axis adaptation by composing `ByInput` inside an `Adaptive` **Breakpoint** branch without priority conflicts.
 - You want a lightweight pointer switcher with **`0 B`** `responsive-engine` or **Breakpoint** code.
+- You need hover tooltips or hover cards that degrade cleanly on touch: pair `<ByInput fine={<Tooltip>...</Tooltip>} coarse={<Popover>...</Popover>} />` (or `HoverCard` in `fine` and `Popover` in `coarse`) directly on unmodified stock `shadcn/ui` primitives.
 
 ### Avoid when
 
 - **You only need a CSS media query:** For simple visual tweaks (such as enlarging hit padding via `@media (any-pointer: coarse)` or hiding a decorative hint), pure CSS avoids a `"use client"` boundary.
 - **You need viewport-width switching:** Use `Adaptive` for **Breakpoint** switching rather than inferring screen size from touch capability.
-- **You need hover tooltips or hover cards that degrade cleanly on touch:** Pair `<ByInput fine={<Tooltip>...</Tooltip>} coarse={<Popover>...</Popover>} />` (or `HoverCard` in `fine` and `Popover` in `coarse`) directly on unmodified stock `shadcn/ui` primitives.
 
 ## Installation
 
@@ -103,8 +103,8 @@ export function FileBrowser() {
 
 `ByInput` subscribes to `(hover: hover) and (pointer: fine)` via `useInputCapability()` using React 19's `useSyncExternalStore`:
 
-- **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts` or via `<ResponsiveProvider ssrInputCapability="coarse" />`), hydrating cleanly with zero hydration mismatch warnings on both desktop and touch devices.
-- **Testing & preview overrides:** Wrap a subtree in `<ResponsiveProvider inputCapability="coarse">` to force the coarse branch deterministically without registering a media-query listener.
+- **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts`, or via `<ResponsiveProvider ssrInputCapability="coarse" />` when `use-responsive-surface` or `adaptive` is also installed), hydrating cleanly with zero hydration mismatch warnings on both desktop and touch devices.
+- **Testing & preview overrides:** Because `by-input` ships with zero `responsive-engine` or `use-responsive-surface` dependencies, install `use-responsive-surface` (or `adaptive`) to wrap a subtree in `<ResponsiveProvider inputCapability="coarse">` and force the coarse branch deterministically without registering a media-query listener.
 - **Next.js App Router:** Hoist any shared Server Component element passed to both `fine` and `coarse` into one `const` variable so React 19 Flight executes and serializes it once (`1×`), and keep unmodified stock `Drawer` imports inside `"use client"` modules.
 
 ## API Reference

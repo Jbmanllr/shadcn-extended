@@ -60,8 +60,7 @@ const DRAWER_KEYBOARD_SHELL_INSET_CLASS =
  *
  * Applies scrollable virtual-keyboard and safe-area clearance
  * (`max(env(safe-area-inset-bottom), var(--drawer-keyboard-inset))`) on bottom
- * **Drawers**, safe-area-only clearance on lateral edges, and zero double-padding
- * when hosting `[data-responsive-picker-frame]`.
+ * **Drawers** and safe-area-only clearance on lateral edges.
  */
 function DrawerKeyboardShell({
   edge,
@@ -98,7 +97,6 @@ function DrawerKeyboardShell({
           className={cn(
             DRAWER_KEYBOARD_SHELL_INNER_CLASS,
             DRAWER_KEYBOARD_SHELL_INSET_CLASS,
-            "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]",
             innerClassName,
           )}
         >

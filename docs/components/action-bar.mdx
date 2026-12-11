@@ -314,12 +314,29 @@ export function ResponsiveSelectionActions({
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarSeparatorProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarLinkProps"
 />
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarInputProps"
+/>
+
+### Context Hooks
+
+| Export                | Return Type        | Role                                                                                           |
+| --------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| `useActionBarOpen`    | `boolean`          | Reads the current open state from the enclosing `<ActionBar>`.                                 |
+| `useActionBarActions` | `ActionBarActions` | Reads referentially stable `{ setOpen, dismiss }` actions without subscribing to open changes. |
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarActions"
 />
 
 ## Accessibility & Keyboard Interactions

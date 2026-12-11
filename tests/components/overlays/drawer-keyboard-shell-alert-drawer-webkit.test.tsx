@@ -216,19 +216,17 @@ afterEach(async () => {
 })
 
 describe("DrawerKeyboardShell", () => {
-  it("applies bottom keyboard/safe-area inset, deduplicates picker frames, gates non-bottom edges, and preserves #12665", async () => {
+  it("applies bottom keyboard/safe-area inset, honors --responsive-overlay-bottom-inset override, gates non-bottom edges, and preserves #12665", async () => {
     await page.viewport(390, 844)
 
     function ShellHarness({
       edge,
       omitEdgeProp = false,
-      withPickerFrame = false,
       useFunctionChildren = false,
       customBottomInset,
     }: {
       readonly edge: EdgeDirection
       readonly omitEdgeProp?: boolean
-      readonly withPickerFrame?: boolean
       readonly useFunctionChildren?: boolean
       readonly customBottomInset?: string
     }) {
@@ -270,15 +268,6 @@ describe("DrawerKeyboardShell", () => {
                     </DrawerFooter>
                   </>
                 )
-              ) : withPickerFrame ? (
-                <div data-responsive-picker-frame="" className="p-4">
-                  <DrawerTitle>Picker frame drawer</DrawerTitle>
-                  <DrawerDescription>Single inset owner</DrawerDescription>
-                  <Input aria-label="Picker search" />
-                  <DrawerClose render={<Button variant="outline" />}>
-                    Close shell
-                  </DrawerClose>
-                </div>
               ) : (
                 <>
                   <DrawerHeader>
@@ -379,32 +368,7 @@ describe("DrawerKeyboardShell", () => {
     expect(performance.now() - closeStart).toBeLessThan(2500)
     await bottomView.unmount()
 
-    // 2. Single-owner [data-responsive-picker-frame] deduplication zeros shell padding-bottom.
-    const pickerView = await render(
-      <ShellHarness edge="bottom" withPickerFrame />,
-    )
-    await page
-      .getByRole("button", { name: "Open keyboard shell (bottom)" })
-      .click()
-    await nextFrames(4)
-    document
-      .querySelector<HTMLElement>('[data-slot="drawer-viewport"]')!
-      .style.setProperty("--drawer-keyboard-inset", "210px")
-    await nextFrames(2)
-    expect(
-      getComputedStyle(
-        document.querySelector<HTMLElement>(
-          '[data-slot="drawer-keyboard-shell-inner"]',
-        )!,
-      ).paddingBottom,
-    ).toBe("0px")
-    await userEvent.keyboard("{Escape}")
-    await expect
-      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
-      .toBeNull()
-    await pickerView.unmount()
-
-    // 3. Explicit --responsive-overlay-bottom-inset consumer override wins on bottom edge.
+    // 2. Explicit --responsive-overlay-bottom-inset consumer override wins on bottom edge.
     const overrideView = await render(
       <ShellHarness edge="bottom" customBottomInset="24px" />,
     )

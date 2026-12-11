@@ -161,6 +161,8 @@ export function CustomStockDialogDrawer() {
 
 Swap `<DrawerContent>` for [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell) on mobile forms with text inputs, or use [`<AlertDrawer>`](/docs/components/alert-drawer) for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`, `overlay.getTriggerProps(...)`, or `overlay.getContentProps(...)`.
 
+Also exports `edgeToDrawerSwipeDirection(edge)` to convert an **Edge Direction** (`"top" | "bottom" | "left" | "right"`) into stock `Drawer`'s `swipeDirection` (`"up" | "down" | "left" | "right"`).
+
 <auto-type-table
   path="registry/core/hooks/use-adaptive-overlay.ts"
   name="UseAdaptiveOverlayOptions"
@@ -368,7 +370,10 @@ export function ResponsiveBreadcrumbTrail() {
                   </Drawer>
                 }
                 md={
-                  <DropdownMenu {...overlay.root}>
+                  <DropdownMenu
+                    {...overlay.root}
+                    modal={overlay.modal === true}
+                  >
                     <DropdownMenuTrigger
                       {...overlay.trigger}
                       render={
@@ -493,7 +498,7 @@ import {
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
-export function ResponsiveDatePicker() {
+export function AdaptiveDatePickerExample() {
   const staged = useStagedValue<Date | undefined>({ defaultValue: undefined })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({ nativeSurface: "popover" }),
@@ -572,9 +577,40 @@ export function ResponsiveDatePicker() {
 
 ## `use-overlay-outside-dismiss`
 
-Opt-in capture-phase outside-press dismissal hook (`0 B` when unused) for `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting—zero `document.querySelectorAll` scans on `pointerdown`.
+Exports `useOverlayOutsideDismiss` (and imperative `registerOverlayOutsideDismiss`) for opt-in capture-phase outside-press dismissal (`0 B` when unused) on `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting with zero `document.querySelectorAll` scans on `pointerdown`.
 
 <InstallTabs name="use-overlay-outside-dismiss" />
+
+```tsx
+"use client"
+
+import { useRef } from "react"
+
+import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
+
+export function TrapFocusOutsideDismissGuard({
+  open,
+  onClose,
+}: {
+  open: boolean
+  onClose: () => void
+}) {
+  const popupRef = useRef<HTMLDivElement>(null)
+
+  useOverlayOutsideDismiss({
+    open,
+    modal: "trap-focus",
+    popupRef,
+    onDismiss: (details) => {
+      if (!details.isCanceled) onClose()
+    },
+  })
+
+  return <div ref={popupRef} />
+}
+```
+
+Also exports `registerOverlayOutsideDismiss(doc, registration)` for non-React or imperative stack registration.
 
 <auto-type-table
   path="registry/core/hooks/use-overlay-outside-dismiss.ts"
@@ -624,9 +660,53 @@ export function useTagFacetItems(open: boolean) {
 
 ## `use-virtual-facet-list`
 
-Provides zero-dependency prefix-sum virtualization for flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing.
+Exports `useVirtualFacetList` for zero-dependency prefix-sum virtualization of flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing.
 
 <InstallTabs name="use-virtual-facet-list" />
+
+```tsx
+"use client"
+
+import { useRef } from "react"
+
+import type { FacetOption } from "@/lib/facet-items"
+import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+
+export function VirtualOptionList({
+  items,
+}: {
+  items: readonly FacetOption[]
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { virtualRows, totalSize } = useVirtualFacetList({
+    items,
+    getScrollElement: () => scrollRef.current,
+    estimateItemHeight: 32,
+    overscan: 6,
+  })
+
+  return (
+    <div ref={scrollRef} className="h-64 overflow-auto">
+      <div className="relative w-full" style={{ height: totalSize }}>
+        {virtualRows.map((entry) => (
+          <div
+            key={entry.key}
+            className="absolute inset-x-0 top-0"
+            style={{
+              height: entry.size,
+              transform: `translateY(${entry.start}px)`,
+            }}
+          >
+            {entry.row.kind === "group"
+              ? entry.row.label
+              : entry.row.item.label}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+```
 
 <auto-type-table
   path="registry/core/hooks/use-virtual-facet-list.ts"
@@ -642,9 +722,33 @@ Provides zero-dependency prefix-sum virtualization for flat or grouped `FacetGro
 
 ## `use-scroll-state`
 
-Observes discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions.
+Exports `useScrollState` to observe discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions.
 
 <InstallTabs name="use-scroll-state" />
+
+```tsx
+"use client"
+
+import { useScrollState } from "@/hooks/use-scroll-state"
+
+export function StickyHeaderStatus() {
+  const { scrolled, retracted, direction } = useScrollState({
+    threshold: { enter: 16, exit: 0 },
+    trackDirection: true,
+    retract: { threshold: 96, showOnScrollUp: true },
+  })
+
+  return (
+    <header
+      data-scrolled={scrolled || undefined}
+      data-retracted={retracted || undefined}
+      data-direction={direction}
+    />
+  )
+}
+```
+
+Also exports `isWindowScrollContainer`, `readScrollMetrics`, `resolveScrollContainer`, and `subscribeScrollProgress` for imperative scroll integrations.
 
 <auto-type-table
   path="registry/core/lib/navigation/scroll-state-store.ts"
@@ -660,9 +764,50 @@ Observes discrete scroll thresholds, directional retraction, named **Scroll Land
 
 ## `use-nav-indicator`
 
-Drives `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-indicator-h`, `data-indicator-visible`, and `data-indicator-instant` directly on the DOM with zero React re-renders in default `::before` mode, while exposing a `useSyncExternalStore`-compatible `store` for custom renderers.
+Exports `useNavIndicator` to drive `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-indicator-h`, `data-indicator-visible`, and `data-indicator-instant` directly on the DOM with zero React re-renders in default `::before` mode, while exposing a `useSyncExternalStore`-compatible `store` for custom renderers.
 
 <InstallTabs name="use-nav-indicator" />
+
+```tsx
+"use client"
+
+import { useRef } from "react"
+
+import { useNavIndicator } from "@/hooks/use-nav-indicator"
+
+export function SlidingNavList({ activeHref }: { activeHref: string }) {
+  const listRef = useRef<HTMLUListElement>(null)
+
+  useNavIndicator({
+    listRef,
+    activePolicy: "rest",
+    syncKey: activeHref,
+  })
+
+  return (
+    <ul ref={listRef} className="relative flex gap-1">
+      <li>
+        <a
+          href="/overview"
+          aria-current={activeHref === "/overview" ? "page" : undefined}
+        >
+          Overview
+        </a>
+      </li>
+      <li>
+        <a
+          href="/settings"
+          aria-current={activeHref === "/settings" ? "page" : undefined}
+        >
+          Settings
+        </a>
+      </li>
+    </ul>
+  )
+}
+```
+
+Also exports `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, and `IDLE_NAV_INDICATOR_STATE`.
 
 <auto-type-table
   path="registry/core/hooks/navigation/use-nav-indicator.ts"
@@ -678,9 +823,35 @@ Drives `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-ind
 
 ## `use-virtual-keyboard`
 
-Tracks software keyboard occlusion via `window.visualViewport` and `resizes-content` height deltas with pinch-zoom and orientation-change guards, writing a configurable CSS custom property (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default.
+Exports `useVirtualKeyboard` to track software keyboard occlusion via `window.visualViewport` and `resizes-content` height deltas with pinch-zoom and orientation-change guards, writing a configurable CSS custom property (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default.
 
 <InstallTabs name="use-virtual-keyboard" />
+
+```tsx
+"use client"
+
+import { useRef } from "react"
+
+import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
+
+export function KeyboardAwareBottomBar() {
+  const barRef = useRef<HTMLDivElement>(null)
+
+  useVirtualKeyboard({
+    targetRef: barRef,
+    cssVarName: "--bottom-bar-keyboard-inset",
+  })
+
+  return (
+    <div
+      ref={barRef}
+      className="fixed inset-x-0 bottom-(--bottom-bar-keyboard-inset,0px)"
+    />
+  )
+}
+```
+
+Also exports `computeKeyboardInset` and `isVirtualKeyboardEditableTarget` for custom viewport math and editable-target guards.
 
 <auto-type-table
   path="registry/core/hooks/navigation/use-virtual-keyboard.ts"

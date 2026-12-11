@@ -22,7 +22,6 @@ import {
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
@@ -450,12 +449,12 @@ describe(
             <SheetContent data-slot="custom-sheet">B</SheetContent>
             <DialogContent data-slot="custom-dialog">C</DialogContent>
             <PopoverContent data-slot="custom-popover">D</PopoverContent>
-            <ResponsiveDrawerContentShell data-slot="custom-shell">E</ResponsiveDrawerContentShell>
-            <ResponsiveSheetContentShell data-slot="custom-sheet-shell">F</ResponsiveSheetContentShell>
-            <AdaptivePopoverContent data-slot="custom-rpop">G</AdaptivePopoverContent>
-            <AdaptiveDialogContent data-slot="custom-rdlg">H</AdaptiveDialogContent>
-            <AdaptiveAlertDialogContent data-slot="custom-ralert">I</AdaptiveAlertDialogContent>
-            <AdaptiveSheetContent data-slot="custom-rsheet">J</AdaptiveSheetContent>
+            <DrawerKeyboardShell data-slot="custom-shell">E</DrawerKeyboardShell>
+            <AlertDrawerContent data-slot="custom-alert-drawer">F</AlertDrawerContent>
+            <PickerShellContent data-slot="custom-picker">G</PickerShellContent>
+            <FacetedFilterContent data-slot="custom-ff">H</FacetedFilterContent>
+            <TimePickerContent data-slot="custom-tp">I</TimePickerContent>
+            <DateTimePickerContent data-slot="custom-dtp">J</DateTimePickerContent>
           </>
         )
       }
@@ -667,7 +666,7 @@ describe(
       ).toHaveLength(1)
       expect(
         validateNoOverlayShellDataSlotOverride(
-          'export function Demo() { return <ResponsiveNonModalSheetContent data-slot="custom" /> }',
+          'export function Demo() { return <TimeRangePickerContent data-slot="custom" /> }',
           "registry/shadcn/ui/navigation/demo.tsx",
         ),
       ).toHaveLength(1)
@@ -933,7 +932,7 @@ describe(
       ).toHaveLength(1)
     })
 
-    it("enforces [no-static-jsx-inspection], [single-inset-padding-owner], [no-direct-match-media], [no-as-never], and [non-modal-has-css-sync]", () => {
+    it("enforces [no-static-jsx-inspection], [no-direct-match-media], [no-as-never], and [non-modal-has-css-sync]", () => {
       // 1. [no-static-jsx-inspection]
       const jsxBad = `
       import { Children } from "react"
@@ -962,84 +961,7 @@ describe(
         validateNoStaticJsxInspection(jsxBad, "registry/core/lib/not-ui.ts"),
       ).toEqual([])
 
-      // 2. [single-inset-padding-owner]
-      const missingTokenShell = `
-      export function DrawerKeyboardShell() { return <div className="data-[edge=bottom]:pb-4" /> }
-    `
-      const drawerShellErrors = validateSingleInsetPaddingOwner(
-        missingTokenShell,
-        "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
-      )
-      expect(drawerShellErrors).toHaveLength(1)
-      expect(drawerShellErrors[0]).toContain("[single-inset-padding-owner]")
-
-      const realDrawerKeyboardShellSource = fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
-        ),
-        "utf8",
-      )
-      expect(
-        validateSingleInsetPaddingOwner(
-          realDrawerKeyboardShellSource,
-          "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
-        ),
-      ).toEqual([])
-
-      const pickerBad = `
-      export function Picker() {
-        const pickerFrame = <ResponsivePickerFrame surface="drawer" />
-        return (
-          <>
-            <DrawerKeyboardShell innerClassName="pb-0">
-              <ResponsivePickerFrame surface="drawer" />
-            </DrawerKeyboardShell>
-            <PickerShellContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
-              <ResponsivePickerFrame surface="sheet" />
-            </PickerShellContent>
-            <ResponsiveDrawerContentShell edge="bottom" innerClassName="data-[surface=drawer]:pb-0">
-              {pickerFrame}
-            </ResponsiveDrawerContentShell>
-            <ResponsiveSheetContentShell edge="bottom" innerClassName="data-[surface=sheet]:data-[edge=bottom]:pb-0">
-              {pickerFrame}
-            </ResponsiveSheetContentShell>
-          </>
-        )
-      }
-    `
-      const pickerErrors = validateSingleInsetPaddingOwner(
-        pickerBad,
-        "registry/shadcn/ui/pickers/bad-picker.tsx",
-      )
-      expect(pickerErrors).toHaveLength(4)
-      expect(pickerErrors[0]).toContain("[single-inset-padding-owner]")
-      expect(
-        pickerErrors.some((e) => e.includes("data-[surface=drawer]:pb-0")),
-      ).toBe(true)
-      expect(
-        pickerErrors.some((e) =>
-          e.includes("data-[surface=sheet]:data-[edge=bottom]:pb-0"),
-        ),
-      ).toBe(true)
-
-      const pickerGood = `
-      export function Picker() {
-        return (
-          <PickerShellContent innerClassName={cn("gap-0", innerClassName)}>
-            <ResponsivePickerFrame surface="drawer" />
-          </PickerShellContent>
-        )
-      }
-    `
-      expect(
-        validateSingleInsetPaddingOwner(
-          pickerGood,
-          "registry/shadcn/ui/pickers/good-picker.tsx",
-        ),
-      ).toEqual([])
-
-      // 3. [no-direct-match-media]
+      // 2. [no-direct-match-media]
       const matchMediaBad = `
       export function probe() {
         return window.matchMedia("(min-width: 768px)").matches || globalThis.matchMedia("(hover: hover)").matches
@@ -1533,7 +1455,7 @@ describe(
       // 2. Same-file const bindings, as/satisfies unwrapping, computed keys, hoisted JSX variables, and same-const duplicate sites
       const badIndirect = `
         const SHEET_INSET =
-          "group-data-[surface=sheet]/picker-frame:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" as const
+          "data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" as const
         const ZONE_PROPS = {
           ["data-picker-zone"]: "footer" as const,
           ["className"]: (
@@ -1542,17 +1464,14 @@ describe(
         }
         export function Picker() {
           const hoistedFooter = <div {...ZONE_PROPS} />
-          const hoistedBody = <ResponsivePickerScrollBody className={cn("p-2", SHEET_INSET)} />
-          const secondBody = <ResponsivePickerScrollBody className={cn("p-2", SHEET_INSET)} />
+          const hoistedBody = <PickerFooter className={cn("p-2", SHEET_INSET)} />
+          const secondBody = <PickerFooter className={cn("p-2", SHEET_INSET)} />
           return (
-            <ResponsivePickerFrame
-              surface="drawer"
-              className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]"
-            >
+            <div>
               {hoistedBody}
               {secondBody}
               {hoistedFooter}
-            </ResponsivePickerFrame>
+            </div>
           )
         }
       `
@@ -1560,33 +1479,28 @@ describe(
         badIndirect,
         "registry/shadcn/ui/pickers/bad-picker.tsx",
       )
-      expect(indirectErrors).toHaveLength(4)
+      expect(indirectErrors).toHaveLength(3)
       expect(
         indirectErrors.every((e) =>
           e.includes("[picker-zone-no-inset-override]"),
         ),
       ).toBe(true)
 
-      // 3. Cross-function non-interference (parameter & local shadowing) and allowed frame-owned CSS variable pattern
+      // 3. Cross-function non-interference (parameter & local shadowing) and clean design padding
       const goodSource = `
         const ZONE_CLASS = "data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]"
         export function ShadowedParam(ZONE_CLASS: string) {
-          return <ResponsivePickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
+          return <PickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
         }
         export function ShadowedLocal() {
           const ZONE_CLASS = "px-3 py-2"
           return <SelectionCommitFooter className={ZONE_CLASS} />
         }
-        export function FrameOwned() {
+        export function CleanZones() {
           return (
-            <ResponsivePickerFrame
-              surface="drawer"
-              edge="bottom"
-              className="data-[surface=drawer]:data-[edge=bottom]:[--picker-bottom-inset:max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] pb-[var(--picker-bottom-inset,0px)]"
-            >
-              <ResponsivePickerScrollBody className="p-4" />
-              <ResponsivePickerFooter className="px-3 py-2" />
-            </ResponsivePickerFrame>
+            <div data-picker-zone="body" className="p-4">
+              <PickerFooter className="px-3 py-2" />
+            </div>
           )
         }
       `

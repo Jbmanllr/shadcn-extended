@@ -125,7 +125,7 @@ Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a t
 
 ### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
 
-For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary altogether and produces zero client layout shift on mobile. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Brick 2 stock compositions).
+For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary altogether and produces zero client layout shift on mobile. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Case 2 stock compositions).
 
 ## Standalone `@systheme/time` Package
 

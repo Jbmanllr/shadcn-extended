@@ -6,7 +6,7 @@ set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
 
 remote_name="${1:-origin}"
-docs_affecting_pattern='^(apps/docs/|docs/.*\.mdx$|registry/|scripts/|packages/time/|src/components/ui/|src/lib/|src/hooks/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.prettierrc$|\.prettierignore$)'
+docs_affecting_pattern='^(apps/docs/|docs/.*\.mdx$|registry/|scripts/|packages/time/|src/components/ui/|src/lib/|src/hooks/|src/index\.css$|\.github/workflows/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.prettierrc$|\.prettierignore$)'
 
 resolve_base_ref() {
   local candidate

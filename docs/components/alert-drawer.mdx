@@ -44,6 +44,8 @@ Runnable demo:
 ```tsx
 "use client"
 
+import { useState } from "react"
+
 import {
   AlertDrawer,
   AlertDrawerAction,
@@ -58,8 +60,15 @@ import {
 import { Button } from "@/components/ui/button"
 
 export function Example() {
+  const [open, setOpen] = useState(false)
+
+  const handleDelete = () => {
+    // Run the destructive action, then close explicitly.
+    setOpen(false)
+  }
+
   return (
-    <AlertDrawer edge="bottom">
+    <AlertDrawer edge="bottom" open={open} onOpenChange={setOpen}>
       <AlertDrawerTrigger render={<Button variant="destructive" />}>
         Delete workspace
       </AlertDrawerTrigger>
@@ -72,7 +81,9 @@ export function Example() {
         </AlertDrawerHeader>
         <AlertDrawerFooter>
           <AlertDrawerCancel>Cancel</AlertDrawerCancel>
-          <AlertDrawerAction variant="destructive">Delete</AlertDrawerAction>
+          <AlertDrawerAction variant="destructive" onClick={handleDelete}>
+            Delete
+          </AlertDrawerAction>
         </AlertDrawerFooter>
       </AlertDrawerContent>
     </AlertDrawer>
@@ -112,6 +123,11 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 export function AdaptiveConfirmOverlay() {
   const overlay = useAdaptiveOverlay({ nativeSurface: "alert-dialog" })
 
+  const handleDelete = () => {
+    // Run the destructive action, then close explicitly.
+    overlay.close()
+  }
+
   return (
     <Adaptive
       overlay={overlay}
@@ -127,7 +143,7 @@ export function AdaptiveConfirmOverlay() {
             <AlertDrawerTitle>Delete workspace?</AlertDrawerTitle>
             <AlertDrawerFooter>
               <AlertDrawerCancel>Cancel</AlertDrawerCancel>
-              <AlertDrawerAction variant="destructive">
+              <AlertDrawerAction variant="destructive" onClick={handleDelete}>
                 Delete
               </AlertDrawerAction>
             </AlertDrawerFooter>
@@ -146,7 +162,7 @@ export function AdaptiveConfirmOverlay() {
             <AlertDialogTitle>Delete workspace?</AlertDialogTitle>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive">
+              <AlertDialogAction variant="destructive" onClick={handleDelete}>
                 Delete
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -158,7 +174,7 @@ export function AdaptiveConfirmOverlay() {
 }
 ```
 
-Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+Confirmation buttons (`AlertDrawerAction` and Base UI `AlertDialogAction`) do not auto-close the overlay. Call `setOpen(false)` or `overlay.close()` inside `onClick` after handling the action. Need custom open-change handlers? Spread `overlay.getRootProps({ onOpenChange })`.
 
 ## Examples
 

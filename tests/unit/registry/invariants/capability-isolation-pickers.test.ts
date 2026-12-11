@@ -82,7 +82,7 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation across all 15 public UI components and zero-responsive-drilldown on menus, lists, drilldown, and action-bar with negative controls", () => {
+    it("enforces zero-Sheet isolation across all 15 public UI components and zero-Drilldown on action-bar with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const allPublicUiComponents = [
         "action-bar",
@@ -103,13 +103,6 @@ describe(
       ] as const
       expect(allPublicUiComponents).toHaveLength(15)
 
-      const zeroDrilldownComponents = [
-        "action-bar",
-        "drilldown",
-        "menu-list",
-        "nav-list",
-      ] as const
-
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
           name,
@@ -117,39 +110,31 @@ describe(
           ROOT_DIR,
         )
         expect(graph.found, `Missing ${name} in assembled registry`).toBe(true)
-        for (const forbidden of [
-          "sheet",
-          "sheet-surface",
-          "sheet-filters-surface",
-          "responsive-overlay",
-          "responsive-picker-shell",
-        ]) {
-          expect(
-            graph.registryDependencies.has(forbidden),
-            `${name} must not transitively depend on "${forbidden}"`,
-          ).toBe(false)
-        }
-      }
-
-      for (const name of zeroDrilldownComponents) {
-        const graph = resolveTransitiveRegistryGraph(
-          name,
-          itemsByName,
-          ROOT_DIR,
-        )
         expect(
-          graph.registryDependencies.has("responsive-drilldown"),
-          `${name} must not transitively depend on "responsive-drilldown"`,
+          graph.registryDependencies.has("sheet"),
+          `${name} must not transitively depend on "sheet"`,
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet or sheet-surface on ANY of the 15 public UI components
-      // or responsive-drilldown on ActionBar / Drilldown / MenuList / NavList must fail loudly.
+      const actionBarGraph = resolveTransitiveRegistryGraph(
+        "action-bar",
+        itemsByName,
+        ROOT_DIR,
+      )
+      for (const forbidden of ["drilldown", "use-drilldown"]) {
+        expect(
+          actionBarGraph.registryDependencies.has(forbidden),
+          `action-bar must not transitively depend on "${forbidden}"`,
+        ).toBe(false)
+      }
+
+      // Negative controls: leaking sheet on ANY of the 15 public UI components
+      // or drilldown/use-drilldown on ActionBar must fail loudly.
       const poisonedSheetLeak = allPublicUiComponents.map((name) => ({
         name,
         type: "registry:ui",
         dependencies: [],
-        registryDependencies: ["sheet", "Jbmanllr/systheme/sheet-surface"],
+        registryDependencies: ["sheet"],
         files: [],
       }))
       const sheetErrors = validateCapabilityIsolation(poisonedSheetLeak)
@@ -158,30 +143,115 @@ describe(
           sheetErrors.some((e) => e.includes(name) && e.includes("sheet")),
           `Expected sheet isolation failure for ${name}`,
         ).toBe(true)
-        expect(
-          sheetErrors.some(
-            (e) => e.includes(name) && e.includes("sheet-surface"),
-          ),
-          `Expected sheet-surface isolation failure for ${name}`,
-        ).toBe(true)
       }
 
-      const poisonedDrilldownLeak = zeroDrilldownComponents.map((name) => ({
-        name,
-        type: "registry:ui",
-        dependencies: [],
-        registryDependencies: ["Jbmanllr/systheme/responsive-drilldown"],
-        files: [],
-      }))
+      const poisonedDrilldownLeak = [
+        {
+          name: "action-bar",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/systheme/drilldown",
+            "Jbmanllr/systheme/use-drilldown",
+          ],
+          files: [],
+        },
+      ]
       const drilldownErrors = validateCapabilityIsolation(poisonedDrilldownLeak)
-      for (const name of zeroDrilldownComponents) {
+      for (const forbidden of ["drilldown", "use-drilldown"]) {
         expect(
           drilldownErrors.some(
-            (e) => e.includes(name) && e.includes("responsive-drilldown"),
+            (e) => e.includes("action-bar") && e.includes(forbidden),
           ),
-          `Expected responsive-drilldown isolation failure for ${name}`,
+          `Expected ${forbidden} isolation failure for action-bar`,
         ).toBe(true)
       }
+    })
+
+    it("enforces zero-React pure RSC capability isolation on adaptive-handle", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("adaptive-handle")
+
+      const handleGraph = resolveTransitiveRegistryGraph(
+        "adaptive-handle",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(handleGraph.found).toBe(true)
+      expect(Array.from(handleGraph.registryDependencies)).toEqual([
+        "runtime-primitives",
+      ])
+      expect(
+        Array.from(handleGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual([])
+
+      const poisonedDirectReact = [
+        {
+          name: "adaptive-handle",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
+          files: [
+            {
+              path: "registry/core/lib/overlay/adaptive-handle.ts",
+              content: [
+                'import { useState } from "react"',
+                "export const leak = useState",
+              ].join("\n"),
+            },
+          ],
+        },
+        {
+          name: "runtime-primitives",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      ]
+      const directErrors = validateCapabilityIsolation(poisonedDirectReact)
+      expect(
+        directErrors.some(
+          (e) => e.includes("adaptive-handle") && e.includes('"react"'),
+        ),
+        `Expected adaptive-handle isolation error for "react", got: ${directErrors.join("; ")}`,
+      ).toBe(true)
+
+      const poisonedTransitiveReactDom = [
+        {
+          name: "adaptive-handle",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/systheme/runtime-primitives"],
+          files: [],
+        },
+        {
+          name: "runtime-primitives",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [
+            {
+              path: "registry/core/lib/runtime/runtime-primitives.ts",
+              content: [
+                'import { flushSync } from "react-dom"',
+                "export const leak = flushSync",
+              ].join("\n"),
+            },
+          ],
+        },
+      ]
+      const transitiveErrors = validateCapabilityIsolation(
+        poisonedTransitiveReactDom,
+      )
+      expect(
+        transitiveErrors.some(
+          (e) => e.includes("adaptive-handle") && e.includes('"react-dom"'),
+        ),
+        `Expected adaptive-handle isolation error for "react-dom", got: ${transitiveErrors.join("; ")}`,
+      ).toBe(true)
     })
   },
 )

@@ -1,10 +1,6 @@
 import type ts from "typescript"
 
 export declare const ADR_0012_BAR_INDICATOR_FILES: ReadonlySet<string>
-export declare const SINGLE_INSET_SHELL_OWNERS: ReadonlyMap<
-  string,
-  readonly string[]
->
 
 export declare function isOverlayShellTagName(tagName: string): boolean
 
@@ -39,12 +35,6 @@ export declare function validateOverflowXAutoClearance(
 ): string[]
 
 export declare function validateBarAndIndicatorCssInvariants(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateSingleInsetPaddingOwner(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,

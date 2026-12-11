@@ -33,14 +33,14 @@ describe(
       expect(facetedGraph.registryDependencies.has("popover")).toBe(true)
       expect(facetedGraph.registryDependencies.has("drawer")).toBe(false)
       expect(facetedGraph.registryDependencies.has("sheet")).toBe(false)
-      expect(facetedGraph.registryDependencies.has("responsive-overlay")).toBe(
+      expect(facetedGraph.registryDependencies.has("responsive-engine")).toBe(
         false,
       )
       expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
         false,
       )
       expect(
-        facetedGraph.registryDependencies.has("responsive-filters-context"),
+        facetedGraph.registryDependencies.has("use-responsive-surface"),
       ).toBe(false)
 
       const scrollProgressDemo = itemsByName.get("scroll-progress-demo") as
@@ -68,7 +68,7 @@ describe(
           name: "helper-a",
           dependencies: [],
           registryDependencies: [
-            "Jbmanllr/systheme/responsive-action-sheet",
+            "Jbmanllr/systheme/responsive-engine",
             "Jbmanllr/systheme/use-async-facet-items",
             "Jbmanllr/systheme/use-virtual-facet-list",
           ],
@@ -77,7 +77,7 @@ describe(
 
       const errors = validateCapabilityIsolation(leakyItems)
       for (const [itemName, forbidden] of [
-        ["faceted-filter", "responsive-action-sheet"],
+        ["faceted-filter", "responsive-engine"],
         ["faceted-filter", "use-async-facet-items"],
         ["faceted-filter", "use-virtual-facet-list"],
         ["command-panel", "selection-commit"],
@@ -97,9 +97,9 @@ describe(
           registryDependencies: [
             "drawer",
             "sheet",
-            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/responsive-engine",
             "Jbmanllr/systheme/selection-commit",
-            "Jbmanllr/systheme/responsive-filters-context",
+            "Jbmanllr/systheme/use-responsive-surface",
             "Jbmanllr/systheme/use-async-facet-items",
             "Jbmanllr/systheme/use-virtual-facet-list",
           ],
@@ -110,9 +110,9 @@ describe(
       for (const forbidden of [
         "drawer",
         "sheet",
-        "responsive-overlay",
+        "responsive-engine",
         "selection-commit",
-        "responsive-filters-context",
+        "use-responsive-surface",
         "use-async-facet-items",
         "use-virtual-facet-list",
         "@tanstack/react-query",
@@ -152,7 +152,7 @@ describe(
             "Jbmanllr/systheme/facet-items",
             "Jbmanllr/systheme/use-async-facet-items",
             "Jbmanllr/systheme/faceted-filter",
-            "Jbmanllr/systheme/adaptive-faceted-filter",
+            "Jbmanllr/systheme/responsive-engine",
             "Jbmanllr/systheme/custom-ui-widget",
           ],
           files: [
@@ -178,7 +178,7 @@ describe(
       const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
       for (const forbidden of [
         "faceted-filter",
-        "adaptive-faceted-filter",
+        "responsive-engine",
         "use-async-facet-items",
         "custom-ui-widget",
         "@base-ui/react/combobox",
@@ -222,8 +222,8 @@ describe(
             "Jbmanllr/systheme/facet-items",
             "Jbmanllr/systheme/use-virtual-facet-list",
             "Jbmanllr/systheme/faceted-filter",
-            "Jbmanllr/systheme/adaptive-faceted-filter",
-            "Jbmanllr/systheme/responsive-overlay",
+            "Jbmanllr/systheme/selection-commit",
+            "Jbmanllr/systheme/responsive-engine",
             "Jbmanllr/systheme/custom-ui-widget",
           ],
           files: [
@@ -249,9 +249,9 @@ describe(
       const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
       for (const forbidden of [
         "faceted-filter",
-        "adaptive-faceted-filter",
+        "selection-commit",
         "use-virtual-facet-list",
-        "responsive-overlay",
+        "responsive-engine",
         "custom-ui-widget",
         "@base-ui/react/combobox",
         "lucide-react",
@@ -789,8 +789,6 @@ describe(
         "sidebar",
         "navigation-menu",
         "accordion",
-        "responsive-overlay",
-        "responsive-action-sheet",
         "nav-list",
         "use-input-capability",
       ]) {
@@ -808,8 +806,6 @@ describe(
             "sidebar",
             "navigation-menu",
             "accordion",
-            "Jbmanllr/systheme/responsive-overlay",
-            "Jbmanllr/systheme/responsive-action-sheet",
             "Jbmanllr/systheme/nav-list",
             "Jbmanllr/systheme/use-input-capability",
           ],
@@ -824,8 +820,6 @@ describe(
         "sidebar",
         "navigation-menu",
         "accordion",
-        "responsive-overlay",
-        "responsive-action-sheet",
         "nav-list",
         "use-input-capability",
         "lucide-react",

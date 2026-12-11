@@ -283,7 +283,7 @@ export function LoadingCommandExample() {
 
 ### Capability Isolation & Host Boundaries
 
-- **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator` and pure/tiny runtime leaves (`picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls responsive overlays, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
+- **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator`, `lucide-react`, and lightweight runtime helpers (`dom-utils`, `picker-value-utils`, `react-utils`, `runtime-primitives`). It never pulls responsive overlays, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
 - **Immediate selection by default**: invokes `onSelect` immediately; pair with [`useStagedValue`](/docs/guides/hooks#use-staged-value) when an overlay needs Apply/Cancel draft buffering.
 
@@ -322,16 +322,16 @@ export function LoadingCommandExample() {
 
 ### Composable Parts, Bridge & Hooks
 
-| Export                                                             | Kind            | Role & Notes                                                                                         |
-| ------------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------- |
-| `CommandPanelGroup`                                                | Structural slot | Registers group visibility via `useSyncExternalStore` and hides via `hidden` when empty.             |
-| `CommandPanelEmpty`                                                | Status region   | Renders Base UI `<Autocomplete.Status>` outside `role="listbox"` when zero items match.              |
-| `CommandPanelLoading`                                              | Status region   | Supports indeterminate (`<Autocomplete.Status>`) and determinate (`progress`) loading announcements. |
-| `CommandPanelSeparator`                                            | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.          |
-| `CommandPanelShortcut`                                             | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                            |
-| `CommandPanelFooter`                                               | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                        |
-| `CommandPanelBody`                                                 | Overlay bridge  | Internal composition bridge for hosting inside custom modal overlays.                                |
-| `useCommandPanel` / `useCommandSearch` / `useCommandFilteredItems` | Hooks           | Access command context, search slice, and filtered items list without prop drilling.                 |
+| Export                                                                                                      | Kind            | Role & Notes                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `CommandPanelGroup`                                                                                         | Structural slot | Registers group visibility via `useSyncExternalStore` and hides via `hidden` when empty.                                           |
+| `CommandPanelEmpty`                                                                                         | Status region   | Renders Base UI `<Autocomplete.Status>` outside `role="listbox"` when zero items match.                                            |
+| `CommandPanelLoading`                                                                                       | Status region   | Supports indeterminate (`<Autocomplete.Status>`) and determinate (`progress`) loading announcements.                               |
+| `CommandPanelSeparator`                                                                                     | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.                                        |
+| `CommandPanelShortcut`                                                                                      | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                                                          |
+| `CommandPanelFooter`                                                                                        | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                                                      |
+| `CommandPanelBody`                                                                                          | Overlay bridge  | Internal composition bridge for hosting inside custom modal overlays.                                                              |
+| `useCommandPanel` / `useCommandActions` / `useCommandMeta` / `useCommandSearch` / `useCommandFilteredItems` | Hooks           | Access full command context, stable action callbacks, panel metadata, search slice, and filtered items list without prop drilling. |
 
 ## Data Attributes
 

@@ -1,12 +1,12 @@
 # Systheme
 
-An open-source adaptive component ecosystem (starting with the `shadcn-systheme` registry for shadcn/ui) that adapts overlay, navigation, menu, and interactive components across **Breakpoints** and **Input Capabilities**.
+An open-source adaptive component ecosystem that adapts overlay, navigation, menu, and interactive components across **Breakpoints** and **Input Capabilities**.
 
 ## Language
 
 **Surface**:
-The presentation form rendered for an adaptive overlay, menu, picker, or panel component at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.
-_Avoid_: Mode (for **Surface** and **Bar Behavior**; see **Navigation Rail** for `railMode`), variant, target, surface module, surface adapter, branch
+The presentation form rendered for an overlay, menu, picker, or panel at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.
+_Avoid_: Mode, variant, target, surface module, surface adapter, branch
 
 **Native Surface**:
 A component's original, unadapted presentation—such as a dialog, popover, menu, or docked panel—independent of screen size.
@@ -21,23 +21,23 @@ An edge-anchored dialog **Surface** anchored to a viewport edge along its **Edge
 _Avoid_: Side drawer, slide-over
 
 **Breakpoint**:
-A named viewport-width tier used as an input to resolve an adaptive component's active presentation—its **Surface** and **Edge Direction**, layout branch, or bar configuration.
+A named viewport-width tier used as an input to resolve an adaptive component's active presentation—its **Surface** and **Edge Direction**, layout branch, **Breadcrumb Collapse** threshold, or bar configuration.
 _Avoid_: Screen size, viewport tier
 
 **Edge Direction**:
-The viewport edge (`top`, `bottom`, `left`, or `right`) to which a **Drawer**, **Sheet**, or navigation bar is anchored and the axis along which it opens, retracts, or dismisses.
+The viewport edge (top, bottom, left, or right) to which a **Drawer**, **Sheet**, **Action Bar**, or navigation bar is anchored and the axis along which it opens, retracts, or dismisses.
 _Avoid_: Side (when used interchangeably with direction), placement
 
 **Resolution Cascade**:
-The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**. When resolving a **Surface**, tiers below the lowest configured **Breakpoint** fall back to the **Default Fallback Surface**, and switching **Surface** without an explicit **Edge Direction** uses that **Surface**'s own default edge rather than inheriting across surfaces.
+The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**. Declarative **Breakpoint** branches render empty below their lowest configured **Breakpoint**, whereas surface resolution helpers fall back to the **Default Fallback Surface** and adopt a newly resolved **Surface**'s own default **Edge Direction** rather than inheriting across surfaces.
 _Avoid_: Fallback (when referring to breakpoint inheritance)
 
 **Default Fallback Surface**:
-The **Surface** an adaptive component renders by default when leaving its **Native Surface** without an explicit choice—a **Drawer**.
+The **Surface** returned by surface resolution helpers when no explicit adapted **Surface** is configured—a **Drawer**—whereas declarative **Breakpoint** branching has no implicit fallback below its lowest configured **Breakpoint**.
 _Avoid_: Mobile mode, default surface, unqualified fallback
 
 **Surface Swap**:
-A live transition in which a mounted adaptive component replaces one **Surface** with another across a **Breakpoint** or **Input Capability** change while preserving its open session and focus restoration, distinct from an in-place **Edge Direction** change on the same **Surface**.
+A live transition in which a mounted adaptive composition replaces one **Surface** with another across a **Breakpoint** or **Input Capability** change while preserving its open session and focus restoration, distinct from an in-place **Edge Direction** change on the same **Surface**.
 _Avoid_: Host swap, root swap, S1 swap, remount
 
 **Input Capability**:
@@ -45,19 +45,19 @@ The interaction modality of the user's primary pointing device—hover-capable f
 _Avoid_: Mobile detection, touch breakpoint, screen size
 
 **Hybrid Component**:
-A component that switches its interaction model strictly by **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet** (such as `ByInput`).
-_Avoid_: Responsive tooltip, touch fallback
+A component or branch that switches its interaction model strictly by **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet**.
+_Avoid_: Touch fallback, pointer-only wrapper
 
 **Selection Commit**:
-The policy governing when selection edits inside an overlay picker take effect on the committed value—either immediately on each interaction or buffered in a **Staged Draft** until explicitly applied.
+The policy governing when edits inside an overlay or picker take effect on the committed value—either immediately on each interaction or buffered in a **Staged Draft** until explicitly confirmed.
 _Avoid_: Save mode, confirmation mode, pending mode
 
 **Selection Reconciliation**:
-The policy governing how single-value, empty, and multi-item selection states map across mismatched control presentations when switching **Breakpoints** (such as tabs and an accordion), distinct from picker **Selection Commit**.
+The policy governing how single-value, empty, and multi-item selection states map across mismatched control presentations when switching **Breakpoints** (such as tabs and an accordion), distinct from **Selection Commit**.
 _Avoid_: Selection channel, selection sync, selection commit (for non-overlay cardinality mapping)
 
 **Staged Draft**:
-A transient working copy of a picker's selection maintained while an overlay is open in staged **Selection Commit** mode, committed atomically on confirmation or discarded on dismissal.
+A transient working copy of a value or selection buffered while an overlay is open, committed atomically on explicit confirmation or discarded on dismissal.
 _Avoid_: Pending value, local buffer, temp selection
 
 **Clear**:
@@ -68,16 +68,32 @@ _Avoid_: Reset (when emptying rather than restoring a default baseline), discard
 The action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay, available in both immediate and staged **Selection Commit** modes whenever the baseline is valid and differs from the current selection.
 _Avoid_: Clear (when a default baseline is configured), cancel, revert draft
 
-**Action Sheet**:
-The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and surface-native nested submenu navigation.
-_Avoid_: Mobile menu, drawer menu
+**Drilldown**:
+An overlay-agnostic multi-level view stack that pushes and pops nested screens forward and backward inside any overlay or inline container while preserving navigation history and return focus.
+_Avoid_: Submenu stack, nested pages, mobile drill-down
+
+**Menu List**:
+A polymorphic menu presentation of items, toggles, groups, and nested submenus that renders natively inside desktop menus or as touch-friendly full-width rows with **Drilldown** or nested **Drawer** submenus inside adapted overlays.
+_Avoid_: Action sheet, mobile menu, drawer menu
+
+**Nav List**:
+A polymorphic navigation structure of sections and links that renders natively inside desktop navigation menus or as stacked accordion, **Drilldown**, or nested **Drawer** layouts inside overlays and sidebars.
+_Avoid_: Mobile nav, drawer navigation, sidebar list
+
+**Action Bar**:
+A floating contextual toolbar anchored to a viewport **Edge Direction** that surfaces bulk actions for an active selection without owning an overlay or menu runtime.
+_Avoid_: Selection bar, bulk toolbar, floating footer
+
+**Breadcrumb Collapse**:
+A **Breakpoint**-driven truncation of a breadcrumb trail that folds intermediate items into an overflow trigger while preserving leading and trailing context items.
+_Avoid_: Breadcrumb overflow, responsive ellipsis, trail truncation
 
 **Bar Behavior**:
 The lifecycle and scroll-tracking policy of a navigation bar along its **Edge Direction**—whether it stays stationary in document flow, pins to a viewport edge, retracts outward off-screen on scroll, minimizes into a compact pill on scroll, or toggles visibility on demand.
 _Avoid_: Scroll mode, header mode, bar mode, auto-hide mode
 
 **Bar Flow**:
-The layout relationship between a navigation bar and the document content beside or beneath it—either occupying layout space in normal flow (`top`, `left`, `right`) or overlaying content without reserving space (mandatory on `bottom`).
+The layout relationship between a navigation bar and the document content beside or beneath it—either occupying layout space in normal flow on top, left, or right edges, or overlaying content without reserving space (mandatory on the bottom edge).
 _Avoid_: Header flow, placement, position mode, hero mode
 
 **Bar Chrome**:
@@ -97,7 +113,7 @@ The presentation policy governing how icons and text labels appear on controls i
 _Avoid_: Label visibility, icon-only mode, collapsed label
 
 **Navigation Rail**:
-A compact vertical navigation bar anchored to the `left` or `right` **Edge Direction**, presenting top-level destinations across configurable width and layout states (`icon`, `collapsed`, or `expanded`) without expanding into a full sidebar. Unlike **Surface** and **Bar Behavior** (which avoid "mode"), **Navigation Rail** explicitly defines `railMode`, `defaultRailMode`, and `data-rail-mode` as its canonical layout density/width state prop and attribute family.
+A compact vertical navigation bar anchored to the left or right **Edge Direction**, presenting top-level destinations across icon, collapsed, or expanded width states without expanding into a full sidebar.
 _Avoid_: Sidebar, side nav, rail variant, drawer rail
 
 **Scroll Landmark**:
@@ -113,41 +129,41 @@ A re-entrant hold acquired by an open overlay, menu, or focused descendant to pr
 _Avoid_: Focus lock, pin lock, hide block
 
 **Wall Time**:
-A 24-hour clock time (`"HH:mm"` or `"HH:mm:ss"`, or `null` when empty) independent of calendar date, timezone, or daylight-saving offset, regardless of the displayed **Hour Cycle**.
+A 24-hour clock time (or empty value) independent of calendar date, timezone, or daylight-saving offset, regardless of the displayed **Hour Cycle**.
 _Avoid_: Local time, timestamp, Date object (for pure clock time)
 
 **Time View**:
-The composable presentation and interaction layout rendered inside a time picker or inline panel—`Columns`, `Slots`, `List`, or `Input`.
+The composable presentation and interaction layout rendered inside a time picker or inline panel—columns, slots grid, scrollable list, or text input.
 _Avoid_: Time mode, picker variant, time layout
 
 **Time Granularity**:
-The finest time unit exposed for selection and canonical formatting (`"hour"`, `"minute"`, or `"second"`).
+The finest time unit exposed for selection and canonical formatting—hour, minute, or second.
 _Avoid_: Precision, resolution, unit mode
 
 **Hour Cycle**:
-The 12-hour or 24-hour display clock convention together with locale-determined period (`AM`/`PM`) positioning, independent of canonical 24-hour **Wall Time** values.
+The 12-hour or 24-hour display clock convention together with locale-determined meridiem positioning, independent of canonical 24-hour **Wall Time** values.
 _Avoid_: Clock format, 12h mode, AM/PM mode
 
 **Time Slot**:
-An individual pickable **Wall Time** button rendered inside a `Slots` grid or `List` view.
+An individual pickable **Wall Time** option rendered inside a slots grid or scrollable list **Time View**.
 _Avoid_: Time chip, time option button, time cell
 
 **Time Range**:
-An ordered start-to-end **Wall Time** pair (`from` and `to`), emitted only when complete or `null` when empty.
+An ordered start-to-end **Wall Time** pair, emitted only when complete or empty when cleared.
 _Avoid_: Time span, time interval, duration range
 
 **Sticky Duration**:
-An opt-in **Time Range** editing policy (`durationPolicy="preserve"`) that shifts `to` alongside `from` to preserve the active duration—rolling `to` across midnight (`+1d`) when overnight ranges are enabled (`allowOvernight`) outside a bounded **Overnight Window**, and clamping within the permitted window without silently crossing midnight when overnight ranges are disallowed (or at the `max` ceiling of an explicit **Overnight Window**).
+An opt-in **Time Range** editing policy that shifts the end time alongside the start time to preserve the active duration—rolling across midnight when overnight ranges are enabled outside a bounded **Overnight Window**, and clamping within the permitted bounds otherwise.
 _Avoid_: Locked duration, auto-shift, linked end time
 
 **Overnight Window**:
-A permitted selection window whose `min` **Wall Time** is later than its `max` **Wall Time** (`min > max`), spanning across midnight (distinct from a selected **Time Range** where `from > to`).
-_Avoid_: Midnight wrap, cross-day range (when referring to `min > max` bounds), night mode
+A permitted selection window whose start bound **Wall Time** is later than its end bound **Wall Time**, spanning across midnight (distinct from a selected **Time Range** whose start is later than its end).
+_Avoid_: Midnight wrap, cross-day range (when referring to overnight bounds), night mode
 
 **Partial Selection**:
 An incomplete selection state (such as a **Time Range** with only one bound entered) held outside committed state, distinct from a **Staged Draft**, and never emitted or submitted until completed, cleared, or reset.
 _Avoid_: Half-committed value, pending range, staged draft (for incomplete non-committable input)
 
 **DST Disambiguation**:
-Deterministic policy (`"compatible"`, `"earlier"`, `"later"`, or `"reject"`) governing how an ambiguous (fall-back) or nonexistent (spring-forward or skipped dateline day) **Wall Time** resolves or is rejected during a DST transition, independent of host TZ.
+A deterministic policy (compatible, earlier, later, or reject) governing how an ambiguous fall-back or nonexistent spring-forward **Wall Time** resolves or is rejected during a daylight-saving transition, independent of host timezone.
 _Avoid_: DST fallback, timezone coercion, host-TZ resolution

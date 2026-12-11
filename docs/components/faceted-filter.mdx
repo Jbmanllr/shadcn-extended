@@ -808,7 +808,7 @@ export function TanStackQueryFacetFilter({
 
 ### Large Lists (1,000–50,000+ Options) — `useVirtualFacetList` vs `@tanstack/react-virtual`
 
-Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`.
+Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`. Pass a taller `itemHeight` (such as `44`) when composing `<FacetedFilterInline>` inside a touch `Drawer` or `Sheet` via `<Adaptive>`.
 
 #### Option A: Zero-Dependency `useVirtualFacetList` (Flat & Grouped)
 
@@ -842,11 +842,9 @@ const LARGE_ITEMS = createFacetItems(
   })),
 )
 
-function ZeroDepVirtualBody() {
-  const { state, meta } = useFacetedFilter()
+function ZeroDepVirtualBody({ itemHeight = 32 }: { itemHeight?: number }) {
+  const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
-  const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,
@@ -937,11 +935,13 @@ import {
   useFacetedFilterVirtualSync,
 } from "@/components/ui/faceted-filter"
 
-export function TanStackVirtualBody() {
-  const { state, meta } = useFacetedFilter()
+export function TanStackVirtualBody({
+  itemHeight = 32,
+}: {
+  itemHeight?: number
+}) {
+  const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
-  const itemHeight =
-    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
   const model = useMemo(
     () => flattenFacetVirtualRows(filteredItems),
     [filteredItems],

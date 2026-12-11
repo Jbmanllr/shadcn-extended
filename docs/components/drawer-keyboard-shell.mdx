@@ -17,7 +17,7 @@ status: new
 
 - You compose directly with unmodified stock `@/components/ui/drawer` (`Drawer`, `DrawerTrigger`, `DrawerHeader`, `DrawerFooter`) and render form inputs inside a bottom **Drawer**.
 - You need `<Drawer.VirtualKeyboardProvider>` scrolling and CSS-gated `max(env(safe-area-inset-bottom), var(--drawer-keyboard-inset))` clearance without editing read-only stock `drawer.tsx` or pulling stock `Sheet` or `Dialog`.
-- You want single-owner `--responsive-overlay-bottom-inset` deduplication when hosting `[data-responsive-picker-frame]` alongside Chromium `#12665` `[data-ending-style]` transition safety.
+- You want consumer-overridable `--responsive-overlay-bottom-inset` padding alongside Chromium `#12665` `[data-ending-style]` transition safety.
 
 ### Avoid when
 
@@ -161,7 +161,7 @@ export function AdaptiveFormOverlay() {
 
 ### Function Children & Edge Gating
 
-`DrawerKeyboardShell` supports both element children and function children `({ edge, surface }) => ReactNode`. Keyboard inset padding (`--drawer-keyboard-inset`) is CSS-gated strictly to `"bottom"` **Drawers**; `"left"` and `"right"` apply `env(safe-area-inset-bottom)` only, `"top"` applies `0px`, and any `[data-responsive-picker-frame]` descendant zeros the shell's bottom inset automatically to prevent double-padding.
+`DrawerKeyboardShell` supports both element children and function children `({ edge, surface }) => ReactNode`. Keyboard inset padding (`--drawer-keyboard-inset`) is CSS-gated strictly to `"bottom"` **Drawers**; `"left"` and `"right"` apply `env(safe-area-inset-bottom)` only, `"top"` applies `0px`, and consumers can override the bottom inset explicitly via `--responsive-overlay-bottom-inset`.
 
 ```tsx
 <Drawer swipeDirection="right">
@@ -206,13 +206,13 @@ Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keep
 
 ## Data Attributes & CSS Custom Properties
 
-| Token                               | Target                           | Description                                                                               |
-| ----------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- |
-| `data-surface`                      | Popup & inner container          | Always `"drawer"`.                                                                        |
-| `data-edge`                         | Popup & inner container          | Explicit `"bottom" \| "top" \| "left" \| "right"` when `edge` is provided.                |
-| `data-slot`                         | Inner container / body           | `"drawer-keyboard-shell-inner"` (overridable) / `"drawer-keyboard-shell-body"`.           |
-| `--drawer-keyboard-inset`           | Base UI `Drawer.Viewport`        | Measured virtual-keyboard inset applied on bottom **Drawers**.                            |
-| `--responsive-overlay-bottom-inset` | Inner container / consumer style | Consumer override or automatic `0px` reset when hosting `[data-responsive-picker-frame]`. |
+| Token                               | Target                           | Description                                                                     |
+| ----------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| `data-surface`                      | Popup & inner container          | Always `"drawer"`.                                                              |
+| `data-edge`                         | Popup & inner container          | Explicit `"bottom" \| "top" \| "left" \| "right"` when `edge` is provided.      |
+| `data-slot`                         | Inner container / body           | `"drawer-keyboard-shell-inner"` (overridable) / `"drawer-keyboard-shell-body"`. |
+| `--drawer-keyboard-inset`           | Base UI `Drawer.Viewport`        | Measured virtual-keyboard inset applied on bottom **Drawers**.                  |
+| `--responsive-overlay-bottom-inset` | Inner container / consumer style | Optional consumer override for bottom inset padding (for example `0px`).        |
 
 ## Source
 

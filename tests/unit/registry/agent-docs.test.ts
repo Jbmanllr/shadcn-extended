@@ -270,6 +270,95 @@ function validateAgentDocRetiredPaths(content: string): string[] {
   return findings
 }
 
+const RETIRED_WRAPPER_IDENTIFIER_RE =
+  /\b(?:AdaptiveDialog|AdaptivePopover|AdaptiveSelect|AdaptiveCombobox|AdaptiveDropdownMenu|AdaptiveContextMenu|AdaptiveMenubar|AdaptiveNavigationMenu|AdaptiveAlertDialog|AdaptiveHoverCard|AdaptiveActionBar|AdaptiveBreadcrumb|AdaptiveCommand|AdaptiveCommandDialog|AdaptiveDatePicker|AdaptiveDateRangePicker|AdaptiveDateTimePicker|AdaptiveFacetedFilter|AdaptiveFilters|AdaptiveInspector|AdaptiveSheet|AdaptiveTimePicker|AdaptiveTimeRangePicker|HybridTooltip|sheetSurface|useFilterDraft|responsive-drilldown|responsive-picker-frame|hubMeta|hubState|activeFacet)\b|foundation\/(?:surfaces|action-sheet)\b/g
+
+const REPO_BACKTICK_PATH_PREFIX_RE =
+  /^(?:\.\/)?(?:scripts|registry|apps\/docs|docs|tests|packages|src|public|\.githooks|\.github)\/[^\s`]+$/
+
+const GENERATED_BUILD_OUTPUT_PATHS = new Set([
+  "apps/docs/build",
+  "packages/time/dist",
+  "public/r",
+])
+
+const STEM_EXTENSIONS = [".ts", ".tsx", ".mjs", ".js"]
+
+function repoPathExists(cleanRelPath: string): boolean {
+  if (GENERATED_BUILD_OUTPUT_PATHS.has(cleanRelPath)) {
+    return true
+  }
+  const absPath = path.resolve(REPO_ROOT, cleanRelPath)
+  if (fs.existsSync(absPath)) {
+    return true
+  }
+  if (path.extname(cleanRelPath) === "") {
+    return STEM_EXTENSIONS.some((ext) => fs.existsSync(`${absPath}${ext}`))
+  }
+  return false
+}
+
+function validateBacktickedRepoPaths(content: string): string[] {
+  const stripped = stripFencedCodeBlocks(content)
+  const lines = stripped.split(/\r?\n/)
+  const missing: string[] = []
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx] ?? ""
+    for (const match of line.matchAll(/`([^`]+)`/g)) {
+      const token = (match[1] ?? "").trim()
+      if (!REPO_BACKTICK_PATH_PREFIX_RE.test(token)) {
+        continue
+      }
+      if (/[*<>{}$]/.test(token)) {
+        continue
+      }
+      const clean = token
+        .replace(/^\.\//, "")
+        .replace(/[:#?].*$/, "")
+        .replace(/\/+$/, "")
+      if (!clean || repoPathExists(clean)) {
+        continue
+      }
+      missing.push(`line ${String(idx + 1)}: ${token}`)
+    }
+  }
+
+  return missing
+}
+
+function validateRetiredWrapperIdentifiers(content: string): string[] {
+  const findings: string[] = []
+  const lines = content.split(/\r?\n/)
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx] ?? ""
+    RETIRED_WRAPPER_IDENTIFIER_RE.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = RETIRED_WRAPPER_IDENTIFIER_RE.exec(line)) !== null) {
+      findings.push(`line ${String(idx + 1)}: retired identifier (${match[0]})`)
+    }
+  }
+
+  return findings
+}
+
+function walkMdxFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) {
+    return []
+  }
+  const results: string[] = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...walkMdxFiles(fullPath))
+    } else if (entry.isFile() && entry.name.endsWith(".mdx")) {
+      results.push(fullPath)
+    }
+  }
+  return results.sort()
+}
+
 function loadPackageScripts(pkgJsonPath: string): ReadonlySet<string> {
   const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as {
     readonly scripts?: Record<string, string>
@@ -287,9 +376,22 @@ function getAgentDocFiles(): string[] {
 
   return [
     path.join(REPO_ROOT, "AGENTS.md"),
+    path.join(REPO_ROOT, "CLAUDE.md"),
     path.join(REPO_ROOT, "CODING_STANDARDS.md"),
+    path.join(REPO_ROOT, "GLOSSARY.md"),
+    path.join(REPO_ROOT, "README.md"),
+    path.join(REPO_ROOT, "packages", "time", "README.md"),
     path.join(REPO_ROOT, "docs", "testing.md"),
     ...agentDirFiles,
+  ]
+}
+
+function getPublicMdxDocFiles(): string[] {
+  return [
+    path.join(REPO_ROOT, "docs", "index.mdx"),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "components")),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "guides")),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "packages")),
   ]
 }
 
@@ -355,11 +457,51 @@ describe("agent-facing documentation invariants", () => {
       "line 2: retired registry/base/ path (registry/base/)",
       "line 2: retired shadcn-extended brand (shadcn-extended)",
     ])
+    // Backticked repo paths: broken concrete paths rejected; real files, dirs, stems, globs, templates, brace sets, and build outputs accepted
+    expect(
+      validateBacktickedRepoPaths(
+        [
+          "Valid: `scripts/check-registry-invariants.mjs`, `registry/shadcn/ui/foundation/selection-commit`, `docs/agents/*.md`, `docs/<name>.mdx`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `apps/docs/build`.",
+          "Broken: `scripts/does-not-exist.mjs` and `registry/shadcn/ui/nope.tsx` and `apps/docs/src/missing.ts`.",
+          "```ts",
+          "// `scripts/ignored-in-fence.mjs`",
+          "```",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "line 2: scripts/does-not-exist.mjs",
+      "line 2: registry/shadcn/ui/nope.tsx",
+      "line 2: apps/docs/src/missing.ts",
+    ])
+
+    // Retired wrapper/plumbing identifiers: retired symbols rejected; live symbols (including useAdaptiveSelection) accepted
+    expect(
+      validateRetiredWrapperIdentifiers(
+        [
+          "Keep: `Adaptive`, `ByInput`, `useAdaptiveOverlay`, `useAdaptiveSelection`, `DrawerKeyboardShell`, `AlertDrawer`, `MenuList`, `NavList`, `Drilldown`, `FacetedFilter`, `CommandPanel`.",
+          "Retired: `AdaptiveDialog`, `AdaptiveSelect`, `HybridTooltip`, `sheetSurface`, `foundation/surfaces`, `foundation/action-sheet`, `responsive-drilldown`, `responsive-picker-frame`, `data-responsive-picker-frame`, `useFilterDraft`, `hubMeta`, `hubState`, `activeFacet`.",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "line 2: retired identifier (AdaptiveDialog)",
+      "line 2: retired identifier (AdaptiveSelect)",
+      "line 2: retired identifier (HybridTooltip)",
+      "line 2: retired identifier (sheetSurface)",
+      "line 2: retired identifier (foundation/surfaces)",
+      "line 2: retired identifier (foundation/action-sheet)",
+      "line 2: retired identifier (responsive-drilldown)",
+      "line 2: retired identifier (responsive-picker-frame)",
+      "line 2: retired identifier (responsive-picker-frame)",
+      "line 2: retired identifier (useFilterDraft)",
+      "line 2: retired identifier (hubMeta)",
+      "line 2: retired identifier (hubState)",
+      "line 2: retired identifier (activeFacet)",
+    ])
   })
 
-  it("keeps relative links, pnpm scripts, and retired-path references valid across all agent docs", () => {
+  it("keeps relative links, pnpm scripts, backticked repo paths, and retired-path/wrapper references valid across all agent, root, and public MDX docs", () => {
     const docFiles = getAgentDocFiles()
-    expect(docFiles.length).toBeGreaterThanOrEqual(6)
+    expect(docFiles.length).toBeGreaterThanOrEqual(9)
 
     for (const filePath of docFiles) {
       const rel = path.relative(REPO_ROOT, filePath)
@@ -378,6 +520,27 @@ describe("agent-facing documentation invariants", () => {
       expect(
         validateAgentDocRetiredPaths(content),
         `${rel} references retired dev/, root vite.config.ts, registry/base/ paths, or retired shadcn-extended brand`,
+      ).toEqual([])
+
+      expect(
+        validateBacktickedRepoPaths(content),
+        `${rel} references non-existent backticked repository paths`,
+      ).toEqual([])
+
+      expect(
+        validateRetiredWrapperIdentifiers(content),
+        `${rel} references retired wrapper or plumbing identifiers`,
+      ).toEqual([])
+    }
+
+    const publicMdxFiles = getPublicMdxDocFiles()
+    expect(publicMdxFiles.length).toBeGreaterThanOrEqual(20)
+    for (const filePath of publicMdxFiles) {
+      const rel = path.relative(REPO_ROOT, filePath)
+      const content = fs.readFileSync(filePath, "utf8")
+      expect(
+        validateRetiredWrapperIdentifiers(content),
+        `${rel} references retired wrapper or plumbing identifiers`,
       ).toEqual([])
     }
 
