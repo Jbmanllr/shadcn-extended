@@ -15,7 +15,6 @@ import {
 } from "./lib/core-purity-invariants.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
-  SINGLE_INSET_SHELL_OWNERS,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
@@ -24,7 +23,6 @@ import {
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
@@ -83,7 +81,6 @@ export {
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateRegistryJsonFreshness,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 }
@@ -953,6 +950,69 @@ function collectNonEntryUiAliases(items) {
   return nonEntryUiAliases
 }
 
+const AUTHORED_DOCS_SRC_SUBDIRS = [
+  "playgrounds",
+  "families",
+  "components",
+  "routes",
+  "lib",
+  "build",
+]
+
+const SKIPPED_DOCS_SRC_SEGMENTS = new Set(["styled-ui", ".generated"])
+
+export function validateDocsNonEntryUiImports(
+  scanRootDir = rootDir,
+  { items, nonEntryUiAliases, specifiersByRelPath } = {},
+) {
+  const aliases =
+    nonEntryUiAliases ??
+    collectNonEntryUiAliases(items ?? assembleRegistryObject().items)
+  const errors = []
+  const docsSrcDir = path.join(scanRootDir, "apps", "docs", "src")
+
+  for (const subdir of AUTHORED_DOCS_SRC_SUBDIRS) {
+    const targetDir = path.join(docsSrcDir, subdir)
+    if (!fs.existsSync(targetDir)) {
+      continue
+    }
+    for (const filePath of walkFiles(targetDir)) {
+      const baseName = path.basename(filePath)
+      if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
+        continue
+      }
+      const relPath = toPosixPath(path.relative(scanRootDir, filePath))
+      if (
+        relPath
+          .split("/")
+          .some((segment) => SKIPPED_DOCS_SRC_SEGMENTS.has(segment))
+      ) {
+        continue
+      }
+
+      let specifiers = specifiersByRelPath?.get(relPath)
+      if (specifiers === undefined) {
+        const content = fs.readFileSync(filePath, "utf8")
+        specifiers = extractImportSpecifiers(parseWithParents(content, relPath))
+      }
+
+      for (const spec of specifiers) {
+        if (spec.startsWith("@/components/ui/")) {
+          const normalized = stripSourceExtension(spec)
+          const nonEntry = aliases.get(normalized)
+          if (nonEntry) {
+            errors.push(
+              `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  return errors
+}
+
 function detectInternalDependencyCycles(internalDepsGraph) {
   const errors = []
   const state = new Map()
@@ -1388,9 +1448,6 @@ export function runRegistryInvariants() {
         ...validateNoStaticJsxInspection(content, relPath, parsedSource),
       )
       errors.push(
-        ...validateSingleInsetPaddingOwner(content, relPath, parsedSource),
-      )
-      errors.push(
         ...validatePickerZoneNoInsetOverride(content, relPath, parsedSource),
       )
       errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
@@ -1497,14 +1554,6 @@ export function runRegistryInvariants() {
     }
   }
 
-  for (const ownerRelPath of SINGLE_INSET_SHELL_OWNERS.keys()) {
-    if (!registrySourceByRelPath.has(ownerRelPath)) {
-      errors.push(
-        `[single-inset-padding-owner] Missing required split single-inset owner module ${ownerRelPath}.`,
-      )
-    }
-  }
-
   errors.push(
     ...validateSplitSurfaceCssGovernance({
       drawerKeyboardShellManifest: loadedManifestByRelPath.get(
@@ -1551,6 +1600,7 @@ export function runRegistryInvariants() {
   )
   const nonEntryUiAliases = collectNonEntryUiAliases(assembledRegistry.items)
 
+  const playgroundSpecifiersByRelPath = new Map()
   const playgroundFiles = walkFiles(playgroundsDir)
   for (const filePath of playgroundFiles) {
     const baseName = path.basename(filePath)
@@ -1560,7 +1610,9 @@ export function runRegistryInvariants() {
     const relPath = toPosixPath(path.relative(rootDir, filePath))
     const content = fs.readFileSync(filePath, "utf8")
     const parsedSource = parseWithParents(content, relPath)
-    for (const spec of extractImportSpecifiers(parsedSource)) {
+    const specifiers = extractImportSpecifiers(parsedSource)
+    playgroundSpecifiersByRelPath.set(relPath, specifiers)
+    for (const spec of specifiers) {
       const importError = validateImportSpecifier(spec, relPath)
       if (importError !== null) {
         errors.push(importError)
@@ -1578,15 +1630,6 @@ export function runRegistryInvariants() {
           `Layer violation: pure playground module ${relPath} must not import router/docs package "${spec}"`,
         )
       }
-      if (spec.startsWith("@/components/ui/")) {
-        const normalized = stripSourceExtension(spec)
-        const nonEntry = nonEntryUiAliases.get(normalized)
-        if (nonEntry) {
-          errors.push(
-            `Layer violation: playground module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
-          )
-        }
-      }
     }
     errors.push(
       ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
@@ -1601,6 +1644,13 @@ export function runRegistryInvariants() {
       ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
     )
   }
+
+  errors.push(
+    ...validateDocsNonEntryUiImports(rootDir, {
+      nonEntryUiAliases,
+      specifiersByRelPath: playgroundSpecifiersByRelPath,
+    }),
+  )
 
   for (const filePath of walkFiles(testsDir)) {
     if (!SOURCE_EXTENSIONS_RE.test(path.basename(filePath))) {

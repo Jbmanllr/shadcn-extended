@@ -31,7 +31,6 @@ import {
 import {
   validateNoBaseUiDataSelectedVariant,
   validateOverflowYAutoHorizontalClearance,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import {
@@ -472,41 +471,6 @@ describe("Gate 1 — hardened AST validators", () => {
 
     const safeTs = `export const empty = new Set<never>()\nexport type None = Promise<never>`
     expect(validateNoAsNever(safeTs, "registry/core/lib/safe.ts")).toEqual([])
-  })
-
-  it("catches lexical const and spread innerClassName pb-0 in [single-inset-padding-owner]", () => {
-    const bad = `
-      const BAD_CLS = "pb-0" as const
-      const shellProps = { innerClassName: "data-[edge=bottom]:pb-0" } as const
-      export function Picker() {
-        const frame = <ResponsivePickerFrame surface="drawer" />
-        return (
-          <>
-            <ResponsiveDrawerContentShell innerClassName={BAD_CLS}>
-              {frame}
-            </ResponsiveDrawerContentShell>
-            <ResponsiveSheetContentShell {...shellProps}>
-              <ResponsivePickerFrame surface="sheet" />
-            </ResponsiveSheetContentShell>
-          </>
-        )
-      }
-      export function Shadowed(BAD_CLS: string) {
-        return (
-          <ResponsiveDrawerContentShell innerClassName={BAD_CLS}>
-            <ResponsivePickerFrame surface="drawer" />
-          </ResponsiveDrawerContentShell>
-        )
-      }
-    `
-    const errors = validateSingleInsetPaddingOwner(
-      bad,
-      "registry/shadcn/ui/pickers/bad-inset.tsx",
-    )
-    expect(errors).toHaveLength(2)
-    expect(
-      errors.every((e) => e.includes("[single-inset-padding-owner]")),
-    ).toBe(true)
   })
 
   it("evaluates conditional branches and lexical bindings in [overflow-y-auto-horizontal-clearance]", () => {

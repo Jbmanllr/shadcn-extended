@@ -11,7 +11,6 @@ import {
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
@@ -517,8 +516,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toBe(true)
   })
 
-  it("enforces validateSingleInsetPaddingOwner across DrawerKeyboardShell and kept overlay/picker shell tags with anti-vacuous negative controls", () => {
-    // Tag matcher recognizes kept overlay & picker shells while excluding NavbarContent and retired Systheme* tags
+  it("recognizes kept overlay & picker shell tags while excluding NavbarContent and retired Adaptive*/Responsive*/Systheme* tags", () => {
     for (const tag of [
       "DrawerKeyboardShell",
       "AlertDrawerContent",
@@ -531,81 +529,20 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ]) {
       expect(isOverlayShellTagName(tag), `Expected ${tag} to match`).toBe(true)
     }
-    expect(isOverlayShellTagName("NavbarContent")).toBe(false)
-    expect(isOverlayShellTagName("SysthemeFiltersContent")).toBe(false)
-    expect(isOverlayShellTagName("SysthemeComboboxContent")).toBe(false)
-
-    // Negative control: removing the picker inset CSS token from DrawerKeyboardShell fails loudly
-    expect(
-      validateSingleInsetPaddingOwner(
-        `export function DrawerKeyboardShell() { return <div className="pb-4" /> }`,
-        "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
-      ),
-    ).toHaveLength(1)
-
-    // Negative controls: forbidden pb-0 in innerClassName on kept overlay/picker shells wrapping ResponsivePickerFrame
-    // covering same-file const bindings, as/satisfies, computed spread keys, hoisted JSX, parameter shadowing, cross-function non-interference, and duplicates
-    const insetSource = `
-      const BAD_PB = "data-[surface=drawer]:pb-0" as const
-      const INNER_KEY = "innerClassName" satisfies string
-      const SPREAD_BAD = { [INNER_KEY]: ("pb-0" as string) }
-      const HOISTED_FRAME = <ResponsivePickerFrame />
-      const HOISTED_SHELL = (
-        <DrawerKeyboardShell innerClassName={BAD_PB}>
-          {HOISTED_FRAME}
-        </DrawerKeyboardShell>
-      )
-
-      export function BadShells() {
-        return (
-          <>
-            {HOISTED_SHELL}
-            <AlertDrawerContent innerClassName="pb-0">
-              <ResponsivePickerFrame />
-            </AlertDrawerContent>
-            <PickerShellContent {...SPREAD_BAD}>
-              <ResponsivePickerFrame />
-            </PickerShellContent>
-            <TimePickerContent innerClassName={BAD_PB}>
-              <ResponsivePickerFrame />
-            </TimePickerContent>
-            <DateTimePickerContent {...SPREAD_BAD}>
-              {HOISTED_FRAME}
-            </DateTimePickerContent>
-          </>
-        )
-      }
-
-      export function ShadowedParam(BAD_PB: string, SPREAD_BAD: Record<string, unknown>) {
-        return (
-          <>
-            <DrawerKeyboardShell innerClassName={BAD_PB}>
-              <ResponsivePickerFrame />
-            </DrawerKeyboardShell>
-            <FacetedFilterContent {...SPREAD_BAD}>
-              <ResponsivePickerFrame />
-            </FacetedFilterContent>
-          </>
-        )
-      }
-
-      export function CrossFunctionClean() {
-        const localClass = "gap-2"
-        return (
-          <TimeRangePickerContent innerClassName={localClass}>
-            <ResponsivePickerFrame />
-          </TimeRangePickerContent>
-        )
-      }
-    `
-    const insetErrors = validateSingleInsetPaddingOwner(
-      insetSource,
-      "registry/shadcn/ui/pickers/sample.tsx",
-    )
-    expect(insetErrors).toHaveLength(5)
-    expect(
-      insetErrors.every((e) => e.includes("[single-inset-padding-owner]")),
-    ).toBe(true)
+    for (const excluded of [
+      "NavbarContent",
+      "AdaptiveFiltersContent",
+      "AdaptiveComboboxContent",
+      "ResponsiveDrawerContentShell",
+      "ResponsiveSheetContentShell",
+      "SysthemeFiltersContent",
+      "SysthemeComboboxContent",
+    ]) {
+      expect(
+        isOverlayShellTagName(excluded),
+        `Expected ${excluded} to be excluded`,
+      ).toBe(false)
+    }
   })
 
   it("enforces overlay shell data-slot override bans and picker-zone inset override bans loudly on kept overlay, CommandPanel, and picker shell tags", () => {

@@ -36,7 +36,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:Adaptive|Responsive|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -63,26 +63,13 @@ const OVERFLOW_Y_AUTO_CLASS_RE =
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
 
-const REQUIRED_PICKER_INSET_CSS_TOKEN =
-  "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]"
-
-const FORBIDDEN_PICKER_INNER_PB_ZERO_RE = /(?:^|\s)((?:[^\s]*:)?pb-0)(?=$|\s)/g
-
 const PICKER_ZONE_CLASS_CONST_RE = /^PICKER_\w*CLASS$/
-const PICKER_FRAME_CLASS_CONST_RE = /^PICKER_FRAME(?:_|$)/
-const PICKER_ZONE_TAG_NAMES = new Set([
-  "ResponsivePickerHeader",
-  "ResponsivePickerScrollBody",
-  "ResponsivePickerFooter",
-  "SelectionCommitFooter",
-  "PickerFooter",
-])
+const PICKER_ZONE_TAG_NAMES = new Set(["SelectionCommitFooter", "PickerFooter"])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
   /^(?:(?:CommandPanel|FacetedFilter)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
-const PICKER_FRAME_GROUP_PB_RE = /\/picker-frame:pb-(?:\[|\()/
 
 const ADR_0012_BAR_INDICATOR_MANIFESTS = [
   "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
@@ -612,249 +599,6 @@ export function validateBarAndIndicatorCssInvariants(
   return errors
 }
 
-function findNamedFunctionNode(sourceFile, name) {
-  let found = null
-  function visit(node) {
-    if (found) {
-      return
-    }
-    if (ts.isFunctionDeclaration(node) && node.name?.text === name) {
-      found = node
-      return
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer &&
-      (ts.isArrowFunction(node.initializer) ||
-        ts.isFunctionExpression(node.initializer))
-    ) {
-      found = node.initializer
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sourceFile)
-  return found
-}
-
-function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
-  let found = false
-  const visitedInits = new Set()
-
-  function visitJsxNode(node) {
-    if (found || !node) {
-      return
-    }
-    if (ts.isJsxSelfClosingElement(node)) {
-      if (node.tagName.getText(sourceFile) === targetTagName) {
-        found = true
-      }
-      return
-    }
-    if (ts.isJsxElement(node)) {
-      if (node.openingElement.tagName.getText(sourceFile) === targetTagName) {
-        found = true
-        return
-      }
-      for (const child of node.children) {
-        visitJsxNode(child)
-        if (found) {
-          return
-        }
-      }
-      return
-    }
-    if (ts.isJsxFragment(node)) {
-      for (const child of node.children) {
-        visitJsxNode(child)
-        if (found) {
-          return
-        }
-      }
-      return
-    }
-    if (ts.isJsxExpression(node) && node.expression) {
-      visitChildExpression(node.expression)
-    }
-  }
-
-  function visitChildExpression(rawExpr) {
-    if (found) {
-      return
-    }
-    const expr = unwrapTypeExpressions(rawExpr)
-    if (!expr) {
-      return
-    }
-    if (
-      ts.isJsxElement(expr) ||
-      ts.isJsxSelfClosingElement(expr) ||
-      ts.isJsxFragment(expr)
-    ) {
-      visitJsxNode(expr)
-      return
-    }
-    if (ts.isIdentifier(expr)) {
-      for (const { initializer } of resolveLexicalBindings(expr.text, expr, {
-        constOnly: true,
-      })) {
-        if (!visitedInits.has(initializer)) {
-          visitedInits.add(initializer)
-          visitChildExpression(initializer)
-          if (found) {
-            return
-          }
-        }
-      }
-      return
-    }
-    if (ts.isConditionalExpression(expr)) {
-      visitChildExpression(expr.whenTrue)
-      visitChildExpression(expr.whenFalse)
-      return
-    }
-    if (ts.isBinaryExpression(expr)) {
-      visitChildExpression(expr.left)
-      visitChildExpression(expr.right)
-      return
-    }
-    if (ts.isArrayLiteralExpression(expr)) {
-      for (const elem of expr.elements) {
-        visitChildExpression(elem)
-        if (found) {
-          return
-        }
-      }
-    }
-  }
-
-  for (const child of rootNode.children ?? []) {
-    visitJsxNode(child)
-    if (found) {
-      break
-    }
-  }
-  return found
-}
-
-export const SINGLE_INSET_SHELL_OWNERS = new Map([
-  [
-    "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
-    ["DrawerKeyboardShell"],
-  ],
-])
-
-export function validateSingleInsetPaddingOwner(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!isRegistryUiPath(relPosix)) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  const requiredShells = SINGLE_INSET_SHELL_OWNERS.get(relPosix)
-  if (requiredShells !== undefined) {
-    for (const shellName of requiredShells) {
-      const shellNode = findNamedFunctionNode(sourceFile, shellName)
-      const hasInsetGate =
-        shellNode !== null &&
-        collectStringChunks(shellNode).some((chunk) =>
-          chunk.text.includes(REQUIRED_PICKER_INSET_CSS_TOKEN),
-        )
-      if (!hasInsetGate) {
-        errors.push(
-          `[single-inset-padding-owner] ${shellName} in ${relPosix} must preserve "${REQUIRED_PICKER_INSET_CSS_TOKEN}" so ResponsivePickerFrame remains the single bottom inset owner.`,
-        )
-      }
-    }
-  }
-
-  function visit(node) {
-    if (ts.isJsxElement(node)) {
-      const tagName = node.openingElement.tagName.getText(sourceFile)
-      if (
-        isOverlayShellTagName(tagName) &&
-        hasDescendantJsxTag(node, "ResponsivePickerFrame", sourceFile)
-      ) {
-        const innerClassSources = []
-        for (const attr of node.openingElement.attributes.properties) {
-          if (
-            ts.isJsxAttribute(attr) &&
-            attr.name.getText(sourceFile) === "innerClassName" &&
-            attr.initializer
-          ) {
-            if (ts.isStringLiteral(attr.initializer)) {
-              innerClassSources.push({
-                expr: attr.initializer,
-                reportNode: attr,
-              })
-            } else if (
-              ts.isJsxExpression(attr.initializer) &&
-              attr.initializer.expression
-            ) {
-              innerClassSources.push({
-                expr: attr.initializer.expression,
-                reportNode: attr,
-              })
-            }
-          } else if (ts.isJsxSpreadAttribute(attr)) {
-            for (const spreadObj of collectSpreadObjects(attr.expression)) {
-              for (const prop of spreadObj.properties) {
-                if (
-                  ts.isShorthandPropertyAssignment(prop) &&
-                  prop.name.text === "innerClassName"
-                ) {
-                  innerClassSources.push({ expr: prop.name, reportNode: attr })
-                } else if (
-                  ts.isPropertyAssignment(prop) &&
-                  resolveLexicalPropertyName(prop.name) === "innerClassName"
-                ) {
-                  innerClassSources.push({
-                    expr: prop.initializer,
-                    reportNode: attr,
-                  })
-                }
-              }
-            }
-          }
-        }
-        const reportedSiteTokens = new Set()
-        for (const { expr, reportNode } of innerClassSources) {
-          for (const { text } of collectLexicalClassTextNodes(expr)) {
-            FORBIDDEN_PICKER_INNER_PB_ZERO_RE.lastIndex = 0
-            let match
-            while (
-              (match = FORBIDDEN_PICKER_INNER_PB_ZERO_RE.exec(text)) !== null
-            ) {
-              const token = match[1]
-              const key = `${reportNode.pos}:${token}`
-              if (reportedSiteTokens.has(key)) {
-                continue
-              }
-              reportedSiteTokens.add(key)
-              const line = getLineNumber(sourceFile, reportNode)
-              errors.push(
-                `[single-inset-padding-owner] Forbidden "${token}" in innerClassName on <${tagName}> wrapping <ResponsivePickerFrame> in ${relPosix}:${line} — overlay shells zero bottom inset automatically via CSS :has([data-responsive-picker-frame]).`,
-              )
-            }
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
 const GUARDED_MERGE_PROPS_ARIA_RE = /^aria-[a-z][a-z0-9-]*$/
 
 function isGuardedMergePropsKey(name) {
@@ -1371,12 +1115,9 @@ export function validateNoMergePropsUndefinedKeys(
   return errors
 }
 
-function isInsetPaddingBottomToken(token, { requireVariant = false } = {}) {
+function isInsetPaddingBottomToken(token) {
   const match = INSET_PADDING_BOTTOM_TOKEN_RE.exec(token)
   if (!match) {
-    return false
-  }
-  if (requireVariant && !match[0].startsWith(":")) {
     return false
   }
   const value = match[1] ?? match[2] ?? ""
@@ -1396,20 +1137,11 @@ export function validatePickerZoneNoInsetOverride(
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
   const reportedSiteTokens = new Set()
-  const reportedChunks = new Set()
 
-  function inspectClassExpr(
-    expr,
-    reportNode,
-    contextLabel,
-    { requireVariant = false } = {},
-  ) {
-    for (const { text, chunkNode } of collectLexicalClassTextNodes(expr)) {
+  function inspectClassExpr(expr, reportNode, contextLabel) {
+    for (const { text } of collectLexicalClassTextNodes(expr)) {
       for (const token of text.split(/\s+/)) {
-        if (
-          token.length === 0 ||
-          !isInsetPaddingBottomToken(token, { requireVariant })
-        ) {
+        if (token.length === 0 || !isInsetPaddingBottomToken(token)) {
           continue
         }
         const siteKey = `${reportNode.pos}:${token}`
@@ -1417,10 +1149,9 @@ export function validatePickerZoneNoInsetOverride(
           continue
         }
         reportedSiteTokens.add(siteKey)
-        reportedChunks.add(chunkNode)
         const line = getLineNumber(sourceFile, reportNode)
         errors.push(
-          `[picker-zone-no-inset-override] Forbidden bottom inset override "${token}" on ${contextLabel} in ${relPosix}:${line} — ResponsivePickerFrame owns bottom safe-area and --drawer-keyboard-inset padding via --picker-bottom-inset so inner zones retain design padding and cn() cascade precedence.`,
+          `[picker-zone-no-inset-override] Forbidden bottom inset override "${token}" on ${contextLabel} in ${relPosix}:${line} — overlay shells own bottom safe-area and --drawer-keyboard-inset padding so inner picker zones retain design padding and cn() cascade precedence.`,
         )
       }
     }
@@ -1433,16 +1164,12 @@ export function validatePickerZoneNoInsetOverride(
       PICKER_ZONE_CLASS_CONST_RE.test(node.name.text) &&
       node.initializer
     ) {
-      const requireVariant = PICKER_FRAME_CLASS_CONST_RE.test(node.name.text)
-      inspectClassExpr(node.initializer, node, `constant ${node.name.text}`, {
-        requireVariant,
-      })
+      inspectClassExpr(node.initializer, node, `constant ${node.name.text}`)
     } else if (
       ts.isJsxOpeningElement(node) ||
       ts.isJsxSelfClosingElement(node)
     ) {
       const tagName = node.tagName.getText(sourceFile)
-      let isPickerFrame = tagName === "ResponsivePickerFrame"
       let isPickerZone =
         PICKER_ZONE_TAG_NAMES.has(tagName) ||
         PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
@@ -1453,8 +1180,6 @@ export function validatePickerZoneNoInsetOverride(
           const attrName = attr.name.getText(sourceFile)
           if (attrName === "data-picker-zone") {
             isPickerZone = true
-          } else if (attrName === "data-responsive-picker-frame") {
-            isPickerFrame = true
           } else if (attrName === "className" && attr.initializer) {
             if (ts.isStringLiteral(attr.initializer)) {
               classSources.push({ expr: attr.initializer, reportNode: attr })
@@ -1479,8 +1204,6 @@ export function validatePickerZoneNoInsetOverride(
                 const propName = resolveLexicalPropertyName(prop.name)
                 if (propName === "data-picker-zone") {
                   isPickerZone = true
-                } else if (propName === "data-responsive-picker-frame") {
-                  isPickerFrame = true
                 } else if (propName === "className") {
                   classSources.push({
                     expr: prop.initializer,
@@ -1493,11 +1216,10 @@ export function validatePickerZoneNoInsetOverride(
         }
       }
 
-      if (isPickerZone || isPickerFrame) {
-        const requireVariant = isPickerFrame && !isPickerZone
-        const label = isPickerZone ? `picker zone <${tagName}>` : `<${tagName}>`
+      if (isPickerZone) {
+        const label = `picker zone <${tagName}>`
         for (const { expr, reportNode } of classSources) {
-          inspectClassExpr(expr, reportNode, label, { requireVariant })
+          inspectClassExpr(expr, reportNode, label)
         }
       }
     }
@@ -1505,23 +1227,6 @@ export function validatePickerZoneNoInsetOverride(
   }
 
   visit(sourceFile)
-
-  for (const chunk of collectStringChunks(sourceFile)) {
-    if (reportedChunks.has(chunk)) {
-      continue
-    }
-    for (const token of chunk.text.split(/\s+/)) {
-      if (
-        PICKER_FRAME_GROUP_PB_RE.test(token) &&
-        isInsetPaddingBottomToken(token, { requireVariant: true })
-      ) {
-        const line = getLineNumber(sourceFile, chunk)
-        errors.push(
-          `[picker-zone-no-inset-override] Forbidden picker-frame group inset override "${token}" in ${relPosix}:${line} — ResponsivePickerFrame owns bottom safe-area and --drawer-keyboard-inset padding via --picker-bottom-inset.`,
-        )
-      }
-    }
-  }
 
   return errors
 }

@@ -18,7 +18,6 @@ export {
   validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
-  validateSingleInsetPaddingOwner,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
@@ -75,6 +74,21 @@ export declare function validateManifestDependencySync(
     readonly stockUiNames?: ReadonlySet<string> | undefined
     readonly parsedSourceByRelPath?:
       ReadonlyMap<string, ts.SourceFile> | undefined
+    readonly specifiersByRelPath?:
+      ReadonlyMap<string, readonly string[]> | undefined
+  },
+): string[]
+
+export declare function validateDocsNonEntryUiImports(
+  scanRootDir?: string,
+  options?: {
+    readonly items?: readonly RegistryItemLike[] | undefined
+    readonly nonEntryUiAliases?:
+      | ReadonlyMap<
+          string,
+          { readonly owner: string; readonly baseName: string }
+        >
+      | undefined
     readonly specifiersByRelPath?:
       ReadonlyMap<string, readonly string[]> | undefined
   },

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   discoverWorkspacePackageJsonPaths,
+  validateDocsNonEntryUiImports,
   validateLockfileForbiddenPackages,
   validateRegistryJsonFreshness,
   validateWorkspaceManifests,
@@ -317,5 +318,107 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       { cwd: ROOT_DIR, encoding: "utf8" },
     )
     expect(cliBadFlag.status).not.toBe(0)
+  })
+
+  it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping styled-ui and .generated", () => {
+    expect(validateDocsNonEntryUiImports(ROOT_DIR)).toEqual([])
+
+    const sampleItems = [
+      {
+        name: "navbar",
+        type: "registry:ui",
+        files: [
+          { path: "registry/shadcn/ui/navigation/navbar/navbar.tsx" },
+          { path: "registry/shadcn/ui/navigation/navbar/navbar-core.tsx" },
+          { path: "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx" },
+        ],
+      },
+      {
+        name: "faceted-filter",
+        type: "registry:ui",
+        files: [
+          { path: "registry/shadcn/ui/pickers/facets/faceted-filter.tsx" },
+          {
+            path: "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
+          },
+        ],
+      },
+    ]
+
+    withTempDir("shadcn-docs-non-entry-", (tmp) => {
+      const write = (rel: string, data: string) => {
+        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
+        fs.writeFileSync(path.join(tmp, rel), data, "utf8")
+      }
+
+      // Authored directories that MUST be rejected on non-entry UI imports
+      write(
+        "apps/docs/src/playgrounds/bad-playground.tsx",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/families/pages/bad-family.tsx",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/components/bad-component.tsx",
+        'import { x } from "@/components/ui/navbar-parts"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/routes/bad-route.tsx",
+        'import { x } from "@/components/ui/faceted-filter-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/lib/bad-lib.ts",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/build/bad-build.ts",
+        'import { x } from "@/components/ui/faceted-filter-core"\nexport { x }\n',
+      )
+
+      // Public entry imports MUST pass
+      write(
+        "apps/docs/src/families/pages/good-family.tsx",
+        'import { Navbar } from "@/components/ui/navbar"\nimport { FacetedFilter } from "@/components/ui/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
+      )
+
+      // Read-only / generated directories MUST be skipped
+      write(
+        "apps/docs/src/styled-ui/nova/navbar-core.tsx",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/.generated/index.ts",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/lib/.generated/registry-index.ts",
+        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
+      )
+
+      const errors = validateDocsNonEntryUiImports(tmp, { items: sampleItems })
+      expect(errors).toHaveLength(6)
+      for (const expectedPath of [
+        "apps/docs/src/playgrounds/bad-playground.tsx",
+        "apps/docs/src/families/pages/bad-family.tsx",
+        "apps/docs/src/components/bad-component.tsx",
+        "apps/docs/src/routes/bad-route.tsx",
+        "apps/docs/src/lib/bad-lib.ts",
+        "apps/docs/src/build/bad-build.ts",
+      ]) {
+        expect(
+          errors.some(
+            (e) =>
+              e.includes(expectedPath) &&
+              e.includes("non-entry internal UI module"),
+          ),
+          `Expected non-entry UI violation for ${expectedPath}, got: ${errors.join("; ")}`,
+        ).toBe(true)
+      }
+      expect(errors.some((e) => e.includes("styled-ui"))).toBe(false)
+      expect(errors.some((e) => e.includes(".generated"))).toBe(false)
+      expect(errors.some((e) => e.includes("good-family.tsx"))).toBe(false)
+    })
   })
 })
