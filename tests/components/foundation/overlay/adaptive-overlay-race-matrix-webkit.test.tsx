@@ -527,6 +527,18 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         })
         .toBe("row-trigger-b")
 
+      const generic = page.getByTestId("popover-anchor")
+      await generic.click()
+      await expect
+        .element(page.getByTestId("popover-payload"))
+        .toHaveTextContent("None")
+      expect(handle.getStateSnapshot()).toMatchObject({
+        activeTriggerId: null,
+        payload: undefined,
+      })
+      await userEvent.keyboard("{Escape}")
+      await expect.element(generic).toHaveFocus()
+
       // Reverse: open row-trigger-a on Popover -> swap to Drawer -> verify payload & Escape restores to row-trigger-a
       const triggerA = document.querySelector<HTMLButtonElement>(
         '[data-testid="row-trigger-a"]',

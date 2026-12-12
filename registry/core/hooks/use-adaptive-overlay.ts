@@ -503,6 +503,11 @@ export function useAdaptiveOverlay<
     payload: undefined,
   }))
 
+  const [requestedTrigger, setRequestedTrigger] = useState<{
+    element: HTMLElement | null
+    meta: AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>
+    wasOpen: boolean
+  } | null>(null)
   const [prevDisabled, setPrevDisabled] = useState(disabled)
   if (prevDisabled !== disabled) {
     setPrevDisabled(disabled)
@@ -519,15 +524,20 @@ export function useAdaptiveOverlay<
         ? handleStateSnapshot.open
         : uncontrolledOpen
 
-  const activeTriggerId: string | null =
-    triggerIdProp !== undefined
-      ? triggerIdProp
-      : handle !== undefined
-        ? activeHandleMeta.activeTriggerId
-        : inlineTriggerState.activeTriggerId
-
-  const activePayload: Payload | undefined =
-    handle !== undefined ? activeHandleMeta.payload : inlineTriggerState.payload
+  // A controlled opening becomes effective only when its owner accepts it in
+  // the same update. A controlled change of slot can also acknowledge a switch.
+  const acceptedTrigger =
+    requestedTrigger &&
+    effectiveOpen &&
+    (!requestedTrigger.wasOpen ||
+      triggerIdProp === requestedTrigger.meta.activeTriggerId)
+      ? requestedTrigger
+      : null
+  const activeMeta =
+    acceptedTrigger?.meta ?? (handle ? activeHandleMeta : inlineTriggerState)
+  const activeTriggerId =
+    triggerIdProp !== undefined ? triggerIdProp : activeMeta.activeTriggerId
+  const activePayload = activeMeta.payload
 
   // Track real `effectiveOpen` transitions via monotonic `transitionGeneration`
   const [openTracking, setOpenTracking] = useState<{
@@ -596,7 +606,6 @@ export function useAdaptiveOverlay<
     readonly element: HTMLElement | null
     readonly id: string | undefined
     readonly payload: Payload | undefined
-    readonly hasInlineMeta: boolean
   } | null>(null)
   const contentRef = useRef<HTMLElement | null>(null)
   const internalPrimitiveActionsRef =
@@ -723,12 +732,20 @@ export function useAdaptiveOverlay<
     handle.setActiveSurface(committedSurface, committedEdge ?? null)
   }, [committedEdge, committedSurface, handle])
 
-  useEffect(() => {
-    if (handle === undefined || !isControlled) {
-      return
+  useIsomorphicLayoutEffect(() => {
+    if (requestedTrigger) {
+      setRequestedTrigger(null)
     }
-    handle.syncState({ open: effectiveOpen })
-  }, [effectiveOpen, handle, isControlled])
+    if (acceptedTrigger) {
+      lastOpenTriggerRef.current = acceptedTrigger.element
+      if (!handle) {
+        setInlineTriggerState(acceptedTrigger.meta)
+      }
+    }
+    if (isControlled) {
+      handle?.syncState({ open: effectiveOpen, ...acceptedTrigger?.meta })
+    }
+  }, [acceptedTrigger, effectiveOpen, handle, isControlled, requestedTrigger])
 
   // Seed uncontrolled defaultOpen onto handle on mount
   useEffect(() => {
@@ -761,11 +778,7 @@ export function useAdaptiveOverlay<
       nextOpen: boolean,
       rawDetails?: AdaptiveOverlayChangeEventDetails,
       callerOnOpenChange?: OverlayOpenChangeCallback,
-      triggerOverride?: {
-        readonly activeTriggerId: string | null
-        readonly openedWithoutTrigger: boolean
-        readonly payload: Payload | undefined
-      },
+      triggerOverride?: AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>,
     ): boolean => {
       const pendingClick = pendingTriggerClickRef.current
       pendingTriggerClickRef.current = null
@@ -808,75 +821,44 @@ export function useAdaptiveOverlay<
             isConnectedOverlayHTMLElement(matchedPendingClick.element)
           ? matchedPendingClick.element
           : null
-      if (nextOpen && openTriggerEl !== null) {
-        lastOpenTriggerRef.current = openTriggerEl
-      }
-
-      if (triggerOverride !== undefined && latest.handle === undefined) {
-        latest.activeTriggerId = triggerOverride.activeTriggerId
-        latest.activePayload = triggerOverride.payload
-        setInlineTriggerState({
-          activeTriggerId: triggerOverride.activeTriggerId,
-          payload: triggerOverride.payload,
-        })
-      } else if (
-        matchedPendingClick !== null &&
-        latest.handle === undefined &&
-        matchedPendingClick.hasInlineMeta
-      ) {
-        latest.activeTriggerId = matchedPendingClick.id ?? null
-        latest.activePayload = matchedPendingClick.payload
-        setInlineTriggerState({
-          activeTriggerId: matchedPendingClick.id ?? null,
-          payload: matchedPendingClick.payload,
-        })
-      }
-
-      if (latest.handle !== undefined) {
-        if (nextOpen) {
-          const pendingIntent =
-            triggerOverride ??
-            (matchedPendingClick?.id !== undefined
-              ? {
-                  activeTriggerId: matchedPendingClick.id,
-                  openedWithoutTrigger: false,
-                  payload: matchedPendingClick.payload,
-                }
-              : undefined) ??
-            latest.handle.getPendingOpenIntent()
-          if (pendingIntent !== undefined) {
-            latest.handle.syncState({
-              ...(!latest.isControlled ? { open: true } : {}),
-              activeTriggerId: pendingIntent.activeTriggerId,
-              openedWithoutTrigger: pendingIntent.openedWithoutTrigger,
-              payload: pendingIntent.payload,
-            })
-          } else {
-            const matchedId = latest.handle.findTriggerIdByElement(
-              details.trigger,
-            )
-            const matchedEntry =
-              matchedId !== null
-                ? latest.handle.getTrigger(matchedId)
-                : undefined
-            if (!latest.isControlled || matchedId !== null) {
-              latest.handle.syncState({
-                ...(!latest.isControlled ? { open: true } : {}),
-                ...(matchedId !== null
-                  ? {
-                      activeTriggerId: matchedId,
-                      openedWithoutTrigger: false,
-                      payload: matchedEntry?.payload,
-                    }
-                  : {}),
-              })
-            }
+      if (nextOpen) {
+        const id =
+          matchedPendingClick?.id ??
+          latest.handle?.findTriggerIdByElement(openTriggerEl) ??
+          null
+        const meta = triggerOverride ??
+          latest.handle?.getPendingOpenIntent() ?? {
+            activeTriggerId: id,
+            openedWithoutTrigger: openTriggerEl === null && id === null,
+            payload:
+              matchedPendingClick?.payload ??
+              (id !== null
+                ? latest.handle?.getTrigger(id)?.payload
+                : undefined),
           }
-        } else if (!latest.isControlled) {
-          latest.handle.syncState({ open: false })
+        if (latest.isControlled) {
+          setRequestedTrigger({
+            element: openTriggerEl,
+            meta,
+            wasOpen: effectiveOpenRef.current,
+          })
+        } else {
+          lastOpenTriggerRef.current = openTriggerEl
+          latest.activeTriggerId = meta.activeTriggerId
+          latest.activePayload = meta.payload
+          if (latest.handle) {
+            latest.handle.syncState({ open: true, ...meta })
+          } else {
+            setInlineTriggerState(meta)
+            setUncontrolledOpen(true)
+          }
         }
       } else if (!latest.isControlled) {
-        setUncontrolledOpen(nextOpen)
+        if (latest.handle) {
+          latest.handle.syncState({ open: false })
+        } else {
+          setUncontrolledOpen(false)
+        }
       }
 
       if (!latest.isControlled) {
@@ -1285,7 +1267,6 @@ export function useAdaptiveOverlay<
         element: event.currentTarget,
         id: undefined,
         payload: undefined,
-        hasInlineMeta: false,
       }
     },
     [],
@@ -1387,7 +1368,6 @@ export function useAdaptiveOverlay<
             element: event.currentTarget,
             id,
             payload,
-            hasInlineMeta: id !== undefined || payload !== undefined,
           }
         },
       } as Omit<TProps, "ref" | "onClick" | "payload"> &

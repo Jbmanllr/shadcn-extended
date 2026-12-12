@@ -739,6 +739,22 @@ export function App() {
     }
   })
 
+  it("preserves the accepted invoice after an ignored controlled open", () => {
+    const handle = createAdaptiveOverlayHandle<string>()
+    handle.registerTrigger("A", { payload: "Invoice A" })
+    handle.registerTrigger("B", { payload: "Invoice B" })
+    handle.open("A")
+    const hook = mountOverlayHook({ handle, open: false })
+    activeMounts.push(hook)
+    act(() => handle.open("B"))
+    expect(handle.getStateSnapshot()).toMatchObject({
+      open: false,
+      activeTriggerId: "A",
+      payload: "Invoice A",
+    })
+    expect(hook.current.payload).toBe("Invoice A")
+  })
+
   it("defers trigger metadata and lastOpenTriggerRef mutations until onOpenChange accepts and skips disabled triggers", () => {
     const handle = createAdaptiveOverlayHandle<{ readonly label: string }>()
     let vetoOpen = true
