@@ -295,7 +295,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       "/registry.json",
       "/llms.txt",
       "/llms-full.txt",
-      "/docs/*.md",
+      "/*.md",
     ]) {
       expect(
         res.errors.some(

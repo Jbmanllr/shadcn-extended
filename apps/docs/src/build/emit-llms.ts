@@ -13,6 +13,8 @@ import {
   collectLlmsCatalogInputs,
   renderLlmsCatalogAppendix,
 } from "../../../../scripts/lib/llms-catalog.mjs"
+import { recipes, recipeHref } from "../recipes/catalog.ts"
+import { renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import { assertNoUnexpandedCustomTags } from "./remark-expand-mdx.ts"
@@ -287,6 +289,13 @@ export async function renderLlmsBundle(options: {
   }).trimEnd()
 
   const llmsTxt = `${llmsIndexRaw}\n\n${appendix}\n`
+
+  for (const recipe of recipes) {
+    markdownByPath.set(
+      `${recipeHref(recipe)}.md`,
+      await renderRecipeMarkdown(recipe),
+    )
+  }
 
   if (!markdownByPath.has("/docs.md")) {
     markdownByPath.set("/docs.md", llmsTxt)

@@ -3,6 +3,8 @@ import { index, route, type RouteConfig } from "@react-router/dev/routes"
 export default [
   index("routes/home.tsx"),
   route("components", "routes/components.tsx"),
+  route("recipes", "routes/recipes.index.tsx"),
+  route("recipes/:slug", "routes/recipes.$slug.tsx"),
   route("families", "routes/families.index.tsx"),
   route("families/:family", "routes/families.$family.tsx"),
   route("docs", "routes/docs.tsx", { id: "routes/docs-index" }),

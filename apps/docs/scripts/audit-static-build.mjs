@@ -407,7 +407,7 @@ function auditHeadersFile(clientDir, errors) {
     "/registry.json",
     "/llms.txt",
     "/llms-full.txt",
-    "/docs/*.md",
+    "/*.md",
     "/api/search.json",
     "/og/*",
     "/sitemap.xml",
@@ -457,7 +457,7 @@ function auditHeadersFile(clientDir, errors) {
       ],
     ],
     [
-      "/docs/*.md",
+      "/*.md",
       [
         "Access-Control-Allow-Origin: *",
         "Content-Type: text/markdown; charset=utf-8",

@@ -31,12 +31,13 @@ import {
 
 import { FAMILY_ORDER } from "../families/taxonomy"
 import { UNIFIED_COUNTS } from "../families/unified-catalog"
+import { recipes } from "../recipes/catalog"
 import { SiteSearchTrigger } from "./site-search"
 import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"
 
 export type ShowcaseNavRoute =
-  "home" | "components" | "families" | "docs" | "playgrounds"
+  "home" | "components" | "recipes" | "families" | "docs" | "playgrounds"
 
 export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
@@ -54,6 +55,12 @@ const SHOWCASE_NAV_ITEMS: readonly ShowcaseNavItem[] = [
     label: "Components",
     to: "/components",
     badgeCount: UNIFIED_COUNTS.total,
+  },
+  {
+    id: "recipes",
+    label: "Recipes",
+    to: "/recipes",
+    badgeCount: recipes.length,
   },
   {
     id: "families",

@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, ViteDevServer } from "vite"
 
+import { recipes, recipeHref } from "../recipes/catalog.ts"
+import { renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import {
   findDocPageByMarkdownPath,
@@ -21,7 +23,8 @@ function isHandledLlmsPath(pathname: string): boolean {
     pathname === "/llms.txt" ||
     pathname === "/llms-full.txt" ||
     pathname === "/docs.md" ||
-    (pathname.startsWith("/docs/") && pathname.endsWith(".md"))
+    ((pathname.startsWith("/docs/") || pathname.startsWith("/recipes/")) &&
+      pathname.endsWith(".md"))
   )
 }
 
@@ -51,6 +54,21 @@ export async function handleDevLlmsRequest(
   }
 
   try {
+    if (pathname.startsWith("/recipes/")) {
+      const recipe = recipes.find(
+        (entry) => `${recipeHref(entry)}.md` === pathname,
+      )
+      res.statusCode = recipe ? 200 : 404
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8")
+      res.end(
+        method === "HEAD"
+          ? undefined
+          : recipe
+            ? await renderRecipeMarkdown(recipe)
+            : "Not Found",
+      )
+      return
+    }
     if (!options.getSource) {
       next()
       return

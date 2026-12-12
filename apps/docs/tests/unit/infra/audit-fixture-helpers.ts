@@ -167,7 +167,7 @@ export const VALID_HEADERS = `/assets/*
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
-/docs/*.md
+/*.md
   Access-Control-Allow-Origin: *
   Content-Type: text/markdown; charset=utf-8
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
