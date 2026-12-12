@@ -153,7 +153,7 @@ describe("63-item stock @shadcn Base UI catalog", () => {
     expect(countsByFamily).toEqual({
       overlays: 7,
       menus: 3,
-      navigation: 6,
+      navigation: 5,
       layout: 8,
       pickers: 4,
       forms: 14,
