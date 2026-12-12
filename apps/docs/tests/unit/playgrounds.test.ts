@@ -662,6 +662,43 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(baseContentInherit.notice).toBeNull()
   })
 
+  it("addresses only registry targets and includes adaptive styles once", () => {
+    const config = INITIAL_ADAPTIVE_BUILDER_CONFIG
+    const url = generateInstallCommand(config, {
+      addressing: "url",
+      registryOrigin: "https://studio.example",
+    })
+    const namespace = generateInstallCommand(config, {
+      addressing: "namespace",
+      namespacePrefix: "@local",
+    })
+    const targets = url.split(" ").slice(4)
+    expect(targets).toContain("drawer")
+    expect(targets).toContain("input")
+    expect(targets).toContain("label")
+    expect(targets).toContain("https://studio.example/r/adaptive.json")
+    expect(
+      targets.filter(
+        (target) =>
+          target === "https://studio.example/r/adaptive-overlay-css.json",
+      ),
+    ).toHaveLength(1)
+    expect(namespace.split(" ").slice(4)).toEqual(
+      targets.map((target) =>
+        target.replace(
+          /^https:\/\/studio\.example\/r\/(.+)\.json$/,
+          "@local/$1",
+        ),
+      ),
+    )
+  })
+
+  const namespaceCommand = (config: AdaptiveBuilderConfig) =>
+    generateInstallCommand(config, {
+      addressing: "namespace",
+      namespacePrefix: "@systheme",
+    })
+
   it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
     // Cards -> Table -> Split (0 B overlay hook)
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -674,7 +711,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
     expect(layoutCode).not.toContain("useStagedValue")
-    expect(generateInstallCommand(layoutPreset.config)).toBe(
+    expect(namespaceCommand(layoutPreset.config)).toBe(
       "pnpm dlx shadcn@latest add @systheme/adaptive card badge",
     )
 
@@ -687,7 +724,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(selectionCode).toContain("<Accordion")
     expect(selectionCode).toContain("<Tabs")
     expect(selectionCode).not.toContain("useAdaptiveOverlay")
-    expect(generateInstallCommand(selectionPreset.config)).toContain(
+    expect(namespaceCommand(selectionPreset.config)).toContain(
       "@systheme/use-adaptive-selection",
     )
 
@@ -705,7 +742,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(stagedDateCode).toContain("staged.committed")
     expect(stagedDateCode).toContain("new Intl.DateTimeFormat(")
     expect(stagedDateCode).not.toContain("date-fns")
-    expect(generateInstallCommand(stagedDatePreset.config)).toContain(
+    expect(namespaceCommand(stagedDatePreset.config)).toContain(
       "@systheme/use-staged-value",
     )
 
@@ -735,7 +772,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(facetedCode).toContain("<FacetedFilterInline")
     expect(facetedCode).toContain("<FacetedFilter")
     expect(facetedCode).toContain("useStagedValue")
-    expect(generateInstallCommand(facetedPreset.config)).toContain(
+    expect(namespaceCommand(facetedPreset.config)).toContain(
       "@systheme/faceted-filter",
     )
 
@@ -751,7 +788,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
     expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
     expect(menuDropdownCode).toContain("useDrilldown(")
-    expect(generateInstallCommand(menuDropdownPreset.config)).toContain(
+    expect(namespaceCommand(menuDropdownPreset.config)).toContain(
       "@systheme/menu-list",
     )
 
@@ -808,7 +845,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       persistentSelectConfig,
     )
     expect(persistentSelectCode).toContain("<Select")
-    expect(generateInstallCommand(persistentSelectConfig).split(" ")).toContain(
+    expect(namespaceCommand(persistentSelectConfig).split(" ")).toContain(
       "radio-group",
     )
     const persistentSelectBaseHtml = renderToStaticMarkup(
@@ -827,9 +864,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const navCode = generateAdaptiveRuntimeCode(navPreset.config)
     expect(navCode).toContain("<NavList")
     expect(navCode).toContain("<NavigationMenu")
-    expect(generateInstallCommand(navPreset.config)).toContain(
-      "@systheme/nav-list",
-    )
+    expect(namespaceCommand(navPreset.config)).toContain("@systheme/nav-list")
 
     // Combobox Inline -> Native Popup (strict Base UI modal={false})
     const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -839,7 +874,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(comboboxCode).toContain("<Combobox")
     expect(comboboxCode).toContain("modal={false}")
     expect(comboboxCode).toContain("<ComboboxContent")
-    expect(generateInstallCommand(comboboxPreset.config)).toContain("combobox")
+    expect(namespaceCommand(comboboxPreset.config)).toContain("combobox")
 
     // Breadcrumb Collapse (Drawer -> DropdownMenu -> Inline)
     const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -854,7 +889,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(breadcrumbCode).toContain("<BreadcrumbEllipsis")
     expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
     expect(breadcrumbCode).toContain("modal={overlay.modal === true}")
-    const breadcrumbCli = generateInstallCommand(breadcrumbPreset.config)
+    const breadcrumbCli = namespaceCommand(breadcrumbPreset.config)
     expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
     expect(breadcrumbCli).toContain("breadcrumb")
     expect(breadcrumbCli).toContain("@systheme/menu-list")
@@ -866,7 +901,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(generateAdaptiveRuntimeCode(actionBarPreset.config)).toContain(
       "<ActionBar",
     )
-    expect(generateInstallCommand(actionBarPreset.config)).toContain(
+    expect(namespaceCommand(actionBarPreset.config)).toContain(
       "@systheme/action-bar",
     )
 
@@ -876,7 +911,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(generateAdaptiveRuntimeCode(commandPalettePreset.config)).toContain(
       "<DrawerKeyboardShell",
     )
-    expect(generateInstallCommand(commandPalettePreset.config)).toContain(
+    expect(namespaceCommand(commandPalettePreset.config)).toContain(
       "@systheme/drawer-keyboard-shell",
     )
 
@@ -916,7 +951,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(generateAdaptiveRuntimeCode(byInputPreset.config)).toContain(
       "<ByInput",
     )
-    expect(generateInstallCommand(byInputPreset.config)).toContain(
+    expect(namespaceCommand(byInputPreset.config)).toContain(
       "@systheme/by-input",
     )
 
@@ -979,7 +1014,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(unsyncedCode).not.toContain("useAdaptiveOverlay")
     expect(unsyncedCode).not.toContain("overlay={overlay}")
     expect(unsyncedCode).not.toContain("{...overlay.root}")
-    expect(generateInstallCommand(unsyncedConfig)).not.toContain(
+    expect(namespaceCommand(unsyncedConfig)).not.toContain(
       "@systheme/use-adaptive-overlay",
     )
 
@@ -999,7 +1034,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     expect(standaloneBreadcrumbCode).toContain("useBreadcrumbCollapse(")
     expect(standaloneBreadcrumbCode).not.toContain("useAdaptiveOverlay")
-    expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
+    expect(namespaceCommand(standaloneBreadcrumbConfig)).toContain(
       "@systheme/use-breadcrumb-collapse",
     )
   })
@@ -1019,7 +1054,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const sheetDialogCli = generateInstallCommand(sheetDialogConfig)
+    const sheetDialogCli = namespaceCommand(sheetDialogConfig)
     expect(sheetDialogCli).toContain("@systheme/adaptive-overlay-css")
     expect(sheetDialogCli).toContain("@systheme/use-adaptive-overlay")
     expect(sheetDialogCli).not.toContain("@systheme/drawer-keyboard-shell")
@@ -1028,13 +1063,13 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const drawerDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-dialog",
     )!
-    expect(generateInstallCommand(drawerDialogPreset.config)).toContain(
+    expect(namespaceCommand(drawerDialogPreset.config)).toContain(
       "@systheme/adaptive-overlay-css",
     )
     const drawerSheetDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-sheet-dialog",
     )!
-    expect(generateInstallCommand(drawerSheetDialogPreset.config)).toContain(
+    expect(namespaceCommand(drawerSheetDialogPreset.config)).toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1052,7 +1087,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(sheetInlineConfig)).toContain(
+    expect(namespaceCommand(sheetInlineConfig)).toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1060,9 +1095,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "command-palette",
     )!
-    const commandPaletteCli = generateInstallCommand(
-      commandPalettePreset.config,
-    )
+    const commandPaletteCli = namespaceCommand(commandPalettePreset.config)
     expect(commandPaletteCli).toContain("@systheme/drawer-keyboard-shell")
     expect(commandPaletteCli).not.toContain("@systheme/adaptive-overlay-css")
 
@@ -1080,7 +1113,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const alertDrawerDialogCli = generateInstallCommand(alertDrawerDialogConfig)
+    const alertDrawerDialogCli = namespaceCommand(alertDrawerDialogConfig)
     expect(alertDrawerDialogCli).toContain("@systheme/alert-drawer")
     expect(alertDrawerDialogCli).not.toContain("@systheme/adaptive-overlay-css")
 
@@ -1095,7 +1128,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(singleDialogConfig)).not.toContain(
+    expect(namespaceCommand(singleDialogConfig)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1109,7 +1142,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(singleSheetConfig)).not.toContain(
+    expect(namespaceCommand(singleSheetConfig)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1117,7 +1150,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
-    expect(generateInstallCommand(layoutPreset.config)).not.toContain(
+    expect(namespaceCommand(layoutPreset.config)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
   })

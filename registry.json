@@ -2088,6 +2088,7 @@
         "sheet",
         "switch",
         "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/adaptive-overlay-css",
         "Jbmanllr/shadcn-extended/drilldown",
         "Jbmanllr/shadcn-extended/use-adaptive-overlay",
         "Jbmanllr/shadcn-extended/use-drilldown"

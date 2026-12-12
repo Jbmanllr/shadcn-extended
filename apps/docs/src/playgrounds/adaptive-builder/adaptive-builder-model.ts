@@ -2,6 +2,10 @@ import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 import {
+  formatRegistryTarget,
+  type CliCommandOptions,
+} from "../../lib/cli-command"
+import {
   BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
@@ -867,7 +871,10 @@ export function resolvePersistentTriggerHost(
   return null
 }
 
-export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
+export function generateInstallCommand(
+  config: AdaptiveBuilderConfig,
+  options: CliCommandOptions = {},
+): string {
   const resolved = resolveBuilderCascade(config)
   const pkgs = new Set<string>(["@systheme/adaptive"])
   if (
@@ -943,7 +950,12 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
     }
   }
 
-  return `pnpm dlx shadcn@latest add ${[...pkgs].join(" ")}`
+  const targets = [...pkgs].map((pkg) =>
+    pkg.startsWith("@systheme/")
+      ? formatRegistryTarget(pkg.slice("@systheme/".length), options)
+      : pkg,
+  )
+  return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
 }
 
 const DEFAULT_DRAWER = createDefaultContainer("drawer")
