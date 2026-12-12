@@ -729,6 +729,8 @@ export function renderNativePopoverFastPath(
           >
             <ComboboxInput
               {...triggerProps}
+              aria-label="Target framework"
+              data-adaptive-focus="framework"
               placeholder="Search frameworks…"
               className="w-full"
             />

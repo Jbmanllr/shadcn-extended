@@ -31,7 +31,7 @@ async function pick(page: Page, group: string, name: string) {
 }
 
 async function checkSelection(scope: FrameLocator | Page, staged: boolean) {
-  const trigger = scope.getByRole("combobox")
+  const trigger = scope.getByRole("combobox", { name: "Target framework" })
   await trigger.waitFor()
   await expect.poll(() => trigger.textContent()).toContain("React Router")
   const choices = staged
@@ -892,7 +892,9 @@ export async function checkStudioOpening(browser: Browser, baseUrl: string) {
   try {
     await pick(page, "Content controls at base", "Select")
     const resize = async (width: number) => {
-      await preview.getByRole("spinbutton").fill(String(width))
+      const input = preview.getByRole("spinbutton")
+      await input.click()
+      await input.fill(String(width))
       await expect
         .poll(
           () => preview.locator('[data-slot="preview-telemetry"]').innerText(),
@@ -1275,4 +1277,37 @@ export function checkStudioSlots(
     await dialog.getByRole("button", { name: "Apply" }).click()
     await dialog.waitFor({ state: "hidden" })
   })
+}
+
+export function checkStudioCombobox(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "combobox-inline-popup",
+    async (scope, resize) => {
+      await resize(390)
+      await scope.getByRole("button").first().click()
+      const drawer = scope.getByRole("dialog")
+      await drawer.waitFor()
+      expect(await drawer.getByRole("combobox").count()).toBe(1)
+      await resize(800)
+      await drawer.waitFor({ state: "hidden" })
+      const option = (name: string) =>
+        scope.getByRole("option", { name, exact: true })
+      const apply = scope.getByRole("button", { name: "Apply" })
+      await option("Astro").click()
+      await apply.click()
+      const input = scope.locator('input[role="combobox"]')
+      await expect.poll(() => input.inputValue()).toBe("Astro")
+      await input.press("ArrowDown")
+      await option("Next.js").waitFor()
+      await resize(390)
+      await drawer.waitFor()
+      expect(await apply.count()).toBe(0)
+      await option("Next.js").click()
+      await drawer.waitFor({ state: "hidden" })
+      await resize(800)
+      await expect.poll(() => input.inputValue()).toBe("Next.js")
+    },
+  )
 }

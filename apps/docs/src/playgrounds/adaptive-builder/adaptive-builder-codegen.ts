@@ -313,7 +313,7 @@ function comboboxInlineLines(
     : b.onChangeExpr
   return [
     `<Combobox inline open items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${onChange}}>`,
-    '  <ComboboxInput placeholder="Search frameworks..." />',
+    '  <ComboboxInput aria-label="Target framework" data-adaptive-focus="framework" data-adaptive-inline="" showTrigger={false} placeholder="Search frameworks…" />',
     '  <ComboboxEmpty className="flex">No framework found.</ComboboxEmpty>',
     "  <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
     "</Combobox>",
@@ -657,6 +657,14 @@ function renderNativePopupLines(
   const align = container.align ?? "start"
   const b = resolveBinding(pair, ctx)
   const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
+  const choiceRoot =
+    ctx.syncOverlay && b.useHookStaging
+      ? rootS +
+        ` onOpenChange={(open, details) => {
+    if (!open && isStaged && details.reason === "item-press") details.cancel()
+    else overlay.root.onOpenChange(open, details)
+  }}`
+      : rootS
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
 
@@ -697,8 +705,8 @@ function renderNativePopupLines(
     ctx.helpers.add("frameworks")
     uiP(ctx, "combobox", "Combobox", ". Content Empty Input Item List")
     return [
-      `<Combobox${rootS} modal={false} items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
-      `  <ComboboxInput${trigS} placeholder="Search frameworks..." className="w-64" />`,
+      `<Combobox${choiceRoot} modal={false} items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `  <ComboboxInput${trigS} aria-label="Target framework" data-adaptive-focus="framework" placeholder="Search frameworks…" className="w-64" />`,
       `  <ComboboxContent${contS} side="${side}" align="${align}">`,
       "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
       "    <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
@@ -713,8 +721,8 @@ function renderNativePopupLines(
     uiP(ctx, "select", "Select", ". Content Item Trigger Value")
     const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
     return [
-      `<Select${rootS}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
-      `  <SelectTrigger${trigS} className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
+      `<Select${choiceRoot}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `  <SelectTrigger${trigS} aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
       `  <SelectContent alignItemWithTrigger={false}${contS} side="${side}" align="${align}">`,
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       ...popupStagedFooter(b, ctx),

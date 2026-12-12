@@ -13,6 +13,7 @@ import {
   checkStudioOpening,
   checkStudioPointer,
   checkStudioRange,
+  checkStudioCombobox,
   checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
@@ -115,6 +116,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await checkStudioSlots(browser, baseUrl, preset)
     },
   )
+
+  it("Adaptive Studio keeps the Combobox draft and closes on immediate choice", async () => {
+    await checkStudioCombobox(browser, baseUrl)
+  })
 
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)

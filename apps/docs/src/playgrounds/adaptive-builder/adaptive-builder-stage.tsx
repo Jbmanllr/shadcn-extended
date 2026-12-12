@@ -684,7 +684,7 @@ function renderBreadcrumbOverlayPair(
 
 function openingPair(pair: EffectiveBuilderPair, ctx: StageRenderContext) {
   return ctx.syncOverlay &&
-    ctx.activeOverlay.open &&
+    ctx.activeOverlay.isSwapActive &&
     pairSupportsStaged(pair.container.id, pair.content.id)
     ? { ...pair, staged: ctx.activeOverlay.commitMode === "staged" }
     : pair

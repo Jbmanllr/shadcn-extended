@@ -625,11 +625,15 @@ export function renderPayloadContentBody({
             open
             items={FRAMEWORK_OPTIONS}
             value={value}
-            onValueChange={(next) =>
+            onValueChange={(next) => {
               onChange(typeof next === "string" ? next : null)
-            }
+              if (!pair.staged && !isInline) ctx.onCloseOverlay()
+            }}
           >
             <ComboboxInput
+              aria-label="Target framework"
+              data-adaptive-focus="framework"
+              data-adaptive-inline=""
               placeholder="Search frameworks…"
               showTrigger={false}
               className="w-full"
