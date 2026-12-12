@@ -136,6 +136,7 @@ function MultiSelectPickerHarness({
   const [open, setOpen] = useState(defaultOpen)
 
   const commit = useSelectionCommit<string[]>({
+    open,
     defaultValue,
     resetValue,
     emptyValue: [],
@@ -859,7 +860,7 @@ describe("selection-commit in real Chromium", () => {
     await preventView.unmount()
   })
 
-  it("latches mode to staged across live Breakpoint resize when dirty, and never latches or flashes footer for transient immediate half-ranges", async () => {
+  it("keeps the opening policy after restoring the initial value, and never latches or flashes footer for transient immediate half-ranges", async () => {
     // 1. Live Breakpoint resize from dirty staged Drawer -> immediate Popover latches staged.
     await page.viewport(390, 844)
     const onValueChange = vi.fn()
@@ -889,13 +890,13 @@ describe("selection-commit in real Chromium", () => {
       document.querySelector('[data-slot="selection-commit-footer"]'),
     ).not.toBeNull()
 
-    // Deselecting beta reverts to committedValue -> deactivates DraftBuffer -> unlatches to immediate!
+    // Returning to the original value keeps Apply and Cancel until closure.
     await page.getByTestId("opt-beta").click()
     await expect.element(telemetry).toHaveAttribute("data-dirty", "false")
-    await expect.element(telemetry).toHaveAttribute("data-mode", "immediate")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
     expect(
       document.querySelector('[data-slot="selection-commit-footer"]'),
-    ).toBeNull()
+    ).not.toBeNull()
 
     await view.unmount()
 

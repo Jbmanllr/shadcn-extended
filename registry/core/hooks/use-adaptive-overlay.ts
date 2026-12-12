@@ -34,7 +34,11 @@ import {
   restoreOverlayFocus,
 } from "@/lib/overlay-focus"
 import { renderOverlayBranch } from "@/lib/overlay-branch"
-import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  mergeRefs,
+  useIsomorphicLayoutEffect,
+  useValueWhileOpen,
+} from "@/lib/react-utils"
 import {
   ResponsiveDefaultResponsiveContext,
   useResponsiveBreakpointConfig,
@@ -224,11 +228,18 @@ type OverlayOpenChangeCallback = {
   ): void
 }["bivarianceHack"]
 
+type OverlayCommitMode = "immediate" | "staged"
+
 export interface UseAdaptiveOverlayOptions<
   TNative extends string = "dialog",
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
 > {
+  /** Selection Commit default for a bound Staged Draft, held until effective close. */
+  readonly commitMode?:
+    | OverlayCommitMode
+    | Partial<Record<TNative | "drawer" | "sheet", OverlayCommitMode>>
+    | undefined
   readonly responsive?: ResponsiveOverlayInput<TNative, TBreakpoint> | undefined
   readonly nativeSurface?: TNative | undefined
   readonly defaultDrawerEdge?: EdgeDirection | undefined
@@ -330,6 +341,7 @@ export interface UseAdaptiveOverlayResult<
   TNative extends string = "dialog",
   Payload = unknown,
 > {
+  readonly commitMode: OverlayCommitMode
   readonly resolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet">
   readonly surface: TNative | "drawer" | "sheet"
   readonly edge: EdgeDirection | undefined
@@ -429,6 +441,7 @@ export function useAdaptiveOverlay<
 ): UseAdaptiveOverlayResult<TNative, Payload> {
   const {
     responsive,
+    commitMode: commitModeProp,
     nativeSurface = "dialog" as TNative,
     defaultDrawerEdge,
     open: openProp,
@@ -464,6 +477,7 @@ export function useAdaptiveOverlay<
   const implicitBranches = externalBranchDriven && responsive === undefined
   const needsSurfaceIdentity =
     handle !== undefined ||
+    typeof commitModeProp === "object" ||
     typeof modalProp === "object" ||
     typeof defaultModalProp === "object"
   const disableInternalSurfaceListeners =
@@ -472,7 +486,7 @@ export function useAdaptiveOverlay<
     warnDevOnce(
       branchWarnings,
       nativeSurface,
-      "[systheme] Pass responsive to useAdaptiveOverlay when a handle or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
+      "[systheme] Pass responsive to useAdaptiveOverlay when a handle, commit mode or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
     )
   }
 
@@ -562,6 +576,13 @@ export function useAdaptiveOverlay<
       : handle !== undefined
         ? handleStateSnapshot.open
         : uncontrolledOpen
+
+  const commitMode = useValueWhileOpen(
+    effectiveOpen,
+    (typeof commitModeProp === "object"
+      ? commitModeProp[targetResolved.surface as TNative | "drawer" | "sheet"]
+      : commitModeProp) ?? "immediate",
+  )
 
   // A controlled opening becomes effective only when its owner accepts it in
   // the same update. A controlled change of slot can also acknowledge a switch.
@@ -1539,6 +1560,7 @@ export function useAdaptiveOverlay<
   )
 
   return {
+    commitMode,
     resolved: committedResolved,
     surface: committedSurface,
     edge: committedEdge,

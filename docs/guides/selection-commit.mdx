@@ -39,6 +39,12 @@ Sticky `SelectionCommitFooter` (`visibility="staged"` by default so it auto-hide
 
 > **Clear vs Reset:** **Clear** always empties the selection (`emptyValue`), whereas **Reset** restores a configured `resetValue` or `defaultValue` baseline (falling back to empty only when no baseline exists). Neither action closes the overlay.
 
+## Selection Commit across a Surface Swap
+
+An accepted opening fixes the policy before the first edit. A Drawer that opens in staged mode keeps Apply and Cancel in a Popover, even after restoring the initial value. An immediate opening keeps applying changes through the reverse swap. A refused close keeps the same draft. The next accepted opening uses its own default.
+
+For a picker, keep its root above the changing panels and pass `open={overlay.open}`. For a [Calendar or custom form](/docs/guides/hooks#use-staged-value), bind a single `useStagedValue` and read `overlay.commitMode` for both the change handler and the actions. Pass a mode directly, or provide a Surface map alongside `responsive`. Unspecified Surfaces default to immediate.
+
 ## Partial Selection & Surface-Swap Preservation
 
 Range pickers (`TimeRangePicker`) and combined pickers (`DateTimePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to` or picking a date without a time—from a **Staged Draft**:

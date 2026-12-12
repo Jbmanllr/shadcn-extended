@@ -822,3 +822,12 @@ export function scheduleDoubleAnimationFrame(
     secondFrameId = null
   }
 }
+
+/** Capture a default on an effective opening, including a controlled one. */
+export function useValueWhileOpen<T>(open: boolean, value: T): T {
+  const [opening, setOpening] = useState<{ value: T } | null>(() =>
+    open ? { value } : null,
+  )
+  if (open !== (opening !== null)) setOpening(open ? { value } : null)
+  return open && opening ? opening.value : value
+}

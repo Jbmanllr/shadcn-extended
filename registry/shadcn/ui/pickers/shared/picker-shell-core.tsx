@@ -892,6 +892,14 @@ export function PickerShell<
   const hasLiveRegion =
     getSelectionAnnouncement !== undefined || enableLiveRegion
   const [overlayContentStore] = useState(createOverlayContentStore)
+  // An external Surface can own an open Panel without a picker Content.
+  // Leave outside-press and Escape to that host in this composition.
+  const hasContent = useSyncExternalStore(
+    overlayContentStore.subscribe,
+    overlayContentStore.getSnapshot,
+    overlayContentStore.getServerSnapshot,
+  )
+  const externalPanel = renderOverlay === undefined && !hasContent
   const [rootIdStore] = useState(createRootIdStore)
   const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
 
@@ -936,7 +944,7 @@ export function PickerShell<
   const requestClose = useCallback(
     (dismissKey?: KeyboardEvent) => {
       if (!openRef.current) return
-      if (dismissKey) {
+      if (dismissKey || externalPanel) {
         // Keep the initiating key available to selection policy and consumers.
         // Primitive close() produces an unrelated imperative-action event.
         onOverlayOpenChange(
@@ -954,7 +962,7 @@ export function PickerShell<
         setUncontrolledOpen(false)
       }
     },
-    [effectiveActionsRef, isOpenControlled, onOverlayOpenChange],
+    [effectiveActionsRef, externalPanel, isOpenControlled, onOverlayOpenChange],
   )
 
   const commit = useSelectionCommit<TValue>({
@@ -1076,7 +1084,7 @@ export function PickerShell<
       </PickerShellOverlayHost>
     ) : (
       <Popover
-        open={open}
+        open={open && hasContent}
         onOpenChange={handlePopoverOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={effectiveActionsRef}

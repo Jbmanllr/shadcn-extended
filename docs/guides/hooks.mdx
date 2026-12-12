@@ -491,7 +491,6 @@ const staged = useStagedValue({
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -513,64 +512,67 @@ import { useStagedValue } from "@/hooks/use-staged-value"
 export function AdaptiveDatePickerExample() {
   const staged = useStagedValue<Date | undefined>({ defaultValue: undefined })
   const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
+    useAdaptiveOverlay({
+      nativeSurface: "popover",
+      responsive: "md",
+      commitMode: { drawer: "staged" },
+    }),
   )
+  const deferred = overlay.commitMode === "staged"
   const trigger = (
     <Button variant="outline">
-      {staged.committed ? staged.committed.toLocaleDateString() : "Pick a date"}
+      {staged.committed?.toLocaleDateString() ?? "Pick a date"}
     </Button>
   )
-
-  return (
-    <Adaptive
-      overlay={overlay}
-      base={
-        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
-          <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Pick a date</DrawerTitle>
-            </DrawerHeader>
-            <div className="flex justify-center px-4">
-              <Calendar
-                mode="single"
-                selected={staged.draft}
-                onSelect={staged.setDraft}
-              />
-            </div>
-            <DrawerFooter className="flex-row justify-end gap-2">
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!staged.isDirty}
-                onClick={() => {
-                  staged.commit()
-                  overlay.close()
-                }}
-              >
-                Apply
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      }
-      md={
-        <Popover {...overlay.root}>
-          <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto p-0">
-            <Calendar
-              mode="single"
-              selected={staged.committed}
-              onSelect={(next) => {
-                staged.commit(next)
-                overlay.close()
-              }}
-            />
-          </PopoverContent>
-        </Popover>
-      }
+  const body = (
+    <Calendar
+      mode="single"
+      selected={staged.draft}
+      onSelect={(next) => {
+        if (deferred) staged.setDraft(next)
+        else {
+          staged.commit(next)
+          overlay.close()
+        }
+      }}
     />
+  )
+  const actions = deferred && (
+    <div className="flex justify-end gap-2">
+      <Button variant="outline" onClick={overlay.close}>
+        Cancel
+      </Button>
+      <Button
+        disabled={!staged.isDirty}
+        onClick={() => {
+          staged.commit()
+          overlay.close()
+        }}
+      >
+        Apply
+      </Button>
+    </div>
+  )
+
+  return overlay.surface === "drawer" ? (
+    <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+      <DrawerTrigger {...overlay.trigger} render={trigger} />
+      <DrawerContent {...overlay.content}>
+        <DrawerHeader>
+          <DrawerTitle>Pick a date</DrawerTitle>
+        </DrawerHeader>
+        <div className="px-4">{body}</div>
+        {deferred && <DrawerFooter>{actions}</DrawerFooter>}
+      </DrawerContent>
+    </Drawer>
+  ) : (
+    <Popover {...overlay.root}>
+      <PopoverTrigger {...overlay.trigger} render={trigger} />
+      <PopoverContent {...overlay.content} className="w-auto">
+        {body}
+        {actions}
+      </PopoverContent>
+    </Popover>
   )
 }
 ```
