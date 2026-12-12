@@ -1005,14 +1005,26 @@ async function exerciseRange(
   expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
 }
 
-export async function checkStudioRange(browser: Browser, baseUrl: string) {
+type ExercisePair = (
+  scope: FrameLocator | Page,
+  resize: (width: number) => Promise<void>,
+) => Promise<void>
+
+async function checkPair(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+  exercise: ExercisePair,
+  configure?: (page: Page) => Promise<void>,
+) {
   const { session, page, frame, preview } = await openStudio(
     browser,
     baseUrl,
-    "?preset=time-range-picker",
+    "?preset=" + preset,
   )
   try {
-    await exerciseRange(frame, async (width) => {
+    await configure?.(page)
+    await exercise(frame, async (width) => {
       await preview.getByRole("spinbutton").fill(String(width))
       await expect
         .poll(() =>
@@ -1022,14 +1034,30 @@ export async function checkStudioRange(browser: Browser, baseUrl: string) {
     })
     const example = await copyExample(page)
     await example.addStyleTag({ content: await previewStyles(frame) })
-    await exerciseRange(example, (width) =>
+    await exercise(example, (width) =>
       example.setViewportSize({ width, height: 600 }),
     )
     await example.close()
-    session.assertZeroErrors("Time Range")
+    session.assertZeroErrors(preset)
   } finally {
     await session.close()
   }
+}
+
+export function checkStudioRange(
+  browser: Browser,
+  baseUrl: string,
+  hidden: boolean,
+) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "time-range-picker",
+    exerciseRange,
+    hidden
+      ? (page) => pick(page, "Container controls at lg", "Hidden (null)")
+      : undefined,
+  )
 }
 
 async function exerciseNavigation(

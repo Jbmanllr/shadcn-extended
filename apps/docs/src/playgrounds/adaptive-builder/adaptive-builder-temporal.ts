@@ -6,9 +6,10 @@ export type TemporalContentId =
 // The two bounds and the active slot belong to one public picker root.
 // Keep it above Adaptive while its panel changes presentation.
 export function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
+  const visible = tiers.filter((tier) => tier.effectivePair !== null)
   return (
-    tiers.length > 1 &&
-    tiers.every(
+    visible.length > 1 &&
+    visible.every(
       ({ effectivePair: pair }) =>
         pair?.content.id === "time-range-picker" &&
         pair.container.id !== "inline" &&

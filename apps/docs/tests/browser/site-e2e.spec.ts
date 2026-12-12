@@ -101,9 +101,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioPointer(browser, baseUrl)
   })
 
-  it("Adaptive Studio keeps the partial time range and submits only the applied value", async () => {
-    await checkStudioRange(browser, baseUrl)
-  })
+  it.each([false, true])(
+    "Adaptive Studio keeps the partial time range and submits only the applied value (lg hidden %s)",
+    async (hidden) => {
+      await checkStudioRange(browser, baseUrl, hidden)
+    },
+  )
 
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)
