@@ -806,7 +806,7 @@ export function TimePickerColumnBase({
     }
     if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault()
-      actions.requestClose()
+      actions.requestClose(event.nativeEvent)
       return
     }
     if (config.disabled) {
@@ -1643,7 +1643,7 @@ export function TimePickerInputBase({
     if (event.altKey && event.key === "ArrowUp") {
       if (committed.open) {
         event.preventDefault()
-        actions.requestClose()
+        actions.requestClose(event.nativeEvent)
       }
       return
     }

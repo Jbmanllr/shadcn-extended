@@ -443,7 +443,7 @@ export function FormExample() {
 | `ArrowUp` / `ArrowDown` / `Page*` | `TimePickerList`                  | Moves option highlight (`PageUp`/`PageDown` jumps ±10; printable chars run `Intl.Collator` typeahead). |
 | `ArrowUp` / `ArrowDown` / `Enter` | `TimePickerInput`                 | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens Popover (`Alt+ArrowDown`).     |
 | `Enter` / `Space`                 | `Column` option / `Slot` / `List` | Selects the **Wall Time** and closes Popover when `closeOnSelect` is true in `"immediate"` mode.       |
-| `Escape` / `Alt+ArrowUp`          | Open `TimePickerContent`          | Closes the `Popover` per `dismissPolicy` and restores focus to the opening trigger.                    |
+| `Escape` / `Alt+ArrowUp`          | Open `TimePickerContent`          | Both shortcuts respect `dismissPolicy`. With `"prevent"`, a dirty draft stays open. `"discard"` cancels it and `"commit"` applies a valid draft. Closing returns focus to the trigger.                    |
 
 ## Accessibility, Motion & RTL
 

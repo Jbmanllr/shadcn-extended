@@ -959,7 +959,8 @@ export function useSelectionCommit<T>({
 
       if (
         config.dismissPolicy === "prevent" &&
-        PREVENTABLE_DISMISS_REASONS.has(details.reason) &&
+        (PREVENTABLE_DISMISS_REASONS.has(details.reason) ||
+          (details.reason === "none" && details.event?.type === "keydown")) &&
         ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
       ) {
         details.cancel()

@@ -1206,7 +1206,7 @@ export function TimePickerSlotsBase({
     }
     if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault()
-      actions.requestClose()
+      actions.requestClose(event.nativeEvent)
       return
     }
     const groupEl = groupRef.current
