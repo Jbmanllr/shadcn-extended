@@ -782,9 +782,20 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
     expect(layoutCode).not.toContain("useStagedValue")
-    expect(
-      namespaceCommand(layoutPreset.config).split(" ").slice(4).sort(),
-    ).toEqual(["@systheme/adaptive", "badge", "button", "card", "table"])
+    const layoutCommand = namespaceCommand(layoutPreset.config).split(" ")
+    expect(layoutCommand.slice(0, 4)).toEqual([
+      "pnpm",
+      "dlx",
+      "shadcn@latest",
+      "add",
+    ])
+    expect(layoutCommand.slice(4).sort()).toEqual([
+      "@systheme/adaptive",
+      "badge",
+      "button",
+      "card",
+      "table",
+    ])
 
     // Accordion -> Tabs (useAdaptiveSelection, 0 B overlay hook)
     const selectionPreset = ADAPTIVE_BUILDER_PRESETS.find(
