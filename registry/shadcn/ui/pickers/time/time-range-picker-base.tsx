@@ -439,6 +439,7 @@ export function TimeRangePickerPanelBase({
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
+  useIsomorphicLayoutEffect(() => actions.registerOverlayBody(), [actions])
   const hasTrigger = useSyncExternalStore(
     actions.subscribeTriggerPresence,
     actions.getTriggerPresenceSnapshot,

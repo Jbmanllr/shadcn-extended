@@ -381,17 +381,10 @@ function TimeRangePickerBaseInner<
     maybeWarnStagedWithoutApply(
       staticConfig,
       commit.state.mode,
-      regsRef.current.overlayBodyCount > 0 ||
-        shell.meta.overlayContentCountRef.current === 0,
+      regsRef.current.overlayBodyCount > 0,
       regsRef.current.applyButtonCount,
     )
-  }, [
-    commit.state.mode,
-    endName,
-    shell.meta.overlayContentCountRef,
-    startName,
-    staticConfig,
-  ])
+  }, [commit.state.mode, endName, startName, staticConfig])
 
   const syncBoundValidity = useCallback(() => {
     const startProxy = startProxyRef.current

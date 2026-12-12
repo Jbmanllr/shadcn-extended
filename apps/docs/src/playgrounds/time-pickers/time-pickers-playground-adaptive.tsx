@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card"
 import {
   DateTimePicker,
+  DateTimePickerApply,
   useDateTimePicker,
   DateTimePickerCalendar,
   DateTimePickerNow,
@@ -55,6 +56,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   TimePicker,
+  TimePickerApply,
   useTimePicker,
   TimePickerColumns,
   TimePickerInput,
@@ -67,6 +69,7 @@ import {
 } from "@/components/ui/time-picker"
 import {
   TimeRangePicker,
+  TimeRangePickerApply,
   useTimeRangePicker,
   TimeRangePickerColumns,
   TimeRangePickerDuration,
@@ -398,7 +401,7 @@ interface StagedFooterActionsProps {
   readonly onClear: () => void
   readonly onReset: () => void
   readonly onCancel: () => void
-  readonly onApply: () => void
+  readonly Apply: typeof TimePickerApply
 }
 
 function StagedFooterActions({
@@ -406,7 +409,7 @@ function StagedFooterActions({
   onClear,
   onReset,
   onCancel,
-  onApply,
+  Apply,
 }: StagedFooterActionsProps) {
   return (
     <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -443,15 +446,13 @@ function StagedFooterActions({
       >
         Cancel
       </Button>
-      <Button
-        type="button"
+      <Apply
         size="sm"
         data-testid={`${testIdPrefix}-apply`}
         className="any-pointer-coarse:min-h-11"
-        onClick={onApply}
       >
         Apply
-      </Button>
+      </Apply>
     </div>
   )
 }
@@ -472,7 +473,7 @@ interface ComposedAdaptiveOverlayShellProps {
   readonly onClear: () => void
   readonly onReset: () => void
   readonly onCancel: () => void
-  readonly onApply: () => void
+  readonly Apply: typeof TimePickerApply
   readonly renderBody: (surface: "drawer" | "popover") => ReactNode
 }
 
@@ -492,7 +493,7 @@ function ComposedAdaptiveOverlayShell({
   onClear,
   onReset,
   onCancel,
-  onApply,
+  Apply,
   renderBody,
 }: ComposedAdaptiveOverlayShellProps) {
   const swipeDirection = drawerEdge === "right" ? "right" : "down"
@@ -535,7 +536,7 @@ function ComposedAdaptiveOverlayShell({
                 onClear={onClear}
                 onReset={onReset}
                 onCancel={onCancel}
-                onApply={onApply}
+                Apply={Apply}
               />
             </DrawerFooter>
           </DrawerKeyboardShell>
@@ -570,7 +571,7 @@ function ComposedAdaptiveOverlayShell({
               onClear={onClear}
               onReset={onReset}
               onCancel={onCancel}
-              onApply={onApply}
+              Apply={Apply}
             />
           </PopoverContent>
         </Popover>
@@ -725,7 +726,7 @@ function TimePickerEditor({
         onClear={actions.clear}
         onReset={actions.reset}
         onCancel={actions.cancel}
-        onApply={actions.commit}
+        Apply={TimePickerApply}
         renderBody={renderPickerBody}
       />
 
@@ -909,7 +910,7 @@ function TimeRangePickerEditor({
         onClear={actions.clear}
         onReset={actions.reset}
         onCancel={actions.cancel}
-        onApply={actions.commit}
+        Apply={TimeRangePickerApply}
         renderBody={renderPickerBody}
       />
 
@@ -1098,7 +1099,7 @@ function DateTimePickerEditor({
         onClear={actions.clear}
         onReset={actions.reset}
         onCancel={actions.cancel}
-        onApply={actions.commit}
+        Apply={DateTimePickerApply}
         renderBody={(surface) =>
           renderDateTimeBody(surface, surface === "popover")
         }

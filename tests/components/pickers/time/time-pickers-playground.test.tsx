@@ -813,6 +813,7 @@ describe("TimePickersPlayground workbench (#246)", () => {
   })
 
   it("finishes a staged range and keeps invalid time edits actionable after a resize", async () => {
+    const warn = vi.spyOn(console, "warn")
     await emulateFineDesktop(390, 900)
     await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
     const option = (group: string, name: string) =>
@@ -858,6 +859,8 @@ describe("TimePickersPlayground workbench (#246)", () => {
     await expect
       .element(page.getByTestId("adaptive-time-picker-committed"))
       .toHaveTextContent("Committed: 10:00")
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   it("renders composed TimeRange and DateTime DST DrawerKeyboardShell pickers with swipe isolation and zero axe violations", async () => {
