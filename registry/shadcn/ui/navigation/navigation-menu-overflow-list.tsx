@@ -240,6 +240,7 @@ export function useNavigationMenuOverflow({
   const [preview, setPreview] = useState(false)
   const confirmIntent = () => setPreview(false)
   type Destination = { key: string; parents: string[] }
+  const openedAt = useRef(0)
   const moving = useRef(false)
   const focused = useRef<Destination | null>(null)
   const arriving = useRef<Destination | null>(null)
@@ -272,12 +273,22 @@ export function useNavigationMenuOverflow({
     value,
     actionsRef,
     onValueChange(next: string | null, details: ChangeDetails) {
+      // Base UI delays hover requests. A mouseleave queued before a newer
+      // keyboard or pointer activation belongs to the previous visit.
+      if (
+        details.reason === "trigger-hover" &&
+        details.event.timeStamp < openedAt.current
+      ) {
+        details.cancel()
+        return
+      }
       onValueChange?.(next, details)
       if (details.isCanceled) return
       // An explicit dismissal after a declined resize closes the visit.
       // Only an accepted transfer should open the arriving panel.
       moving.current = next === null && details.reason === "imperative-action"
       if (next !== null) {
+        openedAt.current = details.event.timeStamp
         setPreview(details.reason === "trigger-hover")
         focused.current = null
       }
