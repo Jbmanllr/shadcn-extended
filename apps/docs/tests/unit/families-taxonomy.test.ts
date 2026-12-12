@@ -293,7 +293,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
       expect(reactRouterConfig.prerender).toContain(`/families/${slug}`)
     }
 
-    // Loader-free invariant: zero .data sidecars outside docs/ and api/search.json
+    // The family index and detail pages must remain free of loader data.
     expect("loader" in familiesIndexRouteModule).toBe(false)
     expect("clientLoader" in familiesIndexRouteModule).toBe(false)
     expect("loader" in familyDetailRouteModule).toBe(false)

@@ -3,6 +3,7 @@ import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
+import { recipeHref, recipes } from "../../src/lib/catalog/recipes"
 import {
   buildHtmlDocument,
   buildRealValidPng,
@@ -44,6 +45,84 @@ describe("audit-static-build", () => {
     expect(result.stats.ogCount).toBe(16)
     expect(result.stats.sitemapUrls).toBe(16)
     expect(result.stats.familyRoutes).toBe(10)
+  })
+
+  it("requires nonempty loader data paired with the HTML of each recipe detail", () => {
+    const clientDir = createValidStaticClientFixture()
+    const siteUrl = "https://systheme.dev"
+    const expectedRoutes = recipes.map(recipeHref)
+    const audit = () =>
+      auditStaticBuild({
+        clientDir,
+        expectedRoutes,
+        env: { SITE_ENV: "production", SITE_URL: siteUrl },
+      })
+    fs.mkdirSync(path.join(clientDir, "og/recipes"))
+    const png = buildRealValidPng()
+    for (const route of expectedRoutes) {
+      const file = path.join(clientDir, route)
+      fs.mkdirSync(file, { recursive: true })
+      fs.writeFileSync(file + ".data", "loader data")
+      fs.writeFileSync(path.join(clientDir, "og", route + ".png"), png)
+      fs.writeFileSync(
+        path.join(file, "index.html"),
+        buildHtmlDocument({
+          title: route,
+          robots: "index, follow",
+          canonical: siteUrl + route,
+          ogImage: siteUrl + "/og" + route + ".png",
+          jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+        }),
+      )
+    }
+    const sitemap = path.join(clientDir, "sitemap.xml")
+    const urls = expectedRoutes
+      .map((route) => `<url><loc>${siteUrl}${route}</loc></url>`)
+      .join("")
+    fs.writeFileSync(
+      sitemap,
+      fs.readFileSync(sitemap, "utf8").replace("</urlset>", urls + "</urlset>"),
+    )
+    expect(audit().errors).toEqual([])
+
+    fs.rmSync(path.join(clientDir, "recipes/edit-profile.data"))
+    fs.writeFileSync(path.join(clientDir, "recipes/browse-site.data"), "")
+    fs.rmSync(path.join(clientDir, "recipes/choose-time/index.html"))
+    const result = audit()
+    expect(result.ok).toBe(false)
+    expect(result.errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/Missing.*recipes\/edit-profile\.data/),
+        expect.stringMatching(/Empty.*recipes\/browse-site\.data/),
+        expect.stringMatching(/Missing required route \/recipes\/choose-time/),
+      ]),
+    )
+  })
+
+  it("rejects data for the recipe index, Markdown, previews, and unlisted recipes", () => {
+    const clientDir = createValidStaticClientFixture()
+    const files = [
+      "recipes.data",
+      "recipes/edit-profile.md.data",
+      "recipes/edit-profile/index.data",
+      "recipes/unknown.data",
+      "preview/edit-profile.data",
+    ]
+    for (const file of files) {
+      const dest = path.join(clientDir, file)
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.writeFileSync(dest, "unexpected")
+    }
+    const result = auditStaticBuild({
+      clientDir,
+      expectedRoutes: ["/recipes", "/recipes/edit-profile", "/recipes/unknown"],
+      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+    })
+    for (const file of files) {
+      expect(result.errors).toContain(
+        `Unexpected .data sidecar emitted: ${file}`,
+      )
+    }
   })
 
   it("rejects static builds missing any of the 10 required family routes", () => {
