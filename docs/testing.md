@@ -19,6 +19,57 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally and also runs `pnpm docs:check:t1` on pushes to `main` or diffs touching docs-affecting paths. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
 
+## Quality register
+
+[ADR-0022](adr/0022-shared-path-cost-contracts.md) identifies the shared paths, their owners and their cost contracts. This register supplies the values for checks. Only the **Enforced** table lists automated limits currently in place.
+
+### Floor
+
+Apply these rules to the complete diff, including staged changes and new files. Reviewers enforce them now. The automated diff guard and register check are pending.
+
+- Add no suppression comments. Two forms are permitted for specific purposes. A negative type test may use `@ts-expect-error` with the contract it proves. A single-line `eslint-disable-next-line shadcn/require-static-classes` may preserve or test Base UI's function-valued `className` when the comment explains why the stock primitive needs it. Keep every other rule active.
+- Leave no unimplemented stub or empty catch in place of required behavior. Keep secrets out of source.
+- Record any skipped, removed or weakened test, including a removed assertion. Name the replacement when moving coverage to a different interface.
+- Record edits to the checks themselves, including command definitions, the diff guard and the register check. Follow the limit rules below for any weakening.
+
+For an allowed change that the floor would flag, use a `Quality-change: <file or row>: <reason>` commit trailer. Reviewers check the reason against the spec and ADR. A trailer cannot authorize a higher ceiling, an exception or a floor violation.
+
+### Enforced
+
+| Dimension                   | Rule     | Checked by                               | Runs at                                   |
+| --------------------------- | -------- | ---------------------------------------- | ----------------------------------------- |
+| Root TypeScript diagnostics | 0 errors | `pnpm typecheck`                         | Implementer done, T1                      |
+| Docs TypeScript diagnostics | 0 errors | `pnpm --filter @systheme/docs typecheck` | Implementer done, Docs T1 when applicable |
+
+### Measured, not yet enforced
+
+The overflow rows start at the approved ceilings for [#434](https://github.com/Jbmanllr/shadcn-extended/issues/434). No production measurements exist yet. Record actual counts and promote each row when its command reports the count and fails on a breach. The prototype's layout examples establish no production baseline.
+
+| Metric                                                             | Today                                                        | Direction      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------ | -------------- |
+| OV1 · Width observers per list lifetime                            | ADR ceiling 1, 0 remaining after teardown                    | Must not grow  |
+| OV2 · Inline-size reads per affected box per batch                 | ADR ceiling 1, 0 per unaffected box                          | Must not grow  |
+| OV3 · Computed-style reads per affected source per batch           | ADR ceiling 1, 0 per unaffected source                       | Must not grow  |
+| OV4 · Geometry and style reads per width-only update               | ADR ceiling 0 including row, entries, trigger and separators | Must stay at 0 |
+| OV5 · Configuration parses or compilations per width-only update   | ADR ceiling 0                                                | Must stay at 0 |
+| OV6 · Breakpoint subscriptions and media listeners added per entry | ADR ceiling 0 of each                                        | Must stay at 0 |
+
+Use T1 for deterministic configuration and subscription checks. At the merge gate, run the public compositions in Chromium and WebKit through at least three consecutive width-only changes per list. Verify actual collection and execution for both hosts in each engine. Count each update separately. Check initial measurement, local and global invalidation, recovery and teardown separately from width-only changes. Exercise each list with and without adaptive presentation and both lists together.
+
+### Exceptions
+
+| ID  | Rule | Path | Reason | Owner | Expires |
+| --- | ---- | ---- | ------ | ----- | ------- |
+
+There are no active exceptions.
+
+### Changing and checking limits
+
+- Compare each count with its recorded value, with zero tolerance. Keep elapsed time and memory as observations tied to a specific setup. Each enforced row needs a number, a command that fails above it and a tier. A project-defined counter must detect a deliberately added operation in its own tests.
+- Tighten a limit in the change that improves it. Adding a row, promoting it or expanding its coverage needs no approval. During parallel work only the merger updates the recorded baseline. A spec may name added work within the ADR ceiling. Record the higher value in the same change with a `Quality-change` trailer.
+- Get owner approval in a separate change before exceeding a ceiling, removing or demoting a row, changing its command or tier, narrowing its inputs or counters, weakening these rules, or adding or extending an exception. Update the ADR for a higher ceiling. Keep exceptions scoped to an owner and expiry date, normally 90 days. An expired exception fails the gate.
+- The planned merge check must reject a missing command, an expired exception, any shared path or contractual count without a row, or any limit above its ADR ceiling. Commands must read this register or prove their values match it. Treat unmeasured rows as pending until their checks exist.
+
 ## Single-location heavy verification & active CI watch
 
 With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pnpm check:t3` / `pnpm docs:check:t2`) in one place only:

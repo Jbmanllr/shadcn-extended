@@ -19,6 +19,7 @@ Open-source modular adaptive component ecosystem (**Systheme**) whose `shadcn/ui
 
 ## Verification
 
+- The quality bar lives in the [Quality register](docs/testing.md#quality-register). The project has no CONSTRAINTS.md. Read the register before writing code on a shared path. Follow its rules for limit changes. Tighten a limit in the same pull request. Loosen it only with the owner.
 - After editing manifests or files under `registry/core/` or `registry/shadcn/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` (freshness + shadcn schema) and `pnpm registry:check` (freshness + full invariants) are read-only and fail on a stale `registry.json`.
 - When running tests, CI watches, local fallback gates on Actions billing limits, or `pnpm dev:clean`, follow [docs/testing.md](docs/testing.md) for verification tiers (root T0–T3 and docs `pnpm docs:check:t1` / `pnpm docs:check:t2`), targeted browser commands, and visual regression helpers.
 - When adding files, splitting modules, editing showcase demos, or fixing `pnpm deslop` findings, follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction, structural budgets, and shared demo landmark/heading rules.

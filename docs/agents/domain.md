@@ -6,6 +6,7 @@ How agents should consume this repo's domain documentation, layer boundaries, st
 
 - **`GLOSSARY.md`** at the repo root.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in.
+- Before work that runs on a shared path, read the [shared paths inventory](../adr/0022-shared-path-cost-contracts.md#shared-paths), the relevant path's cost contract and its rows in the [Quality register](../testing.md#quality-register).
 
 ## Use the glossary's vocabulary
 
