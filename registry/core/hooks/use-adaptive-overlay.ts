@@ -43,7 +43,7 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { subscribeNoop } from "@/lib/runtime-primitives"
+import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
 
 export { edgeToDrawerSwipeDirection }
 export type {
@@ -159,6 +159,8 @@ function wrapOverlayChangeEventDetails(
     },
   }
 }
+
+const branchWarnings = /*#__PURE__*/ new Set<string>()
 
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
@@ -434,8 +436,20 @@ export function useAdaptiveOverlay<
   const [externalBranchDriverCount, setExternalBranchDriverCount] = useState(0)
   const [pendingBranchSwap, setPendingBranchSwap] = useState(false)
   const externalBranchDriven = externalBranchDriverCount > 0
+  const implicitBranches = externalBranchDriven && responsive === undefined
+  const needsSurfaceIdentity =
+    handle !== undefined ||
+    typeof modalProp === "object" ||
+    typeof defaultModalProp === "object"
   const disableInternalSurfaceListeners =
-    externalBranchDriven && responsive === undefined
+    implicitBranches && !needsSurfaceIdentity
+  if (implicitBranches && needsSurfaceIdentity) {
+    warnDevOnce(
+      branchWarnings,
+      nativeSurface,
+      "[systheme] Pass responsive to useAdaptiveOverlay when a handle or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
+    )
+  }
 
   const compiled = compileResponsiveTable<
     TNative | "drawer" | "sheet",
@@ -619,7 +633,6 @@ export function useAdaptiveOverlay<
   const preventUnmountActiveRef = useRef(preventUnmountActive)
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
-  const isSwapActiveRef = useRef(isSwapActive)
 
   const latestCallbacksRef = useRef({
     onOpenChange: onOpenChangeProp,
@@ -635,7 +648,6 @@ export function useAdaptiveOverlay<
     activeHostGenRef.current = hostGeneration
     transitionGenRef.current = transitionGeneration
     effectiveOpenRef.current = effectiveOpen
-    isSwapActiveRef.current = isSwapActive
     preventUnmountActiveRef.current = preventUnmountActive
     if (effectiveOpen) {
       pendingSynthesizedCloseGenRef.current = null
@@ -700,9 +712,9 @@ export function useAdaptiveOverlay<
   }, [])
 
   const requestBranchSwap = useCallback(() => {
-    if (isSwapActiveRef.current) {
-      setPendingBranchSwap(true)
-    }
+    // The branch requests a swap in its layout effect before the parent's
+    // effect has observed a simultaneous controlled opening.
+    setPendingBranchSwap(true)
   }, [])
 
   // Post-commit close completion synthesis when a mid-exit swap unmounts the departing host.

@@ -47,6 +47,7 @@ import {
 } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 async function sleep(ms: number): Promise<void> {
@@ -1017,6 +1018,128 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       expect(consoleErrors).toEqual([])
     } finally {
       errSpy.mockRestore()
+    }
+  })
+
+  it.each([true, false])(
+    "matches modal isolation and detached Surface metadata, explicit map %s",
+    async (explicit) => {
+      await page.viewport(1440, 800)
+      const handle = createAdaptiveOverlayHandle()
+      function ModalHarness() {
+        const o = useAdaptiveOverlay({
+          handle,
+          defaultOpen: true,
+          responsive: explicit
+            ? { base: "drawer-left", md: "dialog" }
+            : undefined,
+          modal: { drawer: true, dialog: false },
+        })
+        return (
+          <>
+            <button
+              data-testid="outside"
+              data-surface={o.surface}
+              data-edge={o.edge}
+              data-modal={String(o.modal)}
+            >
+              Outside
+            </button>
+            <Adaptive
+              overlay={o}
+              base={
+                <Drawer {...o.root} swipeDirection={o.drawerSwipeDirection}>
+                  <DrawerContent {...o.content}>
+                    <DrawerTitle>Narrow</DrawerTitle>
+                    <DrawerDescription>Settings</DrawerDescription>
+                  </DrawerContent>
+                </Drawer>
+              }
+              md={
+                <Dialog {...o.root}>
+                  <DialogContent {...o.content}>
+                    <DialogTitle>Wide</DialogTitle>
+                    <DialogDescription>Settings</DialogDescription>
+                  </DialogContent>
+                </Dialog>
+              }
+            />
+          </>
+        )
+      }
+      await render(
+        <StrictMode>
+          <ModalHarness />
+        </StrictMode>,
+      )
+      const outside = page.getByTestId("outside").element()
+      for (const width of [1440, 390, 1440, 390]) {
+        await page.viewport(width, 800)
+        const narrow = width < 768
+        const surface = narrow ? "drawer" : "dialog"
+        const edge = narrow ? (explicit ? "left" : "bottom") : null
+        await expect
+          .element(
+            page.getByRole("dialog", { name: narrow ? "Narrow" : "Wide" }),
+          )
+          .toBeVisible()
+        await waitForFrames()
+        expect(outside).toHaveAttribute("data-surface", surface)
+        expect(outside.getAttribute("data-edge")).toBe(edge)
+        expect(outside).toHaveAttribute("data-modal", String(narrow))
+        expect(handle.getSurfaceSnapshot()).toEqual({
+          activeSurface: surface,
+          activeEdge: edge,
+        })
+        expect(Boolean(outside.closest('[inert], [aria-hidden="true"]'))).toBe(
+          narrow,
+        )
+      }
+    },
+  )
+
+  it("opens on the incoming branch when the breakpoint opens a controlled overlay", async () => {
+    await page.viewport(390, 800)
+    function OpenAtDesktop() {
+      const open = useBreakpointValue({ base: false, md: true })
+      const o = useAdaptiveOverlay({ open })
+      return (
+        <Adaptive
+          overlay={o}
+          base={
+            <Drawer {...o.root}>
+              <DrawerContent {...o.content}>
+                <DrawerTitle>Narrow</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <Dialog {...o.root}>
+              <DialogContent {...o.content}>
+                <DialogTitle>Wide</DialogTitle>
+                <DialogDescription>Settings</DialogDescription>
+              </DialogContent>
+            </Dialog>
+          }
+        />
+      )
+    }
+    await render(
+      <StrictMode>
+        <OpenAtDesktop />
+      </StrictMode>,
+    )
+    for (const width of [1440, 390, 1440]) {
+      await page.viewport(width, 800)
+      await waitForFrames(3)
+      if (width > 768) {
+        expect(
+          page.getByRole("dialog", { name: "Wide" }).query(),
+        ).not.toBeNull()
+      } else {
+        await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+      }
     }
   })
 
