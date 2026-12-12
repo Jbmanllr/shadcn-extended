@@ -646,3 +646,64 @@ it("defers a sensitive embedded document until close and forgets the pending req
     ),
   ).toBeNull()
 })
+
+it.each(["veto", "ignore", "accept"])(
+  "keeps the active branch usable until removal is accepted at a fixed width (%s)",
+  async (decision) => {
+    const requested = vi.fn()
+    const closed = vi.fn()
+    function Host({ available }: { available: boolean }) {
+      const o = useAdaptiveOverlay({
+        defaultOpen: true,
+        open: decision === "ignore" ? true : undefined,
+        onOpenChange(next, details) {
+          requested(next)
+          if (decision === "veto") details.cancel()
+        },
+        onOpenChangeComplete(next) {
+          if (!next) closed()
+        },
+      })
+      return (
+        <Adaptive
+          overlay={o}
+          base={
+            available ? (
+              <Dialog {...o.root}>
+                <DialogContent {...o.content}>
+                  <DialogTitle>Editor</DialogTitle>
+                  <DialogDescription>Settings</DialogDescription>
+                  <input aria-label="Owner" />
+                </DialogContent>
+              </Dialog>
+            ) : null
+          }
+        />
+      )
+    }
+    const app = (available: boolean) => (
+      <StrictMode>
+        <Host available={available} />
+      </StrictMode>
+    )
+    const screen = await render(app(true))
+    const owner = page.getByRole("textbox", { name: "Owner" })
+    await owner.fill("Ada")
+    await screen.rerender(app(false))
+    await expect.poll(() => requested.mock.calls).toEqual([[false]])
+    if (decision === "accept") {
+      await expect
+        .poll(() => closed.mock.calls.length, { timeout: 1000 })
+        .toBe(1)
+      expect(owner.query()).toBeNull()
+    } else {
+      await expect.element(owner, { timeout: 1000 }).toHaveValue("Ada")
+      await owner.fill("Lynn")
+      expect(closed).not.toHaveBeenCalled()
+    }
+    await screen.rerender(app(true))
+    expect(requested).toHaveBeenCalledTimes(1)
+    if (decision === "accept") expect(owner.query()).toBeNull()
+    else await expect.element(owner).toHaveValue("Lynn")
+  },
+)

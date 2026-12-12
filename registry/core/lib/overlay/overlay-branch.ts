@@ -77,24 +77,31 @@ function OverlayBranch({
   requestSwap,
   pointer,
 }: BranchProps & { pointer?: "fine" | "coarse" }): ReactNode {
-  const [held, setHeld] = useState({ tier, pointer, hostGeneration })
   const target = resolve(branches, { tier, pointer })
+  const [held, setHeld] = useState({
+    tier,
+    pointer,
+    hostGeneration,
+    node: target,
+  })
   const available = target !== null
   useIsomorphicLayoutEffect(() => register(available), [available, register])
 
   const changed = held.tier !== tier || held.pointer !== pointer
-  const current = resolve(branches, held)
+  // A consumer can remove the active prop without crossing a breakpoint.
+  // Retain its last element until the controller accepts the withdrawal.
+  const current = resolve(branches, held) ?? held.node
   const canSwitch =
     !withdrawing &&
     (!active || target === current || held.hostGeneration !== hostGeneration)
-  if (canSwitch && (changed || held.hostGeneration !== hostGeneration)) {
-    setHeld({ tier, pointer, hostGeneration })
+  if (
+    canSwitch &&
+    (changed || held.hostGeneration !== hostGeneration || held.node !== target)
+  ) {
+    setHeld({ tier, pointer, hostGeneration, node: target })
   }
   const pending =
-    changed &&
-    active &&
-    target !== current &&
-    held.hostGeneration === hostGeneration
+    active && target !== current && held.hostGeneration === hostGeneration
   useIsomorphicLayoutEffect(() => {
     if (pending) return requestSwap()
   }, [pending, requestSwap])
