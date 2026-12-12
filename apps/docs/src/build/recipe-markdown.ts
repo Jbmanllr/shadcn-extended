@@ -23,6 +23,7 @@ export async function renderRecipeMarkdown(
     `../recipes/examples/${recipe.slug}.tsx`,
     import.meta.url,
   )
+  const { text, prerequisite } = recipeSetup(recipe)
   const source = await readFile(file, "utf8")
   const parts = recipeParts(recipe).map(
     (part) => `[${part.title}](${config.siteUrl}${part.href})`,
@@ -33,7 +34,10 @@ export async function renderRecipeMarkdown(
     recipe.description,
     recipe.instructions,
     "## Install dependencies",
-    recipeSetup,
+    text,
+    ...(prerequisite
+      ? [`[${prerequisite.text}](${config.siteUrl}${prerequisite.href})`]
+      : []),
     `\`\`\`bash\n${recipeCommand(recipe, "pnpm", config)}\n\`\`\``,
     parts.join(", "),
     "## Copy recipe",

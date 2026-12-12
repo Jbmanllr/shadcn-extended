@@ -139,7 +139,31 @@ For lightweight, stateless visual chrome where hiding a few inert DOM nodes intr
 
 ## Standalone `@systheme/time` Package
 
-Time, time-range, and date-time pickers depend on `@systheme/time` automatically when installed via `shadcn add`. To adopt the pure TypeScript **Wall Time**, **Time Range**, **Hour Cycle**, or **DST Disambiguation** engines directly in any TypeScript or React Server Component project:
+The three time pickers request `@systheme/time@^0.1.0` through `shadcn add`. During the preview this package is available from the Systheme repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
+
+If your team already serves this package, point the `@systheme` npm scope at your registry. For a local pnpm workspace you can use the matching source release.
+
+1. In a checkout of [Systheme](https://github.com/Jbmanllr/shadcn-extended), run `pnpm install --frozen-lockfile` and then `pnpm --filter @systheme/time pack --pack-destination /path/to/workspace`. The pack step compiles the package.
+2. In your workspace root, unpack the archive into an empty package directory.
+
+```bash
+mkdir -p packages/time
+tar -xzf systheme-time-0.1.0.tgz -C packages/time --strip-components=1
+```
+
+3. Include the package alongside your app in `pnpm-workspace.yaml`. Merge these settings with any existing entries and replace `app` with your app directory.
+
+```yaml
+packages:
+  - app
+  - packages/time
+linkWorkspacePackages: true
+preferWorkspacePackages: true
+```
+
+4. Run the recipe command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @systheme/time`.
+
+With the package configured, you can also install the **Wall Time**, **Time Range**, **Hour Cycle**, and **DST Disambiguation** helpers directly.
 
 <InstallTabs package="@systheme/time" />
 

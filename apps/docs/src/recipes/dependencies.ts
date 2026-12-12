@@ -58,7 +58,33 @@ export function recipeCommand(
   return formatDlxCommand(pm, `shadcn@latest add ${targets.join(" ")}`)
 }
 
-export const recipeSetup =
-  "Start in a shadcn Base UI project with the default @/ aliases. Drawer Keyboard Shell and Alert Drawer include their required styles through the CLI. Run this command once."
+export function recipeSetup(recipe: Recipe) {
+  const localTime = recipe.dependencies.some((name) => {
+    const item = UNIFIED_COMPONENT_MAP.get(name)
+    return (
+      item?.source === "extended" &&
+      item.entry.npmDependencies.some((specifier) =>
+        specifier.startsWith("@systheme/time@"),
+      )
+    )
+  })
+  const needsStyles = recipe.dependencies.some(
+    (name) => name === "drawer-keyboard-shell" || name === "alert-drawer",
+  )
+  return {
+    text:
+      "Start in a shadcn Base UI project with the default @/ aliases. " +
+      (needsStyles
+        ? "The CLI includes the required styles. Run this command once."
+        : "The adaptive-overlay-css style is optional."),
+    prerequisite: localTime
+      ? {
+          text: "The picker requires @systheme/time. Configure the local package before running the command during the preview.",
+          href: "/docs/guides/installation#standalone-systhemetime-package",
+        }
+      : undefined,
+  }
+}
+
 export const directComposition =
   "To use the stock parts directly, move the imports and function body into your own component. Keep the hooks above the changing surfaces and the shared content inside each host."

@@ -109,3 +109,21 @@ it("lists every local import of each standalone recipe and resolves it to a real
     expect(new Set(recipe.dependencies).size).toBe(recipe.dependencies.length)
   }
 })
+
+it("points to local package setup only when an installed picker depends on the preview package", async () => {
+  const { recipes } = await import("../../../src/recipes/catalog")
+  const { renderRecipeMarkdown } =
+    await import("../../../src/build/recipe-markdown")
+  const dependent = ["choose-time", "schedule-window", "schedule-meeting"]
+  for (const recipe of recipes) {
+    const markdown = await renderRecipeMarkdown(recipe)
+    const setup =
+      markdown.split("## Install dependencies")[1]?.split("```bash")[0] ?? ""
+    expect(
+      setup.includes(
+        "/docs/guides/installation#standalone-systhemetime-package",
+      ),
+      recipe.slug,
+    ).toBe(dependent.includes(recipe.slug))
+  }
+})
