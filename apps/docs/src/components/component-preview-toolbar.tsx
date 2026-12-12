@@ -128,41 +128,42 @@ export function ComponentPreviewToolbar({
     >
       {/* Row 1 (Mobile) / Left cluster (Desktop): View toggle + live telemetry + zoom + Open in new tab */}
       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start">
-        <div
-          role="group"
-          aria-label="Preview view"
-          className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
-        >
-          <button
-            type="button"
-            aria-pressed={view === "preview"}
-            onClick={() => onViewChange("preview")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
-              view === "preview"
-                ? "bg-muted text-foreground shadow-2xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+        {hasCode && (
+          <div
+            role="group"
+            aria-label="Preview view"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
           >
-            <EyeIcon aria-hidden="true" className="size-3.5" />
-            <span>Preview</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "code"}
-            disabled={!hasCode}
-            onClick={() => onViewChange("code")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45",
-              view === "code"
-                ? "bg-muted text-foreground shadow-2xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Code2Icon aria-hidden="true" className="size-3.5" />
-            <span>Code</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              aria-pressed={view === "preview"}
+              onClick={() => onViewChange("preview")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                view === "preview"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <EyeIcon aria-hidden="true" className="size-3.5" />
+              <span>Preview</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "code"}
+              onClick={() => onViewChange("code")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45",
+                view === "code"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Code2Icon aria-hidden="true" className="size-3.5" />
+              <span>Code</span>
+            </button>
+          </div>
+        )}
 
         <div className="flex min-w-0 items-center gap-1.5">
           <span

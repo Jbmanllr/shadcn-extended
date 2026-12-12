@@ -2,6 +2,11 @@ import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 import {
+  defaultStudioPreset,
+  studioPresetNames,
+  type StudioPresetId,
+} from "../../lib/studio-presets"
+import {
   BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
@@ -976,9 +981,8 @@ const NATIVE_IMMEDIATE_POPOVER: BuilderContainerAssignment = Object.freeze({
 })
 
 function definePreset(
-  id: string,
-  label: string,
-  category: Exclude<BuilderPresetCategory, "all">,
+  id: StudioPresetId,
+  category: BuilderPresetCategory,
   summary: string,
   baseContainer: BuilderContainerAssignment,
   baseContent: BuilderContentId | BuilderContentAssignment,
@@ -993,7 +997,7 @@ function definePreset(
       : baseContent
   return Object.freeze({
     id,
-    label,
+    label: studioPresetNames[id],
     category,
     summary,
     config: {
@@ -1011,7 +1015,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
   Object.freeze([
     definePreset(
       "drawer-dialog",
-      "Drawer → Dialog",
       "overlays",
       "Bottom Drawer on phones, centered Dialog from md.",
       DEFAULT_DRAWER,
@@ -1020,25 +1023,22 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "drawer-sheet-dialog",
-      "Drawer → Sheet → Dialog",
       "overlays",
-      "3-way progressive overlay: bottom Drawer, right Sheet, Dialog.",
+      "Edit a project in a bottom Drawer, a right Sheet from 640 px or a Dialog from 1024 px.",
       DEFAULT_DRAWER,
       "form",
       { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "drilldown-drawer-sheet-dialog",
-      "Drilldown (Drawer → Sheet → Dialog)",
       "overlays",
-      "Multi-view useDrilldown() stack preserved across bottom Drawer, right Sheet, and Dialog.",
+      "Explore nested settings and keep your place as the panel changes.",
       DEFAULT_DRAWER,
       "drilldown",
       { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "drawer-popover",
-      "Drawer → Popover",
       "overlays",
       "Bottom Drawer on phones, trigger-anchored Popover from md.",
       DEFAULT_DRAWER,
@@ -1047,7 +1047,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "accordion-tabs",
-      "Accordion → Tabs",
       "layout",
       "Synced stock Accordion on mobile, stock Tabs from md.",
       DEFAULT_INLINE,
@@ -1056,9 +1055,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "cards-table-split",
-      "Cards → Table → Split",
       "layout",
-      "Pure stateless layout switching in document flow (0 B overlay).",
+      "Show cards on phones, a table on tablets and a split view on wide screens.",
       DEFAULT_INLINE,
       "card-list",
       {
@@ -1068,7 +1066,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "alert-drawer-dialog",
-      "AlertDrawer → AlertDialog",
       "overlays",
       "Non-dismissible mobile AlertDrawer to desktop AlertDialog.",
       { id: "alert-drawer", edge: "bottom" },
@@ -1077,7 +1074,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-dropdown",
-      "MenuList → Dropdown",
       "menus-nav",
       "Shared MenuList in mobile Drawer adapting to stock DropdownMenu.",
       DEFAULT_DRAWER,
@@ -1086,7 +1082,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-context",
-      "MenuList → ContextMenu",
       "menus-nav",
       "Touch Drawer MenuList adapting to right-click ContextMenu from md.",
       DEFAULT_DRAWER,
@@ -1095,7 +1090,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-menubar",
-      "MenuList → Menubar",
       "menus-nav",
       "Mobile Drawer MenuList adapting to desktop Menubar from md.",
       DEFAULT_DRAWER,
@@ -1104,7 +1098,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "nav-list-navigation",
-      "NavList → NavigationMenu",
       "menus-nav",
       "Polymorphic NavList in mobile Drawer adapting to desktop NavigationMenu.",
       DEFAULT_DRAWER,
@@ -1113,7 +1106,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "action-bar-drawer",
-      "Drawer → ActionBar",
       "menus-nav",
       "Bulk selection Drawer on mobile adapting to floating ActionBar on desktop.",
       DEFAULT_DRAWER,
@@ -1122,7 +1114,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "navbar-scroll-progress",
-      "Navbar → ScrollProgress",
       "menus-nav",
       "Scroll-reactive Navbar preview adapting to synchronized ScrollProgress on wide viewports.",
       DEFAULT_INLINE,
@@ -1131,9 +1122,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "breadcrumb-collapse",
-      "Breadcrumb Collapse (Drawer → Dropdown)",
       "menus-nav",
-      "Stock Breadcrumb + useBreadcrumbCollapse: … opens bottom Drawer on mobile, DropdownMenu on md, expands fully inline on lg.",
+      "Open collapsed links in a Drawer or a Dropdown Menu. See all links on wide screens.",
       DEFAULT_DRAWER,
       "breadcrumb",
       {
@@ -1143,16 +1133,14 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "command-palette",
-      "Command Palette (KB Drawer → Dialog)",
       "overlays",
-      "Virtual-keyboard safe DrawerKeyboardShell hosting CommandPanel to desktop Dialog.",
+      "Find commands in a keyboard-aware Drawer or a Dialog.",
       DEFAULT_DRAWER_KB,
       "command-panel",
       { md: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "date-picker-staged",
-      "Date Picker (Staged)",
       "pickers",
       "Staged Calendar (Apply/Cancel) in mobile Drawer adapting to immediate desktop Popover.",
       STAGED_DRAWER,
@@ -1161,7 +1149,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "date-time-picker",
-      "DateTimePicker (Staged)",
       "pickers",
       "Staged DateTimePicker in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1169,8 +1156,15 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
       { md: { container: NATIVE_IMMEDIATE_POPOVER } },
     ),
     definePreset(
+      "time-picker",
+      "pickers",
+      "Apply a time in a Drawer or pick it immediately in a Popover from 768 px.",
+      STAGED_DRAWER,
+      "time-picker",
+      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+    ),
+    definePreset(
       "time-range-picker",
-      "TimeRangePicker (Staged)",
       "pickers",
       "Staged TimeRangePicker in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1179,7 +1173,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "faceted-filter-staged",
-      "FacetedFilter (Staged)",
       "pickers",
       "Staged FacetedFilter in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1188,7 +1181,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "combobox-inline-popup",
-      "Combobox Inline → Popup",
       "pickers",
       "Staged inline Combobox in DrawerKeyboardShell adapting to immediate desktop Combobox popup.",
       STAGED_DRAWER_KB,
@@ -1197,9 +1189,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "by-input-capability",
-      "ByInput (Fine ↔ Coarse)",
       "layout",
-      "Pointer-aware fine vs coarse branching driven by Input Capability override.",
+      "Try a fine or coarse pointer in the preview options.",
       DEFAULT_INLINE,
       "by-input",
       {},
@@ -1207,7 +1198,11 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
   ])
 
-export const INITIAL_ADAPTIVE_BUILDER_CONFIG: AdaptiveBuilderConfig =
-  ADAPTIVE_BUILDER_PRESETS[1]!.config
+export function getStudioPreset(id: StudioPresetId) {
+  return ADAPTIVE_BUILDER_PRESETS.find((preset) => preset.id === id)!
+}
+
+export const INITIAL_ADAPTIVE_BUILDER_CONFIG =
+  getStudioPreset(defaultStudioPreset).config
 
 export { generateAdaptiveRuntimeCode } from "./adaptive-builder-codegen"

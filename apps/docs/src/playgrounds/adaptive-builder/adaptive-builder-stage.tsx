@@ -116,10 +116,7 @@ import {
   BUILDER_CONTENT_BY_ID,
   BUILDER_OVERRIDE_BREAKPOINTS,
   buildSimulatedBreakpoints,
-  configUsesDrilldown,
   configUsesOverlay,
-  configUsesSelection,
-  configUsesStagedValue,
   edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
@@ -1217,19 +1214,6 @@ function AdaptiveBuilderInnerStage({
           : renderTierPair(tier.effectivePair, stageCtx)
     }
   }
-  const drilldownPair =
-    activePair !== null && pairUsesDrilldown(activePair)
-      ? activePair
-      : (BUILDER_BREAKPOINTS.map((bp) => resolved[bp].effectivePair).find(
-          (pair): pair is EffectiveBuilderPair =>
-            pair !== null && pairUsesDrilldown(pair),
-        ) ?? null)
-  const activeDrilldownStatus =
-    drilldownPair?.content.id === "menu-list"
-      ? menuDrilldown
-      : drilldownPair?.content.id === "nav-list"
-        ? navDrilldown
-        : drilldown
   const stagedContentId =
     activePair !== null && externalStagedContentIds.has(activePair.content.id)
       ? activePair.content.id
@@ -1238,19 +1222,6 @@ function AdaptiveBuilderInnerStage({
     stagedContentId !== null
       ? getStagedSummaryForContent(stagedContentId, staged)
       : null
-
-  const visibleStatusChips = [
-    syncOverlay ? `overlay.open: ${String(overlay.open)}` : null,
-    configUsesDrilldown(config)
-      ? `drilldown: ${activeDrilldownStatus.currentView} (depth ${activeDrilldownStatus.depth})`
-      : null,
-    configUsesStagedValue(config) && stagedSummary !== null
-      ? `staged: ${stagedSummary.isDirty ? "dirty draft" : "synced"} (${stagedSummary.committedLabel})`
-      : null,
-    configUsesSelection(config)
-      ? `section.value: "${String(section.value)}"`
-      : null,
-  ].filter((chip): chip is string => chip !== null)
 
   return (
     <div
@@ -1285,18 +1256,12 @@ function AdaptiveBuilderInnerStage({
           <code className="font-mono text-foreground">{liveBreakpoint}</code>
         </div>
       ) : null}
-      {visibleStatusChips.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-          {visibleStatusChips.map((chip) => (
-            <span
-              key={chip}
-              className="rounded-md border border-border bg-background px-2 py-0.5 font-mono"
-            >
-              {chip}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {stagedSummary && (
+        <p className="text-sm text-foreground/75">
+          {stagedSummary.isDirty ? "Edits pending. " : ""}Saved value ·{" "}
+          {stagedSummary.committedLabel}
+        </p>
+      )}
     </div>
   )
 }

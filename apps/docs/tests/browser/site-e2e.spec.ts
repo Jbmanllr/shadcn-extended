@@ -2,6 +2,7 @@ import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
+  checkStudioEntry,
   checkStudioForm,
   checkStudioSelect,
   checkStudioMenubar,
@@ -44,6 +45,10 @@ afterAll(async () => {
 })
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
+  it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
+    await checkStudioEntry(browser, baseUrl)
+  })
+
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)
   })
