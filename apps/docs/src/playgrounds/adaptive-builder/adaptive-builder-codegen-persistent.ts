@@ -210,6 +210,9 @@ export function renderPersistentHostReturnLines(
   const selectBinding = deps.resolveSelectBinding(
     firstNativePair ?? transitionTiers[0]!.effectivePair!,
   )
+  const rootOptions = firstNativePair?.staged
+    ? '{ onOpenChange(open, details) { if (!open && details.reason === "item-press") details.cancel() } }'
+    : ""
   const nativeAdaptive = buildBranchBlock((tier) => {
     const pair = tier.effectivePair
     if (pair === null || !pair.usesNativePopup) return ["null"]
@@ -231,8 +234,8 @@ export function renderPersistentHostReturnLines(
 
   return [
     "    <>",
-    `      <Select {...overlay.getNativeRootProps()} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${selectBinding.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${selectBinding.onChangeExpr}(next) }}>`,
-    '        <SelectTrigger className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
+    `      <Select {...overlay.getNativeRootProps(${rootOptions})} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${selectBinding.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${selectBinding.onChangeExpr}(next) }}>`,
+    '        <SelectTrigger aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
     ...nativeAdaptive,
     "      </Select>",
     ...adaptedOverlay,

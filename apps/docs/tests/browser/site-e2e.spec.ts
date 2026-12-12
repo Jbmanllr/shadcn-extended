@@ -1,6 +1,7 @@
 import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import { checkStudioSelect } from "./adaptive-studio"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
@@ -39,6 +40,10 @@ afterAll(async () => {
 })
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
+  it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
+    await checkStudioSelect(browser, baseUrl)
+  })
+
   it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and 5-style switcher", async () => {
     const session = await createMonitoredPage(browser)
     try {

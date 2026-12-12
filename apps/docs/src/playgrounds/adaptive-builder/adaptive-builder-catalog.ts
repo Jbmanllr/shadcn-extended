@@ -1,6 +1,14 @@
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
+export const FRAMEWORK_OPTIONS: readonly string[] = [
+  "React Router",
+  "Next.js",
+  "TanStack Start",
+  "Astro",
+  "Vite SPA",
+] as const
+
 export const BUILDER_BREAKPOINTS = [
   "base",
   "sm",

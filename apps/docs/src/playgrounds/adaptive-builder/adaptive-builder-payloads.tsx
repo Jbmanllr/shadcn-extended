@@ -89,11 +89,13 @@ import {
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
-import type { EffectiveBuilderPair } from "./adaptive-builder-model"
+import {
+  FRAMEWORK_OPTIONS,
+  type EffectiveBuilderPair,
+} from "./adaptive-builder-model"
 
 import {
   COMMAND_ITEMS,
-  FRAMEWORK_OPTIONS,
   FACET_ITEMS,
   STUDIO_BREADCRUMB_ITEMS,
   STUDIO_TIME_ZONE,

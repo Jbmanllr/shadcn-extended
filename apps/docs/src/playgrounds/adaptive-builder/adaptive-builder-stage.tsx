@@ -130,13 +130,13 @@ import {
   type AdaptiveBuilderConfig,
   type BuilderContainerId,
   type BuilderContentId,
+  FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 import {
   BreakpointSwapper,
-  FRAMEWORK_OPTIONS,
   FRAMEWORK_SELECT_ITEMS,
   getContentHeaderCopy,
   getStagedSummaryForContent,

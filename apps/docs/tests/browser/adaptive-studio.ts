@@ -1,0 +1,117 @@
+import type { Browser, FrameLocator, Page } from "playwright"
+import { expect } from "vitest"
+
+import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
+import { createMonitoredPage, waitForPreviewReady } from "./e2e-helpers"
+
+async function copyExample(page: Page) {
+  await page.getByRole("button", { name: "Copy TSX", exact: true }).click()
+  const tsx = await page.evaluate(() => navigator.clipboard.readText())
+  const bundle = await bundleFixture(
+    tsx +
+      '\nimport {createRoot} from "react-dom/client"\ncreateRoot(document.getElementById("root")).render(<AdaptiveExample />)',
+    { includeReact: true },
+  )
+  const example = await page.context().newPage()
+  example.on("pageerror", (error) => console.error(error.message))
+  example.setDefaultTimeout(5000)
+  await example.setContent('<main id="root"></main>')
+  await example.addScriptTag({ type: "module", content: bundle.code })
+  return example
+}
+
+async function pick(page: Page, group: string, name: string) {
+  await page
+    .getByRole("group", { name: group, exact: true })
+    .getByRole("combobox")
+    .click()
+  await page.getByRole("option", { name, exact: true }).click()
+}
+
+async function checkSelection(scope: FrameLocator | Page, staged: boolean) {
+  const trigger = scope.getByRole("combobox")
+  await trigger.waitFor()
+  await expect.poll(() => trigger.textContent()).toContain("React Router")
+  const choices = staged
+    ? ([
+        ["Astro", "Apply"],
+        ["Next.js", "Cancel"],
+        ["Vite SPA", "Escape"],
+      ] as const)
+    : ([["Astro", "Immediate"]] as const)
+  for (const [name, action] of choices) {
+    await trigger.click()
+    const option = scope.getByRole("option", { name, exact: true })
+    await option.click()
+    if (staged) {
+      await scope.getByRole("button", { name: "Apply" }).waitFor()
+      if (action === "Escape") await option.press("Escape")
+      else await scope.getByRole("button", { name: action }).click()
+    }
+    await option.waitFor({ state: "hidden" })
+    await expect.poll(() => trigger.textContent()).toContain("Astro")
+    await trigger.click()
+    const selected = scope.getByRole("option", {
+      name: "Astro",
+      selected: true,
+    })
+    await selected.waitFor()
+    await selected.press("Escape")
+    await selected.waitFor({ state: "hidden" })
+  }
+  if (!staged) {
+    await trigger.click()
+    const original = scope.getByRole("option", { name: "React Router" })
+    await original.click()
+    await original.waitFor({ state: "hidden" })
+  }
+}
+
+async function openStudio(browser: Browser, baseUrl: string) {
+  const session = await createMonitoredPage(browser, {
+    grantClipboard: true,
+    viewport: { width: 1540, height: 1280 },
+  })
+  const { page } = session
+  page.setDefaultTimeout(6500)
+  await page.goto(baseUrl + "/playgrounds/adaptive", {
+    waitUntil: "networkidle",
+    timeout: 25000,
+  })
+  const preview = page.locator('[data-slot="component-preview"]')
+  session.assertZeroErrors("Studio")
+  await waitForPreviewReady(preview)
+  const frame = page.frameLocator(
+    'iframe[data-slot="component-preview-iframe"]',
+  )
+  return { session, preview, page, frame }
+}
+
+export async function checkStudioSelect(browser: Browser, baseUrl: string) {
+  const { session, preview, page, frame } = await openStudio(browser, baseUrl)
+  try {
+    await page
+      .getByRole("button", { name: "Drawer → Popover", exact: true })
+      .click()
+    await pick(page, "Content controls at base", "Select")
+    await preview.locator('[data-breakpoint-preset="md"]').click()
+    for (const staged of [false, true]) {
+      if (staged) {
+        await page
+          .getByRole("button", { name: /Popover settings at md/ })
+          .click()
+        await page.getByRole("switch", { name: /Staged draft/ }).click()
+        await page.keyboard.press("Escape")
+      }
+      const example = await copyExample(page)
+      await example.setViewportSize({ width: 800, height: 844 })
+      await checkSelection(example, staged)
+      await example.close()
+      await page.bringToFront()
+      await checkSelection(frame, staged)
+    }
+    session.assertZeroErrors("Studio Select")
+  } finally {
+    await session.close()
+  }
+}

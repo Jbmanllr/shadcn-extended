@@ -64,6 +64,7 @@ import type { TimeValue } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_CONTENT_BY_ID,
+  FRAMEWORK_OPTIONS,
   type BuilderContentId,
 } from "./adaptive-builder-model"
 
@@ -110,14 +111,6 @@ export const COMMAND_ITEMS: readonly CommandActionItem[] = [
   { value: "invite-member", label: "Invite team member", hint: "Team" },
   { value: "switch-theme", label: "Toggle color theme", hint: "UI" },
   { value: "export-tokens", label: "Export design tokens", hint: "Build" },
-] as const
-
-export const FRAMEWORK_OPTIONS: readonly string[] = [
-  "React Router",
-  "Next.js",
-  "TanStack Start",
-  "Astro",
-  "Vite SPA",
 ] as const
 
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =

@@ -6,6 +6,7 @@ import {
 } from "./adaptive-builder-codegen-persistent"
 import {
   BUILDER_BREAKPOINTS,
+  FRAMEWORK_OPTIONS,
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
   edgeToSwipeDirection,
@@ -1451,9 +1452,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     )
   }
   if (has("frameworks")) {
-    out.push(
-      '  const FRAMEWORK_OPTIONS = ["React Router", "Next.js", "TanStack Start", "Astro"]',
-    )
+    out.push(`  const FRAMEWORK_OPTIONS = ${JSON.stringify(FRAMEWORK_OPTIONS)}`)
   }
   if (has("scroll-ref")) {
     ctx.imports.add("react", "useRef")
