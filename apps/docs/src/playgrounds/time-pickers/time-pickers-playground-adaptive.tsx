@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card"
 import {
   DateTimePicker,
+  useDateTimePicker,
   DateTimePickerCalendar,
   DateTimePickerNow,
   DateTimePickerPanel,
@@ -54,6 +55,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   TimePicker,
+  useTimePicker,
   TimePickerColumns,
   TimePickerInput,
   TimePickerList,
@@ -65,6 +67,7 @@ import {
 } from "@/components/ui/time-picker"
 import {
   TimeRangePicker,
+  useTimeRangePicker,
   TimeRangePickerColumns,
   TimeRangePickerDuration,
   TimeRangePickerDurationPreset,
@@ -84,7 +87,6 @@ import {
   useAdaptiveOverlay,
   type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
-import { useStagedValue } from "@/hooks/use-staged-value"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   getWallDateTimeParts,
@@ -97,7 +99,7 @@ import {
   type TimeHourCycle,
   type TimeValue,
 } from "@systheme/time/format"
-import type { CompleteTimeRange } from "@systheme/time/range"
+import type { CompleteTimeRange, TimeRangeValue } from "@systheme/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 import { DateTimeDstInspector } from "./time-pickers-playground-datetime"
@@ -294,35 +296,12 @@ function buildZoneDayInstant(
   return new Date(Date.UTC(day.year, day.month - 1, day.day, hour, minute, 0))
 }
 
-function isRangeEqual(
-  a: CompleteTimeRange | null,
-  b: CompleteTimeRange | null,
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a === null || b === null) {
-    return false
-  }
-  return a.from === b.from && a.to === b.to
-}
-
-function isDateEqual(a: Date | undefined, b: Date | undefined): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a === undefined || b === undefined) {
-    return false
-  }
-  return a.getTime() === b.getTime()
-}
-
 function formatRangeSummary(
-  value: CompleteTimeRange | null,
+  value: TimeRangeValue,
   hourCycle: TimeHourCycle,
   locale: string | undefined,
 ): string {
-  if (value === null) {
+  if (value === null || value.from === null || value.to === null) {
     return "null"
   }
   const fromText = formatDisplayTime(value.from, {
@@ -612,7 +591,27 @@ interface ComposedPickerSharedProps {
   readonly onSurfaceModeChange: (next: AdaptiveSurfaceMode) => void
 }
 
-function ComposedAdaptiveTimePickerCard({
+function ComposedAdaptiveTimePickerCard(props: ComposedPickerSharedProps) {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  return (
+    <TimePicker
+      defaultValue={DEFAULT_ADAPTIVE_TIME}
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      commitMode="staged"
+      hourCycle={props.hourCycle}
+      locale={props.locale}
+      minuteStep={15}
+    >
+      <TimePickerEditor {...props} overlay={overlay} />
+    </TimePicker>
+  )
+}
+
+function TimePickerEditor({
+  overlay,
   drawerEdge,
   timeView,
   hourCycle,
@@ -622,14 +621,10 @@ function ComposedAdaptiveTimePickerCard({
   oskInsetPx,
   onOskChoiceChange,
   onSurfaceModeChange,
-}: ComposedPickerSharedProps) {
-  const staged = useStagedValue<TimeValue>({
-    defaultValue: DEFAULT_ADAPTIVE_TIME,
-  })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
-  const [panelNonce, setPanelNonce] = useState(0)
+}: ComposedPickerSharedProps & {
+  overlay: UseAdaptiveOverlayResult<"popover">
+}) {
+  const { state, actions } = useTimePicker()
 
   const columnsClassName =
     scrollSnap === "proximity"
@@ -640,72 +635,44 @@ function ComposedAdaptiveTimePickerCard({
       ? "Pick a time"
       : formatDisplayTime(value, { granularity: "minute", hourCycle, locale })
 
-  const handleClear = () => {
-    staged.setDraft(null)
-    setPanelNonce((n) => n + 1)
-  }
-  const handleReset = () => {
-    staged.setDraft(DEFAULT_ADAPTIVE_TIME)
-    setPanelNonce((n) => n + 1)
-  }
-  const handleCancel = () => {
-    staged.discard()
-    overlay.close()
-  }
-  const handleApply = () => {
-    staged.commit()
-    overlay.close()
-  }
-
   const renderPickerBody = (surfaceLabel: string) => (
-    <TimePicker
-      key={panelNonce}
-      value={staged.draft}
-      onValueChange={staged.setDraft}
-      resetValue={DEFAULT_ADAPTIVE_TIME}
-      hourCycle={hourCycle}
-      locale={locale}
-      minuteStep={15}
-    >
-      <TimePickerPanel className="w-full">
-        <div className="flex flex-col gap-3 p-3">
-          <TimePickerPresets
-            layout="rail"
-            aria-label={`Adaptive Time Picker ${surfaceLabel} presets`}
-          >
-            {ADAPTIVE_TIME_PRESETS.map((preset) => (
-              <TimePickerPreset key={preset} value={preset}>
-                {formatDisplayTime(preset, {
-                  granularity: "minute",
-                  hourCycle,
-                  locale,
-                })}
-              </TimePickerPreset>
-            ))}
-          </TimePickerPresets>
-          <TimePickerInput
-            aria-label={`Adaptive Time Picker ${surfaceLabel} input`}
+    <TimePickerPanel className="w-full">
+      <div className="flex flex-col gap-3 p-3">
+        <TimePickerPresets
+          layout="rail"
+          aria-label={`Adaptive Time Picker ${surfaceLabel} presets`}
+        >
+          {ADAPTIVE_TIME_PRESETS.map((preset) => (
+            <TimePickerPreset key={preset} value={preset}>
+              {formatDisplayTime(preset, {
+                granularity: "minute",
+                hourCycle,
+                locale,
+              })}
+            </TimePickerPreset>
+          ))}
+        </TimePickerPresets>
+        <TimePickerInput
+          data-adaptive-focus="time"
+          aria-label={`Adaptive Time Picker ${surfaceLabel} input`}
+        />
+        {timeView === "columns" ? (
+          <TimePickerColumns className={columnsClassName} />
+        ) : timeView === "list" ? (
+          <TimePickerList
+            aria-label={`Adaptive Time Picker ${surfaceLabel} list`}
           />
-          {timeView === "columns" ? (
-            <TimePickerColumns className={columnsClassName} />
-          ) : timeView === "list" ? (
-            <TimePickerList
-              aria-label={`Adaptive Time Picker ${surfaceLabel} list`}
-            />
-          ) : (
-            <TimePickerSlots className="grid-cols-3 sm:grid-cols-4" />
-          )}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <TimePickerNow />
-            <Badge variant="secondary">
-              <span className="tabular-nums">
-                Draft: {staged.draft ?? "null"}
-              </span>
-            </Badge>
-          </div>
+        ) : (
+          <TimePickerSlots className="grid-cols-3 sm:grid-cols-4" />
+        )}
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <TimePickerNow />
+          <Badge variant="secondary">
+            <span className="tabular-nums">Draft: {state.value ?? "null"}</span>
+          </Badge>
         </div>
-      </TimePickerPanel>
-    </TimePicker>
+      </div>
+    </TimePickerPanel>
   )
 
   const trigger = (
@@ -716,7 +683,9 @@ function ComposedAdaptiveTimePickerCard({
       className="w-full justify-start"
     >
       <ClockIcon data-icon="inline-start" aria-hidden="true" />
-      <span className="tabular-nums">{formatTimeLabel(staged.committed)}</span>
+      <span className="tabular-nums">
+        {formatTimeLabel(state.committedValue)}
+      </span>
     </Button>
   )
 
@@ -753,28 +722,50 @@ function ComposedAdaptiveTimePickerCard({
         trigger={trigger}
         onOskChoiceChange={onOskChoiceChange}
         onSurfaceModeChange={onSurfaceModeChange}
-        onClear={handleClear}
-        onReset={handleReset}
-        onCancel={handleCancel}
-        onApply={handleApply}
+        onClear={actions.clear}
+        onReset={actions.reset}
+        onCancel={actions.cancel}
+        onApply={actions.commit}
         renderBody={renderPickerBody}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Badge variant="secondary" data-testid="adaptive-time-picker-committed">
           <span className="tabular-nums">
-            Committed: {staged.committed ?? "null"}
+            Committed: {state.committedValue ?? "null"}
           </span>
         </Badge>
         <Badge variant="outline" data-testid="adaptive-time-picker-draft">
-          <span className="tabular-nums">Draft: {staged.draft ?? "null"}</span>
+          <span className="tabular-nums">Draft: {state.value ?? "null"}</span>
         </Badge>
       </div>
     </div>
   )
 }
 
-function ComposedAdaptiveTimeRangePickerCard({
+function ComposedAdaptiveTimeRangePickerCard(props: ComposedPickerSharedProps) {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  return (
+    <TimeRangePicker
+      defaultValue={DEFAULT_ADAPTIVE_RANGE}
+      durationPolicy="preserve"
+      allowOvernight
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      commitMode="staged"
+      hourCycle={props.hourCycle}
+      locale={props.locale}
+      minuteStep={15}
+    >
+      <TimeRangePickerEditor {...props} overlay={overlay} />
+    </TimeRangePicker>
+  )
+}
+
+function TimeRangePickerEditor({
+  overlay,
   drawerEdge,
   timeView,
   hourCycle,
@@ -784,15 +775,10 @@ function ComposedAdaptiveTimeRangePickerCard({
   oskInsetPx,
   onOskChoiceChange,
   onSurfaceModeChange,
-}: ComposedPickerSharedProps) {
-  const staged = useStagedValue<CompleteTimeRange | null>({
-    defaultValue: DEFAULT_ADAPTIVE_RANGE,
-    isEqual: isRangeEqual,
-  })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
-  const [panelNonce, setPanelNonce] = useState(0)
+}: ComposedPickerSharedProps & {
+  overlay: UseAdaptiveOverlayResult<"popover">
+}) {
+  const { state, actions } = useTimeRangePicker()
 
   const columnsClassName =
     scrollSnap === "proximity"
@@ -801,26 +787,10 @@ function ComposedAdaptiveTimeRangePickerCard({
   const formatBound = (t: string) =>
     formatDisplayTime(t, { granularity: "minute", hourCycle, locale })
 
-  const handleClear = () => {
-    staged.setDraft(null)
-    setPanelNonce((n) => n + 1)
-  }
-  const handleReset = () => {
-    staged.setDraft(DEFAULT_ADAPTIVE_RANGE)
-    setPanelNonce((n) => n + 1)
-  }
-  const handleCancel = () => {
-    staged.discard()
-    overlay.close()
-  }
-  const handleApply = () => {
-    staged.commit()
-    overlay.close()
-  }
-
   const renderBoundView = (bound: "from" | "to", surfaceLabel: string) => (
     <div className="flex flex-col gap-3 pt-2">
       <TimeRangePickerInput
+        data-adaptive-focus={bound}
         bound={bound}
         aria-label={`Adaptive Time Range Picker ${surfaceLabel} ${bound} input`}
       />
@@ -841,66 +811,54 @@ function ComposedAdaptiveTimeRangePickerCard({
   )
 
   const renderPickerBody = (surfaceLabel: string) => (
-    <TimeRangePicker
-      key={panelNonce}
-      value={staged.draft}
-      onValueChange={staged.setDraft}
-      resetValue={DEFAULT_ADAPTIVE_RANGE}
-      hourCycle={hourCycle}
-      locale={locale}
-      minuteStep={15}
-      durationPolicy="preserve"
-      allowOvernight
-    >
-      <TimeRangePickerPanel className="w-full">
-        <div className="flex flex-col gap-3 p-3">
-          <TimeRangePickerPresets
-            layout="rail"
-            aria-label={`Adaptive Time Range Picker ${surfaceLabel} presets`}
-          >
-            <TimeRangePickerDurationPreset durationSeconds={1800}>
-              30 min
-            </TimeRangePickerDurationPreset>
-            <TimeRangePickerDurationPreset durationSeconds={3600}>
-              1 h
-            </TimeRangePickerDurationPreset>
-            <TimeRangePickerDurationPreset durationSeconds={7200}>
-              2 h
-            </TimeRangePickerDurationPreset>
-            <TimeRangePickerPreset value={ADAPTIVE_MORNING_RANGE}>
-              {formatBound(ADAPTIVE_MORNING_RANGE.from)}–
-              {formatBound(ADAPTIVE_MORNING_RANGE.to)}
-            </TimeRangePickerPreset>
-            <TimeRangePickerPreset value={ADAPTIVE_AFTERNOON_RANGE}>
-              {formatBound(ADAPTIVE_AFTERNOON_RANGE.from)}–
-              {formatBound(ADAPTIVE_AFTERNOON_RANGE.to)}
-            </TimeRangePickerPreset>
-            <TimeRangePickerPreset value={ADAPTIVE_OVERNIGHT_RANGE}>
-              {formatBound(ADAPTIVE_OVERNIGHT_RANGE.from)}–
-              {formatBound(ADAPTIVE_OVERNIGHT_RANGE.to)} (+1d)
-            </TimeRangePickerPreset>
-          </TimeRangePickerPresets>
+    <TimeRangePickerPanel className="w-full">
+      <div className="flex flex-col gap-3 p-3">
+        <TimeRangePickerPresets
+          layout="rail"
+          aria-label={`Adaptive Time Range Picker ${surfaceLabel} presets`}
+        >
+          <TimeRangePickerDurationPreset durationSeconds={1800}>
+            30 min
+          </TimeRangePickerDurationPreset>
+          <TimeRangePickerDurationPreset durationSeconds={3600}>
+            1 h
+          </TimeRangePickerDurationPreset>
+          <TimeRangePickerDurationPreset durationSeconds={7200}>
+            2 h
+          </TimeRangePickerDurationPreset>
+          <TimeRangePickerPreset value={ADAPTIVE_MORNING_RANGE}>
+            {formatBound(ADAPTIVE_MORNING_RANGE.from)}–
+            {formatBound(ADAPTIVE_MORNING_RANGE.to)}
+          </TimeRangePickerPreset>
+          <TimeRangePickerPreset value={ADAPTIVE_AFTERNOON_RANGE}>
+            {formatBound(ADAPTIVE_AFTERNOON_RANGE.from)}–
+            {formatBound(ADAPTIVE_AFTERNOON_RANGE.to)}
+          </TimeRangePickerPreset>
+          <TimeRangePickerPreset value={ADAPTIVE_OVERNIGHT_RANGE}>
+            {formatBound(ADAPTIVE_OVERNIGHT_RANGE.from)}–
+            {formatBound(ADAPTIVE_OVERNIGHT_RANGE.to)} (+1d)
+          </TimeRangePickerPreset>
+        </TimeRangePickerPresets>
 
-          <TimeRangePickerTabs>
-            <TimeRangePickerTabsList>
-              <TimeRangePickerTab bound="from" />
-              <TimeRangePickerTab bound="to" />
-            </TimeRangePickerTabsList>
-            <TimeRangePickerTabPanel bound="from">
-              {renderBoundView("from", surfaceLabel)}
-            </TimeRangePickerTabPanel>
-            <TimeRangePickerTabPanel bound="to">
-              {renderBoundView("to", surfaceLabel)}
-            </TimeRangePickerTabPanel>
-          </TimeRangePickerTabs>
+        <TimeRangePickerTabs>
+          <TimeRangePickerTabsList>
+            <TimeRangePickerTab bound="from" />
+            <TimeRangePickerTab bound="to" />
+          </TimeRangePickerTabsList>
+          <TimeRangePickerTabPanel bound="from">
+            {renderBoundView("from", surfaceLabel)}
+          </TimeRangePickerTabPanel>
+          <TimeRangePickerTabPanel bound="to">
+            {renderBoundView("to", surfaceLabel)}
+          </TimeRangePickerTabPanel>
+        </TimeRangePickerTabs>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <TimeRangePickerNow />
-            <TimeRangePickerDuration placeholder="—" />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <TimeRangePickerNow />
+          <TimeRangePickerDuration placeholder="—" />
         </div>
-      </TimeRangePickerPanel>
-    </TimeRangePicker>
+      </div>
+    </TimeRangePickerPanel>
   )
 
   const trigger = (
@@ -912,8 +870,8 @@ function ComposedAdaptiveTimeRangePickerCard({
     >
       <ClockIcon data-icon="inline-start" aria-hidden="true" />
       <span className="truncate tabular-nums">
-        {staged.committed !== null
-          ? formatRangeSummary(staged.committed, hourCycle, locale)
+        {state.committedValue !== null
+          ? formatRangeSummary(state.committedValue, hourCycle, locale)
           : "Pick time range"}
       </span>
     </Button>
@@ -948,10 +906,10 @@ function ComposedAdaptiveTimeRangePickerCard({
         trigger={trigger}
         onOskChoiceChange={onOskChoiceChange}
         onSurfaceModeChange={onSurfaceModeChange}
-        onClear={handleClear}
-        onReset={handleReset}
-        onCancel={handleCancel}
-        onApply={handleApply}
+        onClear={actions.clear}
+        onReset={actions.reset}
+        onCancel={actions.cancel}
+        onApply={actions.commit}
         renderBody={renderPickerBody}
       />
 
@@ -962,16 +920,16 @@ function ComposedAdaptiveTimeRangePickerCard({
         >
           <span className="tabular-nums">
             Committed:{" "}
-            {staged.committed !== null
-              ? `${staged.committed.from} – ${staged.committed.to}`
+            {state.committedValue !== null
+              ? `${state.committedValue.from} – ${state.committedValue.to}`
               : "null"}
           </span>
         </Badge>
         <Badge variant="outline" data-testid="adaptive-time-range-picker-draft">
           <span className="tabular-nums">
             Draft:{" "}
-            {staged.draft !== null
-              ? `${staged.draft.from} – ${staged.draft.to}`
+            {state.value !== null
+              ? `${state.value.from} – ${state.value.to}`
               : "null"}
           </span>
         </Badge>
@@ -984,134 +942,108 @@ interface ComposedDateTimeCardProps extends ComposedPickerSharedProps {
   readonly scenario: AdaptiveDstScenario
 }
 
-function ComposedAdaptiveDateTimePickerCard({
+function ComposedAdaptiveDateTimePickerCard(props: ComposedDateTimeCardProps) {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+  return (
+    <DateTimePicker
+      key={props.scenario.id}
+      defaultValue={buildScenarioInstant(props.scenario)}
+      timeZone={props.scenario.zone}
+      dstDisambiguation="compatible"
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      commitMode="staged"
+      hourCycle={props.hourCycle}
+      locale={props.locale ?? "en-US"}
+      minuteStep={15}
+    >
+      <DateTimePickerEditor {...props} overlay={overlay} />
+    </DateTimePicker>
+  )
+}
+
+function DateTimePickerEditor({
+  hourCycle,
+  locale,
+  overlay,
   scenario,
   drawerEdge,
   timeView,
-  hourCycle,
-  locale,
   scrollSnap,
   oskChoice,
   oskInsetPx,
   onOskChoiceChange,
   onSurfaceModeChange,
-}: ComposedDateTimeCardProps) {
-  const [scenarioBaseline, setScenarioBaseline] = useState<{
-    readonly scenarioId: AdaptiveDstScenarioId
-    readonly value: Date | undefined
-  }>(() => ({
-    scenarioId: scenario.id,
-    value: buildScenarioInstant(scenario),
-  }))
-
-  let committedValue = scenarioBaseline.value
-  if (scenarioBaseline.scenarioId !== scenario.id) {
-    const nextInstant = buildScenarioInstant(scenario)
-    setScenarioBaseline({ scenarioId: scenario.id, value: nextInstant })
-    committedValue = nextInstant
-  }
-
-  const staged = useStagedValue<Date | undefined>({
-    value: committedValue,
-    onValueChange: (next) =>
-      setScenarioBaseline({ scenarioId: scenario.id, value: next }),
-    isEqual: isDateEqual,
-  })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
-  const [panelNonce, setPanelNonce] = useState(0)
+}: ComposedDateTimeCardProps & {
+  overlay: UseAdaptiveOverlayResult<"popover">
+}) {
+  const { state, actions } = useDateTimePicker()
 
   const columnsClassName =
     scrollSnap === "proximity"
       ? "[--time-picker-scroll-snap:y_proximity]"
       : undefined
 
-  const handleClear = () => {
-    staged.setDraft(undefined)
-    setPanelNonce((n) => n + 1)
-  }
-  const handleReset = () => {
-    staged.setDraft(buildScenarioInstant(scenario))
-    setPanelNonce((n) => n + 1)
-  }
-  const handleCancel = () => {
-    staged.discard()
-    overlay.close()
-  }
-  const handleApply = () => {
-    staged.commit()
-    overlay.close()
-  }
-
   const renderDateTimeBody = (
     surfaceLabel: string,
     horizontal: boolean,
   ): ReactNode => (
-    <DateTimePicker
-      key={`${scenario.id}-${panelNonce}`}
-      value={staged.draft}
-      onValueChange={staged.setDraft}
-      timeZone={scenario.zone}
-      dstDisambiguation="compatible"
-      hourCycle={hourCycle}
-      locale={locale ?? "en-US"}
-      minuteStep={15}
-    >
-      <DateTimePickerPanel className="w-full">
-        <div className="flex flex-col gap-3 p-3">
-          <DateTimeDstInspector
-            testId="adaptive-datetime-dst-inspector"
-            showSurfaceBadge={false}
-          />
-          <DateTimePickerPresets
-            layout="rail"
-            aria-label={`Adaptive DateTime Picker ${surfaceLabel} presets`}
+    <DateTimePickerPanel className="w-full">
+      <div className="flex flex-col gap-3 p-3">
+        <DateTimeDstInspector
+          testId="adaptive-datetime-dst-inspector"
+          showSurfaceBadge={false}
+        />
+        <DateTimePickerPresets
+          layout="rail"
+          aria-label={`Adaptive DateTime Picker ${surfaceLabel} presets`}
+        >
+          <DateTimePickerPreset
+            resolveOnSelect={({ todayParts, timeZone: tz }) =>
+              buildZoneDayInstant(todayParts, 9, 0, tz ?? scenario.zone)
+            }
           >
-            <DateTimePickerPreset
-              resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                buildZoneDayInstant(todayParts, 9, 0, tz ?? scenario.zone)
-              }
-            >
-              Today {formatDisplayTime("09:00", { hourCycle, locale })}
-            </DateTimePickerPreset>
-            <DateTimePickerPreset
-              resolveOnSelect={({ todayParts, timeZone: tz }) =>
-                buildZoneDayInstant(todayParts, 17, 0, tz ?? scenario.zone)
-              }
-            >
-              Today {formatDisplayTime("17:00", { hourCycle, locale })}
-            </DateTimePickerPreset>
-          </DateTimePickerPresets>
-          <div
-            className={cn(
-              "flex gap-3",
-              horizontal ? "flex-col md:flex-row" : "flex-col",
-            )}
+            Today {formatDisplayTime("09:00", { hourCycle, locale })}
+          </DateTimePickerPreset>
+          <DateTimePickerPreset
+            resolveOnSelect={({ todayParts, timeZone: tz }) =>
+              buildZoneDayInstant(todayParts, 17, 0, tz ?? scenario.zone)
+            }
           >
-            <DateTimePickerCalendar />
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <DateTimePickerTimeInput
-                aria-label={`Adaptive DateTime Picker ${surfaceLabel} time input`}
+            Today {formatDisplayTime("17:00", { hourCycle, locale })}
+          </DateTimePickerPreset>
+        </DateTimePickerPresets>
+        <div
+          className={cn(
+            "flex gap-3",
+            horizontal ? "flex-col md:flex-row" : "flex-col",
+          )}
+        >
+          <DateTimePickerCalendar />
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <DateTimePickerTimeInput
+              data-adaptive-focus="time"
+              aria-label={`Adaptive DateTime Picker ${surfaceLabel} time input`}
+            />
+            {timeView === "columns" ? (
+              <DateTimePickerTimeColumns className={columnsClassName} />
+            ) : timeView === "list" ? (
+              <DateTimePickerTimeList
+                aria-label={`Adaptive DateTime Picker ${surfaceLabel} time list`}
               />
-              {timeView === "columns" ? (
-                <DateTimePickerTimeColumns className={columnsClassName} />
-              ) : timeView === "list" ? (
-                <DateTimePickerTimeList
-                  aria-label={`Adaptive DateTime Picker ${surfaceLabel} time list`}
-                />
-              ) : (
-                <DateTimePickerTimeSlots className="grid-cols-3 sm:grid-cols-4" />
-              )}
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <DateTimePickerNow />
-            <Badge variant="outline">{scenario.zone}</Badge>
+            ) : (
+              <DateTimePickerTimeSlots className="grid-cols-3 sm:grid-cols-4" />
+            )}
           </div>
         </div>
-      </DateTimePickerPanel>
-    </DateTimePicker>
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <DateTimePickerNow />
+          <Badge variant="outline">{scenario.zone}</Badge>
+        </div>
+      </div>
+    </DateTimePickerPanel>
   )
 
   const trigger = (
@@ -1123,9 +1055,9 @@ function ComposedAdaptiveDateTimePickerCard({
     >
       <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
       <span className="truncate tabular-nums">
-        {staged.committed !== undefined
+        {state.committedValue !== undefined
           ? formatDateTimeSummary(
-              staged.committed,
+              state.committedValue,
               scenario.zone,
               hourCycle,
               locale,
@@ -1163,10 +1095,10 @@ function ComposedAdaptiveDateTimePickerCard({
         trigger={trigger}
         onOskChoiceChange={onOskChoiceChange}
         onSurfaceModeChange={onSurfaceModeChange}
-        onClear={handleClear}
-        onReset={handleReset}
-        onCancel={handleCancel}
-        onApply={handleApply}
+        onClear={actions.clear}
+        onReset={actions.reset}
+        onCancel={actions.cancel}
+        onApply={actions.commit}
         renderBody={(surface) =>
           renderDateTimeBody(surface, surface === "popover")
         }
@@ -1180,7 +1112,7 @@ function ComposedAdaptiveDateTimePickerCard({
           <span className="tabular-nums">
             Committed:{" "}
             {formatDateTimeSummary(
-              staged.committed,
+              state.committedValue,
               scenario.zone,
               hourCycle,
               locale,
@@ -1252,10 +1184,9 @@ export function AdaptiveDrawerCompositionSection({
           Adaptive Drawer Composition (DrawerKeyboardShell)
         </h2>
         <p className="text-xs text-muted-foreground">
-          Canonical ADR-0019 composition pairing Adaptive, useAdaptiveOverlay,
-          useStagedValue, unmodified stock Drawer, and DrawerKeyboardShell
-          around standalone TimePicker, TimeRangePicker, and DateTimePicker
-          panels. Connected live to the VirtualKeyboardProvider Simulator above.
+          Each picker owns one Staged Draft above Adaptive. Its panel can move
+          between a DrawerKeyboardShell and a Popover while you edit. Try the
+          virtual keyboard simulator above to adjust the available space.
         </p>
       </div>
 

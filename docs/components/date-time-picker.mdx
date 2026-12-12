@@ -89,25 +89,18 @@ export function InlineDateTimePicker() {
 }
 ```
 
-### Responsive composition with `<Adaptive>` & `useStagedValue`
+### Responsive composition with a stable picker root
 
-Compose `<DateTimePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) so mobile edits stage until **Apply** and discard automatically on dismiss:
+Keep `<DateTimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The picker footer shows Apply and Cancel for staged edits on either Surface.
 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import {
-  DateTimePicker,
-  DateTimePickerCalendar,
-  DateTimePickerPanel,
-  DateTimePickerTimeColumns,
-} from "@/components/ui/date-time-picker"
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -115,83 +108,75 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import {
+  DateTimePicker,
+  DateTimePickerPanel,
+  DateTimePickerApply,
+  DateTimePickerCancel,
+  DateTimePickerFooter,
+  DateTimePickerCalendar,
+  DateTimePickerTimeColumns,
+} from "@/components/ui/date-time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useStagedValue } from "@/hooks/use-staged-value"
 
 export function AdaptiveDateTimePickerExample() {
-  const staged = useStagedValue<Date | undefined>({ defaultValue: undefined })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
+  const [value, setValue] = useState<Date | undefined>(undefined)
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "popover",
+    responsive: "md",
+    commitMode: { drawer: "staged" },
+  })
   const trigger = (
     <Button variant="outline">
-      {staged.committed
-        ? staged.committed.toLocaleString()
-        : "Pick date & time"}
+      {value?.toLocaleString() ?? "Pick a date and time"}
     </Button>
+  )
+  const panel = (
+    <DateTimePickerPanel className="border-0 shadow-none">
+      <DateTimePickerCalendar />
+      <DateTimePickerTimeColumns />
+      <DateTimePickerFooter>
+        <DateTimePickerCancel>Cancel</DateTimePickerCancel>
+        <DateTimePickerApply>Apply</DateTimePickerApply>
+      </DateTimePickerFooter>
+    </DateTimePickerPanel>
   )
 
   return (
-    <Adaptive
-      overlay={overlay}
-      base={
+    <DateTimePicker
+      name="appointment"
+      timeZone="America/New_York"
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      value={value}
+      onValueChange={setValue}
+      commitMode={overlay.commitMode}
+    >
+      {overlay.surface === "drawer" ? (
         <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger} />
           <DrawerContent {...overlay.content}>
             <DrawerHeader>
-              <DrawerTitle>Pick date and time</DrawerTitle>
+              <DrawerTitle>Pick a date and time</DrawerTitle>
             </DrawerHeader>
-            <DateTimePicker
-              value={staged.draft}
-              onValueChange={staged.setDraft}
-              timeZone="America/New_York"
-            >
-              <DateTimePickerPanel className="border-0 shadow-none">
-                <div className="flex flex-col">
-                  <DateTimePickerCalendar />
-                  <DateTimePickerTimeColumns />
-                </div>
-              </DateTimePickerPanel>
-            </DateTimePicker>
-            <DrawerFooter className="flex-row justify-end gap-2">
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!staged.isDirty}
-                onClick={() => {
-                  staged.commit()
-                  overlay.close()
-                }}
-              >
-                Apply
-              </Button>
-            </DrawerFooter>
+            {panel}
           </DrawerContent>
         </Drawer>
-      }
-      md={
+      ) : (
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto p-0">
-            <DateTimePicker
-              value={staged.committed}
-              onValueChange={staged.commit}
-              timeZone="America/New_York"
-            >
-              <DateTimePickerPanel className="border-0 shadow-none">
-                <div className="flex flex-row">
-                  <DateTimePickerCalendar />
-                  <DateTimePickerTimeColumns />
-                </div>
-              </DateTimePickerPanel>
-            </DateTimePicker>
+          <PopoverContent {...overlay.content} className="w-auto">
+            <PopoverTitle>Pick a date and time</PopoverTitle>
+            {panel}
           </PopoverContent>
         </Popover>
-      }
-    />
+      )}
+    </DateTimePicker>
   )
 }
 ```

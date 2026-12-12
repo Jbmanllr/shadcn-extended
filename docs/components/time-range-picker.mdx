@@ -92,19 +92,18 @@ export function InlineTimeRangePicker() {
 }
 ```
 
-### Responsive composition with `<Adaptive>` & `useStagedValue`
+### Responsive composition with a stable picker root
 
-Compose `<TimeRangePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) for explicit **Apply** / **Cancel** staging on mobile:
+Keep `<TimeRangePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The picker footer shows Apply and Cancel for staged edits on either Surface.
 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -112,85 +111,74 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
+  TimeRangePickerApply,
+  TimeRangePickerCancel,
+  TimeRangePickerFooter,
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useStagedValue } from "@/hooks/use-staged-value"
-import type { CompleteTimeRange } from "@systheme/time/range"
+import type { TimeRangeValue } from "@systheme/time/range"
 
 export function AdaptiveTimeRangePickerExample() {
-  const staged = useStagedValue<CompleteTimeRange | null>({
-    defaultValue: null,
+  const [value, setValue] = useState<TimeRangeValue>(null)
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "popover",
+    responsive: "md",
+    commitMode: { drawer: "staged" },
   })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
   const trigger = (
     <Button variant="outline">
-      {staged.committed
-        ? `${staged.committed.from} – ${staged.committed.to}`
-        : "Pick time range"}
+      {value ? `${value.from} – ${value.to}` : "Pick a time range"}
     </Button>
+  )
+  const panel = (
+    <TimeRangePickerPanel className="border-0 shadow-none">
+      <TimeRangePickerSlots />
+      <TimeRangePickerFooter>
+        <TimeRangePickerCancel>Cancel</TimeRangePickerCancel>
+        <TimeRangePickerApply>Apply</TimeRangePickerApply>
+      </TimeRangePickerFooter>
+    </TimeRangePickerPanel>
   )
 
   return (
-    <Adaptive
-      overlay={overlay}
-      base={
+    <TimeRangePicker
+      startName="start"
+      endName="end"
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      value={value}
+      onValueChange={setValue}
+      commitMode={overlay.commitMode}
+    >
+      {overlay.surface === "drawer" ? (
         <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger} />
           <DrawerContent {...overlay.content}>
             <DrawerHeader>
-              <DrawerTitle>Pick time range</DrawerTitle>
+              <DrawerTitle>Pick a time range</DrawerTitle>
             </DrawerHeader>
-            <TimeRangePicker
-              value={staged.draft}
-              onValueChange={staged.setDraft}
-              minuteStep={30}
-            >
-              <TimeRangePickerPanel className="border-0 shadow-none">
-                <TimeRangePickerSlots className="grid-cols-4" />
-              </TimeRangePickerPanel>
-            </TimeRangePicker>
-            <DrawerFooter className="flex-row justify-end gap-2">
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!staged.isDirty}
-                onClick={() => {
-                  staged.commit()
-                  overlay.close()
-                }}
-              >
-                Apply
-              </Button>
-            </DrawerFooter>
+            {panel}
           </DrawerContent>
         </Drawer>
-      }
-      md={
+      ) : (
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-80 p-0">
-            <TimeRangePicker
-              value={staged.committed}
-              onValueChange={staged.commit}
-              minuteStep={30}
-            >
-              <TimeRangePickerPanel className="border-0 shadow-none">
-                <TimeRangePickerSlots className="grid-cols-4" />
-              </TimeRangePickerPanel>
-            </TimeRangePicker>
+          <PopoverContent {...overlay.content} className="w-auto">
+            <PopoverTitle>Pick a time range</PopoverTitle>
+            {panel}
           </PopoverContent>
         </Popover>
-      }
-    />
+      )}
+    </TimeRangePicker>
   )
 }
 ```

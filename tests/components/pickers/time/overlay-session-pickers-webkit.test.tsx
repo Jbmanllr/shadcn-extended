@@ -5,6 +5,17 @@ import { page, userEvent } from "vitest/browser"
 
 import { Adaptive } from "@/components/ui/adaptive"
 import {
+  DateTimePicker,
+  DateTimePickerPanel,
+  DateTimePickerCalendar,
+  DateTimePickerTimeSlots,
+} from "@/components/ui/date-time-picker"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+} from "@/components/ui/time-range-picker"
+import {
   Drawer,
   DrawerTrigger,
   DrawerTitle,
@@ -267,3 +278,190 @@ it("retains the opening policy for a bound staged value through refusal and reop
   expect(changes).toHaveBeenCalledTimes(2)
   expect(submitted()).toBe("11:00")
 })
+
+it("flushes raw text on Apply, leaves invalid edits actionable and resets only the owning form", async () => {
+  await page.viewport(390, 800)
+  const changed = vi.fn()
+  function Schedule() {
+    const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+    return (
+      <>
+        <form id="schedule" />
+        <form id="other">
+          <TimePicker
+            form="schedule"
+            name="time"
+            required
+            defaultValue="09:00"
+            hourCycle={24}
+            minuteStep={15}
+            commitMode="staged"
+            open={overlay.open}
+            onOpenChange={(next) => {
+              if (!next) overlay.close()
+            }}
+            onValueChange={changed}
+          >
+            <Hosts overlay={overlay}>
+              <TimePickerPanel>
+                <TimePickerInput
+                  aria-label="Meeting"
+                  data-adaptive-focus="meeting"
+                />
+                <TimePickerFooter>
+                  <TimePickerApply>Apply</TimePickerApply>
+                </TimePickerFooter>
+              </TimePickerPanel>
+            </Hosts>
+          </TimePicker>
+        </form>
+      </>
+    )
+  }
+  await render(
+    <StrictMode>
+      <Schedule />
+    </StrictMode>,
+  )
+  const form = document.querySelector<HTMLFormElement>("#schedule")!
+  const other = document.querySelector<HTMLFormElement>("#other")!
+  const submitted = () => new FormData(form).get("time")
+  await edit().click()
+  await time().fill("25:61")
+  await resize(1100)
+  await expect.element(time(), { timeout: 1000 }).toHaveValue("25:61")
+  await expect.element(time()).toHaveFocus()
+  await apply().click()
+  await expect.element(time()).toHaveAttribute("aria-invalid", "true")
+  await resize(390)
+  await expect
+    .element(time(), { timeout: 1000 })
+    .toHaveAttribute("aria-invalid", "true")
+  expect((time().element() as HTMLInputElement).validity.customError).toBe(true)
+  expect(changed).not.toHaveBeenCalled()
+  expect(submitted()).toBe("09:00")
+  await time().fill("10:00")
+  await resize(1100)
+  await expect.element(time()).toHaveValue("10:00")
+  await expect.element(time()).not.toHaveAttribute("aria-invalid")
+  expect(submitted()).toBe("09:00")
+  await apply().click()
+  await expect.element(time()).not.toBeInTheDocument()
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(submitted()).toBe("10:00")
+  expect(new FormData(other).has("time")).toBe(false)
+  other.reset()
+  expect(submitted()).toBe("10:00")
+  form.reset()
+  await expect.poll(submitted).toBe("09:00")
+  await edit().click()
+  await expect.element(time()).toHaveValue("09:00")
+})
+
+it.each(["range", "date"] as const)(
+  "keeps a partial %s outside native form submission until completed",
+  async (kind) => {
+    await page.viewport(390, 800)
+    const changed = vi.fn()
+    const sent = vi.fn()
+    function Schedule() {
+      const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+      const common = {
+        open: overlay.open,
+        required: true,
+        hourCycle: 24 as const,
+        minuteStep: 30,
+        closeOnSelect: false,
+        onValueChange: changed,
+      }
+      const hosts = (
+        <Hosts overlay={overlay}>
+          {kind === "range" ? (
+            <TimeRangePickerPanel>
+              <TimeRangePickerSlots />
+            </TimeRangePickerPanel>
+          ) : (
+            <DateTimePickerPanel>
+              <DateTimePickerCalendar />
+              <DateTimePickerTimeSlots />
+            </DateTimePickerPanel>
+          )}
+          <button form="schedule" type="submit">
+            Submit
+          </button>
+        </Hosts>
+      )
+      return (
+        <form
+          id="schedule"
+          onSubmit={(event) => {
+            event.preventDefault()
+            sent(Object.fromEntries(new FormData(event.currentTarget)))
+          }}
+        >
+          {kind === "range" ? (
+            <TimeRangePicker
+              {...common}
+              startName="start"
+              endName="end"
+              min="09:00"
+              max="11:00"
+            >
+              {hosts}
+            </TimeRangePicker>
+          ) : (
+            <DateTimePicker
+              {...common}
+              name="at"
+              defaultMonth={new Date("2026-06-01T12:00:00Z")}
+              timeZone="UTC"
+              minTime="09:00"
+              maxTime="11:00"
+            >
+              {hosts}
+            </DateTimePicker>
+          )}
+        </form>
+      )
+    }
+    await render(
+      <StrictMode>
+        <Schedule />
+      </StrictMode>,
+    )
+    const form = document.querySelector<HTMLFormElement>("#schedule")!
+    const initial = Object.fromEntries(new FormData(form))
+    await edit().click()
+    if (kind === "range") await slot("09:00").click()
+    else {
+      const day = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '[data-slot="calendar"] td:not([data-outside="true"]) button[data-day]',
+        ),
+      ).find((el) => el.textContent?.trim() === "15")!
+      await userEvent.click(day)
+    }
+    await resize(1100)
+    expect(form.checkValidity()).toBe(false)
+    expect(Object.fromEntries(new FormData(form))).toEqual(initial)
+    expect(changed).not.toHaveBeenCalled()
+    form.requestSubmit()
+    expect(sent).not.toHaveBeenCalled()
+    await slot("10:00").click()
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(form.checkValidity()).toBe(true)
+    await page.getByRole("button", { name: "Submit" }).click()
+    expect(sent.mock.calls).toEqual([
+      [
+        kind === "range"
+          ? { start: "09:00", end: "10:00" }
+          : { at: "2026-06-15T10:00:00.000Z" },
+      ],
+    ])
+    form.reset()
+    await expect
+      .poll(() => Object.fromEntries(new FormData(form)))
+      .toEqual(initial)
+    expect(form.checkValidity()).toBe(false)
+  },
+)

@@ -83,19 +83,18 @@ export function InlineTimePicker() {
 }
 ```
 
-### Responsive composition with `<Adaptive>` & `useStagedValue`
+### Responsive composition with a stable picker root
 
-Compose `<TimePickerPanel>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) so mobile edits stage in a draft until **Apply** and automatically discard on dismiss:
+Keep `<TimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The picker footer shows Apply and Cancel for staged edits on either Surface.
 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -103,37 +102,50 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
   TimePicker,
-  TimePickerColumns,
   TimePickerPanel,
+  TimePickerApply,
+  TimePickerCancel,
+  TimePickerFooter,
+  TimePickerColumns,
 } from "@/components/ui/time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useStagedValue } from "@/hooks/use-staged-value"
 import type { TimeValue } from "@systheme/time/format"
 
 export function AdaptiveTimePickerExample() {
-  const staged = useStagedValue<TimeValue>({ defaultValue: "09:30" })
-  const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
-  )
-  const trigger = (
-    <Button variant="outline">{staged.committed ?? "Pick a time"}</Button>
-  )
+  const [value, setValue] = useState<TimeValue>("09:30")
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "popover",
+    responsive: "md",
+    commitMode: { drawer: "staged" },
+  })
+  const trigger = <Button variant="outline">{value ?? "Pick a time"}</Button>
   const panel = (
-    <TimePicker value={staged.draft} onValueChange={staged.setDraft}>
-      <TimePickerPanel className="border-0 shadow-none">
-        <TimePickerColumns />
-      </TimePickerPanel>
-    </TimePicker>
+    <TimePickerPanel className="border-0 shadow-none">
+      <TimePickerColumns />
+      <TimePickerFooter>
+        <TimePickerCancel>Cancel</TimePickerCancel>
+        <TimePickerApply>Apply</TimePickerApply>
+      </TimePickerFooter>
+    </TimePickerPanel>
   )
 
   return (
-    <Adaptive
-      overlay={overlay}
-      base={
+    <TimePicker
+      name="time"
+      open={overlay.open}
+      onOpenChange={(next) => {
+        if (!next) overlay.close()
+      }}
+      value={value}
+      onValueChange={setValue}
+      commitMode={overlay.commitMode}
+    >
+      {overlay.surface === "drawer" ? (
         <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger} />
           <DrawerContent {...overlay.content}>
@@ -141,36 +153,18 @@ export function AdaptiveTimePickerExample() {
               <DrawerTitle>Pick a time</DrawerTitle>
             </DrawerHeader>
             {panel}
-            <DrawerFooter className="flex-row justify-end gap-2">
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!staged.isDirty}
-                onClick={() => {
-                  staged.commit()
-                  overlay.close()
-                }}
-              >
-                Apply
-              </Button>
-            </DrawerFooter>
           </DrawerContent>
         </Drawer>
-      }
-      md={
+      ) : (
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto p-0">
-            <TimePicker value={staged.committed} onValueChange={staged.commit}>
-              <TimePickerPanel className="border-0 shadow-none">
-                <TimePickerColumns />
-              </TimePickerPanel>
-            </TimePicker>
+          <PopoverContent {...overlay.content} className="w-auto">
+            <PopoverTitle>Pick a time</PopoverTitle>
+            {panel}
           </PopoverContent>
         </Popover>
-      }
-    />
+      )}
+    </TimePicker>
   )
 }
 ```
