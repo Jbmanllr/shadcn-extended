@@ -142,10 +142,10 @@ describe("seo helpers", () => {
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "78 components (15 extended + 63 stock) across 9 Base UI families.",
+      "79 components (16 extended + 63 stock) across 9 Base UI families.",
     )
     expect(componentsSpec.pills).toEqual([
-      "78 Components",
+      "79 Components",
       "9 Families",
       "5 Base UI Styles",
     ])
@@ -154,9 +154,9 @@ describe("seo helpers", () => {
     expect(indexSpec.pathname).toBe("/families")
     expect(indexSpec.eyebrow).toBe("FAMILIES")
     expect(indexSpec.title).toContain("Families")
-    expect(indexSpec.description).toContain("78")
+    expect(indexSpec.description).toContain("79")
     expect(indexSpec.pills).toContain("9 Families")
-    expect(indexSpec.pills).toContain("15 Extended")
+    expect(indexSpec.pills).toContain("16 Extended")
     expect(indexSpec.pills).toContain("63 Stock")
 
     for (const slug of FAMILY_ORDER) {

@@ -1,8 +1,5 @@
-import {
-  isNavLinkActivation,
-  NavLink,
-  NavSection,
-} from "@/components/ui/nav-list"
+import { NavLink, NavSection } from "@/components/ui/nav-list"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 
 export function navigationItems(
   activeRoute: string,

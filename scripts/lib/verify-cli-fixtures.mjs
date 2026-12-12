@@ -54,6 +54,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
+  "nav-entries",
   "nav-list",
   "faceted-filter",
   "navbar",
@@ -416,6 +417,28 @@ export function buildMenuListSmokeSource(componentsJson) {
     "}",
     "",
   ].join("\n")
+}
+
+function buildNavEntriesSmokeSource({ aliases }) {
+  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
+import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
+import { isNavLinkActivation } from "${aliases.lib}/dom-utils"
+
+export function NavEntriesSmoke() {
+  return (
+    <NavigationMenu aria-label="Resources">
+      <NavigationMenuList>
+        <NavLink href="/docs" active onClick={isNavLinkActivation}>Docs</NavLink>
+        <NavSection value="products" title="Products">
+          <NavSection value="tools" title="Tools">
+            <NavLink render={<a href="/sdk" />}>SDK</NavLink>
+          </NavSection>
+        </NavSection>
+      </NavigationMenuList>
+    </NavigationMenu>
+  )
+}
+`
 }
 
 export function buildNavListSmokeSource(componentsJson) {
@@ -1105,28 +1128,29 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("nav-list")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["nav-list"],
-        itemsByName,
-      )
+    for (const [itemName, smokeSourceFactory] of [
+      ["nav-entries", buildNavEntriesSmokeSource],
+      ["nav-list", buildNavListSmokeSource],
+    ]) {
+      if (!hasTargetOverlay(itemName)) continue
+      const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
       const forbiddenBasenames = deriveForbiddenBasenames(
-        ["nav-list"],
+        [itemName],
         itemsByName,
       )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `nav-list-${aliasMode}`,
-          itemName: "nav-list",
+          name: `${itemName}-${aliasMode}`,
+          itemName,
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
           requiredBasenames,
           forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: ["nav-list.tsx"],
+          forbidIconImportsInBasenames: [`${itemName}.tsx`],
           installHostIconLibraryForTypecheck: true,
-          smokeSourceFactory: buildNavListSmokeSource,
+          smokeSourceFactory,
         })
       }
     }

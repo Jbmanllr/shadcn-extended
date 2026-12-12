@@ -114,6 +114,43 @@ describe(
       ).toEqual([])
     })
 
+    it("keeps the standalone navigation entries independent of mobile presentations", () => {
+      const items = getAssembledRegistryMap()
+      const graph = resolveTransitiveRegistryGraph(
+        "nav-entries",
+        items,
+        ROOT_DIR,
+      )
+      expect(graph.found).toBe(true)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "dom-utils",
+        "navigation-menu",
+      ])
+      for (const dependency of [
+        "drawer",
+        "accordion",
+        "drilldown",
+        "adaptive",
+        "use-adaptive-overlay",
+        "nav-list",
+      ]) {
+        const errors = validateCapabilityIsolation([
+          {
+            name: "nav-entries",
+            type: "registry:ui",
+            files: [],
+            registryDependencies: [dependency],
+          },
+        ])
+        expect(
+          errors.some(
+            (error) =>
+              error.includes("nav-entries") && error.includes(dependency),
+          ),
+        ).toBe(true)
+      }
+    })
+
     it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and Tier 1 nav-list", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(itemsByName.size).toBe(assembleRegistryObject().items.length)
@@ -168,6 +205,7 @@ describe(
         "button",
         "drawer",
         "drilldown",
+        "nav-entries",
         "navigation-menu",
         "react-utils",
         "use-drilldown",

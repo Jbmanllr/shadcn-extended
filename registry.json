@@ -87,7 +87,7 @@
       "name": "dom-utils",
       "type": "registry:lib",
       "title": "DOM Editable & Direction Utilities",
-      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.",
+      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isNavLinkActivation and SSR-safe isRtlElement.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -1372,6 +1372,35 @@
       }
     },
     {
+      "name": "nav-entries",
+      "type": "registry:ui",
+      "title": "Nav Entries",
+      "description": "Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "navigation-menu",
+        "Jbmanllr/shadcn-extended/dom-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/navigation/nav-entries.tsx",
+          "type": "registry:ui",
+          "target": "@ui/nav-entries.tsx"
+        }
+      ],
+      "categories": [
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavLink` and `NavSection` under `NavigationMenuList`. For accordion, Drilldown or nested Drawer presentations install `nav-list` instead.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "nav-indicator-classes",
       "type": "registry:ui",
       "title": "Nav Indicator Classes",
@@ -1408,7 +1437,9 @@
         "button",
         "drawer",
         "navigation-menu",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/drilldown",
+        "Jbmanllr/shadcn-extended/nav-entries",
         "Jbmanllr/shadcn-extended/use-drilldown",
         "Jbmanllr/shadcn-extended/react-utils"
       ],
@@ -1424,7 +1455,7 @@
         "overlay",
         "responsive"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, `useNavListContext`, `isNavLinkActivation` and `useNavListSession`. Compose `useNavListSession(overlay, items, { entry })` with `useAdaptiveOverlay` for direct sections or one Menu button. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, `useNavListContext` and `useNavListSession`. Compose `useNavListSession(overlay, items, { entry })` with `useAdaptiveOverlay` for direct sections or one Menu button. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2197,6 +2228,32 @@
       }
     },
     {
+      "name": "nav-entries-demo",
+      "type": "registry:component",
+      "title": "Nav Entries Demo",
+      "description": "Runnable navigation example with direct links and nested sections under a stock NavigationMenu.",
+      "dependencies": [],
+      "registryDependencies": [
+        "navigation-menu",
+        "Jbmanllr/shadcn-extended/nav-entries"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/navigation/nav-entries-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "navigation",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavLink` and `NavSection` under `NavigationMenuList`. For accordion, Drilldown or nested Drawer presentations install `nav-list` instead.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "nav-list-demo",
       "type": "registry:component",
       "title": "Nav List Demo",
@@ -2209,6 +2266,7 @@
         "navigation-menu",
         "toggle-group",
         "Jbmanllr/shadcn-extended/adaptive",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/nav-list",
         "Jbmanllr/shadcn-extended/use-adaptive-overlay"
       ],
@@ -2246,6 +2304,7 @@
         "toggle-group",
         "Jbmanllr/shadcn-extended/adaptive",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/nav-list",
         "Jbmanllr/shadcn-extended/navbar",
         "Jbmanllr/shadcn-extended/use-adaptive-overlay"

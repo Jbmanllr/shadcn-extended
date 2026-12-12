@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "action-bar",
+  "nav-entries",
   "nav-list",
   "scroll-progress",
 ] as const
@@ -56,6 +57,26 @@ const NAVIGATION_VIGNETTES: Readonly<
       <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
         Clear
       </span>
+    </div>
+  ),
+
+  "nav-entries": () => (
+    <div className="flex flex-col items-center gap-1 text-[9px] text-foreground">
+      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1 shadow-2xs">
+        <span>Overview</span>
+        <span className="rounded-sm bg-accent px-1.5 py-0.5 font-medium text-accent-foreground">
+          Products ▾
+        </span>
+        <span>Pricing</span>
+      </div>
+      <div className="cn-popover-content flex w-3/4 flex-col gap-1 px-2 py-1.5 shadow-sm">
+        <span>Analytics</span>
+        <span className="border-t border-border pt-1 font-medium text-muted-foreground">
+          Developer tools
+        </span>
+        <span>SDK</span>
+        <span>Command line</span>
+      </div>
     </div>
   ),
 

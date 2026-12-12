@@ -1,0 +1,87 @@
+---
+title: Nav Entries
+description: Add direct links and nested sections to the stock NavigationMenu with active routes and custom router links.
+component: nav-entries
+related:
+  - nav-list
+  - navbar
+status: new
+---
+
+<ComponentPreview name="nav-entries-demo" />
+
+## When to use
+
+Use `NavLink` and `NavSection` when you want a stock navigation menu with direct destinations and grouped links. They keep the stock root, list and keyboard controls.
+
+If the same tree also needs an accordion, Drilldown or nested Drawer, install [Nav List](/docs/components/nav-list) and import both entries from `@/components/ui/nav-list`. Keep the JSX unchanged.
+
+## Installation
+
+<InstallTabs name="nav-entries" />
+
+Start with a shadcn/ui Base UI project using a `base-*` style. This installs the stock `navigation-menu` and the shared `dom-utils` helpers. It leaves out Drawer, Drilldown, Adaptive and the adaptive overlay controller.
+
+<InstallTabs name="nav-entries-demo" />
+
+## Usage
+
+Place entries directly under `NavigationMenuList`. Replace each top-level `NavigationMenuItem` and link with a `NavLink`. Replace a trigger and its panel with a `NavSection` containing links. Each section needs a stable, unique `value`.
+
+```tsx
+import { NavLink, NavSection } from "@/components/ui/nav-entries"
+import {
+  NavigationMenu,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu"
+
+export function Resources() {
+  return (
+    <NavigationMenu aria-label="Resources">
+      <NavigationMenuList>
+        <NavLink href="/" active>
+          Home
+        </NavLink>
+        <NavSection value="products" title="Products">
+          <NavLink href="/analytics">Analytics</NavLink>
+          <NavSection value="tools" title="Tools">
+            <NavLink href="/sdk">SDK</NavLink>
+          </NavSection>
+        </NavSection>
+      </NavigationMenuList>
+    </NavigationMenu>
+  )
+}
+```
+
+Pass a router link through `render={<Link to="/sdk" />}` or `render={(props) => <Link {...props} to="/sdk" />}`. Forward the received props and ref to the anchor. Put an icon next to the link text as a child. Set `active` from the current route to mark the destination with `aria-current="page"`.
+
+If a click updates local route state, import `isNavLinkActivation` from `@/lib/dom-utils` and check it before updating. Modified clicks, middle clicks, cancelled clicks and links targeting a new tab leave the panel open. Set `closeOnClick={false}` to keep it open after ordinary activation too.
+
+## API Reference
+
+### `NavLink`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/nav-entries.tsx"
+  name="NavLinkProps"
+/>
+
+### `NavSection`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/nav-entries.tsx"
+  name="NavSectionProps"
+/>
+
+## Accessibility & Keyboard Interactions
+
+Name the navigation landmark. Use the horizontal arrow keys to reach a section, Down Arrow to open it and Tab to reach its links. Nested sections group links under a label within the panel. Enter follows the focused link and Escape closes the panel.
+
+## Source
+
+<ComponentSource name="nav-entries" />
+
+## Related
+
+<RelatedComponents />

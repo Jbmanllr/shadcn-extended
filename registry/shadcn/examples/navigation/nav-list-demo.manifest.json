@@ -11,6 +11,7 @@
     "navigation-menu",
     "toggle-group",
     "Jbmanllr/shadcn-extended/adaptive",
+    "Jbmanllr/shadcn-extended/dom-utils",
     "Jbmanllr/shadcn-extended/nav-list",
     "Jbmanllr/shadcn-extended/use-adaptive-overlay"
   ],

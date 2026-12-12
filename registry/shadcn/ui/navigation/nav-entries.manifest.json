@@ -1,0 +1,24 @@
+{
+  "name": "nav-entries",
+  "type": "registry:ui",
+  "title": "Nav Entries",
+  "description": "Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "navigation-menu",
+    "Jbmanllr/shadcn-extended/dom-utils"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/nav-entries.tsx",
+      "type": "registry:ui",
+      "target": "@ui/nav-entries.tsx"
+    }
+  ],
+  "categories": ["navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavLink` and `NavSection` under `NavigationMenuList`. For accordion, Drilldown or nested Drawer presentations install `nav-list` instead.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

@@ -1657,7 +1657,8 @@ ${discard}
 
   if (has("nav-items")) {
     ctx.imports.add("react", "useState")
-    ui(ctx, "nav-list", "isNavLinkActivation NavLink NavSection")
+    ui(ctx, "nav-list", "NavLink NavSection")
+    ctx.imports.add("@/lib/dom-utils", "isNavLinkActivation")
     out.push(
       '  const [activePath, setActivePath] = useState("#analytics")',
       "  const navItems = navigationItems(activePath, setActivePath)",

@@ -313,3 +313,26 @@ export function isRtlElement(element: Element | null | undefined): boolean {
   }
   return window.getComputedStyle(element).direction === "rtl"
 }
+
+/** Whether this activation navigates the current browsing context. */
+export function isNavLinkActivation(
+  event: Pick<
+    MouseEvent,
+    | "defaultPrevented"
+    | "button"
+    | "altKey"
+    | "ctrlKey"
+    | "metaKey"
+    | "shiftKey"
+  > & { readonly currentTarget: Element },
+) {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    event.currentTarget.getAttribute("target") !== "_blank"
+  )
+}

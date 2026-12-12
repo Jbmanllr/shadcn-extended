@@ -12,6 +12,7 @@
     "toggle-group",
     "Jbmanllr/shadcn-extended/adaptive",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/dom-utils",
     "Jbmanllr/shadcn-extended/nav-list",
     "Jbmanllr/shadcn-extended/navbar",
     "Jbmanllr/shadcn-extended/use-adaptive-overlay"

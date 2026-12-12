@@ -28,6 +28,7 @@
 - [Drawer Keyboard Shell](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
 - [Drilldown](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drilldown.mdx): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
 - [Menu List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/menu-list.mdx): Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers. (`menu-list`)
+- [Nav Entries](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-entries.mdx): Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation. (`nav-entries`)
 - [Nav List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-list.mdx): Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>. (`nav-list`)
 
 ## Tier 2 Component Documentation
@@ -43,7 +44,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (35 Items)
+## Tier 1 Registry Catalog (37 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -54,6 +55,7 @@
 - `drawer-keyboard-shell`: Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity.
 - `drilldown`: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.
 - `menu-list`: Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.
+- `nav-entries`: Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.
 - `nav-list`: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.
 
 ### Public Hooks (`registry:hook`)
@@ -80,12 +82,13 @@
 - `drawer-keyboard-shell-demo`: Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.
 - `drilldown-demo`: Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.
 - `menu-list-demo`: Runnable MenuList demo rendering one shared polymorphic Menu* subtree across stock DropdownMenu on desktop, MenuList in Drawer (with live drilldown vs nested-drawer toggle), and MenuList in stock Dialog.
+- `nav-entries-demo`: Runnable navigation example with direct links and nested sections under a stock NavigationMenu.
 - `nav-list-demo`: Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.
 
 ### Internal Tier 1 Foundation
 
 - `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.
-- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.
+- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isNavLinkActivation and SSR-safe isRtlElement.
 - `input-capability-context` (`registry:lib`): Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
 - `overlay-surface-contract` (`registry:lib`): Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.
@@ -135,7 +138,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (9 Items — 70 Registry Items · 15 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 15 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 72 Registry Items · 16 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 16 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
