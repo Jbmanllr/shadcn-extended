@@ -29,6 +29,12 @@ export default function RecipesPage() {
       <p className="mt-3 text-muted-foreground">
         {recipeCount} · {description}
       </p>
+      <Link
+        to="/docs/guides/choosing-a-surface"
+        className="mt-4 inline-block underline underline-offset-4"
+      >
+        Choosing a surface
+      </Link>
       {recipeGroups.map(({ surface, entries }) => (
         <section key={surface} className="mt-10">
           <h2 className="mb-3 text-xl font-semibold">{surface}</h2>

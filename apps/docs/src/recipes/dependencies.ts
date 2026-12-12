@@ -59,6 +59,6 @@ export function recipeCommand(
 }
 
 export const recipeSetup =
-  "Start in a shadcn Base UI project with the default @/ aliases. The CLI includes the overlay styles through the Drawer dependency. Run this command once."
+  "Start in a shadcn Base UI project with the default @/ aliases. Drawer Keyboard Shell and Alert Drawer include their required styles through the CLI. Run this command once."
 export const directComposition =
   "To use the stock parts directly, move the imports and function body into your own component. Keep the hooks above the changing surfaces and the shared content inside each host."

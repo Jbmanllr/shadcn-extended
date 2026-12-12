@@ -35,7 +35,28 @@ export const profileRecipe = {
   ],
 } satisfies Recipe
 
-export const recipes: readonly Recipe[] = [profileRecipe]
+export const recipes: readonly Recipe[] = [
+  profileRecipe,
+  {
+    slug: "archive-project",
+    title: "Archive a project",
+    component: "ArchiveProject",
+    surface: "Alert Dialog",
+    description:
+      "Confirm a project change in an Alert Dialog or Alert Drawer. Cancel receives focus first.",
+    instructions:
+      "Open the confirmation with Enter. Change widths, then press Escape. Clicking the backdrop leaves the question open. Archive changes the status and Restore lets you try again. Pass project to rename the project.",
+    related: ["alert-dialog", "alert-drawer", "adaptive"],
+    keywords: "mobile confirmation destructive",
+    dependencies: [
+      "adaptive",
+      "use-adaptive-overlay",
+      "alert-dialog",
+      "alert-drawer",
+      "button",
+    ],
+  },
+]
 
 export function recipeHref(recipe: Recipe) {
   return `/recipes/${recipe.slug}`

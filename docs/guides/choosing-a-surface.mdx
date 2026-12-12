@@ -1,0 +1,72 @@
+---
+title: Choosing a surface
+description: Choose CSS, a remount or an Overlay Session based on what visitors need to keep while the layout changes.
+---
+
+Start with the task and its **Native Surface**. Keep the original primitive while its content, input and dismissal still fit. Try [editing a profile](/recipes/edit-profile) and [confirming an archive](/recipes/archive-project) to compare a form with a decision.
+
+## When CSS is enough
+
+One positioned host can move or resize with CSS when its role, focus behavior, trigger, scroll and dismissal all stay the same. A passive table column can disappear without changing any behavior. Apply the same utility to the heading and cells.
+
+```tsx
+type Order = { id: number; customer: string; total: string }
+
+export function Orders({ orders }: { orders: Order[] }) {
+  return (
+    <table>
+      <caption>Recent orders</caption>
+      <thead>
+        <tr>
+          <th scope="col">Order</th>
+          <th scope="col" className="hidden md:table-cell">
+            Customer
+          </th>
+          <th scope="col">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {orders.map((order) => (
+          <tr key={order.id}>
+            <td>{order.id}</td>
+            <td className="hidden md:table-cell">{order.customer}</td>
+            <td>{order.total}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+```
+
+This example adds no registry installation or JavaScript listener. The markup still grows with the data. Use a single [Adaptive](/docs/components/adaptive) around the whole view if you need cards instead of rows. A simple branch remount is safe when nothing local must survive. Keep filters and selections above the branch. For non-visual decisions, the breakpoint hooks share media query subscriptions. Avoid one hook per cell.
+
+## Match the trigger to the task
+
+| Native Surface              | Entry and suitable alternatives                                                                                                  | Limits                                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Dialog                      | Open an editor from a button. Use a side Sheet or bottom Drawer for more room.                                                   | Keep one form and give the last field and actions a scroll region.                                    |
+| Alert Dialog                | Request a decision from a button. Use [Alert Drawer](/docs/components/alert-drawer) for compact screens.                         | Focus Cancel first. A backdrop press must leave the decision open.                                    |
+| Popover                     | Anchor a small form, Calendar or time panel to a button or input. Use a Drawer or Sheet for deliberate editing.                  | Reuse the panel inside the host. A native time input can cover a single simple value.                 |
+| Hover Card                  | Preview a link on hover or focus. Offer an explicit button to open details on touch.                                             | Dismiss a hover-only preview on swap. Only a deliberate opening can continue into a modal host.       |
+| Tooltip                     | Keep short context on focus or hover. Use an explicit help Popover for coarse pointers.                                          | Keep essential instructions visible. A tooltip holds no interactive controls.                         |
+| Dropdown Menu               | Open commands from a button. Use [Menu List](/docs/components/menu-list) in a compact host.                                      | Keep toggles, unavailable actions, submenus and shortcuts together.                                   |
+| Context Menu                | Start at a context click or keyboard request. Give touch users a visible actions button.                                         | A click on a row must keep its regular meaning.                                                       |
+| Menubar                     | Use the bar and its keyboard navigation on desktop, with Menu List for compact commands.                                         | Preserve action semantics and the active command path.                                                |
+| Select                      | Choose one option from a trigger and listbox. Keep the stock picker or present its choices inline in a compact panel.            | Preserve the field name, selected value and the opening commit policy.                                |
+| Combobox                    | Type in the input to filter a listbox. Keep the list inline when moving into a Drawer.                                           | Keep input text separate from the selected value and expose the active option.                        |
+| Navigation Menu             | Visit a direct link or explore a section. Use [Nav List](/docs/components/nav-list) with accordion, Drilldown or nested Drawers. | Keep anchors, current-page state and Back behavior. Reserve Menu List for commands.                   |
+| Dialog for command search   | A button or keyboard shortcut opens a [Command Panel](/docs/components/command-panel) in a Dialog, Sheet or Drawer.              | Keep the query and keyboard highlight above the hosts. Use one shortcut registration.                 |
+| Popover for faceted filters | Open [Faceted Filter](/docs/components/faceted-filter) from the filter button. Give a long list a Drawer or Sheet.               | Keep applied filters separate from pending edits. Make the final action reachable above the keyboard. |
+
+[ByInput](/docs/components/by-input) chooses between input capabilities independently of width. A wide touchscreen still needs deliberate entry. Keep the original anchor available for following the link. Never convert incidental hover into a modal Drawer.
+
+## Keep an open session
+
+Use one `useAdaptiveOverlay()` with `<Adaptive overlay={overlay}>` when the host changes while open. Keep controlled state above it, render the content once per active host and spread the returned root, trigger and content props on the matching parts. Support stock `render` elements or functions and pass refs through to the actual element.
+
+- A [Staged Draft](/docs/guides/selection-commit) keeps edits pending until Apply. Cancel and dismissal discard them. An immediate selection updates the submitted value right away. Keep the opening Selection Commit policy for that entire session, even after resizing.
+- A Partial Selection can still be incomplete after a swap. Keep the picker root alive, reuse its inline panel and place [Drawer Keyboard Shell](/docs/components/drawer-keyboard-shell) around scrollable inputs and actions.
+- Focus and text selection can move between equivalent controlled fields. A browser file selection belongs to its original DOM node. Keep that node mounted or defer the change until close.
+- While text is composing, a gesture is captured or a nested popup owns focus, let that interaction finish before switching. Mark a sensitive embed with `data-adaptive-defer` when it needs to keep its host.
+- A stable portal can preserve DOM identity across compatible containers but remains experimental. Test focus traps, screen-reader visibility, scroll and keyboard behavior on the target devices. When that evidence is missing, keep one host or defer the swap.
