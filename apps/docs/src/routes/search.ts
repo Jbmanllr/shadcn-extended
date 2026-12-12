@@ -2,7 +2,7 @@ import { createFromSource } from "fumadocs-core/search/server"
 import { loader as createSource, type LoaderConfig } from "fumadocs-core/source"
 
 import { source } from "../lib/source"
-import { recipes, recipeSearchText } from "../recipes/catalog"
+import { recipes, recipeSearchText } from "../lib/catalog/recipes"
 
 // Recipes live outside /docs. Include their public metadata in the static
 // index without creating a second document route or indexing source code.

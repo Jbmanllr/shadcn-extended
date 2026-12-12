@@ -1,10 +1,10 @@
-import { recipeHref, recipes } from "../../recipes/catalog.ts"
+import { recipeHref, recipes } from "../catalog/recipes.ts"
 import { execFileSync } from "node:child_process"
 
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../../playgrounds/playground-catalog.ts"
+} from "../catalog/playgrounds.ts"
 import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
 import { normalizeOrigin } from "../site-config-core.mjs"
 import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
@@ -163,7 +163,7 @@ export function routeToCandidateSourcePaths(
   }
   if (normalized === "/recipes") {
     return [
-      "apps/docs/src/recipes/catalog.ts",
+      "apps/docs/src/lib/catalog/recipes.ts",
       "apps/docs/src/routes/recipes.index.tsx",
     ]
   }
@@ -171,14 +171,14 @@ export function routeToCandidateSourcePaths(
   if (recipe)
     return [
       "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
-      "apps/docs/src/recipes/catalog.ts",
+      "apps/docs/src/lib/catalog/recipes.ts",
       "apps/docs/src/routes/recipes.$slug.tsx",
     ]
 
   if (normalized === "/playgrounds") {
     return [
       "apps/docs/src/routes/playgrounds.index.tsx",
-      "apps/docs/src/playgrounds/playground-catalog.ts",
+      "apps/docs/src/lib/catalog/playgrounds.ts",
     ]
   }
   if (normalized === "/families") {
@@ -216,7 +216,7 @@ export function routeToCandidateSourcePaths(
       : []
     return [
       ...implPaths,
-      "apps/docs/src/playgrounds/playground-catalog.ts",
+      "apps/docs/src/lib/catalog/playgrounds.ts",
       "apps/docs/src/routes/playgrounds.$slug.tsx",
     ]
   }

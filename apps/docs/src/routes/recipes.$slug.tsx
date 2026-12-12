@@ -15,7 +15,7 @@ import type { Route } from "./+types/recipes.$slug"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo/seo"
-import { recipeHref, recipes } from "../recipes/catalog"
+import { recipeHref, recipes, studioLink } from "../lib/catalog/recipes"
 
 export async function loader({ params }: Route.LoaderArgs) {
   const recipe = recipes.find((entry) => entry.slug === params.slug)
@@ -83,6 +83,7 @@ function CopyAction({
 export default function RecipePage({ loaderData }: Route.ComponentProps) {
   const { recipe, source } = loaderData
   const [pm] = usePackageManager()
+  const studio = studioLink(recipe)
   const setup = recipeSetup(recipe)
   const command = recipeCommand(recipe, pm)
   return (
@@ -111,6 +112,14 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
           <article className="flex min-w-0 flex-col gap-4">
             <h2 className="text-xl font-semibold">Try it</h2>
             <p className="max-w-prose">{recipe.instructions}</p>
+            {studio && (
+              <Link
+                className="inline-flex min-h-11 w-fit items-center text-sm font-medium underline underline-offset-4"
+                to={studio.href}
+              >
+                {studio.label}
+              </Link>
+            )}
             <h2 className="mt-4 text-xl font-semibold">Use it in your app</h2>
             <p className="max-w-prose">{setup.text}</p>
             {setup.prerequisite && (

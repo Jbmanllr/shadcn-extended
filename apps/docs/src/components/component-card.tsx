@@ -1,4 +1,4 @@
-import { recipeHref, relatedRecipes } from "../recipes/catalog"
+import { recipeHref, relatedRecipes } from "../lib/catalog/recipes"
 import { cn } from "cn"
 import {
   BookmarkIcon,

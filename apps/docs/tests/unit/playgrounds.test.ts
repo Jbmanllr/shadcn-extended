@@ -45,7 +45,7 @@ import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builde
 import {
   PLAYGROUND_CATALOG,
   PLAYGROUND_SLUGS,
-} from "../../src/playgrounds/playground-catalog"
+} from "../../src/lib/catalog/playgrounds"
 import {
   buildDefaultResponsiveInput,
   CASCADE_PRESETS,

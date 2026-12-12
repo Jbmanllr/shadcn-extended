@@ -32,7 +32,7 @@ import {
 
 import { FAMILY_ORDER } from "../families/taxonomy"
 import { UNIFIED_COUNTS } from "../families/unified-catalog"
-import { recipes } from "../recipes/catalog"
+import { recipes } from "../lib/catalog/recipes"
 import { SiteSearchTrigger } from "./site-search"
 import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"

@@ -1,6 +1,6 @@
 import type { Config } from "@react-router/dev/config"
 
-import { recipes } from "./src/recipes/catalog"
+import { recipes } from "./src/lib/catalog/recipes"
 import { CATALOG_COMPONENTS } from "./src/.generated/catalog"
 import { getPublicPrerenderRoutes } from "./src/build/docs-routes"
 import { emitLlmsArtifacts } from "./src/build/emit-llms"

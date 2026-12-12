@@ -16,7 +16,7 @@ import {
   FAMILY_ORDER,
 } from "../families/taxonomy"
 
-import { recipeHref, recipeGroups } from "../recipes/catalog"
+import { recipeHref, recipeGroups } from "./catalog/recipes"
 
 export interface DocsFrontmatter extends PageData {
   readonly title: string

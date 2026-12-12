@@ -3,7 +3,7 @@ import {
   recipes,
   recipeSummary,
   recipeCount,
-} from "../../recipes/catalog.ts"
+} from "../catalog/recipes.ts"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
@@ -32,7 +32,7 @@ import {
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../../playgrounds/playground-catalog.ts"
+} from "../catalog/playgrounds.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200

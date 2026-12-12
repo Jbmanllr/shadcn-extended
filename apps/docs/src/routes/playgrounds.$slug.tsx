@@ -18,7 +18,7 @@ import { buildPageMeta } from "../lib/seo/seo"
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../playgrounds/playground-catalog"
+} from "../lib/catalog/playgrounds"
 
 const AdaptiveBuilderPlayground = lazy(() =>
   import("../playgrounds/adaptive-builder-playground").then((mod) => ({

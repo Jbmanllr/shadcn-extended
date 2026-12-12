@@ -1,6 +1,6 @@
 import { Link } from "react-router"
 
-import { recipeHref, relatedRecipes } from "./catalog"
+import { recipeHref, relatedRecipes } from "../lib/catalog/recipes"
 
 export function RelatedRecipes({ slug }: { slug: string }) {
   const entries = relatedRecipes(slug)

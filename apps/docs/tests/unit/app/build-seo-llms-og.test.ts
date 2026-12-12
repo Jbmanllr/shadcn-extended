@@ -28,7 +28,7 @@ import {
   type OgCardSpec,
 } from "../../../src/lib/seo/og-image"
 import { routeToCandidateSourcePaths } from "../../../src/lib/seo/sitemap-robots"
-import { PLAYGROUND_CATALOG } from "../../../src/playgrounds/playground-catalog"
+import { PLAYGROUND_CATALOG } from "../../../src/lib/catalog/playgrounds"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
@@ -430,7 +430,7 @@ describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing fi
     expect(routeToCandidateSourcePaths("/playgrounds")).toEqual(
       expect.arrayContaining([
         "apps/docs/src/routes/playgrounds.index.tsx",
-        "apps/docs/src/playgrounds/playground-catalog.ts",
+        "apps/docs/src/lib/catalog/playgrounds.ts",
       ]),
     )
 

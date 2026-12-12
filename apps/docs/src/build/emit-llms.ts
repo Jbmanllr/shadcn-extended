@@ -13,7 +13,7 @@ import {
   collectLlmsCatalogInputs,
   renderLlmsCatalogAppendix,
 } from "../../../../scripts/lib/llms-catalog.mjs"
-import { recipes, recipeHref } from "../recipes/catalog.ts"
+import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
 import { renderRecipeIndex, renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"

@@ -7,7 +7,7 @@ import {
   recipeCount,
   recipeGroups,
   recipeSummary as description,
-} from "../recipes/catalog"
+} from "../lib/catalog/recipes"
 
 export function meta() {
   return buildPageMeta({

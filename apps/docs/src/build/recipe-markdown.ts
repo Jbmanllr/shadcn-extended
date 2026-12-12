@@ -5,9 +5,10 @@ import {
   recipeHref,
   recipeGroups,
   recipeSummary,
+  studioLink,
   recipeCount,
   type Recipe,
-} from "../recipes/catalog.ts"
+} from "../lib/catalog/recipes.ts"
 import {
   directComposition,
   recipeCommand,
@@ -24,6 +25,7 @@ export async function renderRecipeMarkdown(
     import.meta.url,
   )
   const { text, prerequisite } = recipeSetup(recipe)
+  const studio = studioLink(recipe)
   const source = await readFile(file, "utf8")
   const parts = recipeParts(recipe).map(
     (part) => `[${part.title}](${config.siteUrl}${part.href})`,
@@ -33,6 +35,7 @@ export async function renderRecipeMarkdown(
     `[${recipe.surface} recipe](${config.siteUrl}${recipeHref(recipe)})`,
     recipe.description,
     recipe.instructions,
+    ...(studio ? [`[${studio.label}](${config.siteUrl}${studio.href})`] : []),
     "## Install dependencies",
     text,
     ...(prerequisite

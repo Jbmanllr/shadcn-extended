@@ -6,7 +6,7 @@ import {
 import { UNIFIED_COMPONENT_MAP } from "../families/unified-catalog.ts"
 import { formatRegistryTarget } from "../lib/cli-command.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
-import type { Recipe } from "./catalog.ts"
+import type { Recipe } from "../lib/catalog/recipes.ts"
 
 export function recipeParts(recipe: Recipe) {
   return recipe.dependencies.map((name) => {

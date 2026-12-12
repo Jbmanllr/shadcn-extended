@@ -22,7 +22,7 @@ import {
 } from "@/hooks/use-responsive-surface"
 import { compileBreakpointCascade } from "@/lib/responsive-engine"
 
-import { recipes } from "../recipes/catalog"
+import { recipes } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
 import {
   CATALOG_COMPONENTS,

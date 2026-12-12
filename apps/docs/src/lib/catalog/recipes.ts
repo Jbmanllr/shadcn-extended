@@ -1,5 +1,8 @@
+import { studioPresetNames, type StudioPresetId } from "../studio-presets.ts"
+
 export interface Recipe {
   readonly slug: string
+  readonly preset?: StudioPresetId
   readonly title: string
   readonly component: string
   readonly surface: string
@@ -12,6 +15,7 @@ export interface Recipe {
 
 export const profileRecipe = {
   slug: "edit-profile",
+  preset: "drawer-sheet-dialog",
   title: "Edit a profile",
   component: "EditProfile",
   surface: "Dialog",
@@ -50,6 +54,7 @@ export const recipes: readonly Recipe[] = [
   profileRecipe,
   {
     slug: "archive-project",
+    preset: "alert-drawer-dialog",
     title: "Archive a project",
     component: "ArchiveProject",
     surface: "Alert Dialog",
@@ -69,6 +74,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "edit-note",
+    preset: "drawer-popover",
     title: "Edit a note",
     surface: "Popover",
     component: "EditNote",
@@ -88,6 +94,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "choose-date",
+    preset: "date-picker-staged",
     title: "Choose a date",
     surface: "Popover",
     component: "ChooseDate",
@@ -120,6 +127,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "choose-time",
+    preset: "time-picker",
     title: "Pick a time",
     component: "ChooseTime",
     surface: "Popover",
@@ -132,6 +140,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "schedule-window",
+    preset: "time-range-picker",
     title: "Set your availability",
     component: "ScheduleWindow",
     surface: "Popover",
@@ -144,6 +153,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "schedule-meeting",
+    preset: "date-time-picker",
     title: "Schedule a meeting",
     component: "ScheduleMeeting",
     surface: "Popover",
@@ -157,6 +167,7 @@ export const recipes: readonly Recipe[] = [
 
   {
     slug: "move-document",
+    preset: "menu-list-dropdown",
     title: "Move a document",
     surface: "Dropdown Menu",
     component: "MoveDocument",
@@ -169,6 +180,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "label-card",
+    preset: "menu-list-context",
     title: "Label a project card",
     surface: "Context Menu",
     component: "LabelCard",
@@ -181,6 +193,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "organize-table",
+    preset: "menu-list-menubar",
     title: "Adjust a table layout",
     surface: "Menubar",
     component: "OrganizeTable",
@@ -212,6 +225,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "find-city",
+    preset: "combobox-inline-popup",
     title: "Find a city",
     surface: "Combobox",
     component: "FindCity",
@@ -233,6 +247,7 @@ export const recipes: readonly Recipe[] = [
 
   {
     slug: "browse-site",
+    preset: "nav-list-navigation",
     title: "Browse a product site",
     surface: "Navigation Menu",
     component: "SiteNav",
@@ -251,6 +266,14 @@ export const recipes: readonly Recipe[] = [
     ],
   },
 ]
+
+export function studioLink({ preset }: Recipe) {
+  if (!preset) return
+  return {
+    href: "/playgrounds/adaptive?preset=" + preset,
+    label: "Open in Studio · " + studioPresetNames[preset],
+  }
+}
 
 export function recipeHref(recipe: Recipe) {
   return `/recipes/${recipe.slug}`

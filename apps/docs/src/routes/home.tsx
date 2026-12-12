@@ -23,7 +23,7 @@ import {
   usePackageManager,
 } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
-import { profileRecipe, recipeHref } from "../recipes/catalog"
+import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [

@@ -81,7 +81,7 @@ import {
   recipes,
   recipeCount,
   recipeSearchText,
-} from "../recipes/catalog"
+} from "../lib/catalog/recipes"
 
 export interface SearchDestinationItem {
   readonly id: string

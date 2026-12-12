@@ -1,4 +1,4 @@
-import { recipes } from "../recipes/catalog"
+import { recipes } from "../lib/catalog/recipes"
 import { RelatedRecipes } from "../recipes/related"
 import { cn } from "cn"
 import type { TOCItemType } from "fumadocs-core/toc"

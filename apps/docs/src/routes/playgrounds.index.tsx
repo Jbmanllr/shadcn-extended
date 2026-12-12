@@ -14,7 +14,7 @@ import { buildPageMeta } from "../lib/seo/seo"
 import {
   PLAYGROUND_CATALOG,
   type PlaygroundSlug,
-} from "../playgrounds/playground-catalog"
+} from "../lib/catalog/playgrounds"
 
 const PLAYGROUND_ICONS: Readonly<Record<PlaygroundSlug, typeof PanelTopIcon>> =
   {

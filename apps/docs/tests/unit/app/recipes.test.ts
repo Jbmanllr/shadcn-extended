@@ -34,7 +34,7 @@ describe("public recipe exports", () => {
 it("publishes copyable profile TSX and only installable dependencies in both addressing modes", async () => {
   const { renderRecipeMarkdown } =
     await import("../../../src/build/recipe-markdown")
-  const { profileRecipe } = await import("../../../src/recipes/catalog")
+  const { profileRecipe } = await import("../../../src/lib/catalog/recipes")
   const { resolveSiteConfig } = await import("../../../src/lib/site-config")
   const source = await readFile("src/recipes/examples/edit-profile.tsx", "utf8")
   for (const mode of ["url", "namespace"]) {
@@ -70,7 +70,8 @@ it("publishes copyable profile TSX and only installable dependencies in both add
 })
 
 it("publishes recipe metadata, without assigning registry slugs to examples", async () => {
-  const { recipes, recipeHref } = await import("../../../src/recipes/catalog")
+  const { recipes, recipeHref } =
+    await import("../../../src/lib/catalog/recipes")
   const { resolveOgSpecForPathname } =
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
@@ -91,7 +92,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
 
 it("lists every local import of each standalone recipe and resolves it to a real building block", async () => {
   const { preProcessFile } = await import("typescript")
-  const { recipes } = await import("../../../src/recipes/catalog")
+  const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { recipeParts } = await import("../../../src/recipes/dependencies")
   for (const recipe of recipes) {
     const code = await readFile(
@@ -111,7 +112,7 @@ it("lists every local import of each standalone recipe and resolves it to a real
 })
 
 it("points to local package setup only when an installed picker depends on the preview package", async () => {
-  const { recipes } = await import("../../../src/recipes/catalog")
+  const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { renderRecipeMarkdown } =
     await import("../../../src/build/recipe-markdown")
   const dependent = ["choose-time", "schedule-window", "schedule-meeting"]
@@ -140,5 +141,34 @@ it("indexes each choice by its own stock control and links the runnable example"
     expect(section).toContain(
       "(https://recipes.example/recipes/" + slug + ".md)",
     )
+  }
+})
+
+it("links each supported composition to the same named Studio starting recipe in Markdown", async () => {
+  const { recipes } = await import("../../../src/lib/catalog/recipes")
+  const { studioPresetNames } = await import("../../../src/lib/studio-presets")
+  const { renderRecipeMarkdown } =
+    await import("../../../src/build/recipe-markdown")
+  const examples = {
+    "edit-profile": "drawer-sheet-dialog",
+    "archive-project": "alert-drawer-dialog",
+    "find-city": "combobox-inline-popup",
+    "schedule-window": "time-range-picker",
+    "organize-table": "menu-list-menubar",
+    "browse-site": "nav-list-navigation",
+  } as const
+  for (const [slug, id] of Object.entries(examples)) {
+    const markdown = await renderRecipeMarkdown(
+      recipes.find((recipe) => recipe.slug === slug)!,
+    )
+    expect(markdown).toContain(studioPresetNames[id])
+    expect(markdown).toContain("/playgrounds/adaptive?preset=" + id + ")")
+  }
+  for (const recipe of recipes.filter((entry) =>
+    ["opening-time", "set-priority"].includes(entry.slug),
+  )) {
+    const markdown = await renderRecipeMarkdown(recipe)
+    expect(markdown).not.toContain("/playgrounds/adaptive?")
+    expect(markdown).toContain("```tsx")
   }
 })

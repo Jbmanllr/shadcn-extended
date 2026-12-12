@@ -11,6 +11,67 @@ import {
 
 export function recipeJourneys(getBrowser: () => Browser) {
   describe("Recipes", () => {
+    it.each([1440, 390])(
+      "opens the matching profile in Studio, resets and returns at %ipx",
+      async (width) => {
+        const session = await createMonitoredPage(getBrowser(), {
+          viewport: { width, height: 844 },
+          hasTouch: width === 390,
+        })
+        const { page } = session
+        try {
+          page.setDefaultTimeout(7500)
+          const base = getE2eBaseUrl()
+          await page.goto(base + "/recipes/edit-profile", {
+            waitUntil: "networkidle",
+          })
+          await page
+            .getByRole("link", { name: /Studio.*Drawer → Sheet → Dialog/ })
+            .click()
+          await page.waitForURL(
+            "**/playgrounds/adaptive?preset=drawer-sheet-dialog",
+          )
+          await page.reload({ waitUntil: "networkidle" })
+          const recipe = page.getByRole("combobox", { name: /Starting recipe/ })
+          expect(await recipe.innerText()).toContain("Drawer → Sheet → Dialog")
+          const frame = page.frameLocator(
+            'iframe[data-slot="component-preview-iframe"]',
+          )
+          const edit = frame.getByRole("button", {
+            name: /Edit (profile|project)/,
+          })
+          await edit.click()
+          await frame
+            .locator(
+              width === 390
+                ? "[data-slot=drawer-popup]"
+                : "[data-slot=dialog-content]",
+            )
+            .waitFor()
+          const field = frame.getByLabel("Project name")
+          const initial = await field.inputValue()
+          await field.fill("A new project")
+          await page.getByRole("button", { name: "Reset", exact: true }).click()
+          await field.waitFor({ state: "hidden" })
+          await edit.click()
+          expect(await field.inputValue()).toBe(initial)
+          await page.goBack()
+          await page.waitForURL("**/recipes/edit-profile")
+          await page.getByRole("button", { name: "Copy recipe" }).waitFor()
+          await page.goto(base + "/recipes/opening-time", {
+            waitUntil: "networkidle",
+          })
+          expect(
+            await page.locator('a[href*="adaptive?preset="]').count(),
+          ).toBe(0)
+          await page.getByRole("button", { name: "Copy recipe" }).waitFor()
+          session.assertZeroErrors()
+        } finally {
+          await session.close()
+        }
+      },
+    )
+
     it("retains a keyboard-selected search result through Sheet and Drawer", async () => {
       const session = await createMonitoredPage(getBrowser())
       try {
