@@ -1494,3 +1494,159 @@ export function checkStudioFacets(browser: Browser, baseUrl: string) {
     },
   )
 }
+
+export async function checkStudioOverflow(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  const { session, page, frame, preview, previewRequests } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=" + preset,
+  )
+  try {
+    const navigation = preset === "navigation-menu-overflow"
+    const name = navigation ? "More links" : "Show project ancestors"
+    const trigger = frame.getByRole("button", { name })
+    const width = page.getByRole("slider", { name: "List width" })
+    const viewport = preview.getByRole("spinbutton")
+    const resize = async (value: number) => {
+      await viewport.fill(String(value))
+      await expect
+        .poll(() =>
+          preview.locator('[data-slot="preview-telemetry"]').innerText(),
+        )
+        .toContain(value + " px")
+    }
+    await resize(800)
+    await trigger.waitFor()
+    const requests = previewRequests.length
+    await width.press("End")
+    await trigger.waitFor({ state: "hidden" })
+    await frame
+      .getByRole("link", { name: navigation ? "Pricing" : "Atlas" })
+      .waitFor()
+    await width.press("Home")
+    await trigger.waitFor()
+    expect(await frame.getByRole("link", { name: "Home" }).count()).toBe(0)
+    await page.getByRole("button", { name: "Reset", exact: true }).click()
+    await frame.getByRole("link", { name: "Home" }).waitFor()
+    await width.press("ArrowRight")
+    const selected = navigation ? 145 : 209
+    await expect.poll(() => width.inputValue()).toBe(String(selected))
+    const select = page
+      .getByRole("region", { name: "Inspector" })
+      .getByRole("combobox", { name: /Overflow Surface/ })
+    await select.click()
+    await page.getByRole("option", { name: "Inherit", exact: false }).click()
+    await expect
+      .poll(() => trigger.getAttribute("aria-haspopup"))
+      .toBe("dialog")
+    await resize(690)
+    await select.click()
+    await page
+      .getByRole("option", { name: "Dropdown Menu", exact: true })
+      .click()
+    await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
+    expect(await select.innerText()).toContain("Dropdown Menu")
+    await page.getByRole("button", { name: "View code" }).click()
+    const command = await page
+      .getByTestId("adaptive-builder-install-cmd")
+      .innerText()
+    await page.getByRole("button", { name: "Copy command" }).click()
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(command)
+    expect(command).toContain(preset + "-list")
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    const copy = await copyExample(page)
+    await copy.addStyleTag({ content: await previewStyles(frame) })
+    await exerciseOverflow(copy, navigation, selected, (value) =>
+      copy.setViewportSize({ width: value, height: 740 }),
+    )
+    await copy.close()
+    await page.bringToFront()
+    await exerciseOverflow(frame, navigation, selected, resize)
+    await resize(390)
+    await select.click()
+    await page
+      .getByRole("option", { name: "Dropdown Menu", exact: true })
+      .click()
+    await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
+    const standalone = await copyExample(page)
+    await standalone.addStyleTag({ content: await previewStyles(frame) })
+    await standalone.setViewportSize({ width: 390, height: 740 })
+    await standalone.getByRole("button", { name }).press("Enter")
+    await standalone
+      .getByRole("menuitem", { name: navigation ? "Products" : "Atlas" })
+      .waitFor()
+    await standalone.close()
+    expect(previewRequests).toHaveLength(requests)
+    session.assertZeroErrors(preset)
+  } finally {
+    await session.close()
+  }
+}
+
+async function exerciseOverflow(
+  scope: FrameLocator | Page,
+  navigation: boolean,
+  selected: number,
+  resize: (width: number) => Promise<void>,
+) {
+  const trigger = scope.getByRole("button", {
+    name: navigation ? "More links" : "Show project ancestors",
+  })
+  const row = scope.getByRole("navigation", {
+    name: navigation ? "Site" : "Project path",
+  })
+  const destination = navigation ? "SDK" : "Atlas"
+  const item = (name: string) =>
+    scope.getByRole("menuitem", { name, exact: true })
+  const focused = async (target: Locator) => {
+    await target.waitFor()
+    await expect.poll(() => target.evaluate(isFocused)).toBe(true)
+  }
+  await resize(690)
+  await trigger.waitFor()
+  await expect.poll(() => row.evaluate((el) => el.clientWidth)).toBe(selected)
+  await trigger.press("Enter")
+  if (navigation) {
+    await focused(item("Products"))
+    await item("Products").press("ArrowRight")
+    await focused(item("Overview"))
+    await item("Overview").press("ArrowDown")
+    expect(await item("SDK").getAttribute("aria-current")).toBe("page")
+  } else {
+    await focused(item("Projects"))
+    await item("Projects").press("ArrowDown")
+    expect(await row.locator('[aria-current="page"]').textContent()).toBe(
+      "Settings",
+    )
+  }
+  await focused(item(destination))
+  await resize(390)
+  const drawer = scope.getByRole("dialog", {
+    name: navigation ? "More destinations" : "Project folders",
+  })
+  const link = drawer.getByRole("link", { name: destination })
+  await focused(link)
+  expect(await link.getAttribute("href")).toBe("#" + destination.toLowerCase())
+  expect(await drawer.getByRole("link").allTextContents()).toEqual(
+    navigation
+      ? ["Overview", "SDK", "API", "Docs", "Pricing"]
+      : ["Projects", "Atlas", "API"],
+  )
+  await resize(690)
+  await focused(item(destination))
+  if (navigation) await item("SDK").press("ArrowLeft")
+  await item(navigation ? "Products" : "Atlas").press("Escape")
+  await focused(trigger)
+  await trigger.press("Enter")
+  const first = item(navigation ? "Products" : "Projects")
+  await focused(first)
+  await first.press("Escape")
+  await focused(trigger)
+}

@@ -730,9 +730,9 @@ export default function NavigationFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={6}
+        count={7}
         layout="stack"
-        description="Adaptive Systheme navigation bars, rails, mega-menus, action bars, and scroll progress indicators."
+        description="Resize navigation bars and breadcrumb trails to move links into overflow. Explore standalone entries, whole-site navigation, action bars and scroll progress."
       >
         <FamilyShowcaseCard slug="navbar" fullWidth>
           <div

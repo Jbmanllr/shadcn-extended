@@ -8,6 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { maxListWidth, minListWidth } from "../overflow/policy"
+import { OverflowStage } from "../overflow/stage"
 import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
@@ -1196,7 +1198,16 @@ function renderPersistentTriggerHostStage({
   )
 }
 
-function AdaptiveBuilderInnerStage({
+function AdaptiveBuilderInnerStage(props: AdaptiveBuilderInnerStageProps) {
+  const { config } = props
+  return config.overflowWidth !== undefined ? (
+    <OverflowStage config={config} />
+  ) : (
+    <CompositionStage {...props} />
+  )
+}
+
+function CompositionStage({
   config,
   activeBreakpoint,
   onSwitchBreakpoint,
@@ -1468,8 +1479,33 @@ function isAdaptiveBuilderConfig(
     !isId(tiers.base.content, BUILDER_CONTENT_BY_ID)
   )
     return false
+  const width = value.overflowWidth
+  if (width !== undefined) {
+    const { content, container } = tiers.base
+    if (
+      !isObj(content) ||
+      (content.id !== "nav-list" && content.id !== "breadcrumb") ||
+      typeof width !== "number" ||
+      !Number.isInteger(width) ||
+      width < minListWidth(content.id) ||
+      width > maxListWidth ||
+      !isObj(container) ||
+      (container.id !== "drawer" && container.id !== "dropdown-menu")
+    )
+      return false
+  }
   return BUILDER_OVERRIDE_BREAKPOINTS.every((bp) => {
     const slot = tiers[bp]
+    if (width !== undefined) {
+      return (
+        isObj(slot) &&
+        slot.content == null &&
+        (slot.container == null ||
+          (isObj(slot.container) &&
+            (slot.container.id === "drawer" ||
+              slot.container.id === "dropdown-menu")))
+      )
+    }
     return (
       isObj(slot) &&
       (slot.container == null ||

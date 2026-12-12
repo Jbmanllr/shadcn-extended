@@ -1,3 +1,4 @@
+import { generateOverflowRecipe } from "../overflow/codegen"
 import menuSource from "./adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "./adaptive-builder-nav-items.tsx?raw"
 import {
@@ -1822,6 +1823,8 @@ export function generateStudioRecipe(
   config: AdaptiveBuilderConfig,
   formatRegistryTarget: (name: string) => string,
 ) {
+  if (config.overflowWidth !== undefined)
+    return generateOverflowRecipe(config, formatRegistryTarget)
   const resolved = resolveBuilderCascade(config)
   const transitionTiers = BUILDER_BREAKPOINTS.map((bp) => resolved[bp]).filter(
     (tier) => tier.isTransition,

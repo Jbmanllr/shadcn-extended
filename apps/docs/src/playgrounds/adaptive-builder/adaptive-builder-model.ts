@@ -1,5 +1,6 @@
 import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
+import { overflowPolicy } from "../overflow/policy"
 
 import {
   defaultStudioPreset,
@@ -684,6 +685,7 @@ function someEffectivePair(
 }
 
 export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
+  if (config.overflowWidth !== undefined) return overflowPolicy(config).adaptive
   return someEffectivePair(
     config,
     (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
@@ -708,7 +710,10 @@ export function configUsesStagedValue(config: AdaptiveBuilderConfig): boolean {
 export function configUsesBreadcrumbCollapse(
   config: AdaptiveBuilderConfig,
 ): boolean {
-  return someEffectivePair(config, (pair) => pair.content.id === "breadcrumb")
+  return (
+    config.overflowWidth === undefined &&
+    someEffectivePair(config, (pair) => pair.content.id === "breadcrumb")
+  )
 }
 
 function resolveTierBreadcrumbMaxItems(
@@ -915,6 +920,27 @@ function definePreset(
   })
 }
 
+function overflowPreset(
+  id: "navigation-menu-overflow" | "breadcrumb-overflow",
+  summary: string,
+): AdaptiveBuilderPreset {
+  const navigation = id === "navigation-menu-overflow"
+  const preset = definePreset(
+    id,
+    "menus-nav",
+    summary,
+    DEFAULT_DRAWER,
+    navigation
+      ? { id: "nav-list", navMode: "accordion" }
+      : { id: "breadcrumb" },
+    { md: { container: { id: "dropdown-menu" } } },
+  )
+  return {
+    ...preset,
+    config: { ...preset.config, overflowWidth: navigation ? 144 : 208 },
+  }
+}
+
 export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
   Object.freeze([
     definePreset(
@@ -999,6 +1025,14 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
       DEFAULT_DRAWER,
       "menu-list",
       { md: { container: { id: "menubar" } } },
+    ),
+    overflowPreset(
+      "navigation-menu-overflow",
+      "Resize the bar to move Products in and out of More links. Only the hidden links switch between a dropdown and a Drawer.",
+    ),
+    overflowPreset(
+      "breadcrumb-overflow",
+      "Resize the trail to reveal parent folders. Settings stays in place while the hidden ancestors change Surface.",
     ),
     definePreset(
       "nav-list-navigation",

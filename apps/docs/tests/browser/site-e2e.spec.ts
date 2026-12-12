@@ -2,6 +2,7 @@ import { chromium, webkit, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
+  checkStudioOverflow,
   checkStudioCascade,
   checkStudioClipboard,
   checkStudioPhone,
@@ -150,6 +151,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)
   })
+
+  it.each(["navigation-menu-overflow", "breadcrumb-overflow"])(
+    "Adaptive Studio resizes %s independently and keeps the visit in preview and copy",
+    async (preset) => {
+      await checkStudioOverflow(browser, baseUrl, preset)
+    },
+  )
 
   it("Adaptive Studio preserves deliberate navigation and discards hover", async () => {
     await checkStudioNavigation(browser, baseUrl)

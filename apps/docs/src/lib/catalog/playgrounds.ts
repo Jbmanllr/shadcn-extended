@@ -41,6 +41,11 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
       "apps/docs/src/lib/studio-presets.ts",
+      "apps/docs/src/playgrounds/overflow/codegen.ts",
+      "apps/docs/src/playgrounds/overflow/policy.ts",
+      "apps/docs/src/playgrounds/overflow/stage.tsx",
+      "apps/docs/src/recipes/navigation/browse-ancestors.tsx",
+      "apps/docs/src/recipes/navigation/browse-overflow.tsx",
       "apps/docs/src/playgrounds/adaptive-builder-playground.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-catalog.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-codegen.ts",

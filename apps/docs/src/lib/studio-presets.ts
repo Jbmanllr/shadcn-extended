@@ -9,6 +9,8 @@ export const studioPresetNames = {
   "menu-list-dropdown": "Menu List → Dropdown Menu",
   "menu-list-context": "Menu List → Context Menu",
   "menu-list-menubar": "Menu List → Menubar",
+  "navigation-menu-overflow": "Navigation Menu overflow",
+  "breadcrumb-overflow": "Breadcrumb overflow by width",
   "nav-list-navigation": "Nav List → Navigation Menu",
   "action-bar-drawer": "Drawer → Action Bar",
   "navbar-scroll-progress": "Navbar → Scroll Progress",

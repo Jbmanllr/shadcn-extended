@@ -14,6 +14,8 @@ import {
   BUILDER_EMPTY_OVERRIDE_TIERS,
   buildSimulatedBreakpoints,
   configUsesOverlay,
+  configUsesBreadcrumbCollapse,
+  configUsesDrilldown,
   containerHasSettings,
   containerSupportsFooterClose,
   contentHasSettings,
@@ -433,10 +435,10 @@ const recipeCode = (config: AdaptiveBuilderConfig) =>
   generateStudioRecipe(config, formatRegistryTarget).code
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 22 presets) and contextual container grouping", () => {
+  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 24 presets) and contextual container grouping", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(22)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(24)
     expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
       Object.keys(studioPresetNames).sort(),
     )
@@ -724,6 +726,47 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         namespacePrefix: "@systheme",
       }),
     ).installCommand
+
+  it.each([
+    ["navigation-menu-overflow", "navigation-menu-overflow-list", "Pricing"],
+    ["breadcrumb-overflow", "breadcrumb-overflow-list", "Settings"],
+  ] as const)(
+    "renders %s and installs adaptive panels only when selected",
+    (id, host, destination) => {
+      const { config } = ADAPTIVE_BUILDER_PRESETS.find(
+        (preset) => preset.id === id,
+      )!
+      const standalone: AdaptiveBuilderConfig = {
+        ...config,
+        tiers: {
+          ...config.tiers,
+          base: { ...config.tiers.base, container: { id: "dropdown-menu" } },
+        },
+      }
+      const targets = (value: AdaptiveBuilderConfig) =>
+        namespaceCommand(value).split(" ").slice(4).sort()
+      expect(targets(config)).toEqual(
+        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+          .map((item) => "@systheme/" + item)
+          .sort(),
+      )
+      expect(targets(standalone)).toEqual(["@systheme/" + host])
+      expect(configUsesOverlay(config)).toBe(true)
+      expect(configUsesOverlay(standalone)).toBe(false)
+      expect(configUsesDrilldown(config)).toBe(false)
+      expect(configUsesBreadcrumbCollapse(config)).toBe(false)
+      for (const value of [config, standalone]) {
+        const html = renderToStaticMarkup(
+          createElement(AdaptiveBuilderStage, {
+            config: value,
+            simulationMode: "simulated",
+            simulatedBreakpoint: "md",
+          }),
+        )
+        expect(html).toContain(destination)
+      }
+    },
+  )
 
   it("flags the local time package only for exports with a time dependency", () => {
     const required = ADAPTIVE_BUILDER_PRESETS.filter(
@@ -1332,7 +1375,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all 22 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders all 24 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(

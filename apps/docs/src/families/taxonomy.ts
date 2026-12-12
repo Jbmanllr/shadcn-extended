@@ -47,7 +47,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Navigation",
     shortLabel: "Navigation",
     description:
-      "Multi-edge navbars, navigation rails, polymorphic NavList, action bars, breadcrumbs, sidebars, tabs, pagination, and scroll progress indicators.",
+      "Navigation bars, width-based menu and breadcrumb overflow, Nav List, action bars, sidebars, tabs, pagination and scroll progress.",
     extendedCategory: "navigation",
     order: 2,
   },

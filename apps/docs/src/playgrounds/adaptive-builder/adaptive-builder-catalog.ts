@@ -189,6 +189,7 @@ export interface BuilderOverrideTierSlot {
 }
 
 export interface AdaptiveBuilderConfig {
+  readonly overflowWidth?: number
   readonly tiers: { readonly base: BuilderBaseTierSlot } & Readonly<
     Record<BuilderOverrideBreakpoint, BuilderOverrideTierSlot>
   >

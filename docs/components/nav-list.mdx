@@ -175,6 +175,8 @@ export function SidebarNav() {
 
 Use this hook with [Navigation Menu Overflow List](/docs/components/navigation-menu-overflow-list) to preserve the open section and focused destination in the Drawer. Call it above the changing panels. Spread its `root`, `content` and `list` bindings onto `Drawer`, `DrawerContent` and `NavList`, then render the overflow callback’s `items` inside the list. The default `"accordion"` expands the visited path. Set `mode` to `"drilldown"` or `"nested-drawer"` to return one level at a time with Escape. [Copy the complete recipe](/recipes/browse-overflow).
 
+Compare [moving just the links that no longer fit](/playgrounds/adaptive?preset=navigation-menu-overflow) with [switching the entire navigation tree](/playgrounds/adaptive?preset=nav-list-navigation). Both examples keep each section and its links together.
+
 ### `useNavListContext`
 
 Reads the enclosing `<NavList>` context (`NavListContextValue`), or returns `null` when rendered outside `<NavList>` (for example, directly inside stock `<NavigationMenu>`).

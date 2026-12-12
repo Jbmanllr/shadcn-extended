@@ -154,6 +154,8 @@ it("links each supported composition to the same named Studio starting recipe in
     "schedule-window": "time-range-picker",
     "organize-table": "menu-list-menubar",
     "browse-site": "nav-list-navigation",
+    "browse-overflow": "navigation-menu-overflow",
+    "browse-ancestors": "breadcrumb-overflow",
   } as const
   for (const [slug, id] of Object.entries(examples)) {
     const markdown = await renderRecipeMarkdown(

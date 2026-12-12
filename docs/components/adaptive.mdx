@@ -145,6 +145,8 @@ When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `
 
 Both panels must be React elements. `Adaptive.Surface` renders `drawer` when `overlay.surface` is `"drawer"` and `fallback` otherwise. The controller handles focus transfer before the old panel leaves. Moving links in or out of overflow adds no Breakpoint subscriptions. See the [complete Breadcrumb example](/recipes/browse-ancestors) for the trigger, panel and link bindings.
 
+In Studio, try [Navigation Overflow](/playgrounds/adaptive?preset=navigation-menu-overflow) or [Breadcrumb overflow](/playgrounds/adaptive?preset=breadcrumb-overflow). Change **List width** to decide how much room the row gets. Change the preview viewport to select the overflow Surface by Breakpoint. To switch the entire navigation tree together, use [Browse a product site](/recipes/browse-site).
+
 ### Stock Selection (`useAdaptiveSelection`)
 
 Pair `<Adaptive>` with `useAdaptiveSelection()` to keep stock `Accordion` and `Tabs` in sync across **Breakpoints**:

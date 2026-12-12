@@ -363,6 +363,8 @@ Need custom `onValueChange` handlers or `multiple` overrides? Use `section.getAc
 
 ## `use-breadcrumb-collapse`
 
+Choose [Breadcrumb Collapse in Studio](/playgrounds/adaptive?preset=breadcrumb-collapse) when you want a specific item count at each Breakpoint. When the trail shares a row with a search field or sidebar, try the [width-based breadcrumb](/playgrounds/adaptive?preset=breadcrumb-overflow) instead. [Breadcrumb Overflow List](/docs/components/breadcrumb-overflow-list) keeps the current page visible as the space changes.
+
 Pure headless, SSR-safe hook (`0 B` UI primitives) that slices an ordered breadcrumb array into `{ head, collapsed, tail, isCollapsed }` using mobile-first **Breakpoint** collapse rules—either a numeric `maxItems` threshold (`{ base: 2, md: 4, lg: Infinity }`) or an explicit `{ maxItems, itemsBeforeCollapse, itemsAfterCollapse }` object per **Breakpoint**. Compose it directly with unmodified stock `Breadcrumb`, `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and [`<MenuList>`](/docs/components/menu-list) so clicking the `…` ellipsis opens the collapsed middle segments inside a bottom `Drawer` on mobile and a `DropdownMenu` on desktop while preserving open state across live **Surface Swaps**.
 
 <InstallTabs name="use-breadcrumb-collapse" />

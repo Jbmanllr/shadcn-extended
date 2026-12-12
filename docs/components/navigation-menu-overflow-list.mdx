@@ -108,6 +108,8 @@ In the [Navigation Overflow recipe](/recipes/browse-overflow), open More links, 
 
 Install `adaptive`, `use-adaptive-overlay` and `nav-list` alongside the standalone list. Import both `NavLink` and `NavSection` from `nav-list` so they also render inside the Drawer. Pass the same controller to `useNavigationMenuOverflow({ overlay })` and `useNavListOverflow(overlay, navigation.drawer, mode)`. Inside the `overflow` callback, give `Adaptive.Surface` the bound `dropdown` as its fallback. Use the supplied `trigger` and pass `items` straight to the named Nav List.
 
+[Resize the bar in Studio](/playgrounds/adaptive?preset=navigation-menu-overflow). Change **List width** until Products moves into the bar, then change the preview viewport. Only the overflow panel follows **Overflow Surface**. Choose Dropdown Menu at `base` and inherit it at wider Breakpoints to copy a standalone example. The install command then includes just `navigation-menu-overflow-list`.
+
 For a single Menu button that opens every link, see [Browse a product site](/recipes/browse-site).
 
 ## API Reference
@@ -119,7 +121,7 @@ For a single Menu button that opens every link, see [Browse a product site](/rec
   name="NavigationMenuOverflowListProps"
 />
 
-Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `triggerWidth` for a CSS width or a number of pixels. The button uses 2.25rem by default. It takes space only when at least one link moves. The optional `overflow` callback receives the bound `dropdown`, the `trigger` and the hidden `items`.
+Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `triggerWidth` for a CSS width or a number of pixels. For a text button, set `triggerLabel="More links"`, `triggerIcon="More"` and `triggerWidth={64}` on the list. The button uses 2.25rem by default. It takes space only when at least one link moves. The optional `overflow` callback receives the bound `dropdown`, the `trigger` and the hidden `items`.
 
 The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
 

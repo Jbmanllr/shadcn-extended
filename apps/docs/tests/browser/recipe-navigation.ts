@@ -4,6 +4,64 @@ import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
 
 export function navigationRecipes(getBrowser: () => Browser) {
   describe("Navigation recipes", () => {
+    it.each([
+      ["browse-overflow", "navigation-menu-overflow", "More links"],
+      ["browse-ancestors", "breadcrumb-overflow", "Show project ancestors"],
+    ])(
+      "opens the overflow recipe %s directly and continues in Studio",
+      async (slug, preset, name) => {
+        const browser = getBrowser()
+        const grantClipboard = browser.browserType().name() === "chromium"
+        const session = await createMonitoredPage(browser, { grantClipboard })
+        const { page } = session
+        try {
+          page.setDefaultTimeout(6500)
+          await page.goto(getE2eBaseUrl() + "/recipes/" + slug, {
+            waitUntil: "networkidle",
+          })
+          const frame = page.frameLocator(
+            'iframe[data-slot="component-preview-iframe"]',
+          )
+          const trigger = frame.getByRole("button", { name })
+          await trigger.press("Enter")
+          await frame.getByRole("menu", { name }).waitFor()
+          await page.keyboard.press("Escape")
+          const [command, source] = await page
+            .locator("article pre code")
+            .allTextContents()
+          for (const [label, expected] of [
+            ["Copy recipe", source],
+            ["Install dependencies", command],
+          ] as const) {
+            const action = page.getByRole("button", {
+              name: label,
+              exact: true,
+            })
+            await action.click()
+            await action
+              .locator("..")
+              .getByRole("status")
+              .filter({ hasText: "Copied" })
+              .waitFor()
+            if (grantClipboard)
+              expect(
+                await page.evaluate(() => navigator.clipboard.readText()),
+              ).toBe(expected)
+          }
+          const studio = page.getByRole("link", { name: /Open in Studio/ })
+          expect(await studio.getAttribute("href")).toBe(
+            "/playgrounds/adaptive?preset=" + preset,
+          )
+          await studio.click()
+          await page.waitForURL("**/playgrounds/adaptive?preset=" + preset)
+          await trigger.waitFor()
+          await page.getByRole("slider", { name: "List width" }).waitFor()
+          session.assertZeroErrors(slug)
+        } finally {
+          await session.close()
+        }
+      },
+    )
     it("carries primary destinations and focus to the wide Navbar after resizing", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 390, height: 360 },

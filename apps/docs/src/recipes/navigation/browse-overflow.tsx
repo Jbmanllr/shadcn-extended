@@ -19,37 +19,84 @@ import {
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
+  type NavigationMenuOverflowListProps,
   useNavigationMenuOverflow,
 } from "@/components/ui/navigation-menu-overflow-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
-function subscribe(notify: () => void) {
-  window.addEventListener("hashchange", notify)
-  return () => window.removeEventListener("hashchange", notify)
-}
+const defaults = {
+  maxWidth: "9rem",
+  responsive: { base: "drawer", md: "dropdown" },
+} as const
 
 export function BrowseOverflow({
   mode = "accordion",
-  maxWidth = "9rem",
+  maxWidth = defaults.maxWidth,
+  responsive = defaults.responsive,
   children,
 }: {
   mode?: NavListMode
   maxWidth?: string | number
+  responsive?: Record<string, "dropdown" | "drawer">
   children?: ReactNode
 }) {
+  const overlay = useAdaptiveOverlay({ nativeSurface: "dropdown", responsive })
+  const navigation = useNavigationMenuOverflow({ overlay })
+  const drawer = useNavListOverflow(overlay, navigation.drawer, mode)
+
+  return (
+    <SiteMenu
+      navigation={navigation}
+      maxWidth={maxWidth}
+      data-surface={overlay.surface}
+      overflow={({ dropdown, trigger, items }) => (
+        <Adaptive.Surface
+          overlay={overlay}
+          fallback={dropdown}
+          drawer={
+            <Drawer
+              {...drawer.root}
+              swipeDirection={overlay.drawerSwipeDirection}
+            >
+              <DrawerTrigger render={trigger} />
+              <DrawerContent {...drawer.content}>
+                <DrawerHeader>
+                  <DrawerTitle>More destinations</DrawerTitle>
+                </DrawerHeader>
+                <NavList
+                  role="navigation"
+                  aria-label="Other links"
+                  className="min-h-0 overflow-auto p-3"
+                  {...drawer.list}
+                >
+                  {items}
+                </NavList>
+              </DrawerContent>
+            </Drawer>
+          }
+        />
+      )}
+    >
+      {children}
+    </SiteMenu>
+  )
+}
+
+export function SiteMenu({
+  navigation,
+  maxWidth,
+  children,
+  ...panel
+}: {
+  navigation: ReturnType<typeof useNavigationMenuOverflow>
+  maxWidth: string | number
+  children?: ReactNode
+} & Pick<NavigationMenuOverflowListProps, "overflow">) {
   const page = useSyncExternalStore(
     subscribe,
     () => location.hash || "#sdk",
     () => "#sdk",
   )
-  const overlay = useAdaptiveOverlay({
-    nativeSurface: "dropdown",
-    responsive: { base: "drawer", md: "dropdown" },
-  })
-  const navigation = useNavigationMenuOverflow({ overlay })
-
-  const drawer = useNavListOverflow(overlay, navigation.drawer, mode)
-
   return (
     <div className="flex w-full min-w-0" style={{ maxWidth }}>
       <NavigationMenu
@@ -60,33 +107,7 @@ export function BrowseOverflow({
         <NavigationMenuOverflowList
           {...navigation.list}
           triggerLabel="More links"
-          overflow={({ dropdown, trigger, items }) => (
-            <Adaptive.Surface
-              overlay={overlay}
-              fallback={dropdown}
-              drawer={
-                <Drawer
-                  {...drawer.root}
-                  swipeDirection={overlay.drawerSwipeDirection}
-                >
-                  <DrawerTrigger render={trigger} />
-                  <DrawerContent {...drawer.content}>
-                    <DrawerHeader>
-                      <DrawerTitle>More destinations</DrawerTitle>
-                    </DrawerHeader>
-                    <NavList
-                      role="navigation"
-                      aria-label="Other links"
-                      className="min-h-0 overflow-auto p-3"
-                      {...drawer.list}
-                    >
-                      {items}
-                    </NavList>
-                  </DrawerContent>
-                </Drawer>
-              }
-            />
-          )}
+          {...panel}
         >
           {children ?? (
             <>
@@ -118,4 +139,9 @@ export function BrowseOverflow({
       </NavigationMenu>
     </div>
   )
+}
+
+function subscribe(notify: () => void) {
+  window.addEventListener("hashchange", notify)
+  return () => window.removeEventListener("hashchange", notify)
 }

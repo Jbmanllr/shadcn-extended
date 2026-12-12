@@ -77,13 +77,15 @@ The current page stays in the row. The list keeps the root when it fits with the
   name="BreadcrumbOverflowListProps"
 />
 
-Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels or a CSS length, default `2.25rem`).
+Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels or a CSS length, default `2.25rem`). For a text button, set `triggerLabel="Folders"`, `triggerIcon="Folders"` and `triggerWidth={80}` on the list.
 
 For controlled use, pair `open` with `onOpenChange`. Until you accept a close request, the menu and button remain available. For an adaptive panel, supply the controller as `overlay`. The `overflow` callback receives the bound `dropdown`, the `trigger` and only the hidden `items`, ready to render in a named flat [Nav List](/docs/components/nav-list).
 
 ## Switch only the overflow panel
 
-Try the [parent folders recipe](/recipes/browse-ancestors). It limits the trail to `max-w-52` so you can keep Atlas focused while you change the preview width. The controller chooses a Drawer below `md` and the bound dropdown from `md` up. Remove the width limit to give the trail all available space.
+Try the [parent folders recipe](/recipes/browse-ancestors). It limits the trail to `13rem` so you can keep Atlas focused while you change the preview width. The controller chooses a Drawer below `md` and the bound dropdown from `md` up. Set `maxWidth="100%"` to give the trail all available space.
+
+[Resize the trail in Studio](/playgrounds/adaptive?preset=breadcrumb-overflow). Increase **List width** until API returns to the row. The preview toolbar changes the viewport independently. Choose Dropdown Menu at `base` and inherit it at wider Breakpoints for a standalone install. Choose Drawer at any Breakpoint to include the adaptive panel.
 
 The recipe adds `adaptive`, `use-adaptive-overlay` and `nav-list` to the standalone install. `nav-list` brings in the stock Drawer. Keep the controller above the list and pass the supplied `items` directly to a named flat `NavList`. Each link keeps its renderer, destination and focus key. A normal activation closes the panel. Modified and cancelled clicks leave it open.
 
