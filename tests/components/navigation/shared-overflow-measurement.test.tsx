@@ -400,9 +400,11 @@ it("refreshes the inherited gap and the custom button width independently", asyn
   const spacing = reads.counts(list)
   checkOverflow("Shared", "gap", {
     ...spacing,
+    spacingChanged: true,
     affectedBoxes: new Set(),
     affectedStyles: new Set([list]),
   })
+  expect(spacing.spacing).toBe(1)
   expect(spacing.styles.get(list)).toBe(1)
   expect(visible()).toEqual(["…"])
   reads.reset()

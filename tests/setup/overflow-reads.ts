@@ -1,5 +1,12 @@
 import { onTestFinished, vi } from "vitest"
 
+export const unmeasured = {
+  observers: 0,
+  boxes: new Map(),
+  styles: new Map(),
+  spacing: 0,
+}
+
 // A link can leave the row between the read and the end of the update.
 function readLog() {
   const sources = new Map<Element, Map<Element, number>>()
@@ -22,6 +29,7 @@ function readLog() {
  */
 export function trackOverflowReads() {
   const boxes = readLog()
+  const content = readLog()
   const styles = readLog()
   const watch = vi.spyOn(ResizeObserver.prototype, "observe")
   const stop = vi.spyOn(ResizeObserver.prototype, "disconnect")
@@ -37,13 +45,18 @@ export function trackOverflowReads() {
     const read = Object.getOwnPropertyDescriptor(owner, key)?.get
     if (!read) throw new Error("Missing geometry getter " + key)
     return function (this: Element | ResizeObserverEntry) {
-      boxes.add(this instanceof Element ? this : this.target)
+      const log = key === "contentBoxSize" ? content : boxes
+      log.add(this instanceof Element ? this : this.target)
       return read.call(this)
     }
   }
   const offset = getter(HTMLElement.prototype, "offsetWidth")
   const delivered = getter(ResizeObserverEntry.prototype, "borderBoxSize")
+  const allocation = getter(ResizeObserverEntry.prototype, "contentBoxSize")
   const geometry = [
+    vi
+      .spyOn(ResizeObserverEntry.prototype, "contentBoxSize", "get")
+      .mockImplementation(allocation),
     vi
       .spyOn(HTMLElement.prototype, "offsetWidth", "get")
       .mockImplementation(offset),
@@ -81,9 +94,18 @@ export function trackOverflowReads() {
   }
   return {
     counts(row: Element) {
+      const sizes = boxes.counts(row)
+      for (const [target, count] of content.counts(row)) {
+        if (target !== row) sizes.set(target, (sizes.get(target) ?? 0) + count)
+      }
+      // The first inert probe measures spacing, independently of entry boxes.
+      const gap = row.querySelector(":scope > [inert] > :first-child")
+      const spacing = gap ? (sizes.get(gap) ?? 0) : 0
+      if (gap) sizes.delete(gap)
       return {
         observers: observers(row).size,
-        boxes: boxes.counts(row),
+        boxes: sizes,
+        spacing,
         styles: styles.counts(row),
       }
     },
@@ -99,6 +121,7 @@ export function trackOverflowReads() {
     },
     reset() {
       boxes.reset()
+      content.reset()
       styles.reset()
       for (const spy of reads) spy.mockClear()
     },

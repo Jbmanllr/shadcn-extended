@@ -92,6 +92,7 @@ it("requires a recorded result for each public host within a promoted limit", ()
   for (const evidence of [
     "",
     " (NavigationMenu 1)",
+    " (NavigationMenu 0, Breadcrumb 0)",
     " (NavigationMenu 1, Breadcrumb 2)",
   ]) {
     expect(

@@ -48,7 +48,7 @@ it("does not credit a public host for controlled observations", () => {
       {
         list: test.name.split(" ")[0],
         update: "mount",
-        operations: ["OV1", "OV2", "OV3", "OV4"],
+        operations: { OV1: 1, OV2: 1, OV3: 1, OV4: 0 },
       },
     ],
   }))
@@ -86,7 +86,7 @@ it("requires counters on the collected host cases in the same file", () => {
               {
                 list: "NavigationMenu",
                 update: "mount",
-                operations: ["OV1 observers"],
+                operations: { "OV1 observers": 1 },
               },
             ],
           },
@@ -114,7 +114,7 @@ it("requires public measurements for the right list, each invalidation and three
   ]
   const sample = (operations: string[], update: string, widthOnly = false) => ({
     list: "NavigationMenu",
-    operations,
+    operations: Object.fromEntries(operations.map((name) => [name, 0])),
     update,
     widthOnly,
   })
@@ -171,4 +171,40 @@ it("requires public measurements for the right list, each invalidation and three
       widths(unit).map((sample) => ({ ...sample, update: "same" })),
     ),
   ).toThrow("width")
+})
+
+it("compares per-source maxima from each passing public host against the promoted register for each engine", () => {
+  const expected = new Map(
+    cases.slice(1).map(({ file }) => [file, ["OV3 styles"]]),
+  )
+  const runs = passed.map((test) => ({
+    ...test,
+    samples: [0, 1, 1].map((n, i) => ({
+      list: test.name.split(" ")[0],
+      update: "layout " + i,
+      operations: { "OV3 styles": n },
+    })),
+  }))
+  const verify = (engine: string, nav: number, trail: number) =>
+    verifyOverflowCases(required, cases, runs, expected, {
+      engine: "simulated " + engine,
+      register: [
+        "### Enforced",
+        "| Dimension | Rule | Checked by | Runs at |",
+        "| --- | --- | --- | --- |",
+        `| OV3 · Style | ADR ceiling 1, 0 per unaffected source (NavigationMenu ${nav}, Breadcrumb ${trail}) | browsers | T2 |`,
+      ].join("\n"),
+    })
+  for (const engine of ["chromium", "webkit"]) {
+    expect(verify(engine, 1, 1)).toHaveLength(3)
+    expect(() => verify(engine, 0, 1)).toThrow(
+      `${engine} NavigationMenu OV3 measured 1, recorded 0`,
+    )
+    expect(() => verify(engine, 1, 0)).toThrow(
+      `${engine} Breadcrumb OV3 measured 1, recorded 0`,
+    )
+    expect(() => verify(engine, 1, 2)).toThrow(
+      `${engine} Breadcrumb OV3 measured 1, recorded 2`,
+    )
+  }
 })

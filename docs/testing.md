@@ -21,7 +21,7 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 
 ## Quality register
 
-[ADR-0022](adr/0022-shared-path-cost-contracts.md) identifies the shared paths, their owners and their cost contracts. This register supplies the values for checks. The **Enforced** table lists established limits. Pending overflow checks apply to each available host, with promotion after both public hosts pass.
+[ADR-0022](adr/0022-shared-path-cost-contracts.md) identifies the shared paths, their owners and their cost contracts. This register supplies the values for checks. The **Enforced** table lists established limits. Each overflow row includes the observed maximum for each public host.
 
 ### Floor
 
@@ -36,27 +36,22 @@ For an allowed change that the floor would flag, use a `Quality-change: <file or
 
 ### Enforced
 
-| Dimension                   | Rule     | Checked by                               | Runs at                                   |
-| --------------------------- | -------- | ---------------------------------------- | ----------------------------------------- |
-| Root TypeScript diagnostics | 0 errors | `pnpm typecheck`                         | Implementer done, T1                      |
-| Docs TypeScript diagnostics | 0 errors | `pnpm --filter @systheme/docs typecheck` | Implementer done, Docs T1 when applicable |
+| Dimension                                                          | Rule                                                                                          | Checked by                                                                                   | Runs at                                   |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Root TypeScript diagnostics                                        | 0 errors                                                                                      | `pnpm typecheck`                                                                             | Implementer done, T1                      |
+| Docs TypeScript diagnostics                                        | 0 errors                                                                                      | `pnpm --filter @systheme/docs typecheck`                                                     | Implementer done, Docs T1 when applicable |
+| OV1 · Width observers per list lifetime                            | ADR ceiling 1, 0 remaining after teardown (NavigationMenu 1, Breadcrumb 1)                    | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV2 · Inline-size reads per affected box per batch                 | ADR ceiling 1, 0 per unaffected box (NavigationMenu 1, Breadcrumb 1)                          | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV3 · Computed-style reads per affected source per batch           | ADR ceiling 1, 0 per unaffected source (NavigationMenu 1, Breadcrumb 1)                       | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV4 · Geometry and style reads per width-only update               | ADR ceiling 0 including row, entries, trigger and separators (NavigationMenu 0, Breadcrumb 0) | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV5 · Configuration parses or compilations per width-only update   | ADR ceiling 0 (NavigationMenu 0, Breadcrumb 0)                                                | `pnpm test:unit overflow-measurement`                                                        | T1                                        |
+| OV6 · Breakpoint subscriptions and media listeners added per entry | ADR ceiling 0 of each (NavigationMenu 0, Breadcrumb 0)                                        | `pnpm test:unit overflow-measurement`                                                        | T1                                        |
 
-### Measured, not yet enforced
-
-The overflow rows start at the approved ceilings for [#434](https://github.com/Jbmanllr/shadcn-extended/issues/434). Record public counts and promote each row after both public compositions pass its checks. Controlled and prototype results do not establish public baselines.
-
-| Metric                                                             | Today                                                        | Direction      | Checked by                                                                                   | Runs at        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------ | -------------- | -------------------------------------------------------------------------------------------- | -------------- |
-| OV1 · Width observers per list lifetime                            | ADR ceiling 1, 0 remaining after teardown                    | Must not grow  | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |
-| OV2 · Inline-size reads per affected box per batch                 | ADR ceiling 1, 0 per unaffected box                          | Must not grow  | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |
-| OV3 · Computed-style reads per affected source per batch           | ADR ceiling 1, 0 per unaffected source                       | Must not grow  | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |
-| OV4 · Geometry and style reads per width-only update               | ADR ceiling 0 including row, entries, trigger and separators | Must stay at 0 | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |
-| OV5 · Configuration parses or compilations per width-only update   | ADR ceiling 0                                                | Must stay at 0 | `pnpm test:unit overflow-measurement`                                                        | T1             |
-| OV6 · Breakpoint subscriptions and media listeners added per entry | ADR ceiling 0 of each                                        | Must stay at 0 | `pnpm test:unit overflow-measurement`                                                        | T1             |
+For [#434](https://github.com/Jbmanllr/shadcn-extended/issues/434), Chromium and WebKit observed the same OV1–OV4 maxima. OV2 counts each entry, trigger, separator and gap sensor individually. The row’s delivered allocation supplies the available width. OV3 counts each style source individually. The reporter compares each engine’s observed maxima with these public counts. Controlled and prototype results do not establish public baselines.
 
 Use T1 for deterministic configuration and subscription checks. At the merge gate, run the public compositions in Chromium and WebKit through at least three consecutive width-only changes per list. Verify actual collection and execution for both hosts in each engine. Count each update separately. Check initial measurement, local and global invalidation, recovery and teardown separately from width-only changes. Exercise each list with and without adaptive presentation and both lists together.
 
-The Vitest reporter checks the complete measurement file inventory at collection and each case result at execution. It requires separate evidence from Core and each installed list. Add `navigation-menu-overflow-measurement.test.tsx` or `breadcrumb-overflow-measurement.test.tsx` under both navigation test directories (unit tests can use `.ts`). Start a suite or case name with `NavigationMenu overflow measurement` or `Breadcrumb overflow measurement` and use `checkOverflow` for the operations above. CI compares the case identities from Chromium and WebKit when both jobs run.
+The Vitest reporter checks the complete measurement file inventory at collection and each case result at execution. It requires separate evidence from Core and each installed list. Add `navigation-menu-overflow-measurement.test.tsx` or `breadcrumb-overflow-measurement.test.tsx` under both navigation test directories (unit tests can use `.ts`). Start a suite or case name with `NavigationMenu overflow measurement` or `Breadcrumb overflow measurement` and use `checkOverflow` for the operations above. Both browser projects must also collect the shared header in `header-overflow-measurement.test.tsx`. CI compares the case identities from Chromium and WebKit when both jobs run.
 
 ### Exceptions
 

@@ -7,6 +7,9 @@ const once = new Map([["trigger", 1]])
 const cases: [string, OverflowCounts, number, number][] = [
   ["OV1 observers", { observers: 2 }, 2, 1],
   ["OV1 remaining", { remaining: 1 }, 1, 0],
+  ["OV2 spacing", { spacing: 2 }, 2, 1],
+  ["OV2 spacing", { spacing: 1, affectedBoxes: new Set() }, 1, 0],
+  ["OV4 spacing", { spacing: 1, widthOnly: true }, 1, 0],
   ["OV2 boxes", { boxes: extra }, 2, 1],
   ["OV2 boxes", { boxes: once, affectedBoxes: new Set() }, 1, 0],
   ["OV3 styles", { styles: extra }, 2, 1],
