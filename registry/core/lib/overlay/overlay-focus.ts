@@ -9,6 +9,10 @@ function textControl(
   return node.localName === "input" || node.localName === "textarea"
 }
 
+export function isEditableTrigger(node: HTMLElement) {
+  return textControl(node) || node.isContentEditable
+}
+
 function captureControl(node: HTMLElement) {
   const attribute = focusAttributes.find((key) => node.getAttribute(key))
   if (!attribute) return null
@@ -35,6 +39,7 @@ function regions(content: HTMLElement) {
 export function captureOverlayFocus(
   content: HTMLElement | null,
   previous: Element | null,
+  trigger: HTMLElement | null,
 ) {
   if (!content) return null
   // A resize control outside a preview frame can take document focus
@@ -45,7 +50,9 @@ export function captureOverlayFocus(
       ? previous
       : doc.activeElement
   const control =
-    isConnectedOverlayHTMLElement(active) && content.contains(active)
+    isConnectedOverlayHTMLElement(active) &&
+    (content.contains(active) ||
+      (active === trigger && isEditableTrigger(active)))
       ? captureControl(active)
       : null
   const scroll = new Map<string, { top: number; left: number }>()
@@ -70,6 +77,7 @@ export function canReceiveFocus(node: unknown): node is HTMLElement {
 export function restoreOverlayFocus(
   content: HTMLElement,
   snapshot: NonNullable<ReturnType<typeof captureOverlayFocus>>,
+  trigger: HTMLElement | null,
 ) {
   const { control, scroll } = snapshot
   for (const region of regions(content)) {
@@ -82,7 +90,9 @@ export function restoreOverlayFocus(
   if (!control) return
   const { attribute, key, selection } = control
   const selector = `[${attribute}="${CSS.escape(key)}"]`
-  const target = content.querySelector<HTMLElement>(selector)
+  const target =
+    content.querySelector<HTMLElement>(selector) ??
+    (trigger?.matches(selector) && isEditableTrigger(trigger) ? trigger : null)
   if (!target || !canReceiveFocus(target)) return
   target.focus({ preventScroll: true })
   target.scrollIntoView({

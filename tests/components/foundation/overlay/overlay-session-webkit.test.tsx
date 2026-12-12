@@ -8,6 +8,13 @@ import { page, userEvent } from "vitest/browser"
 import { Adaptive } from "@/components/ui/adaptive"
 import { ByInput } from "@/components/ui/by-input"
 import {
+  Combobox,
+  ComboboxInput,
+  ComboboxContent,
+  ComboboxList,
+  ComboboxItem,
+} from "@/components/ui/combobox"
+import {
   CommandPanel,
   CommandPanelInput,
   CommandPanelItem,
@@ -707,3 +714,87 @@ it.each(["veto", "ignore", "accept"])(
     else await expect.element(owner).toHaveValue("Lynn")
   },
 )
+
+it("waits for composition on an editable trigger and restores the selection both ways", async () => {
+  function Host() {
+    const o = useAdaptiveOverlay({
+      nativeSurface: "combobox",
+      responsive: { base: "drawer", md: "combobox" },
+    })
+    const [query, setQuery] = useState("")
+    const control = { inputValue: query, onInputValueChange: setQuery }
+    const input = (
+      <ComboboxInput
+        {...(o.surface === "drawer"
+          ? { "data-adaptive-inline": "" }
+          : o.trigger)}
+        aria-label="City"
+        showTrigger={false}
+        data-adaptive-focus="city"
+      />
+    )
+    const list = (
+      <ComboboxList>
+        <ComboboxItem value="Berlin">Berlin</ComboboxItem>
+      </ComboboxList>
+    )
+    return o.surface === "drawer" ? (
+      <Drawer {...o.root}>
+        <DrawerTrigger {...o.trigger}>Choose</DrawerTrigger>
+        <DrawerContent {...o.content}>
+          <DrawerTitle>City</DrawerTitle>
+          <DrawerDescription>Pick one</DrawerDescription>
+          <Combobox inline open {...control}>
+            {input}
+            {list}
+          </Combobox>
+        </DrawerContent>
+      </Drawer>
+    ) : (
+      <Combobox {...o.root} {...control} modal={false}>
+        {input}
+        <ComboboxContent {...o.content}>{list}</ComboboxContent>
+      </Combobox>
+    )
+  }
+  await page.viewport(1100, 800)
+  await render(
+    <StrictMode>
+      <Host />
+    </StrictMode>,
+  )
+  const city = page.getByRole("combobox", { name: "City" })
+  const field = () => city.element() as HTMLInputElement
+  await city.fill("Berl")
+  const popup = page.getByRole("listbox")
+  await expect.element(popup).toBeVisible()
+  const original = field()
+  original.dispatchEvent(
+    new CompositionEvent("compositionstart", { bubbles: true }),
+  )
+  await page.viewport(390, 800)
+  await expect
+    .poll(
+      () => document.querySelector("[data-adaptive-deferred=composition]"),
+      { timeout: 1000 },
+    )
+    .not.toBeNull()
+  expect(field()).toBe(original)
+  original.setSelectionRange(1, 3, "backward")
+  original.dispatchEvent(
+    new CompositionEvent("compositionend", { bubbles: true }),
+  )
+  for (const width of [390, 1100]) {
+    if (width === 1100) await page.viewport(width, 800)
+    if (width === 390)
+      await expect.element(page.getByRole("dialog")).toBeVisible()
+    else await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(city).toHaveFocus()
+    await expect.element(city).toHaveValue("Berl")
+    expect([
+      field().selectionStart,
+      field().selectionEnd,
+      field().selectionDirection,
+    ]).toEqual([1, 3, "backward"])
+  }
+})

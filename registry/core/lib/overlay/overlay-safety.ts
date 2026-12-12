@@ -58,8 +58,8 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
 
   // The merged ref returned by getContentProps can reattach to the same
   // element during editing. Only a new host or a real close ends the gesture.
-  function attach(node: HTMLElement) {
-    current = node
+  function attach(node: HTMLElement, trigger = false) {
+    if (!trigger) current = node
     const doc = node.ownerDocument
     const start = () => {
       composing = true

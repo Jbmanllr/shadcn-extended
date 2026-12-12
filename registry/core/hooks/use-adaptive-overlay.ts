@@ -31,6 +31,7 @@ import {
 import {
   canReceiveFocus,
   captureOverlayFocus,
+  isEditableTrigger,
   restoreOverlayFocus,
 } from "@/lib/overlay-focus"
 import { useOverlaySafety } from "@/lib/overlay-safety"
@@ -712,6 +713,19 @@ export function useAdaptiveOverlay<
     activePayload,
   })
 
+  const getDismissTriggerElement = useCallback((): HTMLElement | null => {
+    const latest = latestCallbacksRef.current
+    if (latest.handle !== undefined && latest.activeTriggerId !== null) {
+      const registeredEl = latest.handle.getTrigger(
+        latest.activeTriggerId,
+      )?.element
+      if (isConnectedOverlayHTMLElement(registeredEl)) {
+        return registeredEl
+      }
+    }
+    return triggerRef.current
+  }, [])
+
   const finishClose = useCallback(() => {
     const closing = pendingClose.current
     if (!closing) return
@@ -773,6 +787,7 @@ export function useAdaptiveOverlay<
       focusSnapshot.current = captureOverlayFocus(
         contentRef.current,
         lastFocused.current,
+        getDismissTriggerElement(),
       )
     const nextHostGen = hostGeneration + 1
     activeHostGenRef.current = nextHostGen
@@ -791,6 +806,7 @@ export function useAdaptiveOverlay<
     effectiveOpen,
     hostGeneration,
     finishClose,
+    getDismissTriggerElement,
     needsTwoPhaseSwap,
     preventUnmountActive,
     targetResolved,
@@ -1108,19 +1124,6 @@ export function useAdaptiveOverlay<
     setOpen(false)
   }, [setOpen])
 
-  const getDismissTriggerElement = useCallback((): HTMLElement | null => {
-    const latest = latestCallbacksRef.current
-    if (latest.handle !== undefined && latest.activeTriggerId !== null) {
-      const registeredEl = latest.handle.getTrigger(
-        latest.activeTriggerId,
-      )?.element
-      if (isConnectedOverlayHTMLElement(registeredEl)) {
-        return registeredEl
-      }
-    }
-    return triggerRef.current
-  }, [])
-
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: AdaptiveOverlayChangeEventDetails) => {
       applyOpenChange(nextOpen, eventDetails)
@@ -1363,14 +1366,35 @@ export function useAdaptiveOverlay<
     ],
   )
 
-  const attachDefaultTriggerRef = useCallback((node: HTMLElement | null) => {
-    triggerRef.current = node
-    return () => {
-      if (triggerRef.current === node) {
-        triggerRef.current = null
+  const watchEditableTrigger = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !isEditableTrigger(node)) return
+      const stop = watchInput(node, true)
+      const rememberFocus = () => {
+        lastFocused.current = node
       }
-    }
-  }, [])
+      node.addEventListener("focus", rememberFocus)
+      return () => {
+        stop()
+        node.removeEventListener("focus", rememberFocus)
+      }
+    },
+    [watchInput],
+  )
+
+  const attachDefaultTriggerRef = useCallback(
+    (node: HTMLElement | null) => {
+      triggerRef.current = node
+      const stop = watchEditableTrigger(node)
+      return () => {
+        stop?.()
+        if (triggerRef.current === node) {
+          triggerRef.current = null
+        }
+      }
+    },
+    [watchEditableTrigger],
+  )
 
   const handleDefaultTriggerClick = useCallback(
     (event: MouseEvent<HTMLElement>) => {
@@ -1396,7 +1420,11 @@ export function useAdaptiveOverlay<
       }
       node?.addEventListener("focusin", rememberFocus)
       if (node && focusSnapshot.current) {
-        restoreOverlayFocus(node, focusSnapshot.current)
+        restoreOverlayFocus(
+          node,
+          focusSnapshot.current,
+          getDismissTriggerElement(),
+        )
         focusSnapshot.current = null
       }
       const activate = () => setHoverOnly(false)
@@ -1412,7 +1440,7 @@ export function useAdaptiveOverlay<
         }
       }
     },
-    [watchInput],
+    [getDismissTriggerElement, watchInput],
   )
 
   const resolveFallbackFinalFocusTarget = useCallback(
@@ -1472,7 +1500,15 @@ export function useAdaptiveOverlay<
 
       const internalRef = (node: HTMLElement | null) => {
         if (id !== undefined && handle !== undefined) {
-          return handle.registerTrigger(id, { element: node, payload })
+          const unregister = handle.registerTrigger(id, {
+            element: node,
+            payload,
+          })
+          const stop = watchEditableTrigger(node)
+          return () => {
+            stop?.()
+            unregister()
+          }
         }
         return attachDefaultTriggerRef(node)
       }
@@ -1502,7 +1538,7 @@ export function useAdaptiveOverlay<
       } as Omit<TProps, "ref" | "onClick" | "payload"> &
         AdaptiveOverlayTriggerProps
     },
-    [attachDefaultTriggerRef, handle],
+    [attachDefaultTriggerRef, handle, watchEditableTrigger],
   )
 
   const getContentProps = useCallback(
