@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { MenuListDemo } from "../../../../registry/shadcn/examples/menus/menu-list-demo"
+import { ActionBarDemo } from "../../../../registry/shadcn/examples/navigation/action-bar-demo"
 import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { DrilldownDemo } from "../../../../registry/shadcn/examples/overlays/drilldown-demo"
 
@@ -88,5 +89,54 @@ it.each([2, 11] as const)(
     await expect.element(menu).toBeVisible()
     await new Promise(requestAnimationFrame)
     expect(drawer.query()).toBeNull()
+  },
+)
+
+it.each([390, 1150])(
+  "can duplicate a selection via More actions at %ipx",
+  async (width) => {
+    await page.viewport(width, 844)
+    await render(
+      <StrictMode>
+        <ActionBarDemo />
+      </StrictMode>,
+    )
+    await page.getByRole("button", { name: "Select all" }).click()
+    await page.getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: "Duplicate" }).click()
+    await expect
+      .element(page.getByText(/0 selected.*Duplicated \(4\)/))
+      .toBeVisible()
+  },
+)
+
+it.each([false, true])(
+  "reaches Delete in landscape with nested drawer %s",
+  async (nested) => {
+    await page.viewport(667, 375)
+    const previous = document.body.style.zoom
+    try {
+      if (nested) document.body.style.zoom = "1.5"
+      await render(
+        <StrictMode>
+          <MenuListDemo />
+        </StrictMode>,
+      )
+      if (nested)
+        await page.getByRole("button", { name: "Nested drawer" }).click()
+      await page.getByRole("button", { name: "Document actions" }).click()
+      if (nested) {
+        await page.getByRole("menuitem", { name: "Share" }).click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "Export" }))
+          .toBeVisible()
+        await page.getByRole("button", { name: "Back" }).click()
+      }
+      const last = page.getByRole("menuitem", { name: /^Delete/ })
+      await last.click()
+      await expect.element(page.getByText(/drawer · Delete/)).toBeVisible()
+    } finally {
+      document.body.style.zoom = previous
+    }
   },
 )

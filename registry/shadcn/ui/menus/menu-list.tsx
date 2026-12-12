@@ -60,6 +60,10 @@ export interface MenuListContextValue {
   readonly rootViewId: string
 }
 
+interface MenuListState extends MenuListContextValue {
+  readonly activeMenu: { current: HTMLDivElement | null }
+}
+
 type StaticStyleProps<T> = Omit<T, "className" | "style"> & {
   readonly className?: string | undefined
   readonly style?: CSSProperties | undefined
@@ -109,8 +113,7 @@ type GroupLabelSetter = (
     string | undefined | ((prev: string | undefined) => string | undefined),
 ) => void
 
-const MenuListContext =
-  /*#__PURE__*/ createContext<MenuListContextValue | null>(null)
+const MenuListContext = /*#__PURE__*/ createContext<MenuListState | null>(null)
 const MenuViewContext =
   /*#__PURE__*/ createContext<MenuViewContextValue | null>(null)
 const MenuSubContext = /*#__PURE__*/ createContext<MenuSubContextValue | null>(
@@ -274,7 +277,12 @@ function MenuLevelContainer({
 }: MenuLevelContainerProps) {
   const sub = use(MenuSubContext)
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const mergedRef = useMergedRefs<HTMLDivElement>(menuRef, ref)
+  const list = use(MenuListContext)
+  const mergedRef = useMergedRefs<HTMLDivElement>(
+    menuRef,
+    ref,
+    list?.activeMenu,
+  )
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
@@ -449,8 +457,15 @@ export function MenuList({
     subMode === "drilldown" ? (drilldownProp ?? internalDrilldown) : null
   const rootViewId = activeDrilldown?.stack[0] ?? "root"
 
-  const contextValue = useMemo<MenuListContextValue>(
-    () => ({ subMode, onClose, drilldown: activeDrilldown, rootViewId }),
+  const activeMenu = useRef<HTMLDivElement>(null)
+  const contextValue = useMemo<MenuListState>(
+    () => ({
+      subMode,
+      onClose,
+      drilldown: activeDrilldown,
+      rootViewId,
+      activeMenu,
+    }),
     [activeDrilldown, onClose, rootViewId, subMode],
   )
   const rootViewContext = useMemo<MenuViewContextValue>(
@@ -459,6 +474,12 @@ export function MenuList({
   )
   const isRootActive =
     subMode === "nested-drawer" || activeDrilldown?.currentView === rootViewId
+
+  useIsomorphicLayoutEffect(() => {
+    // Removed destinations and mount-local IDs have no active menu after a
+    // swap. Retreat one level at a time until a mounted ancestor takes over.
+    if (!isRootActive && !activeMenu.current) activeDrilldown?.pop()
+  })
 
   const body = (
     <MenuListContext value={contextValue}>
@@ -1188,7 +1209,7 @@ export function MenuSubContent({
             {subCtx.title}
           </DrawerTitle>
         </DrawerHeader>
-        <div className="p-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
           <MenuList subMode="nested-drawer" onClose={subCtx.closeAll}>
             {children}
           </MenuList>

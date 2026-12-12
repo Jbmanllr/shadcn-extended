@@ -194,7 +194,7 @@ export function MenuListDemo() {
                     Edit, share, or adjust view settings.
                   </DrawerDescription>
                 </DrawerHeader>
-                <div className="p-3 pt-2">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pt-2">
                   <MenuList
                     subMode={subMode}
                     drilldown={drilldown}

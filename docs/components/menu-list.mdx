@@ -153,7 +153,7 @@ export function AdaptiveDocumentMenu({
             <DrawerHeader>
               <DrawerTitle>Actions</DrawerTitle>
             </DrawerHeader>
-            <div className="p-3 pt-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pt-2">
               <MenuList
                 subMode={subMode}
                 drilldown={drilldown}
@@ -269,7 +269,7 @@ export function AdaptiveRowContextMenu() {
 
 ### Inside `Sheet`, `Dialog`, or Inline
 
-`<MenuList>` is completely overlay-agnostic: render it inside a stock `Sheet`, `Dialog`, or inline `Card` with `subMode="drilldown"` or `subMode="nested-drawer"`. Pass `drilldown.bindOverlay(...)` to the host overlay when using `subMode="drilldown"` so `Escape` and Android Back pop one submenu level at a time.
+`<MenuList>` is completely overlay-agnostic: render it inside a stock `Sheet`, `Dialog`, or inline `Card` with `subMode="drilldown"` or `subMode="nested-drawer"`. Give each `MenuSub` a stable, unique `id` to preserve its view through a Surface Swap. If the ID is generated during mounting or the target disappears, the list returns to the nearest available parent. Pass `drilldown.bindOverlay(...)` to the host overlay when using `subMode="drilldown"` so `Escape` and Android Back pop one submenu level at a time.
 
 ## API Reference
 

@@ -3,6 +3,21 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerDescription,
+} from "@/components/ui/drawer"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown } from "@/hooks/use-drilldown"
 import {
   MenuList,
   MenuItem,
@@ -178,3 +193,78 @@ describe.each(["drilldown", "nested-drawer"] as const)("%s", (subMode) => {
     }
   })
 })
+
+it.each(["stable", "removed", "generated"])(
+  "keeps actions reachable with %s submenu identity",
+  async (mode) => {
+    await page.viewport(390, 844)
+    function Host() {
+      const o = useAdaptiveOverlay({ defaultOpen: true })
+      const drilldown = useDrilldown<string>()
+      const props = drilldown.bindOverlay(o.root)
+      const menu = (include: boolean) => (
+        <MenuList drilldown={drilldown}>
+          <MenuItem>Rename</MenuItem>
+          {include && (
+            <MenuSub
+              id={mode === "generated" ? undefined : "more"}
+              label="More"
+            >
+              <MenuSubTrigger>More</MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem>Archive</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          )}
+        </MenuList>
+      )
+      return (
+        <Adaptive
+          overlay={o}
+          base={
+            <Drawer {...props}>
+              <DrawerContent {...o.content}>
+                <DrawerTitle>Small</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+                {menu(true)}
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <Dialog {...props}>
+              <DialogContent {...o.content}>
+                <DialogTitle>Large</DialogTitle>
+                <DialogDescription>Settings</DialogDescription>
+                {menu(mode !== "removed")}
+              </DialogContent>
+            </Dialog>
+          }
+        />
+      )
+    }
+    await render(
+      <StrictMode>
+        <Host />
+      </StrictMode>,
+    )
+    const more = page.getByRole("menuitem", { name: "More" })
+    const archive = page.getByRole("menuitem", { name: "Archive" })
+    await more.click()
+    await expect.element(archive).toBeVisible()
+    await page.viewport(1150, 844)
+    await expect
+      .element(page.getByRole("dialog", { name: "Large" }))
+      .toBeVisible()
+    if (mode === "stable") {
+      await expect.element(archive).toBeVisible()
+      await page.getByRole("button", { name: "Back" }).click()
+    }
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+    if (mode === "generated") {
+      await more.click()
+      await expect.element(archive).toBeVisible()
+    }
+  },
+)
