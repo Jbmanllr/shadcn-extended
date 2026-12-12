@@ -35,7 +35,11 @@ type StagedValueOverlayOpenChangeHandler = {
 export interface StagedValueOverlayRootLike {
   readonly open?: boolean | undefined
   readonly onOpenChange?: StagedValueOverlayOpenChangeHandler | undefined
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly onOpenChangeComplete?:
+    | (((open: boolean) => void) & {
+        readonly observeClose?: (callback: () => void) => void
+      })
+    | undefined
 }
 
 /**
@@ -226,6 +230,7 @@ export function useStagedValue<T>(
       const origOnOpenChange = overlay.root.onOpenChange
       const origOnOpenChangeComplete = overlay.root.onOpenChangeComplete
 
+      origOnOpenChangeComplete?.observeClose?.(discard)
       const boundRoot: StagedValueOverlayRootLike = {
         ...overlay.root,
         ...(origOnOpenChange !== undefined
@@ -238,12 +243,14 @@ export function useStagedValue<T>(
               },
             }
           : {}),
-        onOpenChangeComplete(completedOpen: boolean) {
-          origOnOpenChangeComplete?.(completedOpen)
-          if (!completedOpen) {
-            discard()
-          }
-        },
+        onOpenChangeComplete: origOnOpenChangeComplete?.observeClose
+          ? origOnOpenChangeComplete
+          : (completedOpen: boolean) => {
+              origOnOpenChangeComplete?.(completedOpen)
+              if (!completedOpen) {
+                discard()
+              }
+            },
       }
 
       return {

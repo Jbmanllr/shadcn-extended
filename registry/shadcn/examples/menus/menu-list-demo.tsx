@@ -58,7 +58,7 @@ export function MenuListDemo() {
   const [density, setDensity] = useState("comfortable")
   const [lastAction, setLastAction] = useState("None")
 
-  const drawerRootProps =
+  const rootProps =
     subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
 
   const items = (
@@ -177,7 +177,7 @@ export function MenuListDemo() {
           overlay={overlay}
           base={
             <Drawer
-              {...drawerRootProps}
+              {...rootProps}
               swipeDirection={overlay.drawerSwipeDirection}
               showSwipeHandle
             >
@@ -207,7 +207,7 @@ export function MenuListDemo() {
             </Drawer>
           }
           md={
-            <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+            <DropdownMenu {...rootProps} modal={overlay.modal === true}>
               <DropdownMenuTrigger
                 {...overlay.trigger}
                 render={<Button variant="outline" />}

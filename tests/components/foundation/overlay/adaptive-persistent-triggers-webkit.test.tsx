@@ -44,6 +44,9 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     await page.viewport(390, 844)
     const onAction = vi.fn()
 
+    let rejectEdit = false
+    const veto = vi.fn()
+
     function PersistentMenubarHarness() {
       const overlay = useAdaptiveOverlay({
         nativeSurface: "menubar",
@@ -85,7 +88,17 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
                 }
               />
             </MenubarMenu>
-            <MenubarMenu {...overlay.getNativeRootProps("edit")}>
+            <MenubarMenu
+              {...overlay.getNativeRootProps({
+                slotId: "edit",
+                onOpenChange(next, details) {
+                  if (next && rejectEdit) {
+                    veto()
+                    details.cancel()
+                  }
+                },
+              })}
+            >
               <MenubarTrigger>Edit</MenubarTrigger>
               <Adaptive
                 overlay={overlay}
@@ -213,6 +226,45 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
       .not.toBeInTheDocument()
 
     await view.unmount()
+    for (const cancel of [false, true]) {
+      await page.viewport(1150, 844)
+      const desktop = await render(
+        <StrictMode>
+          <PersistentMenubarHarness />
+        </StrictMode>,
+      )
+      fileTrigger.element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toBeVisible()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toHaveFocus()
+      if (cancel) {
+        await new Promise(requestAnimationFrame)
+        rejectEdit = true
+        await userEvent.keyboard("{ArrowRight}")
+        await expect.poll(() => veto.mock.calls.length).toBeGreaterThan(0)
+      }
+      await page.viewport(390, 844)
+      const drawer = page.getByRole("dialog", { name: "File" })
+      await expect.element(drawer).toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(drawer).not.toBeInTheDocument()
+      await expect.element(fileTrigger).toHaveFocus()
+      await new Promise(requestAnimationFrame)
+      expect(document.querySelector("main")).toHaveAttribute(
+        "data-open",
+        "false",
+      )
+
+      await userEvent.keyboard("{Enter}")
+      await expect.element(drawer).toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(drawer).not.toBeInTheDocument()
+      await desktop.unmount()
+    }
   })
 
   it("keeps stock ContextMenuTrigger mounted on mobile and redirects contextmenu to Drawer on base and ContextMenuContent on md", async () => {
@@ -443,8 +495,8 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     await expect.poll(() => trigger.element().textContent).toContain("Next.js")
     await expect.poll(() => document.activeElement).toBe(trigger.element())
 
-    // Open on mobile and live-swap to desktop SelectContent
-    await trigger.click()
+    // Open on mobile with the keyboard and live-swap to desktop SelectContent
+    await userEvent.keyboard("{Enter}")
     await expect
       .element(page.getByRole("dialog", { name: "Choose framework" }))
       .toBeVisible()

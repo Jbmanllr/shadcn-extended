@@ -5,7 +5,7 @@ An open-source adaptive component ecosystem that adapts overlay, navigation, men
 ## Language
 
 **Surface**:
-The presentation form rendered for an overlay, menu, picker, or panel at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.
+The presentation of an overlay, menu, picker, or panel at a given **Breakpoint**, whether its **Native Surface**, a **Drawer**, or a **Sheet**. For example, a navigation menu can switch from its native popup to a **Drawer** while keeping the same sections and links.
 _Avoid_: Mode, variant, target, surface module, surface adapter, branch
 
 **Native Surface**:
@@ -36,8 +36,12 @@ _Avoid_: Fallback (when referring to breakpoint inheritance)
 The **Surface** returned by surface resolution helpers when no explicit adapted **Surface** is configured—a **Drawer**—whereas declarative **Breakpoint** branching has no implicit fallback below its lowest configured **Breakpoint**.
 _Avoid_: Mobile mode, default surface, unqualified fallback
 
+**Overlay Session**:
+One interaction with an overlay, from an accepted opening until it actually closes. The session retains its **Selection Commit** policy even when the **Surface** changes.
+_Avoid_: Popup lifetime, mount cycle
+
 **Surface Swap**:
-A live transition in which a mounted adaptive composition replaces one **Surface** with another across a **Breakpoint** or **Input Capability** change while preserving its open session and focus restoration, distinct from an in-place **Edge Direction** change on the same **Surface**.
+A live transition from one **Surface** to another during the same **Overlay Session**, triggered by a **Breakpoint** or **Input Capability** change. Changing only the **Edge Direction** of the same **Surface** is an in-place adjustment.
 _Avoid_: Host swap, root swap, S1 swap, remount
 
 **Input Capability**:

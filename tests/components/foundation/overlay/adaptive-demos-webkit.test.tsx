@@ -1,0 +1,63 @@
+import { StrictMode } from "react"
+import { afterEach, expect, it } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { MenuListDemo } from "../../../../registry/shadcn/examples/menus/menu-list-demo"
+import { DrilldownDemo } from "../../../../registry/shadcn/examples/overlays/drilldown-demo"
+
+afterEach(async () => {
+  await page.viewport(1280, 900)
+})
+
+it("reopens Settings at the root after outside dismissal interrupted by a resize", async () => {
+  await page.viewport(390, 844)
+  await render(
+    <StrictMode>
+      <DrilldownDemo />
+    </StrictMode>,
+  )
+  const open = page.getByRole("button", { name: "Open settings" })
+  const notifications = page.getByRole("button", { name: "Notifications" })
+  await open.click()
+  await notifications.click()
+  await expect
+    .element(page.getByRole("button", { name: "Quiet Hours" }))
+    .toBeVisible()
+  await userEvent.click(
+    document.querySelector<HTMLElement>('[data-slot="drawer-viewport"]')!,
+    { position: { x: 10, y: 15 } },
+  )
+  await expect
+    .poll(() =>
+      document.querySelector('[data-slot="drawer-popup"][data-ending-style]'),
+    )
+    .not.toBeNull()
+  await page.viewport(1440, 844)
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  await open.click()
+  await expect.element(notifications).toBeVisible()
+})
+
+it("clears Share → Export after selecting a desktop action and reopening the Drawer", async () => {
+  await page.viewport(390, 844)
+  await render(
+    <StrictMode>
+      <MenuListDemo />
+    </StrictMode>,
+  )
+  const open = page.getByRole("button", { name: "Document actions" })
+  const rename = page.getByRole("menuitem", { name: /Rename/ })
+  await open.click()
+  await page.getByRole("menuitem", { name: "Share" }).click()
+  await page.getByRole("menuitem", { name: "Export" }).click()
+  await expect
+    .element(page.getByRole("menuitem", { name: "Export PDF" }))
+    .toBeVisible()
+  await page.viewport(1440, 844)
+  await rename.click()
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument()
+  await page.viewport(390, 844)
+  await open.click()
+  await expect.element(rename).toBeVisible()
+})
