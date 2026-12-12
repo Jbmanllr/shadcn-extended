@@ -953,7 +953,7 @@
         "toolbar",
         "action-bar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with zero overlay shell bloat (`0 B` Drawer/Sheet/DropdownMenu/MenuList/cva/lucide-react). Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with stock Badge and Button variants using CVA. The minimal bar excludes overlays, menus, input and icons. Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1345,7 +1345,7 @@
         "overlay",
         "responsive"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext` with zero icon-library dependencies. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext`. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1404,7 +1404,7 @@
         "overlay",
         "responsive"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, and `useNavListContext` with zero icon-library dependencies. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, and `useNavListContext`. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
       "meta": {
         "base": "base",
         "tier": 1

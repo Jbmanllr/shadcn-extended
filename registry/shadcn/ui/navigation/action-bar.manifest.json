@@ -20,7 +20,7 @@
     }
   ],
   "categories": ["navigation", "toolbar", "action-bar"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with zero overlay shell bloat (`0 B` Drawer/Sheet/DropdownMenu/MenuList/cva/lucide-react). Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure floating toolbar built on `@base-ui/react/toolbar` with stock Badge and Button variants using CVA. The minimal bar excludes overlays, menus, input and icons. Compose `<Adaptive base={<Drawer>...</Drawer>} md={<ActionBar>...</ActionBar>} />` for mobile Drawer adaptation and compose `<DropdownMenu>` or `<Adaptive overlay={overlay} />` + `<MenuList>` inside `<ActionBarGroup>` for overflow actions.",
   "meta": {
     "base": "base",
     "tier": 1
