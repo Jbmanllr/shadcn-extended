@@ -7,6 +7,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   useRef,
@@ -178,8 +179,10 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     },
     [multiple],
   )
+  const rootId = useId()
   const drilldown = useDrilldown<string>({
-    stack: direct ? history.path : ["root", ...history.path],
+    defaultView: rootId,
+    stack: direct ? history.path : [rootId, ...history.path],
     resetOnClose: false,
     onStackChange(next) {
       visit(direct ? next : next.slice(1))
@@ -428,6 +431,7 @@ export function NavList<TView extends string = string>({
   ref,
   ...props
 }: NavListProps<TView>) {
+  const rootId = useId()
   const listRef = useRef<HTMLDivElement>(null)
   const mergedRef = useMergedRefs(listRef, ref)
   useIsomorphicLayoutEffect(() => {
@@ -459,13 +463,15 @@ export function NavList<TView extends string = string>({
         </Accordion>
       )
       break
-    case "drilldown":
-      body = (
-        <Drilldown controller={drilldown}>
-          <NavDrilldownRoot>{children}</NavDrilldownRoot>
-        </Drilldown>
+    case "drilldown": {
+      const tree = <NavDrilldownRoot>{children}</NavDrilldownRoot>
+      body = drilldown ? (
+        <Drilldown controller={drilldown}>{tree}</Drilldown>
+      ) : (
+        <Drilldown defaultView={rootId}>{tree}</Drilldown>
       )
       break
+    }
     case "nested-drawer":
       body = <div className="flex w-full flex-col gap-0.5">{children}</div>
       break

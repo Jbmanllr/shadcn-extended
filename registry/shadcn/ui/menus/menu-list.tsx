@@ -103,7 +103,7 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
   items: ReactNode,
   subMode: MenuListSubMode = "drilldown",
 ) {
-  const drilldown = useDrilldown<string>()
+  const drilldown = useDrilldown<string>({ defaultView: useId() })
   const [{ registerBack, acceptBack }] = useState(createBackGuard)
   const bound = drilldown.bindOverlay<TOverlay["root"]>(
     overlay.root,
@@ -306,7 +306,8 @@ function syncMenuTabStop(container: HTMLElement) {
     items.find((item) => item.tabIndex === 0) ??
     items[0]
   for (const item of items) {
-    item.tabIndex = item === current ? 0 : -1
+    const tabIndex = item === current ? 0 : -1
+    if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex
   }
 }
 
@@ -550,7 +551,7 @@ export function MenuList({
   ref,
   ...props
 }: MenuListProps) {
-  const internalDrilldown = useDrilldown<string>({ defaultView: "root" })
+  const internalDrilldown = useDrilldown<string>({ defaultView: useId() })
   const activeDrilldown =
     subMode === "drilldown" ? (drilldownProp ?? internalDrilldown) : null
   const rootViewId = activeDrilldown?.stack[0] ?? "root"

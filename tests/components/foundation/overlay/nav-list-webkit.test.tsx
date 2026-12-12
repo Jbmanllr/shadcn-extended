@@ -124,7 +124,7 @@ function Header({
           )}
         </NavSection>
       )}
-      <NavSection value="company" title="Company">
+      <NavSection value="root" title="Company">
         <NavLink href="#about">About</NavLink>
       </NavSection>
       <NavLink href="#pricing" active render={(props) => <a {...props} />}>
@@ -614,4 +614,13 @@ it("offers remaining entries when a removed trigger's dismissal is refused", asy
   expect(change).toHaveBeenCalledOnce()
   await panel.getByRole("button", { name: "Company" }).click()
   await expect.element(link("About")).toBeVisible()
+})
+
+it("opens a section named root from the whole-menu Drilldown", async () => {
+  await render(<Header pointer="coarse" menu mode="drilldown" />)
+  await button("Menu").click()
+  await button("Company").click()
+  await expect.element(link("About"), { timeout: 1000 }).toBeVisible()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(button("Company")).toHaveFocus()
 })

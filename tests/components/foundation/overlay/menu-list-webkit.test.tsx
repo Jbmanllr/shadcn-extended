@@ -467,7 +467,7 @@ it.each(["drilldown", "nested-drawer"] as const)(
       const menu = useMenuListSession(
         o,
         <MenuSub
-          id="share"
+          id="root"
           label="Share"
           onOpenChange={(next, details) => {
             if (!next) {
@@ -517,6 +517,7 @@ it.each(["drilldown", "nested-drawer"] as const)(
       </StrictMode>,
     )
     const item = (name: string) => page.getByRole("menuitem", { name })
+    expect(item("Copy").query()).toBeNull()
     await item("Share").click()
     await item("Copy").click()
     expect(close).not.toHaveBeenCalled()
@@ -651,3 +652,27 @@ it.each(["canceled", "controlled"] as const)(
     await expect.element(item("Export")).not.toBeInTheDocument()
   },
 )
+
+it("moves the menu tab stop without rewriting other rows", async () => {
+  await render(
+    <MenuList aria-label="Actions">
+      <MenuItem>Rename</MenuItem>
+      <MenuItem>Print</MenuItem>
+      <MenuItem>Archive</MenuItem>
+    </MenuList>,
+  )
+  const item = (name: string) => page.getByRole("menuitem", { name })
+  item("Rename").element().focus()
+  const changed: MutationRecord[] = []
+  const observer = new MutationObserver((records) => changed.push(...records))
+  observer.observe(item("Archive").element(), { attributeFilter: ["tabindex"] })
+  try {
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("Print")).toHaveFocus()
+    expect(item("Print").element().tabIndex).toBe(0)
+    expect(item("Rename").element().tabIndex).toBe(-1)
+    expect(changed).toHaveLength(0)
+  } finally {
+    observer.disconnect()
+  }
+})
