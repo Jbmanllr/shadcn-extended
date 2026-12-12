@@ -42,6 +42,10 @@ Runnable demo:
 
 ## Usage
 
+### Open a section directly
+
+Use `const nav = useNavListSession(overlay, items)` with `useAdaptiveOverlay`. Spread `nav.native` on stock `NavigationMenu`, and render `nav.nativeItems` inside its `NavigationMenuList`. In a stock Drawer or Sheet, put `{nav.triggers}` before the content and `<NavList {...nav.list} />` inside it. A top-level section opens its children directly. A top-level link keeps its destination. A preview closes on a Surface Swap until the user clicks, activates the trigger with the keyboard or interacts with its panel.
+
 ### Adaptive `Drawer` ↔ Stock `NavigationMenu`
 
 Declare your `<NavSection>` and `<NavLink>` hierarchy once and pass it into stock `<NavigationMenuList>` on desktop and into `<NavList>` inside a stock `Drawer` (or `Sheet`) on mobile. Switch `mode` between `"accordion"`, `"drilldown"`, and `"nested-drawer"`:

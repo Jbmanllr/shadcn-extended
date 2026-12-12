@@ -38,6 +38,7 @@ import {
   useDrilldownContext,
 } from "@/components/ui/drilldown"
 import {
+  type NavigationMenu,
   NavigationMenuContent,
   NavigationMenuItem,
   NavigationMenuLink,
@@ -47,6 +48,69 @@ import type { UseDrilldownResult } from "@/hooks/use-drilldown"
 import { useMergedRefs } from "@/lib/react-utils"
 
 export type NavListMode = "accordion" | "drilldown" | "nested-drawer"
+
+type NativeChangeDetails = Parameters<
+  NonNullable<ComponentProps<typeof NavigationMenu>["onValueChange"]>
+>[1]
+
+// Structural bindings keep inline lists independent of the overlay hook.
+interface NavOverlay {
+  readonly open: boolean
+  readonly activeTriggerId: string | null
+  readonly isSwapActive: boolean
+  readonly isHoverPreview: boolean
+  readonly confirmIntent: () => void
+  readonly close: () => void
+  readonly trigger: { readonly ref: Ref<HTMLButtonElement> }
+  readonly hoverCardContent: { readonly ref: Ref<HTMLDivElement> }
+  readonly root: { readonly onOpenChangeComplete: (open: boolean) => void }
+  getNativeRootProps(options: { active: boolean; slotId?: string }): {
+    onOpenChange(open: boolean, details?: NativeChangeDetails): void
+  }
+}
+
+interface NavSession {
+  readonly overlay: NavOverlay
+  readonly part: "native" | "triggers" | "section"
+}
+const NavSessionContext = /*#__PURE__*/ createContext<NavSession | null>(null)
+
+/** Connect one shared tree to a stock NavigationMenu and an adapted host. */
+export function useNavListSession(overlay: NavOverlay, items: ReactNode) {
+  const section = overlay.activeTriggerId
+  const native = {
+    value: overlay.open ? section : null,
+    onValueChange(next: string | null, details: NativeChangeDetails) {
+      // WebKit can deliver a stationary pointer's mouseenter during the
+      // native exit after Escape. Keep actual movement and presses enabled.
+      if (
+        !overlay.open &&
+        overlay.isSwapActive &&
+        next === section &&
+        details.reason === "trigger-hover" &&
+        details.event.type === "mouseenter"
+      ) {
+        details.cancel()
+        return
+      }
+      overlay
+        .getNativeRootProps({ active: true, slotId: next ?? undefined })
+        .onOpenChange(next !== null, details)
+    },
+    onOpenChangeComplete: overlay.root.onOpenChangeComplete,
+  }
+  function tree(part: NavSession["part"]) {
+    return (
+      <NavSessionContext value={{ overlay, part }}>{items}</NavSessionContext>
+    )
+  }
+  return {
+    native,
+    nativeItems: tree("native"),
+    triggers: tree("triggers"),
+    list: { children: tree("section"), onNavigate: overlay.close },
+  }
+}
 
 export interface NavListContextValue {
   readonly mode: NavListMode
@@ -356,6 +420,34 @@ export function NavSection({
   const navList = use(NavListContext)
   const insideSection = use(NavSectionInsideContext)
 
+  const session = use(NavSessionContext)
+  const overlay = session?.overlay
+  const selected = overlay?.activeTriggerId === value
+  if (session?.part === "triggers") {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        className={className}
+        aria-haspopup="dialog"
+        aria-expanded={selected && overlay?.open}
+        ref={selected ? overlay?.trigger.ref : undefined}
+        onClick={() =>
+          session.overlay
+            .getNativeRootProps({ active: true, slotId: value })
+            .onOpenChange(true)
+        }
+      >
+        {title}
+      </Button>
+    )
+  }
+  if (session?.part === "section" && !insideSection) {
+    return selected ? (
+      <NavSectionInsideContext value={true}>{children}</NavSectionInsideContext>
+    ) : null
+  }
+
   if (navList === null) {
     if (insideSection) {
       return (
@@ -382,8 +474,24 @@ export function NavSection({
 
     return (
       <NavigationMenuItem value={value} className={className}>
-        <NavigationMenuTrigger>{title}</NavigationMenuTrigger>
-        <NavigationMenuContent className={contentClassName}>
+        <NavigationMenuTrigger
+          onClick={(event) => {
+            if (selected && overlay?.isHoverPreview) {
+              // Base UI may ignore a quick click or close after a longer hover.
+              event.preventBaseUIHandler()
+              overlay.confirmIntent()
+            }
+          }}
+          onKeyDown={(event) => {
+            if (selected && event.key === "ArrowDown") overlay?.confirmIntent()
+          }}
+        >
+          {title}
+        </NavigationMenuTrigger>
+        <NavigationMenuContent
+          {...(selected ? overlay?.hoverCardContent : undefined)}
+          className={contentClassName}
+        >
           <NavSectionInsideContext value={true}>
             <div className="flex min-w-48 flex-col gap-1 p-1">
               {description !== undefined ? (
@@ -648,6 +756,27 @@ export function NavLink({
   const navList = use(NavListContext)
   const insideSection = use(NavSectionInsideContext)
 
+  const session = use(NavSessionContext)
+  if (session?.part === "section" && !insideSection) return null
+  if (session?.part === "triggers") {
+    return (
+      <AdaptedNavLink
+        {...props}
+        href={href}
+        active={active}
+        closeOnClick={closeOnClick}
+        render={render}
+        className={cn("w-auto", className)}
+        onClick={onClick}
+        aria-current={ariaCurrent}
+        ref={ref}
+        onNavigate={undefined}
+        insideSection={false}
+      >
+        {children}
+      </AdaptedNavLink>
+    )
+  }
   if (navList === null) {
     const linkNode = (
       <NavigationMenuLink
@@ -658,7 +787,10 @@ export function NavLink({
         render={render}
         aria-current={ariaCurrent ?? (active ? "page" : undefined)}
         className={className}
-        onClick={onClick}
+        onClick={(event) => {
+          onClick?.(event)
+          if (event.defaultPrevented) event.preventBaseUIHandler()
+        }}
         {...props}
       >
         {children}

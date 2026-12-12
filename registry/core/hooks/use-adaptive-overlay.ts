@@ -344,6 +344,10 @@ export interface UseAdaptiveOverlayResult<
   TNative extends string = "dialog",
   Payload = unknown,
 > {
+  /** A hover opening that has not yet been confirmed by the user. */
+  readonly isHoverPreview: boolean
+  /** Confirm a preview when a stock trigger activates the already open item. */
+  readonly confirmIntent: () => void
   readonly commitMode: OverlayCommitMode
   readonly resolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet">
   readonly surface: TNative | "drawer" | "sheet"
@@ -656,6 +660,7 @@ export function useAdaptiveOverlay<
     ready: transferReady,
     deferred,
   } = useOverlaySafety(effectiveOpen, changing || missingDestination)
+  const confirmIntent = useCallback(() => setHoverOnly(false), [])
   const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
     changing &&
@@ -1584,6 +1589,8 @@ export function useAdaptiveOverlay<
   )
 
   return {
+    isHoverPreview: hoverOnly,
+    confirmIntent,
     commitMode,
     resolved: committedResolved,
     surface: committedSurface,

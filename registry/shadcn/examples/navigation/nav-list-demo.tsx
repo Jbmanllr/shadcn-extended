@@ -17,6 +17,7 @@ import {
   NavLink,
   NavList,
   NavSection,
+  useNavListSession,
   type NavListMode,
 } from "@/components/ui/nav-list"
 import {
@@ -93,6 +94,8 @@ export function NavListDemo() {
     </>
   )
 
+  const [sections, setSections] = useState(false)
+  const nav = useNavListSession(overlay, items)
   return (
     <section
       aria-label="Nav list interactive demo"
@@ -108,6 +111,13 @@ export function NavListDemo() {
         </p>
       </div>
 
+      <Button
+        variant="outline"
+        aria-pressed={sections}
+        onClick={() => setSections(!sections)}
+      >
+        Visible sections
+      </Button>
       <ToggleGroup
         value={[mode]}
         onValueChange={(values) => {
@@ -141,12 +151,16 @@ export function NavListDemo() {
               swipeDirection={overlay.drawerSwipeDirection}
               showSwipeHandle
             >
-              <DrawerTrigger
-                {...overlay.trigger}
-                render={<Button variant="outline" />}
-              >
-                Open menu
-              </DrawerTrigger>
+              {sections ? (
+                nav.triggers
+              ) : (
+                <DrawerTrigger
+                  {...overlay.trigger}
+                  render={<Button variant="outline" />}
+                >
+                  Open menu
+                </DrawerTrigger>
+              )}
               <DrawerContent {...overlay.content}>
                 <DrawerHeader>
                   <DrawerTitle>Navigation</DrawerTitle>
@@ -154,21 +168,24 @@ export function NavListDemo() {
                     Browse products, developer SDKs, and pricing.
                   </DrawerDescription>
                 </DrawerHeader>
-                <div className="p-4 pt-2">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2">
                   <NavList
                     mode={mode}
                     drilldown={drilldown}
                     onNavigate={overlay.close}
                   >
-                    {items}
+                    {sections ? nav.list.children : items}
                   </NavList>
                 </div>
               </DrawerContent>
             </Drawer>
           }
           md={
-            <NavigationMenu aria-label="Nav list desktop navigation">
-              <NavigationMenuList>{items}</NavigationMenuList>
+            <NavigationMenu
+              {...nav.native}
+              aria-label="Nav list desktop navigation"
+            >
+              <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
             </NavigationMenu>
           }
         />
