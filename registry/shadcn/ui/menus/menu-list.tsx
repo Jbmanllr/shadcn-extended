@@ -225,6 +225,17 @@ function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
   )
 }
 
+function syncMenuTabStop(container: HTMLElement) {
+  const items = getEnabledMenuItems(container)
+  const current =
+    items.find((item) => item === container.ownerDocument.activeElement) ??
+    items.find((item) => item.tabIndex === 0) ??
+    items[0]
+  for (const item of items) {
+    item.tabIndex = item === current ? 0 : -1
+  }
+}
+
 function isOwnMenuTarget(
   container: HTMLElement | null,
   target: EventTarget | null,
@@ -272,6 +283,8 @@ function MenuLevelContainer({
   className,
   children,
   onKeyDown,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
   ref,
   ...props
 }: MenuLevelContainerProps) {
@@ -283,6 +296,10 @@ function MenuLevelContainer({
     ref,
     list?.activeMenu,
   )
+
+  useIsomorphicLayoutEffect(() => {
+    if (menuRef.current) syncMenuTabStop(menuRef.current)
+  })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
@@ -349,7 +366,12 @@ function MenuLevelContainer({
       <div
         ref={isActive ? mergedRef : undefined}
         role={isActive ? "menu" : undefined}
+        aria-label={isActive ? (label ?? sub?.titleText) : undefined}
+        aria-labelledby={isActive ? labelledBy : undefined}
         tabIndex={isActive ? -1 : undefined}
+        onFocus={
+          isActive ? (event) => syncMenuTabStop(event.currentTarget) : undefined
+        }
         data-slot={isActive ? "menu-list" : undefined}
         onKeyDown={isActive ? handleKeyDown : undefined}
         className={
@@ -447,6 +469,8 @@ export function MenuList({
   subMode = "drilldown",
   drilldown: drilldownProp,
   onClose,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
   className,
   children,
   ref,
@@ -487,6 +511,8 @@ export function MenuList({
         <MenuLevelContainer
           ref={ref}
           isActive={isRootActive}
+          aria-label={label}
+          aria-labelledby={labelledBy}
           className={subMode === "nested-drawer" ? className : undefined}
           {...(subMode === "nested-drawer" ? props : undefined)}
         >
@@ -1210,7 +1236,12 @@ export function MenuSubContent({
           </DrawerTitle>
         </DrawerHeader>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-          <MenuList subMode="nested-drawer" onClose={subCtx.closeAll}>
+          <MenuList
+            subMode="nested-drawer"
+            onClose={subCtx.closeAll}
+            aria-label={props["aria-label"]}
+            aria-labelledby={props["aria-labelledby"]}
+          >
             {children}
           </MenuList>
         </div>
@@ -1227,6 +1258,8 @@ export function MenuSubContent({
     <MenuViewContext value={subViewContext}>
       <MenuLevelContainer
         isActive={drilldown?.currentView === subCtx.subId}
+        aria-label={props["aria-label"]}
+        aria-labelledby={props["aria-labelledby"]}
         header={{ title: subCtx.title, backLabel: subCtx.backLabel }}
         className={className}
       >

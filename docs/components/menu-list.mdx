@@ -317,6 +317,7 @@ export function AdaptiveRowContextMenu() {
 
 | Key / Interaction         | Behavior                                                                                                                                       |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tab` / `Shift+Tab`       | Enters or leaves the active menu through one enabled item. Set `aria-label` or `aria-labelledby` on `MenuList` to name this menu.              |
 | `ArrowDown` / `ArrowUp`   | Moves roving focus across enabled items within the active `<MenuList>` level while ignoring nested portals and editable inputs.                |
 | `Home` / `End`            | Jumps focus to the first or last enabled item in the active `<MenuList>` level.                                                                |
 | `ArrowRight` / `Enter`    | Opens the focused `<MenuSubTrigger>` into its drilldown view (`subMode="drilldown"`) or nested Base UI `Drawer` (`subMode="nested-drawer"`).   |

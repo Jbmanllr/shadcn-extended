@@ -7,6 +7,7 @@ import { Adaptive } from "@/components/ui/adaptive"
 import {
   Dialog,
   DialogContent,
+  DialogTrigger,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog"
@@ -16,6 +17,11 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+} from "@/components/ui/dropdown-menu"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import {
@@ -33,7 +39,88 @@ afterEach(async () => {
   await page.viewport(1280, 900)
 })
 
+it("enters a stock menu by keyboard, moves to the next item and returns to its trigger", async () => {
+  await render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>Open actions</DropdownMenuTrigger>
+      <DropdownMenuContent aria-label="Actions">
+        <MenuItem>Rename</MenuItem>
+        <MenuItem>Print</MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  )
+  const trigger = page.getByRole("button", { name: "Open actions" })
+  trigger.element().focus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect
+    .element(page.getByRole("menu", { name: "Actions" }))
+    .toBeVisible()
+  await expect
+    .element(page.getByRole("menuitem", { name: "Rename" }))
+    .toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect
+    .element(page.getByRole("menuitem", { name: "Print" }))
+    .toHaveFocus()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger).toHaveFocus()
+})
+
 describe.each(["drilldown", "nested-drawer"] as const)("%s", (subMode) => {
+  it("names the active menu and preserves keyboard entry, editing and return focus", async () => {
+    await render(
+      <StrictMode>
+        <Dialog>
+          <DialogTrigger>Open actions</DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Options</DialogTitle>
+            <DialogDescription>Settings</DialogDescription>
+            <MenuList subMode={subMode} aria-label="Actions">
+              <MenuItem>Rename</MenuItem>
+              <MenuItem disabled>Disabled</MenuItem>
+              <MenuItem>Print</MenuItem>
+              <input aria-label="Query" />
+              <Dialog>
+                <DialogTrigger>More settings</DialogTrigger>
+                <DialogContent>
+                  <DialogTitle>Nested</DialogTitle>
+                  <DialogDescription>Settings</DialogDescription>
+                  <button type="button">Child</button>
+                </DialogContent>
+              </Dialog>
+            </MenuList>
+          </DialogContent>
+        </Dialog>
+      </StrictMode>,
+    )
+    const opener = page.getByRole("button", { name: "Open actions" })
+    await opener.click()
+    await expect
+      .element(page.getByRole("menu", { name: "Actions" }))
+      .toBeVisible()
+    const first = page.getByRole("menuitem", { name: "Rename" })
+    const second = page.getByRole("menuitem", { name: "Print" })
+    await expect.element(first).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(second).toHaveFocus()
+    await userEvent.keyboard("{Home}")
+    await expect.element(first).toHaveFocus()
+    await userEvent.keyboard("{Tab}")
+    const query = page.getByRole("textbox", { name: "Query" })
+    await expect.element(query).toHaveFocus()
+    await userEvent.keyboard("abc{Home}{ArrowDown}")
+    await expect.element(query).toHaveFocus()
+    await page.getByRole("button", { name: "More settings" }).click()
+    const child = page.getByRole("button", { name: "Child" })
+    await expect.element(child).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(child).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(child).not.toBeInTheDocument()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(opener).toHaveFocus()
+  })
+
   it("respects disabled, refused and cancelled submenu requests", async () => {
     const requests = vi.fn()
     function Host() {
