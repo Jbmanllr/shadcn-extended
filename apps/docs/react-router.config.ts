@@ -1,5 +1,6 @@
 import type { Config } from "@react-router/dev/config"
 
+import { recipes } from "./src/recipes/catalog"
 import { CATALOG_COMPONENTS } from "./src/.generated/catalog"
 import { getPublicPrerenderRoutes } from "./src/build/docs-routes"
 import { emitLlmsArtifacts } from "./src/build/emit-llms"
@@ -19,6 +20,7 @@ export default {
     "/404",
     "/preview/landing-hero",
     "/preview/adaptive-builder",
+    ...recipes.map((recipe) => `/preview/${recipe.slug}`),
     ...PREVIEW_ROUTES,
   ],
   async buildEnd({ reactRouterConfig }) {

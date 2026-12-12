@@ -23,6 +23,7 @@ import {
   usePackageManager,
 } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
+import { profileRecipe, recipeHref } from "../recipes/catalog"
 import { normalizePackageManager } from "../lib/style-preference"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
@@ -96,32 +97,18 @@ export default function HomePage() {
       <section className="grid grid-cols-1 items-end gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="max-w-2xl">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.06]">
-            One component tree.
-            <br />
-            Every Surface it belongs on.
+            One form across every width.
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-muted-foreground">
-            {CATALOG_STATS.publicComponents} Base UI components and composable
-            hooks for{" "}
-            <code className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">
-              shadcn/ui
-            </code>{" "}
-            to compose{" "}
-            <strong className="font-semibold text-foreground">
-              Native Surface
-            </strong>
-            , <strong className="font-semibold text-foreground">Drawer</strong>,
-            and <strong className="font-semibold text-foreground">Sheet</strong>{" "}
-            branches across{" "}
-            <strong className="font-semibold text-foreground">
-              Breakpoints
-            </strong>{" "}
-            and{" "}
-            <strong className="font-semibold text-foreground">
-              Input Capability
-            </strong>
-            —wrapping your stock primitives unmodified.
+          <p className="mt-4 max-w-prose text-base leading-relaxed text-muted-foreground">
+            Edit a profile, then narrow the preview. Your draft follows you from
+            a Dialog to a Sheet or Drawer.
           </p>
+          <Link
+            className="mt-2 inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+            to={recipeHref(profileRecipe)}
+          >
+            {profileRecipe.title} recipe
+          </Link>
         </div>
 
         <div className="flex flex-col items-start gap-2.5 lg:items-end">

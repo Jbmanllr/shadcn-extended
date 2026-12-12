@@ -1,4 +1,4 @@
-import { chromium, type Browser } from "playwright"
+import { chromium, webkit, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
@@ -6,6 +6,7 @@ import {
   checkStudioSelect,
   checkStudioMenubar,
 } from "./adaptive-studio"
+import { recipeJourneys } from "./recipes"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
@@ -36,12 +37,15 @@ let baseUrl: string
 
 beforeAll(async () => {
   baseUrl = getE2eBaseUrl()
-  browser = await chromium.launch({ headless: true })
+  const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? webkit : chromium
+  browser = await engine.launch({ headless: true })
 })
 
 afterAll(async () => {
   await browser?.close()
 })
+
+recipeJourneys(() => browser)
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
@@ -87,11 +91,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("drawer")
-      await frame.getByRole("button", { name: /Open drawer/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "visible" })
@@ -106,11 +110,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("sheet")
-      await frame.getByRole("button", { name: /Open sheet/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="sheet-content"]')
         .waitFor({ state: "visible" })
@@ -125,11 +129,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("dialog")
-      await frame.getByRole("button", { name: /Open dialog/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="dialog-content"]')
         .waitFor({ state: "visible" })

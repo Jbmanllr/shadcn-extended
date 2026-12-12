@@ -176,18 +176,6 @@ describe("astra:F13 — /families/<family>#<slug> scrolls to resolved anchor aft
   })
 })
 
-describe("astra:F20 — LandingHeroDemo buffers profile edits in draft state and discards on Cancel", () => {
-  it("separates committedName and draftName and resets draft on cancel/dismiss", () => {
-    const heroSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/landing-hero-demo.tsx"),
-      "utf8",
-    )
-    expect(heroSrc).toContain("committedName")
-    expect(heroSrc).toContain("draftName")
-    expect(heroSrc).toContain("setCommittedName(draftName)")
-  })
-})
-
 describe("astra:F21 — LiveVignette defers offscreen chunk loading until IntersectionObserver fires", () => {
   it("renders VignetteSkeleton for offscreen (non-eager) LiveVignette without invoking lazy chunk import, and activates on intersection", () => {
     // Non-eager LiveVignette renders skeleton synchronously without kicking off chunk download

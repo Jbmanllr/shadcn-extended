@@ -1,0 +1,70 @@
+import { readFile } from "node:fs/promises"
+import { describe, it, expect } from "vitest"
+
+import config from "../../../react-router.config"
+import { CATALOG_ITEMS } from "../../../src/.generated/catalog"
+import { UNIFIED_COUNTS } from "../../../src/families/unified-catalog"
+import { hasPreviewDemo } from "../../../src/routes/preview.$demo"
+
+describe("public recipe exports", () => {
+  it("prerenders profile instructions and a standalone preview outside the component catalog", async () => {
+    expect(config.prerender).toEqual(
+      expect.arrayContaining([
+        "/recipes",
+        "/recipes/edit-profile",
+        "/preview/edit-profile",
+      ]),
+    )
+    expect(hasPreviewDemo("edit-profile")).toBe(true)
+    expect(CATALOG_ITEMS.some((item) => item.name === "edit-profile")).toBe(
+      false,
+    )
+    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 15, total: 78 })
+    const { loader } = await import("../../../src/routes/recipes.$slug")
+    const result = await loader({ params: { slug: "edit-profile" } } as never)
+    expect(result.source).toBe(
+      await readFile("src/recipes/examples/edit-profile.tsx", "utf8"),
+    )
+    await expect(
+      loader({ params: { slug: "missing" } } as never),
+    ).rejects.toMatchObject({ init: { status: 404 } })
+  })
+})
+
+it("publishes copyable profile TSX and only installable dependencies in both addressing modes", async () => {
+  const { renderRecipeMarkdown } =
+    await import("../../../src/build/recipe-markdown")
+  const { profileRecipe } = await import("../../../src/recipes/catalog")
+  const { resolveSiteConfig } = await import("../../../src/lib/site-config")
+  const source = await readFile("src/recipes/examples/edit-profile.tsx", "utf8")
+  for (const mode of ["url", "namespace"]) {
+    const config = resolveSiteConfig({
+      REGISTRY_CLI_ADDRESSING: mode,
+      REGISTRY_ORIGIN: "https://registry.example",
+    })
+    const md = await renderRecipeMarkdown(profileRecipe, config)
+    const command = md
+      .match(/^pnpm dlx shadcn@latest add (.+)$/m)?.[1]
+      ?.split(" ")
+    expect(new Set(command)).toEqual(
+      new Set([
+        "button",
+        "field",
+        "input",
+        "dialog",
+        "sheet",
+        ...[
+          "adaptive",
+          "use-adaptive-overlay",
+          "use-staged-value",
+          "drawer-keyboard-shell",
+        ].map((name) =>
+          mode === "url"
+            ? `https://registry.example/r/${name}.json`
+            : `@systheme/${name}`,
+        ),
+      ]),
+    )
+    expect(md).toContain(source)
+  }
+})
