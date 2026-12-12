@@ -112,20 +112,25 @@ describe("Core overflow measurement", () => {
       inlineSize: number,
     ): ResizeObserverEntry => ({
       target,
-      contentBoxSize: [{ inlineSize, blockSize: 1 }],
+      get contentBoxSize() {
+        return [{ inlineSize, blockSize: 1 }]
+      },
       borderBoxSize: [{ inlineSize, blockSize: 1 }],
       devicePixelContentBoxSize: [],
       get contentRect(): DOMRectReadOnly {
         throw new Error("Use the reported inline size")
       },
     })
+    const spacing = deliver(gapProbe, 2)
+    const delivery = vi.spyOn(spacing, "contentBoxSize", "get")
     resize!([
       deliver(row, 250),
-      deliver(gapProbe, 2),
+      spacing,
       deliver(trigger, 20),
       ...entries.map((entry) => deliver(entry, 40)),
     ])
-    expect(parses).toHaveBeenCalledWith("2px")
+    expect(parses).not.toHaveBeenCalled()
+    expect(delivery).toHaveBeenCalledOnce()
     for (const [width, start, end] of [
       [249, 5, 6],
       [110, 2, 6],
@@ -144,6 +149,7 @@ describe("Core overflow measurement", () => {
         listeners: add.mock.calls.length,
       })
     }
+    expect(delivery).toHaveBeenCalledOnce()
     list.disconnect()
     expect(observed.size).toBe(0)
 

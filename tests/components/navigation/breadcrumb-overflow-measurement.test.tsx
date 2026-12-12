@@ -94,6 +94,65 @@ async function resize(width: number) {
   await nextFrames()
 }
 
+it("keeps all entries at the exact painted width with fractional gaps", async () => {
+  await render(<Trail style={{ width: 540, columnGap: 4.1 }} />)
+  await nextFrames()
+  const end = row().querySelector("[aria-current]")!.closest("li")!
+  const width =
+    end.getBoundingClientRect().right - row().getBoundingClientRect().left
+  await resize(width)
+  expect(visible()).toEqual([...path, "Settings"])
+  await resize(width - 0.125)
+  expect(row().querySelector("button")).not.toBeNull()
+  row().style.columnGap = "5%"
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+})
+
+it("reserves em lengths using the button font instead of the row font", async () => {
+  await render(
+    <Trail
+      triggerWidth="3em"
+      style={{ width: 242, columnGap: 5, fontSize: 20 }}
+    />,
+  )
+  await nextFrames()
+  expect(button().element().getBoundingClientRect().width).toBe(42)
+  expect(visible()).toEqual(["Home", "…", "Settings"])
+  await resize(241.875)
+  expect(visible()).toEqual(["…", "Settings"])
+})
+
+it("returns to the latest destination after a vetoed resize dismissal", async () => {
+  const close = vi.fn()
+  let veto = true
+  await render(
+    <Trail
+      width={136}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  button().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await resize(480)
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Projects")).toHaveFocus()
+  expect(close).toHaveBeenCalledOnce()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect
+    .element(page.getByRole("link", { name: "Projects" }))
+    .toHaveFocus()
+  expect(close).toHaveBeenCalledTimes(2)
+})
+
 describe("Breadcrumb overflow measurement", () => {
   it("counts both gaps per separator, fits fractional allocations and recovers from a scrollable minimum", async () => {
     const reads = trackOverflowReads()

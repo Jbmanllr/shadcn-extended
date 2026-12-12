@@ -17,7 +17,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +33,12 @@ import {
   type OverflowPolicy,
   type OverflowLayout,
 } from "@/lib/overflow-measurement"
+
+const triggerAppearance = { variant: "ghost", size: "icon-lg" } as const
+const triggerProbeClassName = cn(
+  buttonVariants(triggerAppearance),
+  "w-(--overflow-trigger-width) transition-none",
+)
 
 interface OverflowParts {
   readonly dropdown: ReactElement
@@ -343,7 +349,10 @@ function useOverflowFocus(
         !session.open ||
         pending.current?.target === target)
     ) {
-      if (session.open && pending.current?.target !== target) {
+      if (pending.current?.target === target) {
+        // After a veto the user can keep navigating until close is accepted.
+        if (returning) pending.current.key = returning.key
+      } else if (session.open) {
         pending.current = {
           target,
           key: (returning ?? entries[layout.start]).key,
@@ -496,8 +505,7 @@ export function useOverflowList<T extends HTMLElement>({
   } as CSSProperties
   const control = (
     <Button
-      variant="ghost"
-      size="icon-lg"
+      {...triggerAppearance}
       ref={button}
       {...options.overlay?.trigger}
       onBlur={onBlur}
@@ -579,7 +587,7 @@ export function useOverflowList<T extends HTMLElement>({
             <span />
           </span>
           <span className="flex w-max">
-            <span className="w-(--overflow-trigger-width)" style={dimensions} />
+            <span className={triggerProbeClassName} style={dimensions} />
           </span>
           {entries.map((entry) => (
             <span className="flex w-max" key={entry.key}>
