@@ -724,6 +724,23 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     ])
   })
 
+  it("restores a focused ancestor from the Drawer while the trigger still has hidden links", async () => {
+    await page.viewport(460, 800)
+    await render(<AdaptiveTrail width={336} />)
+    await nextFrames()
+    button().element().focus()
+    await userEvent.keyboard("{Enter}")
+    const atlas = page.getByRole("link", { name: "Atlas" })
+    await expect.element(atlas).toBeVisible()
+    atlas.element().focus()
+    await resize(436)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await nextFrames()
+    expect(visible()).toEqual(["Home", "…", "Atlas", "API", "Settings"])
+    await expect.element(atlas).toHaveFocus()
+    await expect.element(button()).toHaveAttribute("aria-expanded", "false")
+  })
+
   it.each([false, true])(
     "keeps the anchor until the returning link can receive focus on a simultaneous Surface Swap (veto %s)",
     async (veto) => {

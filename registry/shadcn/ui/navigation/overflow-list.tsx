@@ -275,8 +275,12 @@ function useOverflowFocus(
       // before focusing a newly mounted link or trigger.
       const previous = list.ownerDocument.activeElement
       queueMicrotask(() => {
-        if (node?.isConnected && list.ownerDocument.activeElement === previous)
-          node.focus()
+        // Drawer can restore its own trigger in the preceding microtask.
+        // Continue that return to the row link, but respect unrelated focus.
+        const active = list.ownerDocument.activeElement
+        const returned =
+          overlay && focus !== "trigger" && active === button.current
+        if (node?.isConnected && (active === previous || returned)) node.focus()
       })
     }
     if (layout === target) return
@@ -330,7 +334,17 @@ function useOverflowFocus(
         (target.start === target.end ? restored[layout.start] : null)
     }
     setLayout(target)
-  }, [row, layout, target, entries, content, button, session, setLayout])
+  }, [
+    row,
+    layout,
+    target,
+    entries,
+    content,
+    button,
+    session,
+    setLayout,
+    overlay,
+  ])
   return {
     layout,
     button: localButton,
