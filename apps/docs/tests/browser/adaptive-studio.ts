@@ -916,3 +916,101 @@ export async function checkStudioOpening(browser: Browser, baseUrl: string) {
     await session.close()
   }
 }
+
+export async function checkStudioPointer(browser: Browser, baseUrl: string) {
+  for (const coarse of [false, true]) {
+    const { session, page, frame } = await openStudio(
+      browser,
+      baseUrl,
+      "?preset=by-input-capability",
+      1320,
+      coarse,
+    )
+    try {
+      const example = await copyExample(page)
+      for (const scope of [example, frame]) {
+        const save = scope.getByRole("button", {
+          name: coarse ? /Tap to save draft/ : /^Save/,
+        })
+        await save.click()
+        await scope.getByText("Saved 1 time.").waitFor()
+        await save.click()
+        await scope.getByText("Saved 2 times.").waitFor()
+      }
+      await example.close()
+      session.assertZeroErrors("ByInput")
+    } finally {
+      await session.close()
+    }
+  }
+}
+
+async function exerciseRange(
+  scope: FrameLocator | Page,
+  resize: (width: number) => Promise<void>,
+) {
+  const opener = scope.getByRole("button").first()
+  await resize(390)
+  await opener.click()
+  const slot = (value: string) =>
+    scope.locator(`button[data-slot-value="${value}"]`)
+  await slot("11:00").click()
+  const apply = scope.getByRole("button", { name: "Apply" })
+  await expect.poll(() => apply.isDisabled()).toBe(true)
+  await resize(800)
+  await scope.locator('[data-slot="popover-content"]').waitFor()
+  await expect.poll(() => apply.isDisabled()).toBe(true)
+  await slot("12:30").click()
+  await expect.poll(() => apply.isEnabled()).toBe(true)
+  const form = scope.locator("form").first()
+  const submit = () =>
+    form.evaluate((node: HTMLFormElement) => {
+      let data: FormData | undefined
+      node.addEventListener(
+        "submit",
+        (event) => {
+          event.preventDefault()
+          data = new FormData(node)
+        },
+        { once: true },
+      )
+      node.requestSubmit()
+      return data ? Object.fromEntries(data) : null
+    })
+  expect(await submit()).toEqual({ start: "09:00", end: "10:30" })
+  await apply.click()
+  await apply.waitFor({ state: "hidden" })
+  expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+  await resize(390)
+  await opener.click()
+  await slot("13:00").click()
+  await scope.getByRole("button", { name: "Cancel" }).click()
+  expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+}
+
+export async function checkStudioRange(browser: Browser, baseUrl: string) {
+  const { session, page, frame, preview } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=time-range-picker",
+  )
+  try {
+    await exerciseRange(frame, async (width) => {
+      await preview.getByRole("spinbutton").fill(String(width))
+      await expect
+        .poll(() =>
+          preview.locator('[data-slot="preview-telemetry"]').innerText(),
+        )
+        .toContain(width + " px")
+    })
+    const example = await copyExample(page)
+    await example.addStyleTag({ content: await previewStyles(frame) })
+    await exerciseRange(example, (width) =>
+      example.setViewportSize({ width, height: 600 }),
+    )
+    await example.close()
+    session.assertZeroErrors("Time Range")
+  } finally {
+    await session.close()
+  }
+}

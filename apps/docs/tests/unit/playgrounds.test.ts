@@ -992,7 +992,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         .config,
     )
     expect(timeRangeCode).toContain("<TimeRangePickerPanel")
-    expect(timeRangeCode).toContain("<TimeRangePickerTrigger")
+    expect(timeRangeCode).toContain("<TimeRangePickerApply")
 
     const byInputPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "by-input-capability",

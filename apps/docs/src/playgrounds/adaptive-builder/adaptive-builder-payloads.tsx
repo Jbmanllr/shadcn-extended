@@ -997,7 +997,7 @@ export function renderPayloadContentBody({
               </div>
             }
           />
-          <p className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground">
             {ctx.state.byInputCount > 0
               ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}

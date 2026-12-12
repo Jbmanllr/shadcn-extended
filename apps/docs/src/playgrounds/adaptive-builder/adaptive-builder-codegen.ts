@@ -1,3 +1,8 @@
+import {
+  sharesTimeRangePicker,
+  TEMPORAL_SPECS,
+  type TemporalContentId,
+} from "./adaptive-builder-temporal"
 import { ImportCollector } from "./adaptive-builder-imports"
 import type { Breakpoint } from "@/lib/responsive-config"
 
@@ -36,9 +41,6 @@ type StagedStateKey =
   | "time-range-picker"
   | "date-time-picker"
 
-type TemporalContentId =
-  "time-picker" | "time-range-picker" | "date-time-picker"
-
 type GenericOverlayId =
   | "drawer"
   | "drawer-keyboard-shell"
@@ -49,6 +51,7 @@ type GenericOverlayId =
 
 type HelperId =
   | "facet-items"
+  | "save-count"
   | "local-picker"
   | "frameworks"
   | "project-form"
@@ -158,6 +161,7 @@ interface ValueBinding {
 }
 
 interface CodegenContext {
+  readonly sharedRange: boolean
   readonly localTiers: string
   readonly commitDefaults: string
   readonly syncOverlay: boolean
@@ -348,106 +352,6 @@ function bulkButtonLines(closeOverlay: boolean, ctx: CodegenContext): string[] {
     "</div>",
   ]
 }
-
-interface TemporalSpec {
-  readonly prefix: string
-  readonly popupParts: string
-  readonly inlineParts: string
-  readonly overlayParts: string
-  readonly popupExtra: string
-  readonly panelExtra: string
-  readonly triggerW: string
-  readonly placeholder: string
-  readonly title: string
-  readonly popupBody: readonly string[]
-  readonly inlineBody: readonly string[]
-  readonly overlayBody: readonly string[]
-  readonly lead: string
-  readonly leadSingle: string
-}
-
-const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
-  Object.freeze({
-    "time-picker": {
-      prefix: "TimePicker",
-      popupParts: ". Columns Content Footer Header Now Title Trigger Value",
-      inlineParts: ". Columns Footer Header Now Panel Title",
-      overlayParts: ". Columns Panel",
-      popupExtra: " hourCycle={12} minuteStep={5}",
-      panelExtra: " hourCycle={12} minuteStep={15}",
-      triggerW: "w-44",
-      placeholder: "Pick time",
-      title: "Meeting time",
-      popupBody: [
-        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
-        "    <TimePickerColumns />",
-      ],
-      inlineBody: [
-        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
-        "    <TimePickerColumns />",
-        '    <TimePickerFooter visibility="always"><TimePickerNow className="me-auto" /></TimePickerFooter>',
-      ],
-      overlayBody: ["    <TimePickerColumns />"],
-      lead: '<TimePickerNow className="me-auto" />',
-      leadSingle: '<TimePickerNow className="me-auto" />',
-    },
-    "time-range-picker": {
-      prefix: "TimeRangePicker",
-      popupParts: ". Content Duration Footer Header Slots Title Trigger Value",
-      inlineParts: ". Duration Footer Header Panel Slots Title",
-      overlayParts: ". Duration Footer Panel Slots",
-      popupExtra: ' min="08:00" max="18:00" minuteStep={15}',
-      panelExtra: ' min="08:00" max="18:00" minuteStep={30}',
-      triggerW: "w-56",
-      placeholder: "Pick range",
-      title: "Focus block",
-      popupBody: [
-        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
-      ],
-      inlineBody: [
-        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
-        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
-      ],
-      overlayBody: [
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
-        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
-      ],
-      lead: '<TimeRangePickerDuration className="me-auto" />',
-      leadSingle: "<TimeRangePickerDuration />",
-    },
-    "date-time-picker": {
-      prefix: "DateTimePicker",
-      popupParts: ". Calendar Content Footer Now TimeColumns Trigger Value",
-      inlineParts: ". Calendar Footer Now Panel TimeColumns",
-      overlayParts: ". Calendar Panel TimeColumns",
-      popupExtra: ' timeZone="America/New_York" minuteStep={15}',
-      panelExtra: ' timeZone="America/New_York" minuteStep={15}',
-      triggerW: "w-60",
-      placeholder: "Pick date & time",
-      title: "Schedule event",
-      popupBody: [
-        '    <div className="flex flex-col sm:flex-row">',
-        "      <DateTimePickerCalendar />",
-        "      <DateTimePickerTimeColumns />",
-        "    </div>",
-      ],
-      inlineBody: [
-        '    <div className="flex flex-col sm:flex-row">',
-        "      <DateTimePickerCalendar />",
-        "      <DateTimePickerTimeColumns />",
-        "    </div>",
-        '    <DateTimePickerFooter visibility="always"><DateTimePickerNow className="me-auto" /></DateTimePickerFooter>',
-      ],
-      overlayBody: [
-        "    <DateTimePickerCalendar />",
-        "    <DateTimePickerTimeColumns />",
-      ],
-      lead: '<DateTimePickerNow className="me-auto" />',
-      leadSingle: '<DateTimePickerNow className="me-auto" />',
-    },
-  })
 
 function temporalPanelLines(
   kind: TemporalContentId,
@@ -724,10 +628,14 @@ function renderInlineContentLines(
       ui(ctx, "by-input", "ByInput")
       ui(ctx, "button", "Button")
       ui(ctx, "kbd", "Kbd")
-      return splitBlock(`<ByInput
-  fine={<Button variant="outline" size="sm">Save draft <Kbd>⌘S</Kbd></Button>}
-  coarse={<Button className="min-h-11 w-full">Tap to save draft</Button>}
-/>`)
+      ctx.helpers.add("save-count")
+      return splitBlock(`<div className="flex flex-col gap-3">
+  <ByInput
+    fine={<Button type="button" onClick={saveDraft} variant="outline" size="sm">Save <Kbd>⌘S</Kbd></Button>}
+    coarse={<Button type="button" onClick={saveDraft} className="min-h-11 w-full">Tap to save draft</Button>}
+  />
+  <p role="status">{saveCount > 0 && "Saved " + saveCount + (saveCount === 1 ? " time." : " times.")}</p>
+</div>`)
 
     default: {
       const _exhaustive: never = content.id
@@ -986,6 +894,21 @@ function describeOverlay(
     case "time-range-picker":
     case "date-time-picker": {
       const r = b.triggerReadExpr
+      if (ctx.sharedRange) {
+        uiP(
+          ctx,
+          "time-range-picker",
+          "TimeRangePicker",
+          ". Apply Cancel Duration Footer Panel Slots Value",
+        )
+        return mk(
+          '<TimeRangePickerValue placeholder="Pick range" />',
+          "Focus block",
+          "Select a start and end time.",
+          ["{panel}"],
+          { omitFooter: true },
+        )
+      }
       if (content.id === "date-time-picker") {
         ctx.helpers.add("date-time-format")
       }
@@ -1381,7 +1304,8 @@ function renderPairLines(
 ): string[] {
   const { container, content } = pair
   if (container.id === "inline") return renderInlineContentLines(pair, ctx)
-  if (pair.usesNativePopup) return renderNativePopupLines(pair, ctx)
+  if (pair.usesNativePopup && !ctx.sharedRange)
+    return renderNativePopupLines(pair, ctx)
 
   const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
@@ -1571,7 +1495,7 @@ ${discard}
   if (ctx.syncOverlay) {
     ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
     let expr = "useAdaptiveOverlay()"
-    if (ctx.stagedHookOrder.length) {
+    if (ctx.stagedHookOrder.length || ctx.sharedRange) {
       ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
       out.push(
         `  const defaultMode = useBreakpointValue<"immediate" | "staged">(${ctx.commitDefaults})`,
@@ -1583,8 +1507,16 @@ ${discard}
       if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
     }
     out.push(`  const overlay = ${expr}`)
-    if (ctx.stagedHookOrder.length)
+    if (ctx.stagedHookOrder.length || ctx.sharedRange)
       out.push('  const isStaged = overlay.commitMode === "staged"')
+  }
+
+  if (has("save-count")) {
+    ctx.imports.add("react", "useState")
+    out.push(
+      "  const [saveCount, setSaveCount] = useState(0)",
+      "  const saveDraft = () => setSaveCount(count => count + 1)",
+    )
   }
 
   if (has("projects")) {
@@ -1840,12 +1772,16 @@ export function generateStudioRecipe(
   )
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
   const persistentHost = resolvePersistentTriggerHost(config, resolved)
-  const { stagedHookOrder, stagedHookVars } = collectStagedPlan(transitionTiers)
+  const sharedRange = syncOverlay && sharesTimeRangePicker(transitionTiers)
+  const { stagedHookOrder, stagedHookVars } = collectStagedPlan(
+    sharedRange ? [] : transitionTiers,
+  )
 
   const imports = new ImportCollector()
   imports.add("@/components/ui/adaptive", "Adaptive")
 
   const ctx: CodegenContext = {
+    sharedRange,
     localTiers: JSON.stringify(
       Object.fromEntries(
         transitionTiers.map((tier) => [
@@ -1921,6 +1857,25 @@ export function generateStudioRecipe(
   }
 
   const decls = buildDeclarations(ctx)
+  if (sharedRange) {
+    decls.push(`  const panel = (
+    <TimeRangePickerPanel className="w-full">
+      <TimeRangePickerSlots className="grid-cols-4" />
+      <TimeRangePickerFooter visibility="always">
+        <TimeRangePickerDuration />
+        {isStaged && <><TimeRangePickerCancel /><TimeRangePickerApply /></>}
+      </TimeRangePickerFooter>
+    </TimeRangePickerPanel>
+  )`)
+    bodyLines = [
+      "    <form onSubmit={event => event.preventDefault()}>",
+      '      <TimeRangePicker value={timeRange} onValueChange={setTimeRange} startName="start" endName="end" min="08:00" max="18:00" minuteStep={30}',
+      "        open={overlay.open} onOpenChange={next => { if (!next) overlay.close() }} commitMode={overlay.commitMode}>",
+      ...indent(bodyLines, "    "),
+      "      </TimeRangePicker>",
+      "    </form>",
+    ]
+  }
   if (persistentHost !== null) {
     imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
     decls.push(...persistentHostDeclarations(persistentHost, transitionTiers))

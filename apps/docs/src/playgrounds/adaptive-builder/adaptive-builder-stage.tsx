@@ -20,6 +20,17 @@ import {
   ActionBarGroup,
   ActionBarSeparator,
 } from "@/components/ui/action-bar"
+import { sharesTimeRangePicker } from "./adaptive-builder-temporal"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+  TimeRangePickerFooter,
+  TimeRangePickerDuration,
+  TimeRangePickerCancel,
+  TimeRangePickerApply,
+  TimeRangePickerValue,
+} from "@/components/ui/time-range-picker"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
@@ -485,7 +496,8 @@ function renderOverlayShell(
             side={side}
             align={align}
             className={
-              overrides.triggerChildren !== undefined
+              overrides.triggerChildren !== undefined &&
+              content.id !== "time-range-picker"
                 ? "w-64"
                 : isCalendar
                   ? "w-auto"
@@ -1182,8 +1194,11 @@ function AdaptiveBuilderInnerStage({
   }, [resolved])
 
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
+  const sharedRange =
+    syncOverlay &&
+    sharesTimeRangePicker(transitionBreakpoints.map((bp) => resolved[bp]))
   let activeOverlay = overlay
-  if (syncOverlay && externalStagedContentIds.size > 0) {
+  if (syncOverlay && !sharedRange && externalStagedContentIds.size > 0) {
     const bound = new Set<object>()
     for (const id of externalStagedContentIds) {
       const ctrl = getStagedActions(id, staged)
@@ -1249,7 +1264,30 @@ function AdaptiveBuilderInnerStage({
       branchProps[bp] =
         tier.effectivePair === null
           ? null
-          : renderTierPair(tier.effectivePair, stageCtx)
+          : sharedRange
+            ? renderOverlayShell(tier.effectivePair, stageCtx, {
+                titleOverride: "Focus block",
+                descriptionOverride: "Select a start and end time.",
+                triggerChildren: (
+                  <TimeRangePickerValue placeholder="Pick range" />
+                ),
+                hideFooter: true,
+                bodyOverride: (
+                  <TimeRangePickerPanel className="w-full">
+                    <TimeRangePickerSlots className="grid-cols-4" />
+                    <TimeRangePickerFooter visibility="always">
+                      <TimeRangePickerDuration />
+                      {overlay.commitMode === "staged" && (
+                        <>
+                          <TimeRangePickerCancel />
+                          <TimeRangePickerApply />
+                        </>
+                      )}
+                    </TimeRangePickerFooter>
+                  </TimeRangePickerPanel>
+                ),
+              })
+            : renderTierPair(tier.effectivePair, stageCtx)
     }
   }
   const stagedContentId =
@@ -1278,7 +1316,7 @@ function AdaptiveBuilderInnerStage({
         syncOverlay ? overlay.content["data-adaptive-deferred"] : undefined
       }
       data-surface={
-        activePair?.usesNativePopup
+        activePair?.usesNativePopup && !sharedRange
           ? activePair.content.id
           : (activePair?.container.id ?? "hidden")
       }
@@ -1286,7 +1324,26 @@ function AdaptiveBuilderInnerStage({
       className="flex min-h-56 w-full flex-col items-center justify-center gap-4 p-5"
     >
       <div className="flex w-full items-center justify-center">
-        {persistentHost !== null ? (
+        {sharedRange ? (
+          <form onSubmit={(event) => event.preventDefault()}>
+            <TimeRangePicker
+              value={staged.timeRange.committed}
+              onValueChange={(value) => staged.timeRange.commit(value)}
+              startName="start"
+              endName="end"
+              min="08:00"
+              max="18:00"
+              minuteStep={30}
+              open={overlay.open}
+              onOpenChange={(next) => {
+                if (!next) overlay.close()
+              }}
+              commitMode={overlay.commitMode}
+            >
+              <Adaptive overlay={overlay} {...branchProps} />
+            </TimeRangePicker>
+          </form>
+        ) : persistentHost !== null ? (
           renderPersistentTriggerHostStage({
             hostKind: persistentHost,
             resolved,

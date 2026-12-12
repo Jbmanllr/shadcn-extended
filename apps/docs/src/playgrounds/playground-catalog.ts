@@ -46,6 +46,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-codegen.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-codegen-persistent.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-imports.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-temporal.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-model.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payload-shared.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payloads.tsx",
