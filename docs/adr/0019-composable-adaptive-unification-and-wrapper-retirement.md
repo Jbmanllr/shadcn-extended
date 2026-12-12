@@ -83,12 +83,12 @@ Replacing those wrappers with stock-first composition required solving seven con
 
 ## Measured installation and transfer costs
 
-Measured on `e07c07b` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
+Measured on `2a217ed` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
 
 | Example              | Installed files / bytes | Adapted entry / gzip | Stock plus adapted entry / gzip | Increment over stock / gzip |
 | -------------------- | ----------------------: | -------------------: | ------------------------------: | --------------------------: |
-| Flat Menu List       |            10 / 144,959 |      58,625 / 22,057 |                180,330 / 62,919 |              20,476 / 6,823 |
-| Full Menu List       |            10 / 144,959 |     241,275 / 81,072 |                248,844 / 83,576 |             74,186 / 23,240 |
+| Flat Menu List       |            10 / 145,146 |      58,625 / 22,057 |                180,330 / 62,919 |              20,476 / 6,823 |
+| Full Menu List       |            10 / 145,146 |     241,300 / 81,081 |                248,869 / 83,586 |             74,211 / 23,250 |
 | Flat Nav List        |             8 / 113,463 |      58,603 / 21,921 |                130,696 / 46,956 |              21,080 / 6,803 |
 | Full Nav List        |             8 / 113,463 |     190,718 / 63,930 |                229,600 / 77,741 |             94,082 / 29,020 |
 | Minimal Action Bar   |             10 / 93,882 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
