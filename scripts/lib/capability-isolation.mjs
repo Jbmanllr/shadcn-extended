@@ -406,6 +406,20 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
+  "overflow-list": {
+    allowedTransitiveRegistryDeps: [
+      "bar-retraction-lock-context",
+      "button",
+      "dom-utils",
+      "dropdown-menu",
+      "overflow-measurement",
+      "runtime-primitives",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "nav-entries": {
     allowedTransitiveRegistryDeps: ["dom-utils", "navigation-menu"],
     forbiddenTransitiveRegistryDeps: [

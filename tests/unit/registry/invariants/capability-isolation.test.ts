@@ -114,6 +114,48 @@ describe(
       ).toEqual([])
     })
 
+    it("keeps the shared overflow interaction independent of both lists and mobile presentations", () => {
+      const graph = resolveTransitiveRegistryGraph(
+        "overflow-list",
+        getAssembledRegistryMap(),
+        ROOT_DIR,
+      )
+      expect(graph.found).toBe(true)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "bar-retraction-lock-context",
+        "button",
+        "dom-utils",
+        "dropdown-menu",
+        "overflow-measurement",
+        "runtime-primitives",
+      ])
+      for (const dependency of [
+        "breadcrumb",
+        "navigation-menu",
+        "nav-entries",
+        "drawer",
+        "drilldown",
+        "adaptive",
+        "use-adaptive-overlay",
+        "nav-list",
+      ]) {
+        const errors = validateCapabilityIsolation([
+          {
+            name: "overflow-list",
+            type: "registry:ui",
+            files: [],
+            registryDependencies: [dependency],
+          },
+        ])
+        expect(
+          errors.some(
+            (error) =>
+              error.includes("overflow-list") && error.includes(dependency),
+          ),
+        ).toBe(true)
+      }
+    })
+
     it("keeps the standalone navigation entries independent of mobile presentations", () => {
       const items = getAssembledRegistryMap()
       const graph = resolveTransitiveRegistryGraph(

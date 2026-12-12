@@ -1,0 +1,498 @@
+"use client"
+
+import {
+  Fragment,
+  cloneElement,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+} from "react"
+
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
+import { cn } from "cn"
+
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
+import { isNavLinkActivation } from "@/lib/dom-utils"
+import { warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  createOverflowMeasurement,
+  SCROLLABLE_OVERFLOW,
+  type OverflowPolicy,
+  type OverflowLayout,
+} from "@/lib/overflow-measurement"
+
+interface OverflowParts {
+  readonly dropdown: ReactElement
+  readonly trigger: ReactElement
+  readonly items: ReactElement[]
+}
+
+type RootProps = ComponentProps<typeof DropdownMenu>
+// Structural binding keeps the adaptive controller out of standalone installs.
+interface OverflowOverlay {
+  readonly open: boolean
+  readonly modal: boolean | "trap-focus"
+  readonly isSwapActive: boolean
+  readonly close: () => void
+  readonly root: Pick<
+    RootProps,
+    "open" | "actionsRef" | "onOpenChange" | "onOpenChangeComplete"
+  >
+  readonly trigger: Pick<ComponentProps<"button">, "ref" | "onClick" | "id">
+  readonly content: Pick<
+    ComponentProps<typeof DropdownMenuContent>,
+    "ref" | "finalFocus"
+  >
+  readonly triggerRef: React.RefObject<HTMLElement | null>
+  readonly contentRef: React.RefObject<HTMLElement | null>
+}
+
+export interface OverflowListProps extends Pick<
+  RootProps,
+  "open" | "onOpenChange" | "onOpenChangeComplete"
+> {
+  readonly triggerLabel?: string
+  readonly triggerIcon?: ReactNode
+  readonly triggerWidth?: CSSProperties["width"]
+  readonly overlay?: OverflowOverlay
+  readonly overflow?: (parts: OverflowParts) => ReactNode
+}
+
+export interface OverflowEntry {
+  readonly key: string
+  readonly active?: boolean
+  readonly row: ReactElement
+  readonly probe: ReactNode
+  readonly item: ReactElement
+  readonly menu: ReactElement
+}
+
+type LinkProps = useRender.ComponentProps<
+  "a",
+  { active: boolean },
+  ComponentProps<"a">
+> & {
+  "data-adaptive-focus"?: string
+  active?: boolean
+  closeOnClick?: boolean
+}
+
+// Merge stock menu semantics into the actual router anchor. An element's own
+// click handler and the declaration both run before Base UI decides to close.
+function MenuAnchor({
+  link,
+  ref,
+  ...menu
+}: ComponentProps<"a"> & { link: LinkProps }) {
+  const {
+    render,
+    ref: linkRef,
+    active = false,
+    closeOnClick: _close,
+    ...anchor
+  } = link
+  return useRender({
+    defaultTagName: "a",
+    state: { active },
+    ref: [ref ?? null, linkRef ?? null],
+    render,
+    props: mergeProps<"a">(
+      menu,
+      active ? { "aria-current": "page" } : undefined,
+      anchor,
+    ),
+  })
+}
+
+export function overflowLink({
+  link,
+  path = [],
+  ...entry
+}: Pick<OverflowEntry, "row" | "probe" | "item"> & {
+  link: LinkProps
+  path?: readonly string[]
+}): OverflowEntry {
+  const renderer = isValidElement<{ to?: unknown; href?: string }>(link.render)
+    ? link.render.props
+    : undefined
+  const destination =
+    link.href ?? renderer?.href ?? renderer?.to ?? entry.row.key ?? link.id
+  const key =
+    link["data-adaptive-focus"] ?? JSON.stringify([...path, destination])
+  const menu = (
+    <DropdownMenuItem
+      closeOnClick={link.closeOnClick}
+      data-adaptive-focus={key}
+      render={<MenuAnchor link={link} />}
+      onClick={(event) => {
+        if (!isNavLinkActivation(event)) event.preventBaseUIHandler()
+      }}
+    />
+  )
+  const item = cloneElement(
+    entry.item as ReactElement<{ "data-adaptive-focus"?: string }>,
+    { key, "data-adaptive-focus": key },
+  )
+  return {
+    ...entry,
+    key,
+    menu,
+    item,
+    active: link.active ?? link["aria-current"] === "page",
+  }
+}
+/**
+ * ADR-0021 declarations can be grouped in arrays and fragments. Every
+ * other value is opaque to this boundary. In particular a wrapper component
+ * stays unsupported even if its own children happen to contain valid links.
+ */
+export function overflowChildren(children: ReactNode): ReactNode[] {
+  if (children == null || typeof children === "boolean") return []
+  if (Array.isArray(children)) return children.flatMap(overflowChildren)
+  if (
+    isValidElement<{ children: ReactNode }>(children) &&
+    children.type === Fragment
+  )
+    return overflowChildren(children.props.children)
+  return [children]
+}
+
+interface ListOptions extends OverflowListProps {
+  entries: (OverflowEntry | null)[]
+  fallback?: ReactNode
+  policy: OverflowPolicy
+  triggerLabel: string
+  renderTrigger?: (
+    button: ReactElement<ComponentProps<"button">>,
+  ) => ReactElement
+  separator?: { node: ReactElement; probe: ReactNode }
+}
+
+function inPanel(layout: OverflowLayout, index: number) {
+  return index >= layout.start && index < layout.end
+}
+
+function rowEntries(entries: OverflowEntry[], layout: OverflowLayout) {
+  return entries.filter((_, index) => !inPanel(layout, index))
+}
+
+function useOverflowSession({
+  overlay,
+  open: controlled,
+  onOpenChange,
+  onOpenChangeComplete,
+}: OverflowListProps) {
+  const [layout, setLayout] = useState(SCROLLABLE_OVERFLOW)
+  const hasTrigger = layout.start !== layout.end
+  const [uncontrolled, setOpen] = useState(false)
+  const open = hasTrigger && (controlled ?? uncontrolled)
+  const actionsRef =
+    useRef<NonNullable<RootProps["actionsRef"]>["current"]>(null)
+  const [mounted, setMounted] = useState(false)
+  if (open && !mounted) setMounted(true)
+  const root: RootProps = {
+    open,
+    actionsRef,
+    onOpenChange(next, details) {
+      onOpenChange?.(next, details)
+      if (!details.isCanceled && controlled === undefined) setOpen(next)
+    },
+    onOpenChangeComplete(next) {
+      if (!next) setMounted(false)
+      onOpenChangeComplete?.(next)
+    },
+  }
+  useBarRetractionLock(hasTrigger && (overlay?.isSwapActive ?? mounted))
+  if (overlay)
+    return {
+      layout,
+      setLayout,
+      root: { ...overlay.root, modal: overlay.modal === true },
+      open: overlay.open,
+      mounted: hasTrigger && overlay.isSwapActive,
+      close: overlay.close,
+    }
+  return {
+    layout,
+    setLayout,
+    root,
+    open,
+    mounted,
+    close: () => actionsRef.current?.close(),
+  }
+}
+
+function useOverflowFocus(
+  entries: OverflowEntry[],
+  row: React.RefObject<HTMLElement | null>,
+  target: OverflowLayout,
+  session: ReturnType<typeof useOverflowSession>,
+  overlay?: OverflowOverlay,
+) {
+  const { layout, setLayout } = session
+  const localButton = useRef<HTMLButtonElement>(null)
+  const localContent = useRef<HTMLDivElement>(null)
+  const button = overlay?.triggerRef ?? localButton
+  const content = overlay?.contentRef ?? localContent
+  const pending = useRef<{ target: OverflowLayout; key: string } | null>(null)
+  const displaced = useRef<string | null>(null)
+  const restore = useRef<"trigger" | { key: string } | null>(null)
+  useLayoutEffect(() => {
+    const list = row.current!
+    if (layout === target && !restore.current) return
+    const controls = Array.from(
+      list.querySelectorAll<HTMLElement>("a[href],button"),
+    ).filter((node) => node !== button.current)
+    const visible = rowEntries(entries, layout)
+    const focus = restore.current
+    if (focus) {
+      restore.current = null
+      const node =
+        focus === "trigger"
+          ? button.current
+          : controls[visible.findIndex((e) => e.key === focus.key)]
+      node?.focus()
+    }
+    if (layout === target) return
+    const active = list.ownerDocument.activeElement
+    const entry = visible[controls.findIndex((control) => control === active)]
+    const moved =
+      entry && inPanel(target, entries.indexOf(entry)) ? entry : null
+    const restored = rowEntries(entries, target)
+    const panelKey = content.current?.contains(active)
+      ? active?.getAttribute("data-adaptive-focus")
+      : null
+    const returning = restored.find((e) => e.key === panelKey)
+    const removeTrigger = target.start === target.end
+    // Keep the entire old range through a dismissal request, a veto, and
+    // the accepted exit. Until completion the popup still owns its anchors.
+    if (
+      button.current &&
+      session.mounted &&
+      (returning ||
+        removeTrigger ||
+        !session.open ||
+        pending.current?.target === target)
+    ) {
+      if (session.open && pending.current?.target !== target) {
+        pending.current = {
+          target,
+          key: (returning ?? entries[layout.start]).key,
+        }
+        session.close()
+      }
+      return
+    }
+    // An accepted exit can outlive another ResizeObserver delivery.
+    const accepted =
+      !session.mounted && pending.current
+        ? (restored.find((item) => item.key === pending.current?.key) ??
+          restored[layout.start])
+        : null
+    pending.current = null
+    if (accepted) {
+      restore.current = accepted
+    } else if (moved) {
+      displaced.current = moved.key
+      restore.current = "trigger"
+    } else if (active === button.current && active) {
+      restore.current =
+        restored.find((e) => e.key === displaced.current) ??
+        (target.start === target.end ? restored[layout.start] : null)
+    }
+    setLayout(target)
+  }, [row, layout, target, entries, content, button, session, setLayout])
+  return {
+    layout,
+    button: localButton,
+    content: localContent,
+    onBlur() {
+      displaced.current = null
+    },
+  }
+}
+
+function useMeasurement<T extends HTMLElement>(
+  policy: OverflowPolicy,
+  hasSeparator: boolean,
+) {
+  const [target, setTarget] = useState(SCROLLABLE_OVERFLOW)
+  const ref = useRef<T>(null)
+  const probes = useRef<HTMLLIElement>(null)
+  const measurement = useRef<ReturnType<
+    typeof createOverflowMeasurement
+  > | null>(null)
+  useLayoutEffect(() => {
+    const current = createOverflowMeasurement(ref.current!, setTarget)
+    measurement.current = current
+    return () => current.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const [gapProbe, trigger, ...boxes] = Array.from(probes.current!.children)
+    const separator = hasSeparator ? boxes.pop() : undefined
+    measurement.current!.update({
+      entries: boxes,
+      trigger,
+      gapProbe,
+      policy,
+      separator,
+    })
+  })
+  return { ref, probes, target }
+}
+
+export function useOverflowList<T extends HTMLElement>({
+  entries: parsed,
+  fallback,
+  policy,
+  triggerLabel,
+  triggerIcon,
+  triggerWidth = "2.25rem",
+  overflow,
+  renderTrigger,
+  separator,
+  ...options
+}: ListOptions) {
+  const { ref, probes, target } = useMeasurement<T>(policy, !!separator)
+  const session = useOverflowSession(options)
+  const warnings = useRef(new Set<string>())
+  const unsupported = parsed.includes(null)
+  useLayoutEffect(() => {
+    if (unsupported)
+      warnDevOnce(
+        warnings.current,
+        "unsupported",
+        "[systheme] Unsupported overflow entry. Showing the full scrollable list.",
+      )
+  }, [unsupported])
+
+  const supported = parsed.filter((entry) => entry !== null)
+  const [opening, setOpening] = useState<OverflowEntry[] | null>(null)
+  if (session.mounted && !opening && !unsupported) setOpening(supported)
+  if (!session.mounted && opening) setOpening(null)
+  const retain = opening && (unsupported || supported.length < opening.length)
+  const entries = retain ? opening : supported
+  const next = retain || unsupported ? SCROLLABLE_OVERFLOW : target
+  const { layout, button, content, onBlur } = useOverflowFocus(
+    entries,
+    ref,
+    next,
+    session,
+    options.overlay,
+  )
+  const { start, end } = layout
+  const hidden = entries.slice(start, end)
+  const active = hidden.some((entry) => entry.active)
+  const dimensions = {
+    "--overflow-trigger-width":
+      typeof triggerWidth === "number"
+        ? String(triggerWidth) + "px"
+        : triggerWidth,
+  } as CSSProperties
+  const control = (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      ref={button}
+      {...options.overlay?.trigger}
+      onBlur={onBlur}
+      type="button"
+      className="w-(--overflow-trigger-width) transition-colors data-active:bg-muted"
+      data-active={active ? "" : undefined}
+      style={dimensions}
+      aria-label={triggerLabel}
+    >
+      {triggerIcon}
+    </Button>
+  )
+  const trigger = renderTrigger ? renderTrigger(control) : control
+  const dropdown = (
+    <DropdownMenu {...session.root}>
+      <DropdownMenuTrigger render={trigger} />
+      <DropdownMenuContent
+        ref={content}
+        {...options.overlay?.content}
+        finalFocus={
+          layout === next ? options.overlay?.content.finalFocus : false
+        }
+        aria-label={triggerLabel}
+      >
+        {hidden.map((entry) => (
+          <Fragment key={entry.key}>{entry.menu}</Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  const visible = entries.map((entry, i) => {
+    const replaces = inPanel(layout, i)
+    if (replaces && i !== start) return null
+    return (
+      <Fragment key={replaces ? "trigger" : entry.key}>
+        {i > 0 ? separator?.node : null}
+        {replaces ? (
+          <li>
+            {overflow
+              ? overflow({
+                  trigger,
+                  dropdown,
+                  items: hidden.map((e) => e.item),
+                })
+              : dropdown}
+          </li>
+        ) : (
+          entry.row
+        )}
+      </Fragment>
+    )
+  })
+  return {
+    ref,
+    className: cn(
+      "relative flex min-w-0 flex-nowrap justify-start whitespace-nowrap [&>li]:shrink-0",
+      // overflow-x-auto: Keep focus rings and outlines inside the scroll
+      // viewport without changing the allocation as the fallback toggles.
+      (layout.scrollable || unsupported) &&
+        "overflow-x-auto [&_:focus-visible]:ring-inset [&_:focus-visible]:-outline-offset-2",
+    ),
+    children: (
+      <>
+        {unsupported && !retain ? fallback : visible}
+        <li
+          inert
+          aria-hidden="true"
+          ref={probes}
+          className="invisible absolute inset-0 overflow-hidden gap-x-(--overflow-probe-gap,inherit)"
+        >
+          <span className="flex h-px w-max gap-x-(--overflow-probe-gap,inherit)">
+            <span />
+            <span />
+          </span>
+          <span className="flex w-max">
+            <span className="w-(--overflow-trigger-width)" style={dimensions} />
+          </span>
+          {entries.map((entry) => (
+            <span className="flex w-max" key={entry.key}>
+              {entry.probe}
+            </span>
+          ))}
+          {separator ? (
+            <span className="flex w-max">{separator.probe}</span>
+          ) : null}
+        </li>
+      </>
+    ),
+  }
+}

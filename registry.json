@@ -1602,6 +1602,39 @@
       }
     },
     {
+      "name": "overflow-list",
+      "type": "registry:ui",
+      "title": "Overflow List Interaction",
+      "description": "Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "dropdown-menu",
+        "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/overflow-measurement",
+        "Jbmanllr/shadcn-extended/runtime-primitives"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/navigation/overflow-list.tsx",
+          "type": "registry:ui",
+          "target": "@ui/overflow-list.tsx"
+        }
+      ],
+      "categories": [
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). The list extension supplies the fitting policy and measurements for each destination.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "picker-form-field",
       "type": "registry:ui",
       "title": "Picker Form Field",

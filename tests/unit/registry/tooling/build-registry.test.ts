@@ -1027,8 +1027,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 73-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 73-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 74-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 74-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1043,8 +1043,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 73-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(73)
-    expect(checkedIn.items).toHaveLength(73)
+    expect(assembled.items).toHaveLength(74)
+    expect(checkedIn.items).toHaveLength(74)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1055,7 +1055,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 73-
     expect(countsByType.get("registry:lib")).toBe(18)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(1)
-    expect(countsByType.get("registry:ui")).toBe(25)
+    expect(countsByType.get("registry:ui")).toBe(26)
     expect(countsByType.get("registry:component")).toBe(16)
 
     const publicUiCount = assembled.items.filter(
@@ -1065,7 +1065,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 73-
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
     expect(publicUiCount).toBe(16)
-    expect(INTERNAL_UI_ITEMS.size).toBe(9)
+    expect(INTERNAL_UI_ITEMS.size).toBe(10)
 
     const prunedSlugs = new Set<string>([
       ...RETIRED_COMPONENT_SLUGS,
