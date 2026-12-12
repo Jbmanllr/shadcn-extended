@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef } from "react"
 import {
   isRouteErrorResponse,
   Links,
+  matchPath,
   Meta,
   Outlet,
   Scripts,
@@ -96,8 +97,8 @@ export default function App() {
   return (
     <RootProvider
       search={{
-        // The static 404 hydrates NotFoundApp alone with its local search.
-        enabled: pathname !== "/404",
+        // React Router prerenders /404/ and the static page owns its search.
+        enabled: matchPath("/404", pathname) === null,
         SearchDialog: SiteSearchDialog,
         hotKey: DISABLED_FUMADOCS_HOTKEY,
       }}

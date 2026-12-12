@@ -1002,6 +1002,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.keyboard.press(shortcutKey)
       const searchDialog = page.locator("[data-site-search-dialog]")
       await searchDialog.waitFor({ state: "visible" })
+      expect(await page.locator('[data-slot="command-panel"]').count()).toBe(1)
       await searchDialog.getByRole("combobox").fill("navbar")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")

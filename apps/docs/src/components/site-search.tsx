@@ -949,6 +949,12 @@ export function SiteSearchProvider({
   readonly children: ReactNode
 }) {
   const fumadocsCtx = useSearchContext()
+  // The static 404 hydrates a subtree, so mount the panel with its client IDs.
+  const hydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  )
   const [open, setOpen] = useState(false)
   const value = useMemo<SiteSearchContextValue>(
     () => ({ open, setOpen }),
@@ -961,7 +967,7 @@ export function SiteSearchProvider({
 
   return (
     <SiteSearchContext value={value}>
-      <SiteSearchDialog open={open} onOpenChange={setOpen} />
+      {hydrated && <SiteSearchDialog open={open} onOpenChange={setOpen} />}
       {children}
     </SiteSearchContext>
   )
