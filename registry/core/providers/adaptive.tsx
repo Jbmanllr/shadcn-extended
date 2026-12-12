@@ -14,7 +14,8 @@ export interface AdaptiveOverlaySwapState {
   readonly swapPhase: "idle" | "withdrawing"
   readonly hostGeneration?: number | undefined
   readonly isSwapActive?: boolean | undefined
-  readonly registerBranchDriver?: (() => () => void) | undefined
+  readonly registerBranchDriver?:
+    ((hasDestination: boolean) => () => void) | undefined
   readonly requestBranchSwap?: (() => void) | undefined
 }
 
@@ -73,9 +74,11 @@ export function Adaptive<TBreakpoint extends string = Breakpoint>(
   }>(() => ({ tier: resolvedTier, gen: currentGen }))
 
   const registerBranchDriver = overlay?.registerBranchDriver
+  const hasDestination =
+    resolvedTier !== null && branchRecord[resolvedTier] != null
   useIsomorphicLayoutEffect(() => {
-    return registerBranchDriver?.()
-  }, [registerBranchDriver])
+    return registerBranchDriver?.(hasDestination)
+  }, [hasDestination, registerBranchDriver])
 
   const requestBranchSwap = overlay?.requestBranchSwap
   const hasBranchDriver = requestBranchSwap !== undefined

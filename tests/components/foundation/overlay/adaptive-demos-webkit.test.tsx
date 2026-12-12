@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { MenuListDemo } from "../../../../registry/shadcn/examples/menus/menu-list-demo"
+import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { DrilldownDemo } from "../../../../registry/shadcn/examples/overlays/drilldown-demo"
 
 afterEach(async () => {
@@ -61,3 +62,31 @@ it("clears Share → Export after selecting a desktop action and reopening the D
   await open.click()
   await expect.element(rename).toBeVisible()
 })
+
+it.each([2, 11] as const)(
+  "releases Navbar scenario %i when desktop replaces Menu",
+  async (scenario) => {
+    await page.viewport(390, 844)
+    await render(
+      <StrictMode>
+        <NavbarDemo defaultScenario={scenario} />
+      </StrictMode>,
+    )
+    const region = page
+      .getByRole("region", { name: "Navbar scroll preview" })
+      .element()
+    const menu = page.getByRole("button", { name: "Menu" })
+    await menu.click()
+    const drawer = page.getByRole("dialog", { name: "Product Navigation" })
+    await expect.element(drawer).toBeVisible()
+    expect(region.querySelector("[data-locked]")).not.toBeNull()
+    await page.viewport(1024, 844)
+    await expect.element(drawer).not.toBeInTheDocument()
+    await expect.poll(() => region.querySelector("[data-locked]")).toBeNull()
+    expect(region.contains(document.activeElement)).toBe(true)
+    await page.viewport(390, 844)
+    await expect.element(menu).toBeVisible()
+    await new Promise(requestAnimationFrame)
+    expect(drawer.query()).toBeNull()
+  },
+)

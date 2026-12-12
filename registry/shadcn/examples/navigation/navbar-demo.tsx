@@ -392,6 +392,7 @@ function NavbarLiveStatusStrip({
 }
 
 interface DemoSharedState {
+  readonly scrollContainerRef: { current: HTMLDivElement | null }
   readonly activeSection: string
   readonly onSelectSection: (sectionId: string) => void
   readonly landmarkRef: { current: HTMLDivElement | null }
@@ -602,9 +603,20 @@ function DemoResponsiveMenuContent({
 }: {
   readonly shared: DemoSharedState
 }) {
+  const restorePreview = useRef(false)
   const overlay = useAdaptiveOverlay({
     nativeSurface: "navigation-menu",
     responsive: RESPONSIVE_NAV_MENU,
+    onOpenChange(open, details) {
+      restorePreview.current = !open && details.reason === "destination-missing"
+    },
+    onOpenChangeComplete(open) {
+      if (!open && restorePreview.current) {
+        queueMicrotask(() =>
+          shared.scrollContainerRef.current?.focus({ preventScroll: true }),
+        )
+      }
+    },
   })
   const [desktopMenuValue, setDesktopMenuValue] = useState<string | null>(null)
   useBarRetractionLock(overlay.open || desktopMenuValue !== null)
@@ -680,53 +692,58 @@ function DemoResponsiveMenuContent({
   )
 
   return (
-    <Adaptive
-      overlay={overlay}
-      base={
-        <Drawer
-          {...overlay.root}
-          swipeDirection={overlay.drawerSwipeDirection}
-          showSwipeHandle
-        >
-          <DrawerTrigger
-            {...overlay.trigger}
-            render={<Button variant="outline" size="sm" />}
+    <>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer
+            {...overlay.root}
+            swipeDirection={overlay.drawerSwipeDirection}
+            showSwipeHandle
           >
-            <MenuIcon data-icon="inline-start" aria-hidden="true" />
-            <NavbarLabel>Menu</NavbarLabel>
-          </DrawerTrigger>
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Product Navigation</DrawerTitle>
-              <DrawerDescription>
-                Holds a 4-edge Retraction Lock across NavigationMenu and Drawer
-                Surfaces.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="p-4 pt-2">
-              <NavList mode="accordion" onNavigate={overlay.close}>
-                {navItems}
-              </NavList>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      }
-      md={
-        <NavigationMenu
-          aria-label="Product sections"
-          value={desktopMenuValue}
-          onValueChange={(nextValue) => {
-            setDesktopMenuValue(
-              typeof nextValue === "string" && nextValue.length > 0
-                ? nextValue
-                : null,
-            )
-          }}
-        >
-          <NavigationMenuList>{navItems}</NavigationMenuList>
-        </NavigationMenu>
-      }
-    />
+            <DrawerTrigger
+              {...overlay.trigger}
+              render={<Button variant="outline" size="sm" />}
+            >
+              <MenuIcon data-icon="inline-start" aria-hidden="true" />
+              <NavbarLabel>Menu</NavbarLabel>
+            </DrawerTrigger>
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>Product Navigation</DrawerTitle>
+                <DrawerDescription>
+                  Holds a 4-edge Retraction Lock across NavigationMenu and
+                  Drawer Surfaces.
+                </DrawerDescription>
+              </DrawerHeader>
+              <div className="p-4 pt-2">
+                <NavList mode="accordion" onNavigate={overlay.close}>
+                  {navItems}
+                </NavList>
+              </div>
+            </DrawerContent>
+          </Drawer>
+        }
+        md={null}
+      />
+      <Adaptive
+        md={
+          <NavigationMenu
+            aria-label="Product sections"
+            value={desktopMenuValue}
+            onValueChange={(nextValue) => {
+              setDesktopMenuValue(
+                typeof nextValue === "string" && nextValue.length > 0
+                  ? nextValue
+                  : null,
+              )
+            }}
+          >
+            <NavigationMenuList>{navItems}</NavigationMenuList>
+          </NavigationMenu>
+        }
+      />
+    </>
   )
 }
 
@@ -810,6 +827,7 @@ export function NavbarDemo({
   }
 
   const shared: DemoSharedState = {
+    scrollContainerRef,
     activeSection,
     onSelectSection: handleSelectSection,
     landmarkRef,

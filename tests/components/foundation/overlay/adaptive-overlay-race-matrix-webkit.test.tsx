@@ -1178,6 +1178,86 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     }
   })
 
+  it.each(["veto", "ignore", "accept"])(
+    "requests closure only when no sibling can host the session (%s)",
+    async (mode) => {
+      await page.viewport(390, 844)
+      const requests = vi.fn()
+      const closed = vi.fn()
+      function Host() {
+        const [open, setOpen] = useState(true)
+        const o = useAdaptiveOverlay({
+          open,
+          onOpenChange(next, details) {
+            requests()
+            if (mode === "veto") details.cancel()
+            if (mode === "accept") setOpen(next)
+          },
+          onOpenChangeComplete(next) {
+            if (!next) closed()
+          },
+        })
+        return (
+          <>
+            <Adaptive
+              overlay={o}
+              base={
+                <Drawer {...o.root}>
+                  <DrawerContent {...o.content}>
+                    <DrawerTitle>Small</DrawerTitle>
+                    <DrawerDescription>Settings</DrawerDescription>
+                  </DrawerContent>
+                </Drawer>
+              }
+              md={null}
+            />
+            <Adaptive
+              overlay={o}
+              md={
+                <Dialog {...o.root}>
+                  <DialogContent {...o.content}>
+                    <DialogTitle>Medium</DialogTitle>
+                    <DialogDescription>Settings</DialogDescription>
+                    <input aria-label="Owner" />
+                  </DialogContent>
+                </Dialog>
+              }
+              lg={null}
+            />
+          </>
+        )
+      }
+      await render(
+        <StrictMode>
+          <Host />
+        </StrictMode>,
+      )
+      await expect
+        .element(page.getByRole("dialog", { name: "Small" }))
+        .toBeVisible()
+      await page.viewport(800, 844)
+      const owner = page.getByRole("textbox", { name: "Owner" })
+      await owner.fill("Ada")
+      expect(requests).not.toHaveBeenCalled()
+      await page.viewport(1024, 844)
+      await waitForFrames(3)
+      expect(requests).toHaveBeenCalledTimes(1)
+      if (mode === "accept") {
+        await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+        expect(closed).toHaveBeenCalledTimes(1)
+      } else {
+        await expect.element(owner).toHaveValue("Ada")
+        await owner.fill("Lynn")
+        expect(closed).not.toHaveBeenCalled()
+      }
+      await page.viewport(800, 844)
+      await waitForFrames(3)
+      expect(requests).toHaveBeenCalledTimes(1)
+      if (mode === "accept") expect(owner.query()).toBeNull()
+      else await expect.element(owner).toHaveValue("Lynn")
+    },
+  )
+
   it("AC6: survives live open Surface Swap via Cas 2 <Adaptive overlay={overlay}> with direct {...overlay.root/trigger/content} spreads", async () => {
     await page.viewport(400, 760)
     const completions: boolean[] = []

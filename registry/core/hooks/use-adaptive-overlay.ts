@@ -337,7 +337,7 @@ export interface UseAdaptiveOverlayResult<
   readonly isSwapActive: boolean
   readonly isSwappedEntry: boolean
   readonly hasVerticalDrawer: boolean
-  readonly registerBranchDriver: () => () => void
+  readonly registerBranchDriver: (hasDestination: boolean) => () => void
   readonly requestBranchSwap: () => void
   readonly actionsRef: RefObject<AdaptiveOverlayActions>
   readonly triggerRef: RefObject<HTMLElement | null>
@@ -447,9 +447,11 @@ export function useAdaptiveOverlay<
       ? use(ResponsiveDefaultResponsiveContext)
       : undefined
 
-  const [externalBranchDriverCount, setExternalBranchDriverCount] = useState(0)
+  const [branches, setBranches] = useState({ total: 0, destinations: 0 })
+  const mountedBranches = useRef(branches)
   const [pendingBranchSwap, setPendingBranchSwap] = useState(false)
-  const externalBranchDriven = externalBranchDriverCount > 0
+  const externalBranchDriven = branches.total > 0
+  const missingDestination = externalBranchDriven && branches.destinations === 0
   const implicitBranches = externalBranchDriven && responsive === undefined
   const needsSurfaceIdentity =
     handle !== undefined ||
@@ -613,13 +615,18 @@ export function useAdaptiveOverlay<
       getResolvedSurfaceEdge(committedResolved)
   const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
   const needsTwoPhaseSwap =
-    (surfaceDiffers || pendingBranchSwap) && isSwapActive
+    (surfaceDiffers || pendingBranchSwap) &&
+    isSwapActive &&
+    !(effectiveOpen && missingDestination)
 
   // Idle-closed or same-surface edge morph fast-paths: update directly without withdrawal or hostGeneration bump.
-  if ((surfaceDiffers && !needsTwoPhaseSwap) || edgeDiffers) {
+  if ((surfaceDiffers && !isSwapActive) || edgeDiffers) {
     setCommittedResolved(targetResolved)
   }
-  if (pendingBranchSwap && !isSwapActive) {
+  if (
+    pendingBranchSwap &&
+    (!isSwapActive || (effectiveOpen && missingDestination))
+  ) {
     setPendingBranchSwap(false)
   }
 
@@ -702,7 +709,13 @@ export function useAdaptiveOverlay<
   // Phase 2 of hardened S1 Surface Swap: runs synchronously after departing child
   // FloatingFocusManager updated `returnFocusRef.current = false`, before paint.
   useIsomorphicLayoutEffect(() => {
-    if (!needsTwoPhaseSwap) {
+    // Child layout effects have registered the incoming destinations, even
+    // when an explicit responsive map changed in this same commit.
+    const mounted = mountedBranches.current
+    if (
+      !needsTwoPhaseSwap ||
+      (effectiveOpen && mounted.total > 0 && mounted.destinations === 0)
+    ) {
       return
     }
     if (!effectiveOpen && !preventUnmountActive) finishClose()
@@ -729,11 +742,18 @@ export function useAdaptiveOverlay<
     transitionGeneration,
   ])
 
-  const registerBranchDriver = useCallback(() => {
-    setExternalBranchDriverCount((count) => count + 1)
-    return () => {
-      setExternalBranchDriverCount((count) => Math.max(0, count - 1))
+  const registerBranchDriver = useCallback((hasDestination: boolean) => {
+    const update = (delta: number) => {
+      const current = mountedBranches.current
+      const next = {
+        total: current.total + delta,
+        destinations: current.destinations + (hasDestination ? delta : 0),
+      }
+      mountedBranches.current = next
+      setBranches(next)
     }
+    update(1)
+    return () => update(-1)
   }, [])
 
   const requestBranchSwap = useCallback(() => {
@@ -891,6 +911,15 @@ export function useAdaptiveOverlay<
     },
     [markPreventUnmount],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    if (missingDestination && effectiveOpen) {
+      applyOpenChange(
+        false,
+        createSyntheticDetails("destination-missing", markPreventUnmount),
+      )
+    }
+  }, [applyOpenChange, effectiveOpen, markPreventUnmount, missingDestination])
 
   // Attach root bridge to optional handle so handle.open()/openWithPayload()/close() honor onOpenChange vetoes
   useEffect(() => {

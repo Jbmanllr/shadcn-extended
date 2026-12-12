@@ -189,6 +189,7 @@ export function AccountSections() {
 
 - **Omitted or `undefined` tiers inherit** from the nearest lower configured **Breakpoint** (`base` → `sm` → `md` → `lg` → `xl` → `2xl`).
 - **Explicit `null` renders empty** from that **Breakpoint** upward without inheriting lower branches.
+- When every `<Adaptive>` sharing an open overlay resolves to an empty branch, the controller requests closure with reason `"destination-missing"`. A veto or an unchanged controlled `open` keeps the departing Surface usable. A sibling with content can take over without closing. If the trigger disappears too, return focus to a visible control or region on close completion, as in the Navbar demo.
 - **Tiers below the lowest configured Breakpoint render `null`** (never falling back to a **Drawer**).
 - **Zero wrapper DOM elements:** `Adaptive` returns the resolved `ReactNode` directly and forbids `children` and `ssr="css"` at compile time.
 
