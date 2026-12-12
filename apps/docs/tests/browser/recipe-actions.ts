@@ -85,6 +85,15 @@ export function actionRecipes(getBrowser: () => Browser) {
               .getByRole("status")
               .filter({ hasText: /Pinned|Locked/ })
               .waitFor()
+            if (slug === "label-card") {
+              const touch = page.getByRole("button", { name: "Card actions" })
+              await touch.tap()
+              await item(submenu).tap()
+              await item(action).tap()
+              await expect
+                .poll(() => touch.evaluate((el) => el.matches(":focus")))
+                .toBe(true)
+            }
             if (slug === "organize-table") {
               await page.getByRole("menuitem", { name: "View" }).tap()
               await page

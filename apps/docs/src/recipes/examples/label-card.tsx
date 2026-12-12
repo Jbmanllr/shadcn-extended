@@ -1,7 +1,13 @@
 "use client"
 import { useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -113,6 +119,14 @@ export function LabelCard({ label = "Project card" }: { label?: string }) {
             swipeDirection={overlay.drawerSwipeDirection}
             showSwipeHandle
           >
+            <DrawerTrigger
+              {...overlay.trigger}
+              render={
+                <Button type="button" className="min-h-11">
+                  Card actions
+                </Button>
+              }
+            />
             <DrawerContent {...menu.content}>
               <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
               <div

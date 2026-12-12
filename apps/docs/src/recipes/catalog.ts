@@ -175,9 +175,9 @@ export const recipes: readonly Recipe[] = [
     description:
       "Right-click or long press a card to choose a label without losing the menu when the screen narrows.",
     instructions:
-      "Open Label, pick Research and return to the card. Lock label (Alt+L) prevents clearing it. Change label to name your card. The stock context trigger stays in place on both surfaces.",
+      "On a phone, tap Card actions. Open Label and pick Research. Lock label (Alt+L) prevents clearing it. Change label to name your card. The stock context trigger stays in place on both surfaces.",
     related: ["context-menu", "menu-list"],
-    dependencies: [...menuParts, "context-menu"],
+    dependencies: [...menuParts, "context-menu", "button"],
   },
   {
     slug: "organize-table",
