@@ -89,8 +89,10 @@ async function openStudio(
   baseUrl: string,
   search = "",
   width = 1540,
+  hasTouch = false,
 ) {
   const session = await createMonitoredPage(browser, {
+    hasTouch,
     grantClipboard: browser.browserType().name() === "chromium",
     viewport: { width, height: 844 },
   })
@@ -111,6 +113,14 @@ async function openStudio(
       })
     })
   }
+  const previewRequests: string[] = []
+  page.on("request", (request) => {
+    if (
+      request.isNavigationRequest() &&
+      request.url().includes("/preview/adaptive-builder")
+    )
+      previewRequests.push(request.url())
+  })
   await page.goto(baseUrl + "/playgrounds/adaptive" + search, {
     waitUntil: "networkidle",
     timeout: 25000,
@@ -121,7 +131,7 @@ async function openStudio(
   const frame = page.frameLocator(
     'iframe[data-slot="component-preview-iframe"]',
   )
-  return { session, preview, page, frame }
+  return { session, preview, page, frame, previewRequests }
 }
 
 export async function checkStudioSelect(browser: Browser, baseUrl: string) {
@@ -364,7 +374,7 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
 
 export async function checkStudioEntry(browser: Browser, baseUrl: string) {
   for (const width of [1440, 390]) {
-    const { session, page, frame } = await openStudio(
+    const { session, page, frame, previewRequests } = await openStudio(
       browser,
       baseUrl,
       "?preset=accordion-tabs",
@@ -396,6 +406,7 @@ export async function checkStudioEntry(browser: Browser, baseUrl: string) {
       await field.waitFor({ state: "hidden" })
       await edit.click()
       expect(await field.inputValue()).toBe("Systheme Studio")
+      expect(previewRequests).toHaveLength(1)
       await page.goto(baseUrl + "/playgrounds/adaptive?preset=constructor")
       await page
         .getByRole("alert")
@@ -629,6 +640,90 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
       .poll(() => readout.innerText())
       .toContain("800 px · md · Popover")
     session.assertZeroErrors("Studio viewport")
+  } finally {
+    await session.close()
+  }
+}
+
+export async function checkStudioPhone(browser: Browser, baseUrl: string) {
+  const { session, page, frame, preview } = await openStudio(
+    browser,
+    baseUrl,
+    "",
+    390,
+    true,
+  )
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const edit = page.getByRole("button", { name: "Edit base", exact: true })
+    await edit.waitFor()
+    const telemetry = preview.locator('[data-slot="preview-telemetry"]')
+    const open = frame.getByRole("button", { name: /Edit (project|profile)/ })
+    for (const control of [edit, telemetry, open]) {
+      const rect = await control.boundingBox()
+      expect(rect!.x).toBeGreaterThanOrEqual(0)
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(390)
+      expect(rect!.y + rect!.height).toBeLessThan(844)
+    }
+    await open.tap()
+    const name = frame.getByLabel("Project name")
+    await name.fill("Still editing")
+    const save = frame.getByRole("button", { name: "Save changes" })
+    await expect
+      .poll(async () => {
+        const rect = (await save.boundingBox())!
+        return rect.y + rect.height
+      })
+      .toBeLessThan(844)
+    await edit.tap()
+    const settings = page.getByRole("dialog", { name: "Editing base" })
+    await settings.waitFor()
+    expect(
+      await page.getByRole("region", { name: "Live adaptive preview" }).count(),
+    ).toBe(0)
+    await settings.getByRole("switch", { name: /Sync overlay/ }).waitFor()
+    await settings.getByRole("button", { name: "Done" }).tap()
+    await settings.waitFor({ state: "hidden" })
+    expect(await name.inputValue()).toBe("Still editing")
+    const focused = (el: Element) => el === el.ownerDocument.activeElement
+    await edit.press("Enter")
+    await settings.waitFor()
+    await page.keyboard.press("Escape")
+    await expect.poll(() => edit.evaluate(focused)).toBe(true)
+    const code = page.getByRole("button", { name: "View code" })
+    await code.press("Enter")
+    const view = page.getByRole("dialog")
+    await view.getByRole("button", { name: "Copy command" }).tap()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      "shadcn",
+    )
+    await view.getByRole("button", { name: "Copy recipe" }).tap()
+    expect(
+      await page.evaluate(() => navigator.clipboard.readText()),
+    ).not.toContain("Still editing")
+    await page.keyboard.press("Escape")
+    await expect.poll(() => code.evaluate(focused)).toBe(true)
+    expect(await name.inputValue()).toBe("Still editing")
+    await name.press("Escape")
+    await name.waitFor({ state: "hidden" })
+    await edit.tap()
+    await settings.getByRole("combobox", { name: /Edit Breakpoint/ }).tap()
+    await page.getByRole("option", { name: /^md / }).tap()
+    const dialog = page.getByRole("dialog", { name: "Editing md" })
+    await dialog.getByRole("combobox", { name: /Container at md/ }).tap()
+    await page.getByRole("option", { name: /^DropdownMenu/ }).tap()
+    await dialog.getByRole("button", { name: "Undo" }).tap()
+    await dialog
+      .getByRole("combobox", { name: /Content at md: inherited/ })
+      .waitFor()
+    await page.setViewportSize({ width: 390, height: 320 })
+    await dialog.getByRole("button", { name: "Done" }).tap()
+    await page.getByRole("button", { name: "Edit md" }).waitFor()
+    await page.getByText("Compare all Breakpoints").tap()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390)
+    session.assertZeroErrors("Phone inspector")
   } finally {
     await session.close()
   }

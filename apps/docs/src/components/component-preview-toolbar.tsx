@@ -223,7 +223,7 @@ export function ComponentPreviewToolbar({
           {studio ? (
             <div
               data-slot="preview-telemetry"
-              aria-live="polite"
+              role="status"
               className="text-sm font-medium tabular-nums"
             >
               {telemetry
