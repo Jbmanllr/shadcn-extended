@@ -671,6 +671,7 @@ function Route() {
   return <output>{useLocation().pathname}</output>
 }
 async function visitSdk() {
+  await link("Home").hover()
   products().element().focus()
   await userEvent.keyboard("{Enter}")
   await expect.element(link("Overview")).toBeVisible()
@@ -944,4 +945,29 @@ it("keeps the visited section when the trigger is the only control", async () =>
   await userEvent.keyboard("{Escape}")
   await expect.element(trigger()).toHaveFocus()
   expect(page.getByRole("status").element().textContent).toBe("/")
+})
+
+it("honors Escape instead of reopening the section after a declined resize request", async () => {
+  const lock = createBarRetractionLockController()
+  await render(
+    <BarRetractionLockContext value={lock}>
+      <MemoryRouter>
+        <Coordinated
+          onValueChange={(next, details) => {
+            if (!next && details.reason === "imperative-action")
+              details.cancel()
+          }}
+        />
+      </MemoryRouter>
+    </BarRetractionLockContext>,
+  )
+  await nextFrames()
+  await visitSdk()
+  await resize(100)
+  await expect.element(link("SDK")).toHaveFocus()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger()).toBeVisible()
+  await nextFrames()
+  expect(trigger().element().ariaExpanded).toBe("false")
+  expect(lock.isLocked()).toBe(false)
 })

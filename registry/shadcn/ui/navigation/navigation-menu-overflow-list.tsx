@@ -240,6 +240,7 @@ export function useNavigationMenuOverflow({
   const [preview, setPreview] = useState(false)
   const confirmIntent = () => setPreview(false)
   type Destination = { key: string; parents: string[] }
+  const moving = useRef(false)
   const focused = useRef<Destination | null>(null)
   const arriving = useRef<Destination | null>(null)
   const region = useCallback((node: HTMLDivElement | null) => {
@@ -273,6 +274,9 @@ export function useNavigationMenuOverflow({
     onValueChange(next: string | null, details: ChangeDetails) {
       onValueChange?.(next, details)
       if (details.isCanceled) return
+      // An explicit dismissal after a declined resize closes the visit.
+      // Only an accepted transfer should open the arriving panel.
+      moving.current = next === null && details.reason === "imperative-action"
       if (next !== null) {
         setPreview(details.reason === "trigger-hover")
         focused.current = null
@@ -302,6 +306,7 @@ export function useNavigationMenuOverflow({
     closeRow: () => actionsRef.current?.close(),
     follow(key, node, destination) {
       if (preview || node.tagName !== "BUTTON") return
+      if (destination === "panel" && !moving.current) return
       arriving.current = focused.current
       setSubmenu(destination === "panel" ? key : null)
       node.click()
