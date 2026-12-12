@@ -1,13 +1,27 @@
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Drawer,
+  DrawerTrigger,
+  DrawerContent,
+  DrawerTitle,
+  DrawerHeader,
+} from "@/components/ui/drawer"
+import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { createRef, useState, useEffect, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { DirectionProvider } from "@base-ui/react/direction-provider"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { NavLink, NavSection } from "@/components/ui/nav-entries"
-import { NavLink as AdaptableLink } from "@/components/ui/nav-list"
+import {
+  NavLink as AdaptableLink,
+  NavSection as AdaptableSection,
+  NavList,
+  useNavListOverflow,
+} from "@/components/ui/nav-list"
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -24,7 +38,11 @@ import {
   BarRetractionLockContext,
   createBarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
-import { nextFrames, withHydratedRoot } from "../../setup/browser-helpers"
+import {
+  nextFrames,
+  withHydratedRoot,
+  tapOverflowTrigger,
+} from "../../setup/browser-helpers"
 import { checkOverflow } from "../../setup/overflow-budget"
 import { trackOverflowReads } from "../../setup/overflow-reads"
 
@@ -970,4 +988,415 @@ it("honors Escape instead of reopening the section after a declined resize reque
   await nextFrames()
   expect(trigger().element().ariaExpanded).toBe("false")
   expect(lock.isLocked()).toBe(false)
+})
+
+describe("NavigationMenu overflow measurement with Adaptive", () => {
+  afterEach(async () => {
+    await page.viewport(1280, 900)
+  })
+
+  it("keeps SDK focused in both directions while the recipe width stays fixed", async () => {
+    await page.viewport(1024, 800)
+    await document.fonts.load('14px "Geist Variable"')
+    const reads = trackOverflowReads()
+    const { unmount } = await render(<BrowseOverflow />)
+    await nextFrames()
+    const list = row()
+    const initial = reads.counts(list)
+    expect(initial.observers).toBe(1)
+    expect(initial.boxes.size).toBe(5)
+    expect(initial.styles.get(list)).toBe(1)
+    expect(visible()).toEqual(["Home", "…"])
+    const width = list.clientWidth
+    await link("Home").hover()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Overview")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("SDK")).toHaveFocus()
+    await page.viewport(390, 800)
+    const panel = page
+      .getByRole("dialog", { name: "More destinations" })
+      .getByRole("navigation", { name: "Other links" })
+    await expect.element(panel).toBeVisible()
+    await expect.element(link("SDK")).toHaveFocus()
+    expect(
+      Array.from(panel.element().querySelectorAll("a"), (link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual(["#overview", "#sdk", "#api", "#docs", "#pricing"])
+    expect(visible()).toEqual(["Home", "…"])
+    expect(list.clientWidth).toBe(width)
+    await page.viewport(1024, 800)
+    await expect.element(item("SDK")).toHaveFocus()
+    await userEvent.keyboard("{ArrowLeft}")
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(trigger()).toHaveFocus()
+    expect(reads.counts(list).observers).toBe(1)
+    await unmount()
+    checkOverflow(host, "adaptive teardown", {
+      remaining: reads.remaining(list),
+    })
+  })
+
+  it.each(["accordion", "drilldown", "nested-drawer"] as const)(
+    "moves the visited %s path on rotation, then unwinds to the trigger",
+    async (mode) => {
+      await page.viewport(1024, 800)
+      await render(<BrowseOverflow mode={mode} maxWidth="35vw" />)
+      await nextFrames()
+      await visitSdk()
+      await expect.element(link("SDK")).toHaveAttribute("aria-current", "page")
+      const url = location.href
+      for (let turn = 0; turn < 2; turn++) {
+        await page.viewport(390, 800)
+        await expect.element(page.getByRole("dialog")).toBeVisible()
+        await expect.element(link("SDK"), { timeout: 2000 }).toHaveFocus()
+        await expect
+          .element(link("SDK"))
+          .toHaveAttribute("aria-current", "page")
+        expect(row().querySelector("button")?.hasAttribute("data-active")).toBe(
+          true,
+        )
+        expect(visible()).toEqual(["Home", "…"])
+        if (!turn) {
+          await page.viewport(1024, 800)
+          await expect
+            .poll(() => visible().map((text) => text?.trim()))
+            .toEqual(["Home", "Products", "Docs", "Pricing"])
+          await expect
+            .element(products(), { timeout: 2000 })
+            .toHaveAttribute("aria-expanded", "true")
+          await expect.element(link("SDK"), { timeout: 2000 }).toHaveFocus()
+          expect(row().querySelector("button[aria-label]")).toBeNull()
+        }
+      }
+      if (mode !== "accordion") {
+        if (mode === "drilldown") await products().click()
+        else await userEvent.keyboard("{Escape}")
+        await expect
+          .element(page.getByRole("button", { name: "Tools" }))
+          .toHaveFocus()
+        await userEvent.keyboard("{Escape}")
+        await expect.element(products()).toHaveFocus()
+      }
+      await userEvent.keyboard("{Escape}")
+      await expect.element(trigger()).toHaveFocus()
+      expect(location.href).toBe(url)
+      await userEvent.keyboard("{Enter}")
+      await expect.element(products()).toBeVisible()
+      await expect
+        .element(link("SDK"), { timeout: 1500 })
+        .not.toBeInTheDocument()
+    },
+  )
+
+  it("measures adaptive entries once and uses cached labels across allocations and invalidations", async () => {
+    await page.viewport(600, 800)
+    await document.fonts.load('14px "Geist Variable"')
+    const reads = trackOverflowReads()
+    const { unmount, rerender } = await render(
+      <BrowseOverflow maxWidth={420} />,
+    )
+    await nextFrames()
+    const list = row()
+    const initial = reads.counts(list)
+    checkOverflow(host, "adaptive initial", { ...initial, phase: "initial" })
+    expect(initial.boxes.size).toBe(5)
+    expect(initial.styles.get(list)).toBe(1)
+    const all = ["Home", "Products", "Docs", "Pricing"]
+    const shown = () => visible().map((text) => text?.trim())
+    expect(shown()).toEqual(all)
+    link("Home").element().focus()
+    for (const [width, expected] of [
+      [230, ["Home", "Products", "…"]],
+      [144, ["Home", "…"]],
+      [420, all],
+      [140, ["Home", "…"]],
+    ] as const) {
+      reads.reset()
+      list.closest("nav")!.parentElement!.style.maxWidth = width + "px"
+      await nextFrames()
+      checkOverflow(host, "adaptive width " + width, {
+        ...reads.counts(list),
+        widthOnly: true,
+      })
+      expect(shown()).toEqual(expected)
+      expect(document.activeElement).toBe(link("Home").element())
+    }
+    const boxes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    async function changed(
+      phase: "visible" | "hidden" | "global",
+      changed: Element[],
+    ) {
+      await nextFrames()
+      const counts = reads.counts(list)
+      checkOverflow(host, "adaptive " + phase, {
+        ...counts,
+        phase,
+        affectedBoxes: new Set(changed),
+        affectedStyles: new Set(),
+      })
+      expect(counts.boxes.size).toBe(changed.length)
+      reads.reset()
+    }
+    function rename(title: string) {
+      return rerender(
+        <BrowseOverflow>
+          <AdaptableLink href="#home">Start</AdaptableLink>
+          <AdaptableSection value="products" title={title}>
+            <AdaptableLink href="#sdk">SDK</AdaptableLink>
+          </AdaptableSection>
+          <AdaptableLink href="#docs">Docs</AdaptableLink>
+          <AdaptableLink href="#pricing">Pricing</AdaptableLink>
+        </BrowseOverflow>,
+      )
+    }
+    reads.reset()
+    await rename("Products")
+    await changed("visible", [boxes[0]])
+    await rename("Subscriptions")
+    await changed("hidden", [boxes[1]])
+    list.style.letterSpacing = "1px"
+    await changed("global", boxes)
+    list.closest("nav")!.parentElement!.style.maxWidth = "500px"
+    await nextFrames()
+    expect(shown()).toEqual(["Start", "Subscriptions", "Docs", "Pricing"])
+    await unmount()
+    checkOverflow(host, "adaptive measurements teardown", {
+      remaining: reads.remaining(list),
+    })
+  })
+
+  it.each([false, true])(
+    "rotates a hovered section after a confirming click (%s)",
+    async (confirmed) => {
+      await page.viewport(1024, 800)
+      await render(<BrowseOverflow maxWidth="35vw" />)
+      await nextFrames()
+      await products().hover()
+      await expect.element(link("SDK")).toBeVisible()
+      if (confirmed) await products().click()
+      await page.viewport(390, 800)
+      await expect.poll(() => visible()).toEqual(["Home", "…"])
+      const panel = page.getByRole("dialog", { name: "More destinations" })
+      if (confirmed) {
+        await expect.element(panel, { timeout: 2000 }).toBeVisible()
+        await expect.element(link("Overview")).toBeVisible()
+        await userEvent.keyboard("{Escape}")
+      } else {
+        await nextFrames()
+        expect(panel.query()).toBeNull()
+      }
+      await expect.element(trigger()).toHaveAttribute("aria-expanded", "false")
+    },
+  )
+
+  it("retains a custom trigger and SDK after veto, completes one visit on acceptance", async () => {
+    const lock = createBarRetractionLockController()
+    const locks: boolean[] = []
+    lock.subscribe(() => locks.push(lock.isLocked()))
+    let veto = true
+    const requests = vi.fn((open: boolean, details: { cancel: () => void }) => {
+      if (!open && veto) details.cancel()
+    })
+    const complete = vi.fn()
+    function Controlled() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dropdown",
+        responsive: { base: "drawer", md: "dropdown" },
+        onOpenChange: requests,
+        onOpenChangeComplete: complete,
+      })
+      const navigation = useNavigationMenuOverflow({ overlay })
+      const drawer = useNavListOverflow(overlay, navigation.drawer)
+      return (
+        <header style={{ display: "flex", width: 144 }}>
+          <NavigationMenu {...navigation.root} className="min-w-0 max-w-none">
+            <NavigationMenuOverflowList
+              {...navigation.list}
+              triggerLabel="More links"
+              triggerIcon="More"
+              triggerWidth={64}
+              overflow={({ trigger, dropdown, items }) => (
+                <Adaptive.Surface
+                  overlay={overlay}
+                  fallback={dropdown}
+                  drawer={
+                    <Drawer {...drawer.root}>
+                      <DrawerTrigger render={trigger} />
+                      <DrawerContent {...drawer.content}>
+                        <DrawerHeader>
+                          <DrawerTitle>All links</DrawerTitle>
+                        </DrawerHeader>
+                        <NavList
+                          role="navigation"
+                          aria-label="More destinations"
+                          {...drawer.list}
+                        >
+                          {items}
+                        </NavList>
+                      </DrawerContent>
+                    </Drawer>
+                  }
+                />
+              )}
+            >
+              <AdaptableLink href="#home">Home</AdaptableLink>
+              <AdaptableSection value="products" title="Products">
+                <AdaptableSection value="tools" title="Tools">
+                  <AdaptableLink href="#sdk">SDK</AdaptableLink>
+                </AdaptableSection>
+              </AdaptableSection>
+              <AdaptableLink href="#pricing">Pricing</AdaptableLink>
+            </NavigationMenuOverflowList>
+          </NavigationMenu>
+        </header>
+      )
+    }
+    await page.viewport(480, 800)
+    await render(
+      <BarRetractionLockContext value={lock}>
+        <Controlled />
+      </BarRetractionLockContext>,
+    )
+    await nextFrames()
+    expect(visible()).toEqual(["Home", "More"])
+    expect(trigger().element().getBoundingClientRect().width).toBe(64)
+    await tapOverflowTrigger(trigger().element())
+    await products().click()
+    await page.getByRole("button", { name: "Tools" }).click()
+    link("SDK").element().focus()
+    await resize(400)
+    await expect
+      .poll(() => requests.mock.calls.map(([open]) => open))
+      .toEqual([true, false])
+    expect(visible()).toEqual(["Home", "More"])
+    await expect.element(link("SDK")).toHaveFocus()
+    await page.viewport(1024, 800)
+    await expect.element(item("SDK"), { timeout: 2000 }).toHaveFocus()
+    expect(complete.mock.calls.filter(([open]) => !open)).toHaveLength(0)
+    veto = false
+    await resize(144)
+    await resize(400)
+    await expect.element(link("SDK"), { timeout: 2000 }).toHaveFocus()
+    expect(complete.mock.calls.filter(([open]) => !open)).toHaveLength(1)
+    await userEvent.keyboard("{Escape}")
+    await expect.element(products()).toHaveFocus()
+    expect(locks).toEqual([true, false])
+  })
+
+  it("keeps the active route on a modified click and follows the selected link once on touch", async () => {
+    const original = location.href
+    try {
+      await page.viewport(390, 800)
+      await render(<BrowseOverflow />)
+      await nextFrames()
+      await expect.element(trigger()).toHaveAttribute("data-active")
+      await tapOverflowTrigger(trigger().element())
+      await products().click()
+      await page.getByRole("button", { name: "Tools" }).click()
+      await expect.element(link("SDK")).toHaveAttribute("aria-current", "page")
+      document.addEventListener("click", (event) => event.preventDefault(), {
+        once: true,
+      })
+      link("API")
+        .element()
+        .dispatchEvent(
+          new MouseEvent("click", {
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      await nextFrames()
+      expect(location.href).toBe(original)
+      await expect.element(link("SDK")).toHaveAttribute("aria-current", "page")
+      await link("Docs").click()
+      await expect.poll(() => location.hash).toBe("#docs")
+      await expect.element(trigger()).toHaveFocus()
+      await userEvent.keyboard("{Enter}")
+      await expect
+        .element(link("Docs"), { timeout: 1500 })
+        .toHaveAttribute("aria-current", "page")
+      await products().click()
+      await page.getByRole("button", { name: "Tools" }).click()
+      await expect.element(link("SDK")).not.toHaveAttribute("aria-current")
+      await userEvent.keyboard("{Escape}")
+      await expect.element(trigger()).toHaveFocus()
+    } finally {
+      history.replaceState(null, "", original)
+    }
+  })
+
+  it("keeps the submenu destination when the prefix shrinks during a Surface Swap", async () => {
+    await page.viewport(1024, 800)
+    await render(<BrowseOverflow maxWidth="14vw" />)
+    await nextFrames()
+    expect(visible()).toEqual(["Home", "…"])
+    await link("Home").hover()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Overview")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("SDK")).toHaveFocus()
+    await page.viewport(420, 800)
+    await expect.poll(() => visible()).toEqual(["…"])
+    await expect.element(link("SDK"), { timeout: 2000 }).toHaveFocus()
+    await expect.element(link("Home")).toBeVisible()
+    await page.viewport(1024, 800)
+    await expect.poll(() => visible()).toEqual(["Home", "…"])
+    await expect.element(item("SDK"), { timeout: 2000 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowLeft}{Escape}")
+    await expect.element(trigger()).toHaveFocus()
+  })
+
+  it("returns a direct link after leaving an expanded accordion at a fixed Breakpoint", async () => {
+    await page.viewport(480, 800)
+    await render(<BrowseOverflow />)
+    await nextFrames()
+    await trigger().click()
+    await products().click()
+    await page.getByRole("button", { name: "Tools" }).click()
+    link("SDK").element().focus()
+    link("Docs").element().focus()
+    row().closest("nav")!.parentElement!.style.maxWidth = "420px"
+    await expect
+      .poll(() => visible().map((text) => text?.trim()))
+      .toEqual(["Home", "Products", "Docs", "Pricing"])
+    await expect.element(link("Docs"), { timeout: 1500 }).toHaveFocus()
+    await expect.element(products()).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("uses the nearest surviving group when the Drawer loses SDK before a Surface Swap", async () => {
+    await page.viewport(390, 800)
+    const { rerender } = await render(<BrowseOverflow />)
+    await nextFrames()
+    await trigger().click()
+    await products().click()
+    await page.getByRole("button", { name: "Tools" }).click()
+    link("SDK").element().focus()
+    await rerender(
+      <BrowseOverflow>
+        <AdaptableLink href="#home">Home</AdaptableLink>
+        <AdaptableSection value="products" title="Products">
+          <AdaptableLink href="#overview">Overview</AdaptableLink>
+          <AdaptableSection value="tools" title="Tools">
+            <AdaptableLink href="#api">API</AdaptableLink>
+          </AdaptableSection>
+        </AdaptableSection>
+        <AdaptableLink href="#docs">Docs</AdaptableLink>
+        <AdaptableLink href="#pricing">Pricing</AdaptableLink>
+      </BrowseOverflow>,
+    )
+    await page.viewport(1024, 800)
+    await expect.element(item("API"), { timeout: 1500 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowLeft}{Escape}")
+    await expect.element(trigger()).toHaveFocus()
+  })
 })

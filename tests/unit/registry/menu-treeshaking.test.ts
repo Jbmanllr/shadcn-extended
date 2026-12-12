@@ -808,3 +808,32 @@ it("retains both panels in the opt-in breadcrumb recipe without Base UI Navigati
     ),
   ).toEqual([])
 })
+
+it("retains the opt-in Navigation Overflow recipe without Breadcrumb, Sheet or the adaptive handle", async () => {
+  const bundle = await bundleFixture(`
+    export { BrowseOverflow } from "/apps/docs/src/recipes/navigation/browse-overflow"
+  `)
+  expect(bundle.exports).toContain("BrowseOverflow")
+  for (const runtime of [
+    BASE_UI_MENU_RE,
+    BASE_UI_DRAWER_RE,
+    /@base-ui\/react\/navigation-menu\//,
+  ])
+    expect(retainedPaths(bundle, runtime).length).toBeGreaterThan(0)
+  for (const name of [
+    "navigation-menu-overflow-list",
+    "nav-list",
+    "adaptive",
+    "use-adaptive-overlay",
+    "drilldown",
+  ])
+    expect(
+      retainedPaths(bundle, new RegExp("/" + name + "\\.tsx?$")),
+    ).toHaveLength(1)
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:breadcrumb|breadcrumb-overflow-list|use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
+})

@@ -171,39 +171,41 @@ it("links each supported composition to the same named Studio starting recipe in
   }
 })
 
-it("publishes the Breadcrumb Surface Swap as a copyable, installable recipe with its own preview", async () => {
-  const { loader } = await import("../../../src/routes/recipes.$slug")
-  const { recipeCommand } = await import("../../../src/recipes/dependencies")
-  const { renderRecipeMarkdown } =
-    await import("../../../src/build/recipe-markdown")
-  const { resolveSiteConfig } = await import("../../../src/lib/site-config")
-  const slug = "browse-ancestors"
-  expect(hasPreviewDemo(slug)).toBe(true)
-  expect(config.prerender).toEqual(
-    expect.arrayContaining(["/recipes/" + slug, "/preview/" + slug]),
-  )
-  const { recipe, source } = await loader({ params: { slug } } as never)
-  expect(source).toBe(
-    await readFile("src/recipes/navigation/browse-ancestors.tsx", "utf8"),
-  )
-  expect(await renderRecipeMarkdown(recipe)).toContain(source)
-  for (const mode of ["url", "namespace"]) {
-    const config = resolveSiteConfig({
-      REGISTRY_CLI_ADDRESSING: mode,
-      REGISTRY_ORIGIN: "https://registry.example",
-    })
-    const targets = recipeCommand(recipe, "pnpm", config).split(" ").slice(4)
-    expect(targets.sort()).toEqual(
-      [
-        "adaptive",
-        "breadcrumb-overflow-list",
-        "nav-list",
-        "use-adaptive-overlay",
-      ].map((name) =>
-        mode === "url"
-          ? "https://registry.example/r/" + name + ".json"
-          : "@systheme/" + name,
-      ),
+it.each([
+  ["browse-ancestors", "breadcrumb-overflow-list"],
+  ["browse-overflow", "navigation-menu-overflow-list"],
+])(
+  "publishes %s as a copyable, installable recipe with its own preview",
+  async (slug, host) => {
+    const { loader } = await import("../../../src/routes/recipes.$slug")
+    const { recipeCommand } = await import("../../../src/recipes/dependencies")
+    const { renderRecipeMarkdown } =
+      await import("../../../src/build/recipe-markdown")
+    const { resolveSiteConfig } = await import("../../../src/lib/site-config")
+    expect(hasPreviewDemo(slug)).toBe(true)
+    expect(config.prerender).toEqual(
+      expect.arrayContaining(["/recipes/" + slug, "/preview/" + slug]),
     )
-  }
-})
+    const { recipe, source } = await loader({ params: { slug } } as never)
+    expect(source).toBe(
+      await readFile(`src/recipes/navigation/${slug}.tsx`, "utf8"),
+    )
+    expect(await renderRecipeMarkdown(recipe)).toContain(source)
+    for (const mode of ["url", "namespace"]) {
+      const config = resolveSiteConfig({
+        REGISTRY_CLI_ADDRESSING: mode,
+        REGISTRY_ORIGIN: "https://registry.example",
+      })
+      const targets = recipeCommand(recipe, "pnpm", config).split(" ").slice(4)
+      expect(targets.sort()).toEqual(
+        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+          .sort()
+          .map((name) =>
+            mode === "url"
+              ? "https://registry.example/r/" + name + ".json"
+              : "@systheme/" + name,
+          ),
+      )
+    }
+  },
+)

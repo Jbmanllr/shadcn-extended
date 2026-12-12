@@ -49,6 +49,7 @@ interface OverflowParts {
 type RootProps = ComponentProps<typeof DropdownMenu>
 // Structural binding keeps the adaptive controller out of standalone installs.
 interface OverflowOverlay {
+  readonly swapPhase: "idle" | "withdrawing"
   readonly open: boolean
   readonly modal: boolean | "trap-focus"
   readonly isSwapActive: boolean
@@ -307,16 +308,19 @@ function useOverflowFocus(
       // before focusing a newly mounted link or trigger.
       const previous = list.ownerDocument.activeElement
       queueMicrotask(() => {
-        setFollowing(null)
         // Drawer can restore its own trigger in the preceding microtask.
         // Continue that return to the row link, but respect unrelated focus.
         const active = list.ownerDocument.activeElement
         const returned =
           overlay && focus !== "trigger" && active === button.current
-        if (!node?.isConnected || (active !== previous && !returned)) return
-        node.focus()
-        if (focus !== "trigger" && focus.destination)
-          handoff?.follow(focus.key, node, focus.destination)
+        if (node?.isConnected && (active === previous || returned)) {
+          node.focus()
+          if (focus !== "trigger" && focus.destination)
+            handoff?.follow(focus.key, node, focus.destination)
+        }
+        // Focus may synchronously flush a render in WebKit. Keep the lock
+        // through activation so the incoming section owns it before release.
+        setFollowing(null)
       })
     }
     if (layout === target) return
@@ -336,11 +340,15 @@ function useOverflowFocus(
       }
       return
     }
+    // A Drawer can keep an accordion expanded after focus moves to a
+    // sibling link. Follow that link before considering the open section.
+    const focusedKey = content.current?.contains(active)
+      ? active?.getAttribute("data-adaptive-focus")
+      : null
     const panelKey =
-      handoff?.panelKey ??
-      (content.current?.contains(active)
-        ? active?.getAttribute("data-adaptive-focus")
-        : null)
+      focusedKey && entries.some((entry) => entry.key === focusedKey)
+        ? focusedKey
+        : handoff?.panelKey
     const returning = restored.find((e) => e.key === panelKey)
     const removeTrigger = target.start === target.end
     // Keep the entire old range through a dismissal request, a veto, and

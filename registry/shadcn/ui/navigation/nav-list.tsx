@@ -148,11 +148,42 @@ function expandPath(
 export function useNavListSession<TOverlay extends NavOverlay>(
   overlay: TOverlay,
   items: ReactNode,
+  options: NavListSessionOptions = {},
+) {
+  return useNavSession(overlay, items, options)
+}
+
+interface OverflowVisit {
+  readonly focus: NavSession["focus"]
+  readonly path: readonly string[]
+  readonly visit: (path: readonly string[]) => void
+  readonly region: (node: HTMLDivElement | null) => void
+}
+
+/** Bind only the destinations supplied by the overflow callback to the Drawer. */
+export function useNavListOverflow<TOverlay extends NavOverlay>(
+  overlay: TOverlay,
+  overflow: OverflowVisit,
+  mode: NavListMode = "accordion",
+) {
+  const { root, content, list } = useNavSession(
+    overlay,
+    null,
+    { entry: "menu", mode },
+    overflow,
+  )
+  return { root, content, list }
+}
+
+function useNavSession<TOverlay extends NavOverlay>(
+  overlay: TOverlay,
+  items: ReactNode,
   {
     entry = "sections",
     multiple = false,
     mode = "accordion",
-  }: NavListSessionOptions = {},
+  }: NavListSessionOptions,
+  overflow?: OverflowVisit,
 ) {
   const { transitionGeneration: generation, activeTriggerId: trigger } = overlay
   const focused = useRef<{ node: HTMLElement; path: readonly string[] } | null>(
@@ -167,18 +198,27 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       expanded: expandPath(path, previous ?? new Map(), multiple),
     }
   }
-  const [history, setHistory] = useState(() => start())
+  const [local, setHistory] = useState(() => start())
   if (
+    !overflow &&
     overlay.open &&
-    (history.generation !== generation || trigger !== history.trigger)
+    (local.generation !== generation || trigger !== local.trigger)
   ) {
     setHistory(
-      start(history.generation === generation ? history.expanded : undefined),
+      start(local.generation === generation ? local.expanded : undefined),
     )
   }
+  // An overflow visit has one path shared with the stock submenu. Project
+  // that path onto accordion values without keeping a second open history.
+  const path = overflow?.path
+  const history = useMemo(
+    () =>
+      path ? { path, expanded: expandPath(path, new Map(), false) } : local,
+    [local, path],
+  )
   const section = history.path[0] ?? null
   const direct = entry === "sections" && section !== null
-  const visit = useCallback(
+  const updateHistory = useCallback(
     (path: readonly string[]) => {
       setHistory((previous) => ({
         ...previous,
@@ -188,6 +228,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     },
     [multiple],
   )
+  const visit = overflow?.visit ?? updateHistory
   const rootId = useId()
   const drilldown = useDrilldown<string>({
     defaultView: rootId,
@@ -199,6 +240,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
   })
   const focus: NavSession["focus"] = (node, path) => {
     focused.current = { node, path }
+    overflow?.focus(node, path)
   }
   useIsomorphicLayoutEffect(() => {
     const target = focused.current
@@ -208,7 +250,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     if (node !== node.ownerDocument.activeElement || !path.length) return
     visit(path)
   }, [overlay.swapPhase, overlay.open, visit])
-  const region = useCallback((node: HTMLDivElement | null) => {
+  const restoreParent = useCallback((node: HTMLDivElement | null) => {
     const target = focused.current
     if (!node || !target || target.node.isConnected) return
     const key = target.node.dataset.adaptiveFocus
@@ -228,6 +270,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       }
     }
   }, [])
+  const region = overflow?.region ?? restoreParent
   const accordion: NavSession["accordion"] = (path) => {
     const parent = path.at(-1) ?? null
     const value = history.expanded.get(parent) ?? []
@@ -236,9 +279,11 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       onValueChange(next: string[]) {
         const current =
           next.find((item) => !value.includes(item)) ?? next.at(-1)
+        const nextPath = current === undefined ? path : [...path, current]
+        if (overflow) return overflow.visit(nextPath)
         setHistory({
-          ...history,
-          path: current === undefined ? path : [...path, current],
+          ...local,
+          path: nextPath,
           expanded: new Map(history.expanded).set(parent, next),
         })
       },
@@ -318,7 +363,10 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       mode,
       drilldown,
       ref: nested ? layer(direct ? 1 : 0) : region,
-      children: tree(direct ? "section" : "menu"),
+      children: overflow ? undefined : tree(direct ? "section" : "menu"),
+      overflowSession: overflow
+        ? { ...binding, part: "menu" as const }
+        : undefined,
       onNavigate: overlay.close,
       multiple,
       ...accordion(entry === "sections" && section !== null ? [section] : []),
@@ -431,6 +479,7 @@ function NavDrilldownRoot({ children }: { readonly children?: ReactNode }) {
  */
 export function NavList<TView extends string = string>({
   sessionSource,
+  overflowSession,
   mode = "accordion",
   drilldown: initialDrilldown,
   onNavigate,
@@ -444,10 +493,17 @@ export function NavList<TView extends string = string>({
   ...props
 }: NavListProps<TView> & {
   readonly sessionSource?: SessionSource<NavListProps<TView>>
+  readonly overflowSession?: NavSession
 }) {
   const retained = useRetainedSession(sessionSource)
   const drilldown = retained?.drilldown ?? initialDrilldown
-  const children = retained?.children ?? initialChildren
+  const children = overflowSession ? (
+    <NavSessionContext value={overflowSession}>
+      {initialChildren}
+    </NavSessionContext>
+  ) : (
+    (retained?.children ?? initialChildren)
+  )
   const value = retained?.value ?? initialValue
   const onValueChange = retained?.onValueChange ?? initialOnValueChange
   const ref = retained?.ref ?? initialRef
@@ -719,7 +775,7 @@ function PolymorphicNavSection({
           >
             {title}
           </AccordionTrigger>
-          <AccordionContent className={contentClassName}>
+          <AccordionContent data-section={value} className={contentClassName}>
             {description !== undefined ? (
               <p className="px-3 pb-1 text-xs text-muted-foreground">
                 {description}

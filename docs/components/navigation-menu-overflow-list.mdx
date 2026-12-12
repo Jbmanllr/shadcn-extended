@@ -102,6 +102,14 @@ export function ProductsMenu() {
 
 Open Products and focus SDK. When Products moves, focus follows SDK in either direction. A hover preview closes on a move unless you click, activate the trigger with the keyboard or interact inside the panel. If the destination disappears, the list looks for a link in its nearest surviving section.
 
+## Show just the overflow in a Drawer
+
+In the [Navigation Overflow recipe](/recipes/browse-overflow), open More links, enter Products and focus SDK. Narrow the preview below `md`. Home stays in the bar while the Drawer opens Products and Tools with SDK still focused. Set `maxWidth="100%"` in your copy to use the space available in your own header.
+
+Install `adaptive`, `use-adaptive-overlay` and `nav-list` alongside the standalone list. Import both `NavLink` and `NavSection` from `nav-list` so they also render inside the Drawer. Pass the same controller to `useNavigationMenuOverflow({ overlay })` and `useNavListOverflow(overlay, navigation.drawer, mode)`. Inside the `overflow` callback, give `Adaptive.Surface` the bound `dropdown` as its fallback. Use the supplied `trigger` and pass `items` straight to the named Nav List.
+
+For a single Menu button that opens every link, see [Browse a product site](/recipes/browse-site).
+
 ## API Reference
 
 ### `NavigationMenuOverflowList`
@@ -117,7 +125,7 @@ The dropdown manages its own state by default. To control dismissal, use `open` 
 
 ### `useNavigationMenuOverflow(options)`
 
-Pass `value` and `onValueChange` to control the stock root, or `defaultValue` for the initial section. The hook returns `root` and `list` bindings. Each uses the current section until its owner accepts a close request. Pass an existing `useAdaptiveOverlay` controller as `overlay` when you supply an adaptive overflow panel.
+Pass `value` and `onValueChange` to control the stock root, or `defaultValue` for the initial section. The hook returns `root` and `list` bindings and an optional `drawer` binding for Nav List. Each uses the current section until its owner accepts a close request. Pass an existing `useAdaptiveOverlay` controller as `overlay` when you supply an adaptive overflow panel.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"

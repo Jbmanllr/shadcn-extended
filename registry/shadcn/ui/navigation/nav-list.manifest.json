@@ -23,7 +23,7 @@
     }
   ],
   "categories": ["navigation", "overlay", "responsive"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, `useNavListContext` and `useNavListSession`. Compose `useNavListSession(overlay, items, { entry })` with `useAdaptiveOverlay` for direct sections or one Menu button. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `NavList`, `NavSection`, `NavLink`, `useNavListContext`, `useNavListSession` and `useNavListOverflow`. Use `useNavListOverflow(overlay, navigation.drawer, mode)` to adapt only hidden NavigationMenu entries. Compose `useNavListSession(overlay, items, { entry })` with `useAdaptiveOverlay` for direct sections or one Menu button. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render `<NavSection>` and `<NavLink>` inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList mode=\"accordion\" | \"drilldown\" | \"nested-drawer\">` inside stock `Drawer`, `Sheet`, `Dialog`, or inline sidebars.",
   "meta": {
     "base": "base",
     "tier": 1

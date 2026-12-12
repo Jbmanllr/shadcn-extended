@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { expect, it } from "vitest"
 import { NavLink, NavSection } from "@/components/ui/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
@@ -73,5 +74,36 @@ it("NavigationMenu overflow measurement treats each section as one entry regardl
         node.textContent?.trim(),
       ),
     ).toEqual(names.slice(0, shown))
+  }
+})
+
+it("NavigationMenu overflow measurement keeps adaptive configuration and subscriptions independent of section count", async () => {
+  const list = await mountOverflow(
+    "NavigationMenu",
+    <BrowseOverflow>
+      <NavLink href="#home">Home</NavLink>
+      <NavLink href="#docs">Docs</NavLink>
+    </BrowseOverflow>,
+  )
+  expect(
+    [...list.row.querySelectorAll("a,button")].map((node) => node.textContent),
+  ).toEqual(["Home", "Docs"])
+  await list.add(<BrowseOverflow />)
+  for (const [width, shown] of [
+    [210, ["Home", "Products", "Docs", "…"]],
+    [90, ["Home", "…"]],
+    [240, ["Home", "Products", "Docs", "Pricing"]],
+  ] as const) {
+    await list.allocate(width)
+    expect(
+      [...list.row.querySelectorAll("a,button")].map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toEqual(shown)
+    expect(
+      list.row
+        .querySelector("button[aria-label]")
+        ?.getAttribute("aria-haspopup"),
+    ).toBe(width === 240 ? undefined : "dialog")
   }
 })

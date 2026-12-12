@@ -268,6 +268,32 @@ export const recipes: readonly Recipe[] = [
     ],
   },
   {
+    slug: "browse-overflow",
+    directory: "navigation",
+    title: "Browse links that no longer fit",
+    surface: "Navigation Menu",
+    component: "BrowseOverflow",
+    description:
+      "Keep Home in the bar and open the remaining links in a dropdown or Drawer.",
+    instructions:
+      "Open More links, then Products, and focus SDK. Narrow the preview below md to continue in a Drawer. Set maxWidth to 100% to let the row grow with your header. Replace the hash links with your routes.",
+    related: [
+      "navigation-menu-overflow-list",
+      "navigation-menu",
+      "nav-list",
+      "adaptive",
+    ],
+    keywords: "navigation overflow links sections",
+    dependencies: [
+      "adaptive",
+      "navigation-menu",
+      "navigation-menu-overflow-list",
+      "drawer",
+      "nav-list",
+      "use-adaptive-overlay",
+    ],
+  },
+  {
     slug: "browse-site",
     preset: "nav-list-navigation",
     title: "Browse a product site",

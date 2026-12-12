@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useLayoutEffect,
   useCallback,
   useRef,
   Fragment,
@@ -170,7 +171,7 @@ function sectionEntry(
         {menu}
       </DropdownMenuGroup>
     ) : (
-      <DropdownMenuSub {...session?.sub(key)}>
+      <DropdownMenuSub {...session?.sub(value)}>
         <DropdownMenuSubTrigger
           data-adaptive-focus={key}
           data-active={active ? "" : undefined}
@@ -179,6 +180,7 @@ function sectionEntry(
           {title}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent
+          data-section={value}
           ref={session?.region}
           className={contentClassName}
         >
@@ -222,8 +224,9 @@ export interface NavigationMenuOverflowOptions {
   readonly overlay?: OverflowListProps["overlay"]
 }
 
+const sectionPrefix = "section:"
 function sectionKey(value: string) {
-  return "section:" + value
+  return sectionPrefix + value
 }
 
 export function useNavigationMenuOverflow({
@@ -236,7 +239,13 @@ export function useNavigationMenuOverflow({
   const value = controlled === undefined ? uncontrolled : controlled
   const actionsRef =
     useRef<NonNullable<NativeRoot["actionsRef"]>["current"]>(null)
-  const [submenu, setSubmenu] = useState<string | null>(null)
+  const [path, visit] = useState<readonly string[]>([])
+  const [active, setActive] = useState(overlay?.isSwapActive)
+  if (active !== overlay?.isSwapActive) {
+    setActive(overlay?.isSwapActive)
+    if (!overlay?.isSwapActive) visit([])
+  }
+  const submenu = path.length ? sectionKey(path[0]) : null
   const [preview, setPreview] = useState(false)
   const confirmIntent = () => setPreview(false)
   type Destination = { key: string; parents: string[] }
@@ -244,6 +253,10 @@ export function useNavigationMenuOverflow({
   const moving = useRef(false)
   const focused = useRef<Destination | null>(null)
   const arriving = useRef<Destination | null>(null)
+  useLayoutEffect(() => {
+    if (overlay?.open && overlay.swapPhase === "withdrawing" && submenu)
+      arriving.current = focused.current
+  }, [overlay?.open, overlay?.swapPhase, submenu])
   const region = useCallback((node: HTMLDivElement | null) => {
     if (!node || !arriving.current) return
     const destination = arriving.current
@@ -306,6 +319,12 @@ export function useNavigationMenuOverflow({
           if (ancestor.dataset.section) parents.push(ancestor.dataset.section)
         }
         focused.current = { key, parents }
+        if (
+          overlay?.open &&
+          parents.length &&
+          event.target.closest('[role="menu"]')
+        )
+          visit([...parents].reverse())
         confirmIntent()
       }
     },
@@ -319,7 +338,14 @@ export function useNavigationMenuOverflow({
       if (preview || node.tagName !== "BUTTON") return
       if (destination === "panel" && !moving.current) return
       arriving.current = focused.current
-      setSubmenu(destination === "panel" ? key : null)
+      if (destination === "panel") {
+        const parents = focused.current?.parents
+        visit(
+          parents?.length
+            ? [...parents].reverse()
+            : [key.slice(sectionPrefix.length)],
+        )
+      } else visit([])
       node.click()
     },
   }
@@ -341,9 +367,9 @@ export function useNavigationMenuOverflow({
         confirmIntent,
       },
     },
-    sub(key: string) {
+    sub(value: string) {
       return {
-        open: submenu === key,
+        open: path[0] === value,
         onOpenChange(
           open: boolean,
           details: Parameters<
@@ -354,15 +380,26 @@ export function useNavigationMenuOverflow({
             setPreview(details.reason === "trigger-hover")
             focused.current = null
           }
-          setSubmenu((previous) =>
-            open ? key : previous === key ? null : previous,
+          visit((previous) =>
+            open ? [value] : previous[0] === value ? [] : previous,
           )
         },
       }
     },
     region,
   }
-  return { root, list: { session, overlay } }
+  const drawer = {
+    path,
+    visit,
+    region,
+    focus(node: HTMLElement, path: readonly string[]) {
+      // Drilldown and nested Drawers display one level at a time. Their
+      // complete ancestry is available from NavList even across portals.
+      const key = node.dataset.adaptiveFocus
+      if (key) focused.current = { key, parents: [...path].reverse() }
+    },
+  }
+  return { root, list: { session, overlay }, drawer }
 }
 
 type SectionSession = ReturnType<
