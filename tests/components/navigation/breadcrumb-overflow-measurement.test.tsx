@@ -405,7 +405,7 @@ it("preserves both router render forms and native alternatives without invoking 
     await nextFrames()
     expect(cancelled).toBe(name === "Projects")
     await expect.element(button()).toHaveAttribute("aria-expanded", "true")
-    await expect.element(page.getByRole("status")).toHaveTextContent("/")
+    expect(page.getByRole("status").element().textContent).toBe("/")
   }
   await item("API").click()
   await expect.element(page.getByRole("status")).toHaveTextContent("/api")
