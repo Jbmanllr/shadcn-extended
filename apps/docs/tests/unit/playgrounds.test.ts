@@ -5,6 +5,7 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { formatRegistryTarget } from "../../src/lib/cli-command"
 import reactRouterConfig from "../../react-router.config"
 import {
   ADAPTIVE_BUILDER_PRESETS,
@@ -664,14 +665,18 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
   it("addresses only registry targets and includes adaptive styles once", () => {
     const config = INITIAL_ADAPTIVE_BUILDER_CONFIG
-    const url = generateInstallCommand(config, {
-      addressing: "url",
-      registryOrigin: "https://studio.example",
-    })
-    const namespace = generateInstallCommand(config, {
-      addressing: "namespace",
-      namespacePrefix: "@local",
-    })
+    const url = generateInstallCommand(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "url",
+        registryOrigin: "https://studio.example",
+      }),
+    )
+    const namespace = generateInstallCommand(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "namespace",
+        namespacePrefix: "@local",
+      }),
+    )
     const targets = url.split(" ").slice(4)
     expect(targets).toContain("drawer")
     expect(targets).toContain("input")
@@ -694,10 +699,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   })
 
   const namespaceCommand = (config: AdaptiveBuilderConfig) =>
-    generateInstallCommand(config, {
-      addressing: "namespace",
-      namespacePrefix: "@systheme",
-    })
+    generateInstallCommand(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "namespace",
+        namespacePrefix: "@systheme",
+      }),
+    )
 
   it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
     // Cards -> Table -> Split (0 B overlay hook)
@@ -1158,6 +1165,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("renders AdaptiveBuilderPlayground cleanly via SSR without extra landmarks", () => {
     const html = renderToStaticMarkup(
       createElement(AdaptiveBuilderPlayground, {
+        formatRegistryTarget,
         onBackToShowcase: () => {},
         backLabel: "Back to Playgrounds",
         asMain: false,

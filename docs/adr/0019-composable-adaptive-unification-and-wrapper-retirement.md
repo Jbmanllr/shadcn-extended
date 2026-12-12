@@ -45,7 +45,6 @@ Replacing those wrappers with stock-first composition required solving seven con
    - `<MenuList>` (`subMode: "drilldown" | "nested-drawer"`, default `"drilldown"`) and `<NavList>` (`mode: "accordion" | "drilldown" | "nested-drawer"`, default `"accordion"`) use React 19 `use(Context)` so shared item/group/section/link children render as native stock `DropdownMenu` / `NavigationMenu` primitives when mounted outside a list provider (`context === null`) and seamlessly switch to touch-friendly rows, accordions, **Drilldown** stacks, or nested **Drawers** when wrapped inside `<MenuList>` / `<NavList>`.
    - Flat lists retain Drilldown and its hook because list mode and host are resolved at runtime. Stock `drawer.tsx` creates a context at import time. Rolldown eliminates Base UI Drawer and Lucide from both flat fixtures. Full menus and sections keep the nested Drawer implementation even when JSX specifies drilldown, plus the icons used by stock DropdownMenu and Accordion. Both list sizes exclude Sheet, the adaptive handle and the input capability hook.
 
-
 4. **Overlay-Free `<ActionBar>` (`action-bar`) with External Overflow Composition:**
    - `<ActionBar>` uses `@base-ui/react/toolbar`, `useVirtualKeyboard`, and `keyboard-shortcut-store`. The minimal selection bar excludes overlays, menus, drilldown, responsive resolution, input capability, input and Lucide. Stock Badge and Button variants retain `class-variance-authority`. A matched stock toolbar uses the same variant module.
    - Overflow actions compose externally with stock `DropdownMenu`, `<Adaptive>`, and `<MenuList>` instead of baking an internal menu runtime into the bar.
@@ -79,21 +78,21 @@ Replacing those wrappers with stock-first composition required solving seven con
 | Registry catalog & internal UI boundary                     | Exact `70` items (`15` public UI, `13` hooks, `1` style `adaptive-overlay-css`, `15` demos, `9` `INTERNAL_UI_ITEMS`, `17` libs); `SHARED_INTERNAL_UI_ALLOWLIST = new Set([])`; `15 === 15` `.mdx` docs parity; `78`-item unified docs catalog                                                          | `scripts/lib/registry-scan.mjs`, `scripts/check-registry-invariants.mjs`, `tests/unit/registry/registry-docs.test.ts` | **T1** |
 | Core Purity C1–C3 & zero-`react-dom` / pure-RSC hygiene     | `registry/core/` forbids style/UI/icon/CSS imports and manifest `"css"`; `adaptive-handle` has zero React/UI/hook imports; `react-utils` and `use-drilldown` have zero `react-dom` runtime imports                                                                                                     | `scripts/lib/core-purity-invariants.mjs`, `scripts/lib/governance-invariants.mjs`                                     | **T1** |
 | Capability isolation (`forbidAllRegistryDeps` & allowlists) | `use-staged-value` and `adaptive-overlay-css` enforce `forbidAllRegistryDeps: true` (zero React/Drawer/UI/hook deps on `adaptive-overlay-css`); strict allowlists/blocklists isolate `drilldown`, `use-drilldown`, `use-breadcrumb-collapse`, `menu-list`, `nav-list`, `action-bar`, `adaptive-handle` | `scripts/lib/capability-isolation.mjs`, `tests/unit/registry/invariants/capability-isolation.test.ts`                 | **T1** |
-| Rolldown tree-shaking gates | Flat lists exclude Base UI Drawer and icons. Full lists match stock icon modules. The minimal bar excludes overlays, menus, drilldown and input, with the same variant helper as the control. | `tests/unit/registry/menu-treeshaking.test.ts`, `tests/unit/registry/surface-treeshaking.test.ts`                     | **T1** |
+| Rolldown tree-shaking gates                                 | Flat lists exclude Base UI Drawer and icons. Full lists match stock icon modules. The minimal bar excludes overlays, menus, drilldown and input, with the same variant helper as the control.                                                                                                          | `tests/unit/registry/menu-treeshaking.test.ts`, `tests/unit/registry/surface-treeshaking.test.ts`                     | **T1** |
 | Consolidated overlay manifest CSS & single inset owner      | `SINGLE_INSET_SHELL_OWNERS` scoped solely to `drawer-keyboard-shell.tsx`; `validateSplitSurfaceCssGovernance` checks `adaptive-overlay-css.manifest.json`, `drawer-keyboard-shell.manifest.json`, `alert-drawer.manifest.json`, and `src/index.css`                                                    | `scripts/lib/css-invariants.mjs`, `scripts/lib/css-invariants-surfaces.mjs`                                           | **T1** |
 
 ## Measured installation and transfer costs
 
 Measured on `eb9e56d` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
 
-| Example | Installed files / bytes | Adapted entry / gzip | Stock plus adapted entry / gzip | Increment over stock / gzip |
-| --- | ---: | ---: | ---: | ---: |
-| Flat Menu List | 10 / 138,871 | 58,372 / 21,969 | 180,077 / 62,815 | 20,223 / 6,719 |
-| Full Menu List | 10 / 138,871 | 240,094 / 80,600 | 247,658 / 83,120 | 73,000 / 22,784 |
-| Flat Nav List | 8 / 99,719 | 57,842 / 21,648 | 129,935 / 46,675 | 20,319 / 6,522 |
-| Full Nav List | 8 / 99,719 | 188,988 / 63,243 | 227,870 / 77,039 | 92,352 / 28,318 |
-| Minimal Action Bar | 10 / 93,513 | 67,071 / 25,010 | — | 17,831 / 6,234 |
-| Standalone Drilldown | 4 / 58,798 | 48,448 / 18,409 | — | — |
+| Example              | Installed files / bytes | Adapted entry / gzip | Stock plus adapted entry / gzip | Increment over stock / gzip |
+| -------------------- | ----------------------: | -------------------: | ------------------------------: | --------------------------: |
+| Flat Menu List       |            10 / 138,871 |      58,372 / 21,969 |                180,077 / 62,815 |              20,223 / 6,719 |
+| Full Menu List       |            10 / 138,871 |     240,094 / 80,600 |                247,658 / 83,120 |             73,000 / 22,784 |
+| Flat Nav List        |              8 / 99,719 |      57,842 / 21,648 |                129,935 / 46,675 |              20,319 / 6,522 |
+| Full Nav List        |              8 / 99,719 |     188,988 / 63,243 |                227,870 / 77,039 |             92,352 / 28,318 |
+| Minimal Action Bar   |             10 / 93,513 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
+| Standalone Drilldown |              4 / 58,798 |      48,448 / 18,409 |                               — |                           — |
 
 The list comparisons reuse the flat or full rows from `tests/unit/registry/menu-treeshaking.test.ts` in a runtime choice between a stock DropdownMenu or NavigationMenu host and the adapted list. The stock control renders the same actions or links only in the native host. The Action Bar control renders Base UI Toolbar with Badge and an Archive action styled with `buttonVariants`.
 

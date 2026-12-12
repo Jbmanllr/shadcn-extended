@@ -434,16 +434,16 @@ export function FormExample() {
 
 ## Keyboard Interactions
 
-| Key                               | Context                           | Behavior                                                                                               |
-| --------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `Enter` / `Space`                 | Closed `TimePickerTrigger`        | Opens the `Popover` and focuses the active **Time View** or selected option.                           |
-| `ArrowUp` / `ArrowDown`           | `TimePickerColumn`                | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` jumps ±5; `Home`/`End` clamps).   |
-| `ArrowLeft` / `ArrowRight`        | `TimePickerColumns`               | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                     |
-| `ArrowUp`/`Down`/`Left`/`Right`   | `TimePickerSlots`                 | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).                |
-| `ArrowUp` / `ArrowDown` / `Page*` | `TimePickerList`                  | Moves option highlight (`PageUp`/`PageDown` jumps ±10; printable chars run `Intl.Collator` typeahead). |
-| `ArrowUp` / `ArrowDown` / `Enter` | `TimePickerInput`                 | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens Popover (`Alt+ArrowDown`).     |
-| `Enter` / `Space`                 | `Column` option / `Slot` / `List` | Selects the **Wall Time** and closes Popover when `closeOnSelect` is true in `"immediate"` mode.       |
-| `Escape` / `Alt+ArrowUp`          | Open `TimePickerContent`          | Both shortcuts respect `dismissPolicy`. With `"prevent"`, a dirty draft stays open. `"discard"` cancels it and `"commit"` applies a valid draft. Closing returns focus to the trigger.                    |
+| Key                               | Context                           | Behavior                                                                                                                                                                               |
+| --------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space`                 | Closed `TimePickerTrigger`        | Opens the `Popover` and focuses the active **Time View** or selected option.                                                                                                           |
+| `ArrowUp` / `ArrowDown`           | `TimePickerColumn`                | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` jumps ±5; `Home`/`End` clamps).                                                                                   |
+| `ArrowLeft` / `ArrowRight`        | `TimePickerColumns`               | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                                                                                                     |
+| `ArrowUp`/`Down`/`Left`/`Right`   | `TimePickerSlots`                 | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).                                                                                                |
+| `ArrowUp` / `ArrowDown` / `Page*` | `TimePickerList`                  | Moves option highlight (`PageUp`/`PageDown` jumps ±10; printable chars run `Intl.Collator` typeahead).                                                                                 |
+| `ArrowUp` / `ArrowDown` / `Enter` | `TimePickerInput`                 | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens Popover (`Alt+ArrowDown`).                                                                                     |
+| `Enter` / `Space`                 | `Column` option / `Slot` / `List` | Selects the **Wall Time** and closes Popover when `closeOnSelect` is true in `"immediate"` mode.                                                                                       |
+| `Escape` / `Alt+ArrowUp`          | Open `TimePickerContent`          | Both shortcuts respect `dismissPolicy`. With `"prevent"`, a dirty draft stays open. `"discard"` cancels it and `"commit"` applies a valid draft. Closing returns focus to the trigger. |
 
 ## Accessibility, Motion & RTL
 

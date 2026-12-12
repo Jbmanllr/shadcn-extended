@@ -80,6 +80,7 @@ export interface AdaptiveBuilderPreviewSlotProps {
 }
 
 export interface AdaptiveBuilderPlaygroundProps {
+  readonly formatRegistryTarget: (name: string) => string
   readonly onBackToShowcase?: (() => void) | undefined
   readonly backLabel?: string | undefined
   readonly asMain?: boolean | undefined
@@ -525,6 +526,7 @@ function ContentAxisCell({
 }
 
 export function AdaptiveBuilderPlayground({
+  formatRegistryTarget,
   onBackToShowcase,
   backLabel = "Back to Playgrounds",
   asMain = true,
@@ -548,7 +550,10 @@ export function AdaptiveBuilderPlayground({
     () => generateAdaptiveRuntimeCode(config),
     [config],
   )
-  const installCommand = useMemo(() => generateInstallCommand(config), [config])
+  const installCommand = useMemo(
+    () => generateInstallCommand(config, formatRegistryTarget),
+    [config, formatRegistryTarget],
+  )
   const highlightedLines = useHighlightedCode(generatedCode, "tsx")
 
   const hasOverlay = configUsesOverlay(config)

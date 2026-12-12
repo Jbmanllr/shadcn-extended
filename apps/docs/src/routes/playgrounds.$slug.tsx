@@ -12,6 +12,7 @@ import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
+import { formatRegistryTarget } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
 import {
   isPlaygroundSlug,
@@ -103,6 +104,7 @@ export default function PlaygroundSlugPage() {
       <ShowcaseShell activeNav="playgrounds">
         <Suspense fallback={<PlaygroundLoadingFallback />}>
           <AdaptiveBuilderPlayground
+            formatRegistryTarget={formatRegistryTarget}
             onBackToShowcase={handleBackToPlaygrounds}
             backLabel="Back to Playgrounds"
             asMain={false}

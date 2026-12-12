@@ -2,10 +2,6 @@ import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 import {
-  formatRegistryTarget,
-  type CliCommandOptions,
-} from "../../lib/cli-command"
-import {
   BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
@@ -873,7 +869,7 @@ export function resolvePersistentTriggerHost(
 
 export function generateInstallCommand(
   config: AdaptiveBuilderConfig,
-  options: CliCommandOptions = {},
+  formatRegistryTarget: (name: string) => string,
 ): string {
   const resolved = resolveBuilderCascade(config)
   const pkgs = new Set<string>(["@systheme/adaptive"])
@@ -952,7 +948,7 @@ export function generateInstallCommand(
 
   const targets = [...pkgs].map((pkg) =>
     pkg.startsWith("@systheme/")
-      ? formatRegistryTarget(pkg.slice("@systheme/".length), options)
+      ? formatRegistryTarget(pkg.slice("@systheme/".length))
       : pkg,
   )
   return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
