@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config"
 
 import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
 
+import { overflowReporter } from "./tests/setup/overflow-reporter.ts"
+
 const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/accordion",
   "@base-ui/react/alert-dialog",
@@ -43,6 +45,7 @@ const BROWSER_OPTIMIZE_DEPS = [
 
 export default defineConfig({
   test: {
+    reporters: ["default", overflowReporter()],
     projects: [
       {
         plugins: [registryAliasPlugin(), react()],
@@ -84,6 +87,7 @@ export default defineConfig({
           include: [
             "tests/components/foundation/**/*-webkit.test.{ts,tsx}",
             "tests/components/overlays/**/*-webkit.test.{ts,tsx}",
+            "tests/components/navigation/**/*overflow-measurement*.test.{ts,tsx}",
             "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
             "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
           ],
