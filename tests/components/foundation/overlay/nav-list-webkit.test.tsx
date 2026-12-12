@@ -69,6 +69,7 @@ interface HeaderProps {
   pointer: "fine" | "coarse"
   options?: UseAdaptiveOverlayOptions
   anchor?: Ref<HTMLAnchorElement>
+  onSdkFocus?: () => void
   menu?: boolean
   mode?: NavListMode
   hideProducts?: boolean
@@ -80,6 +81,7 @@ function Header({
   pointer,
   options,
   anchor,
+  onSdkFocus,
   menu,
   mode,
   hideProducts,
@@ -107,7 +109,14 @@ function Header({
               >
                 <div style={{ height: 120 }} />
                 {order !== "original" && <NavLink href="#intro">Intro</NavLink>}
-                {order !== "removed" && <NavLink href="#sdk">SDK</NavLink>}
+                {order !== "removed" && (
+                  <NavLink
+                    href="#sdk"
+                    render={onSdkFocus && <a onFocus={onSdkFocus} />}
+                  >
+                    SDK
+                  </NavLink>
+                )}
                 {order === "original" && <NavLink href="#intro">Intro</NavLink>}
                 <div style={{ height: 80 }} />
               </div>
@@ -284,12 +293,13 @@ it.each(["menu", "sections"])(
 )
 
 it("prefers focus across expanded sections, restores regional scroll and falls back when SDK disappears", async () => {
+  const focused = vi.fn()
   const app = (
     pointer: HeaderProps["pointer"],
     order: HeaderProps["order"],
   ) => (
     <StrictMode>
-      <Header pointer={pointer} menu order={order} />
+      <Header pointer={pointer} menu order={order} onSdkFocus={focused} />
     </StrictMode>
   )
   const view = await render(app("coarse", "original"))
@@ -300,6 +310,7 @@ it("prefers focus across expanded sections, restores regional scroll and falls b
   await expect.element(link("About")).toBeVisible()
   const sdk = link("SDK")
   sdk.element().focus()
+  expect(focused).toHaveBeenCalledOnce()
   sdk.element().parentElement!.scrollTop = 118
   await view.rerender(app("fine", "changed"))
   await expect.element(sdk).toHaveFocus()

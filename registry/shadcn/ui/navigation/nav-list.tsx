@@ -836,6 +836,7 @@ export interface NavLinkProps extends Omit<
 interface CustomRenderElementProps {
   readonly className?: string | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  readonly onFocus?: NavLinkProps["onFocus"]
   readonly ref?: Ref<HTMLElement> | undefined
   readonly children?: ReactNode | undefined
   readonly [key: string]: unknown
@@ -940,6 +941,10 @@ function AdaptedNavLink({
       ...elementProps,
       className: cn(resolvedClassName, elementProps.className),
       onClick: mergedOnClick,
+      onFocus(event: React.FocusEvent<HTMLAnchorElement>) {
+        elementProps.onFocus?.(event)
+        props.onFocus?.(event)
+      },
       ref: mergedRenderRef,
       children: elementProps.children ?? children,
     })
