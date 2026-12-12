@@ -55,11 +55,14 @@ export function isNativeMenuContainer(
   )
 }
 
-function isNativeStagedTemporalContent(contentId: BuilderContentId): boolean {
+export function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
+  // A single range bound only exists in the picker. Its own Apply must validate it.
+  const id = pair.content.id
   return (
-    contentId === "time-picker" ||
-    contentId === "time-range-picker" ||
-    contentId === "date-time-picker"
+    pair.staged &&
+    (id === "time-range-picker" ||
+      (pair.usesNativePopup &&
+        (id === "time-picker" || id === "date-time-picker")))
   )
 }
 
@@ -660,10 +663,7 @@ export function pairUsesDrilldown(pair: EffectiveBuilderPair): boolean {
 }
 
 export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
-  return (
-    pair.staged &&
-    !(pair.usesNativePopup && isNativeStagedTemporalContent(pair.content.id))
-  )
+  return pair.staged && !pairUsesNativeStaging(pair)
 }
 
 function someResolvedPair(

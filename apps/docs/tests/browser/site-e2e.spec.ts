@@ -13,6 +13,7 @@ import {
   checkStudioOpening,
   checkStudioPointer,
   checkStudioRange,
+  checkStudioLocalRange,
   checkStudioCombobox,
   checkStudioFacets,
   checkStudioWithdrawal,
@@ -109,6 +110,18 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio keeps the partial time range and submits only the applied value (lg hidden %s)",
     async (hidden) => {
       await checkStudioRange(browser, baseUrl, hidden)
+    },
+  )
+
+  it.each([
+    [390, "independent"],
+    [800, "independent"],
+    [390, "hidden"],
+    [390, "mixed"],
+  ] as const)(
+    "Adaptive Studio requires both time bounds at %i px (%s)",
+    async (width, mode) => {
+      await checkStudioLocalRange(browser, baseUrl, width, mode)
     },
   )
 

@@ -25,6 +25,7 @@ import {
   isLayoutContainer,
   edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
+  pairUsesNativeStaging,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
@@ -237,8 +238,7 @@ function resolveBinding(
     triggerReadExpr: spec.stateVar,
     stagedVar: null,
     useHookStaging: false,
-    useNativeStaging:
-      pair.staged && pair.usesNativePopup && isTemporal(pair.content.id),
+    useNativeStaging: pairUsesNativeStaging(pair),
   }
 }
 
@@ -367,10 +367,26 @@ function temporalPanelLines(
   const s = TEMPORAL_SPECS[kind]
   const P = s.prefix
   uiP(ctx, kind, P, s.panelParts)
+  let session = ""
+  let body = s.panelBody
+  if (b.useNativeStaging) {
+    uiP(ctx, kind, P, "Apply Cancel")
+    session = ctx.syncOverlay
+      ? ' open={overlay.open} onOpenChange={(open) => { if (!open) overlay.close() }} commitMode="staged"'
+      : ' {...localPicker} commitMode="staged"'
+    body = [
+      '    <TimeRangePickerSlots aria-label="Time range slots" className="grid-cols-3" />',
+      '    <TimeRangePickerFooter visibility="always">',
+      '      <TimeRangePickerDuration className="me-auto" />',
+      "      <TimeRangePickerCancel />",
+      "      <TimeRangePickerApply />",
+      "    </TimeRangePickerFooter>",
+    ]
+  }
   return [
-    `<${P} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.panelExtra}>`,
+    `<${P}${session} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.panelExtra}>`,
     `  <${P}Panel${inOverlay ? ' className="border-0 shadow-none"' : ""}>`,
-    ...s.panelBody,
+    ...body,
     `  </${P}Panel>`,
     `</${P}>`,
   ]
@@ -1043,7 +1059,7 @@ function buildOverlayFooter(
   desc: OverlayDesc,
   ctx: CodegenContext,
 ): string[] {
-  if (desc.omitFooter) return []
+  if (desc.omitFooter || desc.binding.useNativeStaging) return []
   const { binding: b, primaryAction } = desc
   const [pkg, P] = SHELL_PKG[cid]
   const isPop = cid === "popover"

@@ -82,6 +82,8 @@ import {
 } from "@/components/ui/time-picker"
 import {
   TimeRangePicker,
+  TimeRangePickerApply,
+  TimeRangePickerCancel,
   TimeRangePickerDuration,
   TimeRangePickerFooter,
   TimeRangePickerPanel,
@@ -90,6 +92,7 @@ import {
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import {
   FRAMEWORK_OPTIONS,
+  pairUsesStagedValueHook,
   WORKSPACE_SECTIONS,
   type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
@@ -388,7 +391,7 @@ export function renderPayloadContentBody({
   readonly presentation: "overlay" | "inline"
 }): ReactNode {
   const isInline = presentation === "inline"
-  const stagedSummary = pair.staged
+  const stagedSummary = pairUsesStagedValueHook(pair)
     ? getStagedSummaryForContent(contentId, ctx.staged)
     : null
   const stagedBanner =
@@ -760,14 +763,23 @@ export function renderPayloadContentBody({
     }
 
     case "time-range-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.timeRange, pair.staged)
+      const range = ctx.staged.timeRange
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatTimeRangeShort(ctx.staged.timeRange.committed),
+        formatTimeRangeShort(range.committed),
         <TimeRangePicker
-          value={value}
-          onValueChange={onChange}
+          value={range.committed}
+          onValueChange={(next) => range.commit(next)}
+          {...(pair.staged
+            ? {
+                open: ctx.overlayOpen,
+                onOpenChange: (next) => {
+                  if (!next) ctx.onCloseOverlay()
+                },
+                commitMode: "staged",
+              }
+            : {})}
           min="09:00"
           max="14:30"
           minuteStep={30}
@@ -778,10 +790,20 @@ export function renderPayloadContentBody({
               className="grid-cols-3"
             />
             <TimeRangePickerFooter visibility="always">
-              <span className="me-auto text-xs text-muted-foreground tabular-nums">
-                {formatTimeRangeShort(value)}
-              </span>
-              <TimeRangePickerDuration />
+              {pair.staged ? (
+                <>
+                  <TimeRangePickerDuration className="me-auto" />
+                  <TimeRangePickerCancel />
+                  <TimeRangePickerApply />
+                </>
+              ) : (
+                <>
+                  <span className="me-auto text-xs text-muted-foreground tabular-nums">
+                    {formatTimeRangeShort(range.committed)}
+                  </span>
+                  <TimeRangePickerDuration />
+                </>
+              )}
             </TimeRangePickerFooter>
           </TimeRangePickerPanel>
         </TimeRangePicker>,

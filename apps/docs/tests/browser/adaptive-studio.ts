@@ -1078,6 +1078,68 @@ export function checkStudioRange(
   )
 }
 
+export function checkStudioLocalRange(
+  browser: Browser,
+  baseUrl: string,
+  width: number,
+  mode: "independent" | "hidden" | "mixed",
+) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "time-range-picker",
+    async (scope, resize) => {
+      await resize(width)
+      const trigger = scope.getByRole("button").first()
+      const dialog = scope.getByRole("dialog")
+      const slot = (value: string) =>
+        dialog.locator(`button[data-slot-value="${value}"]`)
+      const apply = dialog.getByRole("button", { name: "Apply" })
+      await trigger.click()
+      await slot("11:00").click()
+      expect(await apply.isDisabled()).toBe(true)
+      await slot("12:30").click()
+      await apply.click()
+      await dialog.waitFor({ state: "hidden" })
+      await trigger.click()
+      await expect
+        .poll(() => slot("11:00").getAttribute("aria-pressed"))
+        .toBe("true")
+      expect(await slot("12:30").getAttribute("aria-pressed")).toBe("true")
+      await slot("13:00").click()
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await dialog.waitFor({ state: "hidden" })
+      await trigger.click()
+      expect(await slot("11:00").getAttribute("aria-pressed")).toBe("true")
+      if (mode === "mixed") return
+      await slot("13:00").click()
+      await resize(width === 390 ? 800 : 390)
+      await dialog.waitFor({ state: "hidden" })
+      await resize(width)
+      await trigger.click()
+      expect(await slot("12:30").getAttribute("aria-pressed")).toBe("true")
+      expect(await slot("13:00").getAttribute("aria-pressed")).toBe("false")
+    },
+    async (page) => {
+      if (mode === "hidden")
+        return pick(page, "Container controls at md", "Hidden (null)")
+      if (mode === "mixed")
+        return pick(page, "Content controls at md", "Select")
+      await page.getByRole("switch", { name: /Sync overlay/ }).click()
+      if (width === 800) {
+        await page
+          .getByRole("spinbutton", { name: "Preview width in pixels" })
+          .fill("800")
+        await page
+          .getByRole("button", { name: /Popover settings at md/ })
+          .click()
+        await page.getByRole("switch", { name: /Staged draft/ }).click()
+        await page.keyboard.press("Escape")
+      }
+    },
+  )
+}
+
 async function exerciseNavigation(
   scope: FrameLocator | Page,
   resize: (width: number) => Promise<void>,

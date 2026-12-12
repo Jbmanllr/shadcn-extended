@@ -140,6 +140,7 @@ import {
   getRealBreakpoints,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairSupportsStaged,
+  pairUsesNativeStaging,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
@@ -238,6 +239,7 @@ function renderOverlayShell(
   const isFormLike = content.id === "form" || content.id === "drilldown"
   const isConfirm = content.id === "alert-confirm"
   const showFooterClose = container.showFooterClose ?? true
+  const hideFooter = overrides.hideFooter || pairUsesNativeStaging(pair)
   const body =
     overrides.bodyOverride ??
     (syncOverlay && content.id === "nav-list" ? (
@@ -295,7 +297,7 @@ function renderOverlayShell(
     closeButton: ReactNode,
     size: "default" | "sm" = "default",
   ): ReactNode => {
-    if (overrides.hideFooter) return null
+    if (hideFooter) return null
     if (pair.staged)
       return (
         <StagedActionButtons
@@ -455,7 +457,7 @@ function renderOverlayShell(
 
     case "dialog": {
       const hasFooter =
-        !overrides.hideFooter &&
+        !hideFooter &&
         (pair.staged || isConfirm || isFormLike || showFooterClose)
       return wrapHost(
         <Dialog {...rootProps}>
@@ -1275,6 +1277,7 @@ function AdaptiveBuilderInnerStage({
   const contentCtx: StudioContentContext = {
     projectFormId: useId(),
     syncOverlay,
+    overlayOpen: syncOverlay ? overlay.open : localPicker.open,
     onCloseOverlay: syncOverlay ? overlay.close : () => setOpenedAt(null),
     state: domainState,
     patch: patchDomainState,
@@ -1347,7 +1350,10 @@ function AdaptiveBuilderInnerStage({
     }
   }
   const stagedContentId =
-    activePair !== null && externalStagedContentIds.has(activePair.content.id)
+    activePair !== null &&
+    (externalStagedContentIds.has(activePair.content.id) ||
+      (activePair.content.id === "time-range-picker" &&
+        (sharedRange || activePair.staged)))
       ? activePair.content.id
       : ([...externalStagedContentIds][0] ?? null)
   const stagedSummary =

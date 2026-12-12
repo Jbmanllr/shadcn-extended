@@ -197,6 +197,7 @@ export type StudioDomainPatch =
 export interface StudioContentContext {
   readonly projectFormId: string
   readonly syncOverlay: boolean
+  readonly overlayOpen: boolean
   readonly onCloseOverlay: () => void
   readonly state: StudioDomainState
   readonly patch: (update: StudioDomainPatch) => void
