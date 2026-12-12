@@ -671,7 +671,15 @@ export function renderNativePopoverFastPath(
               align={align}
               className="w-64"
             >
-              {stagedBanner}
+              {pair.staged && (
+                <p
+                  data-testid="adaptive-builder-staged-banner"
+                  className="shrink-0 rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums"
+                >
+                  {ctrl.isDirty ? "Unsaved" : "Synced"} · {ctrl.draft.length}{" "}
+                  selected · {ctrl.committed.length} saved
+                </p>
+              )}
               <FacetedFilterInput placeholder="Filter status…" />
               <FacetedFilterSelectAll />
               <FacetedFilterList>

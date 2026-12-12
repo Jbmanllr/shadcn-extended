@@ -1369,13 +1369,26 @@ export function checkStudioFacets(browser: Browser, baseUrl: string) {
     baseUrl,
     "faceted-filter-staged",
     async (scope, resize) => {
+      const trigger = scope.getByRole("button").first()
+      const drawer = scope.locator('[data-slot="drawer-popup"]')
+      const inProgress = scope.getByRole("option", { name: "In Progress 6" })
+      await resize(390)
+      await trigger.click()
+      await drawer.waitFor()
       await resize(800)
-      await scope.getByRole("button").first().click()
+      await drawer.waitFor({ state: "detached" })
+      await inProgress.click()
+      await scope.getByRole("option", { name: "Done 23" }).click()
+      await scope.getByRole("button", { name: "Cancel" }).click()
+      await inProgress.waitFor({ state: "hidden" })
+      await trigger.click()
+      await scope
+        .getByRole("option", { name: "In Progress 6", selected: false })
+        .waitFor()
       const label = "Backlog 14"
       const option = scope.getByRole("option", { name: label })
       await option.waitFor()
       await resize(390)
-      const drawer = scope.locator('[data-slot="drawer-popup"]')
       await drawer.waitFor()
       await option.click()
       const selected = scope.getByRole("option", {
