@@ -303,6 +303,33 @@ const CVA_RE = /class-variance-authority\//
 const BASE_UI_INPUT_RE = /@base-ui\/react\/input\//
 
 describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate (T1)", () => {
+  it("bundles the standalone navigation overflow dropdown without Breadcrumb or mobile presentations", async () => {
+    const bundle = await bundleFixture(
+      `
+      import { NavigationMenu } from "@/components/ui/navigation-menu"
+      import { NavigationMenuOverflowList } from "@/components/ui/navigation-menu-overflow-list"
+      import { NavLink } from "@/components/ui/nav-entries"
+      export function App() {
+        return <NavigationMenu className="min-w-0 max-w-none"><NavigationMenuOverflowList>
+          <NavLink href="/home">Home</NavLink>
+          <NavLink href="/docs">Docs</NavLink>
+        </NavigationMenuOverflowList></NavigationMenu>
+      }
+    `,
+      { multiChunk: true },
+    )
+    expect(bundle.exports).toContain("App")
+    expect(bundle.code).toContain("navigation-menu-link")
+    expect(bundle.code).toContain("dropdown-menu-item")
+    expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+    expect(
+      retainedPaths(
+        bundle,
+        /\/(?:breadcrumb|accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
+      ),
+    ).toEqual([])
+  })
+
   it.each(["direct", "nested"])(
     "installs no mobile runtime in the standalone %s navigation bundle",
     async (variant) => {

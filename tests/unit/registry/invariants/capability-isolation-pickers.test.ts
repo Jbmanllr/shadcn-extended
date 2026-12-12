@@ -86,7 +86,7 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation across all 17 public UI components and zero-Drilldown on action-bar with negative controls", () => {
+    it("enforces zero-Sheet isolation across all 18 public UI components and zero-Drilldown on action-bar with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const allPublicUiComponents = [
         "action-bar",
@@ -103,11 +103,12 @@ describe(
         "nav-entries",
         "nav-list",
         "navbar",
+        "navigation-menu-overflow-list",
         "scroll-progress",
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(17)
+      expect(allPublicUiComponents).toHaveLength(18)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
@@ -134,7 +135,7 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet on ANY of the 17 public UI components
+      // Negative controls: leaking sheet on ANY of the 18 public UI components
       // or drilldown/use-drilldown on ActionBar must fail loudly.
       const poisonedSheetLeak = allPublicUiComponents.map((name) => ({
         name,

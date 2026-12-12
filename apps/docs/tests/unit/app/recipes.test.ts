@@ -19,7 +19,7 @@ describe("public recipe exports", () => {
     expect(CATALOG_ITEMS.some((item) => item.name === "edit-profile")).toBe(
       false,
     )
-    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 17, total: 80 })
+    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 18, total: 81 })
     const { loader } = await import("../../../src/routes/recipes.$slug")
     const result = await loader({ params: { slug: "edit-profile" } } as never)
     expect(result.source).toBe(
@@ -76,7 +76,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
     await import("../../../src/lib/seo/sitemap-robots")
-  expect(CATALOG_ITEMS).toHaveLength(76)
+  expect(CATALOG_ITEMS).toHaveLength(78)
   for (const recipe of recipes) {
     const href = recipeHref(recipe)
     expect(resolveOgSpecForPathname(href)).toMatchObject({

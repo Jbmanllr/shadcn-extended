@@ -1,0 +1,24 @@
+{
+  "name": "navigation-menu-overflow-list-demo",
+  "type": "registry:component",
+  "title": "Navigation Menu Overflow List Demo",
+  "description": "A compact navigation bar with a labelled dropdown for links beyond the available width.",
+  "dependencies": [],
+  "registryDependencies": [
+    "navigation-menu",
+    "Jbmanllr/shadcn-extended/nav-entries",
+    "Jbmanllr/shadcn-extended/navigation-menu-overflow-list"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/navigation-menu-overflow-list-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["navigation", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavigationMenuOverflowList` under `NavigationMenu` with `min-w-0 max-w-none` on the root.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

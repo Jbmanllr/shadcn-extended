@@ -91,7 +91,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
     title: "Native, Drawer, and Sheet",
     description:
       "Composable <Adaptive> branches and additive Systheme bricks preserve Base UI semantics across every Breakpoint.",
-    metric: "17 extended components",
+    metric: "18 extended components",
   },
   {
     id: "a11y",

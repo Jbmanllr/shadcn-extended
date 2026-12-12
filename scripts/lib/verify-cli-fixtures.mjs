@@ -55,6 +55,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "action-bar",
   "menu-list",
   "nav-entries",
+  "navigation-menu-overflow-list",
   "nav-list",
   "breadcrumb-overflow-list",
   "faceted-filter",
@@ -454,6 +455,24 @@ export function NavEntriesSmoke() {
           </NavSection>
         </NavSection>
       </NavigationMenuList>
+    </NavigationMenu>
+  )
+}
+`
+}
+
+function buildNavigationOverflowSmokeSource({ aliases }) {
+  return `import { NavLink } from "${aliases.ui}/nav-entries"
+import { NavigationMenu } from "${aliases.ui}/navigation-menu"
+import { NavigationMenuOverflowList } from "${aliases.ui}/navigation-menu-overflow-list"
+
+export function Resources() {
+  return (
+    <NavigationMenu className="min-w-0 max-w-none">
+      <NavigationMenuOverflowList triggerLabel="More links" triggerWidth={40}>
+        <NavLink href="/home" active>Home</NavLink>
+        <NavLink render={<a href="/docs" />}>Docs</NavLink>
+      </NavigationMenuOverflowList>
     </NavigationMenu>
   )
 }
@@ -1149,6 +1168,7 @@ export function buildIsolatedCapabilityFixtures({
 
     for (const [itemName, smokeSourceFactory] of [
       ["nav-entries", buildNavEntriesSmokeSource],
+      ["navigation-menu-overflow-list", buildNavigationOverflowSmokeSource],
       ["nav-list", buildNavListSmokeSource],
       ["breadcrumb-overflow-list", buildBreadcrumbOverflowSmokeSource],
     ]) {

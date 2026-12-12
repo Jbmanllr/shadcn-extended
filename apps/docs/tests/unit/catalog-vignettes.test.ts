@@ -574,38 +574,38 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("catalog metadata and unified 9-family partition (17 extended + 63 stock = 80)", () => {
+describe("catalog metadata and unified 9-family partition (18 extended + 63 stock = 81)", () => {
   it("matches exact live manifest counts and 9-family unified source/family pills", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(17)
-    expect(CATALOG_COMPONENTS).toHaveLength(17)
+    expect(CATALOG_STATS.publicComponents).toBe(18)
+    expect(CATALOG_COMPONENTS).toHaveLength(18)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
-      navigation: 6,
+      navigation: 7,
       layout: 2,
       pickers: 5,
     })
 
     const sourceCounts = getSourceCounts(UNIFIED_COMPONENTS)
     expect(sourceCounts).toEqual({
-      all: 80,
-      extended: 17,
+      all: 81,
+      extended: 18,
       stock: 63,
     })
 
     const sourcePills = buildSourcePills(UNIFIED_COMPONENTS)
     expect(sourcePills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 80",
-      "Extended 17",
+      "All 81",
+      "Extended 18",
       "Stock 63",
     ])
 
     const familyCounts = getFamilyCounts(UNIFIED_COMPONENTS)
     expect(familyCounts).toEqual({
-      all: 80,
+      all: 81,
       overlays: 10,
       menus: 4,
-      navigation: 11,
+      navigation: 12,
       layout: 10,
       pickers: 9,
       forms: 14,
@@ -616,10 +616,10 @@ describe("catalog metadata and unified 9-family partition (17 extended + 63 stoc
 
     const familyPills = buildFamilyPills(UNIFIED_COMPONENTS)
     expect(familyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 80",
+      "All 81",
       "Overlays 10",
       "Menus 4",
-      "Navigation 11",
+      "Navigation 12",
       "Layout 10",
       "Pickers 9",
       "Forms 14",
@@ -628,15 +628,15 @@ describe("catalog metadata and unified 9-family partition (17 extended + 63 stoc
       "AI, Chat & Code 8",
     ])
 
-    // Dynamic family pills scoped to Extended (17) vs Stock (63)
+    // Dynamic family pills scoped to Extended (18) vs Stock (63)
     const extendedOnlyPills = buildFamilyPills(
       UNIFIED_COMPONENTS.filter((item) => item.source === "extended"),
     )
     expect(extendedOnlyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 17",
+      "All 18",
       "Overlays 3",
       "Menus 1",
-      "Navigation 6",
+      "Navigation 7",
       "Layout 2",
       "Pickers 5",
       "Forms 0",
@@ -645,7 +645,7 @@ describe("catalog metadata and unified 9-family partition (17 extended + 63 stoc
       "AI, Chat & Code 0",
     ])
 
-    // Route meta reports 80 total items in CollectionPage JSON-LD
+    // Route meta reports 81 total items in CollectionPage JSON-LD
     const metaTags = componentsCatalogMeta({
       loaderData: undefined,
       params: {},
@@ -668,19 +668,19 @@ describe("catalog metadata and unified 9-family partition (17 extended + 63 stoc
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 80 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 81 }),
     })
   })
 
-  it("maps all 80 unified components (17 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
+  it("maps all 81 unified components (18 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
     const unifiedSlugs = UNIFIED_COMPONENTS.map((c) => c.name).sort()
     const vignetteSlugs = [...ALL_VIGNETTE_SLUGS].sort()
 
-    expect(vignetteSlugs).toHaveLength(80)
+    expect(vignetteSlugs).toHaveLength(81)
     expect(vignetteSlugs).toEqual(unifiedSlugs)
 
     const extendedManifestSlugs = CATALOG_COMPONENTS.map((c) => c.name).sort()
-    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(17)
+    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(18)
     expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toEqual(extendedManifestSlugs)
 
     const stockCatalogSlugs = STOCK_COMPONENTS.map((c) => c.name).sort()
@@ -776,7 +776,7 @@ describe("catalog metadata and unified 9-family partition (17 extended + 63 stoc
   })
 })
 
-describe("catalog multi-axis filtering across 80 unified items", () => {
+describe("catalog multi-axis filtering across 81 unified items", () => {
   const ordered = sortCatalogComponents(UNIFIED_COMPONENTS)
 
   it("places alert-drawer at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
@@ -786,7 +786,7 @@ describe("catalog multi-axis filtering across 80 unified items", () => {
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(80)
+    expect(defaultResults).toHaveLength(81)
     // alert-drawer stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
@@ -797,7 +797,7 @@ describe("catalog multi-axis filtering across 80 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, source: "extended" },
       new Set(),
     )
-    expect(extendedOnly).toHaveLength(17)
+    expect(extendedOnly).toHaveLength(18)
     expect(extendedOnly.every((c) => c.source === "extended")).toBe(true)
     expect(
       hasActiveCatalogFilters({
@@ -834,7 +834,7 @@ describe("catalog multi-axis filtering across 80 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 1 },
       new Set(),
     )
-    expect(tier1).toHaveLength(10)
+    expect(tier1).toHaveLength(11)
     expect(tier1.every((c) => c.source === "extended")).toBe(true)
 
     const tier2 = filterCatalogComponents(
@@ -863,7 +863,7 @@ describe("catalog multi-axis filtering across 80 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, adaptation: "standalone" },
       new Set(),
     )
-    expect(standalone).toHaveLength(14)
+    expect(standalone).toHaveLength(15)
 
     // Switching to Stock clears extended-only tier/adaptation filters cleanly
     const switchedToStock = applySourceFilterChange(
@@ -937,7 +937,7 @@ describe("catalog multi-axis filtering across 80 unified items", () => {
       ).map((c) => c.name),
     ).toEqual(["action-bar"])
 
-    // Live 80-item catalog multi-token matches for composable taxonomy queries
+    // Live 81-item catalog multi-token matches for composable taxonomy queries
     expect(
       filterCatalogComponents(
         ordered,
@@ -1173,7 +1173,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(disconnect).toHaveBeenCalledTimes(1)
   })
 
-  it("renders all 80 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
+  it("renders all 81 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
     const renderUnifiedVignette = (item: UnifiedCatalogItem): string => {
       let node: React.ReactElement
       if (item.source === "extended") {

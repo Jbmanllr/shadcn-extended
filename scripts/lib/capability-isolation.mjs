@@ -456,6 +456,36 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
+  "navigation-menu-overflow-list": {
+    allowedTransitiveRegistryDeps: [
+      "bar-retraction-lock-context",
+      "button",
+      "dom-utils",
+      "dropdown-menu",
+      "nav-entries",
+      "navigation-menu",
+      "overflow-list",
+      "overflow-measurement",
+      "react-utils",
+      "runtime-primitives",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "breadcrumb",
+      "accordion",
+      "drawer",
+      "sheet",
+      "drilldown",
+      "use-drilldown",
+      "nav-list",
+      "adaptive",
+      "use-adaptive-overlay",
+      "adaptive-handle",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "nav-list": {
     allowedTransitiveRegistryDeps: [
       "dom-utils",

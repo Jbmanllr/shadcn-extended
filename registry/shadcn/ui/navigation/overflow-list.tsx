@@ -171,9 +171,9 @@ export function overflowChildren(children: ReactNode): ReactNode[] {
 }
 
 interface ListOptions extends OverflowListProps {
-  className?: string | undefined
   entries: (OverflowEntry | null)[]
   fallback?: ReactNode
+  className?: string | undefined
   policy: OverflowPolicy
   triggerLabel: string
   renderTrigger?: (
@@ -265,7 +265,13 @@ function useOverflowFocus(
         focus === "trigger"
           ? button.current
           : controls[visible.findIndex((e) => e.key === focus.key)]
-      node?.focus()
+      // Composite items register in layout effects. Wait for their indexes
+      // before focusing a newly mounted link or trigger.
+      const previous = list.ownerDocument.activeElement
+      queueMicrotask(() => {
+        if (node?.isConnected && list.ownerDocument.activeElement === previous)
+          node.focus()
+      })
     }
     if (layout === target) return
     const active = list.ownerDocument.activeElement
@@ -359,9 +365,9 @@ function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
 }
 
 export function useOverflowList<T extends HTMLElement>({
-  className,
   entries: parsed,
   fallback,
+  className,
   policy,
   triggerLabel,
   triggerIcon,

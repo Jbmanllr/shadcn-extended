@@ -97,7 +97,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 80 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("filters all 81 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
@@ -137,10 +137,10 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("80")
+    expect(componentsDest?.subtitle).toContain("81")
     expect(componentsDest?.subtitle).toContain("9")
     expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("80")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("81")
     expect(SITE_SEARCH_DESCRIPTION).toContain("9")
     expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
 
@@ -279,7 +279,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">80<")
+    expect(html).toContain(">81<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -293,7 +293,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 80 default cards, source & 9-family filters, and /families link", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 81 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -308,7 +308,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(80)
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(81)
     expect(html).toContain('data-component-card="alert-drawer"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
@@ -381,7 +381,7 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 80 Components")
+    expect(html).toContain("Explore 81 Components")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")
