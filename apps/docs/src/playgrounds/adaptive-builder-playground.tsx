@@ -15,6 +15,14 @@ import { Alert } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -84,6 +92,7 @@ import {
 import { AdaptiveBuilderStage } from "./adaptive-builder/adaptive-builder-stage"
 
 export interface AdaptiveBuilderPreviewSlotProps {
+  readonly compact: boolean
   readonly config: AdaptiveBuilderConfig
   readonly onActiveBreakpointChange: (bp: Breakpoint) => void
 }
@@ -541,7 +550,10 @@ export function AdaptiveBuilderPlayground({
   renderPreview,
 }: AdaptiveBuilderPlaygroundProps) {
   const [preset, setPreset] = useState(() => getStudioPreset(initialPresetId))
-  const [config, setConfig] = useState(preset.config)
+  const [config, setConfig] = useState<AdaptiveBuilderConfig>(() => ({
+    ...preset.config,
+    sessionNonce: 1,
+  }))
   const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
   const [pinnedBreakpoint, setPinnedBreakpoint] = useState<Breakpoint | null>(
@@ -756,6 +768,120 @@ export function AdaptiveBuilderPlayground({
     )
   }
 
+  const inlineInspector = useBreakpointValue({ base: false, lg: true })
+  const notice =
+    reconcileNotice !== null ? (
+      <Alert data-testid="adaptive-builder-reconcile-banner" className="mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 text-xs">
+            {reconcileNotice.message}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleUndoReconcile}
+            >
+              Undo
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Dismiss adjustment notice"
+              onClick={() => {
+                setReconcileNotice(null)
+              }}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </Alert>
+    ) : null
+  const inspector = (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        {" "}
+        <Select
+          value={pinnedBreakpoint ?? "preview"}
+          onValueChange={(id) => {
+            if (id === "preview") setPinnedBreakpoint(null)
+            else {
+              const bp = BUILDER_BREAKPOINTS.find((value) => value === id)
+              if (bp) setPinnedBreakpoint(bp)
+            }
+          }}
+        >
+          <SelectTrigger
+            aria-label={`Edit Breakpoint, ${pinnedBreakpoint ?? "follow preview"}`}
+            className="w-full"
+          >
+            <SelectValue>
+              {pinnedBreakpoint
+                ? `${editedBreakpoint} · ${BREAKPOINT_MIN_WIDTH_PX[editedBreakpoint]} px and up`
+                : "Follow preview"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              <SelectItem value="preview">Follow preview</SelectItem>
+              {BUILDER_BREAKPOINTS.map((bp) => (
+                <SelectItem key={bp} value={bp}>
+                  {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]} px and up
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        {editedBreakpoint !== liveBreakpoint && (
+          <p className="text-sm text-foreground/75">
+            Previewing {liveBreakpoint}
+          </p>
+        )}
+      </div>
+      {renderTier(editedBreakpoint)}
+      {notice}
+      {hasOverlay && (
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
+          <Switch
+            id="studio-sync-overlay"
+            checked={config.includeOverlaySync}
+            onCheckedChange={handleOverlaySyncChange}
+          />
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">
+          Hook diagnostics
+        </summary>
+        <div className="flex flex-wrap gap-2 py-2">
+          {!syncOverlay &&
+            !useDrilldownFlow &&
+            !useStagedFlow &&
+            !hasSelection &&
+            !usesBreadcrumbCollapse && (
+              <span className="text-sm">No shared state hooks</span>
+            )}
+          {syncOverlay && (
+            <Badge variant="secondary">useAdaptiveOverlay()</Badge>
+          )}
+          {usesBreadcrumbCollapse && (
+            <Badge variant="secondary">useBreadcrumbCollapse()</Badge>
+          )}
+          {useDrilldownFlow && (
+            <Badge variant="secondary">useDrilldown()</Badge>
+          )}
+          {useStagedFlow && <Badge variant="secondary">useStagedValue()</Badge>}
+          {hasSelection && (
+            <Badge variant="secondary">useAdaptiveSelection()</Badge>
+          )}
+        </div>
+      </details>
+    </div>
+  )
   const Wrapper = asMain ? "main" : "div"
   return (
     <Wrapper
@@ -852,7 +978,7 @@ export function AdaptiveBuilderPlayground({
             This recipe is unavailable. Studio opened {preset.label} instead.
           </Alert>
         )}
-        <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:flex lg:gap-4">
           <Select
             value={preset.id}
             onValueChange={(id) => {
@@ -886,17 +1012,35 @@ export function AdaptiveBuilderPlayground({
               ))}
             </SelectContent>
           </Select>
-          <p className="max-w-prose text-sm text-foreground/75">
+          {!inlineInspector && (
+            <Drawer showSwipeHandle>
+              <DrawerTrigger render={<Button variant="outline" />}>
+                Edit {editedBreakpoint}
+              </DrawerTrigger>
+              <DrawerContent className="max-h-[92dvh]">
+                <div className="flex items-center justify-between gap-3 p-4 pt-2">
+                  <DrawerTitle>Editing {editedBreakpoint}</DrawerTitle>
+                  <DrawerClose render={<Button size="sm" />}>Done</DrawerClose>
+                </div>
+                <div className="overflow-y-auto overscroll-contain px-4 pb-6">
+                  {inspector}
+                </div>
+              </DrawerContent>
+            </Drawer>
+          )}
+          <p className="col-span-full max-w-prose text-sm text-foreground/75">
             {config.tiers === preset.config.tiers &&
             config.includeOverlaySync === preset.config.includeOverlaySync
               ? preset.summary
               : "Custom settings. Reset restores this starting recipe."}
           </p>
         </div>
+        {!inlineInspector && notice}
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
           <section aria-label="Live adaptive preview" className="min-w-0">
             {renderPreview ? (
               renderPreview({
+                compact: !inlineInspector,
                 config,
                 onActiveBreakpointChange: setLiveBreakpoint,
               })
@@ -908,126 +1052,17 @@ export function AdaptiveBuilderPlayground({
               />
             )}
           </section>
-          <section
-            aria-label="Inspector"
-            className="flex min-w-0 flex-col gap-4"
-          >
-            <div className="flex flex-col gap-2">
+          {inlineInspector && (
+            <section
+              aria-label="Inspector"
+              className="flex min-w-0 flex-col gap-3"
+            >
               <h2 className="text-base font-semibold">
                 Editing {editedBreakpoint}
               </h2>
-              <Select
-                value={pinnedBreakpoint ?? "preview"}
-                onValueChange={(id) => {
-                  if (id === "preview") setPinnedBreakpoint(null)
-                  else {
-                    const bp = BUILDER_BREAKPOINTS.find((value) => value === id)
-                    if (bp) setPinnedBreakpoint(bp)
-                  }
-                }}
-              >
-                <SelectTrigger
-                  aria-label={`Edit Breakpoint, ${pinnedBreakpoint ?? "follow preview"}`}
-                  className="w-full"
-                >
-                  <SelectValue>
-                    {pinnedBreakpoint
-                      ? `${editedBreakpoint} · ${BREAKPOINT_MIN_WIDTH_PX[editedBreakpoint]} px and up`
-                      : "Follow preview"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  <SelectGroup>
-                    <SelectItem value="preview">Follow preview</SelectItem>
-                    {BUILDER_BREAKPOINTS.map((bp) => (
-                      <SelectItem key={bp} value={bp}>
-                        {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]} px and up
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              {editedBreakpoint !== liveBreakpoint && (
-                <p className="text-sm text-foreground/75">
-                  Previewing {liveBreakpoint}
-                </p>
-              )}
-            </div>
-            {renderTier(editedBreakpoint)}
-            {reconcileNotice !== null ? (
-              <Alert
-                data-testid="adaptive-builder-reconcile-banner"
-                className="mb-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 flex-1 text-xs">
-                    {reconcileNotice.message}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={handleUndoReconcile}
-                    >
-                      Undo
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Dismiss adjustment notice"
-                      onClick={() => {
-                        setReconcileNotice(null)
-                      }}
-                    >
-                      <XIcon aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              </Alert>
-            ) : null}
-
-            {hasOverlay && (
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
-                <Switch
-                  id="studio-sync-overlay"
-                  checked={config.includeOverlaySync}
-                  onCheckedChange={handleOverlaySyncChange}
-                />
-              </div>
-            )}
-            <details>
-              <summary className="cursor-pointer text-sm font-medium">
-                Hook diagnostics
-              </summary>
-              <div className="flex flex-wrap gap-2 py-2">
-                {!syncOverlay &&
-                  !useDrilldownFlow &&
-                  !useStagedFlow &&
-                  !hasSelection &&
-                  !usesBreadcrumbCollapse && (
-                    <span className="text-sm">No shared state hooks</span>
-                  )}
-                {syncOverlay && (
-                  <Badge variant="secondary">useAdaptiveOverlay()</Badge>
-                )}
-                {usesBreadcrumbCollapse && (
-                  <Badge variant="secondary">useBreadcrumbCollapse()</Badge>
-                )}
-                {useDrilldownFlow && (
-                  <Badge variant="secondary">useDrilldown()</Badge>
-                )}
-                {useStagedFlow && (
-                  <Badge variant="secondary">useStagedValue()</Badge>
-                )}
-                {hasSelection && (
-                  <Badge variant="secondary">useAdaptiveSelection()</Badge>
-                )}
-              </div>
-            </details>
-          </section>
+              {inspector}
+            </section>
+          )}
         </div>
         <details className="border-t pt-4">
           <summary className="cursor-pointer text-sm font-medium">

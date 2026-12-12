@@ -125,13 +125,13 @@ export default function PlaygroundSlugPage() {
             onBackToShowcase={handleBackToPlaygrounds}
             backLabel="Back to Playgrounds"
             asMain={false}
-            renderPreview={({ config, onActiveBreakpointChange }) => (
+            renderPreview={({ compact, config, onActiveBreakpointChange }) => (
               <ComponentPreview
                 name="adaptive-builder"
                 title="Adaptive Composer Live Preview"
                 className="my-0"
-                heightTier="lg"
-                eager
+                heightTier={compact ? "md" : "lg"}
+                sessionNonce={config.sessionNonce}
                 customPayload={config}
                 onTelemetryChange={(telemetry) => {
                   onActiveBreakpointChange(telemetry.breakpoint)

@@ -32,9 +32,11 @@ export async function createMonitoredPage(
   options: {
     readonly viewport?: { readonly width: number; readonly height: number }
     readonly grantClipboard?: boolean
+    readonly hasTouch?: boolean
   } = {},
 ): Promise<MonitoredPageSession> {
   const context = await browser.newContext({
+    hasTouch: options.hasTouch ?? false,
     viewport: options.viewport ?? { width: 1440, height: 900 },
     ...(options.grantClipboard
       ? { permissions: ["clipboard-read", "clipboard-write"] }
