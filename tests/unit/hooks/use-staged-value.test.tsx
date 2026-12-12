@@ -235,13 +235,14 @@ afterEach(() => {
 
 function mountStagedValue<T>(
   initialOptions: UseStagedValueOptions<T>,
+  renderOptions = (options: UseStagedValueOptions<T>) => options,
 ): MountedHook<T> {
   const dom = createFakeDom()
   let latest!: UseStagedValueResult<T>
   let currentOptions = initialOptions
 
   function Host({ options }: { readonly options: UseStagedValueOptions<T> }) {
-    latest = useStagedValue<T>(options)
+    latest = useStagedValue<T>(renderOptions(options))
     return null
   }
 
@@ -502,6 +503,37 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(hook.current.committed).toBeUndefined()
     expect(hook.current.draft).toBeUndefined()
     expect(hook.current.isDirty).toBe(false)
+  })
+
+  it("treats a new reference as a controlled change without looping on a fresh array", () => {
+    const hook = mountStagedValue<string[]>({ value: [] }, () => ({
+      value: [],
+    }))
+    act(() => hook.current.setDraft(["trial"]))
+    expect(hook.current.draft).toEqual([])
+    expect(hook.current.isDirty).toBe(false)
+  })
+
+  it("keeps a structural draft through equivalent caller and parent updates", () => {
+    const isEqual = (a: string[], b: string[]) =>
+      a.length === b.length && a.every((value, i) => value === b[i])
+    const hook = mountStagedValue<string[]>({ value: [] }, (options) => ({
+      value: [...(options.value ?? [])],
+      isEqual,
+    }))
+    act(() => hook.current.setDraft(["todo"]))
+    hook.rerender({ value: [] })
+    expect(hook.current.draft).toEqual(["todo"])
+    expect(hook.current.isDirty).toBe(true)
+    hook.rerender({ value: ["done"] })
+    expect(hook.current.draft).toEqual(["done"])
+    expect(hook.current.isDirty).toBe(false)
+    hook.rerender({ value: [] })
+    expect(hook.current.draft).toEqual([])
+    const stable = mountStagedValue<string[]>({ defaultValue: [] })
+    act(() => stable.current.setDraft(["todo"]))
+    stable.rerender({ defaultValue: [] })
+    expect(stable.current.draft).toEqual(["todo"])
   })
 
   it("uses custom isEqual for Date timestamps and shallow arrays without redundant notifications", () => {

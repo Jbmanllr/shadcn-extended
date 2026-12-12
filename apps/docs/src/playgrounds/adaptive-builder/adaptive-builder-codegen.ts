@@ -1471,7 +1471,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     if (sv !== undefined) {
       ctx.imports.add("@/hooks/use-staged-value", "useStagedValue")
       out.push(
-        `  const ${sv} = useStagedValue({ value: ${s.stateVar}, onValueChange: ${s.setVar} })`,
+        `  const ${sv} = useStagedValue({ value: ${s.stateVar}, onValueChange: ${s.setVar}${key === "faceted-filter" ? ", isEqual: (a, b) => a.length === b.length && a.every((v, i) => v === b[i])" : ""} })`,
       )
     }
   }

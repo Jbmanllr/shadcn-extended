@@ -477,6 +477,17 @@ Buffers draft edits inside any `Drawer`, `Sheet`, `Dialog`, or `Popover` with ex
 
 <InstallTabs name="use-staged-value" />
 
+By default, `Object.is` compares the committed value by reference for arrays and objects. A fresh controlled `value={[]}` counts as an external change and replaces an unsaved draft. Use a stable value from state (or `defaultValue` for an uncontrolled field). When the parent may recreate equivalent arrays, pass an `isEqual` comparator for the domain. For an ordered list of IDs, compare each ID in order.
+
+```tsx
+const [ids, setIds] = useState<string[]>([])
+const staged = useStagedValue({
+  value: ids,
+  onValueChange: setIds,
+  isEqual: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+})
+```
+
 ```tsx
 "use client"
 

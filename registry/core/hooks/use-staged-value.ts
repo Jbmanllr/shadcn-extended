@@ -133,17 +133,13 @@ export function useStagedValue<T>(
     ? (options.value as T)
     : uncontrolledCommitted
 
-  const [draftState, setDraftState] = useState<T>(initialValue)
-  const [prevCommitted, setPrevCommitted] = useState<T>(committed)
-  const [boundOpen, setBoundOpen] = useState<boolean>(false)
-
-  let draft: T = draftState
-  if (!isEqual(prevCommitted, committed)) {
-    setPrevCommitted(committed)
-    setDraftState(committed)
-    draft = committed
-  }
-
+  // Keep the baseline with the edit. A new controlled reference can clear
+  // an edit once, but cannot schedule another render when no edit remains.
+  const [edit, setEdit] = useState<{ baseline: T; value: T } | null>(null)
+  const [boundOpen, setBoundOpen] = useState(false)
+  const currentEdit = edit !== null && isEqual(edit.baseline, committed)
+  if (edit !== null && !currentEdit) setEdit(null)
+  const draft = currentEdit ? edit.value : committed
   const isDirty = !isEqual(draft, committed)
 
   const latestRef = useRef({
@@ -171,7 +167,7 @@ export function useStagedValue<T>(
         ? (action as (prev: T) => T)(latest.draft)
         : action
     latest.draft = nextDraft
-    setDraftState(nextDraft)
+    setEdit({ baseline: latest.committed, value: nextDraft })
   }, [])
 
   const applyCommittedValue = useCallback((nextValue: T) => {
@@ -179,12 +175,15 @@ export function useStagedValue<T>(
     const changed = !latest.isEqual(nextValue, latest.committed)
 
     latest.draft = nextValue
-    setDraftState(nextValue)
+    setEdit(
+      latest.isControlled
+        ? { baseline: latest.committed, value: nextValue }
+        : null,
+    )
 
     if (!latest.isControlled && changed) {
       latest.committed = nextValue
       setUncontrolledCommitted(nextValue)
-      setPrevCommitted(nextValue)
     }
 
     if (changed) {
@@ -207,7 +206,7 @@ export function useStagedValue<T>(
       return
     }
     latest.draft = latest.committed
-    setDraftState(latest.committed)
+    setEdit(null)
   }, [])
 
   const reset = useCallback(
@@ -223,7 +222,7 @@ export function useStagedValue<T>(
       if (typeof nextOpen === "boolean" && nextOpen !== boundOpen) {
         setBoundOpen(nextOpen)
         if (nextOpen && !isEqual(draft, committed)) {
-          setDraftState(committed)
+          setEdit(null)
         }
       }
 
