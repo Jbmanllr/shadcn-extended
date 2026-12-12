@@ -91,6 +91,7 @@ import {
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import {
   FRAMEWORK_OPTIONS,
+  WORKSPACE_SECTIONS,
   type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
 
@@ -135,23 +136,7 @@ function StudioSectionsView({
   readonly swapper: ReactNode
 }) {
   const { section } = ctx
-  const items = [
-    [
-      "overview",
-      "Overview",
-      `Workspace ${ctx.state.projectName} ships 15 adaptive components with 0 B unused overlay defaults.`,
-    ],
-    [
-      "members",
-      "Members",
-      "Clara Moreau, Nadia Benali, and Liam Chen have maintain access.",
-    ],
-    [
-      "billing",
-      "Billing",
-      "Open-source workspace — active selection syncs across Accordion and Tabs.",
-    ],
-  ] as const
+  const items = WORKSPACE_SECTIONS
   const advance = () =>
     section.setValue(
       section.value === "overview"

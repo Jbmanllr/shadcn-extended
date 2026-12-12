@@ -8,6 +8,8 @@ import {
   BUILDER_BREAKPOINTS,
   FRAMEWORK_OPTIONS,
   INITIAL_PROJECT,
+  SAMPLE_PROJECTS,
+  WORKSPACE_SECTIONS,
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
   edgeToSwipeDirection,
@@ -51,6 +53,8 @@ type HelperId =
   | "drilldown-hook"
   | "drilldown-body"
   | "selection"
+  | "projects"
+  | "split"
   | "menu-items"
   | "nav-items"
   | "bulk-rows"
@@ -596,55 +600,107 @@ function renderInlineContentLines(
     case "accordion":
       ctx.helpers.add("selection")
       uiP(ctx, "accordion", "Accordion", ". Content Item Trigger")
-      return splitBlock(`<Accordion {...section.accordion}>
-  <AccordionItem value="overview">
-    <AccordionTrigger>Overview</AccordionTrigger>
-    <AccordionContent>Project summary and status.</AccordionContent>
-  </AccordionItem>
-  <AccordionItem value="members">
-    <AccordionTrigger>Members</AccordionTrigger>
-    <AccordionContent>Active collaborators and roles.</AccordionContent>
-  </AccordionItem>
-</Accordion>`)
+      return splitBlock(`<div>
+  <Accordion {...section.accordion}>
+    {sections.map(([value, label, body]) => (
+      <AccordionItem key={value} value={value}>
+        <AccordionTrigger>{label}</AccordionTrigger>
+        <AccordionContent>{body}</AccordionContent>
+      </AccordionItem>
+    ))}
+  </Accordion>
+  <Button size="xs" variant="outline" onClick={advance}>Next section</Button>
+</div>`)
 
     case "tabs": {
       const o =
         content.orientation === "vertical" ? ' orientation="vertical"' : ""
       ctx.helpers.add("selection")
       uiP(ctx, "tabs", "Tabs", ". Content List Trigger")
-      return splitBlock(`<Tabs {...section.tabs}${o}>
-  <TabsList>
-    <TabsTrigger value="overview">Overview</TabsTrigger>
-    <TabsTrigger value="members">Members</TabsTrigger>
-  </TabsList>
-  <TabsContent value="overview">Project summary and status.</TabsContent>
-  <TabsContent value="members">Active collaborators and roles.</TabsContent>
-</Tabs>`)
+      return splitBlock(`<div>
+  <Tabs {...section.tabs}${o}>
+    <TabsList>
+      {sections.map(([value, label]) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
+    </TabsList>
+    {sections.map(([value, , body]) => <TabsContent key={value} value={value}>{body}</TabsContent>)}
+  </Tabs>
+  <Button size="xs" variant="outline" onClick={advance}>Next tab</Button>
+</div>`)
     }
 
     case "card-list":
-      uiP(ctx, "card", "Card", ". Description Footer Header Title")
-      return splitBlock(`<div className="grid gap-3">
-  <Card size="sm">
-    <CardHeader><CardTitle>Design System</CardTitle><CardDescription>3 active milestones</CardDescription></CardHeader>
-    <CardFooter>Updated 2m ago</CardFooter>
-  </Card>
-</div>`)
-
     case "data-table":
-      ui(ctx, "badge", "Badge")
-      return splitBlock(`<div className="overflow-x-auto rounded-lg border">
-  <table className="w-full text-left text-sm">
-    <thead><tr className="border-b bg-muted/40"><th className="px-3 py-2 font-medium">Project</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
-    <tbody><tr><td className="px-3 py-2">Design System</td><td className="px-3 py-2"><Badge variant="secondary">Active</Badge></td></tr></tbody>
-  </table>
-</div>`)
-
     case "split-workbench":
-      uiP(ctx, "card", "Card", ". Content Footer")
-      return splitBlock(`<div className="grid grid-cols-[220px_1fr] gap-4">
-  <Card size="sm"><CardContent className="p-3 text-sm">Sidebar list</CardContent></Card>
-  <Card size="sm"><CardContent className="p-3 text-sm">Detail workbench</CardContent><CardFooter>Updated 2m ago</CardFooter></Card>
+      ctx.helpers.add("projects")
+      ui(ctx, "button", "Button")
+      ui(ctx, "badge", "Badge")
+      if (content.id === "data-table") {
+        uiP(ctx, "table", "Table", ". Header Body Row Head Cell")
+        return splitBlock(`<Table>
+  <TableHeader>
+    <TableRow>{["Project","Owner","Status","Updated"].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow>
+  </TableHeader>
+  <TableBody>
+    {projects.map(project => (
+      <TableRow key={project.id} data-state={selectedProject === project.id ? "selected" : undefined}>
+        <TableCell>
+          <Button size="xs" variant="ghost" aria-pressed={selectedProject === project.id} onClick={() => selectProject(project.id)}>
+            {project.name}
+          </Button>
+        </TableCell>
+        <TableCell>{project.owner}</TableCell>
+        <TableCell><Badge variant="secondary">{project.status}</Badge></TableCell>
+        <TableCell>{project.updated}</TableCell>
+      </TableRow>
+    ))}
+  </TableBody>
+</Table>`)
+      }
+      uiP(ctx, "card", "Card", ". Description Footer Header Title")
+      if (content.id === "card-list") {
+        return splitBlock(`<div className="grid gap-3">
+  {projects.map(project => {
+    const selected = project.id === selectedProject
+    const action = selected ? "Selected" : "Select"
+    return (
+      <Card size="sm" key={project.id}>
+        <CardHeader>
+          <CardTitle>{project.name}</CardTitle>
+          <Badge variant={selected ? "default" : "secondary"}>{project.status}</Badge>
+          <CardDescription>{project.owner}</CardDescription>
+        </CardHeader>
+        <CardFooter className="justify-between">
+          Updated {project.updated}
+          <Button size="xs" variant={selected ? "secondary" : "ghost"} aria-label={action + " " + project.name}
+            aria-pressed={selected} onClick={() => selectProject(project.id)}>{action}</Button>
+        </CardFooter>
+      </Card>
+    )
+  })}
+</div>`)
+      }
+      ctx.helpers.add("split")
+      return splitBlock(`<div className="grid gap-4 sm:grid-cols-2">
+  <div className="flex flex-col gap-1">
+    {projects.map(project => (
+      <Button key={project.id} aria-pressed={selectedProject === project.id}
+        variant={selectedProject === project.id ? "secondary" : "ghost"} onClick={() => selectProject(project.id)}>
+        {project.name} <Badge>{project.status}</Badge>
+      </Button>
+    ))}
+  </div>
+  <Card size="sm">
+    <CardHeader>
+      <CardTitle>{activeProject.name}</CardTitle>
+      <CardDescription>Owned by {activeProject.owner} · Updated {activeProject.updated}</CardDescription>
+      <Badge variant="outline">{activeProject.status}</Badge>
+    </CardHeader>
+    <CardFooter>
+      <Button size="xs" variant="outline" onClick={() => setProjectSaves(n => n + 1)}>
+        {projectSaves ? "Saved (" + projectSaves + ")" : "Save changes"}
+      </Button>
+    </CardFooter>
+  </Card>
 </div>`)
 
     case "navbar":
@@ -1499,9 +1555,23 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     out.push(`  const overlay = ${expr}`)
   }
 
+  if (has("projects")) {
+    ctx.imports.add("react", "useState")
+    out.push(`  const projects = ${JSON.stringify(SAMPLE_PROJECTS)} as const
+  const [selectedProject, selectProject] = useState<string>(projects[0].id)`)
+    if (has("split"))
+      out.push(`  const activeProject = projects.find(item => item.id === selectedProject)!
+  const [projectSaves, setProjectSaves] = useState(0)`)
+  }
   if (has("selection")) {
     ctx.imports.add("@/hooks/use-adaptive-selection", "useAdaptiveSelection")
-    out.push('  const section = useAdaptiveSelection("overview")')
+    ui(ctx, "button", "Button")
+    out.push(`  const sections = ${JSON.stringify(WORKSPACE_SECTIONS)} as const
+  const section = useAdaptiveSelection<string>("overview")
+  const advance = () => {
+    const index = sections.findIndex(([value]) => value === section.value)
+    section.setValue(sections[(index + 1) % sections.length]![0])
+  }`)
   }
   if (has("drilldown-hook")) {
     ctx.imports.add("@/hooks/use-drilldown", "useDrilldown")

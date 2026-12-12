@@ -120,6 +120,7 @@ import {
 } from "@/hooks/use-adaptive-overlay"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
+  SAMPLE_PROJECTS,
   pairUsesDrilldown,
   type BuilderContentId,
   FRAMEWORK_OPTIONS,
@@ -133,7 +134,6 @@ import {
   FRAMEWORK_SELECT_ITEMS,
   getStagedSummaryForContent,
   renderPayloadContentBody,
-  SAMPLE_PROJECTS,
   StagedDraftBanner,
   STUDIO_TIME_ZONE,
   type StudioContentContext,
@@ -278,6 +278,10 @@ function StudioProjectView({
                 <Button
                   size="xs"
                   variant={selected ? "secondary" : "ghost"}
+                  aria-label={
+                    (selected ? "Selected " : "Select ") + project.name
+                  }
+                  aria-pressed={selected}
                   onClick={() => selectProject(project.id)}
                 >
                   {selected ? "Selected" : "Select"}
@@ -316,6 +320,7 @@ function StudioProjectView({
                         type="button"
                         size="xs"
                         variant={selected ? "secondary" : "ghost"}
+                        aria-pressed={selected}
                         onClick={() => selectProject(project.id)}
                       >
                         {selected ? (
@@ -358,6 +363,7 @@ function StudioProjectView({
                 type="button"
                 size="sm"
                 variant={selected ? "secondary" : "ghost"}
+                aria-pressed={selected}
                 onClick={() => selectProject(project.id)}
                 className="w-full justify-between"
               >
@@ -377,7 +383,9 @@ function StudioProjectView({
             body="Two-pane workbench sharing selected project across Card List and Data Table."
             action={
               <Button size="xs" variant="outline" onClick={save}>
-                Save changes
+                {ctx.state.savedCount
+                  ? `Saved (${ctx.state.savedCount})`
+                  : "Save changes"}
               </Button>
             }
           />

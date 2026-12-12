@@ -7,6 +7,48 @@ export const INITIAL_PROJECT = {
   projectRole: "Design Systems Lead",
 } as const
 
+export const WORKSPACE_SECTIONS = [
+  ["overview", "Overview", "Workspace settings, shared projects and access."],
+  [
+    "members",
+    "Members",
+    "Clara Moreau, Nadia Benali, and Liam Chen have maintain access.",
+  ],
+  ["billing", "Billing", "The workspace is on the free plan."],
+] as const
+
+export interface SampleProject {
+  readonly id: string
+  readonly name: string
+  readonly owner: string
+  readonly status: "Active" | "Review" | "Queued"
+  readonly updated: string
+}
+
+export const SAMPLE_PROJECTS: readonly SampleProject[] = [
+  {
+    id: "systheme-core",
+    name: "Systheme Core",
+    owner: "Clara Moreau",
+    status: "Active",
+    updated: "2m ago",
+  },
+  {
+    id: "docs-studio",
+    name: "Docs Studio",
+    owner: "Nadia Benali",
+    status: "Review",
+    updated: "18m ago",
+  },
+  {
+    id: "picker-engine",
+    name: "Temporal Pickers",
+    owner: "Liam Chen",
+    status: "Queued",
+    updated: "1h ago",
+  },
+] as const
+
 export const FRAMEWORK_OPTIONS: readonly string[] = [
   "React Router",
   "Next.js",
@@ -737,7 +779,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Stock Accordion synced via useAdaptiveSelection().",
     compatibleContainers: SECTION_COMPATIBLE,
-    installPackages: ["accordion"],
+    installPackages: ["accordion", "button"],
   },
   tabs: {
     ...INLINE_FIRST,
@@ -746,7 +788,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     description: "Stock Tabs with orientation synced via selection hook.",
     supportsTabsOrientation: true,
     compatibleContainers: SECTION_COMPATIBLE,
-    installPackages: ["tabs"],
+    installPackages: ["tabs", "button"],
   },
   "card-list": {
     ...INLINE_FIRST,
@@ -755,7 +797,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Stacked summary cards sharing selected project state.",
     compatibleContainers: [...SECTION_COMPATIBLE, "hover-card"],
-    installPackages: ["card", "badge"],
+    installPackages: ["card", "badge", "button"],
   },
   "data-table": {
     ...INLINE_FIRST,
@@ -764,7 +806,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Dense tabular grid sharing selected project state.",
     compatibleContainers: ["inline", "dialog", "sheet", "none"],
-    installPackages: ["badge"],
+    installPackages: ["table", "badge", "button"],
   },
   "split-workbench": {
     ...INLINE_FIRST,
@@ -773,7 +815,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Two-pane master/detail layout sharing selected project.",
     compatibleContainers: ["inline", "dialog", "none"],
-    installPackages: ["card", "badge"],
+    installPackages: ["card", "badge", "button"],
   },
   navbar: {
     ...INLINE_FIRST,

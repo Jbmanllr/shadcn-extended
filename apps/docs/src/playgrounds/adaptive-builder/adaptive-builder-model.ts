@@ -440,6 +440,7 @@ type MutableTiers = {
 interface TierAdjustment {
   readonly bp: Breakpoint
   readonly containerId: BuilderContainerId
+  readonly previousContainer: BuilderContainerId
   readonly contentId: BuilderContentId
 }
 
@@ -484,27 +485,12 @@ function formatContainerAdjustments(
   verb: "Adjusted" | "Pinned",
 ): string | null {
   if (adjustments.length === 0) return null
-  const first = adjustments[0]!
-  if (adjustments.length === 1) {
-    return `${verb} ${first.bp} Container to ${BUILDER_CONTAINER_BY_ID[first.containerId].shortLabel} for ${BUILDER_CONTENT_BY_ID[first.contentId].shortLabel}`
-  }
-  if (
-    adjustments.every(
-      (item) =>
-        item.containerId === first.containerId &&
-        item.contentId === first.contentId,
-    )
-  ) {
-    const bps = adjustments.map((item) => item.bp).join(", ")
-    return `${verb} ${bps} Containers to ${BUILDER_CONTAINER_BY_ID[first.containerId].shortLabel} for ${BUILDER_CONTENT_BY_ID[first.contentId].shortLabel}`
-  }
-  const details = adjustments
+  return adjustments
     .map(
-      (item) =>
-        `${item.bp} → ${BUILDER_CONTAINER_BY_ID[item.containerId].shortLabel}`,
+      ({ bp, previousContainer, contentId, containerId }) =>
+        `${BUILDER_CONTAINER_BY_ID[previousContainer].label} cannot display ${BUILDER_CONTENT_BY_ID[contentId].shortLabel}. ${verb} the ${bp} Container to ${BUILDER_CONTAINER_BY_ID[containerId].shortLabel}.`,
     )
-    .join(", ")
-  return `${verb} Containers (${details})`
+    .join(" ")
 }
 
 function repairIncompatibleTiers(
@@ -528,6 +514,7 @@ function repairIncompatibleTiers(
       adjustments.push({
         bp,
         containerId: replacementId,
+        previousContainer: tier.container.value.id,
         contentId: tier.content.value.id,
       })
       current = { ...config, tiers }
@@ -560,7 +547,7 @@ export function reconcileContainerEdit(
       const inherited = resolveBuilderCascade({ ...config, tiers })[bp].content
         .value
       notices.push(
-        `Reset ${bp} Content to inherit ${BUILDER_CONTENT_BY_ID[inherited.id].shortLabel} for ${BUILDER_CONTAINER_BY_ID[cleared.container.value.id].shortLabel}`,
+        `${BUILDER_CONTAINER_BY_ID[cleared.container.value.id].label} cannot display ${BUILDER_CONTENT_BY_ID[cleared.content.value.id].shortLabel}. The ${bp} Content now inherits ${BUILDER_CONTENT_BY_ID[inherited.id].shortLabel}.`,
       )
     }
     const { config: repaired, adjustments } = repairIncompatibleTiers(
@@ -572,7 +559,7 @@ export function reconcileContainerEdit(
     if (pinNotice !== null) notices.push(pinNotice)
     return {
       config: repaired,
-      notice: notices.length > 0 ? notices.join(" · ") : null,
+      notice: notices.length > 0 ? notices.join(" ") : null,
     }
   }
 
@@ -589,9 +576,8 @@ export function reconcileContainerEdit(
       content: createDefaultContent(targetContentId, targetBp),
     })
     resolvedContentId = targetContentId
-    const prefix = targetBp === "base" ? "" : `${targetBp} `
     notices.push(
-      `Switched ${prefix}Content to ${BUILDER_CONTENT_BY_ID[targetContentId].shortLabel} for ${BUILDER_CONTAINER_BY_ID[nextContainerId].label}`,
+      `${BUILDER_CONTAINER_BY_ID[nextContainerId].label} cannot display ${BUILDER_CONTENT_BY_ID[currentTier.content.value.id].shortLabel}. Switched ${targetBp} Content to ${BUILDER_CONTENT_BY_ID[targetContentId].shortLabel}.`,
     )
   }
 
@@ -614,7 +600,7 @@ export function reconcileContainerEdit(
   if (repairNotice !== null) notices.push(repairNotice)
   return {
     config: repaired,
-    notice: notices.length > 0 ? notices.join(" · ") : null,
+    notice: notices.length > 0 ? notices.join(" ") : null,
   }
 }
 
