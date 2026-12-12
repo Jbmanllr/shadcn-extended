@@ -303,32 +303,39 @@ const CVA_RE = /class-variance-authority\//
 const BASE_UI_INPUT_RE = /@base-ui\/react\/input\//
 
 describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate (T1)", () => {
-  it("bundles the standalone navigation overflow dropdown without Breadcrumb or mobile presentations", async () => {
-    const bundle = await bundleFixture(
-      `
+  it.each(["direct", "nested"])(
+    "bundles the standalone %s navigation overflow dropdown without Breadcrumb or mobile presentations",
+    async (variant) => {
+      const nested = variant === "nested"
+      const bundle = await bundleFixture(
+        `
       import { NavigationMenu } from "@/components/ui/navigation-menu"
-      import { NavigationMenuOverflowList } from "@/components/ui/navigation-menu-overflow-list"
-      import { NavLink } from "@/components/ui/nav-entries"
+      import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "@/components/ui/navigation-menu-overflow-list"
+      import { NavLink, NavSection } from "@/components/ui/nav-entries"
       export function App() {
-        return <NavigationMenu className="min-w-0 max-w-none"><NavigationMenuOverflowList>
+        ${nested ? "const navigation = useNavigationMenuOverflow()" : ""}
+        return <NavigationMenu ${nested ? "{...navigation.root}" : ""} className="min-w-0 max-w-none"><NavigationMenuOverflowList ${nested ? "{...navigation.list}" : ""}>
+          ${nested ? '<NavSection value="products" title="Products"><NavSection value="tools" title="Tools"><NavLink href="/sdk">SDK</NavLink></NavSection></NavSection>' : ""}
           <NavLink href="/home">Home</NavLink>
           <NavLink href="/docs">Docs</NavLink>
         </NavigationMenuOverflowList></NavigationMenu>
       }
     `,
-      { multiChunk: true },
-    )
-    expect(bundle.exports).toContain("App")
-    expect(bundle.code).toContain("navigation-menu-link")
-    expect(bundle.code).toContain("dropdown-menu-item")
-    expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
-    expect(
-      retainedPaths(
-        bundle,
-        /\/(?:breadcrumb|accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
-      ),
-    ).toEqual([])
-  })
+        { multiChunk: true },
+      )
+      if (nested) expect(bundle.code).toContain("dropdown-menu-sub-trigger")
+      expect(bundle.exports).toContain("App")
+      expect(bundle.code).toContain("navigation-menu-link")
+      expect(bundle.code).toContain("dropdown-menu-item")
+      expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+      expect(
+        retainedPaths(
+          bundle,
+          /\/(?:breadcrumb|accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
+        ),
+      ).toEqual([])
+    },
+  )
 
   it.each(["direct", "nested"])(
     "installs no mobile runtime in the standalone %s navigation bundle",

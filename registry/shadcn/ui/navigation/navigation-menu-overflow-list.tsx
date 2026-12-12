@@ -1,9 +1,35 @@
 "use client"
 
-import { isValidElement, type ComponentProps, type ReactNode } from "react"
-import { cn } from "cn"
-import { NavLink, type NavLinkProps } from "@/components/ui/nav-entries"
 import {
+  useState,
+  useCallback,
+  useRef,
+  Fragment,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
+import { cn } from "cn"
+import {
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  NativeNavSessionContext,
+  NavLink,
+  NavSection,
+  type NavSectionProps,
+  type NavLinkProps,
+} from "@/components/ui/nav-entries"
+import {
+  type NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuTrigger,
   NavigationMenuLink,
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
@@ -11,6 +37,8 @@ import {
   overflowChildren,
   overflowLink,
   useOverflowList,
+  type OverflowHandoff,
+  type OverflowEntry,
   type OverflowListProps,
 } from "@/components/ui/overflow-list"
 import { useMergedRefs } from "@/lib/react-utils"
@@ -36,7 +64,7 @@ function iconProbe(
 
 // Never run a router or mount a second icon component for sizing. Use
 // the stock link's classes with only label text and empty icon boxes.
-function linkProbe({ children, className, style, active }: NavLinkProps) {
+function labelProbe(children: ReactNode) {
   const parts: ReactNode[] = []
   for (const part of overflowChildren(children)) {
     if (
@@ -57,6 +85,12 @@ function linkProbe({ children, className, style, active }: NavLinkProps) {
       return null
     }
   }
+  return parts
+}
+
+function linkProbe({ children, className, style, active }: NavLinkProps) {
+  const parts = labelProbe(children)
+  if (!parts) return null
   return (
     <NavigationMenuLink
       className={className}
@@ -73,21 +107,272 @@ function linkProbe({ children, className, style, active }: NavLinkProps) {
   )
 }
 
-function navigationEntry(child: ReactNode) {
-  if (!isValidElement<NavLinkProps>(child)) return null
-  const type = child.type
-  if (
-    type !== NavLink &&
-    !(typeof type === "function" && "native" in type && type.native === NavLink)
+function sectionEntry(
+  {
+    title,
+    value,
+    children,
+    description,
+    className,
+    contentClassName,
+  }: NavSectionProps,
+  child: ReactElement<NavSectionProps>,
+  path: readonly string[],
+  session?: SectionSession,
+): OverflowEntry | null {
+  const label = labelProbe(title)
+  const branch = [...path, value]
+  const entries = overflowChildren(children).map((node) =>
+    navigationEntry(node, branch, session),
   )
-    return null
-  const link = child.props
-  const probe = linkProbe(link)
-  return probe && overflowLink({ row: child, item: child, link, probe })
+  const nested = entries.filter((entry) => entry !== null)
+  if (!label || !nested.length || entries.length !== nested.length) return null
+  const key = sectionKey(value)
+  const item = cloneElement(
+    child,
+    { key },
+    nested.map((entry) => entry.item),
+  )
+  const active = nested.some((entry) => entry.active)
+  const menu = (
+    <>
+      {description != null && (
+        <p className="px-2 text-xs text-muted-foreground">{description}</p>
+      )}
+      {nested.map((entry) => (
+        <Fragment key={entry.key}>{entry.menu}</Fragment>
+      ))}
+    </>
+  )
+  return {
+    key,
+    row: (
+      <NativeNavSessionContext value={session?.native ?? null}>
+        {item}
+      </NativeNavSessionContext>
+    ),
+    item,
+    active,
+    probe: (
+      <NavigationMenuItem className={className} render={<span />}>
+        <NavigationMenuTrigger
+          render={({ className, children }) => (
+            <span className={cn(className, "transition-none")}>{children}</span>
+          )}
+        >
+          {label}
+        </NavigationMenuTrigger>
+      </NavigationMenuItem>
+    ),
+    menu: path.length ? (
+      <DropdownMenuGroup data-section={value} className={className}>
+        <DropdownMenuLabel>{title}</DropdownMenuLabel>
+        {menu}
+      </DropdownMenuGroup>
+    ) : (
+      <DropdownMenuSub {...session?.sub(key)}>
+        <DropdownMenuSubTrigger
+          data-adaptive-focus={key}
+          data-active={active ? "" : undefined}
+          className="data-active:bg-muted"
+        >
+          {title}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent
+          ref={session?.region}
+          className={contentClassName}
+        >
+          {menu}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ),
+  }
 }
 
+function navigationEntry(
+  child: ReactNode,
+  path: readonly string[],
+  session?: SectionSession,
+): OverflowEntry | null {
+  if (!isValidElement(child)) return null
+  const type = child.type
+  const native =
+    typeof type === "function" && "native" in type ? type.native : type
+  if (native === NavSection) {
+    const section = child as ReactElement<NavSectionProps>
+    return sectionEntry(section.props, section, path, session)
+  }
+  if (native !== NavLink) return null
+  const link = child.props as NavLinkProps
+  const probe = path.length ? null : linkProbe(link)
+  if (!path.length && !probe) return null
+  return overflowLink({ row: child, item: child, link, probe, path })
+}
+
+type NativeRoot = ComponentProps<typeof NavigationMenu>
+type ChangeDetails = Parameters<NonNullable<NativeRoot["onValueChange"]>>[1]
+
+export interface NavigationMenuOverflowOptions {
+  readonly value?: string | null
+  readonly defaultValue?: string | null
+  readonly onValueChange?: (
+    value: string | null,
+    details: ChangeDetails,
+  ) => void
+  readonly overlay?: OverflowListProps["overlay"]
+}
+
+function sectionKey(value: string) {
+  return "section:" + value
+}
+
+export function useNavigationMenuOverflow({
+  value: controlled,
+  defaultValue = null,
+  onValueChange,
+  overlay,
+}: NavigationMenuOverflowOptions = {}) {
+  const [uncontrolled, setValue] = useState(defaultValue)
+  const value = controlled === undefined ? uncontrolled : controlled
+  const actionsRef =
+    useRef<NonNullable<NativeRoot["actionsRef"]>["current"]>(null)
+  const [submenu, setSubmenu] = useState<string | null>(null)
+  const [preview, setPreview] = useState(false)
+  const confirmIntent = () => setPreview(false)
+  type Destination = { key: string; parents: string[] }
+  const openedAt = useRef(0)
+  const moving = useRef(false)
+  const focused = useRef<Destination | null>(null)
+  const arriving = useRef<Destination | null>(null)
+  const region = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !arriving.current) return
+    const destination = arriving.current
+    requestAnimationFrame(() => {
+      if (!node.isConnected || arriving.current !== destination) return
+      arriving.current = null
+      const target = node.querySelector<HTMLElement>(
+        '[data-adaptive-focus="' + CSS.escape(destination.key) + '"]',
+      )
+      if (target) {
+        target.focus()
+        return
+      }
+      for (const section of destination.parents) {
+        const parent = node.querySelector<HTMLElement>(
+          '[data-section="' + CSS.escape(section) + '"] a[href]',
+        )
+        if (parent) {
+          parent.focus()
+          return
+        }
+      }
+      node.querySelector<HTMLElement>("a[href]")?.focus()
+    })
+  }, [])
+  const root = {
+    value,
+    actionsRef,
+    onValueChange(next: string | null, details: ChangeDetails) {
+      // Base UI delays hover requests. A mouseleave queued before a newer
+      // keyboard or pointer activation belongs to the previous visit.
+      if (
+        details.reason === "trigger-hover" &&
+        details.event.timeStamp < openedAt.current
+      ) {
+        details.cancel()
+        return
+      }
+      onValueChange?.(next, details)
+      if (details.isCanceled) return
+      // An explicit dismissal after a declined resize closes the visit.
+      // Only an accepted transfer should open the arriving panel.
+      moving.current = next === null && details.reason === "imperative-action"
+      if (next !== null) {
+        openedAt.current = details.event.timeStamp
+        setPreview(details.reason === "trigger-hover")
+        focused.current = null
+      }
+      if (controlled === undefined) setValue(next)
+    },
+    onFocusCapture(event: React.FocusEvent<HTMLElement>) {
+      const key = event.target.dataset.adaptiveFocus
+      if (key && event.target.matches("a")) {
+        const parents: string[] = []
+        for (
+          let ancestor = event.target.parentElement;
+          ancestor;
+          ancestor = ancestor.parentElement
+        ) {
+          if (ancestor.dataset.section) parents.push(ancestor.dataset.section)
+        }
+        focused.current = { key, parents }
+        confirmIntent()
+      }
+    },
+  }
+  const handoff: OverflowHandoff = {
+    rowKey: value === null ? null : sectionKey(value),
+    panelKey: submenu,
+    preview,
+    closeRow: () => actionsRef.current?.close(),
+    follow(key, node, destination) {
+      if (preview || node.tagName !== "BUTTON") return
+      if (destination === "panel" && !moving.current) return
+      arriving.current = focused.current
+      setSubmenu(destination === "panel" ? key : null)
+      node.click()
+    },
+  }
+  const session = {
+    handoff,
+    native: {
+      section: value,
+      region,
+      overlay: {
+        open: value !== null,
+        trigger: { ref: null },
+        hoverCardContent: {
+          ref: null,
+          onPointerDownCapture: confirmIntent,
+          onKeyDownCapture: confirmIntent,
+          onClickCapture: confirmIntent,
+        },
+        isHoverPreview: preview,
+        confirmIntent,
+      },
+    },
+    sub(key: string) {
+      return {
+        open: submenu === key,
+        onOpenChange(
+          open: boolean,
+          details: Parameters<
+            NonNullable<ComponentProps<typeof DropdownMenuSub>["onOpenChange"]>
+          >[1],
+        ) {
+          if (open) {
+            setPreview(details.reason === "trigger-hover")
+            focused.current = null
+          }
+          setSubmenu((previous) =>
+            open ? key : previous === key ? null : previous,
+          )
+        },
+      }
+    },
+    region,
+  }
+  return { root, list: { session, overlay } }
+}
+
+type SectionSession = ReturnType<
+  typeof useNavigationMenuOverflow
+>["list"]["session"]
+
 export interface NavigationMenuOverflowListProps
-  extends OverflowListProps, ComponentProps<"ul"> {}
+  extends OverflowListProps, ComponentProps<"ul"> {
+  readonly session?: SectionSession
+}
 
 export function NavigationMenuOverflowList({
   children,
@@ -101,10 +386,14 @@ export function NavigationMenuOverflowList({
   onOpenChangeComplete,
   overlay,
   overflow,
+  session,
   ...props
 }: NavigationMenuOverflowListProps) {
   const list = useOverflowList<HTMLUListElement>({
-    entries: overflowChildren(children).map(navigationEntry),
+    entries: overflowChildren(children).map((child) =>
+      navigationEntry(child, [], session),
+    ),
+    handoff: session?.handoff,
     fallback: children,
     className,
     policy: suffix,

@@ -2,10 +2,11 @@
   "name": "navigation-menu-overflow-list",
   "type": "registry:ui",
   "title": "Navigation Menu Overflow List",
-  "description": "Keep the leading NavigationMenu links that fit and move the rest into one dropdown as the available width changes.",
+  "description": "Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.",
   "dependencies": ["cn"],
   "registryDependencies": [
     "navigation-menu",
+    "dropdown-menu",
     "Jbmanllr/shadcn-extended/nav-entries",
     "Jbmanllr/shadcn-extended/overflow-list",
     "Jbmanllr/shadcn-extended/react-utils"

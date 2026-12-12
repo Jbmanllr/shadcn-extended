@@ -176,7 +176,22 @@ export function overflowChildren(children: ReactNode): ReactNode[] {
   return [children]
 }
 
+// Sections can be open in a separate portal. The host owns their path and
+// intent, while the list still owns both anchor lifetimes and focus timing.
+export interface OverflowHandoff {
+  readonly rowKey: string | null
+  readonly panelKey: string | null
+  readonly preview: boolean
+  readonly closeRow: () => void
+  readonly follow: (
+    key: string,
+    node: HTMLElement,
+    destination: "row" | "panel",
+  ) => void
+}
+
 interface ListOptions extends OverflowListProps {
+  handoff?: OverflowHandoff
   entries: (OverflowEntry | null)[]
   fallback?: ReactNode
   className?: string | undefined
@@ -201,7 +216,8 @@ function useOverflowSession({
   open: controlled,
   onOpenChange,
   onOpenChangeComplete,
-}: OverflowListProps) {
+  handoff,
+}: OverflowListProps & Pick<ListOptions, "handoff">) {
   const [layout, setLayout] = useState(SCROLLABLE_OVERFLOW)
   const hasTrigger = layout.start !== layout.end
   const [uncontrolled, setOpen] = useState(false)
@@ -222,19 +238,26 @@ function useOverflowSession({
       onOpenChangeComplete?.(next)
     },
   }
-  useBarRetractionLock(hasTrigger && (overlay?.isSwapActive ?? mounted))
+
+  // Keep the same Retraction Lock while waiting for one host to close and
+  // the other host to register its new trigger in the stock arrow sequence.
+  const [following, setFollowing] = useState<string | null>(null)
+  useBarRetractionLock(
+    !!following ||
+      !!handoff?.rowKey ||
+      (hasTrigger && (overlay?.isSwapActive ?? mounted)),
+  )
+  const shared = { layout, setLayout, following, setFollowing }
   if (overlay)
     return {
-      layout,
-      setLayout,
+      ...shared,
       root: { ...overlay.root, modal: overlay.modal === true },
       open: overlay.open,
       mounted: hasTrigger && overlay.isSwapActive,
       close: overlay.close,
     }
   return {
-    layout,
-    setLayout,
+    ...shared,
     root,
     open,
     mounted,
@@ -248,18 +271,27 @@ function useOverflowFocus(
   target: OverflowLayout,
   session: ReturnType<typeof useOverflowSession>,
   overlay?: OverflowOverlay,
+  handoff?: OverflowHandoff,
 ) {
-  const { layout, setLayout } = session
+  const { layout, setLayout, following, setFollowing } = session
   const localButton = useRef<HTMLButtonElement>(null)
   const localContent = useRef<HTMLDivElement>(null)
   const button = overlay?.triggerRef ?? localButton
   const content = overlay?.contentRef ?? localContent
   const pending = useRef<{ target: OverflowLayout; key: string } | null>(null)
+  const closingRow = useRef<string | null>(null)
   const displaced = useRef<string | null>(null)
-  const restore = useRef<"trigger" | { key: string } | null>(null)
+  const restore = useRef<
+    "trigger" | { key: string; destination?: "row" | "panel" } | null
+  >(null)
   useLayoutEffect(() => {
     const list = row.current!
-    if (layout === target && !restore.current) return
+    if (layout === target && !restore.current) {
+      if (closingRow.current || pending.current) setFollowing(null)
+      closingRow.current = null
+      pending.current = null
+      return
+    }
     const controls = Array.from(
       list.querySelectorAll<HTMLElement>("a[href],button"),
     ).filter((node) => node !== button.current)
@@ -268,19 +300,23 @@ function useOverflowFocus(
     if (focus) {
       restore.current = null
       const node =
-        focus === "trigger"
+        focus === "trigger" || focus.destination === "panel"
           ? button.current
           : controls[visible.findIndex((e) => e.key === focus.key)]
       // Composite items register in layout effects. Wait for their indexes
       // before focusing a newly mounted link or trigger.
       const previous = list.ownerDocument.activeElement
       queueMicrotask(() => {
+        setFollowing(null)
         // Drawer can restore its own trigger in the preceding microtask.
         // Continue that return to the row link, but respect unrelated focus.
         const active = list.ownerDocument.activeElement
         const returned =
           overlay && focus !== "trigger" && active === button.current
-        if (node?.isConnected && (active === previous || returned)) node.focus()
+        if (!node?.isConnected || (active !== previous && !returned)) return
+        node.focus()
+        if (focus !== "trigger" && focus.destination)
+          handoff?.follow(focus.key, node, focus.destination)
       })
     }
     if (layout === target) return
@@ -289,9 +325,22 @@ function useOverflowFocus(
     const moved =
       entry && inPanel(target, entries.indexOf(entry)) ? entry : null
     const restored = rowEntries(entries, target)
-    const panelKey = content.current?.contains(active)
-      ? active?.getAttribute("data-adaptive-focus")
-      : null
+    const leaving = visible.find(
+      (e) => e.key === handoff?.rowKey && !restored.includes(e),
+    )
+    if (leaving && handoff) {
+      if (closingRow.current !== leaving.key) {
+        closingRow.current = leaving.key
+        if (!handoff.preview) setFollowing(leaving.key)
+        handoff.closeRow()
+      }
+      return
+    }
+    const panelKey =
+      handoff?.panelKey ??
+      (content.current?.contains(active)
+        ? active?.getAttribute("data-adaptive-focus")
+        : null)
     const returning = restored.find((e) => e.key === panelKey)
     const removeTrigger = target.start === target.end
     // Keep the entire old range through a dismissal request, a veto, and
@@ -312,6 +361,12 @@ function useOverflowFocus(
           target,
           key: (returning ?? entries[layout.start]).key,
         }
+        if (
+          returning &&
+          handoff?.panelKey === returning.key &&
+          !handoff.preview
+        )
+          setFollowing(returning.key)
         session.close()
       }
       return
@@ -323,8 +378,20 @@ function useOverflowFocus(
           restored[layout.start])
         : null
     pending.current = null
-    if (accepted) {
-      restore.current = accepted
+    const closed = closingRow.current
+    closingRow.current = null
+    if (
+      closed &&
+      closed === following &&
+      !handoff?.rowKey &&
+      !restored.some((e) => e.key === closed)
+    ) {
+      restore.current = { key: closed, destination: "panel" }
+    } else if (accepted) {
+      restore.current =
+        accepted.key === following
+          ? { key: accepted.key, destination: "row" }
+          : accepted
     } else if (moved) {
       displaced.current = moved.key
       restore.current = "trigger"
@@ -333,6 +400,7 @@ function useOverflowFocus(
         restored.find((e) => e.key === displaced.current) ??
         (target.start === target.end ? restored[layout.start] : null)
     }
+    if (!restore.current) setFollowing(null)
     setLayout(target)
   }, [
     row,
@@ -344,6 +412,9 @@ function useOverflowFocus(
     session,
     setLayout,
     overlay,
+    following,
+    setFollowing,
+    handoff,
   ])
   return {
     layout,
@@ -426,6 +497,7 @@ export function useOverflowList<T extends HTMLElement>({
     next,
     session,
     options.overlay,
+    options.handoff,
   )
   const { start, end } = layout
   const hidden = entries.slice(start, end)

@@ -31,7 +31,7 @@
 - [Menu List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/menu-list.mdx): Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers. (`menu-list`)
 - [Nav Entries](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-entries.mdx): Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation. (`nav-entries`)
 - [Nav List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-list.mdx): Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>. (`nav-list`)
-- [Navigation Menu Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navigation-menu-overflow-list.mdx): Keep the leading NavigationMenu links that fit and move the rest into one dropdown as the available width changes. (`navigation-menu-overflow-list`)
+- [Navigation Menu Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navigation-menu-overflow-list.mdx): Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes. (`navigation-menu-overflow-list`)
 
 ## Tier 2 Component Documentation
 
@@ -60,7 +60,7 @@
 - `menu-list`: Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.
 - `nav-entries`: Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.
 - `nav-list`: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.
-- `navigation-menu-overflow-list`: Keep the leading NavigationMenu links that fit and move the rest into one dropdown as the available width changes.
+- `navigation-menu-overflow-list`: Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.
 
 ### Public Hooks (`registry:hook`)
 

@@ -1,6 +1,6 @@
 ---
 title: Navigation Menu Overflow List
-description: Keep the leading links that fit in a NavigationMenu and put the rest in one dropdown as the header changes width.
+description: Keep the leading links and sections that fit in a NavigationMenu and put the rest in one dropdown as the header changes width.
 component: navigation-menu-overflow-list
 related:
   - nav-entries
@@ -58,6 +58,50 @@ Use plain text and optional SVG icons for labels. Mark decorative icon component
 
 Before hydration the whole row scrolls horizontally. The same fallback keeps all links reachable if the button cannot fit or a wrapper, custom label or arbitrary panel has no supported dropdown representation. Unsupported content warns once in development. Grouping resumes when the list can fit again.
 
+## Nested sections
+
+Replace a section's stock item, trigger and panel with one `NavSection`. Give each section a unique `value`. A section takes one place in the row, whatever its depth. In the dropdown, Products opens a submenu and Tools labels a group within it. Keep forms, custom grids and other mega-menu content in stock panels. The whole row stays scrollable if a section contains an unsupported entry.
+
+Use `useNavigationMenuOverflow` above both panels to keep an open section and focused destination when the row changes width. A row of direct links needs only the list.
+
+```tsx
+"use client"
+
+import { NavLink, NavSection } from "@/components/ui/nav-entries"
+import { NavigationMenu } from "@/components/ui/navigation-menu"
+import {
+  NavigationMenuOverflowList,
+  useNavigationMenuOverflow,
+} from "@/components/ui/navigation-menu-overflow-list"
+
+export function ProductsMenu() {
+  const navigation = useNavigationMenuOverflow()
+  return (
+    <NavigationMenu
+      {...navigation.root}
+      className="min-w-0 max-w-none"
+      aria-label="Products and services"
+    >
+      <NavigationMenuOverflowList {...navigation.list}>
+        <NavLink href="/">Home</NavLink>
+        <NavSection value="products" title="Products">
+          <NavLink href="/products">Overview</NavLink>
+          <NavSection value="tools" title="Tools">
+            <NavLink href="/sdk" active>
+              SDK
+            </NavLink>
+            <NavLink href="/api">API</NavLink>
+          </NavSection>
+        </NavSection>
+        <NavLink href="/pricing">Pricing</NavLink>
+      </NavigationMenuOverflowList>
+    </NavigationMenu>
+  )
+}
+```
+
+Open Products and focus SDK. When Products moves, focus follows SDK in either direction. A hover preview closes on a move unless you click, activate the trigger with the keyboard or interact inside the panel. If the destination disappears, the list looks for a link in its nearest surviving section.
+
 ## API Reference
 
 ### `NavigationMenuOverflowList`
@@ -71,9 +115,18 @@ Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `
 
 The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
 
+### `useNavigationMenuOverflow(options)`
+
+Pass `value` and `onValueChange` to control the stock root, or `defaultValue` for the initial section. The hook returns `root` and `list` bindings. Each uses the current section until its owner accepts a close request. Pass an existing `useAdaptiveOverlay` controller as `overlay` when you supply an adaptive overflow panel.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
+  name="NavigationMenuOverflowOptions"
+/>
+
 ## Accessibility & Keyboard Interactions
 
-Give each navigation landmark and button a distinct name. Use the horizontal arrows in the reading direction to reach the button. Enter opens the dropdown, Up and Down move between links and Escape returns to the button. A hidden active route highlights the button while only the link carries `aria-current="page"`.
+Give each navigation landmark and button a distinct name. Use the horizontal arrows in the reading direction to reach the button. Enter opens the dropdown, Up and Down move between links and Escape returns to the button. Use the forward arrow to open a submenu. The back arrow or Escape returns to its parent item. A hidden active route highlights the button while only the link carries `aria-current="page"`.
 
 When a focused link moves into a closed dropdown, focus goes to the button. If the link fits again while the button still has focus, focus returns to that link. Modified clicks, new tabs and cancelled clicks leave the dropdown open.
 
