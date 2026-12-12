@@ -7,6 +7,8 @@ export interface OverflowCounts {
   phase?: "initial" | "visible" | "hidden" | "global"
   observers?: number
   remaining?: number
+  spacing?: number
+  spacingChanged?: boolean
   boxes?: ReadonlyMap<unknown, number>
   styles?: ReadonlyMap<unknown, number>
   affectedBoxes?: ReadonlySet<unknown>
@@ -24,7 +26,7 @@ export interface OverflowSample extends Pick<
 > {
   list: string
   update: string
-  operations: string[]
+  operations: Record<string, number>
 }
 
 export function checkOverflow(
@@ -33,7 +35,7 @@ export function checkOverflow(
   counts: OverflowCounts,
 ) {
   const results: string[] = []
-  const operations = new Set<string>()
+  const operations: Record<string, number> = {}
   function check(
     operation: string,
     measured: number | undefined,
@@ -44,12 +46,19 @@ export function checkOverflow(
     if (!Number.isSafeInteger(measured) || measured < 0 || measured > limit) {
       throw new Error(`${list} / ${update} / ${result}`)
     }
-    operations.add(operation)
+    operations[operation] = Math.max(operations[operation] ?? 0, measured)
     results.push(result)
   }
 
   check("OV1 observers", counts.observers, overflowLimits.OV1)
   check("OV1 remaining", counts.remaining, 0)
+  if (counts.widthOnly) check("OV4 spacing", counts.spacing, overflowLimits.OV4)
+  else
+    check(
+      "OV2 spacing",
+      counts.spacing,
+      counts.affectedBoxes && !counts.spacingChanged ? 0 : overflowLimits.OV2,
+    )
   for (const [operation, reads, affected, limit, widthOperation] of [
     [
       "OV2 boxes",
@@ -89,7 +98,7 @@ export function checkOverflow(
       update,
       phase: counts.phase,
       widthOnly: counts.widthOnly,
-      operations: [...operations],
+      operations,
     })
   }
   console.info(`${list} / ${update} / ${results.join(", ")}`)

@@ -32,7 +32,7 @@ import {
   withHydratedRoot,
 } from "../../setup/browser-helpers"
 import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads } from "../../setup/overflow-reads"
+import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -331,6 +331,7 @@ it("hydrates the complete scrollable trail with default separators, a single cur
     },
     {
       beforeHydrate() {
+        expect(reads.counts(row())).toEqual(unmeasured)
         expect(visible()).toEqual([...path, "Settings"])
         expect(
           row().querySelectorAll('[data-slot="breadcrumb-separator"] svg'),

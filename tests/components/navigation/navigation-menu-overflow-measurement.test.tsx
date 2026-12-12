@@ -44,7 +44,7 @@ import {
   tapOverflowTrigger,
 } from "../../setup/browser-helpers"
 import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads } from "../../setup/overflow-reads"
+import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
 
 const names = ["Home", "Products", "Docs", "Plans"]
 const host = "NavigationMenu"
@@ -329,6 +329,7 @@ it("hydrates all links without warnings, falls back once for an opaque wrapper a
     },
     {
       beforeHydrate() {
+        expect(reads.counts(row())).toEqual(unmeasured)
         expect(visible()).toEqual(names)
         expect(getComputedStyle(row()).overflowX).toBe("auto")
         expect(reads.counts(row()).observers).toBe(0)

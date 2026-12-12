@@ -9,7 +9,7 @@ import {
 } from "@/lib/overflow-measurement"
 import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
 import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads } from "../../setup/overflow-reads"
+import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
 import { nextFrames, withHydratedRoot } from "../../setup/browser-helpers"
 
 const suffix: OverflowPolicy = function* (count) {
@@ -202,10 +202,12 @@ describe("Core overflow measurement", () => {
         const count = document.getElementById("count-only")!
         expect(count.textContent).toBe("3")
         expect(reads.counts(count).observers).toBe(0)
+        expect(reads.counts(count)).toEqual(unmeasured)
       },
       {
         beforeHydrate() {
           const row = document.getElementById("hydrate")!
+          expect(reads.counts(row)).toEqual(unmeasured)
           expect(visible(row)).toEqual(["Home", "Docs", "API"])
           expect(row.style.overflowX).toBe("auto")
           expect(reads.counts(row).observers).toBe(0)
@@ -237,6 +239,7 @@ describe("Core overflow measurement", () => {
         affectedBoxes: new Set(
           affected.map((key) => row.querySelector(`[data-size="${key}"]`)),
         ),
+        spacingChanged: update === "gap",
         affectedStyles: new Set(update === "gap" ? [row] : []),
       })
       expect(counts.boxes.size).toBe(affected.length)

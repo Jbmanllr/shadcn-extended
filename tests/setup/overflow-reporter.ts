@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto"
-import { appendFileSync, globSync } from "node:fs"
+import { appendFileSync, globSync, readFileSync } from "node:fs"
 import type { Reporter, TestModule } from "vitest/node"
 
 import type { OverflowSample } from "./overflow-budget"
 import { installedHosts, publicHosts } from "../../scripts/quality/hosts.ts"
+import { counters } from "../../scripts/quality/register.ts"
 
 interface Case {
   file: string
@@ -13,17 +14,22 @@ interface Case {
 function observations(
   samples: OverflowSample[],
   widthChecks: string[],
+  maxima: Map<string, number>,
   host?: string,
 ) {
   const observed = new Set<string>()
   const sequence = new Set<string>()
   for (const { list, operations, phase, widthOnly, update } of samples) {
     if (host && list !== host) continue
-    for (const operation of operations) observed.add(operation)
-    if (phase && operations.includes("OV2 boxes")) observed.add(phase)
+    for (const [operation, count] of Object.entries(operations)) {
+      observed.add(operation)
+      const id = operation.split(" ")[0]
+      maxima.set(id, Math.max(maxima.get(id) ?? 0, count))
+    }
+    if (phase && Object.hasOwn(operations, "OV2 boxes")) observed.add(phase)
     if (
       widthOnly &&
-      widthChecks.every((operation) => operations.includes(operation))
+      widthChecks.every((operation) => Object.hasOwn(operations, operation))
     )
       sequence.add(update)
     else sequence.clear()
@@ -37,6 +43,7 @@ export function verifyOverflowCases(
   collected: Case[],
   executed: (Case & { state: string; samples?: OverflowSample[] })[],
   operations = new Map<string, string[]>(),
+  run?: { engine: string; register: string },
 ) {
   for (const [file, prefix] of required) {
     if (
@@ -61,6 +68,7 @@ export function verifyOverflowCases(
       matched.set(test.file, cases)
     }
   }
+  const rows = counters(run?.register ?? "")
   for (const [file, expected] of operations) {
     const host = [...publicHosts.values()].find(
       (name) => required.get(file) === name + " overflow measurement",
@@ -68,9 +76,10 @@ export function verifyOverflowCases(
     const widthChecks = expected.filter((operation) =>
       /^OV[45] /.test(operation),
     )
+    const maxima = new Map<string, number>()
     const observed = new Set(
       (matched.get(file) ?? []).flatMap((samples) => [
-        ...observations(samples, widthChecks, host),
+        ...observations(samples, widthChecks, maxima, host),
       ]),
     )
     const checks = [...expected]
@@ -82,6 +91,17 @@ export function verifyOverflowCases(
       throw new Error(
         `${file} ${host ?? "Core"} missing measurements: ${missing.join(", ")}`,
       )
+    if (host && run) {
+      for (const [id, measured] of maxima) {
+        const row = rows.find((row) => row.id === id)
+        const result =
+          run.engine + " " + host + " " + id + " measured " + measured
+        const recorded = row?.recorded?.get(host)
+        if (!row || (row.enforced && recorded !== measured))
+          throw new Error(result + ", recorded " + (recorded ?? "missing"))
+        console.info(result + ", recorded " + (recorded ?? "pending"))
+      }
+    }
   }
   return ids
 }
@@ -116,8 +136,10 @@ function requiredCases(unit: boolean) {
             "OV1 observers",
             "OV1 remaining",
             "OV2 boxes",
+            "OV2 spacing",
             "OV3 styles",
             "OV4 geometry",
+            "OV4 spacing",
             "OV4 style",
           ],
     )
@@ -126,7 +148,13 @@ function requiredCases(unit: boolean) {
     `${dir}/navigation/overflow-measurement.test.${unit ? "ts" : "tsx"}`,
     "Core",
   )
-  for (const [slug, name] of installedHosts()) {
+  const hosts = installedHosts()
+  if (!unit && hosts.size === publicHosts.size)
+    required.set(
+      `${dir}/navigation/header-overflow-measurement.test.tsx`,
+      "Header overflow measurement",
+    )
+  for (const [slug, name] of hosts) {
     const path = `${dir}/navigation/${slug}-overflow-measurement.test.`
     requireCounters(
       files.find((file) => file.startsWith(path)) ?? path + "tsx",
@@ -175,6 +203,7 @@ export function overflowReporter(): Reporter {
         collected,
         modules.flatMap(cases),
         operations,
+        { engine, register: readFileSync("docs/testing.md", "utf8") },
       )
       for (const id of ids)
         console.info(`[${engine}] collected and passed ${id}`)

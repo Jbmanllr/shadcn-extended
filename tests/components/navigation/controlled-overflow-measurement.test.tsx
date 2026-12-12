@@ -84,3 +84,35 @@ it("attributes reads before a link moves and detects an observer reused after di
   }
   expect(reads.remaining(row)).toBe(0)
 })
+
+it("counts a duplicate gap delivery separately from the row allocation and entry boxes", async () => {
+  const row = document.createElement("div")
+  const probes = document.createElement("div")
+  probes.inert = true
+  const gap = document.createElement("div")
+  probes.append(gap)
+  row.append(probes)
+  document.body.append(row)
+  const reads = trackOverflowReads()
+  try {
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          void entry.contentBoxSize
+          if (entry.target === gap) void entry.contentBoxSize
+        }
+        observer.disconnect()
+        resolve()
+      })
+      observer.observe(row)
+      observer.observe(gap)
+    })
+    const counts = reads.counts(row)
+    expect(counts.boxes.size).toBe(0)
+    expect(() => checkOverflow("controlled", "gap", counts)).toThrow(
+      "controlled / gap / OV2 spacing measured 2, permitted 1",
+    )
+  } finally {
+    row.remove()
+  }
+})

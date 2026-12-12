@@ -25,6 +25,17 @@ export function table(text: string, heading: string) {
     )
 }
 
+const evidence = / \(NavigationMenu (\d+), Breadcrumb (\d+)\)$/
+
+function recordedCounts(rule: string) {
+  const match = evidence.exec(rule)
+  if (match)
+    return new Map([
+      ["NavigationMenu", Number(match[1])],
+      ["Breadcrumb", Number(match[2])],
+    ])
+}
+
 export function counters(markdown: string) {
   return [
     ...table(markdown, "### Enforced").map((row) => ({ row, enforced: true })),
@@ -37,6 +48,7 @@ export function counters(markdown: string) {
     label,
     enforced,
     value: Number(/^(?:ADR ceiling |≤ )?(\d+)(?=,| |$)/.exec(rule)?.[1]),
+    recorded: recordedCounts(rule),
     zeroBound: rule?.split(" (")[0].split(", ")[1],
     commands: rest[enforced ? 0 : 1],
     tier: rest[enforced ? 1 : 2],
@@ -87,10 +99,7 @@ export function registerProblems({
       continue
     }
     const [row] = matches
-    const evidence = / \(NavigationMenu (\d+), Breadcrumb (\d+)\)$/.exec(
-      row.rule,
-    )
-    const limit = evidence ? row.rule.slice(0, evidence.index) : row.rule
+    const limit = row.rule.replace(evidence, "")
     if (
       !(row.value <= ceiling) ||
       row.value !== limits[id] ||
@@ -110,12 +119,12 @@ export function registerProblems({
       errors.push(`${id} requires focused commands and tier`)
     if (
       row.enforced &&
-      (!evidence ||
-        evidence.slice(1).some((value) => Number(value) > row.value) ||
+      (!row.recorded ||
+        Math.max(...row.recorded.values()) !== row.value ||
         [...publicHosts.keys()].some((slug) => !hosts.has(slug)))
     )
       errors.push(
-        `${id} requires counts within the limit for both public hosts before promotion`,
+        `${id} requires both public maxima and a limit matching the higher count`,
       )
   }
   for (const target of ["Root", "Docs"]) {
