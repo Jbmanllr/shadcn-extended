@@ -1,0 +1,70 @@
+// The register check verifies these limits against docs/testing.md and ADR-0022.
+export const overflowLimits = { OV1: 1, OV2: 1, OV3: 1, OV4: 0, OV5: 0, OV6: 0 }
+
+export interface OverflowCounts {
+  observers?: number
+  remaining?: number
+  boxes?: ReadonlyMap<unknown, number>
+  styles?: ReadonlyMap<unknown, number>
+  affectedBoxes?: ReadonlySet<unknown>
+  affectedStyles?: ReadonlySet<unknown>
+  widthOnly?: boolean
+  parses?: number
+  compilations?: number
+  subscriptions?: number
+  listeners?: number
+}
+
+export function checkOverflow(
+  list: string,
+  update: string,
+  counts: OverflowCounts,
+) {
+  const results: string[] = []
+  function check(
+    operation: string,
+    measured: number | undefined,
+    limit: number,
+  ) {
+    if (measured === undefined) return
+    const result = `${operation} measured ${measured}, permitted ${limit}`
+    if (!Number.isSafeInteger(measured) || measured < 0 || measured > limit) {
+      throw new Error(`${list} / ${update} / ${result}`)
+    }
+    results.push(result)
+  }
+
+  check("OV1 observers", counts.observers, overflowLimits.OV1)
+  check("OV1 remaining", counts.remaining, 0)
+  for (const [operation, reads, affected, limit, widthOperation] of [
+    [
+      "OV2 boxes",
+      counts.boxes,
+      counts.affectedBoxes,
+      overflowLimits.OV2,
+      "OV4 geometry",
+    ],
+    [
+      "OV3 styles",
+      counts.styles,
+      counts.affectedStyles,
+      overflowLimits.OV3,
+      "OV4 style",
+    ],
+  ] as const) {
+    if (!reads) continue
+    let total = 0
+    for (const [source, count] of reads) {
+      total += count
+      if (!counts.widthOnly)
+        check(operation, count, affected && !affected.has(source) ? 0 : limit)
+    }
+    if (counts.widthOnly) check(widthOperation, total, overflowLimits.OV4)
+    else results.push(`${operation} total ${total}`)
+  }
+  check("OV5 parses", counts.parses, overflowLimits.OV5)
+  check("OV5 compilations", counts.compilations, overflowLimits.OV5)
+  check("OV6 subscriptions", counts.subscriptions, overflowLimits.OV6)
+  check("OV6 listeners", counts.listeners, overflowLimits.OV6)
+  console.info(`${list} / ${update} / ${results.join(", ")}`)
+}
