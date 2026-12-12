@@ -7,6 +7,7 @@ import {
 import {
   BUILDER_BREAKPOINTS,
   FRAMEWORK_OPTIONS,
+  INITIAL_PROJECT,
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
   edgeToSwipeDirection,
@@ -45,6 +46,7 @@ type GenericOverlayId =
 type HelperId =
   | "facet-items"
   | "frameworks"
+  | "project-form"
   | "command"
   | "drilldown-hook"
   | "drilldown-body"
@@ -505,15 +507,19 @@ function renderInlineContentLines(
 
   switch (content.id) {
     case "form":
+      ctx.helpers.add("project-form")
       uiP(ctx, "card", "Card", ". Content Description Footer Header Title")
       ui(ctx, "button", "Button")
       return splitBlock(`<Card size="sm">
   <CardHeader>
-    <CardTitle>Edit profile</CardTitle>
+    <CardTitle>Inline workspace settings</CardTitle>
     <CardDescription>Rendered inline with 0 B overlay.</CardDescription>
   </CardHeader>
-  <CardContent>Profile fields stay synced across breakpoints.</CardContent>
-  <CardFooter><Button size="sm">Save changes</Button></CardFooter>
+  <CardContent>{projectForm}</CardContent>
+  <CardFooter>
+    <Button size="sm" variant="outline" onClick={() => setProjectName(${JSON.stringify(INITIAL_PROJECT.projectName)})}>Reset</Button>
+    <Button size="sm" type="submit" form={formId}>Save changes</Button>
+  </CardFooter>
 </Card>`)
 
     case "drilldown":
@@ -809,6 +815,7 @@ interface OverlayDesc {
   readonly bodyLines: readonly string[]
   readonly primaryAction?: {
     readonly label: string
+    readonly submitForm?: boolean
     readonly variant?: "destructive"
   }
   readonly omitFooter?: boolean
@@ -817,7 +824,6 @@ interface OverlayDesc {
 
 function describeOverlay(
   pair: EffectiveBuilderPair,
-  cid: GenericOverlayId,
   ctx: CodegenContext,
 ): OverlayDesc {
   const { content } = pair
@@ -844,25 +850,13 @@ function describeOverlay(
 
   switch (content.id) {
     case "form": {
-      const kb = cid === "drawer-keyboard-shell"
-      const hc = cid === "hover-card"
+      ctx.helpers.add("project-form")
       return mk(
-        kb ? "Open keyboard drawer" : hc ? "Preview project" : "Edit profile",
-        kb ? "Quick input" : "Edit profile",
-        kb
-          ? "Virtual-keyboard safe drawer shell."
-          : "Changes sync across breakpoints.",
-        hc
-          ? [
-              '<p className="text-sm font-medium">Systheme Studio</p>',
-              '<p className="text-xs text-muted-foreground">Hover preview synced across breakpoints.</p>',
-            ]
-          : kb
-            ? [
-                '<p className="text-sm text-muted-foreground">Keyboard-safe form fields</p>',
-              ]
-            : [],
-        { primaryAction: { label: "Save" } },
+        "Edit project",
+        "Edit project",
+        "Changes sync across breakpoints.",
+        ["{projectForm}"],
+        { primaryAction: { label: "Save changes", submitForm: true } },
       )
     }
 
@@ -1096,7 +1090,7 @@ function buildOverlayFooter(
 
   const primary = primaryAction
     ? (ui(ctx, "button", "Button"),
-      `<Button${primaryAction.variant ? ` variant="${primaryAction.variant}"` : ""}${isPop ? ' size="sm"' : ""}>${primaryAction.label}</Button>`)
+      `<Button${primaryAction.submitForm ? ' type="submit" form={formId}' : ""}${primaryAction.variant ? ` variant="${primaryAction.variant}"` : ""}${isPop ? ' size="sm"' : ""}>${primaryAction.label}</Button>`)
     : null
 
   if (cid === "dialog") {
@@ -1155,7 +1149,7 @@ function renderOverlayShellLines(
     return renderPopoverCalendar(pair, ctx)
   }
 
-  const baseDesc = describeOverlay(pair, cid, ctx)
+  const baseDesc = describeOverlay(pair, ctx)
   const desc: OverlayDesc =
     options?.titleOverride !== undefined ||
     options?.bodyLinesOverride !== undefined
@@ -1449,6 +1443,27 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     out.push(
       '  const FACET_ITEMS = createFacetItems([{ value: "todo", label: "Todo", count: 9 }, { value: "in-progress", label: "In Progress", count: 6 }, { value: "done", label: "Done", count: 23 }])',
     )
+  }
+  if (has("project-form")) {
+    ctx.imports.add("react", "useId", "useState")
+    ui(ctx, "input", "Input")
+    ui(ctx, "label", "Label")
+    out.push(`  const formId = useId()
+  const [projectName, setProjectName] = useState(${JSON.stringify(INITIAL_PROJECT.projectName)})
+  const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
+  const [savedCount, setSavedCount] = useState(0)
+  const projectForm = (
+    <form id={formId} className="grid gap-3 py-2" onSubmit={(event) => {
+      event.preventDefault()
+      setSavedCount(count => count + 1)
+    }}>
+      <Label htmlFor={formId + "-name"}>Project name</Label>
+      <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
+      <Label htmlFor={formId + "-role"}>Owner role</Label>
+      <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
+      {savedCount > 0 ? <span>Saved ({savedCount})</span> : <Button type="submit" variant="secondary" size="xs">Save draft</Button>}
+    </form>
+  )`)
   }
   if (has("frameworks")) {
     out.push(`  const FRAMEWORK_OPTIONS = ${JSON.stringify(FRAMEWORK_OPTIONS)}`)

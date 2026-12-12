@@ -222,3 +222,75 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
     await session.close()
   }
 }
+
+async function checkForm(
+  scope: FrameLocator | Page,
+  resize: (size: "base" | "md" | "lg") => Promise<void>,
+) {
+  await resize("base")
+  const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
+  await opener.click()
+  const name = scope.getByLabel("Project name", { exact: true })
+  const role = scope.getByLabel("Owner role", { exact: true })
+  expect(await name.inputValue()).toBe("Systheme Studio")
+  expect(await role.inputValue()).toBe("Design Systems Lead")
+  await name.fill("Workspace")
+  await role.fill("Designer")
+  for (const tier of ["md", "lg", "md", "base"] as const) {
+    await resize(tier)
+    const surface = { base: "drawer", md: "sheet", lg: "dialog" }[tier]
+    await scope
+      .locator(`[data-slot="${surface}-content"]`)
+      .getByLabel("Project name")
+      .waitFor()
+    expect(await name.inputValue()).toBe("Workspace")
+    expect(await role.inputValue()).toBe("Designer")
+  }
+  const body = scope.locator("body")
+  await body.evaluate((el) => {
+    el.addEventListener(
+      "submit",
+      (event) => {
+        if (event.target instanceof HTMLFormElement) {
+          const submissions = JSON.parse(el.dataset.submissions ?? "[]")
+          submissions.push(Object.fromEntries(new FormData(event.target)))
+          el.dataset.submissions = JSON.stringify(submissions)
+        }
+      },
+      true,
+    )
+  })
+  await scope.getByRole("button", { name: /^Save( changes)?$/ }).press("Enter")
+  await scope.getByText("Saved (1)", { exact: true }).waitFor()
+  expect(
+    await body.evaluate((el) => JSON.parse(el.dataset.submissions ?? "[]")),
+  ).toEqual([{ projectName: "Workspace", projectRole: "Designer" }])
+  await role.press("Escape")
+  await opener.click()
+  expect(await name.inputValue()).toBe("Workspace")
+  expect(await role.inputValue()).toBe("Designer")
+}
+
+export async function checkStudioForm(browser: Browser, baseUrl: string) {
+  const { session, preview, page, frame } = await openStudio(browser, baseUrl)
+  try {
+    await page
+      .getByRole("button", { name: "Drawer → Sheet → Dialog", exact: true })
+      .click()
+    const example = await copyExample(page)
+    await checkForm(example, (tier) =>
+      example.setViewportSize({
+        width: { base: 375, md: 800, lg: 1100 }[tier],
+        height: 844,
+      }),
+    )
+    await example.close()
+    await page.bringToFront()
+    await checkForm(frame, (tier) =>
+      preview.locator(`[data-breakpoint-preset="${tier}"]`).click(),
+    )
+    session.assertZeroErrors("Studio form")
+  } finally {
+    await session.close()
+  }
+}

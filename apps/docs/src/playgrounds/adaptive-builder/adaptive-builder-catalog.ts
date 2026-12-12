@@ -1,6 +1,11 @@
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
+export const INITIAL_PROJECT = {
+  projectName: "Systheme Studio",
+  projectRole: "Design Systems Lead",
+} as const
+
 export const FRAMEWORK_OPTIONS: readonly string[] = [
   "React Router",
   "Next.js",
@@ -564,6 +569,7 @@ const SECTION_COMPATIBLE: readonly BuilderContainerId[] = [
 const CONTENT_REGISTRY = buildContentCatalog({
   form: {
     label: "Profile Form",
+    installPackages: ["input", "label"],
     shortLabel: "Form",
     category: "flows",
     description: "Editable Name & Role form preserving state across swaps.",

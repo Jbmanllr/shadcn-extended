@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   type ReactNode,
@@ -229,8 +230,13 @@ function renderOverlayShell(
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
     activeOverlay.close()
   }
-  const saveChanges = () =>
-    contentCtx.patch((p) => ({ savedCount: p.savedCount + 1 }))
+  const saveProps =
+    content.id === "form"
+      ? { type: "submit" as const, form: contentCtx.projectFormId }
+      : {
+          onClick: () =>
+            contentCtx.patch((p) => ({ savedCount: p.savedCount + 1 })),
+        }
 
   const triggerRender = overrides.triggerRender ?? (
     <Button variant={isConfirm ? "destructive" : "outline"} />
@@ -276,7 +282,7 @@ function renderOverlayShell(
       return (
         <>
           {showFooterClose ? closeButton : null}
-          <Button size={size} onClick={saveChanges}>
+          <Button size={size} {...saveProps}>
             Save changes
           </Button>
         </>
@@ -446,7 +452,7 @@ function renderOverlayShell(
                     Delete
                   </Button>
                 ) : isFormLike ? (
-                  <Button onClick={saveChanges}>Save changes</Button>
+                  <Button {...saveProps}>Save changes</Button>
                 ) : null}
               </DialogFooter>
             ) : null}
@@ -1174,6 +1180,7 @@ function AdaptiveBuilderInnerStage({
   }
 
   const contentCtx: StudioContentContext = {
+    projectFormId: useId(),
     syncOverlay,
     onCloseOverlay: overlay.close,
     state: domainState,

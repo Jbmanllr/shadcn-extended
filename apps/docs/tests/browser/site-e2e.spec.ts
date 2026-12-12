@@ -1,7 +1,11 @@
 import { chromium, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import { checkStudioSelect, checkStudioMenubar } from "./adaptive-studio"
+import {
+  checkStudioForm,
+  checkStudioSelect,
+  checkStudioMenubar,
+} from "./adaptive-studio"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
@@ -46,6 +50,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
     await checkStudioMenubar(browser, baseUrl)
+  })
+
+  it("Adaptive Studio project form submits the same edits after a resize", async () => {
+    await checkStudioForm(browser, baseUrl)
   })
 
   it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and 5-style switcher", async () => {

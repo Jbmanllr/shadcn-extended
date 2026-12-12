@@ -65,6 +65,7 @@ import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
+  INITIAL_PROJECT,
   type BuilderContentId,
 } from "./adaptive-builder-model"
 
@@ -219,8 +220,7 @@ export interface StudioDomainState {
 }
 
 export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
-  projectName: "Systheme Studio",
-  projectRole: "Design Systems Lead",
+  ...INITIAL_PROJECT,
   savedCount: 0,
   confirmedCount: 0,
   pushEnabled: true,
@@ -243,6 +243,7 @@ export type StudioDomainPatch =
   | ((prev: StudioDomainState) => Partial<StudioDomainState>)
 
 export interface StudioContentContext {
+  readonly projectFormId: string
   readonly syncOverlay: boolean
   readonly onCloseOverlay: () => void
   readonly state: StudioDomainState
@@ -613,17 +614,25 @@ export function StudioFormBody({
   readonly ctx: StudioContentContext
 }) {
   return (
-    <div className="flex flex-col gap-3 py-2">
+    <form
+      className="flex flex-col gap-3 py-2"
+      id={ctx.projectFormId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
+      }}
+    >
       {(
         [
-          ["adaptive-builder-project-name", "Project name", "projectName"],
-          ["adaptive-builder-project-role", "Owner role", "projectRole"],
+          [ctx.projectFormId + "-name", "Project name", "projectName"],
+          [ctx.projectFormId + "-role", "Owner role", "projectRole"],
         ] as const
       ).map(([id, label, key]) => (
         <div key={id} className="flex flex-col gap-1.5">
           <Label htmlFor={id}>{label}</Label>
           <Input
             id={id}
+            name={key}
             value={ctx.state[key]}
             onChange={(event) => ctx.patch({ [key]: event.target.value })}
           />
@@ -642,18 +651,12 @@ export function StudioFormBody({
             Saved ({ctx.state.savedCount})
           </span>
         ) : (
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={() =>
-              ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
-            }
-          >
+          <Button type="submit" size="xs" variant="secondary">
             Save draft
           </Button>
         )}
       </div>
-    </div>
+    </form>
   )
 }
 

@@ -464,12 +464,7 @@ export function renderPayloadContentBody({
               >
                 Reset
               </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  ctx.patch((p) => ({ savedCount: p.savedCount + 1 }))
-                }
-              >
+              <Button size="sm" type="submit" form={ctx.projectFormId}>
                 Save changes
               </Button>
             </div>
