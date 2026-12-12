@@ -954,7 +954,12 @@ export async function checkStudioPointer(browser: Browser, baseUrl: string) {
         })
         await save.waitFor()
         if (coarse)
-          expect((await save.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+          await expect
+            .poll(async () => (await save.boundingBox())?.height, {
+              message:
+                scope === frame ? "Preview touch target" : "Copy touch target",
+            })
+            .toBeGreaterThanOrEqual(44)
         const activate = () => (coarse ? save.tap() : save.press("Enter"))
         await activate()
         await scope
