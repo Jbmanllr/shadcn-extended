@@ -439,6 +439,12 @@ export function BreadcrumbOverflowSmoke() {
 `
 }
 
+const NESTED_NAV_SECTION = `<NavSection value="products" title="Products">
+          <NavSection value="tools" title="Tools">
+            <NavLink render={<a href="/sdk" />}>SDK</NavLink>
+          </NavSection>
+        </NavSection>`
+
 function buildNavEntriesSmokeSource({ aliases }) {
   return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
 import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
@@ -449,11 +455,7 @@ export function NavEntriesSmoke() {
     <NavigationMenu aria-label="Resources">
       <NavigationMenuList>
         <NavLink href="/docs" active onClick={isNavLinkActivation}>Docs</NavLink>
-        <NavSection value="products" title="Products">
-          <NavSection value="tools" title="Tools">
-            <NavLink render={<a href="/sdk" />}>SDK</NavLink>
-          </NavSection>
-        </NavSection>
+        ${NESTED_NAV_SECTION}
       </NavigationMenuList>
     </NavigationMenu>
   )
@@ -462,15 +464,17 @@ export function NavEntriesSmoke() {
 }
 
 function buildNavigationOverflowSmokeSource({ aliases }) {
-  return `import { NavLink } from "${aliases.ui}/nav-entries"
+  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
 import { NavigationMenu } from "${aliases.ui}/navigation-menu"
-import { NavigationMenuOverflowList } from "${aliases.ui}/navigation-menu-overflow-list"
+import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/navigation-menu-overflow-list"
 
 export function Resources() {
+  const navigation = useNavigationMenuOverflow()
   return (
-    <NavigationMenu className="min-w-0 max-w-none">
-      <NavigationMenuOverflowList triggerLabel="More links" triggerWidth={40}>
+    <NavigationMenu {...navigation.root} className="min-w-0 max-w-none">
+      <NavigationMenuOverflowList {...navigation.list} triggerLabel="More links" triggerWidth={40}>
         <NavLink href="/home" active>Home</NavLink>
+        ${NESTED_NAV_SECTION}
         <NavLink render={<a href="/docs" />}>Docs</NavLink>
       </NavigationMenuOverflowList>
     </NavigationMenu>
