@@ -591,6 +591,23 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.getTabsProps().value).toBe("a")
     expect(hook.current.getAccordionProps().value).toEqual(["a"])
 
+    act(() =>
+      hook.current.accordion.onValueChange([], createCancelableDetails()),
+    )
+    expect(hook.current.accordion.value).toEqual([])
+    expect(hook.current.tabs.value).toBe("a")
+    act(() =>
+      hook.current.accordion.onValueChange(["b"], createCancelableDetails()),
+    )
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(hook.current.accordion.value).toEqual([])
+    act(() =>
+      hook.current.accordion.onValueChange(["a"], createCancelableDetails()),
+    )
+    expect(hook.current.accordion.value).toEqual(["a"])
+    expect(hook.current.tabs.value).toBe("a")
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+
     // Parent updates value="b" -> both Tabs and Accordion reflect "b"
     hook.rerender({ value: "b", onValueChange })
     expect(hook.current.value).toBe("b")
