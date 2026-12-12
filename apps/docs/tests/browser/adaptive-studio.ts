@@ -1362,3 +1362,32 @@ export function checkStudioWithdrawal(
     }
   })
 }
+
+export function checkStudioFacets(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "faceted-filter-staged",
+    async (scope, resize) => {
+      await resize(800)
+      await scope.getByRole("button").first().click()
+      const label = "Backlog 14"
+      const option = scope.getByRole("option", { name: label })
+      await option.waitFor()
+      await resize(390)
+      const drawer = scope.locator('[data-slot="drawer-popup"]')
+      await drawer.waitFor()
+      await option.click()
+      const selected = scope.getByRole("option", {
+        name: label,
+        selected: true,
+      })
+      await selected.waitFor()
+      await resize(800)
+      await drawer.waitFor({ state: "detached" })
+      await selected.waitFor()
+      await selected.press("Escape")
+      await option.waitFor({ state: "hidden" })
+    },
+  )
+}

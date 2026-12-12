@@ -16,6 +16,7 @@ import {
   BUILDER_BREAKPOINTS,
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
+  STATUS_OPTIONS,
   INITIAL_PROJECT,
   SAMPLE_PROJECTS,
   WORKSPACE_SECTIONS,
@@ -1459,7 +1460,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   if (has("facet-items")) {
     ui(ctx, "faceted-filter", "createFacetItems")
     out.push(
-      '  const FACET_ITEMS = createFacetItems([{ value: "todo", label: "Todo", count: 9 }, { value: "in-progress", label: "In Progress", count: 6 }, { value: "done", label: "Done", count: 23 }])',
+      `  const FACET_ITEMS = createFacetItems(${JSON.stringify(STATUS_OPTIONS)})`,
     )
   }
   if (has("project-form")) {

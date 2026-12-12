@@ -182,7 +182,7 @@ export function FacetedFilterInput({
           placeholder={placeholder}
           onKeyDown={handleKeyDown}
           data-faceted-filter-part="input"
-          data-adaptive-inline={meta.surface === "inline" ? "" : undefined}
+          data-adaptive-inline=""
           className={className}
           render={render ?? FACETED_FILTER_INPUT_ELEMENT}
         />

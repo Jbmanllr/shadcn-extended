@@ -14,6 +14,7 @@ import {
   checkStudioPointer,
   checkStudioRange,
   checkStudioCombobox,
+  checkStudioFacets,
   checkStudioWithdrawal,
   checkStudioSlots,
   checkStudioNavigation,
@@ -124,6 +125,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await checkStudioWithdrawal(browser, baseUrl, preset)
     },
   )
+
+  it("Adaptive Studio swaps the status filter and preserves the selected facet", async () => {
+    await checkStudioFacets(browser, baseUrl)
+  })
 
   it("Adaptive Studio keeps the Combobox draft and closes on immediate choice", async () => {
     await checkStudioCombobox(browser, baseUrl)

@@ -53,6 +53,7 @@ import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
+  STATUS_OPTIONS,
   INITIAL_PROJECT,
   type BuilderContentId,
 } from "./adaptive-builder-model"
@@ -73,12 +74,7 @@ export const COMMAND_ITEMS: readonly CommandActionItem[] = [
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
   Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
 
-export const FACET_ITEMS = createFacetItems([
-  { value: "backlog", label: "Backlog", count: 14 },
-  { value: "todo", label: "Todo", count: 9 },
-  { value: "in-progress", label: "In Progress", count: 6 },
-  { value: "done", label: "Done", count: 23 },
-])
+export const FACET_ITEMS = createFacetItems(STATUS_OPTIONS)
 
 export interface SelectableDoc {
   readonly id: string

@@ -49,6 +49,13 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
   },
 ] as const
 
+export const STATUS_OPTIONS = [
+  { value: "backlog", label: "Backlog", count: 14 },
+  { value: "todo", label: "Todo", count: 9 },
+  { value: "in-progress", label: "In Progress", count: 6 },
+  { value: "done", label: "Done", count: 23 },
+]
+
 export const FRAMEWORK_OPTIONS: readonly string[] = [
   "React Router",
   "Next.js",
