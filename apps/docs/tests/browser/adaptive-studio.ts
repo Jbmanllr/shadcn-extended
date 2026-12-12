@@ -297,6 +297,27 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
         height: 844,
       }),
     )
+    // The isolated TSX starts without styles. Exercise the actual stock
+    // geometry and pointer hit targets with the preview's compiled utilities.
+    const styles = await frame.locator("body").evaluate((body) =>
+      Array.from(body.ownerDocument.styleSheets)
+        .filter((sheet) => !sheet.href || sheet.href.startsWith(location.origin))
+        .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+        .join("\n"),
+    )
+    await example.addStyleTag({ content: styles })
+    await example.setViewportSize({ width: 390, height: 320 })
+    const save = example.getByRole("button", { name: "Save changes" })
+    await expect
+      .poll(() =>
+        save.evaluate((button) => {
+          const { bottom, top } = button.getBoundingClientRect()
+          return top >= 0 && bottom <= window.innerHeight
+        }),
+      )
+      .toBe(true)
+    await save.click()
+    await example.getByText("Saved (2)", { exact: true }).waitFor()
     await example.close()
     await page.bringToFront()
     const telemetry = preview.locator('[data-slot="preview-telemetry"]')

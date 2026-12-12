@@ -1245,7 +1245,7 @@ function renderOverlayShellLines(
         ? []
         : cid === "drawer" || cid === "sheet"
           ? [
-              `    <div className="${pad}">`,
+              `    <div className="${content.id === "form" ? "overflow-y-auto " : ""}${pad}">`,
               ...indent(desc.bodyLines, "      "),
               "    </div>",
             ]
