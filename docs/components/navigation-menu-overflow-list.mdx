@@ -1,0 +1,86 @@
+---
+title: Navigation Menu Overflow List
+description: Keep the leading links that fit in a NavigationMenu and put the rest in one dropdown as the header changes width.
+component: navigation-menu-overflow-list
+related:
+  - nav-entries
+  - nav-list
+  - navbar
+status: new
+---
+
+<ComponentPreview name="navigation-menu-overflow-list-demo" />
+
+## When to use
+
+Use Navigation Overflow when a search field, sidebar or account control can take space from your links at the same viewport width. A row of Home, Products, Docs and Pricing can shrink to Home, Products and a button. The dropdown then lists Docs and Pricing in that order. A shorter link never jumps ahead of a wider one.
+
+For a sidebar or a Drawer containing the entire navigation tree, use [Nav List](/docs/components/nav-list).
+
+## Installation
+
+<InstallTabs name="navigation-menu-overflow-list" />
+
+Start with a shadcn/ui Base UI project using a `base-*` style. The list includes [Nav Entries](/docs/components/nav-entries), the stock NavigationMenu and dropdown, and the shared measurement and focus helpers. It works independently of Breadcrumb, Drawer, Drilldown, Adaptive and the adaptive overlay controller.
+
+<InstallTabs name="navigation-menu-overflow-list-demo" />
+
+## Usage
+
+Keep the stock `NavigationMenu` root. Replace `NavigationMenuList` with `NavigationMenuOverflowList` and each `NavigationMenuItem` and its link with one `NavLink`. Arrays, fragments and mapped links work directly.
+
+```tsx
+import { NavLink } from "@/components/ui/nav-entries"
+import { NavigationMenu } from "@/components/ui/navigation-menu"
+import { NavigationMenuOverflowList } from "@/components/ui/navigation-menu-overflow-list"
+
+export function Resources() {
+  return (
+    <div className="flex min-w-0">
+      <NavigationMenu aria-label="Resources" className="min-w-0 max-w-none">
+        <NavigationMenuOverflowList triggerLabel="More resources">
+          <NavLink href="/">Home</NavLink>
+          <NavLink href="/products">Products</NavLink>
+          <NavLink href="/docs" active>
+            Docs
+          </NavLink>
+          <NavLink href="/pricing">Pricing</NavLink>
+        </NavigationMenuOverflowList>
+      </NavigationMenu>
+    </div>
+  )
+}
+```
+
+The stock root uses `max-w-max`. Set `max-w-none` so it grows again after links move. In flex layouts, let the root use its default `flex-1` and set `min-w-0` on it and any parent flex items that need to shrink. In a grid, use a `minmax(0, 1fr)` track for the menu and the same root classes.
+
+Use plain text and optional SVG icons for labels. Mark decorative icon components with `aria-hidden` and size them with the same class in both presentations. Put sizing styles on `NavLink` and forward the provided props and ref through a router `render`. Supply `data-adaptive-focus` when two destinations share a URL or the renderer supplies no identifiable URL.
+
+Before hydration the whole row scrolls horizontally. The same fallback keeps all links reachable if the button cannot fit or a wrapper, custom label or arbitrary panel has no supported dropdown representation. Unsupported content warns once in development. Grouping resumes when the list can fit again.
+
+## API Reference
+
+### `NavigationMenuOverflowList`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
+  name="NavigationMenuOverflowListProps"
+/>
+
+Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `triggerWidth` for a CSS width or a number of pixels. The button uses 2.25rem by default. It takes space only when at least one link moves. The optional `overflow` callback receives the bound `dropdown`, the `trigger` and the hidden `items`.
+
+The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
+
+## Accessibility & Keyboard Interactions
+
+Give each navigation landmark and button a distinct name. Use the horizontal arrows in the reading direction to reach the button. Enter opens the dropdown, Up and Down move between links and Escape returns to the button. A hidden active route highlights the button while only the link carries `aria-current="page"`.
+
+When a focused link moves into a closed dropdown, focus goes to the button. If the link fits again while the button still has focus, focus returns to that link. Modified clicks, new tabs and cancelled clicks leave the dropdown open.
+
+## Source
+
+<ComponentSource name="navigation-menu-overflow-list" />
+
+## Related
+
+<RelatedComponents />

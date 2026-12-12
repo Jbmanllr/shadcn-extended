@@ -990,6 +990,32 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     for (const alias of ["standard", "tilde"]) {
+      const overflow = fullT2.find(
+        (item) => item.name === `navigation-menu-overflow-list-${alias}`,
+      )
+      expect(overflow?.requiredBasenames).toEqual([
+        "bar-retraction-lock-context.ts",
+        "button.tsx",
+        "dom-utils.ts",
+        "dropdown-menu.tsx",
+        "nav-entries.tsx",
+        "navigation-menu-overflow-list.tsx",
+        "navigation-menu.tsx",
+        "overflow-list.tsx",
+        "overflow-measurement.ts",
+        "react-utils.ts",
+        "runtime-primitives.ts",
+      ])
+      expect(overflow?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "breadcrumb.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "nav-list.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+        ]),
+      )
       const fixture = fullT2.find(
         (item) => item.name === `nav-entries-${alias}`,
       )
@@ -1082,6 +1108,8 @@ describe("verify-cli-install helpers", () => {
       "menu-list-tilde",
       "nav-entries-standard",
       "nav-entries-tilde",
+      "navigation-menu-overflow-list-standard",
+      "navigation-menu-overflow-list-tilde",
       "nav-list-standard",
       "nav-list-tilde",
     ])

@@ -173,6 +173,7 @@ export function overflowChildren(children: ReactNode): ReactNode[] {
 interface ListOptions extends OverflowListProps {
   entries: (OverflowEntry | null)[]
   fallback?: ReactNode
+  className?: string | undefined
   policy: OverflowPolicy
   triggerLabel: string
   renderTrigger?: (
@@ -264,7 +265,13 @@ function useOverflowFocus(
         focus === "trigger"
           ? button.current
           : controls[visible.findIndex((e) => e.key === focus.key)]
-      node?.focus()
+      // Composite items register in layout effects. Wait for their indexes
+      // before focusing a newly mounted link or trigger.
+      const previous = list.ownerDocument.activeElement
+      queueMicrotask(() => {
+        if (node?.isConnected && list.ownerDocument.activeElement === previous)
+          node.focus()
+      })
     }
     if (layout === target) return
     const active = list.ownerDocument.activeElement
@@ -363,6 +370,7 @@ function useMeasurement<T extends HTMLElement>(
 export function useOverflowList<T extends HTMLElement>({
   entries: parsed,
   fallback,
+  className,
   policy,
   triggerLabel,
   triggerIcon,
@@ -468,6 +476,7 @@ export function useOverflowList<T extends HTMLElement>({
     ref,
     // overflow-x-auto: Children draw focus rings and outlines inward so fallback never changes the measured allocation.
     className: cn(
+      className,
       "relative flex min-w-0 flex-nowrap justify-start whitespace-nowrap [&>li]:shrink-0",
       (layout.scrollable || unsupported) &&
         "overflow-x-auto [&_:focus-visible]:ring-inset [&_:focus-visible]:-outline-offset-2",

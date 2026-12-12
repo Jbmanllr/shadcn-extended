@@ -30,6 +30,7 @@
 - [Menu List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/menu-list.mdx): Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers. (`menu-list`)
 - [Nav Entries](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-entries.mdx): Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation. (`nav-entries`)
 - [Nav List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-list.mdx): Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>. (`nav-list`)
+- [Navigation Menu Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navigation-menu-overflow-list.mdx): Keep the leading NavigationMenu links that fit and move the rest into one dropdown as the available width changes. (`navigation-menu-overflow-list`)
 
 ## Tier 2 Component Documentation
 
@@ -44,7 +45,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (39 Items)
+## Tier 1 Registry Catalog (41 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -57,6 +58,7 @@
 - `menu-list`: Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.
 - `nav-entries`: Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.
 - `nav-list`: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.
+- `navigation-menu-overflow-list`: Keep the leading NavigationMenu links that fit and move the rest into one dropdown as the available width changes.
 
 ### Public Hooks (`registry:hook`)
 
@@ -84,6 +86,7 @@
 - `menu-list-demo`: Runnable MenuList demo rendering one shared polymorphic Menu* subtree across stock DropdownMenu on desktop, MenuList in Drawer (with live drilldown vs nested-drawer toggle), and MenuList in stock Dialog.
 - `nav-entries-demo`: Runnable navigation example with direct links and nested sections under a stock NavigationMenu.
 - `nav-list-demo`: Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.
+- `navigation-menu-overflow-list-demo`: A compact navigation bar with a labelled dropdown for links beyond the available width.
 
 ### Internal Tier 1 Foundation
 
@@ -140,7 +143,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (9 Items — 74 Registry Items · 16 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 16 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 76 Registry Items · 17 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 17 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

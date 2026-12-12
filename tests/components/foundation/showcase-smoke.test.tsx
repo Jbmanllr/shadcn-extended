@@ -48,6 +48,7 @@ import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-d
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
 import { NavEntriesDemo } from "../../../registry/shadcn/examples/navigation/nav-entries-demo"
+import { NavigationMenuOverflowListDemo } from "../../../registry/shadcn/examples/navigation/navigation-menu-overflow-list-demo"
 import { NavListDemo } from "../../../registry/shadcn/examples/navigation/nav-list-demo"
 import { NavbarDemo } from "../../../registry/shadcn/examples/navigation/navbar-demo"
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
@@ -202,6 +203,13 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Direct links and nested sections in the stock navigation menu.",
         surfaces: "NavigationMenu",
         Demo: NavEntriesDemo,
+      },
+      {
+        id: "demo-navigation-menu-overflow-list",
+        title: "Navigation Menu Overflow List",
+        description: "Move trailing links into a dropdown as the bar narrows.",
+        surfaces: "NavigationMenu, DropdownMenu",
+        Demo: NavigationMenuOverflowListDemo,
       },
       {
         id: "demo-nav-list",
@@ -426,7 +434,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 16 registry demos.
+            Stock base-nova root smoke fixture across all 17 registry demos.
           </p>
         </header>
 
@@ -491,8 +499,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 16-demo showcase smoke fixture", () => {
-  it("mounts all 16 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 17-demo showcase smoke fixture", () => {
+  it("mounts all 17 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -512,7 +520,7 @@ describe("Root 16-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(16)
+    ).toHaveLength(17)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -608,7 +616,7 @@ describe("Root 16-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 16 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 17 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

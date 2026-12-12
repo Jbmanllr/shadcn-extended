@@ -4,6 +4,7 @@ export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "action-bar",
   "nav-entries",
+  "navigation-menu-overflow-list",
   "nav-list",
   "scroll-progress",
 ] as const
@@ -76,6 +77,23 @@ const NAVIGATION_VIGNETTES: Readonly<
         </span>
         <span>SDK</span>
         <span>Command line</span>
+      </div>
+    </div>
+  ),
+
+  "navigation-menu-overflow-list": () => (
+    <div className="flex flex-col items-end gap-1 text-[9px] text-foreground">
+      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1 shadow-2xs">
+        <span>Home</span>
+        <span>Products</span>
+        <span className="rounded-sm bg-accent px-1.5 font-medium text-accent-foreground">
+          •••
+        </span>
+      </div>
+      <div className="cn-popover-content flex w-1/2 flex-col gap-1 px-2 py-1.5 shadow-sm">
+        <span>Docs</span>
+        <span>Pricing</span>
+        <span className="font-medium">Support</span>
       </div>
     </div>
   ),
