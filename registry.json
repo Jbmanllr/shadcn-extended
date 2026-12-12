@@ -210,6 +210,29 @@
       }
     },
     {
+      "name": "overflow-measurement",
+      "type": "registry:lib",
+      "title": "Overflow Measurement",
+      "description": "Shared width measurement and contiguous range fitting for navigation and breadcrumb rows.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/core/lib/navigation/overflow-measurement.ts",
+          "type": "registry:lib",
+          "target": "@lib/overflow-measurement.ts"
+        }
+      ],
+      "categories": [
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal Core library. Each mounted list owns its measurement cache and supplies the order in which contiguous ranges may move into overflow.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "overlay-surface-contract",
       "type": "registry:lib",
       "title": "Overlay Surface Contract",
