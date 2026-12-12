@@ -892,14 +892,15 @@ export function PickerShell<
   const hasLiveRegion =
     getSelectionAnnouncement !== undefined || enableLiveRegion
   const [overlayContentStore] = useState(createOverlayContentStore)
-  // An external Surface can own an open Panel without a picker Content.
-  // Leave outside-press and Escape to that host in this composition.
-  const hasContent = useSyncExternalStore(
+  // Without Content, an external Surface owns the Panel. Its trigger alone
+  // can open the session, and its host handles outside presses and Escape.
+  const getHasOverlay =
+    renderOverlay === undefined ? overlayContentStore.getSnapshot : RETURN_TRUE
+  const hasOverlay = useSyncExternalStore(
     overlayContentStore.subscribe,
-    overlayContentStore.getSnapshot,
+    getHasOverlay,
     overlayContentStore.getServerSnapshot,
   )
-  const externalPanel = renderOverlay === undefined && !hasContent
   const [rootIdStore] = useState(createRootIdStore)
   const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
 
@@ -935,7 +936,7 @@ export function PickerShell<
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<TDetails>({
       onOpenChange,
-      preventOpen,
+      preventOpen: preventOpen || !hasOverlay,
       onAfterOpenChange: handleAfterOpenChange,
     })
 
@@ -944,7 +945,8 @@ export function PickerShell<
   const requestClose = useCallback(
     (dismissKey?: KeyboardEvent) => {
       if (!openRef.current) return
-      if (dismissKey || externalPanel) {
+      // Read presence at dismissal so registering Content keeps actions stable.
+      if (dismissKey || !getHasOverlay()) {
         // Keep the initiating key available to selection policy and consumers.
         // Primitive close() produces an unrelated imperative-action event.
         onOverlayOpenChange(
@@ -962,7 +964,7 @@ export function PickerShell<
         setUncontrolledOpen(false)
       }
     },
-    [effectiveActionsRef, externalPanel, isOpenControlled, onOverlayOpenChange],
+    [effectiveActionsRef, getHasOverlay, isOpenControlled, onOverlayOpenChange],
   )
 
   const commit = useSelectionCommit<TValue>({
@@ -1084,7 +1086,7 @@ export function PickerShell<
       </PickerShellOverlayHost>
     ) : (
       <Popover
-        open={open && hasContent}
+        open={open && hasOverlay}
         onOpenChange={handlePopoverOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={effectiveActionsRef}

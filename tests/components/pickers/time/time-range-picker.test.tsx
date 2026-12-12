@@ -1661,6 +1661,7 @@ describe("TimeRangePicker browser behavior", () => {
   })
 
   it("reconciles stale externalPartial and partialBlurError when controlled value changes (including ABA) and blocks staged external Enter proxy leaks", async () => {
+    const onOpenChange = vi.fn()
     function ControlledReconcileHarness() {
       const [val, setVal] = useState<TimeRangeValue>(null)
       const [stagedOpen, setStagedOpen] = useState(false)
@@ -1673,6 +1674,7 @@ describe("TimeRangePicker browser behavior", () => {
             <TimeRangePicker
               startName="recFrom"
               endName="recTo"
+              onOpenChange={onOpenChange}
               value={val}
               onValueChange={setVal}
               minuteStep={30}
@@ -1750,11 +1752,12 @@ describe("TimeRangePicker browser behavior", () => {
         .element() as HTMLInputElement
       const trigger = page.getByTestId("reconcile-trigger").element()
 
-      // 1. Type partial `from` and blur to an unrelated button -> sets externalPartial + partialBlurError
+      // 1. Blurring to a trigger without Content must not open an invisible draft.
       await userEvent.click(fromInput)
       await userEvent.type(fromInput, "09:00")
       await userEvent.click(page.getByTestId("reconcile-trigger"))
       await nextFrames(2)
+      expect(onOpenChange).not.toHaveBeenCalled()
       expect(trigger.getAttribute("aria-invalid")).toBe("true")
       expect(recForm.checkValidity()).toBe(false)
 
