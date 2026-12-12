@@ -199,6 +199,58 @@ describe("TimeRangePicker Node SSR & contract", () => {
     expect(html).toContain('aria-current="true"')
   })
 
+  it.each([
+    [3600, undefined, true],
+    [1800, undefined, false],
+    [84600, undefined, false],
+    [84600, "09:00:00", true],
+  ] as const)(
+    "checks reachable starts at duration %d with endpoint %s blocked",
+    (duration, blocked, disabled) => {
+      const html = renderToString(
+        <TimeRangePicker
+          granularity="second"
+          min="09:00:00"
+          max="09:30:00"
+          allowOvernight
+          minDurationSeconds={duration}
+          maxDurationSeconds={duration}
+          isTimeDisabled={(_, key) => key === blocked}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerNow bound="from" />
+          </TimeRangePickerPanel>
+        </TimeRangePicker>,
+      )
+      const button = html.match(
+        /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+      )?.[0]
+      expect(button).toBeDefined()
+      expect(button?.includes(' disabled=""')).toBe(disabled)
+    },
+  )
+
+  it("retains the single overnight boundary in a half-hour window with one-second steps", () => {
+    const html = renderToString(
+      <TimeRangePicker
+        granularity="second"
+        min="09:00:00"
+        max="09:30:00"
+        allowOvernight
+        minDurationSeconds={84600}
+        maxDurationSeconds={84600}
+        defaultValue={{ from: "09:30:00", to: "09:00:00" }}
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+          <TimeRangePickerDuration />
+        </TimeRangePickerTrigger>
+      </TimeRangePicker>,
+    )
+    expect(html).toContain("+1d")
+    expect(html).toContain("23 h 30 min")
+  })
+
   it("renders overnight ranges with +1d badge, standalone 2-click Slots descriptors, and List duration hints in SSR", () => {
     const capturedDescriptors: TimeRangeSlotDescriptor[] = []
 

@@ -350,55 +350,61 @@ export function isCompleteTimeRangeValid(
   )
 }
 
-function createAllDisabledGrid(baseGrid: TimeGrid): TimeGrid {
-  return createTimeGrid({
-    granularity: baseGrid.granularity,
-    hourStep: baseGrid.hourStep,
-    minuteStep: baseGrid.minuteStep,
-    secondStep: baseGrid.secondStep,
-    min: formatTimeValue(secondsToTimeParts(baseGrid.minSeconds), "second"),
-    max: formatTimeValue(secondsToTimeParts(baseGrid.maxSeconds), "second"),
-    isTimeDisabled: ALL_DISABLED_TIME_PREDICATE,
-  })
-}
+// Keep elapsed offsets relative to the beginning of the configured window.
+// A window crossing midnight is already chronological and never repeats.
+// A daytime window may contribute a second, disjoint interval the next day.
+type EndInterval = readonly [start: number, end: number]
 
-function isToRangeArithmeticallyEmpty(
+function prepareEndIntervals(
   rules: TimeRangeValidationRules,
-  fromParts: TimeParts,
   forceSameDay = false,
-): boolean {
+) {
   const {
     baseGrid,
     minDurationSeconds,
     maxDurationSeconds,
     effectiveAllowOvernight,
   } = rules
-  const maxDur =
-    maxDurationSeconds !== undefined
-      ? Math.min(maxDurationSeconds, SECONDS_PER_DAY - 1)
-      : SECONDS_PER_DAY - 1
-  if (maxDur < minDurationSeconds) {
-    return true
-  }
-  if (baseGrid.isOvernight) {
-    const fromOff = offsetInWindow(baseGrid, fromParts)
-    if (fromOff === null) {
-      return true
+  const maxDuration = Math.min(
+    maxDurationSeconds ?? SECONDS_PER_DAY - 1,
+    SECONDS_PER_DAY - 1,
+  )
+  const length = baseGrid.windowLengthSeconds
+  const repeat =
+    !baseGrid.isOvernight && effectiveAllowOvernight && !forceSameDay
+  return (from: TimeParts): EndInterval[] => {
+    const start = offsetInWindow(baseGrid, from)
+    if (start === null || minDurationSeconds > maxDuration) return []
+    const lower = start + minDurationSeconds
+    const upper = start + maxDuration
+    const intervals: EndInterval[] = []
+    if (lower <= length) intervals.push([lower, Math.min(upper, length)])
+    if (repeat && upper >= SECONDS_PER_DAY) {
+      intervals.push([Math.max(lower, SECONDS_PER_DAY), upper])
     }
-    const minToOff = fromOff + minDurationSeconds
-    const maxToOff = Math.min(baseGrid.windowLengthSeconds, fromOff + maxDur)
-    return minToOff > maxToOff
+    return intervals
   }
-  if (!isTimeInWindow(baseGrid, fromParts)) {
-    return true
-  }
-  if (!effectiveAllowOvernight || forceSameDay) {
-    const fromSec = timePartsToSeconds(fromParts)
-    const minSec = Math.max(baseGrid.minSeconds, fromSec + minDurationSeconds)
-    const maxSec = Math.min(baseGrid.maxSeconds, fromSec + maxDur)
-    return minSec > maxSec
-  }
-  return false
+}
+
+// Reuse the midnight-anchored step series rather than rebuilding the grid
+// and parsing canonical strings for every candidate start.
+function endGrid(
+  base: TimeGrid,
+  [start, end]: EndInterval,
+  isTimeDisabled = base.isTimeDisabled,
+): TimeGrid {
+  const minSeconds = (base.minSeconds + start) % SECONDS_PER_DAY
+  const maxSeconds = (base.minSeconds + end) % SECONDS_PER_DAY
+  return Object.freeze({
+    ...base,
+    min: secondsToTimeParts(minSeconds),
+    max: secondsToTimeParts(maxSeconds),
+    minSeconds,
+    maxSeconds,
+    isOvernight: minSeconds > maxSeconds,
+    windowLengthSeconds: end - start,
+    isTimeDisabled,
+  })
 }
 
 /** Derives the permitted `TimeGrid` for the `to` bound given `fromParts` and `rules`. */
@@ -407,97 +413,22 @@ export function deriveTimeRangeToGrid(
   fromParts: TimeParts | null,
   forceSameDay = false,
 ): TimeGrid {
-  const {
-    baseGrid,
-    minDurationSeconds,
-    maxDurationSeconds,
-    effectiveAllowOvernight,
-  } = rules
-  if (fromParts === null) {
-    return baseGrid
-  }
-  const maxDur =
-    maxDurationSeconds !== undefined
-      ? Math.min(maxDurationSeconds, SECONDS_PER_DAY - 1)
-      : SECONDS_PER_DAY - 1
-  if (maxDur < minDurationSeconds) {
-    return createAllDisabledGrid(baseGrid)
-  }
-
-  if (baseGrid.isOvernight) {
-    const fromOff = offsetInWindow(baseGrid, fromParts)
-    if (fromOff === null) {
-      return createAllDisabledGrid(baseGrid)
-    }
-    const minToOff = fromOff + minDurationSeconds
-    const maxToOff = Math.min(baseGrid.windowLengthSeconds, fromOff + maxDur)
-    if (minToOff > maxToOff) {
-      return createAllDisabledGrid(baseGrid)
-    }
-    return createTimeGrid({
-      granularity: baseGrid.granularity,
-      hourStep: baseGrid.hourStep,
-      minuteStep: baseGrid.minuteStep,
-      secondStep: baseGrid.secondStep,
-      min: formatTimeValue(
-        secondsToTimeParts((baseGrid.minSeconds + minToOff) % SECONDS_PER_DAY),
-        "second",
-      ),
-      max: formatTimeValue(
-        secondsToTimeParts((baseGrid.minSeconds + maxToOff) % SECONDS_PER_DAY),
-        "second",
-      ),
-      isTimeDisabled: baseGrid.isTimeDisabled,
+  const { baseGrid } = rules
+  if (fromParts === null) return baseGrid
+  const [first, next] = prepareEndIntervals(rules, forceSameDay)(fromParts)
+  if (!first)
+    return Object.freeze({
+      ...baseGrid,
+      isTimeDisabled: ALL_DISABLED_TIME_PREDICATE,
     })
-  }
-
-  if (!isTimeInWindow(baseGrid, fromParts)) {
-    return createAllDisabledGrid(baseGrid)
-  }
-
-  const fromSec = timePartsToSeconds(fromParts)
-  if (!effectiveAllowOvernight || forceSameDay) {
-    const minSec = Math.max(baseGrid.minSeconds, fromSec + minDurationSeconds)
-    const maxSec = Math.min(baseGrid.maxSeconds, fromSec + maxDur)
-    if (minSec > maxSec) {
-      return createAllDisabledGrid(baseGrid)
-    }
-    return createTimeGrid({
-      granularity: baseGrid.granularity,
-      hourStep: baseGrid.hourStep,
-      minuteStep: baseGrid.minuteStep,
-      secondStep: baseGrid.secondStep,
-      min: formatTimeValue(secondsToTimeParts(minSec), "second"),
-      max: formatTimeValue(secondsToTimeParts(maxSec), "second"),
-      isTimeDisabled: baseGrid.isTimeDisabled,
-    })
-  }
-
-  const fullDayMaxThreshold =
-    baseGrid.granularity === "second"
-      ? SECONDS_PER_DAY - 1
-      : baseGrid.granularity === "hour"
-        ? SECONDS_PER_DAY - 3_600
-        : SECONDS_PER_DAY - 60
-  const isFullDayBase =
-    baseGrid.minSeconds === 0 && baseGrid.maxSeconds >= fullDayMaxThreshold
-  return createTimeGrid({
-    granularity: baseGrid.granularity,
-    hourStep: baseGrid.hourStep,
-    minuteStep: baseGrid.minuteStep,
-    secondStep: baseGrid.secondStep,
-    min: formatTimeValue(
-      secondsToTimeParts((fromSec + minDurationSeconds) % SECONDS_PER_DAY),
-      "second",
-    ),
-    max: formatTimeValue(
-      secondsToTimeParts((fromSec + maxDur) % SECONDS_PER_DAY),
-      "second",
-    ),
-    isTimeDisabled: isFullDayBase
+  if (!next) return endGrid(baseGrid, first)
+  // The public grid has a single (possibly wrapping) window. Exclude the
+  // closed gap between today's ceiling and tomorrow's opening.
+  const disabled =
+    first[1] + 1 === next[0]
       ? baseGrid.isTimeDisabled
-      : (parts) => !isTimeEnabled(baseGrid, parts),
-  })
+      : (parts: TimeParts) => !isTimeEnabled(baseGrid, parts)
+  return endGrid(baseGrid, [first[0], next[1]], disabled)
 }
 
 /** Returns a memoized predicate checking whether a `from` candidate has zero reachable valid `to` times. */
@@ -505,19 +436,17 @@ export function createMemoizedRangeFromDisabledChecker(
   rules: TimeRangeValidationRules,
 ): (parts: TimeParts, canonical?: string) => boolean {
   const cache = new Map<string, boolean>()
+  const intervalsFor = prepareEndIntervals(rules)
+  const { baseGrid } = rules
   return (parts: TimeParts, canonical?: string): boolean => {
-    if (isToRangeArithmeticallyEmpty(rules, parts)) {
-      return true
-    }
-    if (!isTimeEnabled(rules.baseGrid, parts)) {
-      return true
-    }
-    const key = canonical ?? formatTimeValue(parts, rules.baseGrid.granularity)
+    const intervals = intervalsFor(parts)
+    if (intervals.length === 0 || !isTimeEnabled(baseGrid, parts)) return true
+    const key = canonical ?? formatTimeValue(parts, baseGrid.granularity)
     const cached = cache.get(key)
-    if (cached !== undefined) {
-      return cached
-    }
-    const unreachable = !hasEnabledTime(deriveTimeRangeToGrid(rules, parts))
+    if (cached !== undefined) return cached
+    const unreachable = !intervals.some((interval) =>
+      hasEnabledTime(endGrid(baseGrid, interval)),
+    )
     cache.set(key, unreachable)
     return unreachable
   }
