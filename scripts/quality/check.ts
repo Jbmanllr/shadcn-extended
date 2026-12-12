@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url"
 import { overflowLimits } from "./limits.ts"
 import { inspectFloor } from "./floor.ts"
 import { installedHosts } from "./hosts.ts"
-import { pathsAdr, registerProblems } from "./register.ts"
+import { counters, ceilings, pathsAdr, registerProblems } from "./register.ts"
 
 function git(...args: string[]) {
   return execFileSync("git", args, {
@@ -66,10 +66,22 @@ async function check() {
   const previous = await baseProblems(base)
   if (previous.length) return previous
   const read = (file: string) => readFileSync(file, "utf8")
+  const register = read("docs/testing.md")
+  if (process.env.GITHUB_OUTPUT) {
+    const enforced = (text: string) =>
+      counters(text)
+        .filter((row) => row.enforced && ceilings.has(row.id))
+        .map((row) => row.id)
+    const previousRows = enforced(git("show", base + ":docs/testing.md"))
+    const promotion = enforced(register).some(
+      (id) => !previousRows.includes(id),
+    )
+    appendFileSync(process.env.GITHUB_OUTPUT, `promotion=${promotion}\n`)
+  }
   return [
     ...inspectFloor(base),
     ...registerProblems({
-      register: read("docs/testing.md"),
+      register,
       adr: read(pathsAdr),
       root: JSON.parse(read("package.json")).scripts,
       docs: JSON.parse(read("apps/docs/package.json")).scripts,

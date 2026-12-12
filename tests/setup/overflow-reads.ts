@@ -1,11 +1,19 @@
 import { onTestFinished, vi } from "vitest"
 
-function countWithin(row: Element, sources: readonly Element[]) {
-  const counts = new Map<Element, number>()
-  for (const source of sources) {
-    if (row.contains(source)) counts.set(source, (counts.get(source) ?? 0) + 1)
+// A link can leave the row between the read and the end of the update.
+function readLog() {
+  const sources = new Map<Element, Map<Element, number>>()
+  return {
+    add(source: Element) {
+      for (let row: Element | null = source; row; row = row.parentElement) {
+        const counts = sources.get(row) ?? new Map<Element, number>()
+        counts.set(source, (counts.get(source) ?? 0) + 1)
+        sources.set(row, counts)
+      }
+    },
+    counts: (row: Element) => new Map(sources.get(row)),
+    reset: () => sources.clear(),
   }
-  return counts
 }
 
 /**
@@ -13,56 +21,85 @@ function countWithin(row: Element, sources: readonly Element[]) {
  * watch this allocation, excluding unrelated popup positioning observers.
  */
 export function trackOverflowReads() {
+  const boxes = readLog()
+  const styles = readLog()
   const watch = vi.spyOn(ResizeObserver.prototype, "observe")
   const stop = vi.spyOn(ResizeObserver.prototype, "disconnect")
-  const style = vi.spyOn(window, "getComputedStyle")
-  const delivered = vi.spyOn(
-    ResizeObserverEntry.prototype,
-    "borderBoxSize",
-    "get",
-  )
+  const getStyle = window.getComputedStyle
+  const style = vi
+    .spyOn(window, "getComputedStyle")
+    .mockImplementation((element, pseudo) => {
+      styles.add(element)
+      return getStyle.call(window, element, pseudo)
+    })
+  // contentBoxSize on the row is the allocation supplied by the browser.
+  function getter(owner: Element | ResizeObserverEntry, key: string) {
+    const read = Object.getOwnPropertyDescriptor(owner, key)?.get
+    if (!read) throw new Error("Missing geometry getter " + key)
+    return function (this: Element | ResizeObserverEntry) {
+      boxes.add(this instanceof Element ? this : this.target)
+      return read.call(this)
+    }
+  }
+  const offset = getter(HTMLElement.prototype, "offsetWidth")
+  const delivered = getter(ResizeObserverEntry.prototype, "borderBoxSize")
   const geometry = [
-    vi.spyOn(Element.prototype, "getBoundingClientRect"),
-    vi.spyOn(Element.prototype, "getClientRects"),
-    vi.spyOn(Element.prototype, "clientWidth", "get"),
-    vi.spyOn(Element.prototype, "scrollWidth", "get"),
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get"),
+    vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(offset),
+    vi
+      .spyOn(ResizeObserverEntry.prototype, "borderBoxSize", "get")
+      .mockImplementation(delivered),
+    ...(["getBoundingClientRect", "getClientRects"] as const).map((method) => {
+      const read = Element.prototype[method]
+      return vi.spyOn(Element.prototype, method).mockImplementation(function (
+        this: Element,
+      ) {
+        boxes.add(this)
+        return Reflect.apply(read, this, [])
+      })
+    }),
+    ...(["clientWidth", "scrollWidth"] as const).map((key) => {
+      const track = getter(Element.prototype, key)
+      return vi.spyOn(Element.prototype, key, "get").mockImplementation(track)
+    }),
   ]
-  const reads = [style, delivered, ...geometry]
+  const reads = [style, ...geometry]
   onTestFinished(() => {
     for (const spy of [...reads, watch, stop]) spy.mockRestore()
   })
   function observers(row: Element) {
-    const targets = new Set<ResizeObserver>()
+    const targets = new Map<ResizeObserver, number>()
     watch.mock.calls.forEach(([target], index) => {
       if (target === row)
-        targets.add(watch.mock.contexts[index] as ResizeObserver)
+        targets.set(
+          watch.mock.contexts[index] as ResizeObserver,
+          watch.mock.invocationCallOrder[index],
+        )
     })
     return targets
   }
   return {
     counts(row: Element) {
-      // contentBoxSize on the row is the allocation supplied by the browser.
-      const sizes = (delivered.mock.contexts as ResizeObserverEntry[]).map(
-        (entry) => entry.target,
-      )
-      const boxes = geometry.flatMap((spy) => spy.mock.contexts as Element[])
       return {
         observers: observers(row).size,
-        boxes: countWithin(row, [...sizes, ...boxes]),
-        styles: countWithin(
-          row,
-          style.mock.calls.map(([element]) => element),
-        ),
+        boxes: boxes.counts(row),
+        styles: styles.counts(row),
       }
     },
     remaining(row: Element) {
       const active = observers(row)
-      for (const instance of stop.mock.contexts)
-        active.delete(instance as ResizeObserver)
+      stop.mock.contexts.forEach((instance, index) => {
+        const observer = instance as ResizeObserver
+        const start = active.get(observer)
+        if (start !== undefined && stop.mock.invocationCallOrder[index] > start)
+          active.delete(observer)
+      })
       return active.size
     },
     reset() {
+      boxes.reset()
+      styles.reset()
       for (const spy of reads) spy.mockClear()
     },
   }

@@ -5,6 +5,12 @@ export const ceilings = new Map(
   Object.entries({ OV1: 1, OV2: 1, OV3: 1, OV4: 0, OV5: 0, OV6: 0 }),
 )
 
+const zeroBounds = new Map([
+  ["OV1", "0 remaining after teardown"],
+  ["OV2", "0 per unaffected box"],
+  ["OV3", "0 per unaffected source"],
+])
+
 export function table(text: string, heading: string) {
   const section = text.split(heading + "\n")[1]?.split(/^##+ /m)[0] ?? ""
   return section
@@ -30,7 +36,8 @@ export function counters(markdown: string) {
     id: label.split(" ")[0],
     label,
     enforced,
-    value: Number(/^(?:ADR ceiling |≤ )?(\d+)\b/.exec(rule)?.[1]),
+    value: Number(/^(?:ADR ceiling |≤ )?(\d+)(?=,| |$)/.exec(rule)?.[1]),
+    zeroBound: rule?.split(" (")[0].split(", ")[1],
     commands: rest[enforced ? 0 : 1],
     tier: rest[enforced ? 1 : 2],
     rule,
@@ -80,10 +87,15 @@ export function registerProblems({
       continue
     }
     const [row] = matches
+    const evidence = / \(NavigationMenu (\d+), Breadcrumb (\d+)\)$/.exec(
+      row.rule,
+    )
+    const limit = evidence ? row.rule.slice(0, evidence.index) : row.rule
     if (
       !(row.value <= ceiling) ||
       row.value !== limits[id] ||
-      /\b[1-9]\d*\b/.test(row.rule.replace(/^\D*\d+/, ""))
+      (zeroBounds.has(id) && row.zeroBound !== zeroBounds.get(id)) ||
+      /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
     ) {
       errors.push(`${id} limit must match counter and ADR ceiling ${ceiling}`)
     }
@@ -98,9 +110,13 @@ export function registerProblems({
       errors.push(`${id} requires focused commands and tier`)
     if (
       row.enforced &&
-      [...publicHosts.keys()].some((slug) => !hosts.has(slug))
+      (!evidence ||
+        evidence.slice(1).some((value) => Number(value) > row.value) ||
+        [...publicHosts.keys()].some((slug) => !hosts.has(slug)))
     )
-      errors.push(`${id} requires both public hosts before promotion`)
+      errors.push(
+        `${id} requires counts within the limit for both public hosts before promotion`,
+      )
   }
   for (const target of ["Root", "Docs"]) {
     const matching = rows.filter(
@@ -133,6 +149,8 @@ export function registerProblems({
     root.typecheck !== "pnpm time:build && tsc --noEmit" ||
     docs.typecheck !==
       "pnpm prepare-registry && react-router typegen && tsc --noEmit" ||
+    root["docs:check:t1"] !==
+      "pnpm time:build && pnpm --filter @systheme/docs check:t1" ||
     !docs["check:t1"]?.split(" && ").includes("pnpm typecheck") ||
     !["pnpm typecheck", "pnpm test:unit", "pnpm quality:check"].every(
       (command) => root["check:t1"]?.split(" && ").includes(command),

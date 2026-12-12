@@ -59,3 +59,28 @@ it("controlled overflow measurement", () => {
   }
   checkOverflow("controlled", "teardown", { remaining: reads.remaining(box) })
 })
+
+it("attributes reads before a link moves and detects an observer reused after disconnect", () => {
+  const row = document.createElement("div")
+  const sibling = document.createElement("div")
+  const link = document.createElement("a")
+  row.append(link)
+  const reads = trackOverflowReads()
+  const observer = new ResizeObserver(() => undefined)
+  try {
+    observer.observe(row)
+    link.getBoundingClientRect()
+    getComputedStyle(link)
+    sibling.append(link)
+    observer.disconnect()
+    observer.observe(row)
+    expect.soft(reads.counts(row).boxes.get(link)).toBe(1)
+    expect.soft(reads.counts(row).styles.get(link)).toBe(1)
+    expect.soft(reads.counts(sibling).boxes.size).toBe(0)
+    expect.soft(reads.counts(sibling).styles.size).toBe(0)
+    expect.soft(reads.remaining(row)).toBe(1)
+  } finally {
+    observer.disconnect()
+  }
+  expect(reads.remaining(row)).toBe(0)
+})

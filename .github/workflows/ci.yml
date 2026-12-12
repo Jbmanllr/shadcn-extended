@@ -161,6 +161,7 @@ jobs:
     name: T1 (quick gate)
     outputs:
       quality: ${{ steps.quick.outputs.quality }}
+      promotion: ${{ steps.quick.outputs.promotion }}
       cases: ${{ steps.quick.outputs.unit }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -209,7 +210,7 @@ jobs:
       - name: Run T1 checks
         id: quick
         env:
-          QUALITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          QUALITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || (github.ref == 'refs/heads/main' && 'HEAD^' || 'origin/main') }}
         run: pnpm check:t1
 
   t2-browser:
@@ -220,12 +221,17 @@ jobs:
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true' &&
       (
-        github.event_name == 'push' ||
-        github.event_name == 'workflow_dispatch' ||
-        needs.changes.outputs.registry_tests_needed == 'true' ||
-        needs.changes.outputs.shared_playgrounds == 'true'
+        needs.t1.outputs.promotion == 'true' ||
+        (
+          needs.changes.outputs.docs_only != 'true' &&
+          (
+            github.event_name == 'push' ||
+            github.event_name == 'workflow_dispatch' ||
+            needs.changes.outputs.registry_tests_needed == 'true' ||
+            needs.changes.outputs.shared_playgrounds == 'true'
+          )
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -318,11 +324,16 @@ jobs:
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true' &&
       (
-        github.event_name == 'push' ||
-        github.event_name == 'workflow_dispatch' ||
-        needs.changes.outputs.webkit_parity == 'true'
+        needs.t1.outputs.promotion == 'true' ||
+        (
+          needs.changes.outputs.docs_only != 'true' &&
+          (
+            github.event_name == 'push' ||
+            github.event_name == 'workflow_dispatch' ||
+            needs.changes.outputs.webkit_parity == 'true'
+          )
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -617,6 +628,7 @@ jobs:
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
           QUALITY: ${{ needs.t1.outputs.quality }}
+          PROMOTION: ${{ needs.t1.outputs.promotion }}
           UNIT_CASES: ${{ needs.t1.outputs.cases }}
           CHROMIUM_CASES: ${{ needs.t2-browser.outputs.cases }}
           WEBKIT_CASES: ${{ needs.browser-webkit.outputs.cases }}
@@ -674,6 +686,12 @@ jobs:
             fi
           fi
 
+          if [ "$PROMOTION" = "true" ]; then
+            expect_t2_browser="true"
+          elif [ "$PROMOTION" != "false" ]; then
+            echo "::error::Missing register promotion verdict"
+            failed=1
+          fi
           check_job "t2-browser" "$expect_t2_browser" "$T2_BROWSER_RESULT"
           check_job "t2-build-cli" "$expect_t2_build" "$T2_BUILD_CLI_RESULT"
 
@@ -684,6 +702,9 @@ jobs:
             fi
           fi
 
+          if [ "$PROMOTION" = "true" ]; then
+            expect_webkit="true"
+          fi
           check_job "browser-webkit" "$expect_webkit" "$WEBKIT_RESULT"
 
           if [ "$QUALITY" != "passed" ] || [ -z "$UNIT_CASES" ]; then

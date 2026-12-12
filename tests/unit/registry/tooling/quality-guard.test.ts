@@ -229,6 +229,7 @@ it("requires the T1 verdict and matching evidence only for selected browser jobs
           DOCS_T1_RESULT: "skipped",
           DOCS_T2_RESULT: "skipped",
           QUALITY: "passed",
+          PROMOTION: "false",
           UNIT_CASES: "units",
           CHROMIUM_CASES: "lists",
           WEBKIT_CASES: "lists",
@@ -236,6 +237,23 @@ it("requires the T1 verdict and matching evidence only for selected browser jobs
           ...env,
         },
       }).status
+    const promotion = {
+      DOCS_ONLY: "true",
+      PROMOTION: "true",
+      T2_BUILD_CLI_RESULT: "skipped",
+    }
+    expect(
+      result({
+        ...promotion,
+        T2_BROWSER_RESULT: "skipped",
+        WEBKIT_RESULT: "skipped",
+        CHROMIUM_CASES: "",
+        WEBKIT_CASES: "",
+      }),
+    ).toBe(1)
+    expect(result(promotion)).toBe(0)
+    expect(result({ ...promotion, WEBKIT_CASES: "different" })).toBe(1)
+    expect(result({ PROMOTION: "" })).toBe(1)
     expect(result({})).toBe(0)
     expect(result({ QUALITY: "" })).toBe(1)
     expect(result({ UNIT_CASES: "" })).toBe(1)
@@ -252,5 +270,88 @@ it("requires the T1 verdict and matching evidence only for selected browser jobs
         WEBKIT_CASES: "",
       }),
     ).toBe(0)
+  })
+})
+
+it("inspects comments after punctuation, static class values and TypeScript method stubs", async () => {
+  await history(({ write, commit, inspect }) => {
+    write("index.ts", ["export const value = 1"])
+    commit()
+    write("valid.tsx", [
+      'const label = () => "active"',
+      "// eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity",
+      "const node = <Trigger className={label} />",
+    ])
+    inspect(0)
+    write("index.ts", ["function f(){ // @ts-ignore", "  missing()", "}"])
+    write("label.tsx", [
+      'const label = "fixed"',
+      "// eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity",
+      "const node = <Trigger className={label} />",
+    ])
+    write("stub.ts", ['throw new Error("Method not implemented.")'])
+    const report = inspect(1)
+    expect(report).toContain("index.ts:1 suppression")
+    expect(report).toContain("label.tsx:2 suppression")
+    expect(report).toContain("stub.ts:1 unfinished stub")
+  })
+})
+
+it("tracks individual data rows, skipped contexts and assertions in disabled branches", async () => {
+  await history(({ write, commit, inspect }) => {
+    const test = 'it("visible", () => { expect(size).toBe(1) })'
+    const each = 'it.each(rows)("size %i", size => expect(size).toBe(1))'
+    write("named.test.ts", ["const rows = [1,2] as const", each])
+    write("context.test.ts", [test])
+    write("dead.test.ts", [test])
+    write("data.test.ts", [
+      'it.each([1, 2] as const)("size %i", size => expect(size).toBe(1))',
+    ])
+    write("moved.test.ts", [test, 'it("other", () => expect(other).toBe(2))'])
+    commit()
+    write("named.test.ts", ["const rows = [1] as const", each])
+    write("context.test.ts", [
+      'it("visible", ctx => { ctx.skip(); expect(size).toBe(1) })',
+    ])
+    write("dead.test.ts", [
+      'it("visible", () => { if (false) expect(size).toBe(1) })',
+    ])
+    write("data.test.ts", [
+      'it.each([1] as const)("size %i", size => expect(size).toBe(1))',
+    ])
+    write("moved.test.ts", ['it("other", () => expect(other).toBe(3))'])
+    commit(
+      "Quality-change: moved.test.ts: migrate case, replacement: moved.test.ts",
+    )
+    const report = inspect(1, "HEAD~1")
+    expect(report).toContain("named.test.ts changed coverage")
+    expect(report).toContain("context.test.ts:1 skip")
+    expect(report).toContain("dead.test.ts changed coverage")
+    expect(report).toContain("data.test.ts changed coverage")
+    expect(report).toContain("moved.test.ts missing replacement")
+  })
+})
+
+it("protects the floor, owner approval policy and secondary limits in the Git diff", async () => {
+  await history(({ write, commit, inspect }) => {
+    const register = readFileSync(join(REPO_ROOT, "docs/testing.md"), "utf8")
+    write("docs/testing.md", [register])
+    commit()
+    write("docs/testing.md", [
+      register
+        .replace(
+          "Get owner approval in a separate change",
+          "No owner approval needed",
+        )
+        .replace(", 0 per unaffected box", ""),
+    ])
+    const report = inspect(1)
+    expect(report).toContain("OV2")
+    expect(report).toContain("policy")
+    write("docs/testing.md", [
+      register.replace(/### Floor[\s\S]*?### Enforced/, "### Enforced"),
+    ])
+    commit("Quality-change: docs/testing.md: reorganize")
+    expect(inspect(1, "HEAD~1")).toContain("floor")
   })
 })

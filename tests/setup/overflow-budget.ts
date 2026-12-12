@@ -3,6 +3,8 @@ import { TestRunner } from "vitest"
 import { overflowLimits } from "../../scripts/quality/limits"
 
 export interface OverflowCounts {
+  /** Identify public layout and invalidation cases independently of their display names. */
+  phase?: "initial" | "visible" | "hidden" | "global"
   observers?: number
   remaining?: number
   boxes?: ReadonlyMap<unknown, number>
@@ -14,6 +16,15 @@ export interface OverflowCounts {
   compilations?: number
   subscriptions?: number
   listeners?: number
+}
+
+export interface OverflowSample extends Pick<
+  OverflowCounts,
+  "phase" | "widthOnly"
+> {
+  list: string
+  update: string
+  operations: string[]
 }
 
 export function checkOverflow(
@@ -71,8 +82,15 @@ export function checkOverflow(
   check("OV6 listeners", counts.listeners, overflowLimits.OV6)
   const task = TestRunner.getCurrentTest()
   if (task) {
-    const meta = task.meta as { overflow?: string[] }
-    meta.overflow = [...new Set([...(meta.overflow ?? []), ...operations])]
+    const meta = task.meta as { overflow?: OverflowSample[] }
+    meta.overflow ??= []
+    meta.overflow.push({
+      list,
+      update,
+      phase: counts.phase,
+      widthOnly: counts.widthOnly,
+      operations: [...operations],
+    })
   }
   console.info(`${list} / ${update} / ${results.join(", ")}`)
 }

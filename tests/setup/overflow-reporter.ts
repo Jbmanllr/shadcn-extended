@@ -2,17 +2,40 @@ import { createHash } from "node:crypto"
 import { appendFileSync, globSync } from "node:fs"
 import type { Reporter, TestModule } from "vitest/node"
 
-import { installedHosts } from "../../scripts/quality/hosts.ts"
+import type { OverflowSample } from "./overflow-budget"
+import { installedHosts, publicHosts } from "../../scripts/quality/hosts.ts"
 
 interface Case {
   file: string
   name: string
 }
 
+function observations(
+  samples: OverflowSample[],
+  widthChecks: string[],
+  host?: string,
+) {
+  const observed = new Set<string>()
+  const sequence = new Set<string>()
+  for (const { list, operations, phase, widthOnly, update } of samples) {
+    if (host && list !== host) continue
+    for (const operation of operations) observed.add(operation)
+    if (phase && operations.includes("OV2 boxes")) observed.add(phase)
+    if (
+      widthOnly &&
+      widthChecks.every((operation) => operations.includes(operation))
+    )
+      sequence.add(update)
+    else sequence.clear()
+    if (sequence.size >= 3) observed.add("three width-only updates")
+  }
+  return observed
+}
+
 export function verifyOverflowCases(
   required: ReadonlyMap<string, string>,
   collected: Case[],
-  executed: (Case & { state: string; counters?: string[] })[],
+  executed: (Case & { state: string; samples?: OverflowSample[] })[],
   operations = new Map<string, string[]>(),
 ) {
   for (const [file, prefix] of required) {
@@ -25,22 +48,40 @@ export function verifyOverflowCases(
     }
   }
   const key = ({ file, name }: Case) => `${file} > ${name}`
-  const passed = executed.filter((test) => test.state === "passed").map(key)
+  const passed = executed.filter((test) => test.state === "passed")
+  const matched = new Map<string, OverflowSample[][]>()
   const ids = collected.map(key).sort()
   for (const id of ids) {
-    const index = passed.indexOf(id)
+    const index = passed.findIndex((test) => key(test) === id)
     if (index < 0) throw new Error(`${id} did not pass`)
-    passed.splice(index, 1)
+    const [test] = passed.splice(index, 1)
+    if (test.name.startsWith(required.get(test.file) ?? "")) {
+      const cases = matched.get(test.file) ?? []
+      cases.push(test.samples ?? [])
+      matched.set(test.file, cases)
+    }
   }
   for (const [file, expected] of operations) {
-    const observed = new Set(
-      executed
-        .filter((test) => test.file === file && test.state === "passed")
-        .flatMap((test) => test.counters ?? []),
+    const host = [...publicHosts.values()].find(
+      (name) => required.get(file) === name + " overflow measurement",
     )
-    const missing = expected.filter((operation) => !observed.has(operation))
+    const widthChecks = expected.filter((operation) =>
+      /^OV[45] /.test(operation),
+    )
+    const observed = new Set(
+      (matched.get(file) ?? []).flatMap((samples) => [
+        ...observations(samples, widthChecks, host),
+      ]),
+    )
+    const checks = [...expected]
+    if (host && expected.includes("OV4 geometry"))
+      checks.push("initial", "visible", "hidden", "global")
+    if (host && widthChecks.length) checks.push("three width-only updates")
+    const missing = checks.filter((operation) => !observed.has(operation))
     if (missing.length)
-      throw new Error(`${file} missing measurements: ${missing.join(", ")}`)
+      throw new Error(
+        `${file} ${host ?? "Core"} missing measurements: ${missing.join(", ")}`,
+      )
   }
   return ids
 }
@@ -117,7 +158,7 @@ export function overflowReporter(): Reporter {
       file,
       name: test.fullName,
       state: test.result().state,
-      counters: (test.meta() as { overflow?: string[] }).overflow,
+      samples: (test.meta() as { overflow?: OverflowSample[] }).overflow,
     }))
   }
   return {

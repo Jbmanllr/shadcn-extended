@@ -49,6 +49,93 @@ const suppression =
   /(?:\/\/|\/\*+|<!--|#)\s*(?:@ts-(?:expect-error|ignore|nocheck)|eslint-disable|prettier-ignore|(?:c8|v8|istanbul) ignore|biome-ignore|stylelint-disable|@vite-ignore)/
 const allowedClass =
   /\/\/ eslint-disable-next-line shadcn\/require-static-classes -- (?=.*Base UI)(?=.*function)(?=.*className).+/
+// Inspect only this Git snapshot. Resolving imports would mix working-tree
+// declarations into the comparison with the index or the base revision.
+function localValues(source: ts.SourceFile) {
+  let checker: ts.TypeChecker | undefined
+  function resolve(
+    value: ts.Expression | undefined,
+  ): ts.Expression | undefined {
+    if (!value) return undefined
+    if (
+      ts.isAsExpression(value) ||
+      ts.isSatisfiesExpression(value) ||
+      ts.isParenthesizedExpression(value)
+    )
+      return resolve(value.expression)
+    if (!ts.isIdentifier(value)) return value
+    if (!checker) {
+      const options = { noResolve: true, noLib: true, types: [], allowJs: true }
+      checker = ts
+        .createProgram([source.fileName], options, {
+          ...ts.createCompilerHost(options),
+          getSourceFile: () => source,
+        })
+        .getTypeChecker()
+    }
+    const decl = checker.getSymbolAtLocation(value)?.valueDeclaration
+    if (
+      decl &&
+      ts.isVariableDeclaration(decl) &&
+      decl.parent.flags & ts.NodeFlags.Const
+    )
+      return decl.initializer
+    return value
+  }
+  return resolve
+}
+
+function functionClassName(
+  node: ts.Node,
+  resolve: ReturnType<typeof localValues>,
+) {
+  if (ts.isCallExpression(node))
+    return node.expression.getText() === "className"
+  if (ts.isVariableDeclaration(node) && /class/i.test(node.name.getText())) {
+    return (
+      node.initializer &&
+      (ts.isArrowFunction(node.initializer) ||
+        ts.isFunctionExpression(node.initializer))
+    )
+  }
+  if (!ts.isJsxAttribute(node) || node.name.getText() !== "className")
+    return false
+  const value = node.initializer
+  if (!value || !ts.isJsxExpression(value) || !value.expression) return false
+  const fn = resolve(value.expression)
+  if (!fn) return false
+  return (
+    ts.isArrowFunction(fn) ||
+    ts.isFunctionExpression(fn) ||
+    (ts.isCallExpression(fn) &&
+      fn.expression.getText() === "mergePickerStateClassName")
+  )
+}
+
+function casesFor(
+  call: ts.CallExpression,
+  title: string,
+  resolve: ReturnType<typeof localValues>,
+) {
+  const factory = call.expression
+  if (
+    ts.isCallExpression(factory) &&
+    /\.each$/.test(factory.expression.getText())
+  ) {
+    let rows = resolve(factory.arguments[0])
+    while (
+      rows &&
+      (ts.isAsExpression(rows) ||
+        ts.isSatisfiesExpression(rows) ||
+        ts.isParenthesizedExpression(rows))
+    )
+      rows = rows.expression
+    if (rows && ts.isArrayLiteralExpression(rows))
+      return rows.elements.map((row) => title + " " + row.getText())
+  }
+  return [title]
+}
+
 function scan(path: string, text: string) {
   const problems = new Map<string, number[]>()
   function record(rule: string, index: number, content: string) {
@@ -59,16 +146,13 @@ function scan(path: string, text: string) {
   }
   const lines = text.split("\n")
   const code = /\.[cm]?[jt]sx?$/.test(path)
+  const functionClasses = new Set<number>()
   function comment(text: string, line: number) {
     if (!suppression.test(text)) return
     const negative =
       isTest(path) &&
       /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(text)
-    const className =
-      allowedClass.test(text) &&
-      /className\s*[={:]|\bconst\s+\w*class\w*\s*=\s*\(/i.test(
-        lines[line + 1] ?? "",
-      )
+    const className = allowedClass.test(text) && functionClasses.has(line + 1)
     if (!negative && !className) record("suppression", line, text)
   }
   lines.forEach((line, i) => {
@@ -79,18 +163,21 @@ function scan(path: string, text: string) {
   const assertions: string[] = []
   if (code) {
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-    const seen = new Set<number>()
+    const comments = new Map<number, number>()
+    const resolve = localValues(source)
+    const checkClasses = allowedClass.test(text)
     const line = (position: number) =>
       source.getLineAndCharacterOfPosition(position).line
-    function visit(node: ts.Node) {
+    function visit(node: ts.Node, scope = "") {
       for (const range of [
         ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
+        ...(ts.getTrailingCommentRanges(text, node.pos) ?? []),
         ...(ts.getTrailingCommentRanges(text, node.end) ?? []),
       ]) {
-        if (seen.has(range.pos)) continue
-        seen.add(range.pos)
-        comment(text.slice(range.pos, range.end), line(range.pos))
+        comments.set(range.pos, range.end)
       }
+      if (checkClasses && functionClassName(node, resolve))
+        functionClasses.add(line(node.getStart()))
       if (
         ts.isBlock(node) &&
         node.statements.length === 0 &&
@@ -101,29 +188,42 @@ function scan(path: string, text: string) {
         record("empty catch", line(node.getStart()), node.getText())
       if (
         (ts.isNewExpression(node) || ts.isCallExpression(node)) &&
-        /^(?:new\s+)?(?:Error|TypeError)\(\s*["'`](?:todo|fixme|not (?:yet )?implemented|unimplemented|stub)\b/i.test(
+        /^(?:new\s+)?(?:Error|TypeError)\(\s*["'`](?:todo|fixme|(?:method )?not (?:yet )?implemented|unimplemented|stub)\b/i.test(
           node.getText(),
         )
       )
         record("unfinished stub", line(node.getStart()), node.getText())
+      if (
+        isTest(path) &&
+        ts.isIfStatement(node) &&
+        node.expression.kind === ts.SyntaxKind.FalseKeyword
+      ) {
+        scope += " > if (false)"
+      }
       if (isTest(path) && ts.isCallExpression(node)) {
         const call = node.expression.getText()
         if (/^(?:it|test|describe|suite)(?:\.|$)/.test(call)) {
           if (/\.(?:skip|skipIf|runIf|todo|only|fails|fixme)\b/.test(call))
             record("skip or focus", line(node.getStart()), call)
           const title = node.arguments[0]
-          if (title && ts.isStringLiteralLike(title)) tests.push(title.text)
+          if (title && ts.isStringLiteralLike(title)) {
+            scope += " > " + title.text
+            tests.push(...casesFor(node, scope, resolve))
+          }
+        } else if (/\.skip$/.test(call)) {
+          record("skip or focus", line(node.getStart()), call)
         }
         if (
           /^(?:expect(?:\.|\()|assert(?:\.|$))/.test(call) &&
           !ts.isPropertyAccessExpression(node.parent)
         ) {
-          assertions.push(node.getText().replace(/\s+/g, " "))
+          assertions.push(scope + " " + node.getText().replace(/\s+/g, " "))
         }
       }
-      ts.forEachChild(node, visit)
+      ts.forEachChild(node, (child) => visit(child, scope))
     }
     visit(source)
+    for (const [pos, end] of comments) comment(text.slice(pos, end), line(pos))
   }
   return { problems, tests, assertions }
 }
@@ -162,6 +262,7 @@ function registerChanges(
     if (
       !row ||
       (prior.enforced && !row.enforced) ||
+      (prior.zeroBound && prior.zeroBound !== row.zeroBound) ||
       (prior.commands && prior.commands !== row.commands) ||
       (prior.tier && prior.tier !== row.tier)
     )
@@ -200,10 +301,20 @@ export function inspectFloor(base: string) {
     }
     const reason = reasons.get(path)
     if (path === "docs/testing.md") {
-      const policy = (doc: string) =>
-        doc.split("### Floor\n")[1]?.split("### Enforced")[0]
-      if (policy(before) !== policy(after) && !reason)
-        errors.add(path + " floor changes need Quality-change")
+      for (const [heading, label] of [
+        ["### Floor", "floor"],
+        ["### Changing and checking limits", "limit policy"],
+      ]) {
+        const section = (doc: string) =>
+          doc
+            .split(heading + "\n")[1]
+            ?.split(/^##+ /m)[0]
+            .trim()
+        if (section(before) && !section(after))
+          errors.add(path + " removed " + label)
+        else if (section(before) !== section(after) && !reason)
+          errors.add(path + " " + label + " changes need Quality-change")
+      }
       for (const issue of registerChanges({ path, before, after }, reasons))
         errors.add(`${path} ${issue}`)
     }
@@ -230,6 +341,9 @@ export function inspectFloor(base: string) {
             (file) =>
               file.path === replacement &&
               file.next.tests.length &&
+              (file.path !== path ||
+                old.tests.length <= next.tests.length ||
+                missing(next.tests, old.tests)) &&
               missing(file.next.assertions, file.old.assertions),
           )
         )
