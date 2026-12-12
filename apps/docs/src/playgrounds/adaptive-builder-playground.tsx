@@ -564,7 +564,11 @@ export function AdaptiveBuilderPlayground({
     useState<ReconcileNoticeState | null>(null)
 
   const cascade = useMemo(() => resolveBuilderCascade(config), [config])
-  const { code: generatedCode, installCommand } = useMemo(
+  const {
+    code: generatedCode,
+    installCommand,
+    requiresTimePackage,
+  } = useMemo(
     () => generateStudioRecipe(config, formatRegistryTarget),
     [config, formatRegistryTarget],
   )
@@ -927,6 +931,18 @@ export function AdaptiveBuilderPlayground({
                     </h3>
                     <StudioCopyButton target="command" value={installCommand} />
                   </div>
+                  {requiresTimePackage && (
+                    <p className="text-sm text-muted-foreground">
+                      The picker requires <code>@systheme/time</code>.{" "}
+                      <a
+                        className="font-medium text-foreground underline underline-offset-4"
+                        href="/docs/guides/installation#standalone-systhemetime-package"
+                      >
+                        Configure the local package
+                      </a>{" "}
+                      before running the command during the preview.
+                    </p>
+                  )}
                   <code
                     className="rounded-md bg-muted p-3 font-mono text-xs wrap-anywhere"
                     data-testid="adaptive-builder-install-cmd"

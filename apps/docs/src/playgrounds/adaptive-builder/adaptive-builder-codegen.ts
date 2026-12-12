@@ -1902,9 +1902,6 @@ export function generateStudioRecipe(
   )
   return {
     code,
-    installCommand: imports.installCommand(
-      formatRegistryTarget,
-      visibleTiers.length,
-    ),
+    ...imports.installation(formatRegistryTarget, visibleTiers.length),
   }
 }

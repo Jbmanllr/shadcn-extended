@@ -725,6 +725,18 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }),
     ).installCommand
 
+  it("flags the local time package only for exports with a time dependency", () => {
+    const required = ADAPTIVE_BUILDER_PRESETS.filter(
+      ({ config }) =>
+        generateStudioRecipe(config, (name) => name).requiresTimePackage,
+    ).map(({ id }) => id)
+    expect(required.sort()).toEqual([
+      "date-time-picker",
+      "time-picker",
+      "time-range-picker",
+    ])
+  })
+
   it("installs the UI used for each effective presentation", () => {
     const targets = (config: AdaptiveBuilderConfig) =>
       namespaceCommand(config).split(" ").slice(4)

@@ -12,10 +12,11 @@ export class ImportCollector {
     for (const s of syms) if (s.length > 0) set.add(s)
   }
 
-  installCommand(
+  installation(
     formatRegistryTarget: (name: string) => string,
     visibleTiers: number,
-  ): string {
+  ) {
+    let requiresTimePackage = false
     const names = new Set<string>()
     const included = new Set<string>()
     for (const specifier of this.mods.keys()) {
@@ -24,6 +25,10 @@ export class ImportCollector {
       names.add(name)
       const entry = CATALOG_ITEMS_BY_NAME[name]
       if (!entry) continue
+      requiresTimePackage ||= entry.npmDependencies.some(
+        (name) =>
+          name === "@systheme/time" || name.startsWith("@systheme/time@"),
+      )
       for (const dependency of entry.internalDependencies)
         included.add(dependency)
       for (const dependency of entry.hostDependencies) included.add(dependency)
@@ -35,7 +40,10 @@ export class ImportCollector {
       .map((name) =>
         CATALOG_ITEMS_BY_NAME[name] ? formatRegistryTarget(name) : name,
       )
-    return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
+    return {
+      requiresTimePackage,
+      installCommand: `pnpm dlx shadcn@latest add ${targets.join(" ")}`,
+    }
   }
 
   format(): string[] {
