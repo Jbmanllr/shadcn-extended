@@ -1291,7 +1291,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     }
   })
 
-  it("renders extended ComponentCard (from both CatalogComponentEntry and UnifiedCatalogItem) with strictly 3 interactive stops and zero nested controls", () => {
+  it("keeps Menu List docs, related recipes, bookmark and installation separate in both catalog formats", () => {
     const legacyEntry = CATALOG_COMPONENTS.find((c) => c.name === "menu-list")!
     const unifiedEntry = UNIFIED_COMPONENT_MAP.get("menu-list")!
 
@@ -1311,10 +1311,12 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
       const links = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? []
       const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
-      expect(links).toHaveLength(1)
+      expect(links).toHaveLength(2)
       expect(buttons).toHaveLength(2)
       expect(links[0]).toContain('href="/docs/components/menu-list"')
-      expect(links[0]).not.toMatch(/<button\b/i)
+      expect(links[1]).toContain('href="/families/menus#menu-list"')
+      expect(links[1]).toContain('aria-label="Recipes for Menu List"')
+      for (const link of links) expect(link).not.toMatch(/<button\b/i)
       expect(html).toContain('data-component-card="menu-list"')
       expect(html).toContain('data-source="extended"')
       expect(html).toContain("<h2 ")
