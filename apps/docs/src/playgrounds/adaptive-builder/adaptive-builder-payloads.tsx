@@ -741,7 +741,7 @@ export function renderPayloadContentBody({
         >
           <TimePickerPanel className="w-full">
             <TimePickerSlots
-              aria-label="Studio time slots"
+              aria-label="Available times"
               className="grid-cols-3"
             />
             <TimePickerFooter visibility="always">
@@ -771,7 +771,7 @@ export function renderPayloadContentBody({
         >
           <TimeRangePickerPanel className="w-full">
             <TimeRangePickerSlots
-              aria-label="Studio time range slots"
+              aria-label="Time range slots"
               className="grid-cols-3"
             />
             <TimeRangePickerFooter visibility="always">
@@ -807,7 +807,7 @@ export function renderPayloadContentBody({
               <DateTimePickerCalendar className="mx-auto sm:mx-0" />
               <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
                 <DateTimePickerTimeSlots
-                  aria-label="Studio date-time slots"
+                  aria-label="Available times"
                   className="grid-cols-2"
                 />
               </div>

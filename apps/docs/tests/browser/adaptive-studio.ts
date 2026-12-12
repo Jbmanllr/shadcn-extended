@@ -1251,3 +1251,28 @@ export function checkStudioMenu(browser: Browser, baseUrl: string) {
     exerciseMenu,
   )
 }
+
+export function checkStudioSlots(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    await scope.getByRole("button").first().click()
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    const slots = dialog.locator("button[data-slot-value]")
+    const times = await slots.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-slot-value")),
+    )
+    expect([times.length, times[0], times[1], times.at(-1)]).toEqual(
+      preset === "time-picker"
+        ? [12, "09:00", "09:30", "14:30"]
+        : [8, "09:00", "09:30", "12:30"],
+    )
+    await dialog.locator('button[data-slot-value="11:00"]').click()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+  })
+}

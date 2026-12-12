@@ -21,16 +21,14 @@ export function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
 interface TemporalSpec {
   readonly prefix: string
   readonly popupParts: string
-  readonly inlineParts: string
-  readonly overlayParts: string
+  readonly panelParts: string
   readonly popupExtra: string
   readonly panelExtra: string
   readonly triggerW: string
   readonly placeholder: string
   readonly title: string
   readonly popupBody: readonly string[]
-  readonly inlineBody: readonly string[]
-  readonly overlayBody: readonly string[]
+  readonly panelBody: readonly string[]
   readonly lead: string
   readonly leadSingle: string
 }
@@ -40,47 +38,38 @@ export const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
     "time-picker": {
       prefix: "TimePicker",
       popupParts: ". Columns Content Footer Header Now Title Trigger Value",
-      inlineParts: ". Columns Footer Header Now Panel Title",
-      overlayParts: ". Columns Panel",
-      popupExtra: " hourCycle={12} minuteStep={5}",
-      panelExtra: " hourCycle={12} minuteStep={15}",
+      panelParts: ". Footer Now Panel Slots",
+      popupExtra: ' locale="en-US" hourCycle={12} minuteStep={5}',
+      panelExtra: ' min="09:00" max="14:30" minuteStep={30}',
       triggerW: "w-44",
-      placeholder: "Pick time",
+      placeholder: "Pick a time",
       title: "Meeting time",
       popupBody: [
         "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
         "    <TimePickerColumns />",
       ],
-      inlineBody: [
-        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
-        "    <TimePickerColumns />",
+      panelBody: [
+        '    <TimePickerSlots aria-label="Available times" className="grid-cols-3" />',
         '    <TimePickerFooter visibility="always"><TimePickerNow className="me-auto" /></TimePickerFooter>',
       ],
-      overlayBody: ["    <TimePickerColumns />"],
       lead: '<TimePickerNow className="me-auto" />',
       leadSingle: '<TimePickerNow className="me-auto" />',
     },
     "time-range-picker": {
       prefix: "TimeRangePicker",
       popupParts: ". Content Duration Footer Header Slots Title Trigger Value",
-      inlineParts: ". Duration Footer Header Panel Slots Title",
-      overlayParts: ". Duration Footer Panel Slots",
-      popupExtra: ' min="08:00" max="18:00" minuteStep={15}',
-      panelExtra: ' min="08:00" max="18:00" minuteStep={30}',
+      panelParts: ". Duration Footer Panel Slots",
+      popupExtra: ' min="08:00" max="18:00" minuteStep={30}',
+      panelExtra: ' min="09:00" max="14:30" minuteStep={30}',
       triggerW: "w-56",
-      placeholder: "Pick range",
+      placeholder: "Pick a time range",
       title: "Focus block",
       popupBody: [
         "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
+        '    <TimeRangePickerSlots aria-label="Time range slots" className="grid-cols-3" />',
       ],
-      inlineBody: [
-        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
-        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
-      ],
-      overlayBody: [
-        '    <TimeRangePickerSlots className="grid-cols-4" />',
+      panelBody: [
+        '    <TimeRangePickerSlots aria-label="Time range slots" className="grid-cols-3" />',
         '    <TimeRangePickerFooter visibility="always"><TimeRangePickerDuration /></TimeRangePickerFooter>',
       ],
       lead: '<TimeRangePickerDuration className="me-auto" />',
@@ -89,10 +78,11 @@ export const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
     "date-time-picker": {
       prefix: "DateTimePicker",
       popupParts: ". Calendar Content Footer Now TimeColumns Trigger Value",
-      inlineParts: ". Calendar Footer Now Panel TimeColumns",
-      overlayParts: ". Calendar Panel TimeColumns",
-      popupExtra: ' timeZone="America/New_York" minuteStep={15}',
-      panelExtra: ' timeZone="America/New_York" minuteStep={15}',
+      panelParts: ". Calendar Footer Now Panel TimeSlots",
+      popupExtra:
+        ' timeZone="America/New_York" locale="en-US" hourCycle={12} minuteStep={15}',
+      panelExtra:
+        ' timeZone="America/New_York" locale="en-US" hourCycle={24} minTime="09:00" maxTime="12:30" minuteStep={30}',
       triggerW: "w-60",
       placeholder: "Pick date & time",
       title: "Schedule event",
@@ -102,16 +92,14 @@ export const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
         "      <DateTimePickerTimeColumns />",
         "    </div>",
       ],
-      inlineBody: [
+      panelBody: [
         '    <div className="flex flex-col sm:flex-row">',
-        "      <DateTimePickerCalendar />",
-        "      <DateTimePickerTimeColumns />",
+        '      <DateTimePickerCalendar className="mx-auto sm:mx-0" />',
+        '      <div className="min-w-0 flex-1 border-t p-2 sm:border-t-0 sm:border-s">',
+        '        <DateTimePickerTimeSlots aria-label="Available times" className="grid-cols-2" />',
+        "      </div>",
         "    </div>",
         '    <DateTimePickerFooter visibility="always"><DateTimePickerNow className="me-auto" /></DateTimePickerFooter>',
-      ],
-      overlayBody: [
-        "    <DateTimePickerCalendar />",
-        "    <DateTimePickerTimeColumns />",
       ],
       lead: '<DateTimePickerNow className="me-auto" />',
       leadSingle: '<DateTimePickerNow className="me-auto" />',

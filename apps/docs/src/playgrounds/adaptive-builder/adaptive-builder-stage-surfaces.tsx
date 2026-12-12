@@ -902,7 +902,7 @@ export function renderNativePopoverFastPath(
                 </TimeRangePickerHeader>
                 {externalBanner}
                 <TimeRangePickerSlots
-                  aria-label="Popover time range slots"
+                  aria-label="Time range slots"
                   className="grid-cols-3"
                 />
                 <TimeRangePickerFooter visibility="always">

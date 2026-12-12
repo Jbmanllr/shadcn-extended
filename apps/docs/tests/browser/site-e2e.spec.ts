@@ -13,6 +13,7 @@ import {
   checkStudioOpening,
   checkStudioPointer,
   checkStudioRange,
+  checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
   checkStudioMenubar,
@@ -105,6 +106,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio keeps the partial time range and submits only the applied value (lg hidden %s)",
     async (hidden) => {
       await checkStudioRange(browser, baseUrl, hidden)
+    },
+  )
+
+  it.each(["time-picker", "date-time-picker"])(
+    "Adaptive Studio offers matching half-hour slots for %s",
+    async (preset) => {
+      await checkStudioSlots(browser, baseUrl, preset)
     },
   )
 

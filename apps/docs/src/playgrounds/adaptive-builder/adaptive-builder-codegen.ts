@@ -364,11 +364,11 @@ function temporalPanelLines(
 ): string[] {
   const s = TEMPORAL_SPECS[kind]
   const P = s.prefix
-  uiP(ctx, kind, P, inOverlay ? s.overlayParts : s.inlineParts)
+  uiP(ctx, kind, P, s.panelParts)
   return [
     `<${P} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.panelExtra}>`,
     `  <${P}Panel${inOverlay ? ' className="border-0 shadow-none"' : ""}>`,
-    ...(inOverlay ? s.overlayBody : s.inlineBody),
+    ...s.panelBody,
     `  </${P}Panel>`,
     `</${P}>`,
   ]
