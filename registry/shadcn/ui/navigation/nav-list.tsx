@@ -45,7 +45,7 @@ import {
   NavigationMenuLink,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import type { UseDrilldownResult } from "@/hooks/use-drilldown"
+import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
 import { useMergedRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 export type NavListMode = "accordion" | "drilldown" | "nested-drawer"
@@ -65,6 +65,7 @@ interface NavOverlay {
   readonly confirmIntent: () => void
   readonly close: () => void
   readonly trigger: { readonly ref: Ref<HTMLButtonElement> }
+  readonly content: { readonly ref: Ref<HTMLDivElement> }
   readonly hoverCardContent: { readonly ref: Ref<HTMLDivElement> }
   readonly root: { readonly onOpenChangeComplete: (open: boolean) => void }
   getNativeRootProps(options: { active: boolean; slotId?: string }): {
@@ -76,7 +77,10 @@ interface NavSession {
   readonly overlay: NavOverlay
   readonly part: "native" | "triggers" | "section" | "menu"
   readonly section: string | null
+  readonly path: readonly string[]
+  readonly visit: (path: readonly string[]) => void
   readonly region: (node: HTMLDivElement | null) => void
+  readonly layer: (depth: number) => Ref<HTMLDivElement>
   readonly focus: (node: HTMLElement, path: readonly string[]) => void
   readonly accordion: (
     path: readonly string[],
@@ -86,6 +90,7 @@ const NavSessionContext = /*#__PURE__*/ createContext<NavSession | null>(null)
 
 export interface NavListSessionOptions {
   readonly entry?: "menu" | "sections"
+  readonly mode?: NavListMode
   readonly multiple?: boolean
 }
 
@@ -107,10 +112,14 @@ function expandPath(
 }
 
 /** Connect one shared tree to a stock NavigationMenu and an adapted host. */
-export function useNavListSession(
-  overlay: NavOverlay,
+export function useNavListSession<TOverlay extends NavOverlay>(
+  overlay: TOverlay,
   items: ReactNode,
-  { entry = "sections", multiple = false }: NavListSessionOptions = {},
+  {
+    entry = "sections",
+    multiple = false,
+    mode = "accordion",
+  }: NavListSessionOptions = {},
 ) {
   const { transitionGeneration: generation, activeTriggerId: trigger } = overlay
   const focused = useRef<{ node: HTMLElement; path: readonly string[] } | null>(
@@ -135,6 +144,24 @@ export function useNavListSession(
     )
   }
   const section = history.path[0] ?? null
+  const direct = entry === "sections" && section !== null
+  const visit = useCallback(
+    (path: readonly string[]) => {
+      setHistory((previous) => ({
+        ...previous,
+        path,
+        expanded: expandPath(path, previous.expanded, multiple),
+      }))
+    },
+    [multiple],
+  )
+  const drilldown = useDrilldown<string>({
+    stack: direct ? history.path : ["root", ...history.path],
+    resetOnClose: false,
+    onStackChange(next) {
+      visit(direct ? next : next.slice(1))
+    },
+  })
   const focus: NavSession["focus"] = (node, path) => {
     focused.current = { node, path }
   }
@@ -144,12 +171,8 @@ export function useNavListSession(
     if (!target || overlay.swapPhase !== "withdrawing" || !overlay.open) return
     const { node, path } = target
     if (node !== node.ownerDocument.activeElement || !path.length) return
-    setHistory((previous) => ({
-      ...previous,
-      path,
-      expanded: expandPath(path, previous.expanded, multiple),
-    }))
-  }, [overlay.swapPhase, overlay.open, multiple])
+    visit(path)
+  }, [overlay.swapPhase, overlay.open, visit])
   const region = useCallback((node: HTMLDivElement | null) => {
     const target = focused.current
     if (!node || !target || target.node.isConnected) return
@@ -207,7 +230,31 @@ export function useNavListSession(
     },
     onOpenChangeComplete: overlay.root.onOpenChangeComplete,
   }
-  const binding = { overlay, section, focus, accordion, region }
+  const nested = mode === "nested-drawer" && drilldown.canGoBack
+  function layer(depth: number): Ref<HTMLDivElement> {
+    const child = history.path[depth]
+    if (!child) return region
+    return (node) => {
+      if (!node || node.querySelector(`[data-section="${CSS.escape(child)}"]`))
+        return
+      // The requested child may no longer be present after a permissions change.
+      visit(history.path.slice(0, depth))
+      queueMicrotask(() => {
+        if (node.isConnected)
+          node.querySelector<HTMLElement>("a[href],button")?.focus()
+      })
+    }
+  }
+  const binding = {
+    layer,
+    overlay,
+    section,
+    path: history.path,
+    visit,
+    focus,
+    accordion,
+    region,
+  }
   function tree(part: NavSession["part"]) {
     return (
       <NavSessionContext value={{ ...binding, part }}>
@@ -216,11 +263,21 @@ export function useNavListSession(
     )
   }
   return {
+    root:
+      mode === "drilldown"
+        ? drilldown.bindOverlay<TOverlay["root"]>(overlay.root)
+        : overlay.root,
+    // Only the front Drawer participates in input protection and focus transfer.
+    content: nested
+      ? { ...overlay.content, ref: undefined, initialFocus: false as const }
+      : overlay.content,
     native: overlay.open && section === null ? null : native,
     nativeItems: tree("native"),
     triggers: entry === "sections" ? tree("triggers") : null,
     list: {
-      ref: region,
+      mode,
+      drilldown,
+      ref: nested ? layer(direct ? 1 : 0) : region,
       children: tree(entry === "sections" ? "section" : "menu"),
       onNavigate: overlay.close,
       multiple,
@@ -344,8 +401,20 @@ export function NavList<TView extends string = string>({
   onValueChange,
   className,
   children,
+  ref,
   ...props
 }: NavListProps<TView>) {
+  const listRef = useRef<HTMLDivElement>(null)
+  const mergedRef = useMergedRefs(listRef, ref)
+  useIsomorphicLayoutEffect(() => {
+    if (
+      mode === "drilldown" &&
+      drilldown?.canGoBack &&
+      listRef.current &&
+      !listRef.current.querySelector('[data-slot="drilldown-view"]')
+    )
+      drilldown.pop()
+  })
   const contextValue = useMemo<NavListContextValue>(
     () => ({ mode, onNavigate, multiple }),
     [mode, multiple, onNavigate],
@@ -385,6 +454,7 @@ export function NavList<TView extends string = string>({
   return (
     <NavListContext value={contextValue}>
       <div
+        ref={mergedRef}
         data-slot="nav-list"
         data-mode={mode}
         className={cn("flex w-full flex-col", className)}
@@ -470,7 +540,14 @@ function NestedDrawerNavSection({
   children,
 }: NavSectionProps) {
   const navList = use(NavListContext)
-  const [open, setOpen] = useState(false)
+  const session = use(NavSessionContext)
+  const parent = use(NavPathContext)
+  const [localOpen, setOpen] = useState(false)
+  const open = session
+    ? session.overlay.open && session.path[parent.length] === value
+    : localOpen
+  const active = open && session?.path.at(-1) === value
+  const opener = useRef<HTMLButtonElement>(null)
   const parentOnNavigate = navList?.onNavigate
 
   const handleNestedNavigate = useCallback(() => {
@@ -479,8 +556,16 @@ function NestedDrawerNavSection({
   }, [parentOnNavigate])
 
   return (
-    <Drawer open={open} onOpenChange={setOpen} showSwipeHandle>
+    <Drawer
+      open={open}
+      onOpenChange={(next) => {
+        if (session) session.visit(next ? [...parent, value] : parent)
+        else setOpen(next)
+      }}
+      showSwipeHandle
+    >
       <DrawerTrigger
+        ref={opener}
         data-section={value}
         render={
           <Button
@@ -498,15 +583,30 @@ function NestedDrawerNavSection({
         </span>
         <ChevronRightIcon />
       </DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent
+        {...(active ? session?.overlay.hoverCardContent : undefined)}
+        initialFocus={session && !active ? false : undefined}
+        finalFocus={
+          session?.overlay.swapPhase === "withdrawing" ? false : opener
+        }
+      >
         <DrawerHeader>
           <DrawerTitle>{title}</DrawerTitle>
           {description !== undefined ? (
             <DrawerDescription>{description}</DrawerDescription>
           ) : null}
         </DrawerHeader>
-        <div className={cn("p-4 pt-2", contentClassName)}>
-          <NavList mode="nested-drawer" onNavigate={handleNestedNavigate}>
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2",
+            contentClassName,
+          )}
+        >
+          <NavList
+            mode="nested-drawer"
+            ref={open ? session?.layer(parent.length + 1) : undefined}
+            onNavigate={session ? parentOnNavigate : handleNestedNavigate}
+          >
             {children}
           </NavList>
         </div>

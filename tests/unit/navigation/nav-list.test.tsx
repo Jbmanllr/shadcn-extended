@@ -282,7 +282,6 @@ describe("NavList unit contracts", () => {
         "Jbmanllr/shadcn-extended/adaptive",
         "Jbmanllr/shadcn-extended/nav-list",
         "Jbmanllr/shadcn-extended/use-adaptive-overlay",
-        "Jbmanllr/shadcn-extended/use-drilldown",
       ]),
     )
 

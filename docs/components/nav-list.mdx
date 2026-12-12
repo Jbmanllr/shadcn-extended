@@ -89,11 +89,11 @@ export function SiteNav({ entry = "menu" }: { entry?: "menu" | "sections" }) {
     <Adaptive
       overlay={overlay}
       base={
-        <Drawer {...overlay.root}>
+        <Drawer {...nav.root}>
           {nav.triggers ?? (
             <DrawerTrigger {...overlay.trigger}>Menu</DrawerTrigger>
           )}
-          <DrawerContent {...overlay.content}>
+          <DrawerContent {...nav.content}>
             <DrawerHeader>
               <DrawerTitle>Navigation</DrawerTitle>
             </DrawerHeader>
@@ -114,6 +114,8 @@ export function SiteNav({ entry = "menu" }: { entry?: "menu" | "sections" }) {
   )
 }
 ```
+
+Set the session option `mode` to `"accordion"` (default), `"drilldown"` or `"nested-drawer"`. The same path determines expanded sections, Back history and the front Drawer. Spread `nav.root` and `nav.content` on the adapted host so Escape unwinds one level and the front panel restores focus.
 
 A hover preview closes on a Surface Swap. Clicking the same trigger, activating it with the keyboard or interacting inside the panel makes the opening intentional. Give each section a unique, stable `value`. Links use the section path and `href` to recover focus. Set `data-adaptive-focus` on links without a stable destination and `data-adaptive-scroll` on matching scroll regions. With `multiple: true`, the focused path takes precedence over the last expanded path on the Native Surface. Route state stays independent. In a click handler, check `isNavLinkActivation(event)` before changing the current page locally so opening a new tab leaves this page selected.
 

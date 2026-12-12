@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/navigation-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useDrilldown } from "@/hooks/use-drilldown"
 
 const NAV_MODES: ReadonlyArray<{
   readonly value: NavListMode
@@ -43,12 +42,8 @@ export function NavListDemo() {
     nativeSurface: "navigation-menu",
     responsive: { base: "drawer", md: "navigation-menu" },
   })
-  const drilldown = useDrilldown({ defaultView: "root" })
   const [mode, setMode] = useState<NavListMode>("accordion")
   const [activePath, setActivePath] = useState("#analytics")
-
-  const drawerRootProps =
-    mode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
 
   const items = (
     <>
@@ -105,6 +100,7 @@ export function NavListDemo() {
 
   const [sections, setSections] = useState(false)
   const nav = useNavListSession(overlay, items, {
+    mode,
     entry: sections ? "sections" : "menu",
   })
   return (
@@ -139,7 +135,6 @@ export function NavListDemo() {
             next === "nested-drawer"
           ) {
             setMode(next)
-            drilldown.reset()
           }
         }}
         variant="outline"
@@ -158,7 +153,7 @@ export function NavListDemo() {
           overlay={overlay}
           base={
             <Drawer
-              {...drawerRootProps}
+              {...nav.root}
               swipeDirection={overlay.drawerSwipeDirection}
               showSwipeHandle
             >
@@ -170,7 +165,7 @@ export function NavListDemo() {
                   Open menu
                 </DrawerTrigger>
               )}
-              <DrawerContent {...overlay.content}>
+              <DrawerContent {...nav.content}>
                 <DrawerHeader>
                   <DrawerTitle>Navigation</DrawerTitle>
                   <DrawerDescription>
@@ -178,7 +173,7 @@ export function NavListDemo() {
                   </DrawerDescription>
                 </DrawerHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2">
-                  <NavList {...nav.list} mode={mode} drilldown={drilldown} />
+                  <NavList {...nav.list} />
                 </div>
               </DrawerContent>
             </Drawer>
