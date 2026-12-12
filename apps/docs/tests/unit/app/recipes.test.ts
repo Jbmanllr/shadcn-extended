@@ -88,3 +88,24 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     expect(CATALOG_ITEMS.some((item) => item.name === recipe.slug)).toBe(false)
   }
 })
+
+it("lists every local import of each standalone recipe and resolves it to a real building block", async () => {
+  const { preProcessFile } = await import("typescript")
+  const { recipes } = await import("../../../src/recipes/catalog")
+  const { recipeParts } = await import("../../../src/recipes/dependencies")
+  for (const recipe of recipes) {
+    const code = await readFile(
+      "src/recipes/examples/" + recipe.slug + ".tsx",
+      "utf8",
+    )
+    const parts = recipeParts(recipe)
+    const required = preProcessFile(code, true, true).importedFiles.flatMap(
+      ({ fileName }) =>
+        fileName.startsWith("@/") ? [fileName.split("/").at(-1)] : [],
+    )
+    expect(parts.map((part) => part.name).sort(), recipe.slug).toEqual(
+      [...new Set(required)].sort(),
+    )
+    expect(new Set(recipe.dependencies).size).toBe(recipe.dependencies.length)
+  }
+})

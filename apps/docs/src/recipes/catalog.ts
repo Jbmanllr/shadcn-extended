@@ -35,6 +35,13 @@ export const profileRecipe = {
   ],
 } satisfies Recipe
 
+const popoverParts = [
+  "use-adaptive-overlay",
+  "popover",
+  "drawer",
+  "drawer-keyboard-shell",
+  "button",
+]
 export const recipes: readonly Recipe[] = [
   profileRecipe,
   {
@@ -54,6 +61,57 @@ export const recipes: readonly Recipe[] = [
       "alert-dialog",
       "alert-drawer",
       "button",
+    ],
+  },
+  {
+    slug: "edit-note",
+    title: "Edit a note",
+    surface: "Popover",
+    component: "EditNote",
+    description:
+      "Open a note next to its button or edit in a Drawer on a phone.",
+    instructions:
+      "Edit the text and narrow the preview. Apply updates the note field. Escape or Cancel restores the original text. Replace the field with your own anchored content.",
+    related: ["popover", "drawer", "textarea"],
+    keywords: "mobile form",
+    dependencies: [
+      ...popoverParts,
+      "adaptive",
+      "use-staged-value",
+      "field",
+      "textarea",
+    ],
+  },
+  {
+    slug: "choose-date",
+    title: "Choose a date",
+    surface: "Popover",
+    component: "ChooseDate",
+    description:
+      "Use a Calendar as a mobile date picker with Apply and Cancel, or pick immediately from a wider Popover.",
+    instructions:
+      "Open on a phone, choose a day and widen the preview. The submitted date waits for Apply. Open on desktop to choose immediately. The selected day and visible month survive a change of width.",
+    related: ["popover", "calendar", "drawer"],
+    keywords: "responsive date picker",
+    dependencies: [...popoverParts, "use-staged-value", "calendar"],
+  },
+  {
+    slug: "opening-time",
+    title: "Set opening hours",
+    surface: "Popover",
+    component: "OpeningTime",
+    description:
+      "Choose a single opening time with the native time input inside a Popover or Drawer.",
+    instructions:
+      "Use the device time control and press Apply. Cancel keeps the submitted opens field unchanged. Change defaultValue to start at a different time.",
+    related: ["popover", "input", "time-picker"],
+    keywords: "mobile native time",
+    dependencies: [
+      ...popoverParts,
+      "adaptive",
+      "use-staged-value",
+      "field",
+      "input",
     ],
   },
 ]
