@@ -823,11 +823,25 @@ export function scheduleDoubleAnimationFrame(
   }
 }
 
-/** Capture a default on an effective opening, including a controlled one. */
-export function useValueWhileOpen<T>(open: boolean, value: T): T {
-  const [opening, setOpening] = useState<{ value: T } | null>(() =>
-    open ? { value } : null,
-  )
-  if (open !== (opening !== null)) setOpening(open ? { value } : null)
-  return open && opening ? opening.value : value
+/** Keep the accepted policy through exit, even if a fresh opening interrupts it. */
+export function useValueWhileOpen<T>(
+  open: boolean,
+  value: T,
+  exiting?: boolean,
+): T {
+  const [session, setSession] = useState({ open, value, defaultValue: value })
+  // Picker roots can outlive their panels without receiving an exit callback.
+  // Keep the departing controls intact until a fresh opening or idle change.
+  const changedWhileClosed =
+    !open && !exiting && !Object.is(session.defaultValue, value)
+  if (session.open !== open || changedWhileClosed) {
+    const next = {
+      open,
+      value: session.open && exiting !== false ? session.value : value,
+      defaultValue: value,
+    }
+    setSession(next)
+    return next.value
+  }
+  return !open && exiting === false ? value : session.value
 }

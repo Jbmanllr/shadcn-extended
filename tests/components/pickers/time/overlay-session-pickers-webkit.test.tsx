@@ -86,6 +86,22 @@ const cancel = () => page.getByRole("button", { name: "Cancel" })
 const time = () => page.getByRole("textbox", { name: "Meeting" })
 const slot = (name: string) => page.getByRole("button", { name, exact: true })
 
+async function dismissImmediateSession() {
+  const panel = page.getByRole("dialog").element()
+  const exposed: string[] = []
+  const observer = new MutationObserver(() => {
+    if (panel.textContent.includes("Apply")) exposed.push(panel.textContent)
+  })
+  observer.observe(panel, { childList: true, subtree: true })
+  try {
+    await userEvent.keyboard("{Escape}")
+    await expect.element(time()).not.toBeInTheDocument()
+    expect(exposed).toEqual([])
+  } finally {
+    observer.disconnect()
+  }
+}
+
 async function resize(width: number) {
   await page.viewport(width, 800)
   await expect
@@ -177,8 +193,7 @@ it.each(["before editing", "after editing"] as const)(
     expect(submitted()).toBe("10:00")
     expect(changed).toHaveBeenCalledTimes(1)
     expect(apply().query()).toBeNull()
-    await userEvent.keyboard("{Escape}")
-    await expect.element(time()).not.toBeInTheDocument()
+    await dismissImmediateSession()
     await edit().click()
     await slot("11:00").click()
     await resize(1100)
@@ -266,8 +281,7 @@ it("retains the opening policy for a bound staged value through refusal and reop
   await time().fill("10:00")
   expect(submitted()).toBe("10:00")
   expect(apply().query()).toBeNull()
-  await userEvent.keyboard("{Escape}")
-  await expect.element(time()).not.toBeInTheDocument()
+  await dismissImmediateSession()
   await edit().click()
   await time().fill("11:00")
   await resize(1100)

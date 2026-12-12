@@ -586,13 +586,6 @@ export function useAdaptiveOverlay<
         ? handleStateSnapshot.open
         : uncontrolledOpen
 
-  const commitMode = useValueWhileOpen(
-    effectiveOpen,
-    (typeof commitModeProp === "object"
-      ? commitModeProp[targetResolved.surface as TNative | "drawer" | "sheet"]
-      : commitModeProp) ?? "immediate",
-  )
-
   // A controlled opening becomes effective only when its owner accepts it in
   // the same update. A controlled change of slot can also acknowledge a switch.
   const acceptedTrigger =
@@ -653,6 +646,14 @@ export function useAdaptiveOverlay<
     getResolvedSurfaceEdge(targetResolved) !==
       getResolvedSurfaceEdge(committedResolved)
   const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
+  const commitMode = useValueWhileOpen(
+    effectiveOpen,
+    (typeof commitModeProp === "object"
+      ? commitModeProp[targetResolved.surface as TNative | "drawer" | "sheet"]
+      : commitModeProp) ?? "immediate",
+    isExiting || preventUnmountActive,
+  )
+
   const [hoverOnly, setHoverOnly] = useState(false)
   if (hoverOnly && !effectiveOpen) setHoverOnly(false)
   const changing = surfaceDiffers || pendingBranchSwap
