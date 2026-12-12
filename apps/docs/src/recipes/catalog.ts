@@ -42,6 +42,9 @@ const popoverParts = [
   "drawer-keyboard-shell",
   "button",
 ]
+const pickerInstructions =
+  "Open in a Drawer, edit and resize. Cancel discards the Staged Draft and Apply updates the submitted value. Open in a Popover to commit complete values immediately. Change label to name the task."
+
 export const recipes: readonly Recipe[] = [
   profileRecipe,
   {
@@ -113,6 +116,42 @@ export const recipes: readonly Recipe[] = [
       "field",
       "input",
     ],
+  },
+  {
+    slug: "choose-time",
+    title: "Pick a time",
+    component: "ChooseTime",
+    surface: "Popover",
+    description:
+      "Choose a half-hour slot or enter a time. A phone opening waits for Apply even after you widen the preview.",
+    instructions: pickerInstructions,
+    keywords: "time picker TimePicker",
+    related: ["time-picker", "popover"],
+    dependencies: [...popoverParts, "time-picker"],
+  },
+  {
+    slug: "schedule-window",
+    title: "Set your availability",
+    component: "ScheduleWindow",
+    surface: "Popover",
+    description:
+      "Start a time range on a phone, then choose its end in a wider Popover. The start alone stays out of the submitted form.",
+    instructions: pickerInstructions,
+    keywords: "time range picker TimeRangePicker",
+    related: ["time-range-picker", "popover"],
+    dependencies: [...popoverParts, "time-range-picker"],
+  },
+  {
+    slug: "schedule-meeting",
+    title: "Schedule a meeting",
+    component: "ScheduleMeeting",
+    surface: "Popover",
+    description:
+      "Pick a date, resize and finish choosing a time. A date alone stays out of the submitted form.",
+    instructions: pickerInstructions + " Times are in UTC.",
+    keywords: "date time picker DateTimePicker",
+    related: ["date-time-picker", "popover"],
+    dependencies: [...popoverParts, "date-time-picker"],
   },
 ]
 

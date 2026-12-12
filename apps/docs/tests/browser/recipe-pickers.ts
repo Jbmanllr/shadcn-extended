@@ -1,0 +1,116 @@
+import type { Browser } from "playwright"
+import { describe, it, expect } from "vitest"
+import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
+
+export function schedulingRecipes(getBrowser: () => Browser) {
+  describe("Scheduling recipes", () => {
+    for (const { slug, button, complete } of [
+      {
+        slug: "choose-time",
+        button: "Choose time",
+        complete: { time: "10:00" },
+      },
+      {
+        slug: "schedule-window",
+        button: "Set availability",
+        complete: { start: "09:00", end: "10:00" },
+      },
+      {
+        slug: "schedule-meeting",
+        button: "Schedule meeting",
+        complete: { at: "2027-06-15T10:00:00.000Z" },
+      },
+    ]) {
+      it.each(["staged", "immediate"] as const)(
+        slug + " keeps %s edits through a resize",
+        async (policy) => {
+          const staged = policy === "staged"
+          const session = await createMonitoredPage(getBrowser(), {
+            viewport: { width: staged ? 390 : 980, height: 740 },
+          })
+          try {
+            const { page } = session
+            page.setDefaultTimeout(5000)
+            await page.goto(getE2eBaseUrl() + "/preview/" + slug, {
+              waitUntil: "networkidle",
+            })
+            const form = page.locator("form").first()
+            const read = () =>
+              form.evaluate((el) =>
+                Object.fromEntries(new FormData(el as HTMLFormElement)),
+              )
+            const trigger = page.getByRole("button", {
+              name: button,
+              exact: true,
+            })
+            await trigger.press("Enter")
+            const initial = await read()
+            if (slug === "schedule-window")
+              await page
+                .getByRole("button", { name: "09:00", exact: true })
+                .click()
+            if (slug === "schedule-meeting")
+              await page.getByRole("button").filter({ hasText: /^15$/ }).click()
+            expect(await read()).toEqual(initial)
+            await page.setViewportSize({
+              width: staged ? 980 : 390,
+              height: staged ? 740 : 390,
+            })
+            await page
+              .locator(
+                staged
+                  ? "[data-slot=popover-content]"
+                  : "[data-slot=drawer-popup]",
+              )
+              .waitFor()
+            expect(await page.getByRole("dialog").count()).toBe(1)
+            await page
+              .getByRole("button", { name: "10:00", exact: true })
+              .click()
+            const apply = page.getByRole("button", {
+              name: "Apply",
+              exact: true,
+            })
+            if (staged) {
+              expect(await read()).toEqual(initial)
+              await apply.click()
+              await page.getByRole("dialog").waitFor({ state: "hidden" })
+            } else {
+              expect(await apply.count()).toBe(0)
+              await page.keyboard.press("Escape")
+            }
+            await expect.poll(read).toEqual(complete)
+            await expect
+              .poll(() => trigger.evaluate((el) => el.matches(":focus")))
+              .toBe(true)
+            await page.setViewportSize({ width: 390, height: 390 })
+            await page.locator("[data-surface=drawer]").first().waitFor()
+            await trigger.press("Enter")
+            const cancel = page.getByRole("button", {
+              name: "Cancel",
+              exact: true,
+            })
+            await cancel.waitFor()
+            await expect
+              .poll(() =>
+                cancel.evaluate((el) => {
+                  const rect = el.getBoundingClientRect()
+                  return rect.bottom <= window.innerHeight && rect.top >= 0
+                }),
+              )
+              .toBe(true)
+            await page
+              .getByRole("button", { name: "10:30", exact: true })
+              .click()
+            await cancel.click()
+            await page.getByRole("dialog").waitFor({ state: "hidden" })
+            expect(await read()).toEqual(complete)
+            session.assertZeroErrors()
+          } finally {
+            await session.close()
+          }
+        },
+      )
+    }
+  })
+}
