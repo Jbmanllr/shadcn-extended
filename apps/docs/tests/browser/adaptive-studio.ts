@@ -1119,7 +1119,12 @@ async function studioListVersions(
       await run(
         frame,
         async (width) => {
-          await preview.getByRole("spinbutton").fill(String(width))
+          // Move the pointer to the editor like a real resize. A programmatic
+          // fill leaves it over the widening frame, which WebKit treats as
+          // a hover over whichever desktop command appears beneath it.
+          const input = preview.getByRole("spinbutton")
+          await input.click()
+          await input.fill(String(width))
           await expect
             .poll(() =>
               preview.locator('[data-slot="preview-telemetry"]').innerText(),
