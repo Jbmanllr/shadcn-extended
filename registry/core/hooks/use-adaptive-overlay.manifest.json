@@ -13,6 +13,11 @@
   ],
   "files": [
     {
+      "path": "registry/core/lib/overlay/overlay-branch.ts",
+      "type": "registry:lib",
+      "target": "@lib/overlay-branch.ts"
+    },
+    {
       "path": "registry/core/hooks/use-adaptive-overlay.ts",
       "type": "registry:hook"
     }

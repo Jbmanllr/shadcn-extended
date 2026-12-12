@@ -34,8 +34,8 @@ Replacing those wrappers with stock-first composition required solving seven con
 ### 3. Seven Composable Architecture & Runtime Decisions
 
 1. **`<Adaptive overlay={overlay} />` 1-Frame Pre-Paint S1 Withdrawal Handoff:**
-   - Passing `overlay` (from `useAdaptiveOverlay()`) to `<Adaptive>` registers it as the branch driver via `registerBranchDriver()`. When the resolved **Breakpoint** tier changes while `overlay.isSwapActive === true`, `<Adaptive>` holds the departing branch for one frame and calls `requestBranchSwap()` inside `useIsomorphicLayoutEffect`, driving `useAdaptiveOverlay`'s pre-paint S1 withdrawal (`finalFocus: false` → `hostGeneration + 1`, `data-adaptive-swapped`) before mounting the arriving branch.
-   - Idle-closed resizes swap immediately without withdrawal or `hostGeneration` increments; a legacy `{ swapPhase }` fallback remains supported when `requestBranchSwap` is omitted.
+   - [ADR-0020](0020-overlay-session-continuity.md) extends the same handoff to `ByInput`. Both providers delegate to `overlay.renderBranch` when given the controller. It registers eligible destinations and holds the departing branch until the pre-paint withdrawal (`finalFocus: false` → `hostGeneration + 1`, `data-adaptive-swapped`) finishes. Resolving a nested input choice first lets an empty destination request closure while the previous controls remain available for a veto.
+   - Idle-closed changes swap immediately. Layouts without an overlay render the selected node directly. `Adaptive` also supports the minimal `{ swapPhase }` contract.
 
 2. **Overlay-Agnostic `<Drilldown>` (`drilldown`) and `useDrilldown` (`use-drilldown`):**
    - `<Drilldown>` and `useDrilldown` own multi-level view stacks (`stack`, `currentView`, `depth`, `canGoBack`, `direction`, `push`, `pop`, `popTo`, `reset`, `consumeReturnFocusElement`) with literal **`0 B`** `drawer`, `dialog`, `sheet`, `alert-dialog`, `popover`, `use-adaptive-overlay`, `adaptive-handle`, and `lucide-react` dependencies (rendering inline RTL-aware SVG chevrons).

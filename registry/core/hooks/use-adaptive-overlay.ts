@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type MouseEvent,
+  type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
@@ -27,6 +28,7 @@ import {
   type AdaptiveOverlaySurfaceHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
 } from "@/lib/overlay-surface-contract"
+import { renderOverlayBranch } from "@/lib/overlay-branch"
 import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   ResponsiveDefaultResponsiveContext,
@@ -337,8 +339,10 @@ export interface UseAdaptiveOverlayResult<
   readonly isSwapActive: boolean
   readonly isSwappedEntry: boolean
   readonly hasVerticalDrawer: boolean
-  readonly registerBranchDriver: (hasDestination: boolean) => () => void
-  readonly requestBranchSwap: () => void
+  readonly renderBranch: (
+    tier: string | null,
+    branches: Readonly<Record<string, ReactNode>>,
+  ) => ReactNode
   readonly actionsRef: RefObject<AdaptiveOverlayActions>
   readonly triggerRef: RefObject<HTMLElement | null>
   readonly contentRef: RefObject<HTMLElement | null>
@@ -614,9 +618,14 @@ export function useAdaptiveOverlay<
     getResolvedSurfaceEdge(targetResolved) !==
       getResolvedSurfaceEdge(committedResolved)
   const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
+  const [hoverOnly, setHoverOnly] = useState(false)
+  if (hoverOnly && !effectiveOpen) setHoverOnly(false)
+  const changing = surfaceDiffers || pendingBranchSwap
+  const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
-    (surfaceDiffers || pendingBranchSwap) &&
+    changing &&
     isSwapActive &&
+    !dismissPreview &&
     !(effectiveOpen && missingDestination)
 
   // Idle-closed or same-surface edge morph fast-paths: update directly without withdrawal or hostGeneration bump.
@@ -864,6 +873,9 @@ export function useAdaptiveOverlay<
           ? matchedPendingClick.element
           : (nativeTrigger ?? null)
       if (nextOpen) {
+        if (!effectiveOpenRef.current || details.reason !== "trigger-hover") {
+          setHoverOnly(details.reason === "trigger-hover")
+        }
         const id =
           matchedPendingClick?.id ??
           latest.handle?.findTriggerIdByElement(openTriggerEl) ??
@@ -913,13 +925,22 @@ export function useAdaptiveOverlay<
   )
 
   useIsomorphicLayoutEffect(() => {
-    if (missingDestination && effectiveOpen) {
+    if (effectiveOpen && (missingDestination || dismissPreview)) {
       applyOpenChange(
         false,
-        createSyntheticDetails("destination-missing", markPreventUnmount),
+        createSyntheticDetails(
+          missingDestination ? "destination-missing" : "trigger-hover",
+          markPreventUnmount,
+        ),
       )
     }
-  }, [applyOpenChange, effectiveOpen, markPreventUnmount, missingDestination])
+  }, [
+    applyOpenChange,
+    dismissPreview,
+    effectiveOpen,
+    markPreventUnmount,
+    missingDestination,
+  ])
 
   // Attach root bridge to optional handle so handle.open()/openWithPayload()/close() honor onOpenChange vetoes
   useEffect(() => {
@@ -1300,6 +1321,7 @@ export function useAdaptiveOverlay<
       if (event.defaultPrevented || latestCallbacksRef.current.disabled) {
         return
       }
+      setHoverOnly(false)
       pendingTriggerClickRef.current = {
         element: event.currentTarget,
         id: undefined,
@@ -1311,7 +1333,12 @@ export function useAdaptiveOverlay<
 
   const attachContentRef = useCallback((node: HTMLElement | null) => {
     contentRef.current = node
+    const activate = () => setHoverOnly(false)
+    const events = ["pointerdown", "keydown", "input", "click"]
+    for (const event of events) node?.addEventListener(event, activate, true)
     return () => {
+      for (const event of events)
+        node?.removeEventListener(event, activate, true)
       if (contentRef.current === node) {
         contentRef.current = null
       }
@@ -1401,6 +1428,7 @@ export function useAdaptiveOverlay<
           ) {
             return
           }
+          setHoverOnly(false)
           pendingTriggerClickRef.current = {
             element: event.currentTarget,
             id,
@@ -1506,8 +1534,17 @@ export function useAdaptiveOverlay<
     isSwapActive,
     isSwappedEntry: swappedEntry,
     hasVerticalDrawer,
-    registerBranchDriver,
-    requestBranchSwap,
+    renderBranch(tier, branches) {
+      return renderOverlayBranch({
+        tier,
+        branches,
+        hostGeneration,
+        active: isSwapActive,
+        withdrawing: needsTwoPhaseSwap,
+        register: registerBranchDriver,
+        requestSwap: requestBranchSwap,
+      })
+    },
     actionsRef,
     triggerRef,
     contentRef,
