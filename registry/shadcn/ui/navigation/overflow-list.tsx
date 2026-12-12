@@ -336,6 +336,12 @@ function useMeasurement<T extends HTMLElement>(
     typeof createOverflowMeasurement
   > | null>(null)
   useLayoutEffect(() => {
+    // Inherit the live row gap when attaching the sensor. WebKit does
+    // not track gap changes through a var() fallback of "inherit".
+    const container = probes.current!
+    const gap = container.children[0] as HTMLElement
+    container.style.columnGap = "inherit"
+    gap.style.columnGap = "inherit"
     const current = createOverflowMeasurement(ref.current!, setTarget)
     measurement.current = current
     return () => current.disconnect()
@@ -460,10 +466,9 @@ export function useOverflowList<T extends HTMLElement>({
   })
   return {
     ref,
+    // overflow-x-auto: Children draw focus rings and outlines inward so fallback never changes the measured allocation.
     className: cn(
       "relative flex min-w-0 flex-nowrap justify-start whitespace-nowrap [&>li]:shrink-0",
-      // overflow-x-auto: Keep focus rings and outlines inside the scroll
-      // viewport without changing the allocation as the fallback toggles.
       (layout.scrollable || unsupported) &&
         "overflow-x-auto [&_:focus-visible]:ring-inset [&_:focus-visible]:-outline-offset-2",
     ),
@@ -474,9 +479,9 @@ export function useOverflowList<T extends HTMLElement>({
           inert
           aria-hidden="true"
           ref={probes}
-          className="invisible absolute inset-0 overflow-hidden gap-x-(--overflow-probe-gap,inherit)"
+          className="invisible absolute inset-0 overflow-hidden"
         >
-          <span className="flex h-px w-max gap-x-(--overflow-probe-gap,inherit)">
+          <span className="flex h-px w-max">
             <span />
             <span />
           </span>
