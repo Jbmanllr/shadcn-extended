@@ -45,6 +45,7 @@ const popoverParts = [
 const pickerInstructions =
   "Open in a Drawer, edit and resize. Cancel discards the Staged Draft and Apply updates the submitted value. Open in a Popover to commit complete values immediately. Change label to name the task."
 
+const menuParts = ["adaptive", "use-adaptive-overlay", "menu-list", "drawer"]
 export const recipes: readonly Recipe[] = [
   profileRecipe,
   {
@@ -152,6 +153,43 @@ export const recipes: readonly Recipe[] = [
     keywords: "date time picker DateTimePicker",
     related: ["date-time-picker", "popover"],
     dependencies: [...popoverParts, "date-time-picker"],
+  },
+
+  {
+    slug: "move-document",
+    title: "Move a document",
+    surface: "Dropdown Menu",
+    component: "MoveDocument",
+    description:
+      "Find the same document commands in a Dropdown Menu or a Drawer with a Back button.",
+    instructions:
+      "Use the arrow keys to explore Move to, or narrow the preview and tap a folder. Escape goes back one level. Pin document (Alt+P) protects the document from removal. Change label to rename the trigger.",
+    related: ["dropdown-menu", "menu-list", "drilldown"],
+    dependencies: [...menuParts, "button", "dropdown-menu"],
+  },
+  {
+    slug: "label-card",
+    title: "Label a project card",
+    surface: "Context Menu",
+    component: "LabelCard",
+    description:
+      "Right-click or long press a card to choose a label without losing the menu when the screen narrows.",
+    instructions:
+      "Open Label, pick Research and return to the card. Lock label (Alt+L) prevents clearing it. Change label to name your card. The stock context trigger stays in place on both surfaces.",
+    related: ["context-menu", "menu-list"],
+    dependencies: [...menuParts, "context-menu"],
+  },
+  {
+    slug: "organize-table",
+    title: "Adjust a table layout",
+    surface: "Menubar",
+    component: "OrganizeTable",
+    description:
+      "Use Table to set the density and View to toggle grid lines. Both Menubar triggers stay available on a phone.",
+    instructions:
+      "Use the arrows to switch menus. Narrow the preview with Density open. Escape goes back before it dismisses the Drawer. Lock layout (Alt+L) protects against a reset. Change label to name the first menu.",
+    related: ["menubar", "menu-list"],
+    dependencies: [...menuParts, "menubar"],
   },
 ]
 

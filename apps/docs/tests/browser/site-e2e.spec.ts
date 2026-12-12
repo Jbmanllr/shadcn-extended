@@ -12,6 +12,7 @@ import {
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { overlayRecipes } from "./recipe-overlays"
+import { actionRecipes } from "./recipe-actions"
 import { schedulingRecipes } from "./recipe-pickers"
 import { recipeJourneys } from "./recipes"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
@@ -55,6 +56,7 @@ afterAll(async () => {
 recipeJourneys(() => browser)
 overlayRecipes(() => browser)
 schedulingRecipes(() => browser)
+actionRecipes(() => browser)
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio keeps the example alive behind phone settings and code", async () => {
