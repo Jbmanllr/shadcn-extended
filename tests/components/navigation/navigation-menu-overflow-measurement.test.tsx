@@ -72,6 +72,64 @@ function Header({
   )
 }
 
+it("keeps all entries at the exact painted width with fractional gaps", async () => {
+  await render(<Header width={400} style={{ columnGap: 4.1 }} />)
+  await nextFrames()
+  const end = link("Plans").element()
+  const width =
+    end.getBoundingClientRect().right - row().getBoundingClientRect().left
+  await resize(width)
+  expect(visible()).toEqual(names)
+  await resize(width - 0.125)
+  expect(row().querySelector("button")).not.toBeNull()
+  row().style.columnGap = "5%"
+  await nextFrames()
+  expect(visible()).toEqual(names)
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+})
+
+it("reserves em lengths using the button font instead of the row font", async () => {
+  await render(
+    <Header
+      width={106}
+      triggerWidth="3em"
+      style={{ columnGap: 4, fontSize: 20 }}
+    />,
+  )
+  await nextFrames()
+  expect(trigger().element().getBoundingClientRect().width).toBe(42)
+  expect(visible()).toEqual(["Home", "+"])
+  await resize(105.875)
+  expect(visible()).toEqual(["+"])
+})
+
+it("returns to the latest destination after a vetoed resize dismissal", async () => {
+  const close = vi.fn()
+  let veto = true
+  await render(
+    <Header
+      width={160}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  trigger().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Products")).toHaveFocus()
+  await resize(292)
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Docs")).toHaveFocus()
+  expect(close).toHaveBeenCalledOnce()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(link("Docs")).toHaveFocus()
+  expect(close).toHaveBeenCalledTimes(2)
+})
+
 describe("NavigationMenu overflow measurement", () => {
   it("measures the exact leading fit once and keeps the remaining destinations in order", async () => {
     const reads = trackOverflowReads()
