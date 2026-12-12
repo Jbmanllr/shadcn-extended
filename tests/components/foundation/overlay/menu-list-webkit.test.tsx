@@ -676,3 +676,51 @@ it("moves the menu tab stop without rewriting other rows", async () => {
     observer.disconnect()
   }
 })
+
+it("returns to the parent after the controlled owner ignores removal of the active menu", async () => {
+  const close = vi.fn()
+  function Host({ removed }: { removed: boolean }) {
+    const overlay = useAdaptiveOverlay({
+      open: true,
+      onOpenChange(next) {
+        if (!next) close()
+      },
+    })
+    const menu = useMenuListSession(
+      overlay,
+      <MenuSub id="share" label="Share">
+        <MenuSubTrigger>Share</MenuSubTrigger>
+        <MenuSubContent>
+          <MenuItem>Export</MenuItem>
+        </MenuSubContent>
+      </MenuSub>,
+    )
+    return (
+      <Adaptive
+        overlay={overlay}
+        base={
+          removed ? null : (
+            <Drawer {...menu.root}>
+              <DrawerContent {...menu.content}>
+                <DrawerTitle>Options</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+                <MenuList {...menu.list} />
+              </DrawerContent>
+            </Drawer>
+          )
+        }
+      />
+    )
+  }
+  const view = await render(<Host removed={false} />)
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true })
+  await item("Share").click()
+  await expect.element(item("Export")).toBeVisible()
+  await view.rerender(<Host removed />)
+  await expect.poll(() => close.mock.calls.length).toBe(1)
+  item("Export").element().focus()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(item("Share"), { timeout: 1000 }).toHaveFocus()
+  expect(close).toHaveBeenCalledOnce()
+})

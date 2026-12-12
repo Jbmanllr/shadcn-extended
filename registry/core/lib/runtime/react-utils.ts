@@ -2,6 +2,7 @@
 
 import {
   cloneElement,
+  createContext,
   isValidElement,
   use,
   useCallback,
@@ -844,4 +845,58 @@ export function useValueWhileOpen<T>(
     return next.value
   }
   return !open && exiting === false ? value : session.value
+}
+
+// A retained element no longer receives new props from its owner. Only these
+// branches need a live subscription to a controller outside their subtree.
+export const RetainedBranch = /*#__PURE__*/ createContext(false)
+
+export interface SessionSource<T> {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => T
+}
+
+export function useSessionProps<T extends object>(
+  props: T,
+): T & {
+  readonly sessionSource: SessionSource<T>
+} {
+  const [sessionSource] = useState(() => {
+    let current = props
+    const listeners = new Set<() => void>()
+    return {
+      getSnapshot: () => current,
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      publish(next: T) {
+        current = next
+        for (const listener of listeners) listener()
+      },
+    }
+  })
+  useIsomorphicLayoutEffect(
+    () => sessionSource.publish(props),
+    [sessionSource, props],
+  )
+  return { ...props, sessionSource }
+}
+
+function subscribeToNothing() {
+  return noopCleanup
+}
+function noSession() {
+  return null
+}
+
+export function useRetainedSession<T>(source?: SessionSource<T>): T | null {
+  const active = use(RetainedBranch) ? source : undefined
+  return useSyncExternalStore<T | null>(
+    active?.subscribe ?? subscribeToNothing,
+    active?.getSnapshot ?? noSession,
+    noSession,
+  )
 }

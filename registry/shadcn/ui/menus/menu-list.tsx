@@ -56,6 +56,9 @@ import {
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import {
   mergeRefs,
+  useSessionProps,
+  useRetainedSession,
+  type SessionSource,
   useIsomorphicLayoutEffect,
   useMergedRefs,
 } from "@/lib/react-utils"
@@ -123,7 +126,12 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
         : { ...overlay.content, initialFocus: true as const },
     nativeContent: drilldown.canGoBack ? parent : overlay.content,
     nativeItems: tree,
-    list: { subMode, drilldown, onClose: overlay.close, children: tree },
+    list: useSessionProps({
+      subMode,
+      drilldown,
+      onClose: overlay.close,
+      children: tree,
+    }),
   }
 }
 
@@ -541,16 +549,20 @@ export interface MenuListProps extends Omit<ComponentProps<"div">, "children"> {
  * `Drawer`, `Sheet`, `Dialog`, or inline containers.
  */
 export function MenuList({
+  sessionSource,
   subMode = "drilldown",
-  drilldown: drilldownProp,
+  drilldown: initialDrilldown,
   onClose,
   "aria-label": label,
   "aria-labelledby": labelledBy,
   className,
-  children,
+  children: initialChildren,
   ref,
   ...props
-}: MenuListProps) {
+}: MenuListProps & { readonly sessionSource?: SessionSource<MenuListProps> }) {
+  const retained = useRetainedSession(sessionSource)
+  const drilldownProp = retained?.drilldown ?? initialDrilldown
+  const children = retained?.children ?? initialChildren
   const internalDrilldown = useDrilldown<string>({ defaultView: useId() })
   const activeDrilldown =
     subMode === "drilldown" ? (drilldownProp ?? internalDrilldown) : null

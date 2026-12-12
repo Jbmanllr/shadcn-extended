@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import { RetainedBranch, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 interface BranchProps {
   tier: string | null
@@ -90,7 +90,8 @@ function OverlayBranch({
   const changed = held.tier !== tier || held.pointer !== pointer
   // A consumer can remove the active prop without crossing a breakpoint.
   // Retain its last element until the controller accepts the withdrawal.
-  const current = resolve(branches, held) ?? held.node
+  const live = resolve(branches, held)
+  const current = live ?? held.node
   const canSwitch =
     !withdrawing &&
     (!active || target === current || held.hostGeneration !== hostGeneration)
@@ -105,5 +106,9 @@ function OverlayBranch({
   useIsomorphicLayoutEffect(() => {
     if (pending) return requestSwap()
   }, [pending, requestSwap])
-  return canSwitch ? target : current
+  return createElement(
+    RetainedBranch,
+    { value: !canSwitch && live === null },
+    canSwitch ? target : current,
+  )
 }

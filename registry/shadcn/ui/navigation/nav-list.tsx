@@ -48,7 +48,13 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
-import { useMergedRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  useMergedRefs,
+  useIsomorphicLayoutEffect,
+  useSessionProps,
+  useRetainedSession,
+  type SessionSource,
+} from "@/lib/react-utils"
 
 export type NavListMode = "accordion" | "drilldown" | "nested-drawer"
 
@@ -301,7 +307,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     native: overlay.open && section === null ? null : native,
     nativeItems: tree("native"),
     triggers: entry === "sections" ? tree("triggers") : null,
-    list: {
+    list: useSessionProps({
       mode,
       drilldown,
       ref: nested ? layer(direct ? 1 : 0) : region,
@@ -309,7 +315,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       onNavigate: overlay.close,
       multiple,
       ...accordion(entry === "sections" && section !== null ? [section] : []),
-    },
+    }),
   }
 }
 
@@ -419,18 +425,27 @@ function NavDrilldownRoot({ children }: { readonly children?: ReactNode }) {
  * with desktop stock `<NavigationMenu>`.
  */
 export function NavList<TView extends string = string>({
+  sessionSource,
   mode = "accordion",
-  drilldown,
+  drilldown: initialDrilldown,
   onNavigate,
   multiple,
   defaultValue,
-  value,
-  onValueChange,
+  value: initialValue,
+  onValueChange: initialOnValueChange,
   className,
-  children,
-  ref,
+  children: initialChildren,
+  ref: initialRef,
   ...props
-}: NavListProps<TView>) {
+}: NavListProps<TView> & {
+  readonly sessionSource?: SessionSource<NavListProps<TView>>
+}) {
+  const retained = useRetainedSession(sessionSource)
+  const drilldown = retained?.drilldown ?? initialDrilldown
+  const children = retained?.children ?? initialChildren
+  const value = retained?.value ?? initialValue
+  const onValueChange = retained?.onValueChange ?? initialOnValueChange
+  const ref = retained?.ref ?? initialRef
   const rootId = useId()
   const listRef = useRef<HTMLDivElement>(null)
   const mergedRef = useMergedRefs(listRef, ref)

@@ -74,6 +74,7 @@ interface HeaderProps {
   mode?: NavListMode
   hideProducts?: boolean
   hideTools?: boolean
+  removed?: boolean
   order?: "original" | "changed" | "removed"
 }
 
@@ -86,6 +87,7 @@ function Header({
   mode,
   hideProducts,
   hideTools,
+  removed,
   order = "original",
 }: HeaderProps) {
   const overlay = useAdaptiveOverlay(options)
@@ -145,16 +147,18 @@ function Header({
           )
         }
         coarse={
-          <Sheet {...nav.root}>
-            {nav.triggers ?? (
-              <SheetTrigger {...overlay.trigger}>Menu</SheetTrigger>
-            )}
-            <SheetContent {...nav.content}>
-              <SheetTitle>Site</SheetTitle>
-              <SheetDescription>Choose a destination</SheetDescription>
-              <NavList {...nav.list} />
-            </SheetContent>
-          </Sheet>
+          removed ? null : (
+            <Sheet {...nav.root}>
+              {nav.triggers ?? (
+                <SheetTrigger {...overlay.trigger}>Menu</SheetTrigger>
+              )}
+              <SheetContent {...nav.content}>
+                <SheetTitle>Site</SheetTitle>
+                <SheetDescription>Choose a destination</SheetDescription>
+                <NavList {...nav.list} />
+              </SheetContent>
+            </Sheet>
+          )
         }
       />
     </ResponsiveProvider>
@@ -624,3 +628,48 @@ it("opens a section named root from the whole-menu Drilldown", async () => {
   await userEvent.keyboard("{Escape}")
   await expect.element(button("Company")).toHaveFocus()
 })
+
+it.each(["drilldown", "accordion"] as const)(
+  "keeps %s interactive after vetoing removal of the active menu",
+  async (mode) => {
+    const close = vi.fn()
+    const app = (removed: boolean) => (
+      <StrictMode>
+        <Header
+          pointer="coarse"
+          menu
+          mode={mode}
+          removed={removed}
+          options={{
+            onOpenChange(next, details) {
+              if (!next) {
+                close()
+                details.cancel()
+              }
+            },
+          }}
+        />
+      </StrictMode>
+    )
+    const view = await render(app(false))
+    await button("Menu").click()
+    await button("Products").click()
+    await button("Tools").click()
+    await expect.element(link("SDK")).toBeVisible()
+    await view.rerender(app(true))
+    await expect.poll(() => close.mock.calls.length).toBe(1)
+    if (mode === "drilldown") {
+      link("SDK").element().focus()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(button("Tools"), { timeout: 1000 }).toHaveFocus()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(button("Products"), { timeout: 1000 }).toHaveFocus()
+    } else {
+      await button("Tools").click()
+      await expect
+        .element(button("Tools"), { timeout: 1000 })
+        .toHaveAttribute("aria-expanded", "false")
+    }
+    expect(close).toHaveBeenCalledOnce()
+  },
+)
