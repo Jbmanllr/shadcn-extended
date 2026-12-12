@@ -94,7 +94,7 @@ export function AdaptiveDocumentMenu({
   const [pinned, setPinned] = useState(true)
   const [density, setDensity] = useState("comfortable")
 
-  const drawerRootProps =
+  const rootProps =
     subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
 
   const items = (
@@ -139,7 +139,7 @@ export function AdaptiveDocumentMenu({
       overlay={overlay}
       base={
         <Drawer
-          {...drawerRootProps}
+          {...rootProps}
           swipeDirection={overlay.drawerSwipeDirection}
           showSwipeHandle
         >
@@ -166,7 +166,7 @@ export function AdaptiveDocumentMenu({
         </Drawer>
       }
       md={
-        <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+        <DropdownMenu {...rootProps} modal={overlay.modal === true}>
           <DropdownMenuTrigger
             {...overlay.trigger}
             render={<Button variant="outline" />}

@@ -46,6 +46,8 @@ import {
   type AdaptiveOverlayChangeEventDetails,
 } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+import { useDrilldown } from "@/hooks/use-drilldown"
+import { useStagedValue } from "@/hooks/use-staged-value"
 import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
@@ -219,6 +221,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
   it("AC2: synthesizes exact 1 complete(false) across mid-exit Drawer -> Dialog swap and recovers cleanly on all 3 mid-exit reopen variants", async () => {
     await page.viewport(400, 760)
     const completions: boolean[] = []
+    const rootCompletions: boolean[] = []
     let latestOverlay!: ReturnType<typeof useAdaptiveOverlay<"dialog">>
 
     function MidExitHarness() {
@@ -230,9 +233,19 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         },
       })
       latestOverlay = overlay
-
+      const drilldown = useDrilldown<string>()
+      const staged = useStagedValue({ defaultValue: "clean" })
+      const { root } = staged.bindOverlay({
+        root: overlay.getRootProps({
+          onOpenChangeComplete: (open: boolean) => rootCompletions.push(open),
+        }),
+      })
+      const bound = drilldown.bindOverlay(root)
       return (
         <div>
+          <output data-testid="session-state">
+            {drilldown.currentView} {staged.draft}
+          </output>
           <button
             type="button"
             data-testid="imperative-open"
@@ -248,19 +261,25 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
             Close
           </button>
           {overlay.surface === "drawer" ? (
-            <Drawer
-              {...overlay.getRootProps()}
-              swipeDirection={overlay.drawerSwipeDirection}
-            >
+            <Drawer {...bound} swipeDirection={overlay.drawerSwipeDirection}>
               <DrawerContent {...overlay.getContentProps()}>
                 <DrawerHeader>
                   <DrawerTitle>Mid-Exit Drawer</DrawerTitle>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      drilldown.push("notifications")
+                      staged.setDraft("dirty")
+                    }}
+                  >
+                    Notifications
+                  </button>
                   <DrawerDescription>Drawer exit test</DrawerDescription>
                 </DrawerHeader>
               </DrawerContent>
             </Drawer>
           ) : (
-            <Dialog {...overlay.getRootProps()}>
+            <Dialog {...bound}>
               <DialogContent {...overlay.getContentProps()}>
                 <DialogHeader>
                   <DialogTitle>Mid-Exit Dialog</DialogTitle>
@@ -284,6 +303,9 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.element(page.getByText("Mid-Exit Drawer")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 2000 }).toBe(1)
 
+    const state = page.getByTestId("session-state")
+    await page.getByRole("button", { name: "Notifications" }).click()
+    await expect.element(state).toHaveTextContent("notifications dirty")
     latestOverlay.setOpen(false)
     await sleep(100)
     const wasEndingAt100ms =
@@ -296,6 +318,8 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.poll(() => completions.length, { timeout: 1000 }).toBe(2)
     expect(completions).toEqual([true, false])
 
+    expect(rootCompletions).toEqual([true, false])
+    await expect.element(state).toHaveTextContent("root clean")
     // Wait past original 450ms Drawer exit to confirm 0 duplicate false callbacks
     await sleep(600)
     expect(completions).toEqual([true, false])
@@ -315,8 +339,11 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await sleep(100)
     latestOverlay.setOpen(true)
     await expect.element(page.getByText("Mid-Exit Drawer")).toBeVisible()
-    await expect.poll(() => completions.length, { timeout: 2000 }).toBe(4)
-    expect(completions).toEqual([true, false, true, true])
+    await expect.poll(() => completions.length, { timeout: 2000 }).toBe(5)
+    expect(completions).toEqual([true, false, true, false, true])
+    await page.getByRole("button", { name: "Notifications" }).click()
+    await sleep(500)
+    await expect.element(state).toHaveTextContent("notifications dirty")
 
     // 3. Simultaneous mid-exit swap + reopen
     latestOverlay.setOpen(false)
@@ -327,6 +354,8 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await sleep(600)
     expect(latestOverlay.open).toBe(true)
     expect(completions[completions.length - 1]).toBe(true)
+    expect(rootCompletions).toEqual(completions)
+    await expect.element(state).toHaveTextContent("root clean")
   })
 
   it("AC3: suppresses departing FloatingFocusManager microtask focus theft and restores multi-trigger finalFocus + payload across Drawer <-> Popover", async () => {
@@ -574,6 +603,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     let vetoOpen = true
     let vetoClose = false
     let preventViaDetails = false
+    const rootCloses = vi.fn()
 
     function ActionsHarness() {
       const overlay = useAdaptiveOverlay({
@@ -601,7 +631,11 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         },
       })
 
-      const rootProps = overlay.getRootProps()
+      const rootProps = overlay.getRootProps({
+        onOpenChangeComplete: (open: boolean) => {
+          if (!open) rootCloses()
+        },
+      })
       const triggerProps = overlay.getTriggerProps({
         "data-testid": "actions-trigger",
       })
@@ -693,6 +727,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.poll(() => completions.length, { timeout: 1500 }).toBe(2)
     expect(completions).toEqual([true, false])
 
+    expect(rootCloses).toHaveBeenCalledTimes(2)
     await first.unmount()
 
     // 4. Controlled open symmetry (§8)

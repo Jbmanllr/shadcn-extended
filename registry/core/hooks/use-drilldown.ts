@@ -24,7 +24,11 @@ type DrilldownOverlayOpenChangeHandler = {
  */
 export interface DrilldownOverlayBindableProps {
   readonly onOpenChange?: DrilldownOverlayOpenChangeHandler | undefined
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly onOpenChangeComplete?:
+    | (((open: boolean) => void) & {
+        readonly observeClose?: (callback: () => void) => void
+      })
+    | undefined
 }
 
 export interface UseDrilldownOptions<TView extends string = string> {
@@ -301,6 +305,11 @@ export function useDrilldown<TView extends string = string>(
     <TProps extends DrilldownOverlayBindableProps>(
       rootProps: TProps,
     ): TProps => {
+      const complete = rootProps.onOpenChangeComplete
+      const onClose = () => {
+        if (latestRef.current.resetOnClose) reset()
+      }
+      complete?.observeClose?.(onClose)
       const bound: DrilldownOverlayBindableProps = {
         ...rootProps,
         onOpenChange(nextOpen, details) {
@@ -315,12 +324,12 @@ export function useDrilldown<TView extends string = string>(
           }
           rootProps.onOpenChange?.(nextOpen, details)
         },
-        onOpenChangeComplete(completedOpen) {
-          rootProps.onOpenChangeComplete?.(completedOpen)
-          if (!completedOpen && latestRef.current.resetOnClose) {
-            reset()
-          }
-        },
+        onOpenChangeComplete: complete?.observeClose
+          ? complete
+          : (open) => {
+              complete?.(open)
+              if (!open) onClose()
+            },
       }
       return bound as TProps
     },

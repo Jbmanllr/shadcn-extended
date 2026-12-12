@@ -183,6 +183,20 @@ function resolveOverlayModalMode(
   return modal[surface] ?? surfaceDefault
 }
 
+// Each render collects only its own root subscriptions. Only the committed
+// exit owns them, so an abandoned render cannot reset another session.
+function createCloseObservers() {
+  const observers = new Set<(open: false) => void>()
+  return {
+    observeClose(callback: (open: false) => void) {
+      observers.add(callback)
+    },
+    notify() {
+      for (const callback of observers) callback(false)
+    },
+  }
+}
+
 function createSyntheticDetails(
   reason: string,
   onPreventUnmountOnClose: () => void,
@@ -628,9 +642,11 @@ export function useAdaptiveOverlay<
   const activeHostGenRef = useRef(hostGeneration)
   const transitionGenRef = useRef(transitionGeneration)
   const completedTransitionGenRef = useRef(0)
-  const pendingSynthesizedCloseGenRef = useRef<number | null>(null)
-  const pendingPreventedUnmountGenRef = useRef<number | null>(null)
-  const preventUnmountActiveRef = useRef(preventUnmountActive)
+  const closeObservers = createCloseObservers()
+  const pendingClose = useRef<{
+    generation: number
+    notify: () => void
+  } | null>(null)
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
 
@@ -644,15 +660,34 @@ export function useAdaptiveOverlay<
     activePayload,
   })
 
+  const finishClose = useCallback(() => {
+    const closing = pendingClose.current
+    if (!closing) return
+    pendingClose.current = null
+    completedTransitionGenRef.current = closing.generation
+    setPreventUnmountActive(false)
+    setOpenTracking((prev) =>
+      prev.isExiting ? { ...prev, isExiting: false } : prev,
+    )
+    closing.notify()
+    latestCallbacksRef.current.onOpenChangeComplete?.(false)
+  }, [])
+
   useIsomorphicLayoutEffect(() => {
     activeHostGenRef.current = hostGeneration
+    if (transitionGenRef.current !== transitionGeneration) {
+      if (effectiveOpen) {
+        // Reopening can interrupt a pending exit without a Surface Swap.
+        finishClose()
+      } else {
+        pendingClose.current = {
+          generation: transitionGeneration,
+          notify: closeObservers.notify,
+        }
+      }
+    }
     transitionGenRef.current = transitionGeneration
     effectiveOpenRef.current = effectiveOpen
-    preventUnmountActiveRef.current = preventUnmountActive
-    if (effectiveOpen) {
-      pendingSynthesizedCloseGenRef.current = null
-      pendingPreventedUnmountGenRef.current = null
-    }
     latestCallbacksRef.current = {
       onOpenChange: onOpenChangeProp,
       onOpenChangeComplete: onOpenChangeCompleteProp,
@@ -670,17 +705,7 @@ export function useAdaptiveOverlay<
     if (!needsTwoPhaseSwap) {
       return
     }
-    if (
-      !effectiveOpen &&
-      (isExiting || preventUnmountActive) &&
-      completedTransitionGenRef.current < transitionGeneration
-    ) {
-      if (preventUnmountActive) {
-        pendingPreventedUnmountGenRef.current = transitionGeneration
-      } else {
-        pendingSynthesizedCloseGenRef.current = transitionGeneration
-      }
-    }
+    if (!effectiveOpen && !preventUnmountActive) finishClose()
     const nextHostGen = hostGeneration + 1
     activeHostGenRef.current = nextHostGen
     setHostGeneration(nextHostGen)
@@ -697,7 +722,7 @@ export function useAdaptiveOverlay<
     disableInternalSurfaceListeners,
     effectiveOpen,
     hostGeneration,
-    isExiting,
+    finishClose,
     needsTwoPhaseSwap,
     preventUnmountActive,
     targetResolved,
@@ -716,21 +741,6 @@ export function useAdaptiveOverlay<
     // effect has observed a simultaneous controlled opening.
     setPendingBranchSwap(true)
   }, [])
-
-  // Post-commit close completion synthesis when a mid-exit swap unmounts the departing host.
-  useEffect(() => {
-    const pendingGen = pendingSynthesizedCloseGenRef.current
-    if (
-      pendingGen !== null &&
-      pendingGen === transitionGenRef.current &&
-      !effectiveOpenRef.current &&
-      completedTransitionGenRef.current < pendingGen
-    ) {
-      pendingSynthesizedCloseGenRef.current = null
-      completedTransitionGenRef.current = pendingGen
-      latestCallbacksRef.current.onOpenChangeComplete?.(false)
-    }
-  }, [hostGeneration, effectiveOpen])
 
   // Sync active surface/edge & controlled open into optional handle
   const committedSurface = committedResolved.surface as
@@ -781,7 +791,6 @@ export function useAdaptiveOverlay<
   }, [defaultOpen, defaultTriggerId, disabled, handle, isControlled])
 
   const markPreventUnmount = useCallback(() => {
-    preventUnmountActiveRef.current = true
     setPreventUnmountActive(true)
   }, [])
 
@@ -953,23 +962,12 @@ export function useAdaptiveOverlay<
       },
       unmount() {
         preventUnmountRequestedRef.current = false
-        preventUnmountActiveRef.current = false
         setPreventUnmountActive(false)
         internalPrimitiveActionsRef.current?.unmount()
-        const pendingPreventedGen = pendingPreventedUnmountGenRef.current
-        if (
-          pendingPreventedGen !== null &&
-          !effectiveOpenRef.current &&
-          completedTransitionGenRef.current < pendingPreventedGen
-        ) {
-          pendingPreventedUnmountGenRef.current = null
-          completedTransitionGenRef.current = pendingPreventedGen
-          setOpenTracking((prev) => ({ ...prev, isExiting: false }))
-          latestCallbacksRef.current.onOpenChangeComplete?.(false)
-        }
+        if (!effectiveOpenRef.current) finishClose()
       },
     }),
-    [applyOpenChange, markPreventUnmount],
+    [applyOpenChange, finishClose, markPreventUnmount],
   )
 
   const actionsRef = useRef<AdaptiveOverlayActions>(stableActions)
@@ -1048,20 +1046,15 @@ export function useAdaptiveOverlay<
       if (completedTransitionGenRef.current >= transitionGenRef.current) {
         return
       }
-      completedTransitionGenRef.current = transitionGenRef.current
       if (!completedOpen) {
-        pendingSynthesizedCloseGenRef.current = null
-        pendingPreventedUnmountGenRef.current = null
-        preventUnmountActiveRef.current = false
-        setPreventUnmountActive(false)
-        setOpenTracking((prev) =>
-          prev.isExiting ? { ...prev, isExiting: false } : prev,
-        )
+        finishClose()
+        return
       }
-      callerOnOpenChangeComplete?.(completedOpen)
-      latestCallbacksRef.current.onOpenChangeComplete?.(completedOpen)
+      completedTransitionGenRef.current = transitionGenRef.current
+      callerOnOpenChangeComplete?.(true)
+      latestCallbacksRef.current.onOpenChangeComplete?.(true)
     },
-    [],
+    [finishClose],
   )
 
   const getRootProps = useCallback(
@@ -1070,6 +1063,8 @@ export function useAdaptiveOverlay<
     ) => {
       const callerOnOpenChange = overrides?.onOpenChange
       const callerOnOpenChangeComplete = overrides?.onOpenChangeComplete
+      if (callerOnOpenChangeComplete)
+        closeObservers.observeClose(callerOnOpenChangeComplete)
       const {
         onOpenChange: _ignoredOpenChange,
         onOpenChangeComplete: _ignoredComplete,
@@ -1077,9 +1072,13 @@ export function useAdaptiveOverlay<
         modal: _ignoredModal,
         actionsRef: _ignoredActionsRef,
         ...rest
-      } = (overrides ?? {}) as Record<string, unknown>
+      } = overrides ?? ({} as TProps)
 
       const capturedHostGen = hostGeneration
+      function onOpenChangeComplete(open: boolean) {
+        completeTransition(capturedHostGen, open, callerOnOpenChangeComplete)
+      }
+      onOpenChangeComplete.observeClose = closeObservers.observeClose
 
       return {
         ...rest,
@@ -1092,25 +1091,12 @@ export function useAdaptiveOverlay<
         ) {
           applyOpenChange(nextOpen, eventDetails, callerOnOpenChange)
         },
-        onOpenChangeComplete(completedOpen: boolean) {
-          completeTransition(
-            capturedHostGen,
-            completedOpen,
-            callerOnOpenChangeComplete,
-          )
-        },
-      } as Omit<
-        TProps,
-        | "open"
-        | "modal"
-        | "actionsRef"
-        | "onOpenChange"
-        | "onOpenChangeComplete"
-      > &
-        AdaptiveOverlayRootProps
+        onOpenChangeComplete,
+      }
     },
     [
       applyOpenChange,
+      closeObservers,
       completeTransition,
       effectiveOpen,
       hostGeneration,
@@ -1144,6 +1130,9 @@ export function useAdaptiveOverlay<
         (!disableInternalSurfaceListeners && committedSurface === nativeSurface)
       const isSlotSelected = slotId === undefined || activeTriggerId === slotId
       const nativeOpen = isNativeActive && effectiveOpen && isSlotSelected
+      if (isNativeActive && isSlotSelected && callerOnOpenChangeComplete) {
+        closeObservers.observeClose(callerOnOpenChangeComplete)
+      }
       const capturedHostGen = hostGeneration
 
       const resolveTriggerEl = (
@@ -1256,6 +1245,7 @@ export function useAdaptiveOverlay<
       activeTriggerId,
       applyOpenChange,
       committedSurface,
+      closeObservers,
       completeTransition,
       disableInternalSurfaceListeners,
       effectiveOpen,
@@ -1441,7 +1431,7 @@ export function useAdaptiveOverlay<
     ],
   )
 
-  const root = useMemo(() => getRootProps(), [getRootProps])
+  const root = getRootProps()
   const trigger = useMemo<AdaptiveOverlayTriggerProps>(
     () => ({
       ref: attachDefaultTriggerRef,
