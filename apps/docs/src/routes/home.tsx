@@ -150,6 +150,12 @@ export default function HomePage() {
           </div>
 
           <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/40 p-1">
+            <Link
+              to="/docs/components/adaptive"
+              className="inline-flex min-h-9 items-center px-1 text-xs font-medium underline underline-offset-4"
+            >
+              Install Adaptive
+            </Link>
             <ToggleGroup
               aria-label="Package manager"
               variant="outline"
@@ -177,7 +183,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={handleCopyInstall}
-              aria-label={`Copy install command: ${installCommand}`}
+              aria-label={`Copy the Adaptive install command ${installCommand}`}
               className="inline-flex h-7 max-w-full items-center gap-2 rounded-md border border-border bg-background px-2.5 font-mono text-xs text-muted-foreground transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
             >
               {isCopied ? (
