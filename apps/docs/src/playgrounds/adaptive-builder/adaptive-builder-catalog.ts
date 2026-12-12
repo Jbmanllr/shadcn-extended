@@ -690,13 +690,13 @@ const CONTENT_REGISTRY = buildContentCatalog({
     ...PICKER_BASE,
     label: "DateTimePicker",
     shortLabel: "DateTime",
-    description: "DateTimePicker pairing Calendar and TimeColumns.",
+    description: "Choose a date and time.",
     supportsNativePopup: true,
   },
   "menu-list": {
     label: "MenuList",
     category: "menus-nav",
-    description: "Polymorphic MenuList synced across menus and Action Sheets.",
+    description: "Choose a document action.",
     supportsMenuSubMode: true,
     recommendedContainers: [
       "drawer",
@@ -715,7 +715,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
   "nav-list": {
     label: "NavList",
     category: "menus-nav",
-    description: "Polymorphic NavList synced with desktop NavigationMenu.",
+    description: "Browse sections.",
     supportsNavMode: true,
     recommendedContainers: ["drawer", "sheet", "navigation-menu"],
     compatibleContainers: ["navigation-menu", ...GENERAL_WITH_HOVER],

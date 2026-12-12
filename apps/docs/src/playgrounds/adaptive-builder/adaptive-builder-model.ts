@@ -40,6 +40,11 @@ function capitalizeWord(value: string): string {
     : `${value[0]!.toUpperCase()}${value.slice(1)}`
 }
 
+// Only offer a plain layout once the current overlay session has withdrawn.
+export function isLayoutContainer(containerId: BuilderContainerId): boolean {
+  return containerId === "inline" || containerId === "action-bar"
+}
+
 export function isNativeMenuContainer(
   containerId: BuilderContainerId,
 ): boolean {

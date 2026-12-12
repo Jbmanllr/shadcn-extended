@@ -67,7 +67,6 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/faceted-filter"
-import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { MenuList } from "@/components/ui/menu-list"
 import { NavList } from "@/components/ui/nav-list"
@@ -957,7 +956,7 @@ export function renderPayloadContentBody({
           <ByInput
             fine={
               <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                <span>Compact desktop toolbar + keyboard shortcut</span>
+                <span>Press Enter or Space to save.</span>
                 <Button
                   type="button"
                   size="sm"
@@ -966,18 +965,16 @@ export function renderPayloadContentBody({
                     ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
                   }
                 >
-                  Save
-                  <Kbd className="ms-1">⌘S</Kbd>
+                  Save draft
                 </Button>
               </div>
             }
             coarse={
               <div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                <span>Touch-optimized button with zero hover traps</span>
+                <span>Tap the button to save.</span>
                 <Button
                   type="button"
-                  size="lg"
-                  className="w-full"
+                  className="min-h-11 w-full"
                   onClick={() =>
                     ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
                   }

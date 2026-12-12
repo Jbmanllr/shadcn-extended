@@ -134,6 +134,7 @@ import {
   BUILDER_OVERRIDE_BREAKPOINTS,
   buildSimulatedBreakpoints,
   configUsesOverlay,
+  isLayoutContainer,
   edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
@@ -269,7 +270,12 @@ function renderOverlayShell(
         }
 
   const triggerRender = overrides.triggerRender ?? (
-    <Button variant={isConfirm ? "destructive" : "outline"} />
+    <Button
+      variant={isConfirm ? "destructive" : "outline"}
+      disabled={
+        content.id === "bulk-actions" && !contentCtx.state.selectedDocIds.length
+      }
+    />
   )
   const makeTriggerLabel = (suffix: string): ReactNode =>
     overrides.triggerChildren ?? (
@@ -697,6 +703,12 @@ function renderTierPair(
   const pair = openingPair(configuredPair, ctx)
   const { contentCtx } = ctx
   const containerId: BuilderContainerId = pair.container.id
+  if (
+    ctx.syncOverlay &&
+    ctx.activeOverlay.isSwapActive &&
+    isLayoutContainer(containerId)
+  )
+    return null
   if (pair.content.id === "breadcrumb" && containerId !== "inline") {
     return containerId === "none"
       ? null

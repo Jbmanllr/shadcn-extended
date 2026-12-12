@@ -947,14 +947,25 @@ export async function checkStudioPointer(browser: Browser, baseUrl: string) {
     )
     try {
       const example = await copyExample(page)
+      await example.addStyleTag({ content: await previewStyles(frame) })
       for (const scope of [example, frame]) {
         const save = scope.getByRole("button", {
           name: coarse ? /Tap to save draft/ : /^Save/,
         })
-        await save.click()
-        await scope.getByText("Saved 1 time.").waitFor()
-        await save.click()
-        await scope.getByText("Saved 2 times.").waitFor()
+        await save.waitFor()
+        if (coarse)
+          expect((await save.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+        const activate = () => (coarse ? save.tap() : save.press("Enter"))
+        await activate()
+        await scope
+          .getByRole("status")
+          .filter({ hasText: "Saved 1 time." })
+          .waitFor()
+        await activate()
+        await scope
+          .getByRole("status")
+          .filter({ hasText: "Saved 2 times." })
+          .waitFor()
       }
       await example.close()
       session.assertZeroErrors("ByInput")
@@ -1310,4 +1321,39 @@ export function checkStudioCombobox(browser: Browser, baseUrl: string) {
       await expect.poll(() => input.inputValue()).toBe("Next.js")
     },
   )
+}
+
+export function checkStudioWithdrawal(
+  browser: Browser,
+  baseUrl: string,
+  preset: "breadcrumb-collapse" | "action-bar-drawer",
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const breadcrumb = preset === "breadcrumb-collapse"
+    const opener = scope
+      .getByRole("button", {
+        name: breadcrumb ? /^Show .*collapsed breadcrumb/i : /actions/i,
+      })
+      .first()
+    const drawer = scope.getByRole("dialog")
+    await resize(390)
+    await opener.click()
+    await drawer.waitFor()
+    await resize(breadcrumb ? 1150 : 800)
+    await drawer.waitFor({ state: "detached" })
+    if (!breadcrumb) {
+      await scope.locator('[data-slot="action-bar-clear"]').click()
+      await expect
+        .poll(() => scope.getByRole("checkbox", { checked: true }).count())
+        .toBe(0)
+    }
+    await resize(390)
+    await opener.waitFor()
+    expect(await drawer.count()).toBe(0)
+    if (!breadcrumb) {
+      expect(await opener.isDisabled()).toBe(true)
+      await scope.getByRole("checkbox").first().click()
+      await expect.poll(() => opener.isEnabled()).toBe(true)
+    }
+  })
 }

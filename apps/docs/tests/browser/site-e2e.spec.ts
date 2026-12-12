@@ -14,6 +14,7 @@ import {
   checkStudioPointer,
   checkStudioRange,
   checkStudioCombobox,
+  checkStudioWithdrawal,
   checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
@@ -114,6 +115,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio offers matching half-hour slots for %s",
     async (preset) => {
       await checkStudioSlots(browser, baseUrl, preset)
+    },
+  )
+
+  it.each(["breadcrumb-collapse", "action-bar-drawer"] as const)(
+    "Adaptive Studio withdraws the Drawer before rendering the %s layout",
+    async (preset) => {
+      await checkStudioWithdrawal(browser, baseUrl, preset)
     },
   )
 

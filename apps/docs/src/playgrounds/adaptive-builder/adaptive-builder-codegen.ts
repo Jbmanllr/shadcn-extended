@@ -21,6 +21,7 @@ import {
   WORKSPACE_SECTIONS,
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
+  isLayoutContainer,
   edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
   pairUsesStagedValueHook,
@@ -631,11 +632,10 @@ function renderInlineContentLines(
     case "by-input":
       ui(ctx, "by-input", "ByInput")
       ui(ctx, "button", "Button")
-      ui(ctx, "kbd", "Kbd")
       ctx.helpers.add("save-count")
       return splitBlock(`<div className="flex flex-col gap-3">
   <ByInput
-    fine={<Button type="button" onClick={saveDraft} variant="outline" size="sm">Save <Kbd>⌘S</Kbd></Button>}
+    fine={<Button type="button" onClick={saveDraft} variant="outline" size="sm">Save draft</Button>}
     coarse={<Button type="button" onClick={saveDraft} className="min-h-11 w-full">Tap to save draft</Button>}
   />
   <p role="status">{saveCount > 0 && "Saved " + saveCount + (saveCount === 1 ? " time." : " times.")}</p>
@@ -942,14 +942,17 @@ function describeOverlay(
       return mk(
         "Document actions",
         "Document actions",
-        "Actions sync across menus and drawers.",
+        BUILDER_CONTENT_BY_ID[content.id].description,
         [menuOrNavLine(pair, true, true, ctx)],
       )
 
     case "nav-list":
-      return mk("Navigation", "Workspace navigation", "Browse sections.", [
-        menuOrNavLine(pair, false, true, ctx),
-      ])
+      return mk(
+        "Navigation menu",
+        "Workspace navigation",
+        BUILDER_CONTENT_BY_ID[content.id].description,
+        [menuOrNavLine(pair, false, true, ctx)],
+      )
 
     case "breadcrumb":
       ctx.helpers.add("breadcrumb-trail")
@@ -1893,7 +1896,18 @@ export function generateStudioRecipe(
               "</div>",
             ]
           : lines
-      propLines.push(formatBranchProp(tier.breakpoint, branch))
+      const layout =
+        syncOverlay &&
+        tier.effectivePair &&
+        isLayoutContainer(tier.effectivePair.container.id)
+      propLines.push(
+        formatBranchProp(
+          tier.breakpoint,
+          layout
+            ? ["overlay.isSwapActive ? null : (", ...indent(branch, "  "), ")"]
+            : branch,
+        ),
+      )
     }
     bodyLines =
       propLines.length === 0
