@@ -20,6 +20,17 @@ import {
   ActionBarGroup,
   ActionBarSeparator,
 } from "@/components/ui/action-bar"
+import { sharesTimeRangePicker } from "./adaptive-builder-temporal"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+  TimeRangePickerFooter,
+  TimeRangePickerDuration,
+  TimeRangePickerCancel,
+  TimeRangePickerApply,
+  TimeRangePickerValue,
+} from "@/components/ui/time-range-picker"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
@@ -62,7 +73,12 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { MenuItem, MenuList } from "@/components/ui/menu-list"
+import { NavList, useNavListSession } from "@/components/ui/nav-list"
+import {
+  MenuItem,
+  MenuList,
+  useMenuListSession,
+} from "@/components/ui/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -122,7 +138,7 @@ import {
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
-  pairUsesDrilldown,
+  pairSupportsStaged,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
@@ -195,8 +211,14 @@ function renderOverlayShell(
   const { container, content } = pair
   const rootProps = resolveDrilldownRootProps(pair, ctx)
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
+  const session =
+    content.id === "nav-list"
+      ? ctx.nav
+      : content.id === "menu-list"
+        ? ctx.menu
+        : activeOverlay
   const contentProps = {
-    ...(syncOverlay ? activeOverlay.content : {}),
+    ...(syncOverlay ? session.content : {}),
     "data-surface": container.id,
     "data-edge": container.edge,
   }
@@ -217,16 +239,22 @@ function renderOverlayShell(
   const showFooterClose = container.showFooterClose ?? true
   const body =
     overrides.bodyOverride ??
-    renderContentBody(pair, contentCtx, "overlay", pairUsesDrilldown(pair))
+    (syncOverlay && content.id === "nav-list" ? (
+      <NavList {...ctx.nav.list} />
+    ) : syncOverlay && content.id === "menu-list" ? (
+      <MenuList {...ctx.menu.list} />
+    ) : (
+      renderContentBody(pair, contentCtx, "overlay")
+    ))
 
   const stagedActions = getStagedActions(content.id, contentCtx.staged)
   const applyStaged = () => {
     stagedActions?.commit()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const cancelStaged = () => {
     stagedActions?.discard()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const confirmDelete = () => {
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
@@ -484,7 +512,8 @@ function renderOverlayShell(
             side={side}
             align={align}
             className={
-              overrides.triggerChildren !== undefined
+              overrides.triggerChildren !== undefined &&
+              content.id !== "time-range-picker"
                 ? "w-64"
                 : isCalendar
                   ? "w-auto"
@@ -552,11 +581,13 @@ function renderSyncedDropdownMenu({
   triggerRender,
   triggerChildren,
   contentClassName,
+  menuItems = false,
   children,
 }: {
   readonly ctx: StageRenderContext
   readonly triggerRender: React.ReactElement
   readonly triggerChildren: ReactNode
+  readonly menuItems?: boolean
   readonly contentClassName: string
   readonly children: ReactNode
 }) {
@@ -577,7 +608,11 @@ function renderSyncedDropdownMenu({
         {triggerChildren}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        {...(syncOverlay ? activeOverlay.content : {})}
+        {...(syncOverlay
+          ? menuItems
+            ? ctx.menu.nativeContent
+            : activeOverlay.content
+          : {})}
         align="start"
         className={contentClassName}
       >
@@ -647,10 +682,19 @@ function renderBreadcrumbOverlayPair(
   )
 }
 
+function openingPair(pair: EffectiveBuilderPair, ctx: StageRenderContext) {
+  return ctx.syncOverlay &&
+    ctx.activeOverlay.open &&
+    pairSupportsStaged(pair.container.id, pair.content.id)
+    ? { ...pair, staged: ctx.activeOverlay.commitMode === "staged" }
+    : pair
+}
+
 function renderTierPair(
-  pair: EffectiveBuilderPair,
+  configuredPair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): ReactNode {
+  const pair = openingPair(configuredPair, ctx)
   const { contentCtx } = ctx
   const containerId: BuilderContainerId = pair.container.id
   if (pair.content.id === "breadcrumb" && containerId !== "inline") {
@@ -663,12 +707,7 @@ function renderTierPair(
     case "none":
       return null
     case "inline":
-      return renderContentBody(
-        pair,
-        contentCtx,
-        "inline",
-        pairUsesDrilldown(pair),
-      )
+      return renderContentBody(pair, contentCtx, "inline")
     case "popover":
       return pair.usesNativePopup
         ? renderNativePopoverFastPath(pair, ctx)
@@ -696,7 +735,12 @@ function renderTierPair(
             triggerRender: <Button variant="outline" />,
             triggerChildren: "Document actions (DropdownMenu)",
             contentClassName: "w-56",
-            children: <SharedMenuItems ctx={contentCtx} />,
+            menuItems: true,
+            children: ctx.syncOverlay ? (
+              ctx.menu.nativeItems
+            ) : (
+              <SharedMenuItems ctx={contentCtx} />
+            ),
           })}
         </StageBadgeFrame>
       )
@@ -750,18 +794,26 @@ function renderTierPair(
           </Menubar>
         </StageBadgeFrame>
       )
-    case "navigation-menu":
+    case "navigation-menu": {
+      const native = ctx.syncOverlay ? ctx.nav.native : {}
       return (
-        <StageBadgeFrame
-          badge={`Active route: ${contentCtx.state.activeRoute}`}
-        >
-          <NavigationMenu aria-label="Adaptive studio desktop navigation">
-            <NavigationMenuList>
-              <SharedNavItems ctx={contentCtx} />
-            </NavigationMenuList>
-          </NavigationMenu>
-        </StageBadgeFrame>
+        native && (
+          <StageBadgeFrame
+            badge={`Active route: ${contentCtx.state.activeRoute}`}
+          >
+            <NavigationMenu {...native} aria-label="Workspace navigation">
+              <NavigationMenuList>
+                {ctx.syncOverlay ? (
+                  ctx.nav.nativeItems
+                ) : (
+                  <SharedNavItems ctx={contentCtx} />
+                )}
+              </NavigationMenuList>
+            </NavigationMenu>
+          </StageBadgeFrame>
+        )
       )
+    }
     case "action-bar": {
       const selectedCount = contentCtx.state.selectedDocIds.length
       const runBulk = (label: string) =>
@@ -942,8 +994,11 @@ function renderPersistentTriggerHostStage({
               <Adaptive
                 overlay={activeOverlay}
                 {...buildMenuBranchProps(() => (
-                  <MenubarContent {...activeOverlay.content} className="w-56">
-                    <SharedMenuItems ctx={contentCtx} />
+                  <MenubarContent
+                    {...stageCtx.menu.nativeContent}
+                    className="w-56"
+                  >
+                    {stageCtx.menu.nativeItems}
                   </MenubarContent>
                 ))}
               />
@@ -997,8 +1052,8 @@ function renderPersistentTriggerHostStage({
         adaptedBranches[bp] = null
       } else if (pair.container.id === "context-menu") {
         nativeBranches[bp] = (
-          <ContextMenuContent {...activeOverlay.content} className="w-56">
-            <SharedMenuItems ctx={contentCtx} />
+          <ContextMenuContent {...stageCtx.menu.nativeContent} className="w-56">
+            {stageCtx.menu.nativeItems}
           </ContextMenuContent>
         )
         adaptedBranches[bp] = null
@@ -1033,19 +1088,20 @@ function renderPersistentTriggerHostStage({
   const isNativeSelectActive =
     !isWithdrawing && activePair?.usesNativePopup === true
   const ctrl = contentCtx.staged.framework
-  const activeStaged = activePair?.staged ?? false
+  const activeStaged = activeOverlay.commitMode === "staged"
   const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
   const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
   for (const bp of BUILDER_BREAKPOINTS) {
     const tier = resolved[bp]
     if (!tier.isTransition) continue
-    const pair = tier.effectivePair
+    const pair = tier.effectivePair && openingPair(tier.effectivePair, stageCtx)
     if (pair === null) {
       nativeBranches[bp] = null
       adaptedBranches[bp] = null
     } else if (pair.usesNativePopup) {
       nativeBranches[bp] = (
         <SelectContent
+          alignItemWithTrigger={false}
           {...activeOverlay.content}
           side={pair.container.edge ?? "bottom"}
           align={pair.container.align ?? "start"}
@@ -1133,10 +1189,11 @@ function AdaptiveBuilderInnerStage({
 }: AdaptiveBuilderInnerStageProps) {
   const liveBreakpoint =
     useBreakpointValue(LIVE_BREAKPOINT_MAP) ?? activeBreakpoint
-  const overlay = useAdaptiveOverlay()
+  const resolved = useMemo(() => resolveBuilderCascade(config), [config])
+  const activePair = resolved[liveBreakpoint].effectivePair
+  const nextMode = activePair?.staged ? "staged" : "immediate"
+  const overlay = useAdaptiveOverlay({ commitMode: nextMode })
   const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
-  const menuDrilldown = useDrilldown<string>({ defaultView: "root" })
-  const navDrilldown = useDrilldown<string>({ defaultView: "root" })
   const section = useAdaptiveSelection<string>("overview")
   const staged = useStudioStagedPickers()
   const [domainState, setDomainState] = useState<StudioDomainState>(
@@ -1149,7 +1206,6 @@ function AdaptiveBuilderInnerStage({
     }))
   }, [])
 
-  const resolved = useMemo(() => resolveBuilderCascade(config), [config])
   const breadcrumbCollapseMap = useMemo(
     () => getEffectiveBreadcrumbCollapseMap(config),
     [config],
@@ -1169,8 +1225,11 @@ function AdaptiveBuilderInnerStage({
   }, [resolved])
 
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
+  const sharedRange =
+    syncOverlay &&
+    sharesTimeRangePicker(transitionBreakpoints.map((bp) => resolved[bp]))
   let activeOverlay = overlay
-  if (syncOverlay && externalStagedContentIds.size > 0) {
+  if (syncOverlay && !sharedRange && externalStagedContentIds.size > 0) {
     const bound = new Set<object>()
     for (const id of externalStagedContentIds) {
       const ctrl = getStagedActions(id, staged)
@@ -1181,15 +1240,33 @@ function AdaptiveBuilderInnerStage({
     }
   }
 
+  const openingTier =
+    useBreakpointValue<Breakpoint>(
+      Object.fromEntries(transitionBreakpoints.map((bp) => [bp, bp])),
+    ) ?? "base"
+  const [openedAt, setOpenedAt] = useState<Breakpoint | null>(null)
+  if (openedAt !== null && (openedAt !== openingTier || syncOverlay))
+    setOpenedAt(null)
+  const localPicker: StageRenderContext["localPicker"] = {
+    open: openedAt === openingTier,
+    onOpenChange(next, details) {
+      if (!next && activePair?.staged && details?.reason === "item-press") {
+        details.cancel()
+        return
+      }
+      if (next && activePair)
+        getStagedActions(activePair.content.id, staged)?.discard()
+      setOpenedAt(next ? openingTier : null)
+    },
+  }
+
   const contentCtx: StudioContentContext = {
     projectFormId: useId(),
     syncOverlay,
-    onCloseOverlay: overlay.close,
+    onCloseOverlay: syncOverlay ? overlay.close : () => setOpenedAt(null),
     state: domainState,
     patch: patchDomainState,
     drilldown,
-    menuDrilldown,
-    navDrilldown,
     breadcrumbCollapseMap,
     staged,
     section,
@@ -1197,7 +1274,23 @@ function AdaptiveBuilderInnerStage({
     transitionBreakpoints,
     onSwitchBreakpoint,
   }
+  const nav = useNavListSession(
+    activeOverlay,
+    <SharedNavItems ctx={contentCtx} />,
+    {
+      entry: "menu",
+      mode: activePair?.content.navMode ?? "drilldown",
+    },
+  )
+  const menu = useMenuListSession(
+    activeOverlay,
+    <SharedMenuItems ctx={contentCtx} />,
+    activePair?.content.menuSubMode,
+  )
   const stageCtx: StageRenderContext = {
+    menu,
+    nav,
+    localPicker,
     contentCtx,
     activeOverlay,
     syncOverlay,
@@ -1207,7 +1300,6 @@ function AdaptiveBuilderInnerStage({
     () => resolvePersistentTriggerHost(config, resolved),
     [config, resolved],
   )
-  const activePair = resolved[liveBreakpoint].effectivePair
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
   if (persistentHost === null) {
     for (const bp of BUILDER_BREAKPOINTS) {
@@ -1216,7 +1308,30 @@ function AdaptiveBuilderInnerStage({
       branchProps[bp] =
         tier.effectivePair === null
           ? null
-          : renderTierPair(tier.effectivePair, stageCtx)
+          : sharedRange
+            ? renderOverlayShell(tier.effectivePair, stageCtx, {
+                titleOverride: "Focus block",
+                descriptionOverride: "Select a start and end time.",
+                triggerChildren: (
+                  <TimeRangePickerValue placeholder="Pick range" />
+                ),
+                hideFooter: true,
+                bodyOverride: (
+                  <TimeRangePickerPanel className="w-full">
+                    <TimeRangePickerSlots className="grid-cols-4" />
+                    <TimeRangePickerFooter visibility="always">
+                      <TimeRangePickerDuration />
+                      {overlay.commitMode === "staged" && (
+                        <>
+                          <TimeRangePickerCancel />
+                          <TimeRangePickerApply />
+                        </>
+                      )}
+                    </TimeRangePickerFooter>
+                  </TimeRangePickerPanel>
+                ),
+              })
+            : renderTierPair(tier.effectivePair, stageCtx)
     }
   }
   const stagedContentId =
@@ -1232,11 +1347,20 @@ function AdaptiveBuilderInnerStage({
     <div
       data-testid="adaptive-builder-live-output"
       data-preview-session={config.sessionNonce ?? 0}
+      data-opening-mode={
+        syncOverlay &&
+        overlay.open &&
+        activePair &&
+        pairSupportsStaged(activePair.container.id, activePair.content.id) &&
+        overlay.commitMode !== nextMode
+          ? overlay.commitMode
+          : undefined
+      }
       data-adaptive-deferred={
         syncOverlay ? overlay.content["data-adaptive-deferred"] : undefined
       }
       data-surface={
-        activePair?.usesNativePopup
+        activePair?.usesNativePopup && !sharedRange
           ? activePair.content.id
           : (activePair?.container.id ?? "hidden")
       }
@@ -1244,7 +1368,26 @@ function AdaptiveBuilderInnerStage({
       className="flex min-h-56 w-full flex-col items-center justify-center gap-4 p-5"
     >
       <div className="flex w-full items-center justify-center">
-        {persistentHost !== null ? (
+        {sharedRange ? (
+          <form onSubmit={(event) => event.preventDefault()}>
+            <TimeRangePicker
+              value={staged.timeRange.committed}
+              onValueChange={(value) => staged.timeRange.commit(value)}
+              startName="start"
+              endName="end"
+              min="08:00"
+              max="18:00"
+              minuteStep={30}
+              open={overlay.open}
+              onOpenChange={(next) => {
+                if (!next) overlay.close()
+              }}
+              commitMode={overlay.commitMode}
+            >
+              <Adaptive overlay={overlay} {...branchProps} />
+            </TimeRangePicker>
+          </form>
+        ) : persistentHost !== null ? (
           renderPersistentTriggerHostStage({
             hostKind: persistentHost,
             resolved,
@@ -1267,8 +1410,10 @@ function AdaptiveBuilderInnerStage({
       ) : null}
       {stagedSummary && (
         <p className="text-sm text-foreground/75">
-          {stagedSummary.isDirty ? "Edits pending. " : ""}Saved value ·{" "}
-          {stagedSummary.committedLabel}
+          {stagedSummary.isDirty && (syncOverlay || localPicker.open)
+            ? "Edits pending. "
+            : ""}
+          Saved value · {stagedSummary.committedLabel}
         </p>
       )}
     </div>

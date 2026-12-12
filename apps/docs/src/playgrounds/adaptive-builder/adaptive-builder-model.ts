@@ -858,93 +858,6 @@ export function resolvePersistentTriggerHost(
   return null
 }
 
-export function generateInstallCommand(
-  config: AdaptiveBuilderConfig,
-  formatRegistryTarget: (name: string) => string,
-): string {
-  const resolved = resolveBuilderCascade(config)
-  const pkgs = new Set<string>(["@systheme/adaptive"])
-  if (
-    config.includeOverlaySync &&
-    someResolvedPair(
-      resolved,
-      (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
-    )
-  ) {
-    pkgs.add("@systheme/use-adaptive-overlay")
-  }
-  const hasStockDialogOrSheet = someResolvedPair(
-    resolved,
-    (pair) => pair.container.id === "dialog" || pair.container.id === "sheet",
-  )
-  const hasTransitiveOverlayCss = someResolvedPair(
-    resolved,
-    (pair) =>
-      pair.container.id === "drawer-keyboard-shell" ||
-      pair.container.id === "alert-drawer",
-  )
-  const activeTransitionCount = BUILDER_BREAKPOINTS.filter(
-    (bp) => resolved[bp].isTransition && resolved[bp].effectivePair !== null,
-  ).length
-  if (
-    hasStockDialogOrSheet &&
-    activeTransitionCount > 1 &&
-    !hasTransitiveOverlayCss
-  ) {
-    pkgs.add("@systheme/adaptive-overlay-css")
-  }
-  if (someResolvedPair(resolved, pairUsesDrilldown)) {
-    pkgs.add("@systheme/use-drilldown")
-  }
-  if (someResolvedPair(resolved, pairUsesStagedValueHook)) {
-    pkgs.add("@systheme/use-staged-value")
-  }
-  if (
-    someResolvedPair(
-      resolved,
-      (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
-    )
-  ) {
-    pkgs.add("@systheme/use-adaptive-selection")
-  }
-  if (someResolvedPair(resolved, (pair) => pair.content.id === "breadcrumb")) {
-    pkgs.add("breadcrumb")
-    pkgs.add("@systheme/use-breadcrumb-collapse")
-  }
-
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const pair = resolved[bp].effectivePair
-    if (pair === null) continue
-    if (!pair.usesNativePopup) {
-      if (pair.content.id === "select") pkgs.add("radio-group")
-      for (const pkg of BUILDER_CONTAINER_BY_ID[pair.container.id]
-        .installPackages) {
-        pkgs.add(pkg)
-      }
-    }
-    for (const pkg of BUILDER_CONTENT_BY_ID[pair.content.id].installPackages) {
-      pkgs.add(pkg)
-    }
-    if (
-      pair.container.id === "inline" &&
-      (pair.content.id === "form" || pair.content.id === "alert-confirm")
-    ) {
-      pkgs.add("card")
-      pkgs.add("button")
-    }
-    if (pair.content.id === "breadcrumb" && pair.container.id !== "inline") {
-      pkgs.add("@systheme/menu-list")
-    }
-  }
-
-  const targets = [...pkgs].map((pkg) =>
-    pkg.startsWith("@systheme/")
-      ? formatRegistryTarget(pkg.slice("@systheme/".length))
-      : pkg,
-  )
-  return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
-}
-
 const DEFAULT_DRAWER = createDefaultContainer("drawer")
 const STAGED_DRAWER: BuilderContainerAssignment = Object.freeze({
   ...DEFAULT_DRAWER,
@@ -1191,4 +1104,4 @@ export function getStudioPreset(id: StudioPresetId) {
 export const INITIAL_ADAPTIVE_BUILDER_CONFIG =
   getStudioPreset(defaultStudioPreset).config
 
-export { generateAdaptiveRuntimeCode } from "./adaptive-builder-codegen"
+export { generateStudioRecipe } from "./adaptive-builder-codegen"

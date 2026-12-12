@@ -3,12 +3,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
   checkStudioCascade,
+  checkStudioClipboard,
   checkStudioPhone,
   checkStudioLayouts,
   checkStudioViewport,
   checkStudioEntry,
   checkStudioForm,
   checkStudioSelect,
+  checkStudioOpening,
+  checkStudioPointer,
+  checkStudioRange,
+  checkStudioNavigation,
+  checkStudioMenu,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { overlayRecipes } from "./recipe-overlays"
@@ -67,6 +73,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioPhone(browser, baseUrl)
   })
 
+  it("Adaptive Studio reports both clipboard outcomes and exposes exact source", async () => {
+    await checkStudioClipboard(browser, baseUrl)
+  })
+
   it("Adaptive Studio distinguishes Hidden, inheritance and automatic adjustments", async () => {
     await checkStudioCascade(browser, baseUrl)
   })
@@ -83,8 +93,28 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioEntry(browser, baseUrl)
   })
 
+  it("Adaptive Studio keeps the opening policy through Select resizes", async () => {
+    await checkStudioOpening(browser, baseUrl)
+  })
+
+  it("Adaptive Studio uses working pointer controls in both versions", async () => {
+    await checkStudioPointer(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the partial time range and submits only the applied value", async () => {
+    await checkStudioRange(browser, baseUrl)
+  })
+
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)
+  })
+
+  it("Adaptive Studio preserves deliberate navigation and discards hover", async () => {
+    await checkStudioNavigation(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
+    await checkStudioMenu(browser, baseUrl)
   })
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {

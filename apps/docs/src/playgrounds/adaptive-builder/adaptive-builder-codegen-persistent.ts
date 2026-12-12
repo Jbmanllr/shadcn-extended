@@ -1,12 +1,13 @@
 import {
-  pairUsesDrilldown,
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 
 export interface PersistentHostCodegenDeps {
-  readonly addHelper: (helper: "menu-items" | "frameworks") => void
+  readonly addHelper: (
+    helper: "menu-items" | "secondary-menus" | "frameworks",
+  ) => void
   readonly addUiImport: (file: string, spec: string) => void
   readonly addUiPrefixedImport: (
     file: string,
@@ -43,9 +44,7 @@ export function persistentHostDeclarations(
       hostKind === "select"
         ? pair?.usesNativePopup === true
         : pair?.container.id === hostKind
-    const staged =
-      hostKind === "select" ? `, staged: ${pair?.staged ?? false}` : ""
-    return `${key}: { visible: ${pair !== null}, native: ${native}${staged} }`
+    return `${key}: { visible: ${pair !== null}, native: ${native} }`
   })
   return [
     `  const host = useBreakpointValue({ ${entries.join(", ")} })`,
@@ -63,7 +62,9 @@ export function renderPersistentHostReturnLines(
     baseIndent: string,
   ): string[] => [
     `${baseIndent}<Adaptive`,
-    ...propLines.map((line) => `${baseIndent}${line.slice(4)}`),
+    ...propLines
+      .flatMap((block) => block.split("\n"))
+      .map((line) => `${baseIndent}${line.slice(4)}`),
     `${baseIndent}/>`,
   ]
 
@@ -79,6 +80,7 @@ export function renderPersistentHostReturnLines(
   }
 
   if (hostKind === "menubar") {
+    deps.addHelper("secondary-menus")
     deps.addHelper("menu-items")
     deps.addUiPrefixedImport("menubar", "Menubar", ". Content Menu Trigger")
     deps.addUiImport("menu-list", "MenuItem MenuList")
@@ -86,7 +88,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              '<MenubarContent {...overlay.content} className="w-56">{menuItems}</MenubarContent>',
+              '<MenubarContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</MenubarContent>',
             ]
           : ["null"],
       "          ",
@@ -95,7 +97,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              "<MenubarContent {...overlay.content}><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></MenubarContent>",
+              "<MenubarContent {...overlay.content}>{editItems}</MenubarContent>",
             ]
           : ["null"],
       "          ",
@@ -104,7 +106,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              "<MenubarContent {...overlay.content}><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></MenubarContent>",
+              "<MenubarContent {...overlay.content}>{viewItems}</MenubarContent>",
             ]
           : ["null"],
       "          ",
@@ -112,19 +114,16 @@ export function renderPersistentHostReturnLines(
     const adaptedOverlay = buildBranchBlock((tier) => {
       const pair = tier.effectivePair
       if (pair === null || pair.container.id === "menubar") return ["null"]
-      const subMode =
-        pair.content.menuSubMode === "nested-drawer"
-          ? ' subMode="nested-drawer"'
-          : ""
-      const drillAttr = pairUsesDrilldown(pair) ? " drilldown={drilldown}" : ""
       return deps.renderOverlayShell(pair, {
         omitTrigger: true,
         titleOverride:
           '{overlay.activeTriggerId === "edit" ? "Edit" : overlay.activeTriggerId === "view" ? "View" : "File"}',
         bodyLinesOverride: [
-          `<MenuList${subMode}${drillAttr} onClose={overlay.close}>`,
-          '  {overlay.activeTriggerId === "edit" ? (<><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></>) : overlay.activeTriggerId === "view" ? (<><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></>) : menuItems}',
-          "</MenuList>",
+          '{overlay.activeTriggerId === "edit" || overlay.activeTriggerId === "view" ? (',
+          "  <MenuList onClose={overlay.close}>",
+          '    {overlay.activeTriggerId === "edit" ? editItems : viewItems}',
+          "  </MenuList>",
+          ") : <MenuList {...menu.list} />}",
         ],
       })
     }, "      ")
@@ -146,6 +145,7 @@ export function renderPersistentHostReturnLines(
       "        </MenubarMenu>",
       "      </Menubar>}",
       ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
       "    </>",
     ]
   }
@@ -157,7 +157,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "context-menu"
           ? [
-              '<ContextMenuContent {...overlay.content} className="w-56">{menuItems}</ContextMenuContent>',
+              '<ContextMenuContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</ContextMenuContent>',
             ]
           : ["null"],
       "        ",
@@ -177,6 +177,7 @@ export function renderPersistentHostReturnLines(
       ...nativeAdaptive,
       "      </ContextMenu>}",
       ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
       "    </>",
     ]
   }
@@ -194,20 +195,20 @@ export function renderPersistentHostReturnLines(
   const binding = deps.resolveSelectBinding(selectPair)
   const staged = binding.stagedVar
   const rootOptions = staged
-    ? '{ active, onOpenChange(open, details) { if (host.staged && !open && details.reason === "item-press") details.cancel() } }'
+    ? '{ active, onOpenChange(open, details) { if (isStaged && !open && details.reason === "item-press") details.cancel() } }'
     : "{ active }"
   const value = staged
-    ? `(host.staged ? ${staged}.draft : ${staged}.committed)`
+    ? `(isStaged ? ${staged}.draft : ${staged}.committed)`
     : binding.valueExpr
   const change = staged
-    ? `(host.staged ? ${staged}.setDraft : ${staged}.commit)`
+    ? `(isStaged ? ${staged}.setDraft : ${staged}.commit)`
     : binding.onChangeExpr
   const nativeAdaptive = buildBranchBlock((tier) => {
     const pair = tier.effectivePair
     if (pair === null || !pair.usesNativePopup) return ["null"]
     const tierBinding = deps.resolveSelectBinding(pair)
     return [
-      `<SelectContent {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
+      `<SelectContent alignItemWithTrigger={false} {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
       "  <SelectGroup>",
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       "  </SelectGroup>",

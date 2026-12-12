@@ -382,13 +382,11 @@ export function renderPayloadContentBody({
   pair,
   ctx,
   presentation,
-  supportsDrilldown,
 }: {
   readonly contentId: PayloadContentId
   readonly pair: EffectiveBuilderPair
   readonly ctx: StudioContentContext
   readonly presentation: "overlay" | "inline"
-  readonly supportsDrilldown: boolean
 }): ReactNode {
   const isInline = presentation === "inline"
   const stagedSummary = pair.staged
@@ -829,12 +827,6 @@ export function renderPayloadContentBody({
       const list = isMenu ? (
         <MenuList
           subMode={pair.content.menuSubMode ?? "drilldown"}
-          drilldown={
-            (pair.content.menuSubMode ?? "drilldown") === "drilldown" &&
-            supportsDrilldown
-              ? ctx.menuDrilldown
-              : undefined
-          }
           onClose={isInline ? undefined : ctx.onCloseOverlay}
         >
           <SharedMenuItems ctx={ctx} />
@@ -842,12 +834,6 @@ export function renderPayloadContentBody({
       ) : (
         <NavList
           mode={pair.content.navMode ?? "drilldown"}
-          drilldown={
-            (pair.content.navMode ?? "drilldown") === "drilldown" &&
-            supportsDrilldown
-              ? ctx.navDrilldown
-              : undefined
-          }
           onNavigate={isInline ? undefined : ctx.onCloseOverlay}
         >
           <SharedNavItems ctx={ctx} />
@@ -997,7 +983,7 @@ export function renderPayloadContentBody({
               </div>
             }
           />
-          <p className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground">
             {ctx.state.byInputCount > 0
               ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}

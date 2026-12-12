@@ -567,3 +567,87 @@ it("keeps a native menu open for a prevented router action or a modified link", 
     .click({ modifiers: ["Meta"] })
   expect(trigger.element()).toHaveAttribute("aria-expanded", "true")
 })
+
+it.each(["canceled", "controlled"] as const)(
+  "keeps the active command when a native item requests a %s close",
+  async (mode) => {
+    const close = vi.fn()
+    let accept = false
+    function Host() {
+      const [open, setOpen] = useState(false)
+      const overlay = useAdaptiveOverlay({
+        open: mode === "controlled" ? open : undefined,
+        nativeSurface: "dropdown",
+        responsive: { base: "drawer", md: "dropdown" },
+        onOpenChange(next, details) {
+          if (!next) close()
+          if (next || accept) setOpen(next)
+          else if (mode === "canceled") details.cancel()
+        },
+      })
+      const menu = useMenuListSession(
+        overlay,
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem data-adaptive-focus="export">Export</MenuItem>
+          </MenuSubContent>
+        </MenuSub>,
+      )
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer {...menu.root}>
+              <DrawerContent {...menu.content}>
+                <DrawerTitle>Options</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+                <MenuList {...menu.list} />
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+              <DropdownMenuTrigger {...overlay.trigger}>
+                Open
+              </DropdownMenuTrigger>
+              <DropdownMenuContent {...menu.nativeContent}>
+                {menu.nativeItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+      )
+    }
+    await page.viewport(1100, 840)
+    await render(
+      <StrictMode>
+        <Host />
+      </StrictMode>,
+    )
+    const item = (name: string) =>
+      page.getByRole("menuitem", { name, exact: true })
+    const trigger = page.getByRole("button", { name: "Open" })
+    trigger.element().focus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("Share")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Export")).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    expect(close).toHaveBeenCalledOnce()
+    await expect.element(item("Export")).toHaveFocus()
+    await page.viewport(390, 840)
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    await expect.element(item("Export")).toHaveFocus()
+    await page.viewport(1100, 840)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(item("Export")).toHaveFocus()
+    accept = true
+    await userEvent.keyboard("{Enter}")
+    expect(close).toHaveBeenCalledTimes(2)
+    await expect.element(trigger).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("Share")).toHaveFocus()
+    await expect.element(item("Export")).not.toBeInTheDocument()
+  },
+)

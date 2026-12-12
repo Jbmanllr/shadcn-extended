@@ -384,6 +384,9 @@ function PreviewTelemetryProbe({
       const sessionNonce = stage
         ? Number(stage.getAttribute("data-preview-session"))
         : undefined
+      const mode = stage?.getAttribute("data-opening-mode")
+      const openingMode =
+        mode === "staged" || mode === "immediate" ? mode : undefined
       const reason = stage?.getAttribute("data-adaptive-deferred")
       const deferred = isDeferredReason(reason) ? reason : undefined
       const fallbackEdge =
@@ -399,7 +402,7 @@ function PreviewTelemetryProbe({
           ? fallbackEdge
           : undefined
 
-      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}|${deferred ?? ""}|${sessionNonce ?? ""}`
+      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}|${openingMode ?? ""}|${deferred ?? ""}|${sessionNonce ?? ""}`
       if (!force && signature === lastSignatureRef.current) {
         return
       }
@@ -411,6 +414,7 @@ function PreviewTelemetryProbe({
         breakpoint,
         inputCapability,
         surface: resolvedSurface,
+        ...(openingMode ? { openingMode } : {}),
         ...(deferred ? { deferred } : {}),
         ...(sessionNonce !== undefined ? { sessionNonce } : {}),
         ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
@@ -459,6 +463,7 @@ function PreviewTelemetryProbe({
         attributeFilter: [
           "data-surface",
           "data-adaptive-deferred",
+          "data-opening-mode",
           "data-preview-session",
           "data-edge",
           "data-open",

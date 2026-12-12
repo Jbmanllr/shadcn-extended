@@ -48,6 +48,7 @@ import {
   isStudioPresetId,
   type StudioPresetId,
 } from "../lib/studio-presets"
+import { useCopyFeedback } from "../families/clipboard"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import type { Breakpoint } from "@/lib/responsive-config"
 
@@ -70,8 +71,7 @@ import {
   contentHasSettings,
   createDefaultContainer,
   createDefaultContent,
-  generateAdaptiveRuntimeCode,
-  generateInstallCommand,
+  generateStudioRecipe,
   getEffectiveBreadcrumbMaxItems,
   getGroupedContainersForContent,
   getStudioPreset,
@@ -560,17 +560,16 @@ export function AdaptiveBuilderPlayground({
     null,
   )
   const editedBreakpoint = pinnedBreakpoint ?? liveBreakpoint
-  const [copiedTarget, setCopiedTarget] = useState<"code" | "cli" | null>(null)
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
 
   const cascade = useMemo(() => resolveBuilderCascade(config), [config])
-  const generatedCode = useMemo(
-    () => generateAdaptiveRuntimeCode(config),
-    [config],
-  )
-  const installCommand = useMemo(
-    () => generateInstallCommand(config, formatRegistryTarget),
+  const {
+    code: generatedCode,
+    installCommand,
+    requiresTimePackage,
+  } = useMemo(
+    () => generateStudioRecipe(config, formatRegistryTarget),
     [config, formatRegistryTarget],
   )
 
@@ -711,16 +710,6 @@ export function AdaptiveBuilderPlayground({
     setReconcileNotice(null)
   }
 
-  const handleCopy = (target: "code" | "cli", value: string) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-      void navigator.clipboard.writeText(value).catch(() => {})
-    }
-    setCopiedTarget(target)
-    window.setTimeout(() => {
-      setCopiedTarget((prev) => (prev === target ? null : prev))
-    }, 1800)
-  }
-
   const renderTier = (bp: Breakpoint) => {
     const index = BUILDER_BREAKPOINTS.indexOf(bp)
     const tier = cascade[bp]
@@ -844,13 +833,21 @@ export function AdaptiveBuilderPlayground({
       {renderTier(editedBreakpoint)}
       {notice}
       {hasOverlay && (
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
-          <Switch
-            id="studio-sync-overlay"
-            checked={config.includeOverlaySync}
-            onCheckedChange={handleOverlaySyncChange}
-          />
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
+            <Switch
+              id="studio-sync-overlay"
+              aria-describedby="studio-sync-help"
+              checked={config.includeOverlaySync}
+              onCheckedChange={handleOverlaySyncChange}
+            />
+          </div>
+          <p id="studio-sync-help" className="text-sm text-foreground/75">
+            {syncOverlay
+              ? "Keep the current interaction open across widths."
+              : "Reopen after resizing to another Surface. Only saved choices carry over."}
+          </p>
         </div>
       )}
       <details>
@@ -932,16 +929,20 @@ export function AdaptiveBuilderPlayground({
                     <h3 className="text-sm font-medium">
                       Install dependencies
                     </h3>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCopy("cli", installCommand)}
-                    >
-                      {copiedTarget === "cli"
-                        ? "Copied command"
-                        : "Copy command"}
-                    </Button>
+                    <StudioCopyButton target="command" value={installCommand} />
                   </div>
+                  {requiresTimePackage && (
+                    <p className="text-sm text-muted-foreground">
+                      The picker requires <code>@systheme/time</code>.{" "}
+                      <a
+                        className="font-medium text-foreground underline underline-offset-4"
+                        href="/docs/guides/installation#standalone-systhemetime-package"
+                      >
+                        Configure the local package
+                      </a>{" "}
+                      before running the command during the preview.
+                    </p>
+                  )}
                   <code
                     className="rounded-md bg-muted p-3 font-mono text-xs wrap-anywhere"
                     data-testid="adaptive-builder-install-cmd"
@@ -952,25 +953,13 @@ export function AdaptiveBuilderPlayground({
                 <div className="flex min-w-0 flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-medium">Recipe TSX</h3>
-                    <Button
-                      size="sm"
-                      onClick={() => handleCopy("code", generatedCode)}
-                    >
-                      Copy recipe
-                    </Button>
+                    <StudioCopyButton target="recipe" value={generatedCode} />
                   </div>
                   <RecipeSource code={generatedCode} />
                 </div>
               </DialogContent>
             </Dialog>
-            <Button size="sm" onClick={() => handleCopy("code", generatedCode)}>
-              {copiedTarget === "code" ? (
-                <CheckIcon aria-hidden="true" data-icon="inline-start" />
-              ) : (
-                <CopyIcon aria-hidden="true" data-icon="inline-start" />
-              )}
-              Copy recipe
-            </Button>
+            <StudioCopyButton target="recipe" value={generatedCode} primary />
           </div>
         </div>
         {showFallback && (
@@ -1094,6 +1083,48 @@ export function AdaptiveBuilderPlayground({
   )
 }
 
+function StudioCopyButton({
+  target,
+  value,
+  primary = false,
+}: {
+  readonly target: "command" | "recipe"
+  readonly value: string
+  readonly primary?: boolean
+}) {
+  const { copy, copiedValue } = useCopyFeedback()
+  const [failedValue, setFailedValue] = useState<string | null>(null)
+  const failed = failedValue === value
+  const copied = !failed && copiedValue === value
+  const Icon = copied ? CheckIcon : CopyIcon
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={target === "command" ? "outline" : "default"}
+        onClick={async () => {
+          const success = await copy(value)
+          setFailedValue(success ? null : value)
+        }}
+      >
+        {primary && <Icon aria-hidden="true" data-icon="inline-start" />}
+        {copied ? `Copied ${target}` : `Copy ${target}`}
+      </Button>
+      <span role="status" className="sr-only">
+        {copied && `Copied ${target} to clipboard.`}
+      </span>
+      {failed && (
+        <p role="alert" className="basis-full text-sm text-destructive">
+          Couldn’t copy the {target}.{" "}
+          {primary
+            ? "Open View code to select the text and copy it manually."
+            : "Select the text and copy it manually."}
+        </p>
+      )}
+    </>
+  )
+}
+
 function RecipeSource({ code }: { readonly code: string }) {
   const lines = useHighlightedCode(code, "tsx")
   return (
@@ -1105,9 +1136,10 @@ function RecipeSource({ code }: { readonly code: string }) {
       <code>
         {lines.length > 0
           ? lines.map((line, idx) => (
-              <span key={idx} className="block">
+              <Fragment key={idx}>
+                {idx > 0 && "\n"}
                 {line}
-              </span>
+              </Fragment>
             ))
           : code}
       </code>

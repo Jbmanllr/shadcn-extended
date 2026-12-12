@@ -229,6 +229,13 @@ export function ComponentPreviewToolbar({
               {telemetry
                 ? `${telemetry.width} px · ${telemetryText}`
                 : "connecting…"}
+              {telemetry?.openingMode && (
+                <p className="text-xs text-foreground/75">
+                  {telemetry.openingMode === "staged"
+                    ? "Apply required now. Next opening saves immediately."
+                    : "Changes save immediately. Next opening requires Apply."}
+                </p>
+              )}
               {telemetry?.deferred && (
                 <p className="text-xs text-foreground/75">
                   {deferredMessage(telemetry.deferred)}

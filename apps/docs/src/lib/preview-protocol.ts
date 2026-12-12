@@ -80,6 +80,7 @@ export interface PreviewStateMessage {
   readonly inputCapability: InputCapability
   readonly surface?: string | undefined
   readonly edge?: EdgeDirection | undefined
+  readonly openingMode?: "staged" | "immediate"
   readonly deferred?: "composition" | "gesture" | "popup" | "embed"
   readonly sessionNonce?: number
 }
@@ -451,7 +452,13 @@ export function parsePreviewHostMessage(
     edge = data.edge as EdgeDirection
   }
 
-  const { deferred, sessionNonce } = data
+  const { deferred, sessionNonce, openingMode } = data
+  if (
+    openingMode !== undefined &&
+    openingMode !== "staged" &&
+    openingMode !== "immediate"
+  )
+    return null
   if (deferred !== undefined && !isDeferredReason(deferred)) return null
   if (
     sessionNonce !== undefined &&
@@ -462,6 +469,7 @@ export function parsePreviewHostMessage(
     return null
   return {
     type: PREVIEW_STATE_MESSAGE_TYPE,
+    ...(openingMode ? { openingMode } : {}),
     ...(deferred !== undefined ? { deferred } : {}),
     ...(sessionNonce !== undefined ? { sessionNonce } : {}),
     width: Math.round(data.width),
