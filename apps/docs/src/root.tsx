@@ -96,7 +96,8 @@ export default function App() {
   return (
     <RootProvider
       search={{
-        enabled: true,
+        // The static 404 hydrates NotFoundApp alone with its local search.
+        enabled: pathname !== "/404",
         SearchDialog: SiteSearchDialog,
         hotKey: DISABLED_FUMADOCS_HOTKEY,
       }}

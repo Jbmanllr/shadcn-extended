@@ -159,7 +159,7 @@ export function ShowcaseShell({
                           active={isActive}
                           ref={isActive ? currentLink : undefined}
                           render={<Link to={item.to} />}
-                          className="px-2"
+                          className="px-1.5 xl:px-2"
                         >
                           <NavbarLabel>{item.label}</NavbarLabel>
                           {item.badgeCount !== undefined && (
