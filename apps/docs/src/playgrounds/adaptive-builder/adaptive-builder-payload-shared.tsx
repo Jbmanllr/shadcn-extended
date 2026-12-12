@@ -615,7 +615,8 @@ export function StudioFormBody({
 }) {
   return (
     <form
-      className="flex flex-col gap-3 py-2"
+      data-adaptive-scroll="project"
+      className="-mx-1 flex max-h-[50dvh] flex-col gap-3 overflow-y-auto px-1 py-2"
       id={ctx.projectFormId}
       onSubmit={(event) => {
         event.preventDefault()

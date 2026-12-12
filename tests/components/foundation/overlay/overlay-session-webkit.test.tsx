@@ -31,6 +31,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
 afterEach(async () => {
   await page.viewport(1280, 800)
@@ -55,11 +56,22 @@ function Session({
   } as const)
   const [text, setText] = useState("")
   const fields = children ?? (
-    <input
-      aria-label="Owner"
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-    />
+    <form
+      data-adaptive-scroll="editor"
+      style={{ overflow: "auto", height: 150 }}
+    >
+      <input
+        aria-label="Project"
+        style={{ display: "block", marginBottom: 80 }}
+      />
+      <input
+        name="owner"
+        aria-label="Owner"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <div style={{ height: 220 }} />
+    </form>
   )
   const drawer = (
     <Drawer {...overlay.root}>
@@ -119,6 +131,9 @@ it.each(["width", "input", "both"] as const)(
     const field = page.getByRole("textbox", { name: "Owner" })
     await field.fill("unsaved")
     await expect.poll(() => completed.mock.calls).toEqual([[true]])
+    const getField = () => field.element() as HTMLInputElement
+    getField().setSelectionRange(1, 4, "backward")
+    getField().form!.scrollTop = 72
     const guards = document.querySelectorAll(
       "[data-base-ui-focus-guard]",
     ).length
@@ -131,11 +146,28 @@ it.each(["width", "input", "both"] as const)(
         .element(page.getByRole("dialog", { name: title }))
         .toHaveAttribute("data-adaptive-swapped")
       await expect.element(field).toHaveValue("unsaved")
+      await expect
+        .poll(
+          () => {
+            const owner = getField()
+            return [
+              owner === document.activeElement,
+              owner.selectionStart,
+              owner.selectionEnd,
+              owner.selectionDirection,
+              owner.form?.scrollTop,
+            ]
+          },
+          { timeout: 1000 },
+        )
+        .toEqual([true, 1, 4, "backward", 72])
       expect(page.getByRole("dialog").elements()).toHaveLength(1)
       expect(
         document.querySelectorAll("[data-base-ui-focus-guard]"),
       ).toHaveLength(guards)
     }
+    await userEvent.keyboard("x")
+    await expect.element(field).toHaveValue("uxved")
     await userEvent.keyboard("{Escape}")
     await expect.poll(() => completed.mock.calls).toEqual([[true], [false]])
     await expect.element(opener).toHaveFocus()
@@ -272,10 +304,164 @@ it("hydrates a single closed trigger before opening at the actual width", async 
     await expect
       .element(page.getByRole("dialog", { name: "Small editor" }))
       .toBeVisible()
-    expect(page.getByRole("textbox").elements()).toHaveLength(1)
+    expect(
+      page.getByRole("textbox", { name: "Owner" }).elements(),
+    ).toHaveLength(1)
     expect(recover).not.toHaveBeenCalled()
   } finally {
     root.unmount()
     host.remove()
   }
+})
+
+it.each(["removed", "hidden", "disabled"] as const)(
+  "uses the stock focus entry and clamps scroll when the active control is %s",
+  async (state) => {
+    await page.viewport(1100, 800)
+    function Host() {
+      const o = useAdaptiveOverlay()
+      const fields = (small: boolean) => (
+        <>
+          <button type="button" aria-label="Fallback">
+            Review
+          </button>
+          {(!small || state !== "removed") && (
+            <input
+              data-adaptive-focus="owner"
+              aria-label="Owner"
+              disabled={small && state === "disabled"}
+              hidden={small && state === "hidden"}
+            />
+          )}
+          <div
+            role="region"
+            aria-label="History"
+            data-adaptive-scroll="history"
+            style={{ height: 100, overflow: "auto" }}
+          >
+            <div style={{ height: small ? 150 : 300 }} />
+          </div>
+        </>
+      )
+      return (
+        <Adaptive
+          overlay={o}
+          lg={
+            <Dialog {...o.root}>
+              <DialogTrigger {...o.trigger}>Edit</DialogTrigger>
+              <DialogContent {...o.content}>
+                <DialogTitle>Wide</DialogTitle>
+                <DialogDescription>Settings</DialogDescription>
+                {fields(false)}
+              </DialogContent>
+            </Dialog>
+          }
+          base={
+            <Drawer {...o.root}>
+              <DrawerTrigger {...o.trigger}>Edit</DrawerTrigger>
+              <DrawerContent {...o.content} initialFocus>
+                <DrawerTitle>Narrow</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+                {fields(true)}
+              </DrawerContent>
+            </Drawer>
+          }
+        />
+      )
+    }
+    await render(
+      <StrictMode>
+        <Host />
+      </StrictMode>,
+    )
+    const opener = page.getByRole("button", { name: "Edit" })
+    await opener.click()
+    await page.getByRole("textbox").fill("draft")
+    const region = page.getByRole("region", { name: "History" })
+    region.element().scrollTop = 170
+    await page.viewport(390, 800)
+    await expect
+      .element(page.getByRole("dialog", { name: "Narrow" }))
+      .toBeVisible()
+    await expect
+      .element(page.getByRole("button", { name: "Fallback" }))
+      .toHaveFocus()
+    expect(region.element().scrollTop).toBe(50)
+    await userEvent.keyboard("{Escape}")
+    await expect.element(opener).toHaveFocus()
+  },
+)
+
+it("reveals the matching control and returns to a visible trigger only on closure", async () => {
+  await page.viewport(1100, 800)
+  const handle = createAdaptiveOverlayHandle()
+  function Host() {
+    const o = useAdaptiveOverlay({
+      handle,
+      responsive: { base: "drawer", lg: "dialog" },
+    })
+    const small = o.surface === "drawer"
+    const fields = (
+      <div
+        role="region"
+        aria-label="Profile"
+        data-adaptive-scroll="profile"
+        style={{ height: 100, overflow: "auto" }}
+      >
+        <div style={{ height: small ? 240 : 12 }} />
+        <input
+          data-adaptive-focus="owner"
+          aria-label={small ? "Short name" : "Name"}
+        />
+      </div>
+    )
+    return (
+      <>
+        <button
+          {...o.getTriggerProps({ id: "wide" })}
+          type="button"
+          onClick={() => handle.open("wide")}
+          hidden={small}
+        >
+          Edit profile
+        </button>
+        {small ? (
+          <Drawer {...o.root}>
+            <DrawerTrigger {...o.trigger}>Edit</DrawerTrigger>
+            <DrawerContent {...o.content}>
+              <DrawerTitle>Small</DrawerTitle>
+              <DrawerDescription>Settings</DrawerDescription>
+              {fields}
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          <Dialog {...o.root}>
+            <DialogContent {...o.content}>
+              <DialogTitle>Large</DialogTitle>
+              <DialogDescription>Settings</DialogDescription>
+              {fields}
+            </DialogContent>
+          </Dialog>
+        )}
+      </>
+    )
+  }
+  await render(
+    <StrictMode>
+      <Host />
+    </StrictMode>,
+  )
+  await page.getByRole("button", { name: "Edit profile" }).click()
+  await page.getByRole("textbox").click()
+  await page.viewport(390, 800)
+  const field = page.getByRole("textbox", { name: "Short name" })
+  await expect.element(field).toHaveFocus()
+  const region = page.getByRole("region", { name: "Profile" })
+  expect(field.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    region.element().getBoundingClientRect().bottom + 1,
+  )
+  await userEvent.keyboard("{Escape}")
+  await expect
+    .poll(() => document.activeElement?.textContent, { timeout: 1000 })
+    .toBe("Edit")
 })

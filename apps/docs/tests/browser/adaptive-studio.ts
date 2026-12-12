@@ -236,6 +236,9 @@ async function checkForm(
   expect(await role.inputValue()).toBe("Design Systems Lead")
   await name.fill("Workspace")
   await role.fill("Designer")
+  await role.evaluate((field: HTMLInputElement) =>
+    field.setSelectionRange(1, 4, "backward"),
+  )
   for (const tier of ["md", "lg", "md", "base"] as const) {
     await resize(tier)
     const surface = { base: "drawer", md: "sheet", lg: "dialog" }[tier]
@@ -245,6 +248,16 @@ async function checkForm(
       .waitFor()
     expect(await name.inputValue()).toBe("Workspace")
     expect(await role.inputValue()).toBe("Designer")
+    await expect
+      .poll(() =>
+        role.evaluate((field: HTMLInputElement) => [
+          field.ownerDocument.activeElement === field,
+          field.selectionStart,
+          field.selectionEnd,
+          field.selectionDirection,
+        ]),
+      )
+      .toEqual([true, 1, 4, "backward"])
   }
   const body = scope.locator("body")
   await body.evaluate((el) => {

@@ -1453,7 +1453,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
   const [savedCount, setSavedCount] = useState(0)
   const projectForm = (
-    <form id={formId} className="grid gap-3 py-2" onSubmit={(event) => {
+    <form id={formId} data-adaptive-scroll="project" className="-mx-1 grid max-h-[50dvh] gap-3 overflow-y-auto px-1 py-2" onSubmit={(event) => {
       event.preventDefault()
       setSavedCount(count => count + 1)
     }}>

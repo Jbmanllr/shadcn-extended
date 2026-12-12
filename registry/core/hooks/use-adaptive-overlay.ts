@@ -28,6 +28,11 @@ import {
   type AdaptiveOverlaySurfaceHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
 } from "@/lib/overlay-surface-contract"
+import {
+  canReceiveFocus,
+  captureOverlayFocus,
+  restoreOverlayFocus,
+} from "@/lib/overlay-focus"
 import { renderOverlayBranch } from "@/lib/overlay-branch"
 import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
@@ -652,6 +657,8 @@ export function useAdaptiveOverlay<
     readonly payload: Payload | undefined
   } | null>(null)
   const contentRef = useRef<HTMLElement | null>(null)
+  const lastFocused = useRef<Element | null>(null)
+  const focusSnapshot = useRef<ReturnType<typeof captureOverlayFocus>>(null)
   const internalPrimitiveActionsRef =
     useRef<AdaptiveOverlayPrimitiveActions | null>(null)
 
@@ -704,6 +711,10 @@ export function useAdaptiveOverlay<
     }
     transitionGenRef.current = transitionGeneration
     effectiveOpenRef.current = effectiveOpen
+    if (!effectiveOpen) {
+      focusSnapshot.current = null
+      lastFocused.current = null
+    }
     latestCallbacksRef.current = {
       onOpenChange: onOpenChangeProp,
       onOpenChangeComplete: onOpenChangeCompleteProp,
@@ -728,6 +739,11 @@ export function useAdaptiveOverlay<
       return
     }
     if (!effectiveOpen && !preventUnmountActive) finishClose()
+    if (effectiveOpen)
+      focusSnapshot.current = captureOverlayFocus(
+        contentRef.current,
+        lastFocused.current,
+      )
     const nextHostGen = hostGeneration + 1
     activeHostGenRef.current = nextHostGen
     setHostGeneration(nextHostGen)
@@ -1333,10 +1349,19 @@ export function useAdaptiveOverlay<
 
   const attachContentRef = useCallback((node: HTMLElement | null) => {
     contentRef.current = node
+    const rememberFocus = () => {
+      lastFocused.current = node?.ownerDocument.activeElement ?? null
+    }
+    node?.addEventListener("focusin", rememberFocus)
+    if (node && focusSnapshot.current) {
+      restoreOverlayFocus(node, focusSnapshot.current)
+      focusSnapshot.current = null
+    }
     const activate = () => setHoverOnly(false)
     const events = ["pointerdown", "keydown", "input", "click"]
     for (const event of events) node?.addEventListener(event, activate, true)
     return () => {
+      node?.removeEventListener("focusin", rememberFocus)
       for (const event of events)
         node?.removeEventListener(event, activate, true)
       if (contentRef.current === node) {
@@ -1358,20 +1383,14 @@ export function useAdaptiveOverlay<
           (typeof document !== "undefined"
             ? document.getElementById(latest.activeTriggerId)
             : null)
-        if (isConnectedOverlayHTMLElement(byHandle)) {
+        if (canReceiveFocus(byHandle)) {
           fallback = byHandle
         }
       }
-      if (
-        fallback === null &&
-        isConnectedOverlayHTMLElement(lastOpenTriggerRef.current)
-      ) {
+      if (fallback === null && canReceiveFocus(lastOpenTriggerRef.current)) {
         fallback = lastOpenTriggerRef.current
       }
-      if (
-        fallback === null &&
-        isConnectedOverlayHTMLElement(triggerRef.current)
-      ) {
+      if (fallback === null && canReceiveFocus(triggerRef.current)) {
         fallback = triggerRef.current
       }
       return resolveOverlayFinalFocusTarget(

@@ -13,6 +13,11 @@
   ],
   "files": [
     {
+      "path": "registry/core/lib/overlay/overlay-focus.ts",
+      "type": "registry:lib",
+      "target": "@lib/overlay-focus.ts"
+    },
+    {
       "path": "registry/core/lib/overlay/overlay-branch.ts",
       "type": "registry:lib",
       "target": "@lib/overlay-branch.ts"
