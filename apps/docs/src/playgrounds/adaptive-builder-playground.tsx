@@ -541,7 +541,10 @@ export function AdaptiveBuilderPlayground({
   renderPreview,
 }: AdaptiveBuilderPlaygroundProps) {
   const [preset, setPreset] = useState(() => getStudioPreset(initialPresetId))
-  const [config, setConfig] = useState(preset.config)
+  const [config, setConfig] = useState<AdaptiveBuilderConfig>(() => ({
+    ...preset.config,
+    sessionNonce: 1,
+  }))
   const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
   const [pinnedBreakpoint, setPinnedBreakpoint] = useState<Breakpoint | null>(

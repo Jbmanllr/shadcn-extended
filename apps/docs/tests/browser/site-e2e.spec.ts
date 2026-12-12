@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   checkStudioCascade,
   checkStudioLayouts,
+  checkStudioViewport,
   checkStudioEntry,
   checkStudioForm,
   checkStudioSelect,
@@ -53,6 +54,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio preserves layout selections in the copy and preview", async () => {
     await checkStudioLayouts(browser, baseUrl)
+  })
+
+  it("Adaptive Studio reports actual width, edges and deferred changes", async () => {
+    await checkStudioViewport(browser, baseUrl)
   })
 
   it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {

@@ -529,3 +529,107 @@ export async function checkStudioLayouts(browser: Browser, baseUrl: string) {
     await session.close()
   }
 }
+
+export async function checkStudioViewport(browser: Browser, baseUrl: string) {
+  const { session, page, frame, preview } = await openStudio(browser, baseUrl)
+  try {
+    const input = preview.getByRole("spinbutton", {
+      name: "Preview width in pixels",
+    })
+    const readout = preview.locator('[data-slot="preview-telemetry"]')
+    const resize = async (width: number) => {
+      await input.fill(String(width))
+      await input.press("Enter")
+      await expect
+        .poll(() =>
+          frame
+            .locator("body")
+            .evaluate((el) => el.ownerDocument.defaultView?.innerWidth),
+        )
+        .toBe(width)
+    }
+    await resize(375)
+    await frame.getByRole("button", { name: /Edit project/ }).click()
+    for (const [width, bp, surface, edge] of [
+      [375, "base", "Drawer", "bottom"],
+      [639, "base", "Drawer", "bottom"],
+      [640, "sm", "Sheet", "right"],
+      [767, "sm", "Sheet", "right"],
+      [768, "md", "Sheet", "right"],
+      [1023, "md", "Sheet", "right"],
+      [1024, "lg", "Dialog", ""],
+      [1150, "lg", "Dialog", ""],
+      [1279, "lg", "Dialog", ""],
+      [1280, "xl", "Dialog", ""],
+      [1535, "xl", "Dialog", ""],
+      [1536, "2xl", "Dialog", ""],
+    ] as const) {
+      await resize(width)
+      const panel = frame
+        .locator(`[data-slot="${surface.toLowerCase()}-content"]`)
+        .filter({ hasText: "Owner role" })
+      await panel.waitFor()
+      if (edge) {
+        await expect
+          .poll(() =>
+            panel.evaluate((el, edge) => {
+              const box = el.getBoundingClientRect()
+              return Math.abs(
+                edge === "bottom"
+                  ? box.bottom - window.innerHeight
+                  : box.right - window.innerWidth,
+              )
+            }, edge),
+          )
+          .toBeLessThan(2)
+      }
+      await expect
+        .poll(() => readout.innerText())
+        .toContain(
+          `${width} px · ${bp} · ${surface}${edge ? " (" + edge + ")" : ""}`,
+        )
+    }
+    await resize(375)
+    const role = frame.getByLabel("Owner role")
+    await role.focus()
+    await role.dispatchEvent("compositionstart")
+    await resize(1150)
+    await expect.poll(() => readout.innerText()).toContain("Drawer (bottom)")
+    await preview.getByText(/Finish composing/).waitFor()
+    await role.dispatchEvent("compositionend")
+    await expect.poll(() => readout.innerText()).toContain("Dialog")
+    await role.press("Escape")
+    const handle = preview.getByRole("separator", {
+      name: "Resize preview width",
+    })
+    await handle.press("ArrowLeft")
+    await expect.poll(() => input.inputValue()).toBe("1134")
+    await page.getByRole("button", { name: "Reset", exact: true }).click()
+    await preview.locator('[data-breakpoint-preset="sm"]').click()
+    await expect
+      .poll(() => readout.innerText())
+      .toContain("640 px · sm · Sheet (right)")
+    const box = (await handle.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2 + 64, box.y + box.height / 2, {
+      steps: 10,
+    })
+    await page.mouse.up()
+    await expect
+      .poll(() => readout.innerText())
+      .toContain("768 px · md · Sheet (right)")
+    await expect.poll(() => input.inputValue()).toBe("768")
+    await page.getByRole("combobox", { name: /Starting recipe/ }).click()
+    await page
+      .getByRole("option", { name: "Drawer → Popover", exact: true })
+      .click()
+    for (const width of ["375", "1150", "390", "800"]) await input.fill(width)
+    await expect
+      .poll(() => readout.innerText())
+      .toContain("800 px · md · Popover")
+    session.assertZeroErrors("Studio viewport")
+  } finally {
+    await session.close()
+  }
+}

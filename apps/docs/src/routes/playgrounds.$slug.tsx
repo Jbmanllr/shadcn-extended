@@ -132,6 +132,7 @@ export default function PlaygroundSlugPage() {
                 className="my-0"
                 heightTier="lg"
                 eager
+                sessionNonce={config.sessionNonce}
                 customPayload={config}
                 onTelemetryChange={(telemetry) => {
                   onActiveBreakpointChange(telemetry.breakpoint)

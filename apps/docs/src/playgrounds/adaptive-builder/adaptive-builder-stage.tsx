@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import {
@@ -194,7 +195,11 @@ function renderOverlayShell(
   const { container, content } = pair
   const rootProps = resolveDrilldownRootProps(pair, ctx)
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
-  const contentProps = syncOverlay ? activeOverlay.content : {}
+  const contentProps = {
+    ...(syncOverlay ? activeOverlay.content : {}),
+    "data-surface": container.id,
+    "data-edge": container.edge,
+  }
   const baseHeaderCopy = getContentHeaderCopy(content.id)
   const headerCopy = {
     ...baseHeaderCopy,
@@ -1226,6 +1231,10 @@ function AdaptiveBuilderInnerStage({
   return (
     <div
       data-testid="adaptive-builder-live-output"
+      data-preview-session={config.sessionNonce ?? 0}
+      data-adaptive-deferred={
+        syncOverlay ? overlay.content["data-adaptive-deferred"] : undefined
+      }
       data-surface={
         activePair?.usesNativePopup
           ? activePair.content.id
@@ -1334,6 +1343,12 @@ export function AdaptiveBuilderPreviewFrame() {
       }
     }
     window.addEventListener("message", handleMessage)
+    // The preview route may announce readiness before this lazy stage mounts.
+    if (window.parent !== window)
+      window.parent.postMessage(
+        { type: PREVIEW_READY_MESSAGE_TYPE },
+        window.location.origin,
+      )
     return () => window.removeEventListener("message", handleMessage)
   }, [])
 

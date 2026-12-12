@@ -35,8 +35,10 @@ import {
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_HEIGHT_TIERS,
   PREVIEW_MAX_WIDTH,
+  STUDIO_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   PREVIEW_SYNC_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
   type PreviewAlign,
   type PreviewBreakpointPresetId,
   type PreviewHeightTier,
@@ -77,6 +79,7 @@ export interface ComponentPreviewProps {
   readonly showCodePeek?: boolean | undefined
   readonly eager?: boolean | undefined
   readonly className?: string | undefined
+  readonly sessionNonce?: number | undefined
   readonly customPayload?: unknown | undefined
   readonly onTelemetryChange?:
     ((telemetry: PreviewStateMessage) => void) | undefined
@@ -205,8 +208,11 @@ export function ComponentPreview({
   eager = false,
   className,
   customPayload,
+  sessionNonce,
   onTelemetryChange,
 }: ComponentPreviewProps) {
+  const studio = name === "adaptive-builder"
+  const maxWidth = studio ? STUDIO_MAX_WIDTH : PREVIEW_MAX_WIDTH
   const catalogEntry = findCatalogEntry(name)
   const demoName = catalogEntry?.demoName ?? name
   const displayTitle = title ?? catalogEntry?.title ?? demoName
@@ -390,10 +396,13 @@ export function ComponentPreview({
     handlePreviewHostMessageEvent(event, {
       iframeWindow: iframeRef.current?.contentWindow,
       expectedOrigin: window.location.origin,
+      expectedSession: sessionNonce,
+      expectedWidth: studio ? iframeRef.current?.clientWidth : undefined,
       getLatestSyncMessage: () => getLatestSyncMessage(),
       onReady: () => {
         setPreviewReady(true)
-        postCustomPayload(customPayload)
+        if (!previewReady || event.data?.type === PREVIEW_READY_MESSAGE_TYPE)
+          postCustomPayload(customPayload)
       },
       onState: (stateMsg) => {
         setTelemetry(stateMsg)
@@ -491,7 +500,7 @@ export function ComponentPreview({
   }
 
   const handleReset = () => {
-    setOverrides(resetPreviewOverrides)
+    setOverrides(studio ? DEFAULT_PREVIEW_OVERRIDES : resetPreviewOverrides)
   }
 
   const handleCopyCode = () => {
@@ -508,10 +517,7 @@ export function ComponentPreview({
     event.currentTarget.setPointerCapture(event.pointerId)
     const startWidth =
       requestedWidth ??
-      Math.max(
-        PREVIEW_MIN_WIDTH,
-        Math.min(PREVIEW_MAX_WIDTH, availableWidth || 768),
-      )
+      Math.max(PREVIEW_MIN_WIDTH, Math.min(maxWidth, availableWidth || 768))
     dragSessionRef.current = {
       pointerX: event.clientX,
       startWidth,
@@ -531,6 +537,7 @@ export function ComponentPreview({
     const deltaWidth = session.isCentered ? deltaX * 2 : deltaX
     const nextWidth = snapPreviewWidth(session.startWidth + deltaWidth, {
       snap: !event.altKey,
+      maxWidth,
     })
     setCustomWidth(nextWidth)
   }
@@ -549,13 +556,23 @@ export function ComponentPreview({
   const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     let nextWidth: number | null = null
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      nextWidth = stepPreviewWidth(effectiveWidthPx, -1, event.shiftKey)
+      nextWidth = stepPreviewWidth(
+        effectiveWidthPx,
+        -1,
+        event.shiftKey,
+        maxWidth,
+      )
     } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      nextWidth = stepPreviewWidth(effectiveWidthPx, 1, event.shiftKey)
+      nextWidth = stepPreviewWidth(
+        effectiveWidthPx,
+        1,
+        event.shiftKey,
+        maxWidth,
+      )
     } else if (event.key === "Home") {
       nextWidth = PREVIEW_MIN_WIDTH
     } else if (event.key === "End") {
-      nextWidth = PREVIEW_MAX_WIDTH
+      nextWidth = maxWidth
     }
 
     if (nextWidth !== null) {
@@ -597,9 +614,14 @@ export function ComponentPreview({
         activePreset={activePresetKey}
         onSelectPreset={handleSelectPreset}
         requestedWidth={requestedWidth}
+        onExactWidth={studio ? setCustomWidth : undefined}
         zoomPercent={scaleMetrics.zoomPercent}
         isScaled={scaleMetrics.isScaled}
-        telemetry={telemetry}
+        telemetry={
+          sessionNonce === undefined || telemetry?.sessionNonce === sessionNonce
+            ? telemetry
+            : null
+        }
         previewReady={previewReady}
         openInNewTabUrl={openInNewTabUrl}
         inputCapabilityControl={resolvedInputControl}
@@ -701,7 +723,7 @@ export function ComponentPreview({
             aria-label="Resize preview width"
             aria-orientation="vertical"
             aria-valuemin={PREVIEW_MIN_WIDTH}
-            aria-valuemax={PREVIEW_MAX_WIDTH}
+            aria-valuemax={maxWidth}
             aria-valuenow={effectiveWidthPx}
             aria-valuetext={`${effectiveWidthPx} pixels (${activeBreakpoint})`}
             data-slot="preview-resize-handle"

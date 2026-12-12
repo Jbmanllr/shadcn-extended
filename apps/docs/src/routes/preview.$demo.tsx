@@ -34,6 +34,7 @@ import {
   EDGE_DIRECTIONS,
   type EdgeDirection,
   parsePreviewQueryParams,
+  isDeferredReason,
   PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_STATE_MESSAGE_TYPE,
   type PreviewDirection,
@@ -358,6 +359,12 @@ function PreviewTelemetryProbe({
         ),
       )
       const domSurface = readDomSurfaceState(demoRootRef.current)
+      const stage = demoRootRef.current?.querySelector("[data-preview-session]")
+      const sessionNonce = stage
+        ? Number(stage.getAttribute("data-preview-session"))
+        : undefined
+      const reason = stage?.getAttribute("data-adaptive-deferred")
+      const deferred = isDeferredReason(reason) ? reason : undefined
       const fallbackEdge =
         "edge" in fallbackVariant && EDGE_SET.has(fallbackVariant.edge)
           ? (fallbackVariant.edge as EdgeDirection)
@@ -371,7 +378,7 @@ function PreviewTelemetryProbe({
           ? fallbackEdge
           : undefined
 
-      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}`
+      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}|${deferred ?? ""}|${sessionNonce ?? ""}`
       if (!force && signature === lastSignatureRef.current) {
         return
       }
@@ -383,6 +390,8 @@ function PreviewTelemetryProbe({
         breakpoint,
         inputCapability,
         surface: resolvedSurface,
+        ...(deferred ? { deferred } : {}),
+        ...(sessionNonce !== undefined ? { sessionNonce } : {}),
         ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
       })
     },
@@ -428,6 +437,8 @@ function PreviewTelemetryProbe({
         attributes: true,
         attributeFilter: [
           "data-surface",
+          "data-adaptive-deferred",
+          "data-preview-session",
           "data-edge",
           "data-open",
           "data-closed",
