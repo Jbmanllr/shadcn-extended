@@ -845,3 +845,35 @@ it("distinguishes a permanent facet listbox from a nested popup", async () => {
       .toBeVisible()
   }
 })
+
+it("reserves the painted height of a one-line filter row when opening a Drawer", async () => {
+  await page.viewport(390, 800)
+  await render(
+    <Session axis="width">
+      <FacetedFilterInline
+        title="Status"
+        items={[{ value: "todo", label: "Todo" }]}
+      >
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem
+              key={item.value}
+              value={item.value}
+              data-testid="unpainted"
+              style={{ contentVisibility: "hidden" }}
+            >
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>
+    </Session>,
+  )
+  await page.getByRole("button", { name: "Edit" }).click()
+  // Force the deferred first layout before measuring ordinary rendered content.
+  const row = page.getByTestId("unpainted").element() as HTMLElement
+  const reserved = row.offsetHeight
+  row.style.contentVisibility = "visible"
+  expect(row.offsetHeight).toBeGreaterThan(0)
+  expect(reserved).toBe(row.offsetHeight)
+})
