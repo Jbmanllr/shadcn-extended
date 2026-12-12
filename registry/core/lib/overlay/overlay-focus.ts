@@ -13,22 +13,27 @@ export function isEditableTrigger(node: HTMLElement) {
   return textControl(node) || node.isContentEditable
 }
 
+function captureSelection(node: HTMLElement) {
+  if (
+    !textControl(node) ||
+    node.selectionStart === null ||
+    node.selectionEnd === null
+  )
+    return null
+  return [
+    node.selectionStart,
+    node.selectionEnd,
+    node.selectionDirection ?? undefined,
+  ] as const
+}
+
 function captureControl(node: HTMLElement) {
   const attribute = focusAttributes.find((key) => node.getAttribute(key))
   if (!attribute) return null
   return {
     attribute,
     key: node.getAttribute(attribute)!,
-    selection:
-      textControl(node) &&
-      node.selectionStart !== null &&
-      node.selectionEnd !== null
-        ? ([
-            node.selectionStart,
-            node.selectionEnd,
-            node.selectionDirection ?? undefined,
-          ] as const)
-        : null,
+    selection: captureSelection(node),
   }
 }
 
