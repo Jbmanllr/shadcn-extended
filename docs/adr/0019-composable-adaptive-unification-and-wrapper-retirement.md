@@ -83,16 +83,16 @@ Replacing those wrappers with stock-first composition required solving seven con
 
 ## Measured installation and transfer costs
 
-Measured on `2a217ed` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
+Measured on `05bf972` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
 
 | Example              | Installed files / bytes | Adapted entry / gzip | Stock plus adapted entry / gzip | Increment over stock / gzip |
 | -------------------- | ----------------------: | -------------------: | ------------------------------: | --------------------------: |
-| Flat Menu List       |            10 / 145,146 |      58,625 / 22,057 |                180,330 / 62,919 |              20,476 / 6,823 |
-| Full Menu List       |            10 / 145,146 |     241,300 / 81,081 |                248,869 / 83,586 |             74,211 / 23,250 |
-| Flat Nav List        |             8 / 113,463 |      58,603 / 21,921 |                130,696 / 46,956 |              21,080 / 6,803 |
-| Full Nav List        |             8 / 113,463 |     190,718 / 63,930 |                229,600 / 77,741 |             94,082 / 29,020 |
-| Minimal Action Bar   |             10 / 93,882 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
-| Standalone Drilldown |              4 / 59,484 |      48,480 / 18,419 |                               — |                           — |
+| Flat Menu List       |            10 / 145,673 |      58,668 / 22,071 |                180,371 / 62,927 |              20,517 / 6,831 |
+| Full Menu List       |            10 / 145,673 |     241,325 / 81,085 |                248,894 / 83,588 |             74,236 / 23,252 |
+| Flat Nav List        |             8 / 114,267 |      58,714 / 21,957 |                130,823 / 46,972 |              21,207 / 6,819 |
+| Full Nav List        |             8 / 114,267 |     190,829 / 63,965 |                229,708 / 77,754 |             94,190 / 29,033 |
+| Minimal Action Bar   |             10 / 94,322 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
+| Standalone Drilldown |              4 / 59,924 |      48,480 / 18,419 |                               — |                           — |
 
 The list comparisons reuse the flat or full rows from `tests/unit/registry/menu-treeshaking.test.ts` in a runtime choice between a stock DropdownMenu or NavigationMenu host and the adapted list. The stock control renders the same actions or links only in the native host. The Action Bar control renders Base UI Toolbar with Badge and an Archive action styled with `buttonVariants`.
 
