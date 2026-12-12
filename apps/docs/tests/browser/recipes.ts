@@ -31,7 +31,6 @@ export function recipeJourneys(getBrowser: () => Browser) {
           await page.waitForURL(
             "**/playgrounds/adaptive?preset=drawer-sheet-dialog",
           )
-          await page.reload({ waitUntil: "networkidle" })
           const recipe = page.getByRole("combobox", { name: /Starting recipe/ })
           expect(await recipe.innerText()).toContain("Drawer → Sheet → Dialog")
           const frame = page.frameLocator(
@@ -40,6 +39,9 @@ export function recipeJourneys(getBrowser: () => Browser) {
           const edit = frame.getByRole("button", {
             name: /Edit (profile|project)/,
           })
+          await edit.waitFor()
+          await page.reload({ waitUntil: "networkidle" })
+          expect(await recipe.innerText()).toContain("Drawer → Sheet → Dialog")
           await edit.click()
           await frame
             .locator(
@@ -57,6 +59,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
           expect(await field.inputValue()).toBe(initial)
           await page.goBack()
           await page.waitForURL("**/recipes/edit-profile")
+          await frame.getByRole("button", { name: "Edit profile" }).waitFor()
           await page.getByRole("button", { name: "Copy recipe" }).waitFor()
           await page.goto(base + "/recipes/opening-time", {
             waitUntil: "networkidle",
