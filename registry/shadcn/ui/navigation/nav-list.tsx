@@ -6,6 +6,7 @@ import {
   isValidElement,
   use,
   useCallback,
+  useEffect,
   useMemo,
   useState,
   useRef,
@@ -65,6 +66,7 @@ interface NavOverlay {
   readonly confirmIntent: () => void
   readonly close: () => void
   readonly trigger: { readonly ref: Ref<HTMLButtonElement> }
+  readonly triggerRef: { readonly current: HTMLElement | null }
   readonly content: { readonly ref: Ref<HTMLDivElement> }
   readonly hoverCardContent: { readonly ref: Ref<HTMLDivElement> }
   readonly root: { readonly onOpenChangeComplete: (open: boolean) => void }
@@ -87,6 +89,27 @@ interface NavSession {
   ) => Pick<AccordionRootProps, "value" | "onValueChange">
 }
 const NavSessionContext = /*#__PURE__*/ createContext<NavSession | null>(null)
+
+// Run after the entry refs attach, also when the last section is removed.
+function NavEntryGuard() {
+  const session = use(NavSessionContext)
+  const requested = useRef<string | null>(null)
+  useEffect(() => {
+    if (!session) return
+    const { overlay, section, part } = session
+    if (!overlay.open || !section || overlay.triggerRef.current) {
+      requested.current = null
+      return
+    }
+    if (requested.current === section || overlay.swapPhase === "withdrawing")
+      return
+    requested.current = section
+    overlay.close()
+    // A controlled host can stay open. Offer the remaining destinations.
+    if (part === "triggers") session.visit([])
+  })
+  return null
+}
 
 export interface NavListSessionOptions {
   readonly entry?: "menu" | "sections"
@@ -212,12 +235,12 @@ export function useNavListSession<TOverlay extends NavOverlay>(
   const native = {
     value: overlay.open ? section : null,
     onValueChange(next: string | null, details: NativeChangeDetails) {
-      // WebKit can deliver a stationary pointer's mouseenter during the
-      // native exit after Escape. Keep actual movement and presses enabled.
+      // Escape or removal can send a stationary pointer's mouseenter during
+      // exit. A surviving sibling still accepts movement and presses.
       if (
         !overlay.open &&
         overlay.isSwapActive &&
-        next === section &&
+        (next === section || !overlay.triggerRef.current) &&
         details.reason === "trigger-hover" &&
         details.event.type === "mouseenter"
       ) {
@@ -259,6 +282,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     return (
       <NavSessionContext value={{ ...binding, part }}>
         {items}
+        {(part === "native" || part === "triggers") && <NavEntryGuard />}
       </NavSessionContext>
     )
   }
@@ -278,7 +302,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       mode,
       drilldown,
       ref: nested ? layer(direct ? 1 : 0) : region,
-      children: tree(entry === "sections" ? "section" : "menu"),
+      children: tree(direct ? "section" : "menu"),
       onNavigate: overlay.close,
       multiple,
       ...accordion(entry === "sections" && section !== null ? [section] : []),
@@ -687,6 +711,7 @@ export function NavSection({
     return (
       <NavigationMenuItem value={value} className={className}>
         <NavigationMenuTrigger
+          ref={selected ? overlay?.trigger.ref : undefined}
           onMouseEnter={() => {
             // Moving from one open section to a sibling previews its panel
             // without turning the whole session back into a hover opening.

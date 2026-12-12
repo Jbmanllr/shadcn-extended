@@ -71,6 +71,7 @@ interface HeaderProps {
   anchor?: Ref<HTMLAnchorElement>
   menu?: boolean
   mode?: NavListMode
+  hideProducts?: boolean
   hideTools?: boolean
   order?: "original" | "changed" | "removed"
 }
@@ -81,6 +82,7 @@ function Header({
   anchor,
   menu,
   mode,
+  hideProducts,
   hideTools,
   order = "original",
 }: HeaderProps) {
@@ -88,29 +90,31 @@ function Header({
   const nav = useNavListSession(
     overlay,
     <>
-      <NavSection value="products" title="Products">
-        <NavLink
-          href="#analytics"
-          ref={anchor}
-          render={<a onClick={(event) => event.preventDefault()} />}
-        >
-          Analytics
-        </NavLink>
-        {!hideTools && (
-          <NavSection value="tools" title="Tools">
-            <div
-              data-adaptive-scroll="tools"
-              style={{ overflow: "auto", height: 90 }}
-            >
-              <div style={{ height: 120 }} />
-              {order !== "original" && <NavLink href="#intro">Intro</NavLink>}
-              {order !== "removed" && <NavLink href="#sdk">SDK</NavLink>}
-              {order === "original" && <NavLink href="#intro">Intro</NavLink>}
-              <div style={{ height: 80 }} />
-            </div>
-          </NavSection>
-        )}
-      </NavSection>
+      {!hideProducts && (
+        <NavSection value="products" title="Products">
+          <NavLink
+            href="#analytics"
+            ref={anchor}
+            render={<a onClick={(event) => event.preventDefault()} />}
+          >
+            Analytics
+          </NavLink>
+          {!hideTools && (
+            <NavSection value="tools" title="Tools">
+              <div
+                data-adaptive-scroll="tools"
+                style={{ overflow: "auto", height: 90 }}
+              >
+                <div style={{ height: 120 }} />
+                {order !== "original" && <NavLink href="#intro">Intro</NavLink>}
+                {order !== "removed" && <NavLink href="#sdk">SDK</NavLink>}
+                {order === "original" && <NavLink href="#intro">Intro</NavLink>}
+                <div style={{ height: 80 }} />
+              </div>
+            </NavSection>
+          )}
+        </NavSection>
+      )}
       <NavSection value="company" title="Company">
         <NavLink href="#about">About</NavLink>
       </NavSection>
@@ -560,4 +564,43 @@ it("starts a fresh menu after a Drilldown dismissal interrupted by a swap", asyn
   await button("Open menu").click()
   await expect.element(button("Products")).toBeVisible()
   await expect.element(link("React SDK")).not.toBeInTheDocument()
+})
+
+it.each(["fine", "coarse"] as const)(
+  "leaves a direct section when its only trigger is removed on %s input",
+  async (pointer) => {
+    const changes = vi.fn()
+    const options = { onOpenChange: changes }
+    const view = await render(<Header pointer={pointer} options={options} />)
+    await button("Products").click()
+    await expect.element(link("Analytics")).toBeVisible()
+    await view.rerender(
+      <Header pointer={pointer} hideProducts options={options} />,
+    )
+    await expect
+      .poll(() => changes.mock.calls.map(([next]) => next))
+      .toEqual([true, false])
+    await expect
+      .element(page.getByRole("dialog"), { timeout: 1200 })
+      .not.toBeInTheDocument()
+    await button("Company").click()
+    await expect.element(link("About")).toBeVisible()
+  },
+)
+
+it("offers remaining entries when a removed trigger's dismissal is refused", async () => {
+  const change = vi.fn()
+  const options = { open: true, triggerId: "products", onOpenChange: change }
+  const view = await render(<Header pointer="coarse" options={options} />)
+  await expect.element(link("Analytics")).toBeVisible()
+  await view.rerender(
+    <Header pointer="coarse" hideProducts options={options} />,
+  )
+  const panel = page.getByRole("dialog")
+  await expect
+    .element(panel.getByRole("button", { name: "Company" }))
+    .toBeVisible()
+  expect(change).toHaveBeenCalledOnce()
+  await panel.getByRole("button", { name: "Company" }).click()
+  await expect.element(link("About")).toBeVisible()
 })
