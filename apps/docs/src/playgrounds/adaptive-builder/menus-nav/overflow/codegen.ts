@@ -1,8 +1,8 @@
-import navigationSource from "../../recipes/navigation/browse-overflow.tsx?raw"
-import breadcrumbSource from "../../recipes/navigation/browse-ancestors.tsx?raw"
-import { recipes } from "../../lib/catalog/recipes"
-import type { AdaptiveBuilderConfig } from "../adaptive-builder/adaptive-builder-catalog"
-import { ImportCollector } from "../adaptive-builder/adaptive-builder-imports"
+import navigationSource from "../../../../recipes/navigation/browse-overflow.tsx?raw"
+import breadcrumbSource from "../../../../recipes/navigation/browse-ancestors.tsx?raw"
+import { recipes } from "../../../../lib/catalog/recipes"
+import type { AdaptiveBuilderConfig } from "../../adaptive-builder-catalog"
+import { ImportCollector } from "../../adaptive-builder-imports"
 import { overflowPolicy } from "./policy"
 
 export function generateOverflowRecipe(

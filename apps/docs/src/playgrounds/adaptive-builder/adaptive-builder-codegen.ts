@@ -1,6 +1,6 @@
-import { generateOverflowRecipe } from "../overflow/codegen"
-import menuSource from "./adaptive-builder-menu-items.tsx?raw"
-import navigationSource from "./adaptive-builder-nav-items.tsx?raw"
+import { generateOverflowRecipe } from "./menus-nav/overflow/codegen"
+import menuSource from "./menus-nav/adaptive-builder-menu-items.tsx?raw"
+import navigationSource from "./menus-nav/adaptive-builder-nav-items.tsx?raw"
 import {
   sharesTimeRangePicker,
   TEMPORAL_SPECS,

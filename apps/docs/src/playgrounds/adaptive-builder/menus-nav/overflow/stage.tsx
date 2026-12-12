@@ -3,13 +3,13 @@ import { useNavigationMenuOverflow } from "@/components/ui/navigation-menu-overf
 import {
   BrowseAncestors,
   ProjectTrail,
-} from "../../recipes/navigation/browse-ancestors"
+} from "../../../../recipes/navigation/browse-ancestors"
 import {
   BrowseOverflow,
   SiteMenu,
-} from "../../recipes/navigation/browse-overflow"
+} from "../../../../recipes/navigation/browse-overflow"
 import type { Breakpoint } from "@/lib/responsive-config"
-import type { AdaptiveBuilderConfig } from "../adaptive-builder/adaptive-builder-catalog"
+import type { AdaptiveBuilderConfig } from "../../adaptive-builder-catalog"
 import { overflowPolicy } from "./policy"
 
 function DropdownNavigation() {

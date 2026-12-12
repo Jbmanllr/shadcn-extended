@@ -8,8 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { maxListWidth, minListWidth } from "../overflow/policy"
-import { OverflowStage } from "../overflow/stage"
+import { maxListWidth, minListWidth } from "./menus-nav/overflow/policy"
+import { OverflowStage } from "./menus-nav/overflow/stage"
 import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"

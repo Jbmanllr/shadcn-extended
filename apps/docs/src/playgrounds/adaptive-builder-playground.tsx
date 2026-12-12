@@ -89,7 +89,10 @@ import {
   ContainerSettingsPopover,
   ContentSettingsPopover,
 } from "./adaptive-builder/adaptive-builder-settings-popover"
-import { maxListWidth, minListWidth } from "./overflow/policy"
+import {
+  maxListWidth,
+  minListWidth,
+} from "./adaptive-builder/menus-nav/overflow/policy"
 import { AdaptiveBuilderStage } from "./adaptive-builder/adaptive-builder-stage"
 
 export interface AdaptiveBuilderPreviewSlotProps {

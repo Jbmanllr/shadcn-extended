@@ -1,6 +1,6 @@
 import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import { overflowPolicy } from "../overflow/policy"
+import { overflowPolicy } from "./menus-nav/overflow/policy"
 
 import {
   defaultStudioPreset,

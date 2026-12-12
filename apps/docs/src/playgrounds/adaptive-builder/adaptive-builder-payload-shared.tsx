@@ -20,8 +20,8 @@ import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MenuList, MenuItem } from "@/components/ui/menu-list"
-import { documentItems } from "./adaptive-builder-menu-items"
-import { navigationItems } from "./adaptive-builder-nav-items"
+import { documentItems } from "./menus-nav/adaptive-builder-menu-items"
+import { navigationItems } from "./menus-nav/adaptive-builder-nav-items"
 import {
   Navbar,
   NavbarBrand,

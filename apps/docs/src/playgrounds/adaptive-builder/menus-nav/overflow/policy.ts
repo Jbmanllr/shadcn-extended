@@ -1,7 +1,7 @@
 import {
   BUILDER_BREAKPOINTS,
   type AdaptiveBuilderConfig,
-} from "../adaptive-builder/adaptive-builder-catalog"
+} from "../../adaptive-builder-catalog"
 
 export function overflowPolicy({ tiers }: AdaptiveBuilderConfig) {
   const responsive: Record<string, "drawer" | "dropdown"> = {}
