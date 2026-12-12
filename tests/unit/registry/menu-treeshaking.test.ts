@@ -772,3 +772,32 @@ it("retains the standalone breadcrumb dropdown without navigation, Drawer or ada
     ),
   ).toEqual([])
 })
+
+it("retains both panels in the opt-in breadcrumb recipe without Base UI NavigationMenu or count-based collapse", async () => {
+  const bundle = await bundleFixture(`
+    export { BrowseAncestors } from "/apps/docs/src/recipes/navigation/browse-ancestors"
+  `)
+  expect(bundle.exports).toContain("BrowseAncestors")
+  expect(retainedPaths(bundle, BASE_UI_MENU_RE).length).toBeGreaterThan(0)
+  expect(retainedPaths(bundle, BASE_UI_DRAWER_RE).length).toBeGreaterThan(0)
+  for (const name of [
+    "breadcrumb-overflow-list",
+    "adaptive",
+    "use-adaptive-overlay",
+    "nav-list",
+  ]) {
+    expect(
+      retainedPaths(bundle, new RegExp("/" + name + "\\.tsx?$")),
+    ).toHaveLength(1)
+  }
+  // NavList imports the stock trigger's top-level cva call. Its Base UI navigation runtime stays out.
+  expect(retainedPaths(bundle, /@base-ui\/react\/navigation-menu\//)).toEqual(
+    [],
+  )
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
+})

@@ -1,3 +1,5 @@
+import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
+import { Adaptive } from "@/components/ui/adaptive"
 import { createRef, type ComponentProps, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -25,6 +27,7 @@ import { NavList } from "@/components/ui/nav-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
   nextFrames,
+  tapOverflowTrigger,
   pressTab,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
@@ -464,4 +467,331 @@ it("binds only the hidden links to the supplied panel and closes once on accepte
   expect(navigate).toHaveBeenCalledOnce()
   expect(changes.mock.calls.map(([open]) => open)).toEqual([true, false])
   await expect.element(panel).not.toBeInTheDocument()
+})
+
+function AdaptiveTrail({
+  change,
+  complete,
+  ...props
+}: ComponentProps<typeof Trail> & {
+  change?: (open: boolean, details: { cancel: () => void }) => void
+  complete?: (open: boolean) => void
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer", md: "dropdown" },
+    onOpenChange: change,
+    onOpenChangeComplete: complete,
+  })
+  return (
+    <Trail
+      {...props}
+      overlay={overlay}
+      overflow={({ items, trigger, dropdown }) => (
+        <Adaptive.Surface
+          overlay={overlay}
+          fallback={dropdown}
+          drawer={
+            <Drawer {...overlay.root}>
+              <DrawerTrigger render={trigger} />
+              <DrawerContent {...overlay.content}>
+                <DrawerHeader>
+                  <DrawerTitle>Folders</DrawerTitle>
+                </DrawerHeader>
+                <NavList role="navigation" aria-label="Ancestors">
+                  {items}
+                </NavList>
+              </DrawerContent>
+            </Drawer>
+          }
+        />
+      )}
+    />
+  )
+}
+
+describe("Breadcrumb overflow measurement with Adaptive", () => {
+  afterEach(async () => {
+    await page.viewport(1280, 900)
+  })
+
+  it("keeps the recipe's trail, named destinations and focus across a Surface Swap in each direction", async () => {
+    await page.viewport(1024, 800)
+    await document.fonts.load('14px "Geist Variable"')
+    const reads = trackOverflowReads()
+    const { unmount } = await render(<BrowseAncestors />)
+    await nextFrames()
+    const list = row()
+    const initial = reads.counts(list)
+    checkOverflow("Breadcrumb", "recipe initial", {
+      ...initial,
+      phase: "initial",
+    })
+    expect(initial.observers).toBe(1)
+    expect(initial.boxes.size).toBe(7)
+    expect(initial.styles.get(list)).toBe(1)
+    const trigger = page.getByRole("button", { name: "Show project ancestors" })
+    const menu = page.getByRole("menu", { name: "Show project ancestors" })
+    const dialog = page.getByRole("dialog", { name: "Project folders" })
+    const ancestors = dialog.getByRole("navigation", {
+      name: "Project ancestors",
+    })
+    const expected = [
+      ["Projects", "#projects"],
+      ["Atlas", "#atlas"],
+      ["API", "#api"],
+    ]
+    const links = (node: Element) =>
+      Array.from(node.querySelectorAll("a"), (link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ])
+    function trail() {
+      expect(visible()).toEqual(["Home", "…", "Settings"])
+      expect(
+        list.querySelectorAll("[data-slot=breadcrumb-separator]"),
+      ).toHaveLength(2)
+      expect(list.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+      expect(reads.counts(list).observers).toBe(1)
+    }
+    trail()
+    const width = list.clientWidth
+    trigger.element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("Projects")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("Atlas")).toHaveFocus()
+    expect(links(menu.element())).toEqual(expected)
+    await page.viewport(390, 800)
+    const atlas = ancestors.getByRole("link", { name: "Atlas" })
+    await expect.element(atlas).toHaveFocus()
+    expect(links(ancestors.element())).toEqual(expected)
+    expect(list.clientWidth).toBe(width)
+    trail()
+    await page.viewport(1024, 800)
+    await expect.element(item("Atlas")).toHaveFocus()
+    expect(links(menu.element())).toEqual(expected)
+    trail()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(trigger).toHaveFocus()
+    await unmount()
+    checkOverflow("Breadcrumb", "recipe teardown", {
+      remaining: reads.remaining(list),
+    })
+  })
+
+  it("uses the same cache and preserves the focused link over consecutive width changes", async () => {
+    await page.viewport(600, 800)
+    const reads = trackOverflowReads()
+    const { unmount } = await render(<AdaptiveTrail />)
+    await nextFrames()
+    const list = row()
+    checkOverflow("Breadcrumb", "adaptive first layout", {
+      ...reads.counts(list),
+      phase: "initial",
+    })
+    page.getByRole("link", { name: "API", exact: true }).element().focus()
+    for (const [width, shown, focused] of [
+      [336, ["Home", "…", "API"], "API"],
+      [236, ["Home", "…"], "More"],
+      [136, ["…"], "More"],
+      [480, path, "API"],
+    ] as const) {
+      reads.reset()
+      await resize(width)
+      checkOverflow("Breadcrumb", "adaptive " + width, {
+        ...reads.counts(list),
+        widthOnly: true,
+      })
+      expect(visible()).toEqual([...shown, "Settings"])
+      expect(document.activeElement?.textContent).toBe(focused)
+    }
+    await unmount()
+    checkOverflow("Breadcrumb", "adaptive teardown", {
+      remaining: reads.remaining(list),
+    })
+  })
+
+  it("remeasures only resized labels in the adaptive recipe before a global font change", async () => {
+    await page.viewport(390, 800)
+    await document.fonts.load('14px "Geist Variable"')
+    const reads = trackOverflowReads()
+    const { rerender } = await render(<BrowseAncestors />)
+    await nextFrames()
+    const list = row()
+    const boxes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    async function invalidation(
+      phase: "visible" | "hidden" | "global",
+      changed: Element[],
+    ) {
+      await nextFrames()
+      const counts = reads.counts(list)
+      checkOverflow("Breadcrumb", "adaptive " + phase, {
+        ...counts,
+        phase,
+        affectedBoxes: new Set(changed),
+        affectedStyles: new Set(),
+      })
+      expect(counts.boxes.size).toBe(changed.length)
+      reads.reset()
+    }
+    function rename(projects: string) {
+      return rerender(
+        <BrowseAncestors
+          ancestors={[
+            ["Start", "#home"],
+            [projects, "#projects"],
+            ["Atlas", "#atlas"],
+            ["API", "#api"],
+          ]}
+        />,
+      )
+    }
+    reads.reset()
+    await rename("Projects")
+    await invalidation("visible", [boxes[0]])
+    expect(visible()).toEqual(["Start", "…", "Settings"])
+    await rename("Shared projects")
+    await invalidation("hidden", [boxes[1]])
+    list.style.fontSize = "18px"
+    await invalidation("global", boxes)
+    await resize(700)
+    expect(visible()).toEqual([
+      "Start",
+      "Shared projects",
+      "Atlas",
+      "API",
+      "Settings",
+    ])
+  })
+
+  it.each([false, true])(
+    "keeps the anchor until the returning link can receive focus on a simultaneous Surface Swap (veto %s)",
+    async (veto) => {
+      await page.viewport(390, 800)
+      const change = vi.fn((open: boolean, details: { cancel: () => void }) => {
+        if (!open && veto) details.cancel()
+      })
+      const complete = vi.fn()
+      await render(
+        <AdaptiveTrail
+          change={change}
+          complete={complete}
+          style={{ width: "clamp(336px, 50vw, 480px)", columnGap: 5 }}
+        />,
+      )
+      await nextFrames()
+      await button().click()
+      const atlas = page.getByRole("link", { name: "Atlas" })
+      await expect.element(atlas).toBeVisible()
+      atlas.element().focus()
+      await page.viewport(1024, 800)
+      await expect
+        .poll(() => change.mock.calls.map(([open]) => open))
+        .toEqual([true, false])
+      if (veto) {
+        await expect.element(item("Atlas")).toHaveFocus()
+        expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+        expect(row().querySelector("button")?.ariaExpanded).toBe("true")
+        veto = false
+        await userEvent.keyboard("{Escape}")
+      }
+      await expect.element(atlas).toHaveFocus()
+      expect(visible()).toEqual([...path, "Settings"])
+      expect(complete.mock.calls.filter(([open]) => !open)).toHaveLength(1)
+      expect(row().querySelector("button")).toBeNull()
+    },
+  )
+
+  it("keeps a router link through simultaneous changes before a single accepted navigation", async () => {
+    function Location() {
+      return <output>{useLocation().pathname}</output>
+    }
+    const navigate = vi.fn()
+    const ref = createRef<HTMLAnchorElement>()
+    await page.viewport(1024, 800)
+    await render(
+      <MemoryRouter>
+        <AdaptiveTrail
+          style={{ width: "clamp(236px, 40vw, 336px)", columnGap: 5 }}
+          links={[
+            {},
+            { onClick: (event) => event.preventDefault() },
+            {
+              id: "atlas",
+              ref,
+              href: undefined,
+              render: <Link to="/atlas" />,
+              onClick: navigate,
+            },
+            {
+              href: undefined,
+              render: (props) => <Link {...props} to="/api" />,
+            },
+          ]}
+        />
+        <Location />
+      </MemoryRouter>,
+    )
+    await nextFrames()
+    await button().click()
+    await expect.element(item("Atlas")).toBeVisible()
+    item("Atlas").element().focus()
+    await page.viewport(390, 800)
+    const ancestors = page.getByRole("navigation", { name: "Ancestors" })
+    const atlas = ancestors.getByRole("link", { name: "Atlas" })
+    await expect.element(atlas).toHaveFocus()
+    expect(visible()).toEqual(["Home", "…", "Settings"])
+    await expect
+      .element(ancestors.getByRole("link", { name: "API", exact: true }))
+      .toHaveAttribute("href", "/api")
+    expect(ref.current).toBe(atlas.element())
+    expect(document.querySelectorAll("#atlas")).toHaveLength(1)
+    await ancestors.getByRole("link", { name: "Projects" }).click()
+    expect(document.querySelector("output")?.textContent).toBe("/")
+    const api = ancestors.getByRole("link", { name: "API", exact: true })
+    for (const init of [{ ctrlKey: true }, { button: 1 }]) {
+      let cancelled = false
+      document.addEventListener(
+        "click",
+        (event) => {
+          cancelled = event.defaultPrevented
+          event.preventDefault()
+        },
+        { once: true },
+      )
+      api
+        .element()
+        .dispatchEvent(
+          new MouseEvent("click", { ...init, bubbles: true, cancelable: true }),
+        )
+      await nextFrames()
+      expect(cancelled).toBe(false)
+      expect(document.querySelector("output")?.textContent).toBe("/")
+      await expect.element(ancestors).toBeVisible()
+    }
+    await atlas.click()
+    expect(navigate).toHaveBeenCalledOnce()
+    await expect.element(ancestors).not.toBeInTheDocument()
+    expect(page.getByRole("status").element().textContent).toBe("/atlas")
+  })
+
+  it("opens the recipe Drawer by touch and returns focus on Escape", async () => {
+    await page.viewport(390, 800)
+    await render(<BrowseAncestors />)
+    await nextFrames()
+    const trigger = page.getByRole("button", { name: "Show project ancestors" })
+    await tapOverflowTrigger(trigger.element())
+    const ancestors = page.getByRole("navigation", {
+      name: "Project ancestors",
+    })
+    await expect.element(ancestors).toBeVisible()
+    ancestors.getByRole("link", { name: "Projects" }).element().focus()
+    await pressTab()
+    await expect
+      .element(ancestors.getByRole("link", { name: "Atlas" }))
+      .toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(trigger).toHaveFocus()
+  })
 })

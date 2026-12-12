@@ -81,6 +81,12 @@ Pass decorative content through `separator` to replace the stock chevron. Custom
 
 For controlled use, pair `open` with `onOpenChange`. Until you accept a close request, the menu and button remain available. For an adaptive panel, supply the controller as `overlay`. The `overflow` callback receives the bound `dropdown`, the `trigger` and only the hidden `items`, ready to render in a named flat [Nav List](/docs/components/nav-list).
 
+## Switch only the overflow panel
+
+Try the [parent folders recipe](/recipes/browse-ancestors). It limits the trail to `max-w-52` so you can keep Atlas focused while you change the preview width. The controller chooses a Drawer below `md` and the bound dropdown from `md` up. Remove the width limit to give the trail all available space.
+
+The recipe adds `adaptive`, `use-adaptive-overlay` and `nav-list` to the standalone install. `nav-list` brings in the stock Drawer. Keep the controller above the list and pass the supplied `items` directly to a named flat `NavList`. Each link keeps its renderer, destination and focus key. A normal activation closes the panel. Modified and cancelled clicks leave it open.
+
 ## Accessibility & Keyboard Interactions
 
 Tab moves between visible links and the named button in path order. Enter opens the menu. Use the arrow keys to select an ancestor and Enter to follow it. Escape returns focus to the button. When the focused ancestor returns to the row, the menu requests closure and restores focus to that link on acceptance.

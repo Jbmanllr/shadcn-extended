@@ -2,6 +2,7 @@ import { studioPresetNames, type StudioPresetId } from "../studio-presets.ts"
 
 export interface Recipe {
   readonly slug: string
+  readonly directory?: "navigation"
   readonly preset?: StudioPresetId
   readonly title: string
   readonly component: string
@@ -246,6 +247,27 @@ export const recipes: readonly Recipe[] = [
   },
 
   {
+    slug: "browse-ancestors",
+    directory: "navigation",
+    title: "Browse parent folders",
+    surface: "Breadcrumb",
+    component: "BrowseAncestors",
+    description:
+      "Keep Settings visible and open the hidden folders in a dropdown or Drawer.",
+    instructions:
+      "Open Show project ancestors and focus Atlas. Narrow the preview below md to keep Atlas focused in a Drawer. Escape returns to the ellipsis. Remove max-w-52 to let the trail grow with its container, and replace the hash links with your routes.",
+    related: ["breadcrumb-overflow-list", "breadcrumb", "nav-list", "adaptive"],
+    keywords: "breadcrumb overflow hidden ancestors",
+    dependencies: [
+      "adaptive",
+      "breadcrumb",
+      "breadcrumb-overflow-list",
+      "drawer",
+      "nav-list",
+      "use-adaptive-overlay",
+    ],
+  },
+  {
     slug: "browse-site",
     preset: "nav-list-navigation",
     title: "Browse a product site",
@@ -273,6 +295,10 @@ export function studioLink({ preset }: Recipe) {
     href: "/playgrounds/adaptive?preset=" + preset,
     label: "Open in Studio · " + studioPresetNames[preset],
   }
+}
+
+export function recipeSourcePath(recipe: Recipe) {
+  return `recipes/${recipe.directory ?? "examples"}/${recipe.slug}.tsx`
 }
 
 export function recipeHref(recipe: Recipe) {

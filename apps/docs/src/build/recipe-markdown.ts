@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import {
+  recipeSourcePath,
   recipeHref,
   recipeGroups,
   recipeSummary,
@@ -20,10 +21,7 @@ export async function renderRecipeMarkdown(
   recipe: Recipe,
   config: SiteConfig = SITE_CONFIG,
 ) {
-  const file = new URL(
-    `../recipes/examples/${recipe.slug}.tsx`,
-    import.meta.url,
-  )
+  const file = new URL(`../${recipeSourcePath(recipe)}`, import.meta.url)
   const { text, prerequisite } = recipeSetup(recipe)
   const studio = studioLink(recipe)
   const source = await readFile(file, "utf8")

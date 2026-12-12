@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { describe, it, expect } from "vitest"
 
+import { recipeSourcePath } from "../../../src/lib/catalog/recipes"
 import config from "../../../react-router.config"
 import { CATALOG_ITEMS } from "../../../src/.generated/catalog"
 import { UNIFIED_COUNTS } from "../../../src/families/unified-catalog"
@@ -84,7 +85,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
       description: recipe.description,
     })
     expect(routeToCandidateSourcePaths(href)).toContain(
-      "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
+      `apps/docs/src/recipes/${recipe.directory ?? "examples"}/${recipe.slug}.tsx`,
     )
     expect(CATALOG_ITEMS.some((item) => item.name === recipe.slug)).toBe(false)
   }
@@ -95,10 +96,7 @@ it("lists every local import of each standalone recipe and resolves it to a real
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { recipeParts } = await import("../../../src/recipes/dependencies")
   for (const recipe of recipes) {
-    const code = await readFile(
-      "src/recipes/examples/" + recipe.slug + ".tsx",
-      "utf8",
-    )
+    const code = await readFile("src/" + recipeSourcePath(recipe), "utf8")
     const parts = recipeParts(recipe)
     const required = preProcessFile(code, true, true).importedFiles.flatMap(
       ({ fileName }) =>
@@ -170,5 +168,42 @@ it("links each supported composition to the same named Studio starting recipe in
     const markdown = await renderRecipeMarkdown(recipe)
     expect(markdown).not.toContain("/playgrounds/adaptive?")
     expect(markdown).toContain("```tsx")
+  }
+})
+
+it("publishes the Breadcrumb Surface Swap as a copyable, installable recipe with its own preview", async () => {
+  const { loader } = await import("../../../src/routes/recipes.$slug")
+  const { recipeCommand } = await import("../../../src/recipes/dependencies")
+  const { renderRecipeMarkdown } =
+    await import("../../../src/build/recipe-markdown")
+  const { resolveSiteConfig } = await import("../../../src/lib/site-config")
+  const slug = "browse-ancestors"
+  expect(hasPreviewDemo(slug)).toBe(true)
+  expect(config.prerender).toEqual(
+    expect.arrayContaining(["/recipes/" + slug, "/preview/" + slug]),
+  )
+  const { recipe, source } = await loader({ params: { slug } } as never)
+  expect(source).toBe(
+    await readFile("src/recipes/navigation/browse-ancestors.tsx", "utf8"),
+  )
+  expect(await renderRecipeMarkdown(recipe)).toContain(source)
+  for (const mode of ["url", "namespace"]) {
+    const config = resolveSiteConfig({
+      REGISTRY_CLI_ADDRESSING: mode,
+      REGISTRY_ORIGIN: "https://registry.example",
+    })
+    const targets = recipeCommand(recipe, "pnpm", config).split(" ").slice(4)
+    expect(targets.sort()).toEqual(
+      [
+        "adaptive",
+        "breadcrumb-overflow-list",
+        "nav-list",
+        "use-adaptive-overlay",
+      ].map((name) =>
+        mode === "url"
+          ? "https://registry.example/r/" + name + ".json"
+          : "@systheme/" + name,
+      ),
+    )
   }
 })

@@ -20,12 +20,7 @@ import {
   BarRetractionLockContext,
   createBarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
-import {
-  dispatchTouchTap,
-  nextFrames,
-  resetEmulation,
-  supportsCdp,
-} from "../../setup/browser-helpers"
+import { tapOverflowTrigger, nextFrames } from "../../setup/browser-helpers"
 import { Row, names } from "../../setup/overflow-row"
 import { checkOverflow } from "../../setup/overflow-budget"
 import { trackOverflowReads } from "../../setup/overflow-reads"
@@ -287,34 +282,7 @@ it("binds a supplied session to a touch-opened dropdown and completes it once on
   }
   await render(<Bound />)
   await nextFrames()
-  const button = trigger().element()
-  if (supportsCdp()) {
-    try {
-      await dispatchTouchTap(button, { settleFrames: 3 })
-    } finally {
-      await resetEmulation()
-    }
-  } else {
-    for (const type of ["pointerdown", "pointerup"]) {
-      button.dispatchEvent(
-        new PointerEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          isPrimary: true,
-          pointerType: "touch",
-          pointerId: 1,
-          buttons: type === "pointerdown" ? 1 : 0,
-        }),
-      )
-    }
-    // A real tap also emits compatibility mouse events. Stock Menu opens
-    // on mousedown and ignores the click after a touch pointerdown.
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      button.dispatchEvent(
-        new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }),
-      )
-    }
-  }
+  await tapOverflowTrigger(trigger().element())
   await expect.element(item("Docs")).toBeVisible()
   item("Docs").element().focus()
   await resize(150)

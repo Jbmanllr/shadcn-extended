@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
 import { expect, it } from "vitest"
 import {
   Breadcrumb,
@@ -48,5 +49,35 @@ it("Breadcrumb overflow measurement keeps the current page with progressively fe
     expect(trail.row.querySelector('[aria-current="page"]')?.textContent).toBe(
       "Settings",
     )
+  }
+})
+
+it("Breadcrumb overflow measurement reuses the adaptive Surface policy as ancestors move", async () => {
+  const trail = await mountOverflow(
+    "Breadcrumb",
+    <BrowseAncestors ancestors={[["Home", "#home"]]} />,
+  )
+  await trail.add(
+    <BrowseAncestors
+      ancestors={[
+        ["Home", "#home"],
+        ["Projects", "#projects"],
+        ["API", "#api"],
+      ]}
+    />,
+  )
+  for (const [width, shown] of [
+    [390, ["Home", "API"]],
+    [270, ["Home"]],
+    [150, []],
+    [420, ["Home", "Projects", "API"]],
+  ] as const) {
+    await trail.allocate(width)
+    expect(
+      [...trail.row.querySelectorAll("a")].map((link) => link.textContent),
+    ).toEqual(shown)
+    expect(
+      trail.row.querySelector("button")?.getAttribute("aria-haspopup"),
+    ).toBe(width === 420 ? undefined : "dialog")
   }
 })

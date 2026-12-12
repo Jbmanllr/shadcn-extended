@@ -22,7 +22,7 @@ import {
 } from "@/hooks/use-responsive-surface"
 import { compileBreakpointCascade } from "@/lib/responsive-engine"
 
-import { recipes } from "../lib/catalog/recipes"
+import { recipes, recipeSourcePath } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
 import {
   CATALOG_COMPONENTS,
@@ -105,23 +105,22 @@ interface CustomPreviewDemoEntry {
 }
 
 const recipeModules = import.meta.glob<Record<string, ComponentType>>(
-  "../recipes/examples/*.tsx",
+  "../recipes/*/*.tsx",
 )
-const recipePreviews = recipes.map(
-  ({ slug, title, description, component }) => {
-    const load = recipeModules[`../recipes/examples/${slug}.tsx`]
-    return [
-      slug,
-      {
-        title,
-        description,
-        align: "center",
-        surfaceProbe: false,
-        component: lazy(async () => ({ default: (await load())[component] })),
-      },
-    ] as const
-  },
-)
+const recipePreviews = recipes.map((recipe) => {
+  const { slug, title, description, component } = recipe
+  const load = recipeModules[`../${recipeSourcePath(recipe)}`]
+  return [
+    slug,
+    {
+      title,
+      description,
+      align: "center",
+      surfaceProbe: false,
+      component: lazy(async () => ({ default: (await load())[component] })),
+    },
+  ] as const
+})
 
 const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
   ...Object.fromEntries(recipePreviews),
