@@ -6,7 +6,7 @@ import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 type DeferredReason = "composition" | "gesture" | "popup" | "embed"
 
-function createGuard(setDeferred: (reason: DeferredReason | null) => void) {
+function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
   let current: HTMLElement | null = null
   let popup: Element | null = null
   let popupTrigger: Element | null = null
@@ -95,10 +95,8 @@ function createGuard(setDeferred: (reason: DeferredReason | null) => void) {
     }
   }
 
-  function defer() {
-    const reason = check()
-    if (reason) setDeferred(reason)
-    return !!reason
+  function evaluate() {
+    setDeferred(check() ?? "ready")
   }
 
   function observe() {
@@ -112,7 +110,7 @@ function createGuard(setDeferred: (reason: DeferredReason | null) => void) {
       if (frame) return
       frame = view.requestAnimationFrame(() => {
         frame = 0
-        setDeferred(check())
+        evaluate()
       })
     }
     const doc = current.ownerDocument
@@ -135,16 +133,25 @@ function createGuard(setDeferred: (reason: DeferredReason | null) => void) {
       retry = null
     }
   }
-  return { attach, defer, reset, observe }
+  return { attach, evaluate, reset, observe }
 }
 
 export function useOverlaySafety(open: boolean, pending: boolean) {
-  const [deferred, setDeferred] = useState<DeferredReason | null>(null)
-  const [guard] = useState(() => createGuard(setDeferred))
-  if (deferred && !(open && pending)) setDeferred(null)
+  const [status, setStatus] = useState<DeferredReason | "ready" | null>(null)
+  const [guard] = useState(() => createGuard(setStatus))
+  const checking = open && pending
+  if (status && !checking) setStatus(null)
+  // Expose withdrawal to client compositions only after safety checks.
+  // A deferred session must never temporarily move a live form.
   useIsomorphicLayoutEffect(() => {
     if (!open) guard.reset()
-    if (deferred) return guard.observe()
-  }, [deferred, guard, open])
-  return { attach: guard.attach, defer: guard.defer, deferred }
+    if (!checking || status === "ready") return
+    if (!status) guard.evaluate()
+    else return guard.observe()
+  }, [checking, status, guard, open])
+  return {
+    attach: guard.attach,
+    ready: !checking || status === "ready",
+    deferred: status === "ready" ? null : status,
+  }
 }

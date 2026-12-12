@@ -653,13 +653,13 @@ export function useAdaptiveOverlay<
   const changing = surfaceDiffers || pendingBranchSwap
   const {
     attach: watchInput,
-    defer,
+    ready: transferReady,
     deferred,
   } = useOverlaySafety(effectiveOpen, changing || missingDestination)
   const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
     changing &&
-    !deferred &&
+    transferReady &&
     isSwapActive &&
     !dismissPreview &&
     !(effectiveOpen && missingDestination)
@@ -763,7 +763,6 @@ export function useAdaptiveOverlay<
     ) {
       return
     }
-    if (effectiveOpen && defer()) return
     if (!effectiveOpen && !preventUnmountActive) finishClose()
     if (effectiveOpen)
       focusSnapshot.current = captureOverlayFocus(
@@ -782,7 +781,6 @@ export function useAdaptiveOverlay<
       swappedEntry: effectiveOpen,
     }))
   }, [
-    defer,
     surfaceDiffers,
     disableInternalSurfaceListeners,
     effectiveOpen,
@@ -973,8 +971,11 @@ export function useAdaptiveOverlay<
   )
 
   useIsomorphicLayoutEffect(() => {
-    if (effectiveOpen && !deferred && (missingDestination || dismissPreview)) {
-      if (missingDestination && defer()) return
+    if (
+      effectiveOpen &&
+      transferReady &&
+      (missingDestination || dismissPreview)
+    ) {
       applyOpenChange(
         false,
         createSyntheticDetails(
@@ -985,8 +986,7 @@ export function useAdaptiveOverlay<
     }
   }, [
     applyOpenChange,
-    defer,
-    deferred,
+    transferReady,
     dismissPreview,
     effectiveOpen,
     markPreventUnmount,

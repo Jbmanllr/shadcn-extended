@@ -301,7 +301,9 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
     // geometry and pointer hit targets with the preview's compiled utilities.
     const styles = await frame.locator("body").evaluate((body) =>
       Array.from(body.ownerDocument.styleSheets)
-        .filter((sheet) => !sheet.href || sheet.href.startsWith(location.origin))
+        .filter(
+          (sheet) => !sheet.href || sheet.href.startsWith(location.origin),
+        )
         .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
         .join("\n"),
     )

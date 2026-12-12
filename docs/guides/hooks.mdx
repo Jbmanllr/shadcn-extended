@@ -176,6 +176,121 @@ Also exports `edgeToDrawerSwipeDirection(edge)` to convert an **Edge Direction**
   name="UseAdaptiveOverlayResult"
 />
 
+### Experimental portal for a self-contained form
+
+Use a single CSS-responsive host when only the layout changes. Lift values above the changing Surfaces when a field can be controlled. A file input or a form that owns its local state may need to stay mounted. For that case, try this **experimental, client-only** recipe in a test app.
+
+Copy [experimental-session-portal.ts](https://github.com/Jbmanllr/shadcn-extended/blob/main/apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts) beside this example. The owner renders one React portal into the same container for the whole opening. Each Surface supplies one empty slot. The title, description and close button stay under their stock primitive because moving a DOM node cannot change its React context. Keep child popups in the Surface tree too.
+
+```tsx
+"use client"
+
+import { useState } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useSessionPortal } from "./experimental-session-portal"
+
+function ProfileForm({ save }: { save: (data: FormData) => void }) {
+  const [count, setCount] = useState(0)
+  return (
+    <form
+      className="grid min-w-0 gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save(new FormData(event.currentTarget))
+      }}
+    >
+      <label>
+        Project
+        <input name="project" />
+      </label>
+      <label>
+        Owner
+        <input name="owner" />
+      </label>
+      <label>
+        Attachment
+        <input type="file" name="attachment" />
+      </label>
+      <button type="button" onClick={() => setCount((n) => n + 1)}>
+        Count {count}
+      </button>
+      <button type="submit">Save</button>
+    </form>
+  )
+}
+
+export function ProfileExample({ save }: { save: (data: FormData) => void }) {
+  const overlay = useAdaptiveOverlay()
+  const { ref: slotRef, portal } = useSessionPortal(
+    overlay,
+    <ProfileForm save={save} />,
+  )
+  const slot = (
+    <div
+      ref={slotRef}
+      data-adaptive-scroll="profile"
+      className="max-h-[50dvh] min-w-0 overflow-auto"
+    />
+  )
+  return (
+    <>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer {...overlay.root}>
+            <DrawerTrigger {...overlay.trigger}>Edit profile</DrawerTrigger>
+            <DrawerKeyboardShell {...overlay.content} edge="bottom">
+              <DrawerTitle>Profile</DrawerTitle>
+              <DrawerDescription>Upload a document</DrawerDescription>
+              <DrawerKeyboardShellBody>{slot}</DrawerKeyboardShellBody>
+              <DrawerClose>Close</DrawerClose>
+            </DrawerKeyboardShell>
+          </Drawer>
+        }
+        md={
+          <Dialog {...overlay.root}>
+            <DialogTrigger {...overlay.trigger}>Edit profile</DialogTrigger>
+            <DialogContent {...overlay.content} showCloseButton={false}>
+              <DialogTitle>Profile</DialogTitle>
+              <DialogDescription>Upload a document</DialogDescription>
+              {slot}
+              <DialogClose>Close</DialogClose>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+      {portal}
+    </>
+  )
+}
+```
+
+The slot contains an extra `[data-session-portal]` element, so target the form through that element in direct-child selectors. Keep the form and its controls together, or use a unique form ID with an explicit `form` attribute on any external submit button. Use slots in the same document. Never move a live embedded document.
+
+The helper uses `moveBefore` for connected moves where supported. Detach and reattach preserves the form nodes but can interrupt native input. The controller waits during composition, gestures and child popups. Mark other sensitive descendants with `data-adaptive-defer`. A true close ends the session and reopening starts with a fresh form.
+
+Before considering production use, complete the [device and keyboard checks](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/testing/adaptive-device-checks.md) for native composition, rotation, touch dismissal, zoom, iPhone VoiceOver, desktop NVDA and keyboard navigation. Automated Chromium and WebKit checks alone cannot verify these experiences.
+
 ---
 
 ## `use-adaptive-selection`
