@@ -546,6 +546,8 @@ it("NavigationMenu overflow measurement measures only the section title and keep
     expect(document.activeElement).toBe(link("Home").element())
   }
   await expect.element(trigger()).toHaveAttribute("data-active")
+  // Keep the pointer outside the submenu during keyboard navigation.
+  await link("Home").hover()
   await userEvent.keyboard("{ArrowRight}{Enter}")
   await expect.element(item("Products")).toHaveFocus()
   await userEvent.keyboard("{ArrowRight}")
@@ -865,4 +867,23 @@ it("NavigationMenu overflow measurement refreshes one visible or hidden section 
       shown ? ["Home", title, "+"] : ["Home", "+"],
     )
   }
+})
+
+it("keeps the visited section when the trigger is the only control", async () => {
+  await render(
+    <MemoryRouter>
+      <Coordinated />
+      <Route />
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  await visitSdk()
+  await resize(40)
+  await expect.element(item("SDK")).toHaveFocus()
+  expect(visible()).toEqual(["+"])
+  await userEvent.keyboard("{ArrowLeft}")
+  await expect.element(item("Products")).toHaveFocus()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger()).toHaveFocus()
+  expect(page.getByRole("status").element().textContent).toBe("/")
 })
