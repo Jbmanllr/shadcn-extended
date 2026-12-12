@@ -82,6 +82,11 @@ interface MenuViewContextValue {
 }
 
 interface MenuSubContextValue {
+  readonly disabled: boolean
+  readonly requestChange: (
+    open: boolean,
+    event: MouseEvent<HTMLElement>,
+  ) => void
   readonly subId: string
   readonly title: ReactNode
   readonly titleText: string
@@ -162,12 +167,18 @@ function MenuGlyph({
   )
 }
 
-function createMenuChangeDetails(event: MouseEvent<HTMLElement>) {
+function createMenuChangeDetails(
+  event: MouseEvent<HTMLElement>,
+  reason: "item-press" | "trigger-press" | "close-press" = "item-press",
+) {
   let canceled = false
   let propagationAllowed = false
   return {
-    reason: "item-press" as const,
+    reason,
     event: event.nativeEvent,
+    trigger: event.currentTarget,
+    // Like Base UI checkbox and radio items, rows do not own a popup.
+    preventUnmountOnClose() {},
     get isCanceled() {
       return canceled
     },
@@ -183,20 +194,20 @@ function createMenuChangeDetails(event: MouseEvent<HTMLElement>) {
   }
 }
 
-function omitBaseUiProps<T extends Record<string, unknown>>(
+function menuRowProps<T extends Record<string, unknown>>(
   props: T,
 ): Record<string, unknown> {
   const {
     label: _label,
-    nativeButton: _nativeButton,
-    render: _render,
-    ref: _ref,
     delay: _delay,
     closeDelay: _closeDelay,
     openOnHover: _openOnHover,
     ...rest
   } = props
-  return rest
+  return {
+    ...rest,
+    nativeButton: props.nativeButton ?? props.render === undefined,
+  }
 }
 
 function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
@@ -261,6 +272,7 @@ function MenuLevelContainer({
   ref,
   ...props
 }: MenuLevelContainerProps) {
+  const sub = use(MenuSubContext)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const mergedRef = useMergedRefs<HTMLDivElement>(menuRef, ref)
 
@@ -317,7 +329,9 @@ function MenuLevelContainer({
     >
       {isActive && header !== undefined ? (
         <DrilldownHeader>
-          <DrilldownBack>{header.backLabel}</DrilldownBack>
+          <DrilldownBack onClick={(event) => sub?.requestChange(false, event)}>
+            {header.backLabel}
+          </DrilldownBack>
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border/70" />
           <DrilldownTitle className="min-w-0 flex-1">
             {header.title}
@@ -599,7 +613,7 @@ export function MenuItem({ className, ...props }: MenuItemProps) {
           menuList.onClose?.()
         }
       }}
-      {...(omitBaseUiProps(rest) as MenuButtonPassthroughProps)}
+      {...(menuRowProps(rest) as MenuButtonPassthroughProps)}
     >
       {children}
     </MenuRowButton>
@@ -657,12 +671,7 @@ export function MenuCheckboxItem({
         }
         const nextChecked = !isChecked
         const details = createMenuChangeDetails(event)
-        onCheckedChange?.(
-          nextChecked,
-          details as unknown as Parameters<
-            NonNullable<typeof onCheckedChange>
-          >[1],
-        )
+        onCheckedChange?.(nextChecked, details)
         if (!details.isCanceled && checkedProp === undefined) {
           setUncontrolledChecked(nextChecked)
         }
@@ -670,7 +679,7 @@ export function MenuCheckboxItem({
           menuList.onClose?.()
         }
       }}
-      {...(omitBaseUiProps(rest) as MenuButtonPassthroughProps)}
+      {...(menuRowProps(rest) as MenuButtonPassthroughProps)}
     >
       <span
         data-slot="menu-checkbox-item-indicator"
@@ -708,12 +717,7 @@ export function MenuRadioGroup({ className, ...props }: MenuRadioGroupProps) {
     (nextValue: unknown, event: MouseEvent<HTMLElement>) => {
       const latest = latestRef.current
       const details = createMenuChangeDetails(event)
-      latest.onValueChange?.(
-        nextValue,
-        details as unknown as Parameters<
-          NonNullable<MenuRadioGroupProps["onValueChange"]>
-        >[1],
-      )
+      latest.onValueChange?.(nextValue, details)
       if (!details.isCanceled && latest.valueProp === undefined) {
         setUncontrolledValue(nextValue)
       }
@@ -806,7 +810,7 @@ export function MenuRadioItem({ className, ...props }: MenuRadioItemProps) {
           menuList.onClose?.()
         }
       }}
-      {...(omitBaseUiProps(rest) as MenuButtonPassthroughProps)}
+      {...(menuRowProps(rest) as MenuButtonPassthroughProps)}
     >
       <span
         data-slot="menu-radio-item-indicator"
@@ -912,8 +916,41 @@ export function MenuSub({
     typeof label === "string" ? label : (capturedLabel ?? "Back")
   const resolvedBackLabel = backLabel ?? (viewCtx?.parentLabel || "Back")
 
+  const disabled = props.disabled ?? false
+  const requestChange = useCallback(
+    (open: boolean, event: MouseEvent<HTMLElement>) => {
+      if (event.defaultPrevented) return
+      const details = createMenuChangeDetails(
+        event,
+        open ? "trigger-press" : "close-press",
+      )
+      onOpenChange?.(open, details)
+      if (details.isCanceled || openProp !== undefined) event.preventDefault()
+    },
+    [onOpenChange, openProp],
+  )
+
+  const drilldown = menuList?.drilldown
+  const parentId = viewCtx?.viewId
+  useIsomorphicLayoutEffect(() => {
+    if (!drilldown || openProp === undefined) return
+    const index = drilldown.stack.indexOf(subId)
+    if (
+      openProp &&
+      !disabled &&
+      drilldown.currentView === parentId &&
+      index === -1
+    ) {
+      drilldown.push(subId)
+    } else if ((!openProp || disabled) && index > 0) {
+      drilldown.popTo(index - 1)
+    }
+  }, [disabled, drilldown, openProp, parentId, subId])
+
   const subContextValue = useMemo<MenuSubContextValue>(
     () => ({
+      disabled,
+      requestChange,
       subId,
       title,
       titleText,
@@ -921,7 +958,16 @@ export function MenuSub({
       captureTriggerLabel,
       closeAll,
     }),
-    [captureTriggerLabel, closeAll, resolvedBackLabel, subId, title, titleText],
+    [
+      captureTriggerLabel,
+      closeAll,
+      disabled,
+      requestChange,
+      resolvedBackLabel,
+      subId,
+      title,
+      titleText,
+    ],
   )
 
   if (menuList === null) {
@@ -941,7 +987,7 @@ export function MenuSub({
     return (
       <MenuSubContext value={subContextValue}>
         <Drawer
-          open={openProp ?? uncontrolledOpen}
+          open={!disabled && (openProp ?? uncontrolledOpen)}
           swipeDirection="down"
           onOpenChange={(nextOpen, details) => {
             onOpenChange?.(
@@ -984,13 +1030,14 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
   }
   const {
     inset,
-    disabled = false,
+    disabled: triggerDisabled,
     onClick,
     onKeyDown,
     children,
     ...rest
   } = props
-  const triggerProps = omitBaseUiProps(rest)
+  const disabled = subCtx.disabled || Boolean(triggerDisabled)
+  const { render, nativeButton, ...triggerProps } = menuRowProps(rest)
 
   const handleForwardKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     onKeyDown?.(
@@ -1016,6 +1063,8 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
           <Button
             type="button"
             variant="ghost"
+            render={render as ComponentProps<typeof Button>["render"]}
+            nativeButton={Boolean(nativeButton)}
             role="menuitem"
             aria-haspopup="menu"
             disabled={disabled}
@@ -1051,6 +1100,8 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
   return (
     <DrilldownTrigger
       to={subCtx.subId}
+      render={render as ComponentProps<typeof Button>["render"]}
+      nativeButton={Boolean(nativeButton)}
       role="menuitem"
       aria-haspopup="menu"
       aria-expanded={false}
@@ -1067,6 +1118,7 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
         onClick?.(
           event as unknown as Parameters<NonNullable<typeof onClick>>[0],
         )
+        subCtx.requestChange(true, event)
       }}
       {...(triggerProps as Omit<
         ComponentProps<typeof DrilldownTrigger>,
