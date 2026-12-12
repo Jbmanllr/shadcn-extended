@@ -64,6 +64,31 @@ export function recipeJourneys(getBrowser: () => Browser) {
         await session.close()
       }
     })
+    it("keeps the profile action in the initial phone viewport", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 390, height: 844 },
+      })
+      try {
+        const { page } = session
+        await page.goto(getE2eBaseUrl() + "/recipes/edit-profile?style=vega", {
+          waitUntil: "networkidle",
+        })
+        const frame = page.frameLocator("iframe")
+        await frame.getByRole("button", { name: "Edit profile" }).click()
+        const action = frame.getByRole("button", { name: "Save changes" })
+        await expect
+          .poll(async () => {
+            const box = await action.boundingBox()
+            return box ? box.y + box.height : Infinity
+          })
+          .toBeLessThanOrEqual(844)
+        await action.click()
+        await frame.getByRole("dialog").waitFor({ state: "hidden" })
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
     it("astra:F20 validates and saves a single profile across all three surfaces from home", async () => {
       const session = await createMonitoredPage(getBrowser())
       try {

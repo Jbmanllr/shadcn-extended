@@ -87,26 +87,24 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
   return (
     <ShowcaseShell
       activeNav="recipes"
-      mainClassName="mx-auto max-w-6xl px-4 py-8 sm:px-6"
+      mainClassName="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8"
     >
       <div key={recipe.slug}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="text-sm text-muted-foreground">
-              <Link className="underline underline-offset-4" to="/recipes">
-                Recipes
-              </Link>{" "}
-              / {recipe.surface}
-            </div>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              {recipe.title}
-            </h1>
-            <p className="mt-2 max-w-prose text-muted-foreground">
-              {recipe.description}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm text-muted-foreground">
+            <Link className="underline underline-offset-4" to="/recipes">
+              Recipes
+            </Link>{" "}
+            / {recipe.surface}
           </div>
           <CopyAction label="Copy recipe" value={source} primary />
         </div>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
+          {recipe.title}
+        </h1>
+        <p className="mt-2 max-w-prose text-muted-foreground">
+          {recipe.description}
+        </p>
         <ComponentPreview name={recipe.slug} title={recipe.title} eager />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <article className="flex min-w-0 flex-col gap-4">

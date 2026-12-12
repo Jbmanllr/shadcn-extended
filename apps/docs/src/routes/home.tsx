@@ -111,7 +111,22 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="flex flex-col items-start gap-2.5 lg:items-end">
+        {/* Flagship interactive simulator */}
+        <section
+          className="min-w-0 lg:col-span-2"
+          aria-label="Interactive Resolution Cascade simulator"
+        >
+          <ComponentPreview
+            name="landing-hero"
+            title="Resolution Cascade & Input Capability"
+            heightTier="md"
+            inputCapabilityControl="primary"
+            eager
+            className="my-0"
+          />
+        </section>
+
+        <div className="flex min-w-0 flex-col items-start gap-2.5 lg:col-start-2 lg:row-start-1 lg:items-end">
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to="/components"
@@ -180,18 +195,6 @@ export default function HomePage() {
             </span>
           </div>
         </div>
-      </section>
-
-      {/* Flagship interactive simulator */}
-      <section aria-label="Interactive Resolution Cascade simulator">
-        <ComponentPreview
-          name="landing-hero"
-          title="Resolution Cascade & Input Capability"
-          heightTier="md"
-          inputCapabilityControl="primary"
-          eager
-          className="my-0"
-        />
       </section>
 
       {/* Curated 6-card live vignette strip */}
