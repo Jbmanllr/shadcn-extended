@@ -8,6 +8,12 @@ import { page, userEvent } from "vitest/browser"
 import { Adaptive } from "@/components/ui/adaptive"
 import { ByInput } from "@/components/ui/by-input"
 import {
+  FacetedFilterInline,
+  FacetedFilterInput,
+  FacetedFilterList,
+  FacetedFilterItem,
+} from "@/components/ui/faceted-filter"
+import {
   Combobox,
   ComboboxInput,
   ComboboxContent,
@@ -796,5 +802,46 @@ it("waits for composition on an editable trigger and restores the selection both
       field().selectionEnd,
       field().selectionDirection,
     ]).toEqual([1, 3, "backward"])
+  }
+})
+
+it("distinguishes a permanent facet listbox from a nested popup", async () => {
+  await page.viewport(390, 800)
+  await render(
+    <StrictMode>
+      <Session axis="width">
+        <FacetedFilterInline
+          title="Status"
+          items={[{ value: "open", label: "Open" }]}
+        >
+          <FacetedFilterInput
+            aria-label="Status"
+            data-adaptive-focus="status"
+          />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      </Session>
+    </StrictMode>,
+  )
+  await page.getByRole("button", { name: "Edit" }).click()
+  const input = page.getByRole("combobox", { name: "Status" })
+  await expect.element(input).toHaveAttribute("aria-expanded", "true")
+  input.element().focus()
+  for (const width of [1100, 390]) {
+    await page.viewport(width, 800)
+    const name = width === 390 ? "Small editor" : "Large editor"
+    await expect
+      .element(page.getByRole("dialog", { name }), { timeout: 1000 })
+      .toBeVisible()
+    await expect.element(input).toHaveFocus()
+    await expect
+      .element(page.getByRole("option", { name: "Open" }))
+      .toBeVisible()
   }
 })
