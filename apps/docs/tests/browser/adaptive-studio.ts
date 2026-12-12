@@ -1,4 +1,4 @@
-import type { Browser, FrameLocator, Page } from "playwright"
+import type { Browser, FrameLocator, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
 import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
@@ -772,6 +772,29 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
   }
 }
 
+async function repeatCopy(button: Locator, message: Locator) {
+  // Identical text must still produce a new update in the live region.
+  const refreshed = await message.evaluateHandle((region) => {
+    const original = region.textContent
+    let updated = false
+    const observer = new MutationObserver(() => {
+      if (original && region.textContent === original) {
+        updated = true
+        observer.disconnect()
+      }
+    })
+    observer.observe(region, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+    return () => updated
+  })
+  await button.click()
+  await expect.poll(() => refreshed.evaluate((read) => read())).toBe(true)
+  await refreshed.dispose()
+}
+
 export async function checkStudioClipboard(browser: Browser, baseUrl: string) {
   const { session, page } = await openStudio(browser, baseUrl)
   try {
@@ -784,6 +807,10 @@ export async function checkStudioClipboard(browser: Browser, baseUrl: string) {
     await dialog.getByText("Copied command", { exact: true }).waitFor()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       await dialog.getByTestId("adaptive-builder-install-cmd").textContent(),
+    )
+    await repeatCopy(
+      dialog.getByRole("button", { name: "Copied command" }),
+      dialog.getByRole("status").filter({ hasText: /command/i }),
     )
     await recipe.click()
     await dialog.getByText("Copied recipe", { exact: true }).waitFor()
@@ -800,10 +827,9 @@ export async function checkStudioClipboard(browser: Browser, baseUrl: string) {
       document.execCommand = () => false
     })
     await command.click()
-    await dialog
-      .getByRole("alert")
-      .filter({ hasText: /command/i })
-      .waitFor()
+    const failure = dialog.getByRole("alert").filter({ hasText: /command/i })
+    await failure.waitFor()
+    await repeatCopy(command, failure)
     await recipe.click()
     await dialog
       .getByRole("alert")

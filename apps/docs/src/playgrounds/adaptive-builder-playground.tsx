@@ -1094,6 +1094,7 @@ function StudioCopyButton({
 }) {
   const { copy, copiedValue } = useCopyFeedback()
   const [failedValue, setFailedValue] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState(0)
   const failed = failedValue === value
   const copied = !failed && copiedValue === value
   const Icon = copied ? CheckIcon : CopyIcon
@@ -1105,20 +1106,27 @@ function StudioCopyButton({
         onClick={async () => {
           const success = await copy(value)
           setFailedValue(success ? null : value)
+          // A new outcome already inserts a message. Refresh only repeats.
+          if (success ? copied : failed)
+            setAnnouncement((previous) => previous + 1)
         }}
       >
         {primary && <Icon aria-hidden="true" data-icon="inline-start" />}
         {copied ? `Copied ${target}` : `Copy ${target}`}
       </Button>
       <span role="status" className="sr-only">
-        {copied && `Copied ${target} to clipboard.`}
+        {copied && (
+          <span key={announcement}>Copied {target} to clipboard.</span>
+        )}
       </span>
       {failed && (
         <p role="alert" className="basis-full text-sm text-destructive">
-          Couldn’t copy the {target}.{" "}
-          {primary
-            ? "Open View code to select the text and copy it manually."
-            : "Select the text and copy it manually."}
+          <span key={announcement}>
+            Couldn’t copy the {target}.{" "}
+            {primary
+              ? "Open View code to select the text and copy it manually."
+              : "Select the text and copy it manually."}
+          </span>
         </p>
       )}
     </>
