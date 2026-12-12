@@ -16,6 +16,8 @@ import {
   FAMILY_ORDER,
 } from "../families/taxonomy"
 
+import { recipeHref, recipeGroups } from "../recipes/catalog"
+
 export interface DocsFrontmatter extends PageData {
   readonly title: string
   readonly description?: string | undefined
@@ -291,6 +293,26 @@ export function buildOrderedDocsPageTree(
     name: "Packages",
     defaultOpen: true,
     children: packageChildren,
+  })
+
+  orderedChildren.push({
+    $id: "section-recipes",
+    type: "folder",
+    name: "Recipes",
+    index: {
+      $id: "recipe-index",
+      type: "page",
+      name: "Recipes",
+      url: "/recipes",
+    },
+    children: recipeGroups.flatMap(({ surface, entries }) =>
+      entries.map((recipe) => ({
+        $id: "recipe-" + recipe.slug,
+        type: "page" as const,
+        name: surface + " · " + recipe.title,
+        url: recipeHref(recipe),
+      })),
+    ),
   })
 
   orderedChildren.push({

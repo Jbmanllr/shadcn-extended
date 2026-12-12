@@ -28,9 +28,6 @@ export function recipeJourneys(getBrowser: () => Browser) {
         const panel = page.locator("[data-site-search-dialog]")
         const input = panel.getByRole("combobox")
         await input.fill("menu")
-        await expect
-          .poll(async () => await panel.innerText())
-          .toMatch(/Documentation/i)
         const dropdown = panel.getByRole("option", {
           name: /Dropdown Menu.*Stock showcase/i,
         })
@@ -77,6 +74,11 @@ export function recipeJourneys(getBrowser: () => Browser) {
             )
             .toBe(true)
         }
+        await panel
+          .getByRole("option", { name: /Heading|Prose/ })
+          .first()
+          .waitFor({ timeout: 5000 })
+        expect(await selected()).toBe(true)
         await page.keyboard.press("Enter")
         await page.waitForURL("**/families/menus#dropdown-menu", {
           timeout: 4000,
@@ -136,6 +138,72 @@ export function recipeJourneys(getBrowser: () => Browser) {
           .first()
           .click()
         expect(await search.inputValue()).toBe("")
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+    it("discovers the responsive Dialog by kind, follows the component and returns", async () => {
+      const session = await createMonitoredPage(getBrowser())
+      try {
+        const { page } = session
+        const baseUrl = getE2eBaseUrl()
+        await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+        page.setDefaultTimeout(5800)
+        await page.locator("[data-slot=site-search-trigger]").first().click()
+        const search = page.locator("[data-site-search-dialog]")
+        const input = search.getByRole("combobox")
+        await input.fill("adaptive demo")
+        await search
+          .getByRole("option", { name: /Adaptive.*Installable demo/ })
+          .waitFor()
+        await input.fill("dialog")
+        await search
+          .getByRole("option", { name: /^Dialog.*Stock showcase/ })
+          .waitFor()
+        await input.fill("responsive dialog")
+        const recipe = search.getByRole("option", {
+          name: /Edit a profile.*Recipe.*Dialog/i,
+        })
+        await recipe.waitFor({ timeout: 3000 })
+        expect(await recipe.count()).toBe(1)
+        await input.press("Enter")
+        await page.waitForURL("**/recipes/edit-profile", { timeout: 3000 })
+        await page.reload({ waitUntil: "networkidle" })
+        await page
+          .getByRole("heading", { level: 1, name: "Edit a profile" })
+          .waitFor()
+        await page.locator('a[href="/families/overlays#dialog"]').click()
+        await waitForFamilyPageReady(page, "overlays")
+        await page
+          .locator('[data-family-card="dialog"]')
+          .getByRole("link", { name: /Edit a profile/ })
+          .click({ timeout: 3000 })
+        await page.waitForURL("**/recipes/edit-profile")
+        await page.goBack()
+        await page.waitForURL("**/families/overlays#dialog")
+        await page.goto(baseUrl + "/docs/components/adaptive", {
+          waitUntil: "networkidle",
+        })
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: /Edit a profile/ })
+          .first()
+          .click({ timeout: 3500 })
+        await page.waitForURL("**/recipes/edit-profile")
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.locator("[data-slot=mobile-nav-trigger]").click()
+        await page
+          .getByRole("link", { name: /^Recipes/ })
+          .filter({ visible: true })
+          .last()
+          .click()
+        await page.waitForURL("**/recipes")
+        await page
+          .getByRole("heading", { name: "Dialog", exact: true })
+          .waitFor()
+        const index = await page.request.get(baseUrl + "/api/search.json")
+        expect(await index.text()).toContain("/recipes/edit-profile")
         session.assertZeroErrors()
       } finally {
         await session.close()

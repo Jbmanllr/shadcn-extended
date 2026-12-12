@@ -1,3 +1,4 @@
+import { recipeHref, recipes } from "../../recipes/catalog.ts"
 import { execFileSync } from "node:child_process"
 
 import {
@@ -160,6 +161,20 @@ export function routeToCandidateSourcePaths(
   if (normalized === "/components") {
     return ["apps/docs/src/routes/components.tsx"]
   }
+  if (normalized === "/recipes") {
+    return [
+      "apps/docs/src/recipes/catalog.ts",
+      "apps/docs/src/routes/recipes.index.tsx",
+    ]
+  }
+  const recipe = recipes.find((entry) => recipeHref(entry) === normalized)
+  if (recipe)
+    return [
+      "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
+      "apps/docs/src/recipes/catalog.ts",
+      "apps/docs/src/routes/recipes.$slug.tsx",
+    ]
+
   if (normalized === "/playgrounds") {
     return [
       "apps/docs/src/routes/playgrounds.index.tsx",

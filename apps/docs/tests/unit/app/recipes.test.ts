@@ -68,3 +68,23 @@ it("publishes copyable profile TSX and only installable dependencies in both add
     expect(md).toContain(source)
   }
 })
+
+it("publishes recipe metadata, without assigning registry slugs to examples", async () => {
+  const { recipes, recipeHref } = await import("../../../src/recipes/catalog")
+  const { resolveOgSpecForPathname } =
+    await import("../../../src/lib/seo/og-image")
+  const { routeToCandidateSourcePaths } =
+    await import("../../../src/lib/seo/sitemap-robots")
+  expect(CATALOG_ITEMS).toHaveLength(70)
+  for (const recipe of recipes) {
+    const href = recipeHref(recipe)
+    expect(resolveOgSpecForPathname(href)).toMatchObject({
+      title: recipe.title,
+      description: recipe.description,
+    })
+    expect(routeToCandidateSourcePaths(href)).toContain(
+      "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
+    )
+    expect(CATALOG_ITEMS.some((item) => item.name === recipe.slug)).toBe(false)
+  }
+})
