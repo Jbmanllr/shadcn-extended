@@ -1255,6 +1255,12 @@ function AdaptiveBuilderInnerStage({
   return (
     <div
       data-testid="adaptive-builder-live-output"
+      data-surface={
+        activePair?.usesNativePopup
+          ? activePair.content.id
+          : (activePair?.container.id ?? "hidden")
+      }
+      data-edge={activePair?.container.edge}
       className="flex min-h-56 w-full flex-col items-center justify-center gap-4 p-5"
     >
       <div className="flex w-full items-center justify-center">

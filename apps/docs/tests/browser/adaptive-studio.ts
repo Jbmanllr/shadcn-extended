@@ -286,9 +286,18 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
     )
     await example.close()
     await page.bringToFront()
-    await checkForm(frame, (tier) =>
-      preview.locator(`[data-breakpoint-preset="${tier}"]`).click(),
-    )
+    const telemetry = preview.locator('[data-slot="preview-telemetry"]')
+    await checkForm(frame, async (tier) => {
+      await preview.locator(`[data-breakpoint-preset="${tier}"]`).click()
+      const surface = { base: "Drawer", md: "Sheet", lg: "Dialog" }[tier]
+      await expect.poll(() => telemetry.innerText()).toContain(surface)
+    })
+    await preview.locator('[data-breakpoint-preset="sm"]').click()
+    await frame
+      .locator('[data-slot="sheet-content"]')
+      .getByLabel("Project name")
+      .waitFor()
+    await expect.poll(() => telemetry.innerText()).toContain("Sheet")
     session.assertZeroErrors("Studio form")
   } finally {
     await session.close()
