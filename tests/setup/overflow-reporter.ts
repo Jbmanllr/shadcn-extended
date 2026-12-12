@@ -12,7 +12,8 @@ interface Case {
 export function verifyOverflowCases(
   required: ReadonlyMap<string, string>,
   collected: Case[],
-  executed: (Case & { state: string })[],
+  executed: (Case & { state: string; counters?: string[] })[],
+  operations = new Map<string, string[]>(),
 ) {
   for (const [file, prefix] of required) {
     if (
@@ -31,6 +32,16 @@ export function verifyOverflowCases(
     if (index < 0) throw new Error(`${id} did not pass`)
     passed.splice(index, 1)
   }
+  for (const [file, expected] of operations) {
+    const observed = new Set(
+      executed
+        .filter((test) => test.file === file && test.state === "passed")
+        .flatMap((test) => test.counters ?? []),
+    )
+    const missing = expected.filter((operation) => !observed.has(operation))
+    if (missing.length)
+      throw new Error(`${file} missing measurements: ${missing.join(", ")}`)
+  }
   return ids
 }
 
@@ -48,14 +59,40 @@ function requiredCases(unit: boolean) {
       "tests/components/navigation/controlled-overflow-measurement.test.tsx",
       "controlled overflow measurement",
     )
-  for (const [slug, name] of installedHosts()) {
-    const path = `${dir}/navigation/${slug}-overflow-measurement.test.`
-    required.set(
-      files.find((file) => file.startsWith(path)) ?? path + "tsx",
-      name + " overflow measurement",
+  const operations = new Map<string, string[]>()
+  function requireCounters(file: string, name: string) {
+    required.set(file, name + " overflow measurement")
+    operations.set(
+      file,
+      unit
+        ? [
+            "OV5 parses",
+            "OV5 compilations",
+            "OV6 subscriptions",
+            "OV6 listeners",
+          ]
+        : [
+            "OV1 observers",
+            "OV1 remaining",
+            "OV2 boxes",
+            "OV3 styles",
+            "OV4 geometry",
+            "OV4 style",
+          ],
     )
   }
-  return required
+  requireCounters(
+    `${dir}/navigation/overflow-measurement.test.${unit ? "ts" : "tsx"}`,
+    "Core",
+  )
+  for (const [slug, name] of installedHosts()) {
+    const path = `${dir}/navigation/${slug}-overflow-measurement.test.`
+    requireCounters(
+      files.find((file) => file.startsWith(path)) ?? path + "tsx",
+      name,
+    )
+  }
+  return { required, operations }
 }
 
 // Apply the full inventory to gate and focused register commands. Leave individual-file runs alone.
@@ -69,7 +106,7 @@ export function overflowReporter(): Reporter {
     return {}
   const engine =
     project === "unit" ? "unit" : project === "browser" ? "chromium" : "webkit"
-  const required = requiredCases(engine === "unit")
+  const { required, operations } = requiredCases(engine === "unit")
   const collected: Case[] = []
   function cases(module: TestModule) {
     const file = module.relativeModuleId
@@ -80,6 +117,7 @@ export function overflowReporter(): Reporter {
       file,
       name: test.fullName,
       state: test.result().state,
+      counters: (test.meta() as { overflow?: string[] }).overflow,
     }))
   }
   return {
@@ -95,6 +133,7 @@ export function overflowReporter(): Reporter {
         required,
         collected,
         modules.flatMap(cases),
+        operations,
       )
       for (const id of ids)
         console.info(`[${engine}] collected and passed ${id}`)

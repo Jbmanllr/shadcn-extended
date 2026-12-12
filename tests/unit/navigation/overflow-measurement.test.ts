@@ -147,8 +147,40 @@ describe("Core overflow measurement", () => {
     list.disconnect()
     expect(observed.size).toBe(0)
 
+    // Seed each operation through the same instrumentation used by the row.
+    parseFloat("2px")
+    engine.compileBreakpointCascade({
+      allTiers: ["base"],
+      fallbackValue: "dropdown",
+      getExplicitValue: () => undefined,
+      getValueKey: String,
+    })
+    expect(() =>
+      checkOverflow("controlled", "shrink", {
+        parses: parses.mock.calls.length,
+      }),
+    ).toThrow("OV5 parses measured 1")
+    expect(() =>
+      checkOverflow("controlled", "shrink", {
+        compilations: compilations.reduce(
+          (total, spy) => total + spy.mock.calls.length,
+          0,
+        ),
+      }),
+    ).toThrow("OV5 compilations measured 1")
+
     // Two logical subscriptions share one browser listener.
     const release = media.subscribeMediaQuery("(min-width: 20rem)", vi.fn())
+    expect(() =>
+      checkOverflow("controlled", "add entry", {
+        subscriptions: subscribe.mock.calls.length,
+      }),
+    ).toThrow("OV6 subscriptions measured 1")
+    expect(() =>
+      checkOverflow("controlled", "add entry", {
+        listeners: add.mock.calls.length,
+      }),
+    ).toThrow("OV6 listeners measured 1")
     const releaseSecond = media.subscribeMediaQuery(
       "(min-width: 20rem)",
       vi.fn(),

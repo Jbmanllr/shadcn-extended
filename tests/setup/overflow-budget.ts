@@ -1,5 +1,6 @@
-// The register check verifies these limits against docs/testing.md and ADR-0022.
-export const overflowLimits = { OV1: 1, OV2: 1, OV3: 1, OV4: 0, OV5: 0, OV6: 0 }
+import { TestRunner } from "vitest"
+
+import { overflowLimits } from "../../scripts/quality/limits"
 
 export interface OverflowCounts {
   observers?: number
@@ -21,6 +22,7 @@ export function checkOverflow(
   counts: OverflowCounts,
 ) {
   const results: string[] = []
+  const operations = new Set<string>()
   function check(
     operation: string,
     measured: number | undefined,
@@ -31,6 +33,7 @@ export function checkOverflow(
     if (!Number.isSafeInteger(measured) || measured < 0 || measured > limit) {
       throw new Error(`${list} / ${update} / ${result}`)
     }
+    operations.add(operation)
     results.push(result)
   }
 
@@ -66,5 +69,10 @@ export function checkOverflow(
   check("OV5 compilations", counts.compilations, overflowLimits.OV5)
   check("OV6 subscriptions", counts.subscriptions, overflowLimits.OV6)
   check("OV6 listeners", counts.listeners, overflowLimits.OV6)
+  const task = TestRunner.getCurrentTest()
+  if (task) {
+    const meta = task.meta as { overflow?: string[] }
+    meta.overflow = [...new Set([...(meta.overflow ?? []), ...operations])]
+  }
   console.info(`${list} / ${update} / ${results.join(", ")}`)
 }

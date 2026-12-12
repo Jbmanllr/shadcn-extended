@@ -40,3 +40,24 @@ it("matches executed case identities across engines independent of order", () =>
     verifyOverflowCases(required, cases, [...passed].reverse()),
   )
 })
+
+it("does not credit a public host for controlled observations", () => {
+  const withEvidence = passed.map((test) => ({
+    ...test,
+    counters: ["OV1", "OV2", "OV3", "OV4"],
+  }))
+  const target = new Map([
+    ["navigation-menu.test.ts", ["OV1", "OV2", "OV3", "OV4"]],
+  ])
+  expect(() =>
+    verifyOverflowCases(
+      required,
+      cases,
+      [withEvidence[0], passed[1], withEvidence[2]],
+      target,
+    ),
+  ).toThrow("navigation-menu.test.ts")
+  expect(
+    verifyOverflowCases(required, cases, withEvidence, target),
+  ).toHaveLength(3)
+})
