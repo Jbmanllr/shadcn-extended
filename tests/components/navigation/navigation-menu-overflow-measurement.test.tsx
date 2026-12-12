@@ -330,7 +330,7 @@ it("moves router declarations with one ref and one icon, allowing native alterna
     await nextFrames()
     expect(cancelled).toBe(name === "Docs")
     await expect.element(trigger()).toHaveAttribute("aria-expanded", "true")
-    await expect.element(page.getByRole("status")).toHaveTextContent(/^\/$/)
+    expect(page.getByRole("status").element().textContent).toBe("/")
   }
   onClick.mockClear()
   await item("Plans").click()
