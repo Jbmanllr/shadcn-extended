@@ -1,0 +1,23 @@
+{
+  "name": "breadcrumb-overflow-list-demo",
+  "type": "registry:component",
+  "title": "Breadcrumb Overflow List Demo",
+  "description": "Runnable project trail with a named dropdown for hidden ancestors and a visible Settings page.",
+  "dependencies": [],
+  "registryDependencies": [
+    "breadcrumb",
+    "Jbmanllr/shadcn-extended/breadcrumb-overflow-list"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/breadcrumb-overflow-list-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["navigation", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Put `BreadcrumbOverflowList` under `Breadcrumb`. Use a `BreadcrumbItem` for each `BreadcrumbLink` and the final `BreadcrumbPage`. The list supplies separators.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

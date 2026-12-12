@@ -362,10 +362,11 @@ it("measures optional boundaries, exposes a decorated trigger and recovers after
       triggerIcon: "+",
       renderTrigger: (button) =>
         cloneElement(button, { title: "Host trigger" }),
-      separator: {
-        node: <li aria-hidden="true">/</li>,
-        probe: <span style={{ width: 10 }} />,
-      },
+      separator: (
+        <li aria-hidden="true" style={{ width: 10 }}>
+          /
+        </li>
+      ),
       policy: () => [
         { start: 1, end: 2 },
         { start: 0, end: 2 },

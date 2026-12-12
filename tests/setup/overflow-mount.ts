@@ -79,12 +79,16 @@ export async function mountOverflow(list: string, initial: ReactElement) {
       const [gap, trigger, ...boxes] = Array.from(
         row.querySelector("[inert]")!.children,
       )
+      const boundary = Array.from(
+        row.querySelectorAll('[data-slot="breadcrumb-separator"]'),
+      ).at(-1)
       await act(async () =>
         update([
           deliver(row, 1000),
           deliver(gap, 0),
           deliver(trigger, 30),
           ...boxes.map((box) => deliver(box, 60)),
+          ...(boundary ? [deliver(boundary, 60)] : []),
         ]),
       )
       checkOverflow(list, "add entries", subscriptions())

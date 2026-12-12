@@ -1247,3 +1247,48 @@ describe(
     })
   },
 )
+
+it("isolates Breadcrumb Overflow List from navigation and adaptive presentations", () => {
+  const name = "breadcrumb-overflow-list"
+  const graph = resolveTransitiveRegistryGraph(
+    name,
+    getAssembledRegistryMap(),
+    ROOT_DIR,
+  )
+  expect(graph.found).toBe(true)
+  expect([...graph.registryDependencies].sort()).toEqual([
+    "bar-retraction-lock-context",
+    "breadcrumb",
+    "button",
+    "dom-utils",
+    "dropdown-menu",
+    "overflow-list",
+    "overflow-measurement",
+    "react-utils",
+    "runtime-primitives",
+  ])
+  for (const dependency of [
+    "navigation-menu",
+    "nav-entries",
+    "nav-list",
+    "drawer",
+    "drilldown",
+    "adaptive",
+    "use-adaptive-overlay",
+    "use-breadcrumb-collapse",
+  ]) {
+    const errors = validateCapabilityIsolation([
+      {
+        name,
+        type: "registry:ui",
+        files: [],
+        registryDependencies: [dependency],
+      },
+    ])
+    expect(
+      errors.some(
+        (error) => error.includes(name) && error.includes(dependency),
+      ),
+    ).toBe(true)
+  }
+})

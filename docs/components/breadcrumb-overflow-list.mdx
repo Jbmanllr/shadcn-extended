@@ -1,0 +1,94 @@
+---
+title: Breadcrumb Overflow List
+description: Keep the current page visible as the trail narrows and open a dropdown to reach hidden ancestors.
+component: breadcrumb-overflow-list
+related:
+  - nav-list
+  - navbar
+status: new
+---
+
+<ComponentPreview name="breadcrumb-overflow-list-demo" />
+
+## When to use
+
+Use `BreadcrumbOverflowList` when a sidebar, a search field or a longer translation can change how much of a path fits. The list measures the space inside the stock `Breadcrumb`. A path such as **Home / Projects / Atlas / API / Settings** can become **Home / … / API / Settings**. The menu then contains Projects followed by Atlas.
+
+For a fixed number of items at each Breakpoint, use [Breadcrumb Collapse](/docs/guides/hooks#use-breadcrumb-collapse). That hook leaves the markup up to you.
+
+## Installation
+
+<InstallTabs name="breadcrumb-overflow-list" />
+
+Start with a shadcn/ui Base UI project using a `base-*` style. This installs the stock breadcrumb, button, dropdown and shared helpers. The standalone list has no dependency on NavigationMenu, Drawer, Drilldown, Adaptive or an adaptive overlay controller.
+
+<InstallTabs name="breadcrumb-overflow-list-demo" />
+
+## Usage
+
+Replace the stock list with `BreadcrumbOverflowList` and remove manual separators. Give the landmark a distinct name. In a flex or grid layout, let its container shrink with `min-w-0`.
+
+```tsx
+"use client"
+
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+} from "@/components/ui/breadcrumb"
+import { BreadcrumbOverflowList } from "@/components/ui/breadcrumb-overflow-list"
+
+export function ProjectPath() {
+  return (
+    <Breadcrumb aria-label="Project path" className="min-w-0">
+      <BreadcrumbOverflowList
+        separator="/"
+        triggerLabel="Show project ancestors"
+      >
+        <BreadcrumbItem>
+          <BreadcrumbLink href="/">Home</BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbItem>
+          <BreadcrumbLink href="/projects">Projects</BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbItem>
+          <BreadcrumbLink href="/projects/atlas">Atlas</BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbItem>
+          <BreadcrumbPage>Settings</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbOverflowList>
+    </Breadcrumb>
+  )
+}
+```
+
+Declare each text label once. Arrays, mapped entries and fragments work. Use one `BreadcrumbLink` per ancestor and end with one `BreadcrumbPage`, each inside its own `BreadcrumbItem`. For a router, pass `render={<Link to="/projects" />}` or `render={(props) => <Link {...props} to="/projects" />}`. Forward the props and ref to the anchor. Give links with ambiguous destinations distinct `data-adaptive-focus` values.
+
+The current page stays in the row. The list keeps the root when it fits with the button and page, then adds consecutive parents nearest the page. If the root no longer fits, it becomes the first menu entry. Before hydration, when the button and page cannot fit, or when the list encounters unsupported content such as wrapper components or component labels, the full trail scrolls horizontally. Unsupported content warns once in development. Fitting resumes as soon as the trail is supported and has room.
+
+## API Reference
+
+### `BreadcrumbOverflowList`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx"
+  name="BreadcrumbOverflowListProps"
+/>
+
+Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels or a CSS length, default `2.25rem`).
+
+For controlled use, pair `open` with `onOpenChange`. Until you accept a close request, the menu and button remain available. For an adaptive panel, supply the controller as `overlay`. The `overflow` callback receives the bound `dropdown`, the `trigger` and only the hidden `items`, ready to render in a named flat [Nav List](/docs/components/nav-list).
+
+## Accessibility & Keyboard Interactions
+
+Tab moves between visible links and the named button in path order. Enter opens the menu. Use the arrow keys to select an ancestor and Enter to follow it. Escape returns focus to the button. When the focused ancestor returns to the row, the menu requests closure and restores focus to that link on acceptance.
+
+## Source
+
+<ComponentSource name="breadcrumb-overflow-list" />
+
+## Related
+
+<RelatedComponents />

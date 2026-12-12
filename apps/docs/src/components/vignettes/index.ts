@@ -26,6 +26,7 @@ export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   navigation: [
     "navbar",
     "action-bar",
+    "breadcrumb-overflow-list",
     "nav-entries",
     "nav-list",
     "scroll-progress",

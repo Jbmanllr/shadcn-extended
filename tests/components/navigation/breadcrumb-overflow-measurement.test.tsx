@@ -1,0 +1,467 @@
+import { createRef, type ComponentProps, type ReactNode } from "react"
+import { Link, MemoryRouter, useLocation } from "react-router"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { page, userEvent } from "vitest/browser"
+import { render } from "vitest-browser-react"
+
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+} from "@/components/ui/breadcrumb"
+import {
+  BreadcrumbOverflowList,
+  type BreadcrumbOverflowListProps,
+} from "@/components/ui/breadcrumb-overflow-list"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { NavList } from "@/components/ui/nav-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import {
+  nextFrames,
+  pressTab,
+  withHydratedRoot,
+} from "../../setup/browser-helpers"
+import { checkOverflow } from "../../setup/overflow-budget"
+import { trackOverflowReads } from "../../setup/overflow-reads"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const path = ["Home", "Projects", "Atlas", "API"]
+function Divider({ width = 10 }) {
+  return (
+    <span data-divider="" style={{ display: "block", width }}>
+      /
+    </span>
+  )
+}
+function Trail({
+  width = 480,
+  names = path,
+  root = 80,
+  links = [],
+  extra,
+  ...props
+}: BreadcrumbOverflowListProps & {
+  width?: number
+  root?: number | string
+  names?: string[]
+  links?: ComponentProps<typeof BreadcrumbLink>[]
+  extra?: ReactNode
+}) {
+  return (
+    <Breadcrumb aria-label="Project path">
+      <BreadcrumbOverflowList
+        style={{ width, columnGap: 5 }}
+        separator={<Divider />}
+        {...props}
+      >
+        <>
+          {names.map((name, i) => (
+            <BreadcrumbItem key={i} style={{ width: i === 0 ? root : 80 }}>
+              <BreadcrumbLink href={"#" + i} {...links[i]}>
+                {name}
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+          ))}
+        </>
+        {extra}
+        <BreadcrumbItem style={{ width: 80 }}>
+          <BreadcrumbPage>Settings</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbOverflowList>
+    </Breadcrumb>
+  )
+}
+const row = () => document.querySelector("ol")!
+const button = () => page.getByRole("button", { name: "Show hidden ancestors" })
+const item = (name: string) => page.getByRole("menuitem", { name, exact: true })
+function visible() {
+  return [...row().querySelectorAll("a,button,[aria-current]")].map((e) =>
+    e.tagName === "BUTTON" ? "…" : e.textContent,
+  )
+}
+async function resize(width: number) {
+  row().style.width = width + "px"
+  await nextFrames()
+}
+
+describe("Breadcrumb overflow measurement", () => {
+  it("counts both gaps per separator, fits fractional allocations and recovers from a scrollable minimum", async () => {
+    const reads = trackOverflowReads()
+    const ref = createRef<HTMLOListElement>()
+    const { unmount } = await render(<Trail ref={ref} />)
+    await nextFrames()
+    const list = row()
+    const initial = reads.counts(list)
+    checkOverflow("Breadcrumb", "first layout", {
+      ...initial,
+      phase: "initial",
+    })
+    expect(initial.observers).toBe(1)
+    expect(initial.boxes.size).toBe(7)
+    expect(initial.styles.get(list)).toBe(1)
+    expect(ref.current).toBe(list)
+    expect(list.parentElement).toBe(
+      page.getByRole("navigation", { name: "Project path" }).element(),
+    )
+    expect(visible()).toEqual([...path, "Settings"])
+    const api = page.getByRole("link", { name: "API", exact: true })
+    api.element().focus()
+    for (const [width, shown, focused] of [
+      [479.75, ["Home", "…", "Atlas", "API"], "API"],
+      [336, ["Home", "…", "API"], "API"],
+      [335.75, ["Home", "…"], "More"],
+      [235.75, ["…"], "More"],
+      [136, ["…"], "More"],
+      [135.75, path, "API"],
+      [337, ["Home", "…", "API"], "API"],
+      [480, path, "API"],
+    ] as const) {
+      reads.reset()
+      await resize(width)
+      checkOverflow("Breadcrumb", "allocate " + width + " " + focused, {
+        ...reads.counts(list),
+        widthOnly: true,
+      })
+      expect(visible()).toEqual([...shown, "Settings"])
+      expect(document.activeElement?.textContent).toBe(focused)
+      expect(list.querySelectorAll("[data-divider]")).toHaveLength(shown.length)
+      expect(list.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+      if (width === 135.75) {
+        expect(getComputedStyle(list).overflowX).toBe("auto")
+        expect(list.scrollWidth).toBeGreaterThan(list.clientWidth)
+      } else {
+        expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
+        const bounds = list.getBoundingClientRect()
+        expect(
+          list.querySelector("[aria-current]")!.getBoundingClientRect().right,
+        ).toBeLessThanOrEqual(bounds.right)
+      }
+    }
+    await unmount()
+    checkOverflow("Breadcrumb", "unmount", { remaining: reads.remaining(list) })
+  })
+  it("remeasures only the changed label or live separator and refreshes all text after a font change", async () => {
+    function Local({ home = "Home", projects = "Projects", divider = 10 }) {
+      return (
+        <Breadcrumb>
+          <BreadcrumbOverflowList
+            triggerWidth={30}
+            triggerLabel="Autres dossiers"
+            triggerIcon="+"
+            style={{ font: "10px monospace", columnGap: 5, width: 220 }}
+            separator={<Divider width={divider} />}
+          >
+            {[home, projects, "Atlas", "API"].map((label, index) => (
+              <BreadcrumbItem key={index}>
+                <BreadcrumbLink href={"#" + index}>{label}</BreadcrumbLink>
+              </BreadcrumbItem>
+            ))}
+            <BreadcrumbItem>
+              <BreadcrumbPage>Settings</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbOverflowList>
+        </Breadcrumb>
+      )
+    }
+    const reads = trackOverflowReads()
+    const { rerender } = await render(<Local />)
+    await nextFrames()
+    const list = row()
+    const probes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+    expect(
+      page.getByRole("button", { name: "Autres dossiers" }).element()
+        .textContent,
+    ).toBe("+")
+    const home = "Portail"
+    const projects = "Projets internationaux"
+    async function check(
+      phase: "visible" | "hidden" | "global" | "separator",
+      affected: Element[],
+    ) {
+      await nextFrames()
+      const counts = reads.counts(list)
+      checkOverflow("Breadcrumb", phase, {
+        ...counts,
+        phase: phase === "separator" ? undefined : phase,
+        affectedBoxes: new Set(affected),
+        affectedStyles: new Set(),
+      })
+      expect(counts.boxes.size).toBe(affected.length)
+      reads.reset()
+    }
+    reads.reset()
+    await rerender(<Local home={home} />)
+    await check("visible", [probes[0]])
+    await rerender(<Local home={home} projects={projects} />)
+    await check("hidden", [probes[1]])
+    await rerender(<Local home={home} projects={projects} divider={30} />)
+    const divider = Array.from(
+      list.querySelectorAll("[data-slot=breadcrumb-separator]"),
+    ).at(-1)!
+    await check("separator", [divider])
+    expect(visible()).toEqual([home, "…", "Settings"])
+    list.style.fontSize = "16px"
+    await check("global", [...probes, divider])
+    expect(visible()).toEqual(["…", "API", "Settings"])
+    await resize(460)
+    expect(visible()).toEqual([home, "…", "Atlas", "API", "Settings"])
+    await resize(800)
+    expect(visible()).toEqual([home, projects, "Atlas", "API", "Settings"])
+  })
+})
+
+it("keeps unsupported content in one scrollable trail with separators and recovers after replacements", async () => {
+  function Label() {
+    return <span id="opaque">Resources</span>
+  }
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+  const { rerender } = await render(<Trail width={236} />)
+  await nextFrames()
+  const extra = (
+    <BreadcrumbItem>
+      <BreadcrumbLink href="#extra">
+        <Label />
+      </BreadcrumbLink>
+    </BreadcrumbItem>
+  )
+  await rerender(<Trail width={236} extra={extra} />)
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+  expect(visible()).toEqual([...path, "Resources", "Settings"])
+  expect(row().querySelectorAll("[data-divider]")).toHaveLength(5)
+  expect(row().querySelectorAll("#opaque")).toHaveLength(1)
+  await rerender(<Trail width={236} extra={<li>Unmapped</li>} />)
+  expect(row().textContent).toContain("Unmapped")
+  expect(warn).toHaveBeenCalledOnce()
+  await rerender(<Trail width={236} />)
+  await nextFrames()
+  expect(visible()).toEqual(["Home", "…", "Settings"])
+})
+
+it("hydrates the complete scrollable trail with default separators, a single current page and no warnings", async () => {
+  const error = vi.spyOn(console, "error")
+  const warn = vi.spyOn(console, "warn")
+  const reads = trackOverflowReads()
+  await withHydratedRoot(
+    () => <Trail width={250} separator={undefined} />,
+    async () => {
+      expect(visible()).toEqual(["Home", "…", "Settings"])
+      expect(
+        row().querySelectorAll('[data-slot="breadcrumb-separator"] svg'),
+      ).toHaveLength(2)
+      expect(row().querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+      expect(
+        row().querySelector("button [data-slot=breadcrumb-ellipsis]")
+          ?.ariaHidden,
+      ).toBe("true")
+      expect(reads.counts(row()).observers).toBe(1)
+    },
+    {
+      beforeHydrate() {
+        expect(visible()).toEqual([...path, "Settings"])
+        expect(
+          row().querySelectorAll('[data-slot="breadcrumb-separator"] svg'),
+        ).toHaveLength(4)
+        expect(getComputedStyle(row()).overflowX).toBe("auto")
+        expect(reads.counts(row()).observers).toBe(0)
+      },
+    },
+  )
+  expect(error).not.toHaveBeenCalled()
+  expect(warn).not.toHaveBeenCalled()
+})
+
+it("shows a lone page with no separator and returns root first in overflow when it no longer fits", async () => {
+  const { rerender } = await render(<Trail width={80} names={[]} />)
+  await nextFrames()
+  expect(visible()).toEqual(["Settings"])
+  expect(row().querySelector("[data-divider]")).toBeNull()
+  await rerender(<Trail width={236} root={200} />)
+  await nextFrames()
+  expect(visible()).toEqual(["…", "API", "Settings"])
+  await button().click()
+  await expect.element(item("Home")).toBeVisible()
+  expect(
+    Array.from(
+      document.querySelectorAll("[role=menuitem]"),
+      (e) => e.textContent,
+    ),
+  ).toEqual(path.slice(0, 3))
+  await userEvent.keyboard("{Escape}")
+  await expect.element(button()).toHaveFocus()
+})
+
+it("uses ordinary Tab order, opens only the hidden ancestors and follows a focused ancestor back out", async () => {
+  await render(<Trail width={336} />)
+  await nextFrames()
+  page.getByRole("link", { name: "Home" }).element().focus()
+  await pressTab()
+  await expect.element(button()).toHaveFocus()
+  await pressTab()
+  const api = page.getByRole("link", { name: "API", exact: true })
+  await expect.element(api).toHaveFocus()
+  await pressTab({ shift: true })
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Projects")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Atlas")).toHaveFocus()
+  await resize(436)
+  await expect.element(page.getByRole("link", { name: "Atlas" })).toHaveFocus()
+  expect(visible()).toEqual(["Home", "…", "Atlas", "API", "Settings"])
+  await expect.element(button()).toHaveAttribute("aria-expanded", "false")
+})
+
+it("defers removing the trigger until a controlled owner accepts closure", async () => {
+  const requests = vi.fn()
+  const { rerender } = await render(
+    <Trail width={336} open={false} onOpenChange={requests} />,
+  )
+  await nextFrames()
+  await button().click()
+  await rerender(<Trail width={336} open onOpenChange={requests} />)
+  await expect.element(item("Atlas")).toBeVisible()
+  item("Atlas").element().focus()
+  await resize(480)
+  expect(requests.mock.calls.map(([open]) => open)).toEqual([true, false])
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  await expect.element(item("Atlas")).toHaveFocus()
+  await expect.element(button()).toHaveAttribute("aria-expanded", "true")
+  await rerender(<Trail width={480} open={false} onOpenChange={requests} />)
+  await expect.element(page.getByRole("link", { name: "Atlas" })).toHaveFocus()
+  expect(visible()).toEqual([...path, "Settings"])
+})
+
+it("preserves both router render forms and native alternatives without invoking a hidden renderer", async () => {
+  function Location() {
+    return <output>{useLocation().pathname}</output>
+  }
+  const select = vi.fn()
+  const renderer = vi.fn()
+  const ref = createRef<HTMLAnchorElement>()
+  await render(
+    <MemoryRouter>
+      <Trail
+        width={136}
+        links={[
+          { target: "_blank" },
+          { onClick: (event) => event.preventDefault() },
+          { href: undefined, render: <Link to="/atlas" /> },
+          {
+            href: undefined,
+            id: "api",
+            ref,
+            onClick: select,
+            render: (props) => {
+              renderer()
+              return <Link {...props} to="/api" />
+            },
+          },
+        ]}
+      />
+      <Location />
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  expect(ref.current).toBeNull()
+  renderer.mockClear()
+  await resize(180)
+  expect(renderer).not.toHaveBeenCalled()
+  await button().click()
+  await expect.element(item("Atlas")).toHaveAttribute("href", "/atlas")
+  await expect.element(item("API")).toHaveAttribute("href", "/api")
+  expect(ref.current).toBe(item("API").element())
+  expect(document.querySelectorAll("#api")).toHaveLength(1)
+  for (const [name, init] of [
+    ["Home", {}],
+    ["Atlas", { ctrlKey: true }],
+    ["Atlas", { button: 1 }],
+    ["Projects", {}],
+  ] as const) {
+    let cancelled = false
+    document.addEventListener(
+      "click",
+      (event) => {
+        cancelled = event.defaultPrevented
+        event.preventDefault()
+      },
+      { once: true },
+    )
+    item(name)
+      .element()
+      .dispatchEvent(
+        new MouseEvent("click", { ...init, bubbles: true, cancelable: true }),
+      )
+    await nextFrames()
+    expect(cancelled).toBe(name === "Projects")
+    await expect.element(button()).toHaveAttribute("aria-expanded", "true")
+    await expect.element(page.getByRole("status")).toHaveTextContent("/")
+  }
+  await item("API").click()
+  await expect.element(page.getByRole("status")).toHaveTextContent("/api")
+  expect(select).toHaveBeenCalledOnce()
+  await expect.element(item("API")).not.toBeInTheDocument()
+  expect(ref.current).toBeNull()
+})
+
+it("binds only the hidden links to the supplied panel and closes once on accepted activation", async () => {
+  const changes = vi.fn()
+  const navigate = vi.fn()
+  function Bound() {
+    const overlay = useAdaptiveOverlay({
+      nativeSurface: "dropdown",
+      responsive: { base: "drawer" },
+      onOpenChange: changes,
+    })
+    return (
+      <Trail
+        width={336}
+        links={[
+          {},
+          { onClick: (event) => event.preventDefault() },
+          { render: <Link to="/atlas" />, href: undefined, onClick: navigate },
+        ]}
+        overlay={overlay}
+        overflow={({ items, trigger }) => (
+          <Drawer {...overlay.root}>
+            <DrawerTrigger render={trigger} />
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>Folders</DrawerTitle>
+              </DrawerHeader>
+              <NavList aria-label="Ancestors">{items}</NavList>
+            </DrawerContent>
+          </Drawer>
+        )}
+      />
+    )
+  }
+  await render(
+    <MemoryRouter>
+      <Bound />
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  await button().click()
+  const panel = page.getByRole("dialog", { name: "Folders" })
+  await expect.element(panel).toBeVisible()
+  expect(
+    Array.from(panel.element().querySelectorAll("a"), (a) => a.textContent),
+  ).toEqual(["Projects", "Atlas"])
+  await panel.getByRole("link", { name: "Projects" }).click()
+  expect(changes.mock.calls.map(([open]) => open)).toEqual([true])
+  await panel.getByRole("link", { name: "Atlas" }).click()
+  expect(navigate).toHaveBeenCalledOnce()
+  expect(changes.mock.calls.map(([open]) => open)).toEqual([true, false])
+  await expect.element(panel).not.toBeInTheDocument()
+})

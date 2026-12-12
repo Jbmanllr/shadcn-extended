@@ -1052,6 +1052,36 @@
       }
     },
     {
+      "name": "breadcrumb-overflow-list",
+      "type": "registry:ui",
+      "title": "Breadcrumb Overflow List",
+      "description": "Keep the current page visible in a stock Breadcrumb and move ancestors into a DropdownMenu as the trail narrows.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "breadcrumb",
+        "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/overflow-list",
+        "Jbmanllr/shadcn-extended/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx",
+          "type": "registry:ui",
+          "target": "@ui/breadcrumb-overflow-list.tsx"
+        }
+      ],
+      "categories": [
+        "navigation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Put `BreadcrumbOverflowList` under `Breadcrumb`. Use a `BreadcrumbItem` for each `BreadcrumbLink` and the final `BreadcrumbPage`. The list supplies separators.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "calendar-adapter",
       "type": "registry:ui",
       "title": "Calendar Adapter",
@@ -2047,6 +2077,32 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating AlertDrawer non-dismissible confirmation across all four Edge Directions.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "breadcrumb-overflow-list-demo",
+      "type": "registry:component",
+      "title": "Breadcrumb Overflow List Demo",
+      "description": "Runnable project trail with a named dropdown for hidden ancestors and a visible Settings page.",
+      "dependencies": [],
+      "registryDependencies": [
+        "breadcrumb",
+        "Jbmanllr/shadcn-extended/breadcrumb-overflow-list"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/navigation/breadcrumb-overflow-list-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "navigation",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Put `BreadcrumbOverflowList` under `Breadcrumb`. Use a `BreadcrumbItem` for each `BreadcrumbLink` and the final `BreadcrumbPage`. The list supplies separators.",
       "meta": {
         "base": "base",
         "tier": 1

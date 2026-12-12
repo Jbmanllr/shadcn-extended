@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "action-bar",
+  "breadcrumb-overflow-list",
   "nav-entries",
   "nav-list",
   "scroll-progress",
@@ -57,6 +58,23 @@ const NAVIGATION_VIGNETTES: Readonly<
       <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
         Clear
       </span>
+    </div>
+  ),
+
+  "breadcrumb-overflow-list": () => (
+    <div className="flex flex-col items-start gap-1 text-[9px] text-muted-foreground">
+      <div className="flex items-center gap-1.5">
+        <span>Home</span> /
+        <span className="rounded-sm bg-accent px-1.5 py-0.5 text-accent-foreground">
+          •••
+        </span>{" "}
+        /<span>API</span> /
+        <span className="font-medium text-foreground">Settings</span>
+      </div>
+      <div className="cn-popover-content ms-8 flex flex-col gap-1 px-2 py-1.5 text-foreground shadow-sm">
+        <span>Projects</span>
+        <span>Atlas</span>
+      </div>
     </div>
   ),
 

@@ -722,3 +722,26 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
     expect(multiChunk.rawBytes).toBeGreaterThan(500)
   })
 })
+
+it("retains the standalone breadcrumb dropdown without navigation, Drawer or adaptive runtimes", async () => {
+  const bundle = await bundleFixture(`
+    import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "@/components/ui/breadcrumb"
+    import { BreadcrumbOverflowList } from "@/components/ui/breadcrumb-overflow-list"
+    export function App(){return <Breadcrumb><BreadcrumbOverflowList>
+      <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
+      <BreadcrumbItem><BreadcrumbPage>Projects</BreadcrumbPage></BreadcrumbItem>
+    </BreadcrumbOverflowList></Breadcrumb>}
+  `)
+  expect(bundle.exports).toContain("App")
+  expect(
+    retainedPaths(bundle, /\/breadcrumb-overflow-list\.tsx$/),
+  ).toHaveLength(1)
+  expect(retainedPaths(bundle, BASE_UI_MENU_RE).length).toBeGreaterThan(0)
+  expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:navigation-menu|drawer|nav-list|nav-entries|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle|use-breadcrumb-collapse)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
+})

@@ -56,6 +56,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "menu-list",
   "nav-entries",
   "nav-list",
+  "breadcrumb-overflow-list",
   "faceted-filter",
   "navbar",
   "scroll-progress",
@@ -417,6 +418,24 @@ export function buildMenuListSmokeSource(componentsJson) {
     "}",
     "",
   ].join("\n")
+}
+
+function buildBreadcrumbOverflowSmokeSource({ aliases }) {
+  return `import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "${aliases.ui}/breadcrumb"
+import { BreadcrumbOverflowList } from "${aliases.ui}/breadcrumb-overflow-list"
+
+export function BreadcrumbOverflowSmoke() {
+  return (
+    <Breadcrumb aria-label="Project path">
+      <BreadcrumbOverflowList separator="/" triggerLabel="Parents">
+        <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
+        <BreadcrumbItem><BreadcrumbLink render={<a href="/api"/>}>API</BreadcrumbLink></BreadcrumbItem>
+        <BreadcrumbItem><BreadcrumbPage>Settings</BreadcrumbPage></BreadcrumbItem>
+      </BreadcrumbOverflowList>
+    </Breadcrumb>
+  )
+}
+`
 }
 
 function buildNavEntriesSmokeSource({ aliases }) {
@@ -1131,6 +1150,7 @@ export function buildIsolatedCapabilityFixtures({
     for (const [itemName, smokeSourceFactory] of [
       ["nav-entries", buildNavEntriesSmokeSource],
       ["nav-list", buildNavListSmokeSource],
+      ["breadcrumb-overflow-list", buildBreadcrumbOverflowSmokeSource],
     ]) {
       if (!hasTargetOverlay(itemName)) continue
       const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)

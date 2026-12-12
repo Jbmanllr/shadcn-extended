@@ -990,6 +990,31 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     for (const alias of ["standard", "tilde"]) {
+      const crumb = fullT2.find(
+        (item) => item.name === `breadcrumb-overflow-list-${alias}`,
+      )
+      expect(crumb?.requiredBasenames).toEqual([
+        "bar-retraction-lock-context.ts",
+        "breadcrumb-overflow-list.tsx",
+        "breadcrumb.tsx",
+        "button.tsx",
+        "dom-utils.ts",
+        "dropdown-menu.tsx",
+        "overflow-list.tsx",
+        "overflow-measurement.ts",
+        "react-utils.ts",
+        "runtime-primitives.ts",
+      ])
+      expect(crumb?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "navigation-menu.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+          "use-breadcrumb-collapse.ts",
+        ]),
+      )
       const fixture = fullT2.find(
         (item) => item.name === `nav-entries-${alias}`,
       )
@@ -1084,6 +1109,8 @@ describe("verify-cli-install helpers", () => {
       "nav-entries-tilde",
       "nav-list-standard",
       "nav-list-tilde",
+      "breadcrumb-overflow-list-standard",
+      "breadcrumb-overflow-list-tilde",
     ])
     expect(tier1T2FromFiltered.map((f) => f.name)).toEqual(
       tier1T2FromAll.map((f) => f.name),

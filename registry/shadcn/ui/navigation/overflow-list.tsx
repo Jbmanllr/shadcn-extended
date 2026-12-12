@@ -171,6 +171,7 @@ export function overflowChildren(children: ReactNode): ReactNode[] {
 }
 
 interface ListOptions extends OverflowListProps {
+  className?: string | undefined
   entries: (OverflowEntry | null)[]
   fallback?: ReactNode
   policy: OverflowPolicy
@@ -178,7 +179,7 @@ interface ListOptions extends OverflowListProps {
   renderTrigger?: (
     button: ReactElement<ComponentProps<"button">>,
   ) => ReactElement
-  separator?: { node: ReactElement; probe: ReactNode }
+  separator?: ReactElement<ComponentProps<"li">>
 }
 
 function inPanel(layout: OverflowLayout, index: number) {
@@ -325,13 +326,11 @@ function useOverflowFocus(
   }
 }
 
-function useMeasurement<T extends HTMLElement>(
-  policy: OverflowPolicy,
-  hasSeparator: boolean,
-) {
+function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
   const [target, setTarget] = useState(SCROLLABLE_OVERFLOW)
   const ref = useRef<T>(null)
   const probes = useRef<HTMLLIElement>(null)
+  const boundary = useRef<HTMLLIElement>(null)
   const measurement = useRef<ReturnType<
     typeof createOverflowMeasurement
   > | null>(null)
@@ -348,19 +347,19 @@ function useMeasurement<T extends HTMLElement>(
   }, [])
   useLayoutEffect(() => {
     const [gapProbe, trigger, ...boxes] = Array.from(probes.current!.children)
-    const separator = hasSeparator ? boxes.pop() : undefined
     measurement.current!.update({
       entries: boxes,
       trigger,
       gapProbe,
       policy,
-      separator,
+      separator: boundary.current ?? undefined,
     })
   })
-  return { ref, probes, target }
+  return { ref, probes, target, boundary }
 }
 
 export function useOverflowList<T extends HTMLElement>({
+  className,
   entries: parsed,
   fallback,
   policy,
@@ -372,7 +371,7 @@ export function useOverflowList<T extends HTMLElement>({
   separator,
   ...options
 }: ListOptions) {
-  const { ref, probes, target } = useMeasurement<T>(policy, !!separator)
+  const { ref, probes, target, boundary } = useMeasurement<T>(policy)
   const session = useOverflowSession(options)
   const warnings = useRef(new Set<string>())
   const unsupported = parsed.includes(null)
@@ -447,7 +446,13 @@ export function useOverflowList<T extends HTMLElement>({
     if (replaces && i !== start) return null
     return (
       <Fragment key={replaces ? "trigger" : entry.key}>
-        {i > 0 ? separator?.node : null}
+        {/* The terminal page never moves. Observe its live separator so a
+            custom separator mounts once per boundary, even during sizing. */}
+        {i > 0 && separator
+          ? i === entries.length - 1
+            ? cloneElement(separator, { ref: boundary })
+            : separator
+          : null}
         {replaces ? (
           <li>
             {overflow
@@ -468,6 +473,7 @@ export function useOverflowList<T extends HTMLElement>({
     ref,
     // overflow-x-auto: Children draw focus rings and outlines inward so fallback never changes the measured allocation.
     className: cn(
+      className,
       "relative flex min-w-0 flex-nowrap justify-start whitespace-nowrap [&>li]:shrink-0",
       (layout.scrollable || unsupported) &&
         "overflow-x-auto [&_:focus-visible]:ring-inset [&_:focus-visible]:-outline-offset-2",
@@ -493,9 +499,6 @@ export function useOverflowList<T extends HTMLElement>({
               {entry.probe}
             </span>
           ))}
-          {separator ? (
-            <span className="flex w-max">{separator.probe}</span>
-          ) : null}
         </li>
       </>
     ),
