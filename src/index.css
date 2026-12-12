@@ -247,6 +247,12 @@
   }
 }
 
+[data-adaptive-deferred] {
+  max-width: 100dvw;
+  max-height: 100dvh;
+  overflow: auto;
+}
+
 /* Suppress re-entry animation flash during live Surface Swaps while keeping exit animations intact (ADR-0018; mirrors adaptive-overlay-css & alert-drawer manifest "css") */
 [data-adaptive-swapped][data-open],
 [data-adaptive-swapped][data-starting-style] {

@@ -450,6 +450,11 @@
       ],
       "files": [
         {
+          "path": "registry/core/lib/overlay/overlay-safety.ts",
+          "type": "registry:lib",
+          "target": "@lib/overlay-safety.ts"
+        },
+        {
           "path": "registry/core/lib/overlay/overlay-focus.ts",
           "type": "registry:lib",
           "target": "@lib/overlay-focus.ts"
@@ -917,6 +922,11 @@
             "transition": "none",
             "transition-duration": "0s"
           }
+        },
+        "[data-adaptive-deferred]": {
+          "max-width": "100dvw",
+          "max-height": "100dvh",
+          "overflow": "auto"
         },
         "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]": {
           "animation": "none",

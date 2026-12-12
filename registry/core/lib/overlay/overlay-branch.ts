@@ -17,7 +17,7 @@ interface BranchProps {
   active: boolean
   withdrawing: boolean
   register: (hasDestination: boolean) => () => void
-  requestSwap: () => void
+  requestSwap: () => () => void
 }
 
 interface InputBranches {
@@ -90,9 +90,13 @@ function OverlayBranch({
   if (canSwitch && (changed || held.hostGeneration !== hostGeneration)) {
     setHeld({ tier, pointer, hostGeneration })
   }
-  const pending = changed && !canSwitch && !withdrawing
+  const pending =
+    changed &&
+    active &&
+    target !== current &&
+    held.hostGeneration === hostGeneration
   useIsomorphicLayoutEffect(() => {
-    if (pending) requestSwap()
+    if (pending) return requestSwap()
   }, [pending, requestSwap])
   return canSwitch ? target : current
 }

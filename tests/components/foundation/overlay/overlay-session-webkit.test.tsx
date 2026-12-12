@@ -273,7 +273,17 @@ it("retains the Drawer on refusal when the incoming wide input has no destinatio
   )
   const owner = page.getByRole("textbox")
   await owner.fill("Ada")
+  owner
+    .element()
+    .dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
   await page.viewport(1100, 800)
+  await expect
+    .element(page.getByRole("dialog"), { timeout: 1000 })
+    .toHaveAttribute("data-adaptive-deferred", "composition")
+  expect(requested).not.toHaveBeenCalled()
+  owner
+    .element()
+    .dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }))
   await expect
     .poll(() => requested.mock.calls.length, { timeout: 1000 })
     .toBe(1)
@@ -464,4 +474,163 @@ it("reveals the matching control and returns to a visible trigger only on closur
   await expect
     .poll(() => document.activeElement?.textContent, { timeout: 1000 })
     .toBe("Edit")
+})
+
+it("waits for composition and a captured pointer, then uses only the latest target", async () => {
+  await page.viewport(1100, 800)
+  const complete = vi.fn()
+  await render(
+    <StrictMode>
+      <Session axis="width" onComplete={complete} />
+    </StrictMode>,
+  )
+  const opener = page.getByRole("button", { name: "Edit" })
+  await opener.click()
+  const dialog = page.getByRole("dialog", { name: "Large editor" })
+  const owner = page.getByRole("textbox", { name: "Owner" })
+  await owner.fill("漢")
+  const field = owner.element()
+  field.dispatchEvent(
+    new CompositionEvent("compositionstart", { bubbles: true }),
+  )
+  await page.viewport(390, 320)
+  await expect
+    .element(dialog, { timeout: 1500 })
+    .toHaveAttribute("data-adaptive-deferred", "composition")
+  await expect.element(owner).toHaveFocus()
+  const rect = dialog.element().getBoundingClientRect()
+  expect(rect.top).toBeGreaterThanOrEqual(0)
+  expect(rect.bottom).toBeLessThanOrEqual(320)
+  field.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 72, bubbles: true }),
+  )
+  field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }))
+  await expect
+    .element(dialog)
+    .toHaveAttribute("data-adaptive-deferred", "gesture")
+  await page.viewport(1100, 800)
+  await expect.element(dialog).not.toHaveAttribute("data-adaptive-deferred")
+  field.dispatchEvent(new PointerEvent("pointerup", { pointerId: 72 }))
+  await owner.fill("漢字")
+  await expect.element(dialog).not.toHaveAttribute("data-adaptive-swapped")
+  field.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 73, bubbles: true }),
+  )
+  await page.viewport(390, 800)
+  await expect
+    .element(dialog)
+    .toHaveAttribute("data-adaptive-deferred", "gesture")
+  field.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 73 }))
+  await expect
+    .element(page.getByRole("dialog", { name: "Small editor" }))
+    .toBeVisible()
+  await expect.element(owner).toHaveValue("漢字")
+  await expect.element(owner).toHaveFocus()
+  await userEvent.keyboard("{Escape}")
+  await expect.poll(() => complete.mock.calls).toEqual([[true], [false]])
+  await expect.element(opener).toHaveFocus()
+})
+
+it("keeps a nested popup accessible, returns to its trigger, then switches", async () => {
+  await page.viewport(1100, 800)
+  await render(
+    <StrictMode>
+      <Session axis="width">
+        <input aria-label="Before" />
+        <Popover>
+          <PopoverTrigger data-adaptive-focus="nested">
+            Open child
+          </PopoverTrigger>
+          <PopoverContent>
+            <PopoverTitle>Child</PopoverTitle>
+            <PopoverDescription>Enter a note</PopoverDescription>
+            <input aria-label="Note" />
+          </PopoverContent>
+        </Popover>
+        <input aria-label="After" />
+      </Session>
+    </StrictMode>,
+  )
+  const opener = page.getByRole("button", { name: "Edit" })
+  await opener.click()
+  const child = page.getByRole("button", { name: "Open child" })
+  const note = page.getByRole("textbox", { name: "Note" })
+  for (const before of [true, false]) {
+    await child.click()
+    await note.fill("A note")
+    if (before) {
+      await page.viewport(390, 800)
+      await expect
+        .element(page.getByRole("dialog", { name: "Large editor" }), {
+          timeout: 1500,
+        })
+        .toHaveAttribute("data-adaptive-deferred", "popup")
+    }
+    await expect.element(note).toHaveValue("A note")
+    await expect.element(note).toHaveFocus()
+    expect(note.element().closest('[aria-hidden="true"], [inert]')).toBeNull()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(note).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole("dialog", { name: "Small editor" }))
+      .toBeVisible()
+    await expect.element(child).toHaveFocus()
+    await userEvent.tab()
+    await expect
+      .element(page.getByRole("textbox", { name: "After" }))
+      .toHaveFocus()
+    await userEvent.tab({ shift: true })
+    await expect.element(child).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    await expect
+      .element(page.getByRole("textbox", { name: "Before" }))
+      .toHaveFocus()
+  }
+  await userEvent.keyboard("{Escape}")
+  await expect.element(opener).toHaveFocus()
+})
+
+it("defers a sensitive embedded document until close and forgets the pending request", async () => {
+  await page.viewport(1100, 800)
+  const complete = vi.fn()
+  const app = await render(
+    <StrictMode>
+      <Session axis="width" onComplete={complete}>
+        <button type="button">Parent action</button>
+        <iframe title="Document" srcDoc={'<input aria-label="Editor" />'} />
+      </Session>
+    </StrictMode>,
+  )
+  const opener = page.getByRole("button", { name: "Edit" })
+  await opener.click()
+  await expect.poll(() => complete.mock.calls).toEqual([[true]])
+  const editor = () =>
+    document
+      .querySelector<HTMLIFrameElement>("iframe[title='Document']")
+      ?.contentDocument?.querySelector("input")
+  await expect.poll(() => !!editor()).toBe(true)
+  editor()!.value = "Local state"
+  await page.viewport(390, 800)
+  await expect
+    .element(page.getByRole("dialog", { name: "Large editor" }), {
+      timeout: 1500,
+    })
+    .toHaveAttribute("data-adaptive-deferred", "embed")
+  expect(editor()!.value).toBe("Local state")
+  await userEvent.keyboard("{Escape}")
+  await expect.poll(() => complete.mock.calls).toEqual([[true], [false]])
+  await opener.click()
+  await expect
+    .element(page.getByRole("dialog", { name: "Small editor" }))
+    .toBeVisible()
+  await page.viewport(1100, 800)
+  await expect
+    .element(page.getByRole("dialog", { name: "Small editor" }))
+    .toHaveAttribute("data-adaptive-deferred", "embed")
+  await app.unmount()
+  expect(
+    document.querySelector(
+      '[data-adaptive-deferred], iframe[title="Document"]',
+    ),
+  ).toBeNull()
 })

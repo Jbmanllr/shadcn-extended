@@ -33,6 +33,7 @@ import {
   captureOverlayFocus,
   restoreOverlayFocus,
 } from "@/lib/overlay-focus"
+import { useOverlaySafety } from "@/lib/overlay-safety"
 import { renderOverlayBranch } from "@/lib/overlay-branch"
 import {
   mergeRefs,
@@ -328,12 +329,14 @@ export interface AdaptiveOverlayContentPropOverrides {
 export interface AdaptiveOverlayContentProps {
   readonly ref: (node: HTMLElement | null) => () => void
   readonly finalFocus: AdaptiveOverlayFinalFocus
+  readonly "data-adaptive-deferred"?: string | undefined
   readonly "data-adaptive-swapped"?: "" | undefined
   readonly "data-non-modal"?: "" | undefined
 }
 
 export interface AdaptiveOverlayHoverCardContentProps {
   readonly ref: (node: HTMLElement | null) => () => void
+  readonly "data-adaptive-deferred"?: string | undefined
   readonly "data-adaptive-swapped"?: "" | undefined
 }
 
@@ -471,6 +474,7 @@ export function useAdaptiveOverlay<
 
   const [branches, setBranches] = useState({ total: 0, destinations: 0 })
   const mountedBranches = useRef(branches)
+  const pendingBranches = useRef(0)
   const [pendingBranchSwap, setPendingBranchSwap] = useState(false)
   const externalBranchDriven = branches.total > 0
   const missingDestination = externalBranchDriven && branches.destinations === 0
@@ -647,9 +651,15 @@ export function useAdaptiveOverlay<
   const [hoverOnly, setHoverOnly] = useState(false)
   if (hoverOnly && !effectiveOpen) setHoverOnly(false)
   const changing = surfaceDiffers || pendingBranchSwap
+  const {
+    attach: watchInput,
+    defer,
+    deferred,
+  } = useOverlaySafety(effectiveOpen, changing || missingDestination)
   const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
     changing &&
+    !deferred &&
     isSwapActive &&
     !dismissPreview &&
     !(effectiveOpen && missingDestination)
@@ -658,13 +668,6 @@ export function useAdaptiveOverlay<
   if ((surfaceDiffers && !isSwapActive) || edgeDiffers) {
     setCommittedResolved(targetResolved)
   }
-  if (
-    pendingBranchSwap &&
-    (!isSwapActive || (effectiveOpen && missingDestination))
-  ) {
-    setPendingBranchSwap(false)
-  }
-
   const swapPhase: "idle" | "withdrawing" = needsTwoPhaseSwap
     ? "withdrawing"
     : "idle"
@@ -755,10 +758,12 @@ export function useAdaptiveOverlay<
     const mounted = mountedBranches.current
     if (
       !needsTwoPhaseSwap ||
+      (!surfaceDiffers && pendingBranches.current === 0) ||
       (effectiveOpen && mounted.total > 0 && mounted.destinations === 0)
     ) {
       return
     }
+    if (effectiveOpen && defer()) return
     if (!effectiveOpen && !preventUnmountActive) finishClose()
     if (effectiveOpen)
       focusSnapshot.current = captureOverlayFocus(
@@ -771,13 +776,14 @@ export function useAdaptiveOverlay<
     if (!disableInternalSurfaceListeners) {
       setCommittedResolved(targetResolved)
     }
-    setPendingBranchSwap(false)
     setOpenTracking((prev) => ({
       ...prev,
       isExiting: false,
       swappedEntry: effectiveOpen,
     }))
   }, [
+    defer,
+    surfaceDiffers,
     disableInternalSurfaceListeners,
     effectiveOpen,
     hostGeneration,
@@ -805,7 +811,12 @@ export function useAdaptiveOverlay<
   const requestBranchSwap = useCallback(() => {
     // The branch requests a swap in its layout effect before the parent's
     // effect has observed a simultaneous controlled opening.
+    pendingBranches.current++
     setPendingBranchSwap(true)
+    return () => {
+      pendingBranches.current--
+      if (!pendingBranches.current) setPendingBranchSwap(false)
+    }
   }, [])
 
   // Sync active surface/edge & controlled open into optional handle
@@ -962,7 +973,8 @@ export function useAdaptiveOverlay<
   )
 
   useIsomorphicLayoutEffect(() => {
-    if (effectiveOpen && (missingDestination || dismissPreview)) {
+    if (effectiveOpen && !deferred && (missingDestination || dismissPreview)) {
+      if (missingDestination && defer()) return
       applyOpenChange(
         false,
         createSyntheticDetails(
@@ -973,6 +985,8 @@ export function useAdaptiveOverlay<
     }
   }, [
     applyOpenChange,
+    defer,
+    deferred,
     dismissPreview,
     effectiveOpen,
     markPreventUnmount,
@@ -1368,28 +1382,33 @@ export function useAdaptiveOverlay<
     [],
   )
 
-  const attachContentRef = useCallback((node: HTMLElement | null) => {
-    contentRef.current = node
-    const rememberFocus = () => {
-      lastFocused.current = node?.ownerDocument.activeElement ?? null
-    }
-    node?.addEventListener("focusin", rememberFocus)
-    if (node && focusSnapshot.current) {
-      restoreOverlayFocus(node, focusSnapshot.current)
-      focusSnapshot.current = null
-    }
-    const activate = () => setHoverOnly(false)
-    const events = ["pointerdown", "keydown", "input", "click"]
-    for (const event of events) node?.addEventListener(event, activate, true)
-    return () => {
-      node?.removeEventListener("focusin", rememberFocus)
-      for (const event of events)
-        node?.removeEventListener(event, activate, true)
-      if (contentRef.current === node) {
-        contentRef.current = null
+  const attachContentRef = useCallback(
+    (node: HTMLElement | null) => {
+      contentRef.current = node
+      const stop = node && watchInput(node)
+      const rememberFocus = () => {
+        lastFocused.current = node?.ownerDocument.activeElement ?? null
       }
-    }
-  }, [])
+      node?.addEventListener("focusin", rememberFocus)
+      if (node && focusSnapshot.current) {
+        restoreOverlayFocus(node, focusSnapshot.current)
+        focusSnapshot.current = null
+      }
+      const activate = () => setHoverOnly(false)
+      const events = ["pointerdown", "keydown", "input", "click"]
+      for (const event of events) node?.addEventListener(event, activate, true)
+      return () => {
+        stop?.()
+        node?.removeEventListener("focusin", rememberFocus)
+        for (const event of events)
+          node?.removeEventListener(event, activate, true)
+        if (contentRef.current === node) {
+          contentRef.current = null
+        }
+      }
+    },
+    [watchInput],
+  )
 
   const resolveFallbackFinalFocusTarget = useCallback(
     (
@@ -1511,6 +1530,7 @@ export function useAdaptiveOverlay<
         ...rest,
         ref: mergedRef,
         finalFocus: resolvedFinalFocus,
+        ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
         ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
         ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
       } as Omit<
@@ -1521,6 +1541,7 @@ export function useAdaptiveOverlay<
     },
     [
       attachContentRef,
+      deferred,
       needsTwoPhaseSwap,
       resolveFallbackFinalFocusTarget,
       resolvedModal,
@@ -1540,11 +1561,13 @@ export function useAdaptiveOverlay<
     () => ({
       ref: attachContentRef,
       finalFocus: needsTwoPhaseSwap ? false : resolveDefaultFinalFocus,
+      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
       ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
       ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
     }),
     [
       attachContentRef,
+      deferred,
       needsTwoPhaseSwap,
       resolveDefaultFinalFocus,
       resolvedModal,
@@ -1554,9 +1577,10 @@ export function useAdaptiveOverlay<
   const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
     () => ({
       ref: attachContentRef,
+      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
       ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
     }),
-    [attachContentRef, swappedEntry],
+    [attachContentRef, deferred, swappedEntry],
   )
 
   return {
