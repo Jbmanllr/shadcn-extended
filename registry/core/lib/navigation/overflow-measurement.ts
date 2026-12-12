@@ -132,12 +132,13 @@ export function createOverflowMeasurement(
         inlineSize = change.contentBoxSize[0]?.inlineSize ?? 0
       } else if (box === inputs?.gapProbe) {
         const value = getComputedStyle(row).columnGap
+        // A computed length can differ from the gap laid out between flex
+        // items. The sensor reports that spacing, except for percentages
+        // whose basis would be the sensor itself instead of the row.
         gap =
-          value === "normal"
-            ? 0
-            : value.endsWith("px")
-              ? parseFloat(value)
-              : NaN
+          value === "normal" || value.endsWith("px")
+            ? (change.contentBoxSize[0]?.inlineSize ?? NaN)
+            : NaN
       } else if (widths.has(box)) {
         widths.set(box, change.borderBoxSize[0]?.inlineSize ?? 0)
       }
