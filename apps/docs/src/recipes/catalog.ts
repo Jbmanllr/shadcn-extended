@@ -230,6 +230,26 @@ export const recipes: readonly Recipe[] = [
       "drawer-keyboard-shell",
     ],
   },
+
+  {
+    slug: "browse-site",
+    title: "Browse a product site",
+    surface: "Navigation Menu",
+    component: "SiteNav",
+    description:
+      "Use one link tree for desktop and mobile. Visit Pricing directly or open Products and Developers to find the SDK.",
+    instructions:
+      "On a phone, choose between a single Menu and separate section triggers. Try Accordion, Drilldown and Nested Drawers. Focus SDK, then widen the preview to continue on desktop. Replace the hash destinations with your routes and use label to rename the menu button.",
+    related: ["navigation-menu", "nav-list", "navbar", "drilldown"],
+    dependencies: [
+      "adaptive",
+      "use-adaptive-overlay",
+      "button",
+      "drawer",
+      "navigation-menu",
+      "nav-list",
+    ],
+  },
 ]
 
 export function recipeHref(recipe: Recipe) {

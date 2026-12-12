@@ -1,8 +1,9 @@
 import { cn } from "cn"
 import { ExternalLinkIcon, MenuIcon, XIcon } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useState, useRef } from "react"
 import { Link } from "react-router"
 
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -103,6 +104,9 @@ export function ShowcaseShell({
   mainClassName,
 }: ShowcaseShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const desktop = useBreakpointValue({ base: false, lg: true })
+  const currentLink = useRef<HTMLAnchorElement>(null)
+  if (desktop && mobileDrawerOpen) setMobileDrawerOpen(false)
 
   return (
     <div
@@ -153,6 +157,7 @@ export function ShowcaseShell({
                       <NavbarItem key={item.id}>
                         <NavbarLink
                           active={isActive}
+                          ref={isActive ? currentLink : undefined}
                           render={<Link to={item.to} />}
                           className="px-2"
                         >
@@ -206,7 +211,7 @@ export function ShowcaseShell({
                   >
                     <MenuIcon aria-hidden="true" className="size-4" />
                   </DrawerTrigger>
-                  <DrawerContent>
+                  <DrawerContent finalFocus={desktop ? currentLink : undefined}>
                     <DrawerHeader className="flex flex-row items-center justify-between border-b border-border px-4 py-3 text-left">
                       <div>
                         <DrawerTitle>Systheme</DrawerTitle>
@@ -228,7 +233,7 @@ export function ShowcaseShell({
                       </DrawerClose>
                     </DrawerHeader>
 
-                    <div className="flex flex-col gap-4 p-4">
+                    <div className="flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-4">
                       <nav aria-label="Mobile" className="flex flex-col gap-1">
                         {SHOWCASE_NAV_ITEMS.map((item) => {
                           const isActive = activeNav === item.id

@@ -14,6 +14,7 @@ import {
 import { overlayRecipes } from "./recipe-overlays"
 import { actionRecipes } from "./recipe-actions"
 import { choiceRecipes } from "./recipe-choices"
+import { navigationRecipes } from "./recipe-navigation"
 import { schedulingRecipes } from "./recipe-pickers"
 import { recipeJourneys } from "./recipes"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
@@ -57,6 +58,7 @@ afterAll(async () => {
 recipeJourneys(() => browser)
 overlayRecipes(() => browser)
 schedulingRecipes(() => browser)
+navigationRecipes(() => browser)
 choiceRecipes(() => browser)
 actionRecipes(() => browser)
 
