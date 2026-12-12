@@ -118,10 +118,11 @@ import {
   useAdaptiveOverlay,
   type AdaptiveOverlayRootProps,
 } from "@/hooks/use-adaptive-overlay"
+import type { useMenuListSession } from "@/components/ui/menu-list"
+import type { useNavListSession } from "@/components/ui/nav-list"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   SAMPLE_PROJECTS,
-  pairUsesDrilldown,
   type BuilderContentId,
   FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
@@ -150,7 +151,9 @@ export function StageBadgeFrame({
   return (
     <div className="flex flex-col items-center gap-2.5">
       {children}
-      <Badge variant="outline">{badge}</Badge>
+      <Badge variant="outline" role="status">
+        {badge}
+      </Badge>
     </div>
   )
 }
@@ -400,7 +403,6 @@ export function renderContentBody(
   pair: EffectiveBuilderPair,
   ctx: StudioContentContext,
   presentation: "overlay" | "inline",
-  supportsDrilldown: boolean,
 ): ReactNode {
   const isInline = presentation === "inline"
   const contentId = pair.content.id
@@ -423,11 +425,16 @@ export function renderContentBody(
     pair,
     ctx,
     presentation,
-    supportsDrilldown,
   })
 }
 
 export interface StageRenderContext {
+  readonly menu: ReturnType<
+    typeof useMenuListSession<ReturnType<typeof useAdaptiveOverlay>>
+  >
+  readonly nav: ReturnType<
+    typeof useNavListSession<ReturnType<typeof useAdaptiveOverlay>>
+  >
   readonly localPicker: Pick<AdaptiveOverlayRootProps, "open" | "onOpenChange">
   readonly contentCtx: StudioContentContext
   readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
@@ -491,22 +498,17 @@ export function resolveDrilldownRootProps(
   pair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): Partial<AdaptiveOverlayRootProps> {
+  const id = pair.content.id
   if (!ctx.syncOverlay)
-    return getStagedActions(pair.content.id, ctx.contentCtx.staged)
+    return id === "nav-list" ||
+      id === "menu-list" ||
+      getStagedActions(id, ctx.contentCtx.staged)
       ? ctx.localPicker
       : {}
-  const baseRoot = ctx.activeOverlay.root
-  if (!pairUsesDrilldown(pair)) return baseRoot
-  const { drilldown, menuDrilldown, navDrilldown } = ctx.contentCtx
-  const controller =
-    pair.content.id === "menu-list"
-      ? menuDrilldown
-      : pair.content.id === "nav-list"
-        ? navDrilldown
-        : pair.content.id === "drilldown"
-          ? drilldown
-          : null
-  return controller !== null ? controller.bindOverlay(baseRoot) : baseRoot
+  if (id === "nav-list") return ctx.nav.root
+  if (id === "menu-list") return ctx.menu.root
+  const root = ctx.activeOverlay.root
+  return id === "drilldown" ? ctx.contentCtx.drilldown.bindOverlay(root) : root
 }
 
 export function StudioAlertSurface({

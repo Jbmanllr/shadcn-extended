@@ -19,21 +19,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  MenuCheckboxItem,
-  MenuGroup,
-  MenuItem,
-  MenuLabel,
-  MenuList,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuShortcut,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "@/components/ui/menu-list"
-import { NavLink, NavSection } from "@/components/ui/nav-list"
+import { MenuList, MenuItem } from "@/components/ui/menu-list"
+import { documentItems } from "./adaptive-builder-menu-items"
+import { navigationItems } from "./adaptive-builder-nav-items"
 import {
   Navbar,
   NavbarBrand,
@@ -217,8 +205,6 @@ export interface StudioContentContext {
   readonly state: StudioDomainState
   readonly patch: (update: StudioDomainPatch) => void
   readonly drilldown: UseDrilldownResult<BuilderDrilldownView>
-  readonly menuDrilldown: UseDrilldownResult<string>
-  readonly navDrilldown: UseDrilldownResult<string>
   readonly breadcrumbCollapseMap: Partial<Record<Breakpoint, number>>
   readonly staged: StudioStagedControllers
   readonly section: ReturnType<typeof useAdaptiveSelection<string>>
@@ -386,65 +372,12 @@ export function SharedMenuItems({
   readonly ctx: StudioContentContext
 }) {
   const onAction = (action: string) => ctx.patch({ lastMenuAction: action })
-  return (
-    <>
-      <MenuGroup>
-        <MenuLabel>Document</MenuLabel>
-        <MenuItem onClick={() => onAction("Rename")}>
-          Rename
-          <MenuShortcut>⌘R</MenuShortcut>
-        </MenuItem>
-        <MenuItem onClick={() => onAction("Duplicate")}>
-          Duplicate
-          <MenuShortcut>⌘D</MenuShortcut>
-        </MenuItem>
-        <MenuSub id="share" label="Share">
-          <MenuSubTrigger>Share</MenuSubTrigger>
-          <MenuSubContent>
-            <MenuItem onClick={() => onAction("Copy link")}>Copy link</MenuItem>
-            <MenuSub id="export" label="Export">
-              <MenuSubTrigger>Export</MenuSubTrigger>
-              <MenuSubContent>
-                <MenuItem onClick={() => onAction("Export PDF")}>
-                  Export PDF
-                </MenuItem>
-                <MenuItem onClick={() => onAction("Export Markdown")}>
-                  Export Markdown
-                </MenuItem>
-              </MenuSubContent>
-            </MenuSub>
-          </MenuSubContent>
-        </MenuSub>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuGroup>
-        <MenuLabel>View</MenuLabel>
-        <MenuCheckboxItem
-          checked={ctx.state.showGrid}
-          onCheckedChange={(next) => ctx.patch({ showGrid: next })}
-        >
-          Show grid
-        </MenuCheckboxItem>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuGroup>
-        <MenuLabel>Density</MenuLabel>
-        <MenuRadioGroup
-          value={ctx.state.density}
-          onValueChange={(next) => {
-            if (typeof next === "string") ctx.patch({ density: next })
-          }}
-        >
-          <MenuRadioItem value="compact">Compact</MenuRadioItem>
-          <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
-        </MenuRadioGroup>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuItem variant="destructive" onClick={() => onAction("Delete")}>
-        Delete
-        <MenuShortcut>⌫</MenuShortcut>
-      </MenuItem>
-    </>
+  return documentItems(
+    ctx.state.showGrid,
+    (showGrid) => ctx.patch({ showGrid }),
+    ctx.state.density,
+    (density) => ctx.patch({ density }),
+    onAction,
   )
 }
 
@@ -453,37 +386,8 @@ export function SharedNavItems({
 }: {
   readonly ctx: StudioContentContext
 }) {
-  const link = (href: string, label: string) => (
-    <NavLink
-      href={href}
-      active={ctx.state.activeRoute === href}
-      onClick={(event) => {
-        event.preventDefault()
-        ctx.patch({ activeRoute: href })
-      }}
-    >
-      {label}
-    </NavLink>
-  )
-  return (
-    <>
-      <NavSection
-        value="products"
-        title="Products"
-        description="Analytics dashboards and developer SDKs."
-      >
-        {link("#analytics", "Analytics")}
-        <NavSection
-          value="developer-sdks"
-          title="Developer SDKs"
-          description="Client libraries and command-line tooling."
-        >
-          {link("#react-sdk", "React SDK")}
-          {link("#cli-tools", "CLI Tools")}
-        </NavSection>
-      </NavSection>
-      {link("#pricing", "Pricing")}
-    </>
+  return navigationItems(ctx.state.activeRoute, (activeRoute) =>
+    ctx.patch({ activeRoute }),
   )
 }
 

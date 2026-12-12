@@ -73,7 +73,12 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { MenuItem, MenuList } from "@/components/ui/menu-list"
+import { NavList, useNavListSession } from "@/components/ui/nav-list"
+import {
+  MenuItem,
+  MenuList,
+  useMenuListSession,
+} from "@/components/ui/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -133,7 +138,6 @@ import {
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
-  pairUsesDrilldown,
   pairSupportsStaged,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
@@ -207,8 +211,14 @@ function renderOverlayShell(
   const { container, content } = pair
   const rootProps = resolveDrilldownRootProps(pair, ctx)
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
+  const session =
+    content.id === "nav-list"
+      ? ctx.nav
+      : content.id === "menu-list"
+        ? ctx.menu
+        : activeOverlay
   const contentProps = {
-    ...(syncOverlay ? activeOverlay.content : {}),
+    ...(syncOverlay ? session.content : {}),
     "data-surface": container.id,
     "data-edge": container.edge,
   }
@@ -229,7 +239,13 @@ function renderOverlayShell(
   const showFooterClose = container.showFooterClose ?? true
   const body =
     overrides.bodyOverride ??
-    renderContentBody(pair, contentCtx, "overlay", pairUsesDrilldown(pair))
+    (syncOverlay && content.id === "nav-list" ? (
+      <NavList {...ctx.nav.list} />
+    ) : syncOverlay && content.id === "menu-list" ? (
+      <MenuList {...ctx.menu.list} />
+    ) : (
+      renderContentBody(pair, contentCtx, "overlay")
+    ))
 
   const stagedActions = getStagedActions(content.id, contentCtx.staged)
   const applyStaged = () => {
@@ -565,11 +581,13 @@ function renderSyncedDropdownMenu({
   triggerRender,
   triggerChildren,
   contentClassName,
+  menuItems = false,
   children,
 }: {
   readonly ctx: StageRenderContext
   readonly triggerRender: React.ReactElement
   readonly triggerChildren: ReactNode
+  readonly menuItems?: boolean
   readonly contentClassName: string
   readonly children: ReactNode
 }) {
@@ -590,7 +608,11 @@ function renderSyncedDropdownMenu({
         {triggerChildren}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        {...(syncOverlay ? activeOverlay.content : {})}
+        {...(syncOverlay
+          ? menuItems
+            ? ctx.menu.nativeContent
+            : activeOverlay.content
+          : {})}
         align="start"
         className={contentClassName}
       >
@@ -685,12 +707,7 @@ function renderTierPair(
     case "none":
       return null
     case "inline":
-      return renderContentBody(
-        pair,
-        contentCtx,
-        "inline",
-        pairUsesDrilldown(pair),
-      )
+      return renderContentBody(pair, contentCtx, "inline")
     case "popover":
       return pair.usesNativePopup
         ? renderNativePopoverFastPath(pair, ctx)
@@ -718,7 +735,12 @@ function renderTierPair(
             triggerRender: <Button variant="outline" />,
             triggerChildren: "Document actions (DropdownMenu)",
             contentClassName: "w-56",
-            children: <SharedMenuItems ctx={contentCtx} />,
+            menuItems: true,
+            children: ctx.syncOverlay ? (
+              ctx.menu.nativeItems
+            ) : (
+              <SharedMenuItems ctx={contentCtx} />
+            ),
           })}
         </StageBadgeFrame>
       )
@@ -772,18 +794,26 @@ function renderTierPair(
           </Menubar>
         </StageBadgeFrame>
       )
-    case "navigation-menu":
+    case "navigation-menu": {
+      const native = ctx.syncOverlay ? ctx.nav.native : {}
       return (
-        <StageBadgeFrame
-          badge={`Active route: ${contentCtx.state.activeRoute}`}
-        >
-          <NavigationMenu aria-label="Adaptive studio desktop navigation">
-            <NavigationMenuList>
-              <SharedNavItems ctx={contentCtx} />
-            </NavigationMenuList>
-          </NavigationMenu>
-        </StageBadgeFrame>
+        native && (
+          <StageBadgeFrame
+            badge={`Active route: ${contentCtx.state.activeRoute}`}
+          >
+            <NavigationMenu {...native} aria-label="Workspace navigation">
+              <NavigationMenuList>
+                {ctx.syncOverlay ? (
+                  ctx.nav.nativeItems
+                ) : (
+                  <SharedNavItems ctx={contentCtx} />
+                )}
+              </NavigationMenuList>
+            </NavigationMenu>
+          </StageBadgeFrame>
+        )
       )
+    }
     case "action-bar": {
       const selectedCount = contentCtx.state.selectedDocIds.length
       const runBulk = (label: string) =>
@@ -964,8 +994,11 @@ function renderPersistentTriggerHostStage({
               <Adaptive
                 overlay={activeOverlay}
                 {...buildMenuBranchProps(() => (
-                  <MenubarContent {...activeOverlay.content} className="w-56">
-                    <SharedMenuItems ctx={contentCtx} />
+                  <MenubarContent
+                    {...stageCtx.menu.nativeContent}
+                    className="w-56"
+                  >
+                    {stageCtx.menu.nativeItems}
                   </MenubarContent>
                 ))}
               />
@@ -1019,8 +1052,8 @@ function renderPersistentTriggerHostStage({
         adaptedBranches[bp] = null
       } else if (pair.container.id === "context-menu") {
         nativeBranches[bp] = (
-          <ContextMenuContent {...activeOverlay.content} className="w-56">
-            <SharedMenuItems ctx={contentCtx} />
+          <ContextMenuContent {...stageCtx.menu.nativeContent} className="w-56">
+            {stageCtx.menu.nativeItems}
           </ContextMenuContent>
         )
         adaptedBranches[bp] = null
@@ -1161,8 +1194,6 @@ function AdaptiveBuilderInnerStage({
   const nextMode = activePair?.staged ? "staged" : "immediate"
   const overlay = useAdaptiveOverlay({ commitMode: nextMode })
   const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
-  const menuDrilldown = useDrilldown<string>({ defaultView: "root" })
-  const navDrilldown = useDrilldown<string>({ defaultView: "root" })
   const section = useAdaptiveSelection<string>("overview")
   const staged = useStudioStagedPickers()
   const [domainState, setDomainState] = useState<StudioDomainState>(
@@ -1236,8 +1267,6 @@ function AdaptiveBuilderInnerStage({
     state: domainState,
     patch: patchDomainState,
     drilldown,
-    menuDrilldown,
-    navDrilldown,
     breadcrumbCollapseMap,
     staged,
     section,
@@ -1245,7 +1274,22 @@ function AdaptiveBuilderInnerStage({
     transitionBreakpoints,
     onSwitchBreakpoint,
   }
+  const nav = useNavListSession(
+    activeOverlay,
+    <SharedNavItems ctx={contentCtx} />,
+    {
+      entry: "menu",
+      mode: activePair?.content.navMode ?? "drilldown",
+    },
+  )
+  const menu = useMenuListSession(
+    activeOverlay,
+    <SharedMenuItems ctx={contentCtx} />,
+    activePair?.content.menuSubMode,
+  )
   const stageCtx: StageRenderContext = {
+    menu,
+    nav,
     localPicker,
     contentCtx,
     activeOverlay,

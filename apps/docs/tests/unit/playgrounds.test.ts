@@ -856,7 +856,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuDropdownCode).toContain("<DropdownMenu")
     expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
     expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
-    expect(menuDropdownCode).toContain("useDrilldown(")
+    expect(menuDropdownCode).toContain("useMenuListSession(")
     expect(namespaceCommand(menuDropdownPreset.config)).toContain(
       "@systheme/menu-list",
     )

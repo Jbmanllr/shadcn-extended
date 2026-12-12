@@ -1,3 +1,5 @@
+import menuSource from "./adaptive-builder-menu-items.tsx?raw"
+import navigationSource from "./adaptive-builder-nav-items.tsx?raw"
 import {
   sharesTimeRangePicker,
   TEMPORAL_SPECS,
@@ -21,7 +23,6 @@ import {
   configUsesOverlay,
   edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
-  pairUsesDrilldown,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
@@ -62,6 +63,7 @@ type HelperId =
   | "projects"
   | "split"
   | "menu-items"
+  | "secondary-menus"
   | "nav-items"
   | "bulk-rows"
   | "breadcrumb-trail"
@@ -162,6 +164,7 @@ interface ValueBinding {
 
 interface CodegenContext {
   readonly sharedRange: boolean
+  readonly tiers: readonly ResolvedBuilderTier[]
   readonly localTiers: string
   readonly commitDefaults: string
   readonly syncOverlay: boolean
@@ -377,19 +380,20 @@ function menuOrNavLine(
   inOverlay: boolean,
   ctx: CodegenContext,
 ): string {
-  const usesDrill = pairUsesDrilldown(pair)
-  if (usesDrill) ctx.helpers.add("drilldown-hook")
-  const d = usesDrill ? " drilldown={drilldown}" : ""
   if (isMenu) {
     ctx.helpers.add("menu-items")
     ui(ctx, "menu-list", "MenuList")
-    const c = inOverlay && ctx.syncOverlay ? " onClose={overlay.close}" : ""
-    return `<MenuList subMode="${pair.content.menuSubMode ?? "drilldown"}"${d}${c}>{menuItems}</MenuList>`
+    if (inOverlay && ctx.syncOverlay) return "<MenuList {...menu.list} />"
+    if (inOverlay) ctx.helpers.add("local-picker")
+    const c = inOverlay ? " onClose={() => setOpenedAt(null)}" : ""
+    return `<MenuList subMode="${pair.content.menuSubMode ?? "drilldown"}"${c}>{menuItems}</MenuList>`
   }
   ctx.helpers.add("nav-items")
   ui(ctx, "nav-list", "NavList")
-  const n = inOverlay && ctx.syncOverlay ? " onNavigate={overlay.close}" : ""
-  return `<NavList mode="${pair.content.navMode ?? "drilldown"}"${d}${n}>{navItems}</NavList>`
+  if (inOverlay && ctx.syncOverlay) return "<NavList {...nav.list} />"
+  if (inOverlay) ctx.helpers.add("local-picker")
+  const n = inOverlay ? " onNavigate={() => setOpenedAt(null)}" : ""
+  return `<NavList mode="${pair.content.navMode ?? "drilldown"}"${n}>{navItems}</NavList>`
 }
 
 function renderInlineContentLines(
@@ -1136,7 +1140,13 @@ function renderOverlayShellLines(
             : {}),
         }
       : baseDesc
-  const bindDrill = pairUsesDrilldown(pair) && cid !== "hover-card"
+  const session =
+    content.id === "nav-list"
+      ? "nav"
+      : content.id === "menu-list"
+        ? "menu"
+        : "overlay"
+  const bindDrill = content.id === "drilldown" && cid !== "hover-card"
   if (bindDrill) ctx.helpers.add("drilldown-hook")
 
   const rootS = bindDrill
@@ -1144,12 +1154,12 @@ function renderOverlayShellLines(
       ? " {...drilldown.bindOverlay(overlay.root)}"
       : " {...drilldown.bindOverlay({})}"
     : ctx.syncOverlay
-      ? " {...overlay.root}"
-      : CONTENT_STATE_KEY[content.id]
+      ? ` {...${session}.root}`
+      : session !== "overlay" || CONTENT_STATE_KEY[content.id]
         ? " {...localPicker}"
         : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
-  const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
+  const contS = ctx.syncOverlay ? ` {...${session}.content}` : ""
 
   let shell: string[]
 
@@ -1343,7 +1353,7 @@ function renderPairLines(
       ui(ctx, "button", "Button")
       return splitBlock(`<DropdownMenu${rootS}${modal}>
   <DropdownMenuTrigger${trigS} render={<Button variant="outline" />}>Document actions</DropdownMenuTrigger>
-  <DropdownMenuContent${contS} align="start" className="w-56">{menuItems}</DropdownMenuContent>
+  <DropdownMenuContent${ctx.syncOverlay ? " {...menu.nativeContent}" : ""} align="start" className="w-56">{${ctx.syncOverlay ? "menu.nativeItems" : "menuItems"}}</DropdownMenuContent>
 </DropdownMenu>`)
     }
 
@@ -1358,17 +1368,24 @@ function renderPairLines(
 </ContextMenu>`)
 
     case "menubar":
+      ctx.helpers.add("secondary-menus")
       ctx.helpers.add("menu-items")
       uiP(ctx, "menubar", "Menubar", ". Content Menu Trigger")
       return splitBlock(`<Menubar>
   <MenubarMenu><MenubarTrigger>File</MenubarTrigger><MenubarContent>{menuItems}</MenubarContent></MenubarMenu>
-  <MenubarMenu><MenubarTrigger>Edit</MenubarTrigger><MenubarContent><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></MenubarContent></MenubarMenu>
-  <MenubarMenu><MenubarTrigger>View</MenubarTrigger><MenubarContent><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></MenubarContent></MenubarMenu>
+  <MenubarMenu><MenubarTrigger>Edit</MenubarTrigger><MenubarContent>{editItems}</MenubarContent></MenubarMenu>
+  <MenubarMenu><MenubarTrigger>View</MenubarTrigger><MenubarContent>{viewItems}</MenubarContent></MenubarMenu>
 </Menubar>`)
 
     case "navigation-menu":
       ctx.helpers.add("nav-items")
       uiP(ctx, "navigation-menu", "NavigationMenu", ". List")
+      if (ctx.syncOverlay)
+        return splitBlock(`nav.native && (
+  <NavigationMenu {...nav.native} aria-label="Workspace navigation">
+    <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
+  </NavigationMenu>
+)`)
       return splitBlock(`<NavigationMenu aria-label="Workspace navigation">
   <NavigationMenuList>{navItems}</NavigationMenuList>
 </NavigationMenu>`)
@@ -1408,6 +1425,20 @@ function renderPairLines(
       return _exhaustive
     }
   }
+}
+
+function listMode(ctx: CodegenContext, key: "navMode" | "menuSubMode") {
+  const values = ctx.tiers.map(
+    (tier) =>
+      [
+        tier.breakpoint,
+        tier.effectivePair?.content[key] ?? "drilldown",
+      ] as const,
+  )
+  const first = values[0]?.[1]
+  if (values.every(([, value]) => value === first)) return JSON.stringify(first)
+  ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
+  return `useBreakpointValue(${JSON.stringify(Object.fromEntries(values))} as const)`
 }
 
 function buildDeclarations(ctx: CodegenContext): string[] {
@@ -1574,46 +1605,42 @@ ${discard}
       ctx,
       "menu-list",
       "Menu",
-      "CheckboxItem Group Item Label RadioGroup RadioItem Separator Sub SubContent SubTrigger",
+      "CheckboxItem Group Item Label RadioGroup RadioItem Separator Shortcut Sub SubContent SubTrigger",
     )
-    out.push(`  const [pinned, setPinned] = useState(true)
+    out.push(`  const [lastAction, setLastAction] = useState("None")
+  const [showGrid, setShowGrid] = useState(true)
   const [density, setDensity] = useState("comfortable")
-  const menuItems = (
-    <>
-      <MenuGroup>
-        <MenuLabel>Document</MenuLabel>
-        <MenuItem>Rename</MenuItem>
-        <MenuSub id="share" label="Share">
-          <MenuSubTrigger>Share</MenuSubTrigger>
-          <MenuSubContent>
-            <MenuItem>Copy link</MenuItem>
-            <MenuItem>Export PDF</MenuItem>
-          </MenuSubContent>
-        </MenuSub>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuCheckboxItem checked={pinned} onCheckedChange={setPinned}>Pin to sidebar</MenuCheckboxItem>
-      <MenuRadioGroup value={density} onValueChange={(value) => { if (typeof value === "string") setDensity(value) }}>
-        <MenuRadioItem value="compact">Compact</MenuRadioItem>
-        <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
-      </MenuRadioGroup>
-    </>
-  )`)
+  const menuItems = documentItems(showGrid, setShowGrid, density, setDensity, setLastAction)
+  const menuStatus = <p role="status" className="text-sm">Last: {lastAction} · {density}{showGrid ? " · grid" : ""}</p>`)
+    if (has("secondary-menus")) {
+      out.push(`  const commands = (labels:string[]) => labels.map(label => (
+    <MenuItem key={label} onClick={() => setLastAction(label)}>{label}</MenuItem>
+  ))
+  const editItems = commands(["Undo", "Redo"])
+  const viewItems = commands(["Zoom in", "Reset zoom"])`)
+    }
+    if (ctx.syncOverlay) {
+      ui(ctx, "menu-list", "useMenuListSession")
+      out.push(
+        `  const menu = useMenuListSession(overlay, menuItems, ${listMode(ctx, "menuSubMode")})`,
+      )
+    }
   }
 
   if (has("nav-items")) {
     ctx.imports.add("react", "useState")
-    ui(ctx, "nav-list", "NavLink NavSection")
-    out.push(`  const [activePath, setActivePath] = useState("#analytics")
-  const navItems = (
-    <>
-      <NavSection value="products" title="Products">
-        <NavLink href="#analytics" active={activePath === "#analytics"} onClick={() => setActivePath("#analytics")}>Analytics</NavLink>
-        <NavLink href="#sdk" active={activePath === "#sdk"} onClick={() => setActivePath("#sdk")}>React SDK</NavLink>
-      </NavSection>
-      <NavLink href="#pricing" active={activePath === "#pricing"} onClick={() => setActivePath("#pricing")}>Pricing</NavLink>
-    </>
-  )`)
+    ui(ctx, "nav-list", "isNavLinkActivation NavLink NavSection")
+    out.push(
+      '  const [activePath, setActivePath] = useState("#analytics")',
+      "  const navItems = navigationItems(activePath, setActivePath)",
+    )
+    if (ctx.syncOverlay) {
+      ui(ctx, "nav-list", "useNavListSession")
+      const mode = listMode(ctx, "navMode")
+      out.push(
+        `  const nav = useNavListSession(overlay, navItems, { entry: "menu", mode: ${mode} })`,
+      )
+    }
   }
 
   if (has("drilldown-body")) {
@@ -1782,6 +1809,7 @@ export function generateStudioRecipe(
 
   const ctx: CodegenContext = {
     sharedRange,
+    tiers: transitionTiers,
     localTiers: JSON.stringify(
       Object.fromEntries(
         transitionTiers.map((tier) => [
@@ -1848,7 +1876,16 @@ export function generateStudioRecipe(
         tier.effectivePair === null
           ? ["null"]
           : renderPairLines(tier.effectivePair, ctx)
-      propLines.push(formatBranchProp(tier.breakpoint, lines))
+      const branch =
+        tier.effectivePair?.content.id === "menu-list"
+          ? [
+              '<div className="flex flex-col items-center gap-2">',
+              ...indent(lines, "  "),
+              "  {menuStatus}",
+              "</div>",
+            ]
+          : lines
+      propLines.push(formatBranchProp(tier.breakpoint, branch))
     }
     bodyLines =
       propLines.length === 0
@@ -1871,7 +1908,7 @@ export function generateStudioRecipe(
       "    <form onSubmit={event => event.preventDefault()}>",
       '      <TimeRangePicker value={timeRange} onValueChange={setTimeRange} startName="start" endName="end" min="08:00" max="18:00" minuteStep={30}',
       "        open={overlay.open} onOpenChange={next => { if (!next) overlay.close() }} commitMode={overlay.commitMode}>",
-      ...indent(bodyLines, "    "),
+      ...indent(bodyLines.flatMap(splitBlock), "    "),
       "      </TimeRangePicker>",
       "    </form>",
     ]
@@ -1884,6 +1921,16 @@ export function generateStudioRecipe(
     ctx.helpers.has(id) ? [line] : [],
   )
 
+  // Copy the same standalone JSX functions that the preview calls.
+  for (const [helper, source] of [
+    ["menu-items", menuSource],
+    ["nav-items", navigationSource],
+  ] as const) {
+    if (!ctx.helpers.has(helper)) continue
+    const declaration = source.split(/^export function /m)[1]
+    if (!declaration) throw new Error(`Missing ${helper} declaration`)
+    moduleDecls.push("function " + declaration.trimEnd())
+  }
   const code = [
     '"use client"',
     "",

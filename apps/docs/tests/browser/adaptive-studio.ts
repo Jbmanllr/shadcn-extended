@@ -216,11 +216,27 @@ async function checkMenuTarget(
       ),
     )
     .toBe(true)
+  await expect.poll(() => undo.evaluate(centerReachable)).toBe(true)
   await undo.press("Escape")
   await dialog.waitFor({ state: "hidden" })
-  await expect
-    .poll(() => edit.evaluate((el) => el === el.ownerDocument.activeElement))
-    .toBe(true)
+  await expect.poll(() => edit.evaluate(isFocused)).toBe(true)
+  await resize(false)
+  const file = scope.getByRole("menuitem", { name: "File", exact: true })
+  await file.click()
+  const comfortable = scope.getByRole("menuitemradio", { name: "Comfortable" })
+  const compact = scope.getByRole("menuitemradio", { name: "Compact" })
+  await comfortable.press("ArrowUp")
+  await expect.poll(() => compact.evaluate(isFocused)).toBe(true)
+  await compact.press("Enter")
+  await expect.poll(() => compact.getAttribute("aria-checked")).toBe("true")
+  await compact.press("Escape")
+  await edit.click()
+  await undo.click()
+  await scope.getByText(/^Last: Undo · compact/).waitFor()
+  const view = scope.getByRole("menuitem", { name: "View", exact: true })
+  await view.click()
+  await scope.getByRole("menuitem", { name: "Zoom in" }).click()
+  await scope.getByText(/^Last: Zoom in · compact/).waitFor()
 }
 
 export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
@@ -237,20 +253,21 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
         hidden ? "Hidden (null)" : "Dialog",
       )
       const example = await copyExample(page)
+      await example.addStyleTag({ content: await previewStyles(frame) })
       await checkMenuTarget(example, hidden, (wide) =>
         example.setViewportSize({ width: wide ? 1100 : 800, height: 844 }),
       )
       await example.close()
       await page.bringToFront()
-      await checkMenuTarget(frame, hidden, (wide) =>
-        preview
-          .locator(
-            wide
-              ? '[data-breakpoint-preset="lg"]'
-              : '[data-breakpoint-preset="md"]',
+      await checkMenuTarget(frame, hidden, async (wide) => {
+        const width = wide ? 1100 : 800
+        await preview.getByRole("spinbutton").fill(String(width))
+        await expect
+          .poll(() =>
+            preview.locator('[data-slot="preview-telemetry"]').innerText(),
           )
-          .click(),
-      )
+          .toContain(width + " px")
+      })
     }
     session.assertZeroErrors("Studio Menubar")
   } finally {
@@ -1013,4 +1030,191 @@ export async function checkStudioRange(browser: Browser, baseUrl: string) {
   } finally {
     await session.close()
   }
+}
+
+async function exerciseNavigation(
+  scope: FrameLocator | Page,
+  resize: (width: number) => Promise<void>,
+  sync: boolean,
+) {
+  const button = (name: RegExp) => scope.getByRole("button", { name })
+  const products = button(/^Products/)
+  const trigger = button(/^Navigation/)
+  const sdk = scope.getByRole("link", { name: "React SDK" })
+  const dialog = scope.getByRole("dialog")
+  await resize(800)
+  await products.hover()
+  await sdk.waitFor()
+  await resize(390)
+  await trigger.waitFor()
+  expect(await dialog.count()).toBe(0)
+  await trigger.click()
+  await products.click()
+  await button(/^Developer SDKs/).click()
+  await sdk.focus()
+  await resize(800)
+  await products.waitFor()
+  if (!sync) {
+    await sdk.waitFor({ state: "hidden" })
+    await resize(390)
+    await trigger.waitFor()
+    expect(await dialog.count()).toBe(0)
+    await trigger.click()
+    await products.waitFor()
+    expect(await sdk.count()).toBe(0)
+    return
+  }
+  await expect.poll(() => products.getAttribute("aria-expanded")).toBe("true")
+  await expect
+    .poll(() => sdk.evaluate((el) => el.ownerDocument.activeElement === el))
+    .toBe(true)
+  await resize(390)
+  await dialog.waitFor()
+  await expect
+    .poll(() => sdk.evaluate((el) => el.ownerDocument.activeElement === el))
+    .toBe(true)
+  await sdk.click()
+  await dialog.waitFor({ state: "hidden" })
+  await resize(800)
+  await products.press("ArrowDown")
+  await expect.poll(() => sdk.getAttribute("aria-current")).toBe("page")
+  await expect
+    .poll(() =>
+      scope
+        .getByRole("link", { name: "Analytics" })
+        .getAttribute("aria-current"),
+    )
+    .toBeNull()
+  await sdk.press("Escape")
+}
+
+async function studioListVersions(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+  run: (
+    scope: FrameLocator | Page,
+    resize: (width: number) => Promise<void>,
+    sync: boolean,
+  ) => Promise<void>,
+) {
+  const { session, page, frame, preview } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=" + preset,
+  )
+  try {
+    for (const sync of [true, false]) {
+      if (!sync)
+        await page.getByRole("switch", { name: /Sync overlay/ }).click()
+      const example = await copyExample(page)
+      await example.addStyleTag({ content: await previewStyles(frame) })
+      await run(
+        example,
+        (width) => example.setViewportSize({ width, height: 600 }),
+        sync,
+      )
+      await example.close()
+      await page.bringToFront()
+      await run(
+        frame,
+        async (width) => {
+          await preview.getByRole("spinbutton").fill(String(width))
+          await expect
+            .poll(() =>
+              preview.locator('[data-slot="preview-telemetry"]').innerText(),
+            )
+            .toContain(width + " px")
+        },
+        sync,
+      )
+    }
+    session.assertZeroErrors(preset)
+  } finally {
+    await session.close()
+  }
+}
+
+export function checkStudioNavigation(browser: Browser, baseUrl: string) {
+  return studioListVersions(
+    browser,
+    baseUrl,
+    "nav-list-navigation",
+    exerciseNavigation,
+  )
+}
+
+async function exerciseMenu(
+  scope: FrameLocator | Page,
+  resize: (width: number) => Promise<void>,
+  sync: boolean,
+) {
+  const trigger = scope.getByRole("button", { name: /^Document actions/ })
+  const item = (name: string) =>
+    scope.getByRole("menuitem", { name, exact: true })
+  const markdown = item("Export Markdown")
+  await resize(390)
+  await trigger.click()
+  await item("Share").press("ArrowRight")
+  await item("Export").press("ArrowRight")
+  await item("Export PDF").press("ArrowDown")
+  await expect.poll(() => markdown.evaluate(isFocused)).toBe(true)
+  await resize(800)
+  await scope.getByRole("dialog").waitFor({ state: "hidden" })
+  if (!sync) {
+    await markdown.waitFor({ state: "hidden" })
+    await trigger.click()
+    await item("Share").waitFor()
+    expect(await markdown.count()).toBe(0)
+    await item("Share").press("Escape")
+    await resize(390)
+    await trigger.click()
+    await item("Share").waitFor()
+    expect(await markdown.count()).toBe(0)
+    return
+  }
+  await expect.poll(() => markdown.evaluate(isFocused)).toBe(true)
+  await expect.poll(() => markdown.evaluate(centerReachable)).toBe(true)
+  await markdown.press("Enter")
+  await expect.poll(() => trigger.evaluate(isFocused)).toBe(true)
+  await scope.getByText(/^Last: Export Markdown/).waitFor()
+  await resize(390)
+  await trigger.click()
+  await item("Share").waitFor()
+  const rename = scope.getByRole("menuitem", { name: /^Rename/ })
+  await rename.evaluate((el) =>
+    el.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    }),
+  )
+  await rename.click()
+  await rename.waitFor()
+  await resize(800)
+  await rename.waitFor()
+  await rename.click()
+  await scope.getByText(/^Last: Rename/).waitFor()
+}
+
+function centerReachable(el: Element) {
+  const { x, y, width, height } = el.getBoundingClientRect()
+  return (
+    width > 0 &&
+    height > 0 &&
+    el.contains(
+      el.ownerDocument.elementFromPoint(x + width / 2, y + height / 2),
+    )
+  )
+}
+
+function isFocused(el: Element) {
+  return el.ownerDocument.activeElement === el
+}
+
+export function checkStudioMenu(browser: Browser, baseUrl: string) {
+  return studioListVersions(
+    browser,
+    baseUrl,
+    "menu-list-dropdown",
+    exerciseMenu,
+  )
 }

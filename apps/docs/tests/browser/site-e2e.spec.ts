@@ -13,6 +13,8 @@ import {
   checkStudioOpening,
   checkStudioPointer,
   checkStudioRange,
+  checkStudioNavigation,
+  checkStudioMenu,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { recipeJourneys } from "./recipes"
@@ -95,6 +97,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
     await checkStudioSelect(browser, baseUrl)
+  })
+
+  it("Adaptive Studio preserves deliberate navigation and discards hover", async () => {
+    await checkStudioNavigation(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
+    await checkStudioMenu(browser, baseUrl)
   })
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
