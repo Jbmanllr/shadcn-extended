@@ -69,38 +69,6 @@ import {
   type BuilderContentId,
 } from "./adaptive-builder-model"
 
-export interface SampleProject {
-  readonly id: string
-  readonly name: string
-  readonly owner: string
-  readonly status: "Active" | "Review" | "Queued"
-  readonly updated: string
-}
-
-export const SAMPLE_PROJECTS: readonly SampleProject[] = [
-  {
-    id: "systheme-core",
-    name: "Systheme Core",
-    owner: "Clara Moreau",
-    status: "Active",
-    updated: "2m ago",
-  },
-  {
-    id: "docs-studio",
-    name: "Docs Studio",
-    owner: "Nadia Benali",
-    status: "Review",
-    updated: "18m ago",
-  },
-  {
-    id: "picker-engine",
-    name: "Temporal Pickers",
-    owner: "Liam Chen",
-    status: "Queued",
-    updated: "1h ago",
-  },
-] as const
-
 export interface CommandActionItem {
   readonly value: string
   readonly label: string

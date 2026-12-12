@@ -736,7 +736,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(layoutCode).not.toContain("useAdaptiveSelection")
     expect(layoutCode).not.toContain("useStagedValue")
     expect(namespaceCommand(layoutPreset.config)).toBe(
-      "pnpm dlx shadcn@latest add @systheme/adaptive card badge",
+      "pnpm dlx shadcn@latest add @systheme/adaptive card badge button table",
     )
 
     // Accordion -> Tabs (useAdaptiveSelection, 0 B overlay hook)

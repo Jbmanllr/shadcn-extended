@@ -174,6 +174,28 @@ function updateTierContent(
   }
 }
 
+function AxisLabel({
+  label,
+  axis,
+}: {
+  readonly label: string
+  readonly axis:
+    ResolvedBuilderTier["container"] | ResolvedBuilderTier["content"]
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-1">
+      <span className="text-sm font-medium">{label}</span>
+      <span className="text-xs text-foreground/75">
+        {axis.isExplicit
+          ? axis.sourceBreakpoint === "base"
+            ? "Base value"
+            : `Override at ${axis.sourceBreakpoint}`
+          : `Inherited from ${axis.sourceBreakpoint}`}
+      </span>
+    </div>
+  )
+}
+
 interface ReconcileNoticeState {
   readonly message: string
   readonly previousConfig: AdaptiveBuilderConfig
@@ -216,9 +238,7 @@ function ContainerAxisCell({
       ? BUILDER_CONTAINER_BY_ID[lowerTier.container.value.id].shortLabel
       : containerMeta.shortLabel
 
-  const triggerText = isExplicit
-    ? containerMeta.shortLabel
-    : `↳ ${sourceBreakpoint} (${containerMeta.shortLabel})`
+  const triggerText = containerMeta.shortLabel
 
   const triggerAriaLabel = isExplicit
     ? `Container at ${bp}: ${containerMeta.label}`
@@ -233,7 +253,7 @@ function ContainerAxisCell({
       className={cn(
         "min-w-0 **:data-popup-open:bg-accent **:data-popup-open:text-accent-foreground",
         !isExplicit &&
-          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20 **:data-[inherited]:text-muted-foreground",
+          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
       )}
     >
       <ButtonGroup
@@ -254,14 +274,7 @@ function ContainerAxisCell({
             className="min-w-0 flex-1"
           >
             <SelectValue>
-              <span
-                className={cn(
-                  "truncate",
-                  !isExplicit && "font-mono text-xs text-muted-foreground",
-                )}
-              >
-                {triggerText}
-              </span>
+              <span className="truncate">{triggerText}</span>
             </SelectValue>
           </SelectTrigger>
           <SelectContent
@@ -271,9 +284,11 @@ function ContainerAxisCell({
           >
             {bp !== "base" ? (
               <>
-                <SelectItem value={INHERIT_VALUE}>
-                  ↳ Inherit from {lowerSourceBp} ({lowerLabel})
-                </SelectItem>
+                <SelectGroup>
+                  <SelectItem value={INHERIT_VALUE}>
+                    ↳ Inherit from {lowerSourceBp} ({lowerLabel})
+                  </SelectItem>
+                </SelectGroup>
                 <SelectSeparator />
               </>
             ) : null}
@@ -307,7 +322,7 @@ function ContainerAxisCell({
               <>
                 <SelectSeparator />
                 <SelectGroup>
-                  <SelectLabel>Switches content…</SelectLabel>
+                  <SelectLabel>Requires different Content</SelectLabel>
                   {grouped.switchesContent.map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.label} ·{" "}
@@ -400,11 +415,7 @@ function ContentAxisCell({
       ? BUILDER_CONTENT_BY_ID[lowerTier.content.value.id].shortLabel
       : contentMeta.shortLabel
 
-  const triggerText = isHidden
-    ? "— hidden"
-    : isExplicit
-      ? contentMeta.shortLabel
-      : `↳ ${sourceBreakpoint} (${contentMeta.shortLabel})`
+  const triggerText = contentMeta.shortLabel
 
   const triggerAriaLabel = isHidden
     ? `Content at ${bp}: Container is Hidden at this breakpoint (cascade resolves to ${contentMeta.label})`
@@ -422,9 +433,8 @@ function ContentAxisCell({
     <div
       className={cn(
         "min-w-0 **:data-popup-open:bg-accent **:data-popup-open:text-accent-foreground",
-        isHidden && "opacity-50",
-        (!isExplicit || isHidden) &&
-          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20 **:data-[inherited]:text-muted-foreground",
+        !isExplicit &&
+          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
       )}
     >
       <ButtonGroup aria-label={`Content controls at ${bp}`} className="w-full">
@@ -438,19 +448,11 @@ function ContentAxisCell({
             size="sm"
             aria-label={triggerAriaLabel}
             title={triggerTitle}
-            data-inherited={!isExplicit || isHidden ? "" : undefined}
+            data-inherited={!isExplicit ? "" : undefined}
             className="min-w-0 flex-1"
           >
             <SelectValue>
-              <span
-                className={cn(
-                  "truncate",
-                  (!isExplicit || isHidden) &&
-                    "font-mono text-xs text-muted-foreground",
-                )}
-              >
-                {triggerText}
-              </span>
+              <span className="truncate">{triggerText}</span>
             </SelectValue>
           </SelectTrigger>
           <SelectContent
@@ -460,9 +462,11 @@ function ContentAxisCell({
           >
             {bp !== "base" ? (
               <>
-                <SelectItem value={INHERIT_VALUE}>
-                  ↳ Inherit from {lowerSourceBp} ({lowerLabel})
-                </SelectItem>
+                <SelectGroup>
+                  <SelectItem value={INHERIT_VALUE}>
+                    ↳ Inherit from {lowerSourceBp} ({lowerLabel})
+                  </SelectItem>
+                </SelectGroup>
                 <SelectSeparator />
               </>
             ) : null}
@@ -540,6 +544,10 @@ export function AdaptiveBuilderPlayground({
   const [config, setConfig] = useState(preset.config)
   const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
+  const [pinnedBreakpoint, setPinnedBreakpoint] = useState<Breakpoint | null>(
+    null,
+  )
+  const editedBreakpoint = pinnedBreakpoint ?? liveBreakpoint
   const [copiedTarget, setCopiedTarget] = useState<"code" | "cli" | null>(null)
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
@@ -664,6 +672,7 @@ export function AdaptiveBuilderPlayground({
   }
 
   const handleOverlaySyncChange = (checked: boolean) => {
+    setReconcileNotice(null)
     setConfig((prev) => ({
       ...prev,
       includeOverlaySync: checked,
@@ -676,6 +685,7 @@ export function AdaptiveBuilderPlayground({
       ...next.config,
       sessionNonce: (prev.sessionNonce ?? 0) + 1,
     }))
+    setPinnedBreakpoint(null)
     setPreset(next)
     setShowFallback(false)
     setReconcileNotice(null)
@@ -707,7 +717,7 @@ export function AdaptiveBuilderPlayground({
     return (
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium">Container</span>
+          <AxisLabel label="Container" axis={tier.container} />
           <ContainerAxisCell
             bp={bp}
             tier={tier}
@@ -722,7 +732,12 @@ export function AdaptiveBuilderPlayground({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium">Content</span>
+          <AxisLabel label="Content" axis={tier.content} />
+          {tier.effectivePair === null && (
+            <p className="text-xs text-foreground/75">
+              Hidden here. Wider Breakpoints can still inherit this Content.
+            </p>
+          )}
           <ContentAxisCell
             bp={bp}
             tier={tier}
@@ -872,7 +887,10 @@ export function AdaptiveBuilderPlayground({
             </SelectContent>
           </Select>
           <p className="max-w-prose text-sm text-foreground/75">
-            {preset.summary}
+            {config.tiers === preset.config.tiers &&
+            config.includeOverlaySync === preset.config.includeOverlaySync
+              ? preset.summary
+              : "Custom settings. Reset restores this starting recipe."}
           </p>
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
@@ -894,10 +912,82 @@ export function AdaptiveBuilderPlayground({
             aria-label="Inspector"
             className="flex min-w-0 flex-col gap-4"
           >
-            <h2 className="text-base font-semibold">
-              Editing {liveBreakpoint}
-            </h2>
-            {renderTier(liveBreakpoint)}
+            <div className="flex flex-col gap-2">
+              <h2 className="text-base font-semibold">
+                Editing {editedBreakpoint}
+              </h2>
+              <Select
+                value={pinnedBreakpoint ?? "preview"}
+                onValueChange={(id) => {
+                  if (id === "preview") setPinnedBreakpoint(null)
+                  else {
+                    const bp = BUILDER_BREAKPOINTS.find((value) => value === id)
+                    if (bp) setPinnedBreakpoint(bp)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label={`Edit Breakpoint, ${pinnedBreakpoint ?? "follow preview"}`}
+                  className="w-full"
+                >
+                  <SelectValue>
+                    {pinnedBreakpoint
+                      ? `${editedBreakpoint} · ${BREAKPOINT_MIN_WIDTH_PX[editedBreakpoint]} px and up`
+                      : "Follow preview"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    <SelectItem value="preview">Follow preview</SelectItem>
+                    {BUILDER_BREAKPOINTS.map((bp) => (
+                      <SelectItem key={bp} value={bp}>
+                        {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]} px and up
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {editedBreakpoint !== liveBreakpoint && (
+                <p className="text-sm text-foreground/75">
+                  Previewing {liveBreakpoint}
+                </p>
+              )}
+            </div>
+            {renderTier(editedBreakpoint)}
+            {reconcileNotice !== null ? (
+              <Alert
+                data-testid="adaptive-builder-reconcile-banner"
+                className="mb-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 text-xs">
+                    {reconcileNotice.message}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={handleUndoReconcile}
+                    >
+                      Undo
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Dismiss adjustment notice"
+                      onClick={() => {
+                        setReconcileNotice(null)
+                      }}
+                    >
+                      <XIcon aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </Alert>
+            ) : null}
+
             {hasOverlay && (
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
@@ -939,40 +1029,6 @@ export function AdaptiveBuilderPlayground({
             </details>
           </section>
         </div>
-        {reconcileNotice !== null ? (
-          <Alert
-            data-testid="adaptive-builder-reconcile-banner"
-            className="mb-2"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 flex-1 text-xs">
-                {reconcileNotice.message}
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={handleUndoReconcile}
-                >
-                  Undo
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Dismiss adjustment notice"
-                  onClick={() => {
-                    setReconcileNotice(null)
-                  }}
-                >
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          </Alert>
-        ) : null}
-
         <details className="border-t pt-4">
           <summary className="cursor-pointer text-sm font-medium">
             Compare all Breakpoints

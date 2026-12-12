@@ -2,6 +2,8 @@ import { chromium, webkit, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
+  checkStudioCascade,
+  checkStudioLayouts,
   checkStudioEntry,
   checkStudioForm,
   checkStudioSelect,
@@ -49,6 +51,14 @@ afterAll(async () => {
 recipeJourneys(() => browser)
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
+  it("Adaptive Studio distinguishes Hidden, inheritance and automatic adjustments", async () => {
+    await checkStudioCascade(browser, baseUrl)
+  })
+
+  it("Adaptive Studio preserves layout selections in the copy and preview", async () => {
+    await checkStudioLayouts(browser, baseUrl)
+  })
+
   it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
     await checkStudioEntry(browser, baseUrl)
   })

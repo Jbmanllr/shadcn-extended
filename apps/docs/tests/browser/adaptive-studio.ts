@@ -408,3 +408,124 @@ export async function checkStudioEntry(browser: Browser, baseUrl: string) {
     }
   }
 }
+
+export async function checkStudioCascade(browser: Browser, baseUrl: string) {
+  const { session, page, frame, preview } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=accordion-tabs",
+  )
+  try {
+    await preview.locator('[data-breakpoint-preset="sm"]').click()
+    const inspector = page.getByRole("region", { name: "Inspector" })
+    const target = inspector.getByRole("combobox", { name: /Edit Breakpoint/ })
+    await target.click()
+    await page.getByRole("option", { name: /^md / }).click()
+    await inspector.getByText("Previewing sm").waitFor()
+    await inspector.getByText("Inherited from base").waitFor()
+    await inspector.getByText("Override at md").waitFor()
+    const setContainer = async (name: RegExp) => {
+      await inspector.getByRole("combobox", { name: /Container at md/ }).click()
+      await page.getByRole("option", { name }).click()
+    }
+    await setContainer(/^DropdownMenu/)
+    await inspector
+      .getByRole("alert")
+      .filter({ hasText: /cannot display Tabs/ })
+      .waitFor()
+    await inspector.getByRole("button", { name: "Undo" }).click()
+    await inspector
+      .getByRole("combobox", { name: /Content at md: Tabs/ })
+      .waitFor()
+    await setContainer(/^Hidden/)
+    await frame.getByRole("button", { name: "Overview" }).waitFor()
+    await preview.locator('[data-breakpoint-preset="md"]').click()
+    await frame.getByText(/Hidden at md/).waitFor()
+    const hidden = await copyExample(page)
+    await hidden.setViewportSize({ width: 800, height: 844 })
+    await hidden.getByRole("tab").first().waitFor({ state: "detached" })
+    await hidden.setViewportSize({ width: 640, height: 844 })
+    await hidden.getByRole("button", { name: "Overview" }).waitFor()
+    await hidden.setViewportSize({ width: 800, height: 844 })
+    await hidden
+      .getByRole("button", { name: "Overview" })
+      .waitFor({ state: "detached" })
+    expect(await hidden.getByRole("tab").count()).toBe(0)
+    await hidden.close()
+    await page.bringToFront()
+    await inspector
+      .getByRole("button", { name: /Clear Container override/ })
+      .click()
+    await inspector.getByText("Inherited from base").waitFor()
+    await frame.getByRole("tab", { name: "Overview" }).waitFor()
+    session.assertZeroErrors("Studio editing")
+  } finally {
+    await session.close()
+  }
+}
+
+export async function checkStudioLayouts(browser: Browser, baseUrl: string) {
+  const { session, page, frame, preview } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=accordion-tabs",
+  )
+  try {
+    for (const recipe of ["sections", "projects"]) {
+      if (recipe === "projects") {
+        await page.getByRole("combobox", { name: /Starting recipe/ }).click()
+        await page
+          .getByRole("option", { name: "Cards → Table → Split" })
+          .click()
+      }
+      const example = await copyExample(page)
+      for (const scope of [frame, example]) {
+        const resize = async (bp: "base" | "md") => {
+          if (scope === frame)
+            await preview.locator(`[data-breakpoint-preset="${bp}"]`).click()
+          else
+            await example.setViewportSize({
+              width: bp === "md" ? 800 : 390,
+              height: 844,
+            })
+        }
+        await resize("base")
+        if (recipe === "sections") {
+          const billing = scope.getByRole("button", { name: "Billing" })
+          await billing.click()
+          await resize("md")
+          await scope
+            .getByRole("tab", { name: "Billing", selected: true })
+            .waitFor()
+          await scope.getByRole("button", { name: "Next tab" }).click()
+          await resize("base")
+          await scope
+            .getByRole("button", { name: "Overview", expanded: true })
+            .waitFor()
+        } else {
+          await scope
+            .getByRole("button", { name: "Select Docs Studio", pressed: false })
+            .click()
+          await resize("md")
+          const table = scope.getByRole("table")
+          await table
+            .getByRole("button", { name: "Docs Studio", pressed: true })
+            .waitFor()
+          await table.getByRole("button", { name: "Temporal Pickers" }).click()
+          await resize("base")
+          await scope
+            .getByRole("button", {
+              name: "Selected Temporal Pickers",
+              pressed: true,
+            })
+            .waitFor()
+        }
+      }
+      await example.close()
+      await page.bringToFront()
+    }
+    session.assertZeroErrors("Studio layouts")
+  } finally {
+    await session.close()
+  }
+}

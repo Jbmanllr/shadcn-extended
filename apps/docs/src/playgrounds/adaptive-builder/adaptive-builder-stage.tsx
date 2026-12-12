@@ -1252,8 +1252,8 @@ function AdaptiveBuilderInnerStage({
       </div>
       {activePair === null ? (
         <div className="rounded-lg border border-dashed border-border px-4 py-3 text-center text-xs text-muted-foreground">
-          Renders <code className="font-mono text-foreground">null</code> at{" "}
-          <code className="font-mono text-foreground">{liveBreakpoint}</code>
+          Hidden at {liveBreakpoint}. Choose another Container to show this
+          Content.
         </div>
       ) : null}
       {stagedSummary && (
