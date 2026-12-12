@@ -16,11 +16,11 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
-  isNavLinkActivation,
   NavList,
   useNavListSession,
   type NavListMode,
 } from "@/components/ui/nav-list"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   NavbarBadge,
   NavbarIndicator,

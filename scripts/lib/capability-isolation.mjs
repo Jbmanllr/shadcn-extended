@@ -406,8 +406,28 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
+  "nav-entries": {
+    allowedTransitiveRegistryDeps: ["dom-utils", "navigation-menu"],
+    forbiddenTransitiveRegistryDeps: [
+      "accordion",
+      "drawer",
+      "sheet",
+      "drilldown",
+      "use-drilldown",
+      "nav-list",
+      "adaptive",
+      "use-adaptive-overlay",
+      "adaptive-handle",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "nav-list": {
     allowedTransitiveRegistryDeps: [
+      "dom-utils",
+      "nav-entries",
       "accordion",
       "button",
       "drawer",

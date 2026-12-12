@@ -52,11 +52,8 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import {
-  isNavLinkActivation,
-  NavLink,
-  NavSection,
-} from "@/components/ui/nav-list"
+import { NavLink, NavSection } from "@/components/ui/nav-list"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {

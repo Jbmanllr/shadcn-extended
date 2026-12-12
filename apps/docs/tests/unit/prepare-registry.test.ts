@@ -678,21 +678,21 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 15 extended across 5 categories, 13 hooks, 1 style, 71 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(15)
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 16 extended across 5 categories, 13 hooks, 1 style, 73 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(16)
     expect(CATALOG_STATS.hooks).toBe(13)
     expect(CATALOG_STATS.styles).toBe(1)
-    expect(CATALOG_STATS.totalItems).toBe(71)
+    expect(CATALOG_STATS.totalItems).toBe(73)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
-      navigation: 4,
+      navigation: 5,
       layout: 2,
       pickers: 5,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(15)
+    expect(CATALOG_COMPONENTS).toHaveLength(16)
     expect(CATALOG_HOOKS).toHaveLength(13)
-    expect(CATALOG_ITEMS).toHaveLength(71)
+    expect(CATALOG_ITEMS).toHaveLength(73)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(2)

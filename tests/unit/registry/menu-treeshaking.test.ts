@@ -303,6 +303,32 @@ const CVA_RE = /class-variance-authority\//
 const BASE_UI_INPUT_RE = /@base-ui\/react\/input\//
 
 describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate (T1)", () => {
+  it.each(["direct", "nested"])(
+    "installs no mobile runtime in the standalone %s navigation bundle",
+    async (variant) => {
+      const bundle = await bundleFixture(`
+      import { NavigationMenu, NavigationMenuList } from "@/components/ui/navigation-menu"
+      import { NavLink, NavSection } from "@/components/ui/nav-entries"
+      export function App() {
+        return <NavigationMenu><NavigationMenuList>
+          <NavLink href="/home">Home</NavLink>
+          ${variant === "nested" ? '<NavSection value="products" title="Products"><NavSection value="tools" title="Tools"><NavLink href="/sdk">SDK</NavLink></NavSection></NavSection>' : ""}
+        </NavigationMenuList></NavigationMenu>
+      }
+    `)
+      expect(bundle.exports).toContain("App")
+      expect(bundle.code).toContain("navigation-menu-link")
+      if (variant === "nested") expect(bundle.code).toContain("nav-section")
+      expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+      expect(
+        retainedPaths(
+          bundle,
+          /\/(?:accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
+        ),
+      ).toEqual([])
+    },
+  )
+
   it(
     "proves MenuList, NavList, and Drilldown stay literal 0 B Sheet, adaptive-handle, use-input-capability, and lucide-react on flat paths",
     { timeout: 25_000 },

@@ -437,7 +437,7 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
       "Production services, edge routing latency, and design-system builds are operating within nominal bounds.",
     Icon: LayoutDashboardIcon,
     metrics: [
-      { label: "Active primitives", value: "63 stock · 15 extended" },
+      { label: "Active primitives", value: "63 stock · 16 extended" },
       { label: "Visual styles", value: "Nova · Vega · Maia · Lyra · Mira" },
     ],
   },
@@ -730,7 +730,7 @@ export default function NavigationFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={4}
+        count={5}
         layout="stack"
         description="Adaptive Systheme navigation bars, rails, mega-menus, action bars, and scroll progress indicators."
       >
@@ -750,6 +750,10 @@ export default function NavigationFamilyPage() {
             name="action-bar"
             className="flex-col items-stretch"
           />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="nav-entries" fullWidth>
+          <ExtendedDemoCanvas name="nav-entries" />
         </FamilyShowcaseCard>
 
         <FamilyShowcaseCard slug="nav-list" fullWidth>

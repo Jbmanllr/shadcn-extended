@@ -1,10 +1,15 @@
 import { StrictMode, createRef, type Ref } from "react"
+import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { NavListDemo } from "../../../../registry/shadcn/examples/navigation/nav-list-demo"
 
+import {
+  NavLink as EntryLink,
+  NavSection as EntrySection,
+} from "@/components/ui/nav-entries"
 import { ByInput } from "@/components/ui/by-input"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
@@ -37,6 +42,73 @@ afterEach(async () => {
 
 const button = (name: string) => page.getByRole("button", { name, exact: true })
 const link = (name: string) => page.getByRole("link", { name, exact: true })
+
+// macOS WebKit's default traversal skips links unless Option is pressed.
+const tab =
+  navigator.userAgent.includes("Macintosh") &&
+  navigator.userAgent.includes("Version/")
+    ? "{Alt>}{Tab}{/Alt}"
+    : "{Tab}"
+
+it("navigates direct and nested stock entries by keyboard with real router links", async () => {
+  const home = createRef<HTMLAnchorElement>()
+  const sdk = createRef<HTMLAnchorElement>()
+  const select = vi.fn()
+  function Routes() {
+    const { pathname } = useLocation()
+    return (
+      <>
+        <NavigationMenu aria-label="Resources">
+          <NavigationMenuList>
+            <EntryLink
+              ref={home}
+              render={<Link to="/" />}
+              active={pathname === "/"}
+            >
+              <svg aria-hidden="true" data-testid="home-icon" />
+              Home
+            </EntryLink>
+            <EntrySection title="Products" value="products">
+              <EntrySection title="Tools" value="tools">
+                <EntryLink
+                  ref={sdk}
+                  render={(props) => <Link {...props} to="/sdk" />}
+                  onClick={select}
+                  active={pathname === "/sdk"}
+                >
+                  SDK
+                </EntryLink>
+              </EntrySection>
+            </EntrySection>
+          </NavigationMenuList>
+        </NavigationMenu>
+        <output>{pathname}</output>
+      </>
+    )
+  }
+  await render(
+    <MemoryRouter>
+      <Routes />
+    </MemoryRouter>,
+  )
+  expect(home.current).toBe(link("Home").element())
+  await expect.element(link("Home")).toHaveAttribute("aria-current", "page")
+  await expect.element(page.getByTestId("home-icon")).toBeVisible()
+  home.current!.focus()
+  await userEvent.keyboard("{ArrowRight}")
+  await expect.element(button("Products")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(link("SDK")).toBeVisible()
+  await userEvent.keyboard(tab)
+  await expect.element(link("SDK")).toHaveFocus()
+  expect(sdk.current).toBe(link("SDK").element())
+  await expect.element(link("SDK")).toHaveAttribute("href", "/sdk")
+  await userEvent.keyboard("{Enter}")
+  await expect.element(page.getByRole("status")).toHaveTextContent("/sdk")
+  expect(select).toHaveBeenCalledOnce()
+  await expect.element(link("Home")).not.toHaveAttribute("aria-current")
+  await expect.element(link("SDK")).not.toBeInTheDocument()
+})
 
 it("opens Products directly after accepting the native preview, leaving Pricing a direct link", async () => {
   await page.viewport(1200, 800)
@@ -427,12 +499,6 @@ it("keeps keyboard traversal and both router refs in an inline Nav List", async 
   expect(element.current).toBe(link("Account").element())
   expect(fn.current).toBe(link("Help").element())
   element.current!.focus()
-  // macOS WebKit's default traversal skips links unless Option is pressed.
-  const tab =
-    navigator.userAgent.includes("Macintosh") &&
-    navigator.userAgent.includes("Version/")
-      ? "{Alt>}{Tab}{/Alt}"
-      : "{Tab}"
   await userEvent.keyboard("{Enter}" + tab)
   expect(navigate).not.toHaveBeenCalled()
   await expect.element(link("Help")).toHaveFocus()

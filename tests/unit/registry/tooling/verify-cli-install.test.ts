@@ -989,6 +989,26 @@ describe("verify-cli-install helpers", () => {
       mode: "t2",
       registryObj,
     })
+    for (const alias of ["standard", "tilde"]) {
+      const fixture = fullT2.find(
+        (item) => item.name === `nav-entries-${alias}`,
+      )
+      expect(fixture?.requiredBasenames).toEqual([
+        "dom-utils.ts",
+        "nav-entries.tsx",
+        "navigation-menu.tsx",
+      ])
+      expect(fixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "accordion.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "nav-list.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+        ]),
+      )
+    }
     expect(fullT2.length).toBeGreaterThan(0)
 
     const fullMultiStyle = buildIsolatedCapabilityFixtures({
@@ -1060,6 +1080,8 @@ describe("verify-cli-install helpers", () => {
       "use-staged-value-tilde",
       "menu-list-standard",
       "menu-list-tilde",
+      "nav-entries-standard",
+      "nav-entries-tilde",
       "nav-list-standard",
       "nav-list-tilde",
     ])
