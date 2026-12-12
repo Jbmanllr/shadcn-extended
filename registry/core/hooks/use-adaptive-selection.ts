@@ -497,7 +497,9 @@ export function useAdaptiveSelection<
           commitSingleSelection(
             pickedPrimary,
             details,
-            latest.isControlled && latest.multiPolicy !== "preserve-on-return"
+            latest.isControlled &&
+              latest.multiPolicy === "single" &&
+              !Object.is(pickedPrimary, latest.resolvedSingle)
               ? undefined
               : reconciledAccordion,
           )

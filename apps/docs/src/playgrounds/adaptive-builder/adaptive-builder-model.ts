@@ -2,6 +2,11 @@ import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 import {
+  defaultStudioPreset,
+  studioPresetNames,
+  type StudioPresetId,
+} from "../../lib/studio-presets"
+import {
   BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
@@ -35,6 +40,11 @@ function capitalizeWord(value: string): string {
     : `${value[0]!.toUpperCase()}${value.slice(1)}`
 }
 
+// Only offer a plain layout once the current overlay session has withdrawn.
+export function isLayoutContainer(containerId: BuilderContainerId): boolean {
+  return containerId === "inline" || containerId === "action-bar"
+}
+
 export function isNativeMenuContainer(
   containerId: BuilderContainerId,
 ): boolean {
@@ -45,11 +55,14 @@ export function isNativeMenuContainer(
   )
 }
 
-function isNativeStagedTemporalContent(contentId: BuilderContentId): boolean {
+export function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
+  // A single range bound only exists in the picker. Its own Apply must validate it.
+  const id = pair.content.id
   return (
-    contentId === "time-picker" ||
-    contentId === "time-range-picker" ||
-    contentId === "date-time-picker"
+    pair.staged &&
+    (id === "time-range-picker" ||
+      (pair.usesNativePopup &&
+        (id === "time-picker" || id === "date-time-picker")))
   )
 }
 
@@ -435,6 +448,7 @@ type MutableTiers = {
 interface TierAdjustment {
   readonly bp: Breakpoint
   readonly containerId: BuilderContainerId
+  readonly previousContainer: BuilderContainerId
   readonly contentId: BuilderContentId
 }
 
@@ -479,27 +493,12 @@ function formatContainerAdjustments(
   verb: "Adjusted" | "Pinned",
 ): string | null {
   if (adjustments.length === 0) return null
-  const first = adjustments[0]!
-  if (adjustments.length === 1) {
-    return `${verb} ${first.bp} Container to ${BUILDER_CONTAINER_BY_ID[first.containerId].shortLabel} for ${BUILDER_CONTENT_BY_ID[first.contentId].shortLabel}`
-  }
-  if (
-    adjustments.every(
-      (item) =>
-        item.containerId === first.containerId &&
-        item.contentId === first.contentId,
-    )
-  ) {
-    const bps = adjustments.map((item) => item.bp).join(", ")
-    return `${verb} ${bps} Containers to ${BUILDER_CONTAINER_BY_ID[first.containerId].shortLabel} for ${BUILDER_CONTENT_BY_ID[first.contentId].shortLabel}`
-  }
-  const details = adjustments
+  return adjustments
     .map(
-      (item) =>
-        `${item.bp} → ${BUILDER_CONTAINER_BY_ID[item.containerId].shortLabel}`,
+      ({ bp, previousContainer, contentId, containerId }) =>
+        `${BUILDER_CONTAINER_BY_ID[previousContainer].label} cannot display ${BUILDER_CONTENT_BY_ID[contentId].shortLabel}. ${verb} the ${bp} Container to ${BUILDER_CONTAINER_BY_ID[containerId].shortLabel}.`,
     )
-    .join(", ")
-  return `${verb} Containers (${details})`
+    .join(" ")
 }
 
 function repairIncompatibleTiers(
@@ -523,6 +522,7 @@ function repairIncompatibleTiers(
       adjustments.push({
         bp,
         containerId: replacementId,
+        previousContainer: tier.container.value.id,
         contentId: tier.content.value.id,
       })
       current = { ...config, tiers }
@@ -555,7 +555,7 @@ export function reconcileContainerEdit(
       const inherited = resolveBuilderCascade({ ...config, tiers })[bp].content
         .value
       notices.push(
-        `Reset ${bp} Content to inherit ${BUILDER_CONTENT_BY_ID[inherited.id].shortLabel} for ${BUILDER_CONTAINER_BY_ID[cleared.container.value.id].shortLabel}`,
+        `${BUILDER_CONTAINER_BY_ID[cleared.container.value.id].label} cannot display ${BUILDER_CONTENT_BY_ID[cleared.content.value.id].shortLabel}. The ${bp} Content now inherits ${BUILDER_CONTENT_BY_ID[inherited.id].shortLabel}.`,
       )
     }
     const { config: repaired, adjustments } = repairIncompatibleTiers(
@@ -567,7 +567,7 @@ export function reconcileContainerEdit(
     if (pinNotice !== null) notices.push(pinNotice)
     return {
       config: repaired,
-      notice: notices.length > 0 ? notices.join(" · ") : null,
+      notice: notices.length > 0 ? notices.join(" ") : null,
     }
   }
 
@@ -584,9 +584,8 @@ export function reconcileContainerEdit(
       content: createDefaultContent(targetContentId, targetBp),
     })
     resolvedContentId = targetContentId
-    const prefix = targetBp === "base" ? "" : `${targetBp} `
     notices.push(
-      `Switched ${prefix}Content to ${BUILDER_CONTENT_BY_ID[targetContentId].shortLabel} for ${BUILDER_CONTAINER_BY_ID[nextContainerId].label}`,
+      `${BUILDER_CONTAINER_BY_ID[nextContainerId].label} cannot display ${BUILDER_CONTENT_BY_ID[currentTier.content.value.id].shortLabel}. Switched ${targetBp} Content to ${BUILDER_CONTENT_BY_ID[targetContentId].shortLabel}.`,
     )
   }
 
@@ -609,7 +608,7 @@ export function reconcileContainerEdit(
   if (repairNotice !== null) notices.push(repairNotice)
   return {
     config: repaired,
-    notice: notices.length > 0 ? notices.join(" · ") : null,
+    notice: notices.length > 0 ? notices.join(" ") : null,
   }
 }
 
@@ -664,10 +663,7 @@ export function pairUsesDrilldown(pair: EffectiveBuilderPair): boolean {
 }
 
 export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
-  return (
-    pair.staged &&
-    !(pair.usesNativePopup && isNativeStagedTemporalContent(pair.content.id))
-  )
+  return pair.staged && !pairUsesNativeStaging(pair)
 }
 
 function someResolvedPair(
@@ -867,84 +863,6 @@ export function resolvePersistentTriggerHost(
   return null
 }
 
-export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
-  const resolved = resolveBuilderCascade(config)
-  const pkgs = new Set<string>(["@systheme/adaptive"])
-  if (
-    config.includeOverlaySync &&
-    someResolvedPair(
-      resolved,
-      (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
-    )
-  ) {
-    pkgs.add("@systheme/use-adaptive-overlay")
-  }
-  const hasStockDialogOrSheet = someResolvedPair(
-    resolved,
-    (pair) => pair.container.id === "dialog" || pair.container.id === "sheet",
-  )
-  const hasTransitiveOverlayCss = someResolvedPair(
-    resolved,
-    (pair) =>
-      pair.container.id === "drawer-keyboard-shell" ||
-      pair.container.id === "alert-drawer",
-  )
-  const activeTransitionCount = BUILDER_BREAKPOINTS.filter(
-    (bp) => resolved[bp].isTransition && resolved[bp].effectivePair !== null,
-  ).length
-  if (
-    hasStockDialogOrSheet &&
-    activeTransitionCount > 1 &&
-    !hasTransitiveOverlayCss
-  ) {
-    pkgs.add("@systheme/adaptive-overlay-css")
-  }
-  if (someResolvedPair(resolved, pairUsesDrilldown)) {
-    pkgs.add("@systheme/use-drilldown")
-  }
-  if (someResolvedPair(resolved, pairUsesStagedValueHook)) {
-    pkgs.add("@systheme/use-staged-value")
-  }
-  if (
-    someResolvedPair(
-      resolved,
-      (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
-    )
-  ) {
-    pkgs.add("@systheme/use-adaptive-selection")
-  }
-  if (someResolvedPair(resolved, (pair) => pair.content.id === "breadcrumb")) {
-    pkgs.add("breadcrumb")
-    pkgs.add("@systheme/use-breadcrumb-collapse")
-  }
-
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const pair = resolved[bp].effectivePair
-    if (pair === null) continue
-    if (!pair.usesNativePopup) {
-      for (const pkg of BUILDER_CONTAINER_BY_ID[pair.container.id]
-        .installPackages) {
-        pkgs.add(pkg)
-      }
-    }
-    for (const pkg of BUILDER_CONTENT_BY_ID[pair.content.id].installPackages) {
-      pkgs.add(pkg)
-    }
-    if (
-      pair.container.id === "inline" &&
-      (pair.content.id === "form" || pair.content.id === "alert-confirm")
-    ) {
-      pkgs.add("card")
-      pkgs.add("button")
-    }
-    if (pair.content.id === "breadcrumb" && pair.container.id !== "inline") {
-      pkgs.add("@systheme/menu-list")
-    }
-  }
-
-  return `pnpm dlx shadcn@latest add ${[...pkgs].join(" ")}`
-}
-
 const DEFAULT_DRAWER = createDefaultContainer("drawer")
 const STAGED_DRAWER: BuilderContainerAssignment = Object.freeze({
   ...DEFAULT_DRAWER,
@@ -967,9 +885,8 @@ const NATIVE_IMMEDIATE_POPOVER: BuilderContainerAssignment = Object.freeze({
 })
 
 function definePreset(
-  id: string,
-  label: string,
-  category: Exclude<BuilderPresetCategory, "all">,
+  id: StudioPresetId,
+  category: BuilderPresetCategory,
   summary: string,
   baseContainer: BuilderContainerAssignment,
   baseContent: BuilderContentId | BuilderContentAssignment,
@@ -984,7 +901,7 @@ function definePreset(
       : baseContent
   return Object.freeze({
     id,
-    label,
+    label: studioPresetNames[id],
     category,
     summary,
     config: {
@@ -1002,7 +919,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
   Object.freeze([
     definePreset(
       "drawer-dialog",
-      "Drawer → Dialog",
       "overlays",
       "Bottom Drawer on phones, centered Dialog from md.",
       DEFAULT_DRAWER,
@@ -1011,25 +927,22 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "drawer-sheet-dialog",
-      "Drawer → Sheet → Dialog",
       "overlays",
-      "3-way progressive overlay: bottom Drawer, right Sheet, Dialog.",
+      "Edit a project in a bottom Drawer, a right Sheet from 640 px or a Dialog from 1024 px.",
       DEFAULT_DRAWER,
       "form",
       { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "drilldown-drawer-sheet-dialog",
-      "Drilldown (Drawer → Sheet → Dialog)",
       "overlays",
-      "Multi-view useDrilldown() stack preserved across bottom Drawer, right Sheet, and Dialog.",
+      "Explore nested settings and keep your place as the panel changes.",
       DEFAULT_DRAWER,
       "drilldown",
       { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "drawer-popover",
-      "Drawer → Popover",
       "overlays",
       "Bottom Drawer on phones, trigger-anchored Popover from md.",
       DEFAULT_DRAWER,
@@ -1038,7 +951,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "accordion-tabs",
-      "Accordion → Tabs",
       "layout",
       "Synced stock Accordion on mobile, stock Tabs from md.",
       DEFAULT_INLINE,
@@ -1047,9 +959,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "cards-table-split",
-      "Cards → Table → Split",
       "layout",
-      "Pure stateless layout switching in document flow (0 B overlay).",
+      "Show cards on phones, a table on tablets and a split view on wide screens.",
       DEFAULT_INLINE,
       "card-list",
       {
@@ -1059,7 +970,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "alert-drawer-dialog",
-      "AlertDrawer → AlertDialog",
       "overlays",
       "Non-dismissible mobile AlertDrawer to desktop AlertDialog.",
       { id: "alert-drawer", edge: "bottom" },
@@ -1068,7 +978,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-dropdown",
-      "MenuList → Dropdown",
       "menus-nav",
       "Shared MenuList in mobile Drawer adapting to stock DropdownMenu.",
       DEFAULT_DRAWER,
@@ -1077,7 +986,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-context",
-      "MenuList → ContextMenu",
       "menus-nav",
       "Touch Drawer MenuList adapting to right-click ContextMenu from md.",
       DEFAULT_DRAWER,
@@ -1086,7 +994,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "menu-list-menubar",
-      "MenuList → Menubar",
       "menus-nav",
       "Mobile Drawer MenuList adapting to desktop Menubar from md.",
       DEFAULT_DRAWER,
@@ -1095,7 +1002,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "nav-list-navigation",
-      "NavList → NavigationMenu",
       "menus-nav",
       "Polymorphic NavList in mobile Drawer adapting to desktop NavigationMenu.",
       DEFAULT_DRAWER,
@@ -1104,7 +1010,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "action-bar-drawer",
-      "Drawer → ActionBar",
       "menus-nav",
       "Bulk selection Drawer on mobile adapting to floating ActionBar on desktop.",
       DEFAULT_DRAWER,
@@ -1113,7 +1018,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "navbar-scroll-progress",
-      "Navbar → ScrollProgress",
       "menus-nav",
       "Scroll-reactive Navbar preview adapting to synchronized ScrollProgress on wide viewports.",
       DEFAULT_INLINE,
@@ -1122,9 +1026,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "breadcrumb-collapse",
-      "Breadcrumb Collapse (Drawer → Dropdown)",
       "menus-nav",
-      "Stock Breadcrumb + useBreadcrumbCollapse: … opens bottom Drawer on mobile, DropdownMenu on md, expands fully inline on lg.",
+      "Open collapsed links in a Drawer or a Dropdown Menu. See all links on wide screens.",
       DEFAULT_DRAWER,
       "breadcrumb",
       {
@@ -1134,16 +1037,14 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "command-palette",
-      "Command Palette (KB Drawer → Dialog)",
       "overlays",
-      "Virtual-keyboard safe DrawerKeyboardShell hosting CommandPanel to desktop Dialog.",
+      "Find commands in a keyboard-aware Drawer or a Dialog.",
       DEFAULT_DRAWER_KB,
       "command-panel",
       { md: { container: DEFAULT_DIALOG } },
     ),
     definePreset(
       "date-picker-staged",
-      "Date Picker (Staged)",
       "pickers",
       "Staged Calendar (Apply/Cancel) in mobile Drawer adapting to immediate desktop Popover.",
       STAGED_DRAWER,
@@ -1152,7 +1053,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "date-time-picker",
-      "DateTimePicker (Staged)",
       "pickers",
       "Staged DateTimePicker in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1160,8 +1060,15 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
       { md: { container: NATIVE_IMMEDIATE_POPOVER } },
     ),
     definePreset(
+      "time-picker",
+      "pickers",
+      "Apply a time in a Drawer or pick it immediately in a Popover from 768 px.",
+      STAGED_DRAWER,
+      "time-picker",
+      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+    ),
+    definePreset(
       "time-range-picker",
-      "TimeRangePicker (Staged)",
       "pickers",
       "Staged TimeRangePicker in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1170,7 +1077,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "faceted-filter-staged",
-      "FacetedFilter (Staged)",
       "pickers",
       "Staged FacetedFilter in mobile Drawer adapting to immediate native Popover.",
       STAGED_DRAWER,
@@ -1179,7 +1085,6 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "combobox-inline-popup",
-      "Combobox Inline → Popup",
       "pickers",
       "Staged inline Combobox in DrawerKeyboardShell adapting to immediate desktop Combobox popup.",
       STAGED_DRAWER_KB,
@@ -1188,9 +1093,8 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "by-input-capability",
-      "ByInput (Fine ↔ Coarse)",
       "layout",
-      "Pointer-aware fine vs coarse branching driven by Input Capability override.",
+      "Try a fine or coarse pointer in the preview options.",
       DEFAULT_INLINE,
       "by-input",
       {},
@@ -1198,7 +1102,11 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
   ])
 
-export const INITIAL_ADAPTIVE_BUILDER_CONFIG: AdaptiveBuilderConfig =
-  ADAPTIVE_BUILDER_PRESETS[1]!.config
+export function getStudioPreset(id: StudioPresetId) {
+  return ADAPTIVE_BUILDER_PRESETS.find((preset) => preset.id === id)!
+}
 
-export { generateAdaptiveRuntimeCode } from "./adaptive-builder-codegen"
+export const INITIAL_ADAPTIVE_BUILDER_CONFIG =
+  getStudioPreset(defaultStudioPreset).config
+
+export { generateStudioRecipe } from "./adaptive-builder-codegen"

@@ -14,6 +14,7 @@ import {
 import {
   CORE_PUBLIC_ROUTES,
   deriveDefaultExpectedInventory,
+  RECIPE_DETAIL_ROUTES,
   REQUIRED_FAMILY_ROUTES,
 } from "./lib/expected-routes.mjs"
 import { validatePngBuffer } from "./lib/png-validator.mjs"
@@ -407,7 +408,7 @@ function auditHeadersFile(clientDir, errors) {
     "/registry.json",
     "/llms.txt",
     "/llms-full.txt",
-    "/docs/*.md",
+    "/*.md",
     "/api/search.json",
     "/og/*",
     "/sitemap.xml",
@@ -457,7 +458,7 @@ function auditHeadersFile(clientDir, errors) {
       ],
     ],
     [
-      "/docs/*.md",
+      "/*.md",
       [
         "Access-Control-Allow-Origin: *",
         "Content-Type: text/markdown; charset=utf-8",
@@ -635,6 +636,13 @@ export function auditStaticBuild(options = {}) {
       ? defaultInventory.expectedRoutes
       : [...CORE_PUBLIC_ROUTES, ...REQUIRED_FAMILY_ROUTES]
 
+  // Only recipe detail pages have a loader. Their HTML is required below.
+  const missingRecipeData = new Set(
+    RECIPE_DETAIL_ROUTES.filter((route) => expectedRoutes.includes(route)).map(
+      (route) => route.slice(1) + ".data",
+    ),
+  )
+
   const expectedPreviewRoutes = options.expectedPreviewRoutes
     ? [...options.expectedPreviewRoutes]
     : defaultInventory
@@ -686,13 +694,21 @@ export function auditStaticBuild(options = {}) {
         `File "${file.relPosix}" (${file.size} bytes) exceeds Cloudflare 25 MiB cap`,
       )
     }
-    if (
+    if (missingRecipeData.has(file.relPosix)) {
+      missingRecipeData.delete(file.relPosix)
+      if (file.size === 0)
+        errors.push(`Empty recipe loader data: ${file.relPosix}`)
+    } else if (
       file.relPosix.endsWith(".data") &&
       !isAllowedRouterDataSidecar(file.relPosix)
     ) {
       errors.push(`Unexpected .data sidecar emitted: ${file.relPosix}`)
     }
     auditStaleSysthemeSlugs(file.relPosix, file.relPosix, errors)
+  }
+
+  for (const missing of missingRecipeData) {
+    errors.push(`Missing recipe loader data: ${missing}`)
   }
 
   // 2. Static 404 hygiene (zero 404/ dir, zero __spa-fallback.html, valid stamped 404.html)

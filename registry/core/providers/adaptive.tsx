@@ -1,21 +1,18 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import {
   useBreakpointValue,
   type Breakpoint,
 } from "@/hooks/use-responsive-surface"
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
 export interface AdaptiveOverlaySwapState {
   readonly swapPhase: "idle" | "withdrawing"
-  readonly hostGeneration?: number | undefined
-  readonly isSwapActive?: boolean | undefined
-  readonly registerBranchDriver?: (() => () => void) | undefined
-  readonly requestBranchSwap?: (() => void) | undefined
+  readonly renderBranch?: (
+    tier: string | null,
+    branches: Readonly<Record<string, ReactNode>>,
+  ) => ReactNode
 }
 
 export type AdaptiveProps<TBreakpoint extends string = Breakpoint> = Readonly<
@@ -66,66 +63,33 @@ export function Adaptive<TBreakpoint extends string = Breakpoint>(
       tierKeyMap as Partial<Record<NoInfer<TBreakpoint>, string>>,
     ) ?? null
 
-  const currentGen = overlay?.hostGeneration
-  const [held, setHeld] = useState<{
-    readonly tier: string | null
-    readonly gen: number | undefined
-  }>(() => ({ tier: resolvedTier, gen: currentGen }))
-
-  const registerBranchDriver = overlay?.registerBranchDriver
-  useIsomorphicLayoutEffect(() => {
-    return registerBranchDriver?.()
-  }, [registerBranchDriver])
-
-  const requestBranchSwap = overlay?.requestBranchSwap
-  const hasBranchDriver = requestBranchSwap !== undefined
-
-  let activeTier: string | null
-  if (overlay === undefined) {
-    if (held.tier !== resolvedTier || held.gen !== undefined) {
-      setHeld({ tier: resolvedTier, gen: undefined })
-    }
-    activeTier = resolvedTier
-  } else if (!hasBranchDriver) {
-    // Legacy minimal `{ swapPhase }` fallback
-    if (
-      overlay.swapPhase !== "withdrawing" &&
-      (held.tier !== resolvedTier || held.gen !== currentGen)
-    ) {
-      setHeld({ tier: resolvedTier, gen: currentGen })
-    }
-    activeTier = overlay.swapPhase === "withdrawing" ? held.tier : resolvedTier
-  } else if (held.tier === resolvedTier) {
-    if (overlay.swapPhase === "idle" && held.gen !== currentGen) {
-      setHeld({ tier: resolvedTier, gen: currentGen })
-    }
-    activeTier = resolvedTier
-  } else {
-    const canCommitNow =
-      (!overlay.isSwapActive && overlay.swapPhase !== "withdrawing") ||
-      (overlay.swapPhase === "idle" && currentGen !== held.gen)
-    if (canCommitNow) {
-      setHeld({ tier: resolvedTier, gen: currentGen })
-      activeTier = resolvedTier
-    } else {
-      activeTier = held.tier
-    }
+  if (overlay?.renderBranch) {
+    return overlay.renderBranch(resolvedTier, branchRecord)
   }
+  if (overlay) {
+    return (
+      <HeldBranch
+        withdrawing={overlay.swapPhase === "withdrawing"}
+        tier={resolvedTier}
+        branches={branchRecord}
+      />
+    )
+  }
+  return resolvedTier !== null ? (branchRecord[resolvedTier] ?? null) : null
+}
 
-  const needsBranchSwap =
-    hasBranchDriver &&
-    held.tier !== resolvedTier &&
-    overlay?.swapPhase === "idle" &&
-    overlay?.isSwapActive === true &&
-    currentGen === held.gen
-
-  useIsomorphicLayoutEffect(() => {
-    if (needsBranchSwap) {
-      requestBranchSwap()
-    }
-  }, [needsBranchSwap, requestBranchSwap])
-
-  return activeTier !== null && Object.hasOwn(branchRecord, activeTier)
-    ? (branchRecord[activeTier] ?? null)
+function HeldBranch({
+  withdrawing,
+  tier,
+  branches,
+}: {
+  withdrawing: boolean
+  tier: string | null
+  branches: Readonly<Record<string, ReactNode>>
+}) {
+  const [held, setHeld] = useState(tier)
+  if (!withdrawing && held !== tier) setHeld(tier)
+  return held !== null && Object.hasOwn(branches, held)
+    ? (branches[held] ?? null)
     : null
 }

@@ -94,12 +94,11 @@ export function InlineStatusFilter() {
 
 ### Responsive composition with `<Adaptive>`, `useStagedValue`, & `<Drilldown>`
 
-Compose `<FacetedFilterInline>` inside unmodified stock `Drawer` and `Popover` using `<Adaptive overlay={overlay}>`, and wrap `overlay` with [`useStagedValue`](/docs/guides/hooks#use-staged-value) so mobile edits stage until **Apply** and discard automatically on dismiss:
+A filter opened in a Drawer keeps **Apply** and **Cancel** when it moves to a Popover. Opening in the Popover applies each edit immediately, even after moving to the Drawer. Declare the breakpoint once and reuse the same list and [Staged Draft](/docs/guides/hooks#use-staged-value) in both hosts.
 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -131,75 +130,68 @@ const ITEMS = createFacetItems([
 export function ResponsiveStatusFilter() {
   const staged = useStagedValue<string[]>({ defaultValue: [] })
   const overlay = staged.bindOverlay(
-    useAdaptiveOverlay({ nativeSurface: "popover" }),
+    useAdaptiveOverlay({
+      nativeSurface: "popover",
+      responsive: "md",
+      commitMode: { drawer: "staged" },
+    }),
   )
+  const deferred = overlay.commitMode === "staged"
   const trigger = (
     <Button variant="outline">Status ({staged.committed.length})</Button>
   )
+  const body = (
+    <FacetedFilterInline
+      title="Status"
+      items={ITEMS}
+      value={staged.draft}
+      onValueChange={deferred ? staged.setDraft : staged.commit}
+    >
+      <FacetedFilterList>
+        {(item) => (
+          <FacetedFilterItem key={item.value} value={item.value}>
+            {item.label}
+          </FacetedFilterItem>
+        )}
+      </FacetedFilterList>
+    </FacetedFilterInline>
+  )
+  const actions = deferred && (
+    <div className="flex justify-end gap-2">
+      <Button variant="outline" onClick={overlay.close}>
+        Cancel
+      </Button>
+      <Button
+        disabled={!staged.isDirty}
+        onClick={() => {
+          staged.commit()
+          overlay.close()
+        }}
+      >
+        Apply
+      </Button>
+    </div>
+  )
 
-  return (
-    <Adaptive
-      overlay={overlay}
-      base={
-        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
-          <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Status</DrawerTitle>
-            </DrawerHeader>
-            <FacetedFilterInline
-              title="Status"
-              items={ITEMS}
-              value={staged.draft}
-              onValueChange={staged.setDraft}
-            >
-              <FacetedFilterList>
-                {(item) => (
-                  <FacetedFilterItem key={item.value} value={item.value}>
-                    {item.label}
-                  </FacetedFilterItem>
-                )}
-              </FacetedFilterList>
-            </FacetedFilterInline>
-            <DrawerFooter className="flex-row justify-end gap-2">
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!staged.isDirty}
-                onClick={() => {
-                  staged.commit()
-                  overlay.close()
-                }}
-              >
-                Apply
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      }
-      md={
-        <Popover {...overlay.root}>
-          <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-64 p-0">
-            <FacetedFilterInline
-              title="Status"
-              items={ITEMS}
-              value={staged.committed}
-              onValueChange={staged.commit}
-            >
-              <FacetedFilterList>
-                {(item) => (
-                  <FacetedFilterItem key={item.value} value={item.value}>
-                    {item.label}
-                  </FacetedFilterItem>
-                )}
-              </FacetedFilterList>
-            </FacetedFilterInline>
-          </PopoverContent>
-        </Popover>
-      }
-    />
+  return overlay.surface === "drawer" ? (
+    <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+      <DrawerTrigger {...overlay.trigger} render={trigger} />
+      <DrawerContent {...overlay.content}>
+        <DrawerHeader>
+          <DrawerTitle>Status</DrawerTitle>
+        </DrawerHeader>
+        <div className="px-4">{body}</div>
+        {deferred && <DrawerFooter>{actions}</DrawerFooter>}
+      </DrawerContent>
+    </Drawer>
+  ) : (
+    <Popover {...overlay.root}>
+      <PopoverTrigger {...overlay.trigger} render={trigger} />
+      <PopoverContent {...overlay.content} className="w-64">
+        {body}
+        {actions}
+      </PopoverContent>
+    </Popover>
   )
 }
 ```

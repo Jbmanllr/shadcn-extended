@@ -8,6 +8,9 @@ import {
   TimePickerCancel,
   TimePickerClear,
   TimePickerColumns,
+  TimePickerContent,
+  TimePickerTitle,
+  TimePickerTrigger,
   TimePickerFooter,
   TimePickerInput,
   TimePickerList,
@@ -42,6 +45,78 @@ afterEach(async () => {
 })
 
 describe("TimePicker WebKit parity", () => {
+  describe.each(["prevent", "discard", "commit"] as const)(
+    "staged keyboard dismissal with %s",
+    (policy) => {
+      it.each(["{Escape}", "{Alt>}{ArrowUp}{/Alt}"])(
+        "settles a dirty hour on %s and reopens consistently",
+        async (key) => {
+          const blocked = vi.fn()
+          const onChange = vi.fn()
+          const { container } = await render(
+            <form>
+              <TimePicker
+                name="meeting"
+                defaultValue="09:00"
+                hourCycle={24}
+                minuteStep={15}
+                commitMode="staged"
+                dismissPolicy={policy}
+                onDirtyDismissAttempt={blocked}
+                onValueChange={onChange}
+              >
+                <TimePickerTrigger>Meeting</TimePickerTrigger>
+                <TimePickerContent>
+                  <TimePickerTitle>Meeting time</TimePickerTitle>
+                  <TimePickerColumns />
+                  <TimePickerFooter>
+                    <TimePickerCancel>Cancel</TimePickerCancel>
+                    <TimePickerApply>Apply</TimePickerApply>
+                  </TimePickerFooter>
+                </TimePickerContent>
+              </TimePicker>
+            </form>,
+          )
+          const value = () =>
+            new FormData(container.querySelector("form")!).get("meeting")
+          const trigger = page.getByRole("button", { name: "Meeting" })
+          const selectedHour = page.getByRole("option", {
+            name: /^09$/,
+            selected: true,
+          })
+          const heading = page.getByRole("heading", { name: "Meeting time" })
+          await trigger.click()
+          await expect.element(selectedHour).toBeVisible()
+          selectedHour.element().focus()
+          await userEvent.keyboard("{ArrowDown}")
+          const ten = page.getByRole("option", { name: /^10$/, selected: true })
+          await expect.element(ten).toHaveFocus()
+          expect(value()).toBe("09:00")
+          await userEvent.keyboard(key)
+          if (policy === "prevent") {
+            expect(blocked).toHaveBeenCalledTimes(1)
+            expect(blocked.mock.calls[0]?.[0].event.key).toBe(
+              key === "{Escape}" ? "Escape" : "ArrowUp",
+            )
+            await expect.element(heading).toBeVisible()
+            await expect.element(ten).toHaveFocus()
+            expect(value()).toBe("09:00")
+            await page.getByRole("button", { name: "Cancel" }).click()
+          } else {
+            expect(blocked).not.toHaveBeenCalled()
+          }
+          await expect.element(heading).not.toBeInTheDocument()
+          expect(value()).toBe(policy === "commit" ? "10:00" : "09:00")
+          expect(onChange).toHaveBeenCalledTimes(policy === "commit" ? 1 : 0)
+          await trigger.click()
+          await expect
+            .element(policy === "commit" ? ten : selectedHour)
+            .toBeVisible()
+        },
+      )
+    },
+  )
+
   it("flushes on Apply without prior blur while Clear, Cancel, and Reset discard with zero onInvalidInput", async () => {
     const onValueChange = vi.fn()
     const onInvalidInput = vi.fn()

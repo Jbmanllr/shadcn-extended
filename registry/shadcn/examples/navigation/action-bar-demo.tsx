@@ -115,13 +115,13 @@ export function ActionBarDemo() {
           swipeDirection={overflowOverlay.drawerSwipeDirection}
           showSwipeHandle
         >
-          <ActionBarAction
+          <DrawerTrigger
+            {...overflowOverlay.trigger}
             aria-label="More actions"
-            size="icon-sm"
-            render={<DrawerTrigger {...overflowOverlay.trigger} />}
+            render={<Button type="button" size="icon-sm" variant="outline" />}
           >
             <MoreHorizontalIcon aria-hidden="true" />
-          </ActionBarAction>
+          </DrawerTrigger>
           <DrawerContent {...overflowOverlay.content}>
             <DrawerHeader>
               <DrawerTitle>More actions</DrawerTitle>
@@ -129,7 +129,7 @@ export function ActionBarDemo() {
                 Additional actions for {selectedCount} selected items.
               </DrawerDescription>
             </DrawerHeader>
-            <div className="p-3 pt-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pt-2">
               <MenuList onClose={overflowOverlay.close}>
                 {overflowItems}
               </MenuList>
@@ -264,6 +264,7 @@ export function ActionBarDemo() {
                   <Trash2Icon aria-hidden="true" />
                   Delete
                 </Button>
+                {overflowMenu}
                 <Button
                   type="button"
                   size="sm"

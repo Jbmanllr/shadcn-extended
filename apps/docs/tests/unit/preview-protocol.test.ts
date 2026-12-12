@@ -506,3 +506,44 @@ describe("iframe postMessage handshake & pending override sync", () => {
     })
   })
 })
+
+it("uses reports from the current Studio recipe and width, including a deferred swap", () => {
+  const origin = "https://docs.systheme.dev"
+  const source = {}
+  const onState = vi.fn()
+  const send = (sessionNonce: number, width: number) => {
+    const data = {
+      type: PREVIEW_STATE_MESSAGE_TYPE,
+      width,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "drawer",
+      edge: "bottom",
+      sessionNonce,
+      deferred: "composition",
+    }
+    return handlePreviewHostMessageEvent(
+      { origin, source, data },
+      {
+        expectedOrigin: origin,
+        iframeWindow: source,
+        expectedSession: 4,
+        expectedWidth: 800,
+        getLatestSyncMessage: () => ({ type: PREVIEW_SYNC_MESSAGE_TYPE }),
+        onState,
+        onReady: vi.fn(),
+        postSync: vi.fn(),
+      },
+    )
+  }
+  expect(send(3, 800)).toBeNull()
+  expect(send(4, 768)).toBeNull()
+  expect(onState).not.toHaveBeenCalled()
+  expect(send(4, 800)).toMatchObject({
+    width: 800,
+    surface: "drawer",
+    deferred: "composition",
+    sessionNonce: 4,
+  })
+  expect(onState).toHaveBeenCalledOnce()
+})

@@ -118,10 +118,13 @@ import {
   useAdaptiveOverlay,
   type AdaptiveOverlayRootProps,
 } from "@/hooks/use-adaptive-overlay"
+import type { useMenuListSession } from "@/components/ui/menu-list"
+import type { useNavListSession } from "@/components/ui/nav-list"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
-  pairUsesDrilldown,
+  SAMPLE_PROJECTS,
   type BuilderContentId,
+  FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
 import {
@@ -129,11 +132,9 @@ import {
   FACET_ITEMS,
   formatDateTimeShort,
   formatTimeRangeShort,
-  FRAMEWORK_OPTIONS,
   FRAMEWORK_SELECT_ITEMS,
   getStagedSummaryForContent,
   renderPayloadContentBody,
-  SAMPLE_PROJECTS,
   StagedDraftBanner,
   STUDIO_TIME_ZONE,
   type StudioContentContext,
@@ -150,7 +151,9 @@ export function StageBadgeFrame({
   return (
     <div className="flex flex-col items-center gap-2.5">
       {children}
-      <Badge variant="outline">{badge}</Badge>
+      <Badge variant="outline" role="status">
+        {badge}
+      </Badge>
     </div>
   )
 }
@@ -278,6 +281,10 @@ function StudioProjectView({
                 <Button
                   size="xs"
                   variant={selected ? "secondary" : "ghost"}
+                  aria-label={
+                    (selected ? "Selected " : "Select ") + project.name
+                  }
+                  aria-pressed={selected}
                   onClick={() => selectProject(project.id)}
                 >
                   {selected ? "Selected" : "Select"}
@@ -316,6 +323,7 @@ function StudioProjectView({
                         type="button"
                         size="xs"
                         variant={selected ? "secondary" : "ghost"}
+                        aria-pressed={selected}
                         onClick={() => selectProject(project.id)}
                       >
                         {selected ? (
@@ -358,6 +366,7 @@ function StudioProjectView({
                 type="button"
                 size="sm"
                 variant={selected ? "secondary" : "ghost"}
+                aria-pressed={selected}
                 onClick={() => selectProject(project.id)}
                 className="w-full justify-between"
               >
@@ -377,7 +386,9 @@ function StudioProjectView({
             body="Two-pane workbench sharing selected project across Card List and Data Table."
             action={
               <Button size="xs" variant="outline" onClick={save}>
-                Save changes
+                {ctx.state.savedCount
+                  ? `Saved (${ctx.state.savedCount})`
+                  : "Save changes"}
               </Button>
             }
           />
@@ -392,7 +403,6 @@ export function renderContentBody(
   pair: EffectiveBuilderPair,
   ctx: StudioContentContext,
   presentation: "overlay" | "inline",
-  supportsDrilldown: boolean,
 ): ReactNode {
   const isInline = presentation === "inline"
   const contentId = pair.content.id
@@ -415,11 +425,17 @@ export function renderContentBody(
     pair,
     ctx,
     presentation,
-    supportsDrilldown,
   })
 }
 
 export interface StageRenderContext {
+  readonly menu: ReturnType<
+    typeof useMenuListSession<ReturnType<typeof useAdaptiveOverlay>>
+  >
+  readonly nav: ReturnType<
+    typeof useNavListSession<ReturnType<typeof useAdaptiveOverlay>>
+  >
+  readonly localPicker: Pick<AdaptiveOverlayRootProps, "open" | "onOpenChange">
   readonly contentCtx: StudioContentContext
   readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
   readonly syncOverlay: boolean
@@ -482,19 +498,17 @@ export function resolveDrilldownRootProps(
   pair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): Partial<AdaptiveOverlayRootProps> {
-  if (!ctx.syncOverlay) return {}
-  const baseRoot = ctx.activeOverlay.root
-  if (!pairUsesDrilldown(pair)) return baseRoot
-  const { drilldown, menuDrilldown, navDrilldown } = ctx.contentCtx
-  const controller =
-    pair.content.id === "menu-list"
-      ? menuDrilldown
-      : pair.content.id === "nav-list"
-        ? navDrilldown
-        : pair.content.id === "drilldown"
-          ? drilldown
-          : null
-  return controller !== null ? controller.bindOverlay(baseRoot) : baseRoot
+  const id = pair.content.id
+  if (!ctx.syncOverlay)
+    return id === "nav-list" ||
+      id === "menu-list" ||
+      getStagedActions(id, ctx.contentCtx.staged)
+      ? ctx.localPicker
+      : {}
+  if (id === "nav-list") return ctx.nav.root
+  if (id === "menu-list") return ctx.menu.root
+  const root = ctx.activeOverlay.root
+  return id === "drilldown" ? ctx.contentCtx.drilldown.bindOverlay(root) : root
 }
 
 export function StudioAlertSurface({
@@ -604,7 +618,7 @@ export function renderNativePopoverFastPath(
     ctx
   const side = pair.container.edge ?? "bottom"
   const align = pair.container.align ?? "start"
-  const rootProps = syncOverlay ? activeOverlay.root : {}
+  const rootProps = syncOverlay ? activeOverlay.root : ctx.localPicker
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
   const contentProps = syncOverlay ? activeOverlay.content : {}
   const stagedSummary = pair.staged
@@ -617,11 +631,11 @@ export function renderNativePopoverFastPath(
   const stagedActions = getStagedActions(pair.content.id, contentCtx.staged)
   const applyStaged = () => {
     stagedActions?.commit()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const cancelStaged = () => {
     stagedActions?.discard()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const popupStagedFooter = pair.staged ? (
     <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
@@ -641,7 +655,11 @@ export function renderNativePopoverFastPath(
             {...rootProps}
             title="Status"
             items={FACET_ITEMS}
-            value={pair.staged ? ctrl.draft : ctrl.committed}
+            value={
+              pair.staged && (syncOverlay || ctx.localPicker.open)
+                ? ctrl.draft
+                : ctrl.committed
+            }
             onValueChange={(next) =>
               pair.staged ? ctrl.setDraft(next) : ctrl.commit(next)
             }
@@ -653,7 +671,15 @@ export function renderNativePopoverFastPath(
               align={align}
               className="w-64"
             >
-              {stagedBanner}
+              {pair.staged && (
+                <p
+                  data-testid="adaptive-builder-staged-banner"
+                  className="shrink-0 rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums"
+                >
+                  {ctrl.isDirty ? "Unsaved" : "Synced"} · {ctrl.draft.length}{" "}
+                  selected · {ctrl.committed.length} saved
+                </p>
+              )}
               <FacetedFilterInput placeholder="Filter status…" />
               <FacetedFilterSelectAll />
               <FacetedFilterList>
@@ -696,9 +722,13 @@ export function renderNativePopoverFastPath(
           <Combobox
             {...(syncOverlay
               ? toBooleanModalRootProps(activeOverlay.root, false, pair.staged)
-              : { modal: false as const })}
+              : { ...ctx.localPicker, modal: false as const })}
             items={FRAMEWORK_OPTIONS}
-            value={pair.staged ? ctrl.draft : ctrl.committed}
+            value={
+              pair.staged && (syncOverlay || ctx.localPicker.open)
+                ? ctrl.draft
+                : ctrl.committed
+            }
             onValueChange={(next) => {
               const resolved = typeof next === "string" ? next : null
               if (pair.staged) ctrl.setDraft(resolved)
@@ -707,6 +737,8 @@ export function renderNativePopoverFastPath(
           >
             <ComboboxInput
               {...triggerProps}
+              aria-label="Target framework"
+              data-adaptive-focus="framework"
               placeholder="Search frameworks…"
               className="w-full"
             />
@@ -744,11 +776,12 @@ export function renderNativePopoverFastPath(
                   activeOverlay.modal === true,
                   pair.staged,
                 )
-              : {})}
+              : ctx.localPicker)}
             items={FRAMEWORK_SELECT_ITEMS}
             value={
-              (pair.staged ? ctrl.draft : ctrl.committed) ??
-              FRAMEWORK_OPTIONS[0]!
+              (pair.staged && (syncOverlay || ctx.localPicker.open)
+                ? ctrl.draft
+                : ctrl.committed) ?? FRAMEWORK_OPTIONS[0]!
             }
             onValueChange={(next) =>
               pair.staged ? ctrl.setDraft(next) : ctrl.commit(next)
@@ -761,7 +794,12 @@ export function renderNativePopoverFastPath(
             >
               <SelectValue placeholder="Choose framework" />
             </SelectTrigger>
-            <SelectContent {...contentProps} side={side} align={align}>
+            <SelectContent
+              alignItemWithTrigger={false}
+              {...contentProps}
+              side={side}
+              align={align}
+            >
               {stagedBanner !== null ? (
                 <div className="p-1.5">{stagedBanner}</div>
               ) : null}
@@ -874,7 +912,7 @@ export function renderNativePopoverFastPath(
                 </TimeRangePickerHeader>
                 {externalBanner}
                 <TimeRangePickerSlots
-                  aria-label="Popover time range slots"
+                  aria-label="Time range slots"
                   className="grid-cols-3"
                 />
                 <TimeRangePickerFooter visibility="always">

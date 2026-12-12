@@ -293,7 +293,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
       expect(reactRouterConfig.prerender).toContain(`/families/${slug}`)
     }
 
-    // Loader-free invariant: zero .data sidecars outside docs/ and api/search.json
+    // The family index and detail pages must remain free of loader data.
     expect("loader" in familiesIndexRouteModule).toBe(false)
     expect("clientLoader" in familiesIndexRouteModule).toBe(false)
     expect("loader" in familyDetailRouteModule).toBe(false)
@@ -453,6 +453,9 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
           }
         }
 
+        if (slug === "overlays") {
+          expect(html).toContain('href="/recipes/archive-project"')
+        }
         const adjacent = getAdjacentFamilies(slug)
         if (adjacent.prev) {
           expect(html).toContain(`href="/families/${adjacent.prev.slug}"`)
@@ -506,6 +509,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html).toContain('id="alert-drawer"')
     expect(html).toContain('data-action="copy-cli"')
     expect(html).toContain('href="/docs/components/alert-drawer"')
+    expect(html).not.toContain('href="/recipes/archive-project"')
     expect(html).toContain('data-extended-demo="alert-drawer-demo"')
     expect(html).toContain("docs-preview-surface")
   })

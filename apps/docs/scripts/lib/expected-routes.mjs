@@ -1,6 +1,10 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import { recipeHref, recipes } from "../../src/lib/catalog/recipes.ts"
+
+export const RECIPE_DETAIL_ROUTES = Object.freeze(recipes.map(recipeHref))
+
 export const CORE_PUBLIC_ROUTES = Object.freeze([
   "/",
   "/components",
@@ -65,6 +69,8 @@ export function deriveDefaultExpectedInventory(rootDir) {
     ...CORE_PUBLIC_ROUTES,
     ...REQUIRED_FAMILY_ROUTES,
     ...REQUIRED_PLAYGROUND_ROUTES,
+    "/recipes",
+    ...RECIPE_DETAIL_ROUTES,
   ])
 
   const docsContentDir = path.join(rootDir, "docs")
@@ -80,7 +86,10 @@ export function deriveDefaultExpectedInventory(rootDir) {
     }
   }
 
-  const expectedPreviewRoutes = new Set(["/preview/landing-hero"])
+  const expectedPreviewRoutes = new Set([
+    "/preview/landing-hero",
+    ...recipes.map(({ slug }) => `/preview/${slug}`),
+  ])
   const expectedRegistryItems = []
 
   const rootRegistryPath = path.join(rootDir, "registry.json")

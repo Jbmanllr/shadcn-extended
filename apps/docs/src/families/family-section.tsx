@@ -44,6 +44,7 @@ export interface FamilyShowcaseContextValue {
   readonly pm: PackageManager
   readonly setPm: (pm: PackageManager) => void
   readonly formatCliCommand: FamilyCliFormatter
+  readonly RelatedRecipes?: ComponentType<{ slug: string }> | undefined
 }
 
 function defaultFormatCliCommand(
@@ -66,9 +67,10 @@ const FamilyShowcaseContext = createContext<FamilyShowcaseContextValue>(
   DEFAULT_FAMILY_SHOWCASE_CONTEXT,
 )
 
-export interface FamilyShowcaseProviderProps {
-  readonly pm: PackageManager
-  readonly setPm: (pm: PackageManager) => void
+export interface FamilyShowcaseProviderProps extends Omit<
+  FamilyShowcaseContextValue,
+  "formatCliCommand"
+> {
   readonly formatCliCommand?: FamilyCliFormatter | undefined
   readonly children?: ReactNode | undefined
 }
@@ -77,11 +79,12 @@ export function FamilyShowcaseProvider({
   pm,
   setPm,
   formatCliCommand = defaultFormatCliCommand,
+  RelatedRecipes,
   children,
 }: FamilyShowcaseProviderProps) {
   const value = useMemo<FamilyShowcaseContextValue>(
-    () => ({ pm, setPm, formatCliCommand }),
-    [formatCliCommand, pm, setPm],
+    () => ({ pm, setPm, formatCliCommand, RelatedRecipes }),
+    [formatCliCommand, pm, setPm, RelatedRecipes],
   )
   return <FamilyShowcaseContext value={value}>{children}</FamilyShowcaseContext>
 }
@@ -266,7 +269,11 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
     className,
     children,
   } = props
-  const { pm: activePm, formatCliCommand } = use(FamilyShowcaseContext)
+  const {
+    pm: activePm,
+    formatCliCommand,
+    RelatedRecipes,
+  } = use(FamilyShowcaseContext)
   const {
     copied: isCopied,
     copiedValue: copiedCommand,
@@ -308,6 +315,7 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
               {meta.description}
             </p>
           )}
+          {RelatedRecipes && <RelatedRecipes slug={slug} />}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

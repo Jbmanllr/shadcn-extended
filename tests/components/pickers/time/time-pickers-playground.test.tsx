@@ -812,6 +812,57 @@ describe("TimePickersPlayground workbench (#246)", () => {
     ).toContain("12:30")
   })
 
+  it("finishes a staged range and keeps invalid time edits actionable after a resize", async () => {
+    const warn = vi.spyOn(console, "warn")
+    await emulateFineDesktop(390, 900)
+    await render(<TimePickersPlayground onBackToShowcase={vi.fn()} />)
+    const option = (group: string, name: string) =>
+      page
+        .getByRole("group", {
+          name: "Time Pickers Playground adaptive " + group,
+        })
+        .getByRole("button", { name })
+    await option("surface mode", "Auto (< md Drawer)").click()
+    await option("hour cycle", "24h").click()
+    await option("time view", "Slots").click()
+    await page.getByTestId("adaptive-time-range-picker-trigger").click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+    await page.getByTestId("adaptive-time-range-picker-clear").click()
+    await page.getByRole("button", { name: "09:00", exact: true }).click()
+    await page.viewport(1100, 900)
+    await expect
+      .element(page.getByTestId("adaptive-time-range-picker-popover"))
+      .toBeVisible()
+    await page.getByRole("button", { name: "10:00", exact: true }).click()
+    await page.getByTestId("adaptive-time-range-picker-apply").click()
+    await expect
+      .element(page.getByTestId("adaptive-time-range-picker-committed"), {
+        timeout: 1200,
+      })
+      .toHaveTextContent("Committed: 09:00 – 10:00")
+    await waitForNoEndingOverlays()
+    await page.getByTestId("adaptive-time-picker-trigger").click()
+    const time = page.getByRole("textbox", {
+      name: /Adaptive Time Picker .* input/,
+    })
+    await time.fill("25:61")
+    await page.viewport(390, 900)
+    await expect
+      .element(page.getByTestId("adaptive-time-picker-drawer"))
+      .toBeVisible()
+    await expect.element(time).toHaveValue("25:61")
+    await expect.element(time).toHaveFocus()
+    await page.getByTestId("adaptive-time-picker-apply").click()
+    await expect.element(time).toHaveAttribute("aria-invalid", "true")
+    await time.fill("10:00")
+    await page.getByTestId("adaptive-time-picker-apply").click()
+    await expect
+      .element(page.getByTestId("adaptive-time-picker-committed"))
+      .toHaveTextContent("Committed: 10:00")
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it("renders composed TimeRange and DateTime DST DrawerKeyboardShell pickers with swipe isolation and zero axe violations", async () => {
     await emulateFineDesktop(1280, 900)
 

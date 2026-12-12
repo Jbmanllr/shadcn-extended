@@ -1,6 +1,33 @@
-import { chromium, type Browser } from "playwright"
+import { chromium, webkit, type Browser } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import {
+  checkStudioCascade,
+  checkStudioClipboard,
+  checkStudioPhone,
+  checkStudioLayouts,
+  checkStudioViewport,
+  checkStudioEntry,
+  checkStudioForm,
+  checkStudioSelect,
+  checkStudioOpening,
+  checkStudioPointer,
+  checkStudioRange,
+  checkStudioLocalRange,
+  checkStudioCombobox,
+  checkStudioFacets,
+  checkStudioWithdrawal,
+  checkStudioSlots,
+  checkStudioNavigation,
+  checkStudioMenu,
+  checkStudioMenubar,
+} from "./adaptive-studio"
+import { overlayRecipes } from "./recipe-overlays"
+import { actionRecipes } from "./recipe-actions"
+import { choiceRecipes } from "./recipe-choices"
+import { navigationRecipes } from "./recipe-navigation"
+import { schedulingRecipes } from "./recipe-pickers"
+import { recipeJourneys } from "./recipes"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
@@ -31,14 +58,115 @@ let baseUrl: string
 
 beforeAll(async () => {
   baseUrl = getE2eBaseUrl()
-  browser = await chromium.launch({ headless: true })
+  const engine = process.env.PLAYWRIGHT_BROWSER === "webkit" ? webkit : chromium
+  browser = await engine.launch({ headless: true })
 })
 
 afterAll(async () => {
   await browser?.close()
 })
 
+recipeJourneys(() => browser)
+overlayRecipes(() => browser)
+schedulingRecipes(() => browser)
+navigationRecipes(() => browser)
+choiceRecipes(() => browser)
+actionRecipes(() => browser)
+
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
+  it("Adaptive Studio keeps the example alive behind phone settings and code", async () => {
+    await checkStudioPhone(browser, baseUrl)
+  })
+
+  it("Adaptive Studio reports both clipboard outcomes and exposes exact source", async () => {
+    await checkStudioClipboard(browser, baseUrl)
+  })
+
+  it("Adaptive Studio distinguishes Hidden, inheritance and automatic adjustments", async () => {
+    await checkStudioCascade(browser, baseUrl)
+  })
+
+  it("Adaptive Studio preserves layout selections in the copy and preview", async () => {
+    await checkStudioLayouts(browser, baseUrl)
+  })
+
+  it("Adaptive Studio reports actual width, edges and deferred changes", async () => {
+    await checkStudioViewport(browser, baseUrl)
+  })
+
+  it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
+    await checkStudioEntry(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the opening policy through Select resizes", async () => {
+    await checkStudioOpening(browser, baseUrl)
+  })
+
+  it("Adaptive Studio uses working pointer controls in both versions", async () => {
+    await checkStudioPointer(browser, baseUrl)
+  })
+
+  it.each([false, true])(
+    "Adaptive Studio keeps the partial time range and submits only the applied value (lg hidden %s)",
+    async (hidden) => {
+      await checkStudioRange(browser, baseUrl, hidden)
+    },
+  )
+
+  it.each([
+    [390, "independent"],
+    [800, "independent"],
+    [390, "hidden"],
+    [390, "mixed"],
+  ] as const)(
+    "Adaptive Studio requires both time bounds at %i px (%s)",
+    async (width, mode) => {
+      await checkStudioLocalRange(browser, baseUrl, width, mode)
+    },
+  )
+
+  it.each(["time-picker", "date-time-picker"])(
+    "Adaptive Studio offers matching half-hour slots for %s",
+    async (preset) => {
+      await checkStudioSlots(browser, baseUrl, preset)
+    },
+  )
+
+  it.each(["breadcrumb-collapse", "action-bar-drawer"] as const)(
+    "Adaptive Studio withdraws the Drawer before rendering the %s layout",
+    async (preset) => {
+      await checkStudioWithdrawal(browser, baseUrl, preset)
+    },
+  )
+
+  it("Adaptive Studio swaps the status filter and preserves the selected facet", async () => {
+    await checkStudioFacets(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the Combobox draft and closes on immediate choice", async () => {
+    await checkStudioCombobox(browser, baseUrl)
+  })
+
+  it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
+    await checkStudioSelect(browser, baseUrl)
+  })
+
+  it("Adaptive Studio preserves deliberate navigation and discards hover", async () => {
+    await checkStudioNavigation(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
+    await checkStudioMenu(browser, baseUrl)
+  })
+
+  it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
+    await checkStudioMenubar(browser, baseUrl)
+  })
+
+  it("Adaptive Studio project form submits the same edits after a resize", async () => {
+    await checkStudioForm(browser, baseUrl)
+  })
+
   it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and 5-style switcher", async () => {
     const session = await createMonitoredPage(browser)
     try {
@@ -70,11 +198,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("drawer")
-      await frame.getByRole("button", { name: /Open drawer/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "visible" })
@@ -89,11 +217,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("sheet")
-      await frame.getByRole("button", { name: /Open sheet/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="sheet-content"]')
         .waitFor({ state: "visible" })
@@ -108,11 +236,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(
           async () =>
             (await frame
-              .locator('[data-slot="landing-hero-demo"]')
+              .getByRole("button", { name: "Edit profile" })
               .getAttribute("data-surface")) ?? "",
         )
         .toBe("dialog")
-      await frame.getByRole("button", { name: /Open dialog/i }).click()
+      await frame.getByRole("button", { name: "Edit profile" }).click()
       await frame
         .locator('[data-slot="dialog-content"]')
         .waitFor({ state: "visible" })
@@ -874,6 +1002,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.keyboard.press(shortcutKey)
       const searchDialog = page.locator("[data-site-search-dialog]")
       await searchDialog.waitFor({ state: "visible" })
+      expect(await page.locator('[data-slot="command-panel"]').count()).toBe(1)
       await searchDialog.getByRole("combobox").fill("navbar")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")

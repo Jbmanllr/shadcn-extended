@@ -57,7 +57,7 @@ export function isAriaInvalidActive(
 export function makeSyntheticOpenDetails<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
->(): TDetails {
+>(dismissKey?: KeyboardEvent): TDetails {
   let canceled = false
   let propagationAllowed = false
   const event =
@@ -67,7 +67,7 @@ export function makeSyntheticOpenDetails<
 
   return {
     reason: "none",
-    event,
+    event: dismissKey ?? event,
     trigger: undefined,
     cancel() {
       canceled = true
@@ -275,7 +275,7 @@ export interface PickerShellState {
 }
 
 export interface PickerShellActions<TValue = unknown> {
-  readonly requestClose: () => void
+  readonly requestClose: (dismissKey?: KeyboardEvent) => void
   readonly announceValue: (value: TValue) => void
   readonly announceText: (text: string) => void
   readonly select: (
@@ -892,6 +892,15 @@ export function PickerShell<
   const hasLiveRegion =
     getSelectionAnnouncement !== undefined || enableLiveRegion
   const [overlayContentStore] = useState(createOverlayContentStore)
+  // Without Content, an external Surface owns the Panel. Its trigger alone
+  // can open the session, and its host handles outside presses and Escape.
+  const getHasOverlay =
+    renderOverlay === undefined ? overlayContentStore.getSnapshot : RETURN_TRUE
+  const hasOverlay = useSyncExternalStore(
+    overlayContentStore.subscribe,
+    getHasOverlay,
+    overlayContentStore.getServerSnapshot,
+  )
   const [rootIdStore] = useState(createRootIdStore)
   const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
 
@@ -913,20 +922,6 @@ export function PickerShell<
     setAnnouncement((prev) => ({ text, seq: prev.seq + 1 }))
   }, [])
 
-  // Guard #1: `requestClose` is a strict no-op when already closed (`open === false`),
-  // preventing inline Panels from firing spurious overlay close transitions.
-  const requestClose = useCallback(() => {
-    if (!openRef.current) return
-    if (effectiveActionsRef.current !== null) {
-      effectiveActionsRef.current.close()
-      return
-    }
-    if (!isOpenControlled) {
-      openRef.current = false
-      setUncontrolledOpen(false)
-    }
-  }, [effectiveActionsRef, isOpenControlled])
-
   const handleAfterOpenChange = useCallback(
     (nextOpen: boolean, details: TDetails) => {
       if (!isOpenControlled) {
@@ -941,9 +936,36 @@ export function PickerShell<
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<TDetails>({
       onOpenChange,
-      preventOpen,
+      preventOpen: preventOpen || !hasOverlay,
       onAfterOpenChange: handleAfterOpenChange,
     })
+
+  // Guard #1: `requestClose` is a strict no-op when already closed (`open === false`),
+  // preventing inline Panels from firing spurious overlay close transitions.
+  const requestClose = useCallback(
+    (dismissKey?: KeyboardEvent) => {
+      if (!openRef.current) return
+      // Read presence at dismissal so registering Content keeps actions stable.
+      if (dismissKey || !getHasOverlay()) {
+        // Keep the initiating key available to selection policy and consumers.
+        // Primitive close() produces an unrelated imperative-action event.
+        onOverlayOpenChange(
+          false,
+          makeSyntheticOpenDetails<TDetails>(dismissKey),
+        )
+        return
+      }
+      if (effectiveActionsRef.current !== null) {
+        effectiveActionsRef.current.close()
+        return
+      }
+      if (!isOpenControlled) {
+        openRef.current = false
+        setUncontrolledOpen(false)
+      }
+    },
+    [effectiveActionsRef, getHasOverlay, isOpenControlled, onOverlayOpenChange],
+  )
 
   const commit = useSelectionCommit<TValue>({
     ...commitProps,
@@ -1064,7 +1086,7 @@ export function PickerShell<
       </PickerShellOverlayHost>
     ) : (
       <Popover
-        open={open}
+        open={open && hasOverlay}
         onOpenChange={handlePopoverOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={effectiveActionsRef}

@@ -284,7 +284,7 @@ export interface TimePickerActionsContextValue {
     nextOpen: boolean,
     options?: TimePickerSetOpenOptions,
   ) => void
-  readonly requestClose: () => void
+  readonly requestClose: (dismissKey?: globalThis.KeyboardEvent) => void
   readonly announceValue: (value: TimeValue) => void
   readonly announceText: (text: string) => void
   readonly getColumnGoal: () => ColumnGoal | null

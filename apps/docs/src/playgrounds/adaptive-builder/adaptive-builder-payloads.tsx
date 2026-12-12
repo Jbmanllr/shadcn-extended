@@ -67,7 +67,6 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/faceted-filter"
-import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { MenuList } from "@/components/ui/menu-list"
 import { NavList } from "@/components/ui/nav-list"
@@ -83,17 +82,23 @@ import {
 } from "@/components/ui/time-picker"
 import {
   TimeRangePicker,
+  TimeRangePickerApply,
+  TimeRangePickerCancel,
   TimeRangePickerDuration,
   TimeRangePickerFooter,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
-import type { EffectiveBuilderPair } from "./adaptive-builder-model"
+import {
+  FRAMEWORK_OPTIONS,
+  pairUsesStagedValueHook,
+  WORKSPACE_SECTIONS,
+  type EffectiveBuilderPair,
+} from "./adaptive-builder-model"
 
 import {
   COMMAND_ITEMS,
-  FRAMEWORK_OPTIONS,
   FACET_ITEMS,
   STUDIO_BREADCRUMB_ITEMS,
   STUDIO_TIME_ZONE,
@@ -133,23 +138,7 @@ function StudioSectionsView({
   readonly swapper: ReactNode
 }) {
   const { section } = ctx
-  const items = [
-    [
-      "overview",
-      "Overview",
-      `Workspace ${ctx.state.projectName} ships 15 adaptive components with 0 B unused overlay defaults.`,
-    ],
-    [
-      "members",
-      "Members",
-      "Clara Moreau, Nadia Benali, and Liam Chen have maintain access.",
-    ],
-    [
-      "billing",
-      "Billing",
-      "Open-source workspace — active selection syncs across Accordion and Tabs.",
-    ],
-  ] as const
+  const items = WORKSPACE_SECTIONS
   const advance = () =>
     section.setValue(
       section.value === "overview"
@@ -395,16 +384,14 @@ export function renderPayloadContentBody({
   pair,
   ctx,
   presentation,
-  supportsDrilldown,
 }: {
   readonly contentId: PayloadContentId
   readonly pair: EffectiveBuilderPair
   readonly ctx: StudioContentContext
   readonly presentation: "overlay" | "inline"
-  readonly supportsDrilldown: boolean
 }): ReactNode {
   const isInline = presentation === "inline"
-  const stagedSummary = pair.staged
+  const stagedSummary = pairUsesStagedValueHook(pair)
     ? getStagedSummaryForContent(contentId, ctx.staged)
     : null
   const stagedBanner =
@@ -462,12 +449,7 @@ export function renderPayloadContentBody({
               >
                 Reset
               </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  ctx.patch((p) => ({ savedCount: p.savedCount + 1 }))
-                }
-              >
+              <Button size="sm" type="submit" form={ctx.projectFormId}>
                 Save changes
               </Button>
             </div>
@@ -645,11 +627,15 @@ export function renderPayloadContentBody({
             open
             items={FRAMEWORK_OPTIONS}
             value={value}
-            onValueChange={(next) =>
+            onValueChange={(next) => {
               onChange(typeof next === "string" ? next : null)
-            }
+              if (!pair.staged && !isInline) ctx.onCloseOverlay()
+            }}
           >
             <ComboboxInput
+              aria-label="Target framework"
+              data-adaptive-focus="framework"
+              data-adaptive-inline=""
               placeholder="Search frameworks…"
               showTrigger={false}
               className="w-full"
@@ -761,7 +747,7 @@ export function renderPayloadContentBody({
         >
           <TimePickerPanel className="w-full">
             <TimePickerSlots
-              aria-label="Studio time slots"
+              aria-label="Available times"
               className="grid-cols-3"
             />
             <TimePickerFooter visibility="always">
@@ -777,28 +763,47 @@ export function renderPayloadContentBody({
     }
 
     case "time-range-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.timeRange, pair.staged)
+      const range = ctx.staged.timeRange
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatTimeRangeShort(ctx.staged.timeRange.committed),
+        formatTimeRangeShort(range.committed),
         <TimeRangePicker
-          value={value}
-          onValueChange={onChange}
+          value={range.committed}
+          onValueChange={(next) => range.commit(next)}
+          {...(pair.staged
+            ? {
+                open: ctx.overlayOpen,
+                onOpenChange: (next) => {
+                  if (!next) ctx.onCloseOverlay()
+                },
+                commitMode: "staged",
+              }
+            : {})}
           min="09:00"
           max="14:30"
           minuteStep={30}
         >
           <TimeRangePickerPanel className="w-full">
             <TimeRangePickerSlots
-              aria-label="Studio time range slots"
+              aria-label="Time range slots"
               className="grid-cols-3"
             />
             <TimeRangePickerFooter visibility="always">
-              <span className="me-auto text-xs text-muted-foreground tabular-nums">
-                {formatTimeRangeShort(value)}
-              </span>
-              <TimeRangePickerDuration />
+              {pair.staged ? (
+                <>
+                  <TimeRangePickerDuration className="me-auto" />
+                  <TimeRangePickerCancel />
+                  <TimeRangePickerApply />
+                </>
+              ) : (
+                <>
+                  <span className="me-auto text-xs text-muted-foreground tabular-nums">
+                    {formatTimeRangeShort(range.committed)}
+                  </span>
+                  <TimeRangePickerDuration />
+                </>
+              )}
             </TimeRangePickerFooter>
           </TimeRangePickerPanel>
         </TimeRangePicker>,
@@ -827,7 +832,7 @@ export function renderPayloadContentBody({
               <DateTimePickerCalendar className="mx-auto sm:mx-0" />
               <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
                 <DateTimePickerTimeSlots
-                  aria-label="Studio date-time slots"
+                  aria-label="Available times"
                   className="grid-cols-2"
                 />
               </div>
@@ -847,12 +852,6 @@ export function renderPayloadContentBody({
       const list = isMenu ? (
         <MenuList
           subMode={pair.content.menuSubMode ?? "drilldown"}
-          drilldown={
-            (pair.content.menuSubMode ?? "drilldown") === "drilldown" &&
-            supportsDrilldown
-              ? ctx.menuDrilldown
-              : undefined
-          }
           onClose={isInline ? undefined : ctx.onCloseOverlay}
         >
           <SharedMenuItems ctx={ctx} />
@@ -860,12 +859,6 @@ export function renderPayloadContentBody({
       ) : (
         <NavList
           mode={pair.content.navMode ?? "drilldown"}
-          drilldown={
-            (pair.content.navMode ?? "drilldown") === "drilldown" &&
-            supportsDrilldown
-              ? ctx.navDrilldown
-              : undefined
-          }
           onNavigate={isInline ? undefined : ctx.onCloseOverlay}
         >
           <SharedNavItems ctx={ctx} />
@@ -985,7 +978,7 @@ export function renderPayloadContentBody({
           <ByInput
             fine={
               <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                <span>Compact desktop toolbar + keyboard shortcut</span>
+                <span>Press Enter or Space to save.</span>
                 <Button
                   type="button"
                   size="sm"
@@ -994,18 +987,16 @@ export function renderPayloadContentBody({
                     ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
                   }
                 >
-                  Save
-                  <Kbd className="ms-1">⌘S</Kbd>
+                  Save draft
                 </Button>
               </div>
             }
             coarse={
               <div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                <span>Touch-optimized button with zero hover traps</span>
+                <span>Tap the button to save.</span>
                 <Button
                   type="button"
-                  size="lg"
-                  className="w-full"
+                  className="min-h-11 w-full"
                   onClick={() =>
                     ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
                   }
@@ -1015,7 +1006,7 @@ export function renderPayloadContentBody({
               </div>
             }
           />
-          <p className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground">
             {ctx.state.byInputCount > 0
               ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}

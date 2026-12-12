@@ -36,6 +36,17 @@ function readJsonRecord(relPath: string): Record<string, unknown> {
 }
 
 describe("registry:style manifests & adaptive-overlay-css governance (#370)", () => {
+  it("installs the adaptive rules with the multi-surface Drilldown demo only", () => {
+    const items = new Map(
+      assembleRegistryObject().items.map((item) => [String(item.name), item]),
+    )
+    const dependencies = (entry: string) =>
+      resolveTransitiveRegistryGraph(entry, items, ROOT_DIR)
+        .registryDependencies
+    expect(dependencies("drilldown")).not.toContain("adaptive-overlay-css")
+    expect(dependencies("drilldown-demo")).toContain("adaptive-overlay-css")
+  })
+
   it("accepts zero-file functional-CSS registry:style manifests under registry/shadcn/ and rejects invalid shapes, core placement, theme selectors, and theme tokens", () => {
     const validStyleManifest = {
       name: "adaptive-overlay-css",

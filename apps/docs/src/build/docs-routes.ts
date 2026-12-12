@@ -7,7 +7,8 @@ import { createGetUrl, getSlugs } from "fumadocs-core/source"
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
 import { FAMILY_ORDER } from "../families/taxonomy.ts"
 import { isPublicSitemapRoute } from "../lib/seo/sitemap-robots.ts"
-import { PLAYGROUND_CATALOG } from "../playgrounds/playground-catalog.ts"
+import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
+import { PLAYGROUND_CATALOG } from "../lib/catalog/playgrounds.ts"
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DOCS_CONTENT_DIR = path.resolve(BUILD_DIR, "../../../../docs")
@@ -71,6 +72,8 @@ export function getPublicPrerenderRoutes(
     "/",
     "/docs",
     "/components",
+    "/recipes",
+    ...recipes.map(recipeHref),
     "/families",
     "/playgrounds",
   ])

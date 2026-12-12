@@ -523,7 +523,7 @@ export function ContainerSettingsPopover({
             <SwitchSettingRow
               id={`${idPrefix}-staged-draft`}
               label="Staged draft (Apply / Cancel)"
-              description="Stages changes via useStagedValue() until Apply"
+              description="Wait for Apply before saving. Cancel discards the draft."
               checked={Boolean(container.staged)}
               onCheckedChange={(staged) => {
                 onPatch({ staged })

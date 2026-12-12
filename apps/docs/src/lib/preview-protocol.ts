@@ -37,6 +37,7 @@ export const PREVIEW_HEIGHT_TIERS: Readonly<Record<PreviewHeightTier, number>> =
 
 export const PREVIEW_MIN_WIDTH = 320
 export const PREVIEW_MAX_WIDTH = 1440
+export const STUDIO_MAX_WIDTH = 1600
 export const PREVIEW_SNAP_DETENTS = [375, 640, 768, 1024, 1280] as const
 export const PREVIEW_SNAP_THRESHOLD_PX = 12
 export const PREVIEW_STEP_PX = 16
@@ -79,6 +80,20 @@ export interface PreviewStateMessage {
   readonly inputCapability: InputCapability
   readonly surface?: string | undefined
   readonly edge?: EdgeDirection | undefined
+  readonly openingMode?: "staged" | "immediate"
+  readonly deferred?: "composition" | "gesture" | "popup" | "embed"
+  readonly sessionNonce?: number
+}
+
+export function isDeferredReason(
+  reason: unknown,
+): reason is NonNullable<PreviewStateMessage["deferred"]> {
+  return (
+    reason === "composition" ||
+    reason === "gesture" ||
+    reason === "popup" ||
+    reason === "embed"
+  )
 }
 
 export type PreviewHostMessage = PreviewReadyMessage | PreviewStateMessage
@@ -175,6 +190,8 @@ export function buildPreviewSyncMessage(
 }
 
 export interface PreviewHostMessageCallbacks {
+  readonly expectedSession?: number | undefined
+  readonly expectedWidth?: number | undefined
   readonly iframeWindow: unknown
   readonly expectedOrigin: string
   readonly getLatestSyncMessage: () => PreviewSyncMessage
@@ -204,6 +221,13 @@ export function handlePreviewHostMessageEvent(
     return msg
   }
   if (msg.type === PREVIEW_STATE_MESSAGE_TYPE) {
+    if (
+      (callbacks.expectedSession !== undefined &&
+        msg.sessionNonce !== callbacks.expectedSession) ||
+      (callbacks.expectedWidth !== undefined &&
+        msg.width !== callbacks.expectedWidth)
+    )
+      return null
     callbacks.onReady()
     callbacks.onState(msg)
     return msg
@@ -428,8 +452,26 @@ export function parsePreviewHostMessage(
     edge = data.edge as EdgeDirection
   }
 
+  const { deferred, sessionNonce, openingMode } = data
+  if (
+    openingMode !== undefined &&
+    openingMode !== "staged" &&
+    openingMode !== "immediate"
+  )
+    return null
+  if (deferred !== undefined && !isDeferredReason(deferred)) return null
+  if (
+    sessionNonce !== undefined &&
+    (typeof sessionNonce !== "number" ||
+      !Number.isSafeInteger(sessionNonce) ||
+      sessionNonce < 0)
+  )
+    return null
   return {
     type: PREVIEW_STATE_MESSAGE_TYPE,
+    ...(openingMode ? { openingMode } : {}),
+    ...(deferred !== undefined ? { deferred } : {}),
+    ...(sessionNonce !== undefined ? { sessionNonce } : {}),
     width: Math.round(data.width),
     breakpoint: data.breakpoint as Breakpoint,
     inputCapability: data.inputCapability,
@@ -504,23 +546,27 @@ export function parsePreviewQueryParams(search: string): PreviewQueryParams {
   }
 }
 
-export function clampPreviewWidth(width: number): number {
+export function clampPreviewWidth(
+  width: number,
+  maxWidth = PREVIEW_MAX_WIDTH,
+): number {
   if (!Number.isFinite(width)) {
     return PREVIEW_MIN_WIDTH
   }
   const rounded = Math.round(width)
-  return Math.min(PREVIEW_MAX_WIDTH, Math.max(PREVIEW_MIN_WIDTH, rounded))
+  return Math.min(maxWidth, Math.max(PREVIEW_MIN_WIDTH, rounded))
 }
 
 export function snapPreviewWidth(
   width: number,
   options: {
+    readonly maxWidth?: number
     readonly detents?: readonly number[] | undefined
     readonly threshold?: number | undefined
     readonly snap?: boolean | undefined
   } = {},
 ): number {
-  const clamped = clampPreviewWidth(width)
+  const clamped = clampPreviewWidth(width, options.maxWidth)
   if (options.snap === false) {
     return clamped
   }
@@ -539,16 +585,19 @@ export function snapPreviewWidth(
     }
   }
 
-  return nearestDetent !== null ? clampPreviewWidth(nearestDetent) : clamped
+  return nearestDetent !== null
+    ? clampPreviewWidth(nearestDetent, options.maxWidth)
+    : clamped
 }
 
 export function stepPreviewWidth(
   currentWidth: number,
   direction: -1 | 1,
   shiftKey: boolean,
+  maxWidth = PREVIEW_MAX_WIDTH,
 ): number {
   const delta = (shiftKey ? PREVIEW_SHIFT_STEP_PX : PREVIEW_STEP_PX) * direction
-  return clampPreviewWidth(currentWidth + delta)
+  return clampPreviewWidth(currentWidth + delta, maxWidth)
 }
 
 export function resolveBreakpointFromWidth(width: number): Breakpoint {

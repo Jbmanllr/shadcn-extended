@@ -16,6 +16,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
   scheduleDoubleAnimationFrame,
+  useValueWhileOpen,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
 import {
@@ -290,9 +291,8 @@ function deriveCommitSnapshot<T>({
 /**
  * Pure render-time derivation and event-handler Selection Commit engine.
  * - Derives `value`, `resetValue`, `isDirty`, `isEmpty`, `canCommit`, `canClear`,
- *   `canReset`, and the Surface-swap latch
- *   (`draftBuffer.active && draftBuffer.staged && isDirty ? "staged" : resolvedMode`)
- *   synchronously during render with zero effects.
+ *   `canReset`, and the opening Selection Commit policy synchronously during render.
+ *   A dirty staged edit also stays staged while settling a controlled dismissal.
  * - Transient immediate drafts (such as half-ranges) carry `staged: false` so
  *   they never trigger the latch or flash `SelectionCommitFooter`.
  * - Tracks private draft/uncontrolled mirrors strictly inside event handlers so
@@ -365,10 +365,9 @@ export function useSelectionCommit<T>({
     : uncontrolledValue
 
   const activeSurface = normalizeSurfaceKind(surface)
-  const resolvedMode = resolveCommitMode(
-    commitMode,
-    activeSurface,
-    defaultCommitMode,
+  const resolvedMode = useValueWhileOpen(
+    open === true,
+    resolveCommitMode(commitMode, activeSurface, defaultCommitMode),
   )
 
   const { value, isDirty, isEmpty, canCommit, canClear, canReset, mode } =
@@ -959,7 +958,8 @@ export function useSelectionCommit<T>({
 
       if (
         config.dismissPolicy === "prevent" &&
-        PREVENTABLE_DISMISS_REASONS.has(details.reason) &&
+        (PREVENTABLE_DISMISS_REASONS.has(details.reason) ||
+          (details.reason === "none" && details.event?.type === "keydown")) &&
         ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
       ) {
         details.cancel()

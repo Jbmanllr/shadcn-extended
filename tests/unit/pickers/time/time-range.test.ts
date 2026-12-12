@@ -23,6 +23,98 @@ import {
 } from "@systheme/time/range"
 
 describe("@systheme/time/range hardening", () => {
+  const morning = {
+    granularity: "second",
+    secondStep: 1,
+    minKey: "09:00:00",
+    maxKey: "09:30:00",
+    minDurationSeconds: 3600,
+    maxDurationSeconds: 7200,
+    allowOvernight: true,
+  } as const
+
+  it("rejects all 1,801 starts before scanning a one-second overnight duration gap", () => {
+    const isTimeDisabled = vi.fn(() => false)
+    const { rules } = createTimeRangeGridSet({ ...morning, isTimeDisabled })
+    // Off-window probes never reach the user predicate. Count bound reads
+    // on the public descriptor to include those rejected candidates too.
+    let boundReads = 0
+    const baseGrid = new Proxy(rules.baseGrid, {
+      get(grid, key, receiver) {
+        if (key === "minSeconds") boundReads++
+        return Reflect.get(grid, key, receiver)
+      },
+    })
+    const disabled = createMemoizedRangeFromDisabledChecker({
+      ...rules,
+      baseGrid,
+    })
+    const starts = enumerateGridTimes(rules.baseGrid)
+    expect(starts).toHaveLength(1801)
+    isTimeDisabled.mockClear()
+    expect(starts.every((start) => disabled(start.parts))).toBe(true)
+    expect(boundReads).toBeLessThan(starts.length * 8)
+    expect(isTimeDisabled).not.toHaveBeenCalled()
+  })
+
+  it("clips both ends inclusively and honors the disabled next-day endpoint", () => {
+    const exact = {
+      ...morning,
+      minDurationSeconds: 84600,
+      maxDurationSeconds: 84600,
+    }
+    expect(firstEnabledTime(createTimeRangeGridSet(exact).fromGrid)).toEqual({
+      hour: 9,
+      minute: 30,
+      second: 0,
+    })
+    expect(
+      firstEnabledTime(
+        createTimeRangeGridSet({ ...exact, allowOvernight: false }).fromGrid,
+      ),
+    ).toBeNull()
+    expect(
+      firstEnabledTime(
+        createTimeRangeGridSet({
+          ...exact,
+          isTimeDisabled: (_, key) => key === "09:00:00",
+        }).fromGrid,
+      ),
+    ).toBeNull()
+    const sameDay = {
+      ...morning,
+      minDurationSeconds: 1800,
+      maxDurationSeconds: 1800,
+    }
+    expect(lastEnabledTime(createTimeRangeGridSet(sameDay).fromGrid)).toEqual({
+      hour: 9,
+      minute: 0,
+      second: 0,
+    })
+  })
+
+  it("searches disjoint portions of a stepped window when the same-day portion is disabled", () => {
+    const set = createTimeRangeGridSet({
+      ...morning,
+      secondStep: 7,
+      minuteStep: 13,
+      minDurationSeconds: 1,
+      maxDurationSeconds: 86399,
+      isTimeDisabled: (parts) =>
+        parts.minute > 13 || (parts.minute === 13 && parts.second > 0),
+    })
+    const from = { hour: 9, minute: 13, second: 0 }
+    expect(set.isRangeDisabled(from)).toBe(false)
+    expect(
+      firstEnabledTime(deriveTimeRangeToGrid(set.rules, from, true)),
+    ).toBeNull()
+    expect(firstEnabledTime(deriveTimeRangeToGrid(set.rules, from))).toEqual({
+      hour: 9,
+      minute: 0,
+      second: 0,
+    })
+  })
+
   it("short-circuits impossible range starts in O(1) with zero predicate or grid scans", () => {
     const isTimeDisabled = vi.fn(() => false)
     const baseGrid = createTimeGrid({

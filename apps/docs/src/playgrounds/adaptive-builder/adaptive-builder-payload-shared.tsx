@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
-import { CheckCircle2Icon, LayersIcon } from "lucide-react"
+import { LayersIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -19,21 +19,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  MenuCheckboxItem,
-  MenuGroup,
-  MenuItem,
-  MenuLabel,
-  MenuList,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuShortcut,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "@/components/ui/menu-list"
-import { NavLink, NavSection } from "@/components/ui/nav-list"
+import { MenuList, MenuItem } from "@/components/ui/menu-list"
+import { documentItems } from "./adaptive-builder-menu-items"
+import { navigationItems } from "./adaptive-builder-nav-items"
 import {
   Navbar,
   NavbarBrand,
@@ -64,40 +52,11 @@ import type { TimeValue } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_CONTENT_BY_ID,
+  FRAMEWORK_OPTIONS,
+  STATUS_OPTIONS,
+  INITIAL_PROJECT,
   type BuilderContentId,
 } from "./adaptive-builder-model"
-
-export interface SampleProject {
-  readonly id: string
-  readonly name: string
-  readonly owner: string
-  readonly status: "Active" | "Review" | "Queued"
-  readonly updated: string
-}
-
-export const SAMPLE_PROJECTS: readonly SampleProject[] = [
-  {
-    id: "systheme-core",
-    name: "Systheme Core",
-    owner: "Clara Moreau",
-    status: "Active",
-    updated: "2m ago",
-  },
-  {
-    id: "docs-studio",
-    name: "Docs Studio",
-    owner: "Nadia Benali",
-    status: "Review",
-    updated: "18m ago",
-  },
-  {
-    id: "picker-engine",
-    name: "Temporal Pickers",
-    owner: "Liam Chen",
-    status: "Queued",
-    updated: "1h ago",
-  },
-] as const
 
 export interface CommandActionItem {
   readonly value: string
@@ -112,23 +71,10 @@ export const COMMAND_ITEMS: readonly CommandActionItem[] = [
   { value: "export-tokens", label: "Export design tokens", hint: "Build" },
 ] as const
 
-export const FRAMEWORK_OPTIONS: readonly string[] = [
-  "React Router",
-  "Next.js",
-  "TanStack Start",
-  "Astro",
-  "Vite SPA",
-] as const
-
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
   Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
 
-export const FACET_ITEMS = createFacetItems([
-  { value: "backlog", label: "Backlog", count: 14 },
-  { value: "todo", label: "Todo", count: 9 },
-  { value: "in-progress", label: "In Progress", count: 6 },
-  { value: "done", label: "Done", count: 23 },
-])
+export const FACET_ITEMS = createFacetItems(STATUS_OPTIONS)
 
 export interface SelectableDoc {
   readonly id: string
@@ -226,8 +172,7 @@ export interface StudioDomainState {
 }
 
 export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
-  projectName: "Systheme Studio",
-  projectRole: "Design Systems Lead",
+  ...INITIAL_PROJECT,
   savedCount: 0,
   confirmedCount: 0,
   pushEnabled: true,
@@ -250,13 +195,13 @@ export type StudioDomainPatch =
   | ((prev: StudioDomainState) => Partial<StudioDomainState>)
 
 export interface StudioContentContext {
+  readonly projectFormId: string
   readonly syncOverlay: boolean
+  readonly overlayOpen: boolean
   readonly onCloseOverlay: () => void
   readonly state: StudioDomainState
   readonly patch: (update: StudioDomainPatch) => void
   readonly drilldown: UseDrilldownResult<BuilderDrilldownView>
-  readonly menuDrilldown: UseDrilldownResult<string>
-  readonly navDrilldown: UseDrilldownResult<string>
   readonly breadcrumbCollapseMap: Partial<Record<Breakpoint, number>>
   readonly staged: StudioStagedControllers
   readonly section: ReturnType<typeof useAdaptiveSelection<string>>
@@ -424,65 +369,12 @@ export function SharedMenuItems({
   readonly ctx: StudioContentContext
 }) {
   const onAction = (action: string) => ctx.patch({ lastMenuAction: action })
-  return (
-    <>
-      <MenuGroup>
-        <MenuLabel>Document</MenuLabel>
-        <MenuItem onClick={() => onAction("Rename")}>
-          Rename
-          <MenuShortcut>⌘R</MenuShortcut>
-        </MenuItem>
-        <MenuItem onClick={() => onAction("Duplicate")}>
-          Duplicate
-          <MenuShortcut>⌘D</MenuShortcut>
-        </MenuItem>
-        <MenuSub id="share" label="Share">
-          <MenuSubTrigger>Share</MenuSubTrigger>
-          <MenuSubContent>
-            <MenuItem onClick={() => onAction("Copy link")}>Copy link</MenuItem>
-            <MenuSub id="export" label="Export">
-              <MenuSubTrigger>Export</MenuSubTrigger>
-              <MenuSubContent>
-                <MenuItem onClick={() => onAction("Export PDF")}>
-                  Export PDF
-                </MenuItem>
-                <MenuItem onClick={() => onAction("Export Markdown")}>
-                  Export Markdown
-                </MenuItem>
-              </MenuSubContent>
-            </MenuSub>
-          </MenuSubContent>
-        </MenuSub>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuGroup>
-        <MenuLabel>View</MenuLabel>
-        <MenuCheckboxItem
-          checked={ctx.state.showGrid}
-          onCheckedChange={(next) => ctx.patch({ showGrid: next })}
-        >
-          Show grid
-        </MenuCheckboxItem>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuGroup>
-        <MenuLabel>Density</MenuLabel>
-        <MenuRadioGroup
-          value={ctx.state.density}
-          onValueChange={(next) => {
-            if (typeof next === "string") ctx.patch({ density: next })
-          }}
-        >
-          <MenuRadioItem value="compact">Compact</MenuRadioItem>
-          <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
-        </MenuRadioGroup>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuItem variant="destructive" onClick={() => onAction("Delete")}>
-        Delete
-        <MenuShortcut>⌫</MenuShortcut>
-      </MenuItem>
-    </>
+  return documentItems(
+    ctx.state.showGrid,
+    (showGrid) => ctx.patch({ showGrid }),
+    ctx.state.density,
+    (density) => ctx.patch({ density }),
+    onAction,
   )
 }
 
@@ -491,37 +383,8 @@ export function SharedNavItems({
 }: {
   readonly ctx: StudioContentContext
 }) {
-  const link = (href: string, label: string) => (
-    <NavLink
-      href={href}
-      active={ctx.state.activeRoute === href}
-      onClick={(event) => {
-        event.preventDefault()
-        ctx.patch({ activeRoute: href })
-      }}
-    >
-      {label}
-    </NavLink>
-  )
-  return (
-    <>
-      <NavSection
-        value="products"
-        title="Products"
-        description="Analytics dashboards and developer SDKs."
-      >
-        {link("#analytics", "Analytics")}
-        <NavSection
-          value="developer-sdks"
-          title="Developer SDKs"
-          description="Client libraries and command-line tooling."
-        >
-          {link("#react-sdk", "React SDK")}
-          {link("#cli-tools", "CLI Tools")}
-        </NavSection>
-      </NavSection>
-      {link("#pricing", "Pricing")}
-    </>
+  return navigationItems(ctx.state.activeRoute, (activeRoute) =>
+    ctx.patch({ activeRoute }),
   )
 }
 
@@ -620,47 +483,38 @@ export function StudioFormBody({
   readonly ctx: StudioContentContext
 }) {
   return (
-    <div className="flex flex-col gap-3 py-2">
+    <form
+      data-adaptive-scroll="project"
+      className="-mx-1 flex max-h-[50dvh] flex-col gap-3 overflow-y-auto px-1 py-2"
+      id={ctx.projectFormId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
+      }}
+    >
       {(
         [
-          ["adaptive-builder-project-name", "Project name", "projectName"],
-          ["adaptive-builder-project-role", "Owner role", "projectRole"],
+          [ctx.projectFormId + "-name", "Project name", "projectName"],
+          [ctx.projectFormId + "-role", "Owner role", "projectRole"],
         ] as const
       ).map(([id, label, key]) => (
         <div key={id} className="flex flex-col gap-1.5">
           <Label htmlFor={id}>{label}</Label>
           <Input
             id={id}
+            name={key}
             value={ctx.state[key]}
             onChange={(event) => ctx.patch({ [key]: event.target.value })}
           />
         </div>
       ))}
       <BreakpointSwapper ctx={ctx} />
-      <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        <span>
-          {ctx.syncOverlay
-            ? "Synced with useAdaptiveOverlay()"
-            : "Stateless (no overlay hook)"}
-        </span>
-        {ctx.state.savedCount > 0 ? (
-          <span className="inline-flex items-center gap-1 font-medium text-foreground">
-            <CheckCircle2Icon aria-hidden="true" className="size-3.5" />
-            Saved ({ctx.state.savedCount})
-          </span>
-        ) : (
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={() =>
-              ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
-            }
-          >
-            Save draft
-          </Button>
-        )}
-      </div>
-    </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {ctx.state.savedCount > 0
+          ? `Saved (${ctx.state.savedCount})`
+          : "Press Enter to save changes."}
+      </p>
+    </form>
   )
 }
 

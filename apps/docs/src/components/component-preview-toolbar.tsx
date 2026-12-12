@@ -1,3 +1,5 @@
+import { useState } from "react"
+import { Input } from "@/components/ui/input"
 import { Popover } from "@base-ui/react/popover"
 import { cn } from "cn"
 import {
@@ -18,6 +20,8 @@ import {
   formatPreviewTelemetry,
   hasActivePopoverOverrides,
   PREVIEW_BREAKPOINT_PRESETS,
+  PREVIEW_MIN_WIDTH,
+  STUDIO_MAX_WIDTH,
   type PreviewBreakpointPresetId,
   type PreviewDirection,
   type PreviewInputOverride,
@@ -39,6 +43,7 @@ export interface ComponentPreviewToolbarProps {
   readonly activePreset: PreviewBreakpointPresetId | "custom"
   readonly onSelectPreset: (presetId: PreviewBreakpointPresetId) => void
   readonly requestedWidth: number | null
+  readonly onExactWidth?: ((width: number) => void) | undefined
   readonly zoomPercent: number
   readonly isScaled: boolean
   readonly telemetry: PreviewStateMessage | null
@@ -72,12 +77,60 @@ function getPresetIcon(id: PreviewBreakpointPresetId) {
   }
 }
 
+function ExactWidth({
+  width,
+  onChange,
+}: {
+  readonly width: number
+  readonly onChange: (width: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <label className="flex items-center gap-1 text-xs">
+      <Input
+        aria-label="Preview width in pixels"
+        type="number"
+        inputMode="numeric"
+        min={PREVIEW_MIN_WIDTH}
+        max={STUDIO_MAX_WIDTH}
+        className="w-21 tabular-nums"
+        value={draft ?? String(width)}
+        onChange={(event) => {
+          const input = event.currentTarget
+          setDraft(input.value)
+          if (input.validity.valid && Number.isInteger(input.valueAsNumber))
+            onChange(input.valueAsNumber)
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === "Escape") setDraft(null)
+        }}
+      />
+      px
+    </label>
+  )
+}
+
+function deferredMessage(reason: string) {
+  switch (reason) {
+    case "composition":
+      return "Finish composing text to change the Surface."
+    case "popup":
+      return "Close the nested popup to change the Surface."
+    case "gesture":
+      return "Release the pointer to change the Surface."
+    default:
+      return "The Surface will change when the embedded content closes."
+  }
+}
+
 export function ComponentPreviewToolbar({
   view,
   onViewChange,
   activePreset,
   onSelectPreset,
   requestedWidth,
+  onExactWidth,
   zoomPercent,
   isScaled,
   telemetry,
@@ -108,6 +161,7 @@ export function ComponentPreviewToolbar({
     inputCapabilityControl,
   )
 
+  const studio = onExactWidth !== undefined
   const telemetryText = telemetry
     ? formatPreviewTelemetry(telemetry)
     : previewReady
@@ -128,62 +182,88 @@ export function ComponentPreviewToolbar({
     >
       {/* Row 1 (Mobile) / Left cluster (Desktop): View toggle + live telemetry + zoom + Open in new tab */}
       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start">
-        <div
-          role="group"
-          aria-label="Preview view"
-          className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
-        >
-          <button
-            type="button"
-            aria-pressed={view === "preview"}
-            onClick={() => onViewChange("preview")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
-              view === "preview"
-                ? "bg-muted text-foreground shadow-2xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+        {hasCode && (
+          <div
+            role="group"
+            aria-label="Preview view"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
           >
-            <EyeIcon aria-hidden="true" className="size-3.5" />
-            <span>Preview</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "code"}
-            disabled={!hasCode}
-            onClick={() => onViewChange("code")}
-            className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45",
-              view === "code"
-                ? "bg-muted text-foreground shadow-2xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Code2Icon aria-hidden="true" className="size-3.5" />
-            <span>Code</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              aria-pressed={view === "preview"}
+              onClick={() => onViewChange("preview")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                view === "preview"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <EyeIcon aria-hidden="true" className="size-3.5" />
+              <span>Preview</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "code"}
+              onClick={() => onViewChange("code")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45",
+                view === "code"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Code2Icon aria-hidden="true" className="size-3.5" />
+              <span>Code</span>
+            </button>
+          </div>
+        )}
 
         <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            data-slot="preview-telemetry"
-            aria-live="polite"
-            className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
-          >
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-            />
-            <span className="truncate">{telemetryText}</span>
-          </span>
+          {studio ? (
+            <div
+              data-slot="preview-telemetry"
+              role="status"
+              className="text-sm font-medium tabular-nums"
+            >
+              {telemetry
+                ? `${telemetry.width} px · ${telemetryText}`
+                : "connecting…"}
+              {telemetry?.openingMode && (
+                <p className="text-xs text-foreground/75">
+                  {telemetry.openingMode === "staged"
+                    ? "Apply required now. Next opening saves immediately."
+                    : "Changes save immediately. Next opening requires Apply."}
+                </p>
+              )}
+              {telemetry?.deferred && (
+                <p className="text-xs text-foreground/75">
+                  {deferredMessage(telemetry.deferred)}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              <span
+                data-slot="preview-telemetry"
+                aria-live="polite"
+                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                />
+                <span className="truncate">{telemetryText}</span>
+              </span>
 
-          <span
-            data-slot="preview-width-badge"
-            className="hidden items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
-          >
-            {widthReadout}
-          </span>
-
+              <span
+                data-slot="preview-width-badge"
+                className="hidden items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
+              >
+                {widthReadout}
+              </span>
+            </>
+          )}
           {isScaled && (
             <span
               data-slot="preview-zoom-badge"
@@ -194,16 +274,18 @@ export function ComponentPreviewToolbar({
             </span>
           )}
 
-          <a
-            href={openInNewTabUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Open preview in new tab"
-            title="Open preview in new tab"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
-          </a>
+          {!studio && (
+            <a
+              href={openInNewTabUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open preview in new tab"
+              title="Open preview in new tab"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+            </a>
+          )}
         </div>
       </div>
 
@@ -212,7 +294,7 @@ export function ComponentPreviewToolbar({
         <div
           role="group"
           aria-label="Breakpoint presets"
-          className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
         >
           {PREVIEW_BREAKPOINT_PRESETS.map((preset) => {
             const Icon = getPresetIcon(preset.id)
@@ -238,7 +320,7 @@ export function ComponentPreviewToolbar({
               >
                 <Icon
                   aria-hidden="true"
-                  className="hidden size-3 sm:inline-block"
+                  className={cn("hidden size-3", !studio && "sm:inline-block")}
                 />
                 <span>{preset.label}</span>
               </button>
@@ -247,6 +329,12 @@ export function ComponentPreviewToolbar({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {onExactWidth && (
+            <ExactWidth
+              width={requestedWidth ?? telemetry?.width ?? PREVIEW_MIN_WIDTH}
+              onChange={onExactWidth}
+            />
+          )}
           {inputCapabilityControl === "primary" && (
             <div
               role="group"
@@ -476,17 +564,21 @@ export function ComponentPreviewToolbar({
             </Popover.Portal>
           </Popover.Root>
 
-          <button
-            type="button"
-            onClick={onReset}
-            aria-label="Reset preview"
-            title="Reset preview"
-            data-slot="reset-preview-button"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2 text-xs font-medium text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <RotateCcwIcon aria-hidden="true" className="size-3.5" />
-            <span className="sr-only sm:not-sr-only">Reset</span>
-          </button>
+          {(!studio || hasPopoverOverrides) && (
+            <button
+              type="button"
+              onClick={onReset}
+              aria-label={studio ? "Clear overrides" : "Reset preview"}
+              title={studio ? "Clear overrides" : "Reset preview"}
+              data-slot="reset-preview-button"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2 text-xs font-medium text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <RotateCcwIcon aria-hidden="true" className="size-3.5" />
+              <span className="sr-only sm:not-sr-only">
+                {studio ? "Clear overrides" : "Reset"}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

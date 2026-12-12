@@ -23,7 +23,12 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { NavLink, NavList, NavSection } from "@/components/ui/nav-list"
+import {
+  NavLink,
+  NavList,
+  NavSection,
+  useNavListSession,
+} from "@/components/ui/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,
@@ -520,20 +525,23 @@ describe("NavList browser contracts", () => {
         nativeSurface: "navigation-menu",
         responsive: { base: "drawer", md: "navigation-menu" },
       })
-      const drilldown = useDrilldown({ defaultView: "root" })
       const [activeHref, setActiveHref] = useState("#analytics")
 
       const items = (
         <SharedNavTree activeHref={activeHref} onSelect={setActiveHref} />
       )
 
+      const nav = useNavListSession(overlay, items, {
+        entry: "menu",
+        mode: "drilldown",
+      })
       return (
         <main className="p-4">
           <Adaptive
             overlay={overlay}
             base={
               <Drawer
-                {...drilldown.bindOverlay(overlay.root)}
+                {...nav.root}
                 swipeDirection={overlay.drawerSwipeDirection}
               >
                 <DrawerTrigger
@@ -542,27 +550,26 @@ describe("NavList browser contracts", () => {
                 >
                   Open Adaptive Nav
                 </DrawerTrigger>
-                <DrawerContent {...overlay.content}>
+                <DrawerContent {...nav.content}>
                   <DrawerHeader>
                     <DrawerTitle>Adaptive Nav</DrawerTitle>
                     <DrawerDescription>Mobile navigation</DrawerDescription>
                   </DrawerHeader>
                   <div className="p-4">
-                    <NavList
-                      mode="drilldown"
-                      drilldown={drilldown}
-                      onNavigate={overlay.close}
-                    >
-                      {items}
-                    </NavList>
+                    <NavList {...nav.list} />
                   </div>
                 </DrawerContent>
               </Drawer>
             }
             md={
-              <NavigationMenu aria-label="Adaptive desktop navigation">
-                <NavigationMenuList>{items}</NavigationMenuList>
-              </NavigationMenu>
+              nav.native && (
+                <NavigationMenu
+                  aria-label="Adaptive desktop navigation"
+                  {...nav.native}
+                >
+                  <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
+                </NavigationMenu>
+              )
             }
           />
         </main>
@@ -596,6 +603,10 @@ describe("NavList browser contracts", () => {
       .toBeVisible()
     await expect
       .element(page.getByRole("link", { name: "Pricing" }))
+      .toBeVisible()
+
+    await expect
+      .element(page.getByRole("link", { name: "Analytics" }))
       .toBeVisible()
 
     await view.unmount()

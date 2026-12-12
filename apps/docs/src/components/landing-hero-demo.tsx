@@ -1,40 +1,10 @@
 import { cn } from "cn"
-import {
-  InfoIcon,
-  LayersIcon,
-  MonitorIcon,
-  MousePointerIcon,
-  SmartphoneIcon,
-  TabletIcon,
-} from "lucide-react"
-import { useId, useState, useSyncExternalStore } from "react"
+import { InfoIcon, LayersIcon, MousePointerIcon } from "lucide-react"
+import { useState, useSyncExternalStore } from "react"
 
-import { Adaptive } from "@/components/ui/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverContent,
@@ -42,33 +12,14 @@ import {
 } from "@/components/ui/popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import {
-  useCompiledBreakpointValue,
-  useResponsiveSurface,
-} from "@/hooks/use-responsive-surface"
-import {
-  type Breakpoint,
-  compileBreakpointCascade,
-} from "@/lib/responsive-engine"
 
-import { formatPreviewTelemetry } from "../lib/preview-protocol"
+import { EditProfile } from "../recipes/examples/edit-profile"
 import {
   getActiveStyleSnapshot,
   getServerStyleSnapshot,
@@ -82,28 +33,6 @@ import {
   subscribeStylePreference,
 } from "../lib/style-preference"
 import { LAZY_STYLE_STYLESHEET_URLS } from "../lib/style-stylesheets"
-
-const THREE_WAY_RESPONSIVE = {
-  base: "drawer",
-  sm: "sheet",
-  lg: "dialog",
-} as const
-
-const BREAKPOINT_TIERS: readonly Breakpoint[] = [
-  "base",
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-]
-
-const BREAKPOINT_TABLE = compileBreakpointCascade<Breakpoint>({
-  allTiers: BREAKPOINT_TIERS,
-  fallbackValue: "base",
-  getExplicitValue: (tier) => tier as Breakpoint,
-  getValueKey: (value) => value,
-})
 
 type HeroInputOverride = "auto" | "fine" | "coarse"
 
@@ -138,16 +67,6 @@ function getDocumentStyleSnapshot(): StyleName {
     }
   }
   return getActiveStyleSnapshot()
-}
-
-function BreakpointIcon({ breakpoint }: { readonly breakpoint: string }) {
-  if (breakpoint === "base") {
-    return <SmartphoneIcon aria-hidden="true" className="size-3.5" />
-  }
-  if (breakpoint === "sm" || breakpoint === "md") {
-    return <TabletIcon aria-hidden="true" className="size-3.5" />
-  }
-  return <MonitorIcon aria-hidden="true" className="size-3.5" />
 }
 
 function HeroByInputCard({
@@ -265,19 +184,7 @@ function HeroByInputCard({
 }
 
 export function LandingHeroDemo() {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [committedName, setCommittedName] = useState("Jean-Baptiste")
-  const [draftName, setDraftName] = useState("Jean-Baptiste")
   const [inputOverride, setInputOverride] = useState<HeroInputOverride>("auto")
-  const formId = useId()
-
-  const handleDialogOpenChange = (nextOpen: boolean) => {
-    setDraftName(committedName)
-    setDialogOpen(nextOpen)
-  }
-
-  const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
-  const resolvedDialog = useResponsiveSurface(THREE_WAY_RESPONSIVE, "dialog")
   const inheritedInputCapability = useInputCapability()
 
   const effectiveInputCapability =
@@ -289,13 +196,6 @@ export function LandingHeroDemo() {
     getServerStyleSnapshot,
   )
 
-  const dialogEdge = "edge" in resolvedDialog ? resolvedDialog.edge : undefined
-  const cascadeBadge = formatPreviewTelemetry({
-    breakpoint,
-    surface: resolvedDialog.surface,
-    edge: dialogEdge,
-  })
-
   const handleSelectStyle = (styleName: StyleName) => {
     void setStylePreference(styleName, {
       persist: false,
@@ -303,99 +203,11 @@ export function LandingHeroDemo() {
     })
   }
 
-  const overlay = useAdaptiveOverlay({
-    open: dialogOpen,
-    onOpenChange: handleDialogOpenChange,
-  })
-
-  const profileForm = (
-    <form
-      id={formId}
-      onSubmit={(event) => {
-        event.preventDefault()
-        setCommittedName(draftName)
-        overlay.close()
-      }}
-    >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${formId}-name`}>Display name</FieldLabel>
-          <Input
-            id={`${formId}-name`}
-            value={draftName}
-            onChange={(event) => setDraftName(event.target.value)}
-          />
-        </Field>
-      </FieldGroup>
-    </form>
-  )
-
   return (
     <div
       data-slot="landing-hero-demo"
-      data-surface={resolvedDialog.surface}
-      data-edge={dialogEdge}
       className="flex w-full max-w-4xl flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 text-card-foreground shadow-sm sm:p-4"
     >
-      {/* Top status bar: Breakpoint cascade + live telemetry badge */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <BreakpointIcon breakpoint={breakpoint} />
-          <span>
-            Breakpoint:{" "}
-            <strong className="font-mono text-foreground">{breakpoint}</strong>
-          </span>
-          <span aria-hidden="true" className="hidden text-border sm:inline">
-            ·
-          </span>
-          <div className="hidden flex-wrap items-center gap-1 font-mono text-[10px] sm:flex">
-            <span
-              className={cn(
-                "rounded px-1.5 py-0.5",
-                breakpoint === "base"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-foreground/80",
-              )}
-            >
-              base → Drawer
-            </span>
-            <span
-              className={cn(
-                "rounded px-1.5 py-0.5",
-                breakpoint === "sm" || breakpoint === "md"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-foreground/80",
-              )}
-            >
-              sm → Sheet
-            </span>
-            <span
-              className={cn(
-                "rounded px-1.5 py-0.5",
-                breakpoint !== "base" &&
-                  breakpoint !== "sm" &&
-                  breakpoint !== "md"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-foreground/80",
-              )}
-            >
-              lg → Native Surface
-            </span>
-          </div>
-        </div>
-
-        <span
-          aria-live="polite"
-          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
-        >
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full bg-emerald-500"
-          />
-          <span>{cascadeBadge}</span>
-        </span>
-      </div>
-
       {/* Main split stage: Adaptive overlay + ByInput on left, live telemetry + 5-style switcher on right */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
@@ -411,148 +223,9 @@ export function LandingHeroDemo() {
                   Adaptive Overlay
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {resolvedDialog.surface === "dialog"
-                  ? "Native Surface"
-                  : `${resolvedDialog.surface} (${dialogEdge})`}
-              </span>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="max-w-xs text-xs text-muted-foreground">
-                Adapts from <strong>Drawer</strong> at <code>base</code> to{" "}
-                <strong>Sheet</strong> at <code>sm</code> and{" "}
-                <strong>Native Surface</strong> at <code>lg</code>.
-              </p>
-
-              <Adaptive
-                overlay={overlay}
-                base={
-                  <Drawer
-                    {...overlay.root}
-                    swipeDirection="down"
-                    showSwipeHandle
-                  >
-                    <DrawerTrigger
-                      {...overlay.trigger}
-                      render={
-                        <Button
-                          variant="default"
-                          size="sm"
-                          className="active:scale-[0.97] motion-reduce:active:transform-none"
-                        />
-                      }
-                    >
-                      Open drawer
-                    </DrawerTrigger>
-                    <DrawerContent
-                      {...overlay.content}
-                      data-surface="drawer"
-                      data-edge="bottom"
-                    >
-                      <DrawerHeader>
-                        <DrawerTitle>Edit Profile</DrawerTitle>
-                        <DrawerDescription>
-                          Stock Drawer, Sheet, and Dialog coordinated by
-                          Adaptive and useAdaptiveOverlay.
-                        </DrawerDescription>
-                      </DrawerHeader>
-                      <div className="p-4">{profileForm}</div>
-                      <DrawerFooter>
-                        <DrawerClose
-                          render={<Button variant="outline" />}
-                          onClick={() => setDraftName(committedName)}
-                        >
-                          Cancel
-                        </DrawerClose>
-                        <Button type="submit" form={formId}>
-                          Save Changes
-                        </Button>
-                      </DrawerFooter>
-                    </DrawerContent>
-                  </Drawer>
-                }
-                sm={
-                  <Sheet {...overlay.root}>
-                    <SheetTrigger
-                      {...overlay.trigger}
-                      render={
-                        <Button
-                          variant="default"
-                          size="sm"
-                          className="active:scale-[0.97] motion-reduce:active:transform-none"
-                        />
-                      }
-                    >
-                      Open sheet
-                    </SheetTrigger>
-                    <SheetContent
-                      {...overlay.content}
-                      side="right"
-                      data-surface="sheet"
-                      data-edge="right"
-                    >
-                      <SheetHeader>
-                        <SheetTitle>Edit Profile</SheetTitle>
-                        <SheetDescription>
-                          Stock Drawer, Sheet, and Dialog coordinated by
-                          Adaptive and useAdaptiveOverlay.
-                        </SheetDescription>
-                      </SheetHeader>
-                      <div className="px-4">{profileForm}</div>
-                      <SheetFooter>
-                        <SheetClose
-                          render={<Button variant="outline" />}
-                          onClick={() => setDraftName(committedName)}
-                        >
-                          Cancel
-                        </SheetClose>
-                        <Button type="submit" form={formId}>
-                          Save Changes
-                        </Button>
-                      </SheetFooter>
-                    </SheetContent>
-                  </Sheet>
-                }
-                lg={
-                  <Dialog {...overlay.root}>
-                    <DialogTrigger
-                      {...overlay.trigger}
-                      render={
-                        <Button
-                          variant="default"
-                          size="sm"
-                          className="active:scale-[0.97] motion-reduce:active:transform-none"
-                        />
-                      }
-                    >
-                      Open dialog
-                    </DialogTrigger>
-                    <DialogContent {...overlay.content} data-surface="dialog">
-                      <DialogHeader>
-                        <DialogTitle>Edit Profile</DialogTitle>
-                        <DialogDescription>
-                          Stock Drawer, Sheet, and Dialog coordinated by
-                          Adaptive and useAdaptiveOverlay.
-                        </DialogDescription>
-                      </DialogHeader>
-                      {profileForm}
-                      <DialogFooter>
-                        <DialogClose
-                          render={<Button variant="outline" />}
-                          onClick={() => setDraftName(committedName)}
-                        >
-                          Cancel
-                        </DialogClose>
-                        <Button type="submit" form={formId}>
-                          Save Changes
-                        </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
-                }
-              />
-            </div>
+            <EditProfile />
           </div>
 
           {/* ByInput Input Capability card */}
@@ -580,22 +253,10 @@ export function LandingHeroDemo() {
               </span>
             </div>
             <div className="grid gap-1.5 font-mono text-[11px]">
-              <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-foreground/75">Dialog Surface</span>
-                <strong className="text-foreground">
-                  {resolvedDialog.surface === "dialog"
-                    ? "Native Surface"
-                    : resolvedDialog.surface === "drawer"
-                      ? "Drawer"
-                      : "Sheet"}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-foreground/75">Edge Direction</span>
-                <strong className="text-foreground">
-                  {dialogEdge ?? "center"}
-                </strong>
-              </div>
+              <p className="font-sans text-sm leading-relaxed">
+                Use the width controls above to try a Drawer, Sheet or Dialog.
+                Change the pointer separately to try a Popover or Tooltip.
+              </p>
               <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
                 <span className="text-foreground/75">Input Capability</span>
                 <strong className="text-foreground">

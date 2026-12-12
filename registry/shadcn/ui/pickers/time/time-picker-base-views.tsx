@@ -806,7 +806,7 @@ export function TimePickerColumnBase({
     }
     if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault()
-      actions.requestClose()
+      actions.requestClose(event.nativeEvent)
       return
     }
     if (config.disabled) {
@@ -1217,17 +1217,33 @@ export function TimePickerInputBase({
   const canOpenOverlay = isExternal && hasOverlayContent && !committed.open
 
   const overlayDraftKey =
-    container === "overlay" ? (config.bound ?? "default") : null
+    container === "overlay" || (!isExternal && committed.open)
+      ? (config.bound ?? "default")
+      : null
   const inputElRef = useRef<HTMLInputElement | null>(null)
   const [editText, setEditText] = useState<string | null>(() =>
     overlayDraftKey !== null
       ? (actions.getOverlayDraftText?.(overlayDraftKey) ?? null)
       : null,
   )
-  const [localInvalid, setLocalInvalid] = useState(false)
+  // A validated error travels with its raw text. Replaying a validation
+  // callback on mount would report the same rejected input twice.
+  const [restoredError] = useState(() =>
+    overlayDraftKey !== null && editText !== null
+      ? (actions.getOverlayDraftText?.(`${overlayDraftKey}:error`) ?? null)
+      : null,
+  )
+  const [localInvalid, setLocalInvalid] = useState(restoredError !== null)
   const editTextRef = useRef<string | null>(editText)
-  const localInvalidRef = useRef(false)
-  const lastFlushedInvalidRef = useRef<string | null>(null)
+  const localInvalidRef = useRef(localInvalid)
+  const lastFlushedInvalidRef = useRef<string | null>(
+    localInvalid ? editText : null,
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (restoredError !== null && localInvalidRef.current)
+      inputElRef.current?.setCustomValidity(restoredError)
+  }, [restoredError])
 
   const activeValue: TimeValue = isExternal
     ? committed.committedValue
@@ -1276,16 +1292,18 @@ export function TimePickerInputBase({
     latest.actions = actions
   })
 
+  const saveDraft = useCallback((text: string | null, error: string | null) => {
+    const { overlayDraftKey: key, actions: latest } = latestRef.current
+    if (key === null) return
+    latest.setOverlayDraftText?.(key, text)
+    latest.setOverlayDraftText?.(`${key}:error`, error)
+  }, [])
+
   const clearEditState = useCallback(() => {
     editTextRef.current = null
     localInvalidRef.current = false
     lastFlushedInvalidRef.current = null
-    if (latestRef.current.overlayDraftKey !== null) {
-      latestRef.current.actions.setOverlayDraftText?.(
-        latestRef.current.overlayDraftKey,
-        null,
-      )
-    }
+    saveDraft(null, null)
     setEditText(null)
     setLocalInvalid(false)
     const { config: latestConfig } = latestRef.current
@@ -1297,7 +1315,7 @@ export function TimePickerInputBase({
     inputEl?.setCustomValidity(
       ownsValidity ? (latestConfig.inputValidityMessage ?? "") : "",
     )
-  }, [])
+  }, [saveDraft])
 
   const applyValidValue = useCallback((nextCanonical: TimeValue): boolean => {
     const latest = latestRef.current
@@ -1312,15 +1330,19 @@ export function TimePickerInputBase({
     )
   }, [])
 
-  const markInvalid = useCallback((rawText: string, message: string) => {
-    localInvalidRef.current = true
-    setLocalInvalid(true)
-    inputElRef.current?.setCustomValidity(message)
-    if (lastFlushedInvalidRef.current !== rawText) {
-      lastFlushedInvalidRef.current = rawText
-      latestRef.current.config.onInvalidInput?.(rawText)
-    }
-  }, [])
+  const markInvalid = useCallback(
+    (rawText: string, message: string) => {
+      localInvalidRef.current = true
+      saveDraft(rawText, message)
+      setLocalInvalid(true)
+      inputElRef.current?.setCustomValidity(message)
+      if (lastFlushedInvalidRef.current !== rawText) {
+        lastFlushedInvalidRef.current = rawText
+        latestRef.current.config.onInvalidInput?.(rawText)
+      }
+    },
+    [saveDraft],
+  )
 
   const evaluateAndFlush = useCallback((): {
     readonly valid: boolean
@@ -1581,9 +1603,7 @@ export function TimePickerInputBase({
     }
     const nextText = event.target.value
     editTextRef.current = nextText
-    if (overlayDraftKey !== null) {
-      actions.setOverlayDraftText?.(overlayDraftKey, nextText)
-    }
+    saveDraft(nextText, null)
     setEditText(nextText)
     if (localInvalidRef.current || lastFlushedInvalidRef.current !== null) {
       localInvalidRef.current = false
@@ -1643,7 +1663,7 @@ export function TimePickerInputBase({
     if (event.altKey && event.key === "ArrowUp") {
       if (committed.open) {
         event.preventDefault()
-        actions.requestClose()
+        actions.requestClose(event.nativeEvent)
       }
       return
     }

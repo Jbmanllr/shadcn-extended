@@ -23,7 +23,7 @@
     }
   ],
   "categories": ["menu", "overlay", "responsive"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext` with zero icon-library dependencies. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext`. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
   "meta": {
     "base": "base",
     "tier": 1

@@ -16,6 +16,7 @@ import { getAdjacentFamilies, isFamilySlug } from "../families/taxonomy"
 import { getFamilySummary } from "../families/unified-catalog"
 import { formatUnifiedAddCommand, usePackageManager } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
+import { RelatedRecipes } from "../recipes/related"
 
 export function meta({ params }: Route.MetaArgs) {
   const rawFamily = params.family
@@ -123,6 +124,7 @@ export default function FamilyDetailPage() {
         pm={activePm}
         setPm={setActivePm}
         formatCliCommand={formatUnifiedAddCommand}
+        RelatedRecipes={RelatedRecipes}
       >
         <div
           data-family-page={summary.meta.slug}

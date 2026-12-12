@@ -76,6 +76,12 @@ export function ShortcutLegend() {
 }
 ```
 
+### Keep an open overlay across pointer changes
+
+Pass `overlay={overlay}` from `useAdaptiveOverlay()` to `ByInput`. Spread the same controller’s `root`, `trigger` and `content` on each stock Surface as in the [stock overlay example](/docs/components/adaptive#stock-overlays-useadaptiveoverlay). Keep the field values above the switch.
+
+For both inputs, place `ByInput` directly in the wide tier of `<Adaptive overlay={overlay}>`. The controller resolves the tier first, then its pointer choice. A Drawer in a narrow tier takes precedence. A missing choice requests closure only if no sibling has content. A hover preview closes on a Surface Swap. Clicking its trigger or editing its content first carries the open session forward.
+
 ### Composing Orthogonally Inside `Adaptive`
 
 Pair `ByInput` inside `Adaptive` so wide tablets (`md+` + `coarse`) keep wide desktop layout geometry while switching interactive affordances to touch-safe controls.

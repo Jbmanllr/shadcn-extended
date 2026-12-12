@@ -7,7 +7,7 @@ import {
   CheckIcon,
   CopyIcon,
   RotateCcwIcon,
-  TerminalIcon,
+  CodeIcon,
   XIcon,
 } from "lucide-react"
 
@@ -15,6 +15,14 @@ import { Alert } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -27,7 +35,20 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import {
+  defaultStudioPreset,
+  isStudioPresetId,
+  type StudioPresetId,
+} from "../lib/studio-presets"
+import { useCopyFeedback } from "../families/clipboard"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import type { Breakpoint } from "@/lib/responsive-config"
 
@@ -50,11 +71,10 @@ import {
   contentHasSettings,
   createDefaultContainer,
   createDefaultContent,
-  generateAdaptiveRuntimeCode,
-  generateInstallCommand,
+  generateStudioRecipe,
   getEffectiveBreadcrumbMaxItems,
   getGroupedContainersForContent,
-  INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  getStudioPreset,
   reconcileContainerEdit,
   reconcileContentEdit,
   resolveBuilderCascade,
@@ -63,7 +83,6 @@ import {
   type BuilderContainerId,
   type BuilderContentAssignment,
   type BuilderContentId,
-  type BuilderPresetCategory,
   type ResolvedBuilderTier,
 } from "./adaptive-builder/adaptive-builder-model"
 import {
@@ -73,13 +92,15 @@ import {
 import { AdaptiveBuilderStage } from "./adaptive-builder/adaptive-builder-stage"
 
 export interface AdaptiveBuilderPreviewSlotProps {
+  readonly compact: boolean
   readonly config: AdaptiveBuilderConfig
-  readonly code: string
-  readonly codeBlock: ReactNode
   readonly onActiveBreakpointChange: (bp: Breakpoint) => void
 }
 
 export interface AdaptiveBuilderPlaygroundProps {
+  readonly initialPresetId?: StudioPresetId
+  readonly unavailablePreset?: boolean
+  readonly formatRegistryTarget: (name: string) => string
   readonly onBackToShowcase?: (() => void) | undefined
   readonly backLabel?: string | undefined
   readonly asMain?: boolean | undefined
@@ -162,10 +183,31 @@ function updateTierContent(
   }
 }
 
+function AxisLabel({
+  label,
+  axis,
+}: {
+  readonly label: string
+  readonly axis:
+    ResolvedBuilderTier["container"] | ResolvedBuilderTier["content"]
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-1">
+      <span className="text-sm font-medium">{label}</span>
+      <span className="text-xs text-foreground/75">
+        {axis.isExplicit
+          ? axis.sourceBreakpoint === "base"
+            ? "Base value"
+            : `Override at ${axis.sourceBreakpoint}`
+          : `Inherited from ${axis.sourceBreakpoint}`}
+      </span>
+    </div>
+  )
+}
+
 interface ReconcileNoticeState {
   readonly message: string
   readonly previousConfig: AdaptiveBuilderConfig
-  readonly previousPresetId: string | null
 }
 
 interface ContainerAxisCellProps {
@@ -173,7 +215,6 @@ interface ContainerAxisCellProps {
   readonly tier: ResolvedBuilderTier
   readonly lowerTier: ResolvedBuilderTier | null
   readonly includeOverlaySync: boolean
-  readonly compact: boolean
   readonly onSelect: (bp: Breakpoint, nextValue: string | null) => void
   readonly onPatch: (
     bp: Breakpoint,
@@ -188,7 +229,6 @@ function ContainerAxisCell({
   tier,
   lowerTier,
   includeOverlaySync,
-  compact,
   onSelect,
   onPatch,
   onResetDefaults,
@@ -207,11 +247,7 @@ function ContainerAxisCell({
       ? BUILDER_CONTAINER_BY_ID[lowerTier.container.value.id].shortLabel
       : containerMeta.shortLabel
 
-  const triggerText = isExplicit
-    ? containerMeta.shortLabel
-    : compact
-      ? `↳ ${sourceBreakpoint}`
-      : `↳ ${sourceBreakpoint} (${containerMeta.shortLabel})`
+  const triggerText = containerMeta.shortLabel
 
   const triggerAriaLabel = isExplicit
     ? `Container at ${bp}: ${containerMeta.label}`
@@ -226,7 +262,7 @@ function ContainerAxisCell({
       className={cn(
         "min-w-0 **:data-popup-open:bg-accent **:data-popup-open:text-accent-foreground",
         !isExplicit &&
-          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20 **:data-[inherited]:text-muted-foreground",
+          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
       )}
     >
       <ButtonGroup
@@ -247,14 +283,7 @@ function ContainerAxisCell({
             className="min-w-0 flex-1"
           >
             <SelectValue>
-              <span
-                className={cn(
-                  "truncate",
-                  !isExplicit && "font-mono text-xs text-muted-foreground",
-                )}
-              >
-                {triggerText}
-              </span>
+              <span className="truncate">{triggerText}</span>
             </SelectValue>
           </SelectTrigger>
           <SelectContent
@@ -264,9 +293,11 @@ function ContainerAxisCell({
           >
             {bp !== "base" ? (
               <>
-                <SelectItem value={INHERIT_VALUE}>
-                  ↳ Inherit from {lowerSourceBp} ({lowerLabel})
-                </SelectItem>
+                <SelectGroup>
+                  <SelectItem value={INHERIT_VALUE}>
+                    ↳ Inherit from {lowerSourceBp} ({lowerLabel})
+                  </SelectItem>
+                </SelectGroup>
                 <SelectSeparator />
               </>
             ) : null}
@@ -300,7 +331,7 @@ function ContainerAxisCell({
               <>
                 <SelectSeparator />
                 <SelectGroup>
-                  <SelectLabel>Switches content…</SelectLabel>
+                  <SelectLabel>Requires different Content</SelectLabel>
                   {grouped.switchesContent.map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.label} ·{" "}
@@ -362,7 +393,6 @@ interface ContentAxisCellProps {
   readonly tier: ResolvedBuilderTier
   readonly lowerTier: ResolvedBuilderTier | null
   readonly effectiveBreadcrumbMaxItems: number
-  readonly compact: boolean
   readonly onSelect: (bp: Breakpoint, nextValue: string | null) => void
   readonly onPatch: (
     bp: Breakpoint,
@@ -377,7 +407,6 @@ function ContentAxisCell({
   tier,
   lowerTier,
   effectiveBreadcrumbMaxItems,
-  compact,
   onSelect,
   onPatch,
   onResetDefaults,
@@ -395,13 +424,7 @@ function ContentAxisCell({
       ? BUILDER_CONTENT_BY_ID[lowerTier.content.value.id].shortLabel
       : contentMeta.shortLabel
 
-  const triggerText = isHidden
-    ? "— hidden"
-    : isExplicit
-      ? contentMeta.shortLabel
-      : compact
-        ? `↳ ${sourceBreakpoint}`
-        : `↳ ${sourceBreakpoint} (${contentMeta.shortLabel})`
+  const triggerText = contentMeta.shortLabel
 
   const triggerAriaLabel = isHidden
     ? `Content at ${bp}: Container is Hidden at this breakpoint (cascade resolves to ${contentMeta.label})`
@@ -419,9 +442,8 @@ function ContentAxisCell({
     <div
       className={cn(
         "min-w-0 **:data-popup-open:bg-accent **:data-popup-open:text-accent-foreground",
-        isHidden && "opacity-50",
-        (!isExplicit || isHidden) &&
-          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20 **:data-[inherited]:text-muted-foreground",
+        !isExplicit &&
+          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
       )}
     >
       <ButtonGroup aria-label={`Content controls at ${bp}`} className="w-full">
@@ -435,19 +457,11 @@ function ContentAxisCell({
             size="sm"
             aria-label={triggerAriaLabel}
             title={triggerTitle}
-            data-inherited={!isExplicit || isHidden ? "" : undefined}
+            data-inherited={!isExplicit ? "" : undefined}
             className="min-w-0 flex-1"
           >
             <SelectValue>
-              <span
-                className={cn(
-                  "truncate",
-                  (!isExplicit || isHidden) &&
-                    "font-mono text-xs text-muted-foreground",
-                )}
-              >
-                {triggerText}
-              </span>
+              <span className="truncate">{triggerText}</span>
             </SelectValue>
           </SelectTrigger>
           <SelectContent
@@ -457,9 +471,11 @@ function ContentAxisCell({
           >
             {bp !== "base" ? (
               <>
-                <SelectItem value={INHERIT_VALUE}>
-                  ↳ Inherit from {lowerSourceBp} ({lowerLabel})
-                </SelectItem>
+                <SelectGroup>
+                  <SelectItem value={INHERIT_VALUE}>
+                    ↳ Inherit from {lowerSourceBp} ({lowerLabel})
+                  </SelectItem>
+                </SelectGroup>
                 <SelectSeparator />
               </>
             ) : null}
@@ -525,31 +541,37 @@ function ContentAxisCell({
 }
 
 export function AdaptiveBuilderPlayground({
+  formatRegistryTarget,
+  initialPresetId = defaultStudioPreset,
+  unavailablePreset = false,
   onBackToShowcase,
   backLabel = "Back to Playgrounds",
   asMain = true,
   renderPreview,
 }: AdaptiveBuilderPlaygroundProps) {
-  const [config, setConfig] = useState<AdaptiveBuilderConfig>(
-    INITIAL_ADAPTIVE_BUILDER_CONFIG,
-  )
-  const [activePresetId, setActivePresetId] = useState<string | null>(
-    "drawer-sheet-dialog",
-  )
-  const [presetCategory, setPresetCategory] =
-    useState<BuilderPresetCategory>("all")
+  const [preset, setPreset] = useState(() => getStudioPreset(initialPresetId))
+  const [config, setConfig] = useState<AdaptiveBuilderConfig>(() => ({
+    ...preset.config,
+    sessionNonce: 1,
+  }))
+  const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
-  const [copiedTarget, setCopiedTarget] = useState<"code" | "cli" | null>(null)
+  const [pinnedBreakpoint, setPinnedBreakpoint] = useState<Breakpoint | null>(
+    null,
+  )
+  const editedBreakpoint = pinnedBreakpoint ?? liveBreakpoint
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
 
   const cascade = useMemo(() => resolveBuilderCascade(config), [config])
-  const generatedCode = useMemo(
-    () => generateAdaptiveRuntimeCode(config),
-    [config],
+  const {
+    code: generatedCode,
+    installCommand,
+    requiresTimePackage,
+  } = useMemo(
+    () => generateStudioRecipe(config, formatRegistryTarget),
+    [config, formatRegistryTarget],
   )
-  const installCommand = useMemo(() => generateInstallCommand(config), [config])
-  const highlightedLines = useHighlightedCode(generatedCode, "tsx")
 
   const hasOverlay = configUsesOverlay(config)
   const syncOverlay = hasOverlay && config.includeOverlaySync
@@ -557,16 +579,6 @@ export function AdaptiveBuilderPlayground({
   const useStagedFlow = configUsesStagedValue(config)
   const hasSelection = configUsesSelection(config)
   const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
-
-  const visiblePresets = useMemo(
-    () =>
-      presetCategory === "all"
-        ? ADAPTIVE_BUILDER_PRESETS
-        : ADAPTIVE_BUILDER_PRESETS.filter(
-            (preset) => preset.category === presetCategory,
-          ),
-    [presetCategory],
-  )
 
   const handleContainerSelect = (bp: Breakpoint, nextValue: string | null) => {
     if (nextValue === null) {
@@ -586,13 +598,11 @@ export function AdaptiveBuilderPlayground({
 
     const result = reconcileContainerEdit(config, bp, nextContainerId)
     setConfig(result.config)
-    setActivePresetId(null)
     setReconcileNotice(
       result.notice !== null
         ? {
             message: result.notice,
             previousConfig: config,
-            previousPresetId: activePresetId,
           }
         : null,
     )
@@ -616,13 +626,11 @@ export function AdaptiveBuilderPlayground({
 
     const result = reconcileContentEdit(config, bp, nextContentId)
     setConfig(result.config)
-    setActivePresetId(null)
     setReconcileNotice(
       result.notice !== null
         ? {
             message: result.notice,
             previousConfig: config,
-            previousPresetId: activePresetId,
           }
         : null,
     )
@@ -632,7 +640,6 @@ export function AdaptiveBuilderPlayground({
     bp: Breakpoint,
     patch: Partial<BuilderContainerAssignment>,
   ) => {
-    setActivePresetId(null)
     setReconcileNotice(null)
     setConfig((prev) => {
       const resolved = resolveBuilderCascade(prev)[bp].container.value
@@ -641,7 +648,6 @@ export function AdaptiveBuilderPlayground({
   }
 
   const handleContainerResetDefaults = (bp: Breakpoint) => {
-    setActivePresetId(null)
     setReconcileNotice(null)
     setConfig((prev) => {
       const tier = resolveBuilderCascade(prev)[bp]
@@ -657,7 +663,6 @@ export function AdaptiveBuilderPlayground({
     bp: Breakpoint,
     patch: Partial<BuilderContentAssignment>,
   ) => {
-    setActivePresetId(null)
     setReconcileNotice(null)
     setConfig((prev) => {
       const resolved = resolveBuilderCascade(prev)[bp].content.value
@@ -666,7 +671,6 @@ export function AdaptiveBuilderPlayground({
   }
 
   const handleContentResetDefaults = (bp: Breakpoint) => {
-    setActivePresetId(null)
     setReconcileNotice(null)
     setConfig((prev) => {
       const tier = resolveBuilderCascade(prev)[bp]
@@ -679,31 +683,22 @@ export function AdaptiveBuilderPlayground({
   }
 
   const handleOverlaySyncChange = (checked: boolean) => {
-    setActivePresetId(null)
+    setReconcileNotice(null)
     setConfig((prev) => ({
       ...prev,
       includeOverlaySync: checked,
     }))
   }
 
-  const handleSelectPreset = (
-    presetId: string,
-    presetConfig: AdaptiveBuilderConfig,
-  ) => {
+  const handleSelectPreset = (id: StudioPresetId) => {
+    const next = getStudioPreset(id)
     setConfig((prev) => ({
-      ...presetConfig,
+      ...next.config,
       sessionNonce: (prev.sessionNonce ?? 0) + 1,
     }))
-    setActivePresetId(presetId)
-    setReconcileNotice(null)
-  }
-
-  const handleResetStudio = () => {
-    setConfig((prev) => ({
-      ...INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      sessionNonce: (prev.sessionNonce ?? 0) + 1,
-    }))
-    setActivePresetId("drawer-sheet-dialog")
+    setPinnedBreakpoint(null)
+    setPreset(next)
+    setShowFallback(false)
     setReconcileNotice(null)
   }
 
@@ -712,507 +707,450 @@ export function AdaptiveBuilderPlayground({
       return
     }
     setConfig(reconcileNotice.previousConfig)
-    setActivePresetId(reconcileNotice.previousPresetId)
     setReconcileNotice(null)
   }
 
-  const handleCopy = (target: "code" | "cli", value: string) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-      void navigator.clipboard.writeText(value).catch(() => {})
-    }
-    setCopiedTarget(target)
-    window.setTimeout(() => {
-      setCopiedTarget((prev) => (prev === target ? null : prev))
-    }, 1800)
+  const renderTier = (bp: Breakpoint) => {
+    const index = BUILDER_BREAKPOINTS.indexOf(bp)
+    const tier = cascade[bp]
+    const lowerTier =
+      index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <AxisLabel label="Container" axis={tier.container} />
+          <ContainerAxisCell
+            bp={bp}
+            tier={tier}
+            lowerTier={lowerTier}
+            includeOverlaySync={config.includeOverlaySync}
+            onSelect={handleContainerSelect}
+            onPatch={handleContainerPatch}
+            onResetDefaults={handleContainerResetDefaults}
+            onClear={(targetBp) =>
+              handleContainerSelect(targetBp, INHERIT_VALUE)
+            }
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <AxisLabel label="Content" axis={tier.content} />
+          {tier.effectivePair === null && (
+            <p className="text-xs text-foreground/75">
+              Hidden here. Wider Breakpoints can still inherit this Content.
+            </p>
+          )}
+          <ContentAxisCell
+            bp={bp}
+            tier={tier}
+            lowerTier={lowerTier}
+            effectiveBreadcrumbMaxItems={getEffectiveBreadcrumbMaxItems(
+              config,
+              bp,
+            )}
+            onSelect={handleContentSelect}
+            onPatch={handleContentPatch}
+            onResetDefaults={handleContentResetDefaults}
+            onClear={(targetBp) => handleContentSelect(targetBp, INHERIT_VALUE)}
+          />
+        </div>
+      </div>
+    )
   }
 
-  const highlightedCodeBlock = (
-    <pre
-      data-testid="adaptive-builder-code-output"
-      className="m-0 overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground"
-    >
-      <code>
-        {highlightedLines.length > 0
-          ? highlightedLines.map((line, idx) => (
-              <span key={idx} className="block">
-                {line}
-              </span>
-            ))
-          : generatedCode}
-      </code>
-    </pre>
+  const inlineInspector = useBreakpointValue({ base: false, lg: true })
+  const notice =
+    reconcileNotice !== null ? (
+      <Alert data-testid="adaptive-builder-reconcile-banner" className="mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 text-xs">
+            {reconcileNotice.message}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleUndoReconcile}
+            >
+              Undo
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Dismiss adjustment notice"
+              onClick={() => {
+                setReconcileNotice(null)
+              }}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </Alert>
+    ) : null
+  const inspector = (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        {" "}
+        <Select
+          value={pinnedBreakpoint ?? "preview"}
+          onValueChange={(id) => {
+            if (id === "preview") setPinnedBreakpoint(null)
+            else {
+              const bp = BUILDER_BREAKPOINTS.find((value) => value === id)
+              if (bp) setPinnedBreakpoint(bp)
+            }
+          }}
+        >
+          <SelectTrigger
+            aria-label={`Edit Breakpoint, ${pinnedBreakpoint ?? "follow preview"}`}
+            className="w-full"
+          >
+            <SelectValue>
+              {pinnedBreakpoint
+                ? `${editedBreakpoint} · ${BREAKPOINT_MIN_WIDTH_PX[editedBreakpoint]} px and up`
+                : "Follow preview"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              <SelectItem value="preview">Follow preview</SelectItem>
+              {BUILDER_BREAKPOINTS.map((bp) => (
+                <SelectItem key={bp} value={bp}>
+                  {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]} px and up
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        {editedBreakpoint !== liveBreakpoint && (
+          <p className="text-sm text-foreground/75">
+            Previewing {liveBreakpoint}
+          </p>
+        )}
+      </div>
+      {renderTier(editedBreakpoint)}
+      {notice}
+      {hasOverlay && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
+            <Switch
+              id="studio-sync-overlay"
+              aria-describedby="studio-sync-help"
+              checked={config.includeOverlaySync}
+              onCheckedChange={handleOverlaySyncChange}
+            />
+          </div>
+          <p id="studio-sync-help" className="text-sm text-foreground/75">
+            {syncOverlay
+              ? "Keep the current interaction open across widths."
+              : "Reopen after resizing to another Surface. Only saved choices carry over."}
+          </p>
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">
+          Hook diagnostics
+        </summary>
+        <div className="flex flex-wrap gap-2 py-2">
+          {!syncOverlay &&
+            !useDrilldownFlow &&
+            !useStagedFlow &&
+            !hasSelection &&
+            !usesBreadcrumbCollapse && (
+              <span className="text-sm">No shared state hooks</span>
+            )}
+          {syncOverlay && (
+            <Badge variant="secondary">useAdaptiveOverlay()</Badge>
+          )}
+          {usesBreadcrumbCollapse && (
+            <Badge variant="secondary">useBreadcrumbCollapse()</Badge>
+          )}
+          {useDrilldownFlow && (
+            <Badge variant="secondary">useDrilldown()</Badge>
+          )}
+          {useStagedFlow && <Badge variant="secondary">useStagedValue()</Badge>}
+          {hasSelection && (
+            <Badge variant="secondary">useAdaptiveSelection()</Badge>
+          )}
+        </div>
+      </details>
+    </div>
   )
-
   const Wrapper = asMain ? "main" : "div"
-
   return (
     <Wrapper
       data-testid="adaptive-builder-playground-root"
-      className="min-h-dvh bg-background text-foreground"
+      className="min-w-0 bg-background text-foreground"
     >
-      <div className="mx-auto flex max-w-7xl flex-col gap-3.5 p-4 sm:p-5">
-        {/* Compact Studio Header + Categorized Presets */}
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {onBackToShowcase !== undefined ? (
-                <Button variant="outline" size="xs" onClick={onBackToShowcase}>
-                  <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
-                  {backLabel}
-                </Button>
-              ) : null}
-              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                Adaptive Composer Studio
-              </h1>
-              {!syncOverlay &&
-              !useDrilldownFlow &&
-              !useStagedFlow &&
-              !hasSelection &&
-              !usesBreadcrumbCollapse ? (
-                <Badge variant="outline">0 B overlay hook</Badge>
-              ) : null}
-              {syncOverlay ? (
-                <Badge variant="secondary">useAdaptiveOverlay()</Badge>
-              ) : null}
-              {usesBreadcrumbCollapse ? (
-                <Badge variant="secondary">useBreadcrumbCollapse()</Badge>
-              ) : null}
-              {useDrilldownFlow ? (
-                <Badge variant="secondary">useDrilldown()</Badge>
-              ) : null}
-              {useStagedFlow ? (
-                <Badge variant="secondary">useStagedValue()</Badge>
-              ) : null}
-              {hasSelection ? (
-                <Badge variant="secondary">useAdaptiveSelection()</Badge>
-              ) : null}
-            </div>
-
-            <Button variant="outline" size="xs" onClick={handleResetStudio}>
-              <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+      <div className="mx-auto flex max-w-[96rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-6 lg:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {onBackToShowcase && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={backLabel}
+                onClick={onBackToShowcase}
+              >
+                <ArrowLeftIcon aria-hidden="true" />
+              </Button>
+            )}
+            <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
+              Adaptive Composer Studio
+            </h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => handleSelectPreset(preset.id)}
+            >
+              <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />{" "}
               Reset
             </Button>
+            <Dialog>
+              <DialogTrigger render={<Button size="sm" variant="outline" />}>
+                <CodeIcon aria-hidden="true" data-icon="inline-start" /> View
+                code
+              </DialogTrigger>
+              <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                  <DialogTitle>{preset.label}</DialogTitle>
+                  <DialogDescription>
+                    Install the dependencies, then paste the editable TSX into a
+                    local file.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium">
+                      Install dependencies
+                    </h3>
+                    <StudioCopyButton target="command" value={installCommand} />
+                  </div>
+                  {requiresTimePackage && (
+                    <p className="text-sm text-muted-foreground">
+                      The picker requires <code>@systheme/time</code>.{" "}
+                      <a
+                        className="font-medium text-foreground underline underline-offset-4"
+                        href="/docs/guides/installation#standalone-systhemetime-package"
+                      >
+                        Configure the local package
+                      </a>{" "}
+                      before running the command during the preview.
+                    </p>
+                  )}
+                  <code
+                    className="rounded-md bg-muted p-3 font-mono text-xs wrap-anywhere"
+                    data-testid="adaptive-builder-install-cmd"
+                  >
+                    {installCommand}
+                  </code>
+                </div>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium">Recipe TSX</h3>
+                    <StudioCopyButton target="recipe" value={generatedCode} />
+                  </div>
+                  <RecipeSource code={generatedCode} />
+                </div>
+              </DialogContent>
+            </Dialog>
+            <StudioCopyButton target="recipe" value={generatedCode} primary />
           </div>
-
-          {/* Preset Filter Pills + Matching Presets */}
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-2.5 shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ToggleGroup
-                variant="default"
-                size="sm"
-                spacing={1}
-                aria-label="Filter presets by category"
-                value={[presetCategory]}
-                className="flex-wrap"
-                onValueChange={(next) => {
-                  const picked = next[0]
-                  if (picked === undefined) {
-                    return
-                  }
-                  const matched = ADAPTIVE_BUILDER_PRESET_CATEGORIES.find(
-                    (cat) => cat.id === picked,
-                  )
-                  if (matched !== undefined) {
-                    setPresetCategory(matched.id)
-                  }
-                }}
-              >
-                {ADAPTIVE_BUILDER_PRESET_CATEGORIES.map((cat) => (
-                  <ToggleGroupItem key={cat.id} value={cat.id}>
-                    {cat.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <span className="text-xs text-muted-foreground">
-                {BUILDER_CONTAINER_CATALOG.length} containers ·{" "}
-                {BUILDER_CONTENT_CATALOG.length} contents
-              </span>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Quick presets"
-              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+        </div>
+        {showFallback && (
+          <Alert>
+            This recipe is unavailable. Studio opened {preset.label} instead.
+          </Alert>
+        )}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:flex lg:gap-4">
+          <Select
+            value={preset.id}
+            onValueChange={(id) => {
+              if (id && isStudioPresetId(id)) handleSelectPreset(id)
+            }}
+          >
+            <SelectTrigger
+              aria-label={`Starting recipe, ${preset.label}`}
+              className="w-full min-w-0 lg:w-auto lg:max-w-full"
             >
-              {visiblePresets.map((preset) => (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  variant={activePresetId === preset.id ? "default" : "outline"}
-                  size="xs"
-                  title={preset.summary}
-                  className="shrink-0"
-                  onClick={() => {
-                    handleSelectPreset(preset.id, preset.config)
-                  }}
-                >
-                  {preset.label}
-                </Button>
+              <SelectValue>
+                <span className="truncate">{preset.label}</span>
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              alignItemWithTrigger={false}
+              className="w-auto max-w-(--available-width) min-w-(--anchor-width)"
+            >
+              {ADAPTIVE_BUILDER_PRESET_CATEGORIES.map((group) => (
+                <SelectGroup key={group.id}>
+                  <SelectLabel>{group.label}</SelectLabel>
+                  {ADAPTIVE_BUILDER_PRESETS.filter(
+                    (item) => item.category === group.id,
+                  ).map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 2-Axis Breakpoints Cascade Matrix (Desktop lg+) & Responsive Cards (< lg) */}
-        <section
-          aria-labelledby="adaptive-builder-matrix-heading"
-          className="rounded-xl border border-border bg-card p-2.5 shadow-2xs"
-        >
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h2
-                id="adaptive-builder-matrix-heading"
-                className="text-xs font-semibold text-foreground"
-              >
-                Breakpoints
-              </h2>
-              <span className="text-xs text-muted-foreground">
-                Solid = override · ↳ = inherited
-              </span>
-            </div>
-
-            {hasOverlay ? (
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="studio-sync-overlay"
-                  size="sm"
-                  checked={config.includeOverlaySync}
-                  onCheckedChange={handleOverlaySyncChange}
-                />
-                <Label htmlFor="studio-sync-overlay" className="cursor-pointer">
-                  Sync overlay
-                </Label>
-                <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-                  (useAdaptiveOverlay)
-                </span>
-              </div>
-            ) : null}
-          </div>
-
-          {reconcileNotice !== null ? (
-            <Alert
-              data-testid="adaptive-builder-reconcile-banner"
-              className="mb-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 text-xs">
-                  {reconcileNotice.message}
-                </span>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={handleUndoReconcile}
-                  >
-                    Undo
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Dismiss adjustment notice"
-                    onClick={() => {
-                      setReconcileNotice(null)
-                    }}
-                  >
-                    <XIcon aria-hidden="true" />
-                  </Button>
+            </SelectContent>
+          </Select>
+          {!inlineInspector && (
+            <Drawer showSwipeHandle>
+              <DrawerTrigger render={<Button variant="outline" />}>
+                Edit {editedBreakpoint}
+              </DrawerTrigger>
+              <DrawerContent className="max-h-[92dvh]">
+                <div className="flex items-center justify-between gap-3 p-4 pt-2">
+                  <DrawerTitle>Editing {editedBreakpoint}</DrawerTitle>
+                  <DrawerClose render={<Button size="sm" />}>Done</DrawerClose>
                 </div>
-              </div>
-            </Alert>
-          ) : null}
-
-          {/* Desktop Aligned 2-Row Cascade Matrix (lg+) */}
-          <div className="hidden lg:grid lg:grid-cols-[4.5rem_repeat(6,minmax(0,1fr))] xl:grid-cols-[5rem_repeat(6,minmax(0,1fr))]">
-            {/* Row 0: Breakpoint Headers */}
-            <div aria-hidden="true" className="border-b border-border pb-1.5" />
-            {BUILDER_BREAKPOINTS.map((bp) => {
-              const isCurrent = bp === liveBreakpoint
-              return (
-                <div
-                  key={`header-${bp}`}
-                  data-builder-tier={bp}
-                  aria-current={isCurrent ? "true" : undefined}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-t-md border-t-2 border-b border-b-border px-1.5 py-1.5 transition-colors",
-                    isCurrent
-                      ? "border-t-primary bg-primary/5"
-                      : "border-t-transparent",
-                  )}
-                >
-                  {isCurrent ? (
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 shrink-0 rounded-full bg-primary"
-                    />
-                  ) : null}
-                  <span className="font-mono text-xs font-semibold text-foreground">
-                    {bp}
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {BREAKPOINT_MIN_WIDTH_PX[bp]}
-                  </span>
-                  {isCurrent ? (
-                    <span className="sr-only"> (active preview)</span>
-                  ) : null}
+                <div className="overflow-y-auto overscroll-contain px-4 pb-6">
+                  {inspector}
                 </div>
-              )
-            })}
-
-            {/* Row 1: Container Axis */}
-            <div className="flex items-center pe-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-              Container
-            </div>
-            {BUILDER_BREAKPOINTS.map((bp, idx) => {
-              const tier = cascade[bp]
-              const lowerTier =
-                idx > 0 ? cascade[BUILDER_BREAKPOINTS[idx - 1]!] : null
-              const isCurrent = bp === liveBreakpoint
-              return (
-                <div
-                  key={`container-${bp}`}
-                  className={cn(
-                    "px-1 pt-2 pb-1 transition-colors",
-                    isCurrent && "bg-primary/5",
-                  )}
-                >
-                  <ContainerAxisCell
-                    bp={bp}
-                    tier={tier}
-                    lowerTier={lowerTier}
-                    includeOverlaySync={config.includeOverlaySync}
-                    compact
-                    onSelect={handleContainerSelect}
-                    onPatch={handleContainerPatch}
-                    onResetDefaults={handleContainerResetDefaults}
-                    onClear={(targetBp) => {
-                      handleContainerSelect(targetBp, INHERIT_VALUE)
-                    }}
-                  />
-                </div>
-              )
-            })}
-
-            {/* Row 2: Content Axis */}
-            <div className="flex items-center pe-2 pt-1 pb-2 text-xs font-medium text-muted-foreground">
-              Content
-            </div>
-            {BUILDER_BREAKPOINTS.map((bp, idx) => {
-              const tier = cascade[bp]
-              const lowerTier =
-                idx > 0 ? cascade[BUILDER_BREAKPOINTS[idx - 1]!] : null
-              const isCurrent = bp === liveBreakpoint
-              const effectiveMax = getEffectiveBreadcrumbMaxItems(config, bp)
-              return (
-                <div
-                  key={`content-${bp}`}
-                  className={cn(
-                    "rounded-b-md px-1 pt-1 pb-2 transition-colors",
-                    isCurrent && "bg-primary/5",
-                  )}
-                >
-                  <ContentAxisCell
-                    bp={bp}
-                    tier={tier}
-                    lowerTier={lowerTier}
-                    effectiveBreadcrumbMaxItems={effectiveMax}
-                    compact
-                    onSelect={handleContentSelect}
-                    onPatch={handleContentPatch}
-                    onResetDefaults={handleContentResetDefaults}
-                    onClear={(targetBp) => {
-                      handleContentSelect(targetBp, INHERIT_VALUE)
-                    }}
-                  />
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Mobile / Tablet Responsive Cards (< lg) */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:hidden">
-            {BUILDER_BREAKPOINTS.map((bp, idx) => {
-              const tier = cascade[bp]
-              const lowerTier =
-                idx > 0 ? cascade[BUILDER_BREAKPOINTS[idx - 1]!] : null
-              const isCurrent = bp === liveBreakpoint
-              const effectiveMax = getEffectiveBreadcrumbMaxItems(config, bp)
-              const tierStatus =
-                bp === "base"
-                  ? "root"
-                  : tier.hasExplicitChange
-                    ? "overridden"
-                    : "inherited"
-
-              return (
-                <div
-                  key={`card-${bp}`}
-                  aria-current={isCurrent ? "true" : undefined}
-                  className={cn(
-                    "flex flex-col gap-2 rounded-lg border p-2.5 transition-colors",
-                    isCurrent
-                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                      : tier.hasExplicitChange
-                        ? "border-border bg-background"
-                        : "border-dashed border-border/80 bg-muted/20",
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      {isCurrent ? (
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 rounded-full bg-primary"
-                        />
-                      ) : null}
-                      <span className="font-mono text-xs font-semibold text-foreground">
-                        {bp}
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {BREAKPOINT_MIN_WIDTH_PX[bp]}
-                      </span>
-                      {isCurrent ? (
-                        <span className="sr-only"> (active preview)</span>
-                      ) : null}
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {tierStatus}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-xs font-medium text-muted-foreground">
-                      Container
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <ContainerAxisCell
-                        bp={bp}
-                        tier={tier}
-                        lowerTier={lowerTier}
-                        includeOverlaySync={config.includeOverlaySync}
-                        compact={false}
-                        onSelect={handleContainerSelect}
-                        onPatch={handleContainerPatch}
-                        onResetDefaults={handleContainerResetDefaults}
-                        onClear={(targetBp) => {
-                          handleContainerSelect(targetBp, INHERIT_VALUE)
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-xs font-medium text-muted-foreground">
-                      Content
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <ContentAxisCell
-                        bp={bp}
-                        tier={tier}
-                        lowerTier={lowerTier}
-                        effectiveBreadcrumbMaxItems={effectiveMax}
-                        compact={false}
-                        onSelect={handleContentSelect}
-                        onPatch={handleContentPatch}
-                        onResetDefaults={handleContentResetDefaults}
-                        onClear={(targetBp) => {
-                          handleContentSelect(targetBp, INHERIT_VALUE)
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        {/* Real Resizable ComponentPreview Frame */}
-        <section aria-label="Live adaptive preview">
-          {renderPreview !== undefined ? (
-            renderPreview({
-              config,
-              code: generatedCode,
-              codeBlock: highlightedCodeBlock,
-              onActiveBreakpointChange: setLiveBreakpoint,
-            })
-          ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <AdaptiveBuilderStage
-                  config={config}
-                  simulationMode="simulated"
-                  simulatedBreakpoint={liveBreakpoint}
-                />
-              </div>
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <div className="border-b border-border bg-muted/30 px-4 py-2 text-xs font-semibold text-foreground">
-                  Generated runtime TSX
-                </div>
-                {highlightedCodeBlock}
-              </div>
-            </div>
+              </DrawerContent>
+            </Drawer>
           )}
-        </section>
-
-        {/* Compact Dynamic Install CLI Bar + Always-Available Runtime Code Copy */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2 shadow-2xs">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <TerminalIcon
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground"
-            />
-            <code
-              data-testid="adaptive-builder-install-cmd"
-              title={installCommand}
-              className="truncate font-mono text-xs text-foreground"
-            >
-              {installCommand}
-            </code>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                handleCopy("cli", installCommand)
-              }}
-            >
-              {copiedTarget === "cli" ? (
-                <>
-                  <CheckIcon aria-hidden="true" data-icon="inline-start" />
-                  Copied CLI
-                </>
-              ) : (
-                <>
-                  <CopyIcon aria-hidden="true" data-icon="inline-start" />
-                  Copy CLI
-                </>
-              )}
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                handleCopy("code", generatedCode)
-              }}
-            >
-              {copiedTarget === "code" ? (
-                <>
-                  <CheckIcon aria-hidden="true" data-icon="inline-start" />
-                  Copied TSX
-                </>
-              ) : (
-                <>
-                  <CopyIcon aria-hidden="true" data-icon="inline-start" />
-                  Copy TSX
-                </>
-              )}
-            </Button>
-          </div>
+          <p className="col-span-full max-w-prose text-sm text-foreground/75">
+            {config.tiers === preset.config.tiers &&
+            config.includeOverlaySync === preset.config.includeOverlaySync
+              ? preset.summary
+              : "Custom settings. Reset restores this starting recipe."}
+          </p>
         </div>
+        {!inlineInspector && notice}
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
+          <section aria-label="Live adaptive preview" className="min-w-0">
+            {renderPreview ? (
+              renderPreview({
+                compact: !inlineInspector,
+                config,
+                onActiveBreakpointChange: setLiveBreakpoint,
+              })
+            ) : (
+              <AdaptiveBuilderStage
+                config={config}
+                simulationMode="simulated"
+                simulatedBreakpoint={liveBreakpoint}
+              />
+            )}
+          </section>
+          {inlineInspector && (
+            <section
+              aria-label="Inspector"
+              className="flex min-w-0 flex-col gap-3"
+            >
+              <h2 className="text-base font-semibold">
+                Editing {editedBreakpoint}
+              </h2>
+              {inspector}
+            </section>
+          )}
+        </div>
+        <details className="border-t pt-4">
+          <summary className="cursor-pointer text-sm font-medium">
+            Compare all Breakpoints
+          </summary>
+          <p className="py-2 text-sm text-foreground/75">
+            {BUILDER_CONTAINER_CATALOG.length} containers ·{" "}
+            {BUILDER_CONTENT_CATALOG.length} contents
+          </p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BUILDER_BREAKPOINTS.map((bp) => (
+              <section
+                key={bp}
+                aria-label={`Compare ${bp}`}
+                aria-current={bp === liveBreakpoint ? "true" : undefined}
+                className="flex min-w-0 flex-col gap-2 border-t pt-3"
+              >
+                <h3 className="text-sm font-semibold">
+                  {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]}{" "}
+                  {bp === liveBreakpoint && "(preview)"}
+                </h3>
+                {renderTier(bp)}
+              </section>
+            ))}
+          </div>
+        </details>
       </div>
     </Wrapper>
+  )
+}
+
+function StudioCopyButton({
+  target,
+  value,
+  primary = false,
+}: {
+  readonly target: "command" | "recipe"
+  readonly value: string
+  readonly primary?: boolean
+}) {
+  const { copy, copiedValue } = useCopyFeedback()
+  const [failedValue, setFailedValue] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState(0)
+  const failed = failedValue === value
+  const copied = !failed && copiedValue === value
+  const Icon = copied ? CheckIcon : CopyIcon
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={target === "command" ? "outline" : "default"}
+        onClick={async () => {
+          const success = await copy(value)
+          setFailedValue(success ? null : value)
+          // A new outcome already inserts a message. Refresh only repeats.
+          if (success ? copied : failed)
+            setAnnouncement((previous) => previous + 1)
+        }}
+      >
+        {primary && <Icon aria-hidden="true" data-icon="inline-start" />}
+        {copied ? `Copied ${target}` : `Copy ${target}`}
+      </Button>
+      <span role="status" className="sr-only">
+        {copied && (
+          <span key={announcement}>Copied {target} to clipboard.</span>
+        )}
+      </span>
+      {failed && (
+        <p role="alert" className="basis-full text-sm text-destructive">
+          <span key={announcement}>
+            Couldn’t copy the {target}.{" "}
+            {primary
+              ? "Open View code to select the text and copy it manually."
+              : "Select the text and copy it manually."}
+          </span>
+        </p>
+      )}
+    </>
+  )
+}
+
+function RecipeSource({ code }: { readonly code: string }) {
+  const lines = useHighlightedCode(code, "tsx")
+  return (
+    <pre
+      data-testid="adaptive-builder-code-output"
+      tabIndex={0}
+      className="max-h-[45dvh] overflow-auto rounded-md border p-4 font-mono text-xs leading-relaxed"
+    >
+      <code>
+        {lines.length > 0
+          ? lines.map((line, idx) => (
+              <Fragment key={idx}>
+                {idx > 0 && "\n"}
+                {line}
+              </Fragment>
+            ))
+          : code}
+      </code>
+    </pre>
   )
 }

@@ -91,12 +91,15 @@ function virtualEntryPlugin(entrySource: string): Plugin {
 
 export async function bundleFixture(
   entrySource: string,
-  options?: { readonly multiChunk?: boolean },
+  options?: { readonly multiChunk?: boolean; readonly includeReact?: boolean },
 ): Promise<BundledFixture> {
   const result = await withRolldownConcurrencySlot(() =>
     build({
       configFile: false,
       logLevel: "silent",
+      ...(options?.includeReact
+        ? { oxc: { jsx: { development: false } } }
+        : {}),
       define: {
         "process.env.NODE_ENV": JSON.stringify("production"),
       },
@@ -112,7 +115,7 @@ export async function bundleFixture(
         rolldownOptions: {
           input: VIRTUAL_ENTRY_ID,
           preserveEntrySignatures: "strict",
-          external: EXTERNAL_PACKAGES,
+          external: options?.includeReact ? [] : EXTERNAL_PACKAGES,
           ...(options?.multiChunk
             ? {
                 output: {

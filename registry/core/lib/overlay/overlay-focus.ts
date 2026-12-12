@@ -1,0 +1,111 @@
+import { isConnectedOverlayHTMLElement } from "@/lib/overlay-surface-contract"
+
+const focusAttributes = ["data-adaptive-focus", "name", "id"]
+const scrollAttribute = "data-adaptive-scroll"
+
+function textControl(
+  node: HTMLElement,
+): node is HTMLInputElement | HTMLTextAreaElement {
+  return node.localName === "input" || node.localName === "textarea"
+}
+
+export function isEditableTrigger(node: HTMLElement) {
+  return textControl(node) || node.isContentEditable
+}
+
+function captureSelection(node: HTMLElement) {
+  if (
+    !textControl(node) ||
+    node.selectionStart === null ||
+    node.selectionEnd === null
+  )
+    return null
+  return [
+    node.selectionStart,
+    node.selectionEnd,
+    node.selectionDirection ?? undefined,
+  ] as const
+}
+
+function captureControl(node: HTMLElement) {
+  const attribute = focusAttributes.find((key) => node.getAttribute(key))
+  if (!attribute) return null
+  return {
+    attribute,
+    key: node.getAttribute(attribute)!,
+    selection: captureSelection(node),
+  }
+}
+
+function regions(content: HTMLElement) {
+  return content.querySelectorAll<HTMLElement>(`[${scrollAttribute}]`)
+}
+
+export function captureOverlayFocus(
+  content: HTMLElement | null,
+  previous: Element | null,
+  trigger: HTMLElement | null,
+) {
+  if (!content) return null
+  // A resize control outside a preview frame can take document focus
+  // immediately before the media query changes.
+  const doc = content.ownerDocument
+  const active =
+    !doc.hasFocus() && doc.activeElement === doc.body
+      ? previous
+      : doc.activeElement
+  const control =
+    isConnectedOverlayHTMLElement(active) &&
+    (content.contains(active) ||
+      (active === trigger && isEditableTrigger(active)))
+      ? captureControl(active)
+      : null
+  const scroll = new Map<string, { top: number; left: number }>()
+  for (const region of regions(content)) {
+    scroll.set(region.getAttribute(scrollAttribute)!, {
+      top: region.scrollTop,
+      left: region.scrollLeft,
+    })
+  }
+  return { control, scroll }
+}
+
+export function canReceiveFocus(node: unknown): node is HTMLElement {
+  return (
+    isConnectedOverlayHTMLElement(node) &&
+    !node.matches?.(':disabled, [aria-disabled="true"]') &&
+    !node.closest?.('[hidden], [inert], [aria-hidden="true"]') &&
+    node.checkVisibility?.({ visibilityProperty: true }) !== false
+  )
+}
+
+export function restoreOverlayFocus(
+  content: HTMLElement,
+  snapshot: NonNullable<ReturnType<typeof captureOverlayFocus>>,
+  trigger: HTMLElement | null,
+) {
+  const { control, scroll } = snapshot
+  for (const region of regions(content)) {
+    const offset = scroll.get(region.getAttribute(scrollAttribute)!)
+    if (!offset) continue
+    // Native scroll bounds clamp the saved offsets to the new region.
+    region.scrollTop = offset.top
+    region.scrollLeft = offset.left
+  }
+  if (!control) return
+  const { attribute, key, selection } = control
+  const selector = `[${attribute}="${CSS.escape(key)}"]`
+  const target =
+    content.querySelector<HTMLElement>(selector) ??
+    (trigger?.matches(selector) && isEditableTrigger(trigger) ? trigger : null)
+  if (!target || !canReceiveFocus(target)) return
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "instant",
+  })
+  if (selection && textControl(target) && target.selectionStart !== null) {
+    target.setSelectionRange(...selection)
+  }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  type BundledFixture,
   bundleFixture,
   findActiveModulesMatching,
   getRenderedLength,
@@ -98,13 +99,13 @@ import {
 export function App() {
   return (
     <Drilldown defaultView="root">
-      <DrilldownView value="root">
+      <DrilldownView id="root">
         <DrilldownHeader>
           <DrilldownTitle>Settings</DrilldownTitle>
         </DrilldownHeader>
-        <DrilldownTrigger target="account">Account</DrilldownTrigger>
+        <DrilldownTrigger to="account">Account</DrilldownTrigger>
       </DrilldownView>
-      <DrilldownView value="account">
+      <DrilldownView id="account">
         <DrilldownHeader>
           <DrilldownBack>Back</DrilldownBack>
           <DrilldownTitle>Account</DrilldownTitle>
@@ -187,6 +188,92 @@ export function App() {
 `,
 } as const
 
+const STOCK = {
+  menuFlat: `
+import { Button } from "@/components/ui/button"
+export function App() {
+  return <div role="menu"><Button variant="ghost" role="menuitem">Edit</Button><Button variant="ghost" role="menuitem">Delete</Button></div>
+}`,
+  menuFull: `
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup,
+  DropdownMenuLabel, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuSeparator,
+  DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
+} from "@/components/ui/dropdown-menu"
+export function App() {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Main</DropdownMenuLabel>
+          <DropdownMenuItem>Edit <DropdownMenuShortcut>⌘E</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuCheckboxItem checked>Pin</DropdownMenuCheckboxItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup value="a"><DropdownMenuRadioItem value="a">A</DropdownMenuRadioItem></DropdownMenuRadioGroup>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent><DropdownMenuItem>Nested</DropdownMenuItem></DropdownMenuSubContent>
+        </DropdownMenuSub>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}`,
+  navFlat: `
+import { Accordion } from "@/components/ui/accordion"
+import { buttonVariants } from "@/components/ui/button"
+export function App() {
+  return <Accordion>
+    <a href="#docs" aria-current="page" className={buttonVariants({variant:"ghost",size:"default"})}>Docs</a>
+    <a href="#pricing" className={buttonVariants({variant:"ghost",size:"default"})}>Pricing</a>
+  </Accordion>
+}`,
+  navFull: `
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion"
+export function App() {
+  return <Accordion>
+    <AccordionItem value="product">
+      <AccordionTrigger>Product</AccordionTrigger>
+      <AccordionContent><a href="#overview">Overview</a></AccordionContent>
+    </AccordionItem>
+    <a href="#pricing">Pricing</a>
+  </Accordion>
+}`,
+  actionBar: `
+import { Toolbar } from "@base-ui/react/toolbar"
+import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
+export function App() {
+  return <Toolbar.Root aria-label="Selection actions">
+    <Badge variant="secondary">3 selected</Badge>
+    <Toolbar.Button className={buttonVariants({variant:"ghost",size:"sm"})}>Archive</Toolbar.Button>
+  </Toolbar.Root>
+}`,
+  adaptiveControl: `
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
+import { useInputCapability } from "@/hooks/use-input-capability"
+const handle = createAdaptiveOverlayHandle()
+export function App() {
+  const input = useInputCapability()
+  return <Sheet><SheetContent><SheetTitle>{input}</SheetTitle>
+    <button onClick={() => handle.close()}>Close</button>
+  </SheetContent></Sheet>
+}`,
+  drawerImport: `
+import "@/components/ui/drawer"
+export function App() { return null }`,
+} as const
+
+function retainedPaths(bundle: BundledFixture, pattern: RegExp) {
+  return [...bundle.renderedModules]
+    .filter(([path, count]) => count > 0 && pattern.test(path))
+    .map(([path]) => path)
+    .sort()
+}
+
 const FLAT_MENU_FORBIDDEN_SYMBOLS = [
   "menu-checkbox-item",
   "menu-radio-group",
@@ -211,6 +298,8 @@ const ACTION_BAR_MINIMAL_FORBIDDEN_SYMBOLS = [
 const LUCIDE_ICON_RE = /lucide-react\//
 const BASE_UI_SEPARATOR_RE = /@base-ui\/react\/separator\//
 const BASE_UI_MENU_RE = /@base-ui\/react\/menu\//
+const BASE_UI_DRAWER_RE = /@base-ui\/react\/drawer\//
+const CVA_RE = /class-variance-authority\//
 const BASE_UI_INPUT_RE = /@base-ui\/react\/input\//
 
 describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate (T1)", () => {
@@ -264,6 +353,14 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
       expect(navListFlatMulti.chunkCount).toBeGreaterThanOrEqual(2)
       expect(drilldownBasic.chunkCount).toBeGreaterThanOrEqual(2)
 
+      const adaptiveControl = await bundleFixture(STOCK.adaptiveControl)
+      for (const path of [
+        "src/components/ui/sheet.tsx",
+        "registry/core/lib/overlay/adaptive-handle.ts",
+        "registry/core/hooks/use-input-capability.ts",
+      ]) {
+        expect(getRenderedLength(adaptiveControl, path)).toBeGreaterThan(0)
+      }
       // Strict 0 B Sheet, adaptive-handle, use-input-capability across ALL MenuList, NavList & Drilldown fixtures
       for (const [name, bundle] of [
         ["menu-list-flat", menuListFlat],
@@ -292,6 +389,51 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
           ),
           `${name}: use-input-capability.ts must be literal 0 B`,
         ).toBe(0)
+      }
+
+      const [menuStock, navStock, fullMenuStock, fullNavStock, drawerImport] =
+        await Promise.all([
+          bundleFixture(STOCK.menuFlat),
+          bundleFixture(STOCK.navFlat),
+          bundleFixture(STOCK.menuFull),
+          bundleFixture(STOCK.navFull),
+          bundleFixture(STOCK.drawerImport),
+        ])
+      for (const [stock, flat, multi, full, fullStock] of [
+        [
+          menuStock,
+          menuListFlat,
+          menuListFlatMulti,
+          menuListFull,
+          fullMenuStock,
+        ],
+        [navStock, navListFlat, navListFlatMulti, navListFull, fullNavStock],
+      ] as const) {
+        expect(
+          getRenderedLength(stock, "src/components/ui/button.tsx"),
+        ).toBeGreaterThan(0)
+        expect(retainedPaths(stock, LUCIDE_ICON_RE)).toEqual([])
+        for (const bundle of [flat, multi]) {
+          expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+          // Unmodified stock drawer.tsx initializes a React context on import.
+          expect(
+            getRenderedLength(bundle, "src/components/ui/drawer.tsx"),
+          ).toBeLessThanOrEqual(
+            getRenderedLength(drawerImport, "src/components/ui/drawer.tsx"),
+          )
+        }
+        expect(flat.gzipBytes).toBeLessThan(full.gzipBytes)
+        expect(retainedPaths(flat, CVA_RE)).toEqual(
+          retainedPaths(stock, CVA_RE),
+        )
+        expect(retainedPaths(fullStock, LUCIDE_ICON_RE)).not.toEqual([])
+        expect(retainedPaths(full, LUCIDE_ICON_RE)).toEqual(
+          retainedPaths(fullStock, LUCIDE_ICON_RE),
+        )
+        expect(retainedPaths(full, BASE_UI_DRAWER_RE)).not.toEqual([])
+        expect(
+          getRenderedLength(full, "registry/core/hooks/use-drilldown.ts"),
+        ).toBeGreaterThan(0)
       }
 
       // Standalone Drilldown is overlay-agnostic: literal 0 B dialog, drawer, dropdown-menu, use-adaptive-overlay, lucide-react
@@ -429,6 +571,15 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
         }
       }
 
+      const toolbar = await bundleFixture(STOCK.actionBar)
+      expect(
+        getRenderedLength(toolbar, "src/components/ui/badge.tsx"),
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(toolbar, "src/components/ui/button.tsx"),
+      ).toBeGreaterThan(0)
+      const variants = retainedPaths(toolbar, CVA_RE)
+      expect(variants).not.toEqual([])
       // Multi-chunk sanity
       expect(actionBarMinimalMulti.chunkCount).toBeGreaterThanOrEqual(2)
 
@@ -475,7 +626,11 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
         ["action-bar-minimal", actionBarMinimal],
         ["action-bar-minimal-multi", actionBarMinimalMulti],
       ] as const) {
+        expect(retainedPaths(bundle, CVA_RE)).toEqual(variants)
+        expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
         for (const forbiddenModule of [
+          "registry/core/hooks/use-drilldown.ts",
+          "registry/core/lib/responsive-engine.ts",
           "src/components/ui/drawer.tsx",
           "src/components/ui/sheet.tsx",
           "src/components/ui/dialog.tsx",

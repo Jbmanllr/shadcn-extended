@@ -22,6 +22,7 @@ import {
 } from "@/hooks/use-responsive-surface"
 import { compileBreakpointCascade } from "@/lib/responsive-engine"
 
+import { recipes } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
 import {
   CATALOG_COMPONENTS,
@@ -34,6 +35,7 @@ import {
   EDGE_DIRECTIONS,
   type EdgeDirection,
   parsePreviewQueryParams,
+  isDeferredReason,
   PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_STATE_MESSAGE_TYPE,
   type PreviewDirection,
@@ -102,7 +104,27 @@ interface CustomPreviewDemoEntry {
   readonly component: LazyExoticComponent<ComponentType>
 }
 
+const recipeModules = import.meta.glob<Record<string, ComponentType>>(
+  "../recipes/examples/*.tsx",
+)
+const recipePreviews = recipes.map(
+  ({ slug, title, description, component }) => {
+    const load = recipeModules[`../recipes/examples/${slug}.tsx`]
+    return [
+      slug,
+      {
+        title,
+        description,
+        align: "center",
+        surfaceProbe: false,
+        component: lazy(async () => ({ default: (await load())[component] })),
+      },
+    ] as const
+  },
+)
+
 const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
+  ...Object.fromEntries(recipePreviews),
   "landing-hero": {
     title: "Resolution Cascade Simulator",
     description:
@@ -358,6 +380,15 @@ function PreviewTelemetryProbe({
         ),
       )
       const domSurface = readDomSurfaceState(demoRootRef.current)
+      const stage = demoRootRef.current?.querySelector("[data-preview-session]")
+      const sessionNonce = stage
+        ? Number(stage.getAttribute("data-preview-session"))
+        : undefined
+      const mode = stage?.getAttribute("data-opening-mode")
+      const openingMode =
+        mode === "staged" || mode === "immediate" ? mode : undefined
+      const reason = stage?.getAttribute("data-adaptive-deferred")
+      const deferred = isDeferredReason(reason) ? reason : undefined
       const fallbackEdge =
         "edge" in fallbackVariant && EDGE_SET.has(fallbackVariant.edge)
           ? (fallbackVariant.edge as EdgeDirection)
@@ -371,7 +402,7 @@ function PreviewTelemetryProbe({
           ? fallbackEdge
           : undefined
 
-      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}`
+      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}|${openingMode ?? ""}|${deferred ?? ""}|${sessionNonce ?? ""}`
       if (!force && signature === lastSignatureRef.current) {
         return
       }
@@ -383,6 +414,9 @@ function PreviewTelemetryProbe({
         breakpoint,
         inputCapability,
         surface: resolvedSurface,
+        ...(openingMode ? { openingMode } : {}),
+        ...(deferred ? { deferred } : {}),
+        ...(sessionNonce !== undefined ? { sessionNonce } : {}),
         ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
       })
     },
@@ -428,6 +462,9 @@ function PreviewTelemetryProbe({
         attributes: true,
         attributeFilter: [
           "data-surface",
+          "data-adaptive-deferred",
+          "data-opening-mode",
+          "data-preview-session",
           "data-edge",
           "data-open",
           "data-closed",

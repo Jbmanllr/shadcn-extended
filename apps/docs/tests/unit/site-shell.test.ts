@@ -1,6 +1,6 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { MemoryRouter } from "react-router"
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import reactRouterConfig from "../../react-router.config"
@@ -22,6 +22,8 @@ import {
   UNIFIED_COMPONENT_MAP,
   type UnifiedCatalogItem,
 } from "../../src/families/unified-catalog"
+import App from "../../src/root"
+import NotFoundRoute from "../../src/routes/404"
 import ComponentsCatalogPage from "../../src/routes/components"
 import HomePage, {
   CURATED_LANDING_SLUGS,
@@ -126,6 +128,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
       "/",
       "/components",
+      "/recipes",
       "/families",
       "/docs",
       "/playgrounds",
@@ -208,6 +211,25 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
       "/families/data-display",
     ])
   })
+
+  it.each(["/404", "/404/"])(
+    "prerenders %s with the same search subtree that hydrates standalone",
+    (path) => {
+      const router = createMemoryRouter(
+        [
+          {
+            Component: App,
+            children: [{ path: "/404", Component: NotFoundRoute }],
+          },
+        ],
+        { initialEntries: [path] },
+      )
+      const html = renderToStaticMarkup(
+        createElement(RouterProvider, { router }),
+      )
+      expect(html).toContain(renderToStaticMarkup(createElement(NotFoundRoute)))
+    },
+  )
 
   it("renders SiteSearchTrigger and NotFoundApp cleanly without router context", () => {
     const html = renderToStaticMarkup(

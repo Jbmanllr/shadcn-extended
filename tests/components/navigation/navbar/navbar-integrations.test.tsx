@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import {
   BellIcon,
@@ -48,6 +48,7 @@ import {
   NavLink,
   NavList,
   NavSection,
+  useNavListSession,
   type NavListMode,
 } from "@/components/ui/nav-list"
 import {
@@ -82,7 +83,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useDrilldown } from "@/hooks/use-drilldown"
 import {
   useBarRetractionLock,
   useBarRetractionLockContext,
@@ -130,6 +130,7 @@ async function waitForTransitionsSettled(): Promise<void> {
 
 function AdaptiveNavbarMenu({
   mode = "accordion",
+  entry = "menu",
   ariaLabel,
   rootTestId,
   listTestId,
@@ -138,6 +139,7 @@ function AdaptiveNavbarMenu({
   simpleLinkLabel,
 }: {
   readonly mode?: NavListMode
+  readonly entry?: "menu" | "sections"
   readonly ariaLabel?: string
   readonly rootTestId?: string
   readonly listTestId?: string
@@ -150,14 +152,10 @@ function AdaptiveNavbarMenu({
     nativeSurface: "navigation-menu",
     responsive: THREE_WAY_MENU,
   })
-  const drilldown = useDrilldown<string>({ defaultView: "root" })
-  const [desktopValue, setDesktopValue] = useState<string | null>(null)
-  useBarRetractionLock(overlay.open || desktopValue !== null)
+  useBarRetractionLock(overlay)
 
   const orientation = barCtx?.orientation ?? "horizontal"
   const insideNav = barCtx?.insideNavigationLandmark ?? false
-  const overlayRootProps =
-    mode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
 
   const items =
     simpleLinkLabel !== undefined ? (
@@ -180,110 +178,107 @@ function AdaptiveNavbarMenu({
             Analytics
           </NavLink>
         </NavSection>
-        <NavLink href="#pricing" onClick={(event) => event.preventDefault()}>
+        <NavLink
+          active
+          href="#pricing"
+          onClick={(event) => event.preventDefault()}
+        >
           <NavbarLabel>Pricing</NavbarLabel>
         </NavLink>
       </>
     )
 
+  const nav = useNavListSession(overlay, items, { entry, mode })
   return (
     <Adaptive
       overlay={overlay}
       base={
-        <Drawer
-          {...overlayRootProps}
-          swipeDirection={overlay.drawerSwipeDirection}
-        >
-          <DrawerTrigger
-            {...overlay.trigger}
-            render={
-              <Button
-                variant="outline"
-                size="sm"
-                data-testid="mobile-menu-trigger"
-              />
-            }
-          >
-            {withTriggerIcon ? (
-              <MenuIcon data-icon="inline-start" aria-hidden="true" />
-            ) : null}
-            Menu
-          </DrawerTrigger>
-          <DrawerContent {...overlay.content}>
+        <Drawer {...nav.root} swipeDirection={overlay.drawerSwipeDirection}>
+          {nav.triggers ?? (
+            <DrawerTrigger
+              {...overlay.trigger}
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="mobile-menu-trigger"
+                />
+              }
+            >
+              {withTriggerIcon ? (
+                <MenuIcon data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              Menu
+            </DrawerTrigger>
+          )}
+          <DrawerContent {...nav.content}>
             <DrawerHeader>
               <DrawerTitle>Navigation</DrawerTitle>
             </DrawerHeader>
             <div className="p-4 pt-2">
-              <NavList
-                mode={mode}
-                drilldown={drilldown}
-                onNavigate={overlay.close}
-              >
-                {items}
-              </NavList>
+              <NavList {...nav.list} />
             </div>
           </DrawerContent>
         </Drawer>
       }
       sm={
-        <Sheet {...overlayRootProps}>
-          <SheetTrigger
-            {...overlay.trigger}
-            render={
-              <Button
-                variant="outline"
-                size="sm"
-                data-testid="mobile-menu-trigger"
-              />
-            }
-          >
-            {withTriggerIcon ? (
-              <MenuIcon data-icon="inline-start" aria-hidden="true" />
-            ) : null}
-            Menu
-          </SheetTrigger>
-          <SheetContent {...overlay.content} side={overlay.edge ?? "right"}>
+        <Sheet {...nav.root}>
+          {nav.triggers ?? (
+            <SheetTrigger
+              {...overlay.trigger}
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="mobile-menu-trigger"
+                />
+              }
+            >
+              {withTriggerIcon ? (
+                <MenuIcon data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              Menu
+            </SheetTrigger>
+          )}
+          <SheetContent {...nav.content} side={overlay.edge ?? "right"}>
             <SheetHeader>
               <SheetTitle>Navigation</SheetTitle>
             </SheetHeader>
             <div className="p-4 pt-2">
-              <NavList
-                mode={mode}
-                drilldown={drilldown}
-                onNavigate={overlay.close}
-              >
-                {items}
-              </NavList>
+              <NavList {...nav.list} />
             </div>
           </SheetContent>
         </Sheet>
       }
       md={
-        <NavigationMenuPrimitive.Root
-          data-slot="navigation-menu"
-          data-testid={rootTestId}
-          value={desktopValue}
-          onValueChange={setDesktopValue}
-          orientation={orientation}
-          render={insideNav ? <div /> : undefined}
-          role={insideNav && ariaLabel !== undefined ? "group" : undefined}
-          aria-label={ariaLabel}
-          className="group/navigation-menu relative flex max-w-max flex-1 items-center justify-center"
-        >
-          <NavigationMenuList
-            data-testid={listTestId}
-            className={
-              orientation === "vertical" ? "flex-col items-stretch" : undefined
-            }
+        nav.native && (
+          <NavigationMenuPrimitive.Root
+            data-slot="navigation-menu"
+            data-testid={rootTestId}
+            {...nav.native}
+            orientation={orientation}
+            render={insideNav ? <div /> : undefined}
+            role={insideNav && ariaLabel !== undefined ? "group" : undefined}
+            aria-label={ariaLabel}
+            className="group/navigation-menu relative flex max-w-max flex-1 items-center justify-center"
           >
-            {items}
-          </NavigationMenuList>
-          <NavigationMenuPositioner
-            data-testid={positionerTestId}
-            positionMethod={barCtx?.positionMethod ?? "absolute"}
-            side={barCtx?.popupSide ?? "bottom"}
-          />
-        </NavigationMenuPrimitive.Root>
+            <NavigationMenuList
+              data-testid={listTestId}
+              className={
+                orientation === "vertical"
+                  ? "flex-col items-stretch"
+                  : undefined
+              }
+            >
+              {nav.nativeItems}
+            </NavigationMenuList>
+            <NavigationMenuPositioner
+              data-testid={positionerTestId}
+              positionMethod={barCtx?.positionMethod ?? "absolute"}
+              side={barCtx?.popupSide ?? "bottom"}
+            />
+          </NavigationMenuPrimitive.Root>
+        )
       }
     />
   )
@@ -415,6 +410,98 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     expect(getComputedStyle(staticPositioner).position).toBe("absolute")
     expect(staticPositioner.getAttribute("data-side")).toBe("bottom")
   })
+
+  it.each(["top", "bottom", "left", "right"] as const)(
+    "holds one session at the %s edge while its trigger changes",
+    async (edge) => {
+      await emulateFineDesktop(1200, 800)
+      const app = (entry: "menu" | "sections") => (
+        <NavbarProvider
+          edge={edge}
+          flow="overlay"
+          behavior="retractable"
+          landmark="navigation"
+          retract={{
+            threshold: 32,
+            revealAtTop: 16,
+            hideDelta: 12,
+            showDelta: 12,
+            minVelocity: 0,
+          }}
+        >
+          <NavbarLayout>
+            <Navbar aria-label="Site" data-testid="bar">
+              <NavbarContent>
+                <AdaptiveNavbarMenu entry={entry} />
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main style={{ height: 2600 }}>
+                <button type="button" data-testid="leave">
+                  Skip
+                </button>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      )
+      const view = await render(app("menu"))
+      const bar = page.getByTestId("bar")
+      const products = page.getByRole("button", { name: "Products" })
+      const analytics = page.getByRole("link", { name: "Analytics" })
+      for (const entry of ["menu", "sections"] as const) {
+        await scrollWindowTo(0, 3)
+        await page.viewport(1200, 800)
+        await view.rerender(app(entry))
+        await products.click()
+        await expect.element(analytics).toBeVisible()
+        analytics.element().focus()
+        const actualBar = bar.element()
+        await expect.element(bar).toHaveAttribute("data-locked")
+        const changes: MutationRecord[] = []
+        const watch = new MutationObserver((records) =>
+          changes.push(...records),
+        )
+        watch.observe(actualBar, {
+          attributes: true,
+          attributeFilter: ["data-locked"],
+        })
+        try {
+          await page.viewport(680, 800)
+          await expect
+            .element(page.getByRole("dialog"), { timeout: 1500 })
+            .toBeVisible()
+          await expect.element(analytics).toHaveFocus()
+          await page.viewport(390, 844)
+          await expect
+            .element(page.getByRole("dialog"))
+            .toHaveAttribute("data-swipe-direction", "down")
+          await expect.element(analytics).toHaveFocus()
+          await scrollWindowTo(210, 3)
+          expect(actualBar).not.toHaveAttribute("data-retracted")
+          expect(changes).toHaveLength(0)
+          await userEvent.keyboard("{Escape}")
+          await waitForNoEndingOverlays()
+          const target =
+            entry === "menu"
+              ? page.getByRole("button", { name: "Menu" })
+              : products
+          await expect.element(target).toHaveFocus()
+          await expect.element(target).toBeVisible()
+          if (entry === "sections")
+            await expect
+              .element(page.getByRole("link", { name: "Pricing" }))
+              .toHaveAttribute("aria-current", "page")
+          page.getByTestId("leave").element().focus({ preventScroll: true })
+          await expect.element(bar).not.toHaveAttribute("data-locked")
+          await scrollWindowTo(480, 4)
+          await expect.element(bar).toHaveAttribute("data-retracted")
+        } finally {
+          watch.disconnect()
+        }
+      }
+    },
+  )
 
   it("holds Retraction Lock across popups, Sheets, and Drawers on all 4 retractable edges", async () => {
     await emulateFineDesktop(1280, 800)

@@ -36,7 +36,13 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { NavLink, NavList, NavSection } from "@/components/ui/nav-list"
+import {
+  isNavLinkActivation,
+  NavLink,
+  NavList,
+  NavSection,
+  useNavListSession,
+} from "@/components/ui/nav-list"
 import {
   createNavbarHandle,
   Navbar,
@@ -340,7 +346,7 @@ function DemoSectionAnchor({
 }: DemoSectionAnchorProps) {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event)
-    if (event.defaultPrevented) {
+    if (!isNavLinkActivation(event)) {
       return
     }
     event.preventDefault()
@@ -392,6 +398,7 @@ function NavbarLiveStatusStrip({
 }
 
 interface DemoSharedState {
+  readonly scrollContainerRef: { current: HTMLDivElement | null }
   readonly activeSection: string
   readonly onSelectSection: (sectionId: string) => void
   readonly landmarkRef: { current: HTMLDivElement | null }
@@ -606,8 +613,7 @@ function DemoResponsiveMenuContent({
     nativeSurface: "navigation-menu",
     responsive: RESPONSIVE_NAV_MENU,
   })
-  const [desktopMenuValue, setDesktopMenuValue] = useState<string | null>(null)
-  useBarRetractionLock(overlay.open || desktopMenuValue !== null)
+  useBarRetractionLock(overlay, shared.scrollContainerRef)
 
   const navItems = (
     <>
@@ -622,6 +628,7 @@ function DemoResponsiveMenuContent({
         contentClassName="md:w-64"
       >
         <NavLink
+          href="#overview"
           active={shared.activeSection === "overview"}
           render={
             <DemoSectionAnchor
@@ -638,6 +645,7 @@ function DemoResponsiveMenuContent({
           </span>
         </NavLink>
         <NavLink
+          href="#explore"
           active={shared.activeSection === "explore"}
           render={
             <DemoSectionAnchor
@@ -655,6 +663,7 @@ function DemoResponsiveMenuContent({
         </NavLink>
       </NavSection>
       <NavLink
+        href="#projects"
         active={shared.activeSection === "projects"}
         render={
           <DemoSectionAnchor
@@ -666,6 +675,7 @@ function DemoResponsiveMenuContent({
         <NavbarLabel>Projects</NavbarLabel>
       </NavLink>
       <NavLink
+        href="#inbox"
         active={shared.activeSection === "inbox"}
         render={
           <DemoSectionAnchor
@@ -679,12 +689,13 @@ function DemoResponsiveMenuContent({
     </>
   )
 
+  const nav = useNavListSession(overlay, navItems, { entry: "menu" })
   return (
     <Adaptive
       overlay={overlay}
       base={
         <Drawer
-          {...overlay.root}
+          {...nav.root}
           swipeDirection={overlay.drawerSwipeDirection}
           showSwipeHandle
         >
@@ -695,7 +706,7 @@ function DemoResponsiveMenuContent({
             <MenuIcon data-icon="inline-start" aria-hidden="true" />
             <NavbarLabel>Menu</NavbarLabel>
           </DrawerTrigger>
-          <DrawerContent {...overlay.content}>
+          <DrawerContent {...nav.content}>
             <DrawerHeader>
               <DrawerTitle>Product Navigation</DrawerTitle>
               <DrawerDescription>
@@ -703,28 +714,18 @@ function DemoResponsiveMenuContent({
                 Surfaces.
               </DrawerDescription>
             </DrawerHeader>
-            <div className="p-4 pt-2">
-              <NavList mode="accordion" onNavigate={overlay.close}>
-                {navItems}
-              </NavList>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2">
+              <NavList {...nav.list} />
             </div>
           </DrawerContent>
         </Drawer>
       }
       md={
-        <NavigationMenu
-          aria-label="Product sections"
-          value={desktopMenuValue}
-          onValueChange={(nextValue) => {
-            setDesktopMenuValue(
-              typeof nextValue === "string" && nextValue.length > 0
-                ? nextValue
-                : null,
-            )
-          }}
-        >
-          <NavigationMenuList>{navItems}</NavigationMenuList>
-        </NavigationMenu>
+        nav.native && (
+          <NavigationMenu aria-label="Product sections" {...nav.native}>
+            <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
+          </NavigationMenu>
+        )
       }
     />
   )
@@ -810,6 +811,7 @@ export function NavbarDemo({
   }
 
   const shared: DemoSharedState = {
+    scrollContainerRef,
     activeSection,
     onSelectSection: handleSelectSection,
     landmarkRef,

@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
   type MouseEvent,
+  type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
@@ -27,7 +28,19 @@ import {
   type AdaptiveOverlaySurfaceHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
 } from "@/lib/overlay-surface-contract"
-import { mergeRefs, useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  canReceiveFocus,
+  captureOverlayFocus,
+  isEditableTrigger,
+  restoreOverlayFocus,
+} from "@/lib/overlay-focus"
+import { useOverlaySafety } from "@/lib/overlay-safety"
+import { renderOverlayBranch } from "@/lib/overlay-branch"
+import {
+  mergeRefs,
+  useIsomorphicLayoutEffect,
+  useValueWhileOpen,
+} from "@/lib/react-utils"
 import {
   ResponsiveDefaultResponsiveContext,
   useResponsiveBreakpointConfig,
@@ -43,7 +56,7 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { subscribeNoop } from "@/lib/runtime-primitives"
+import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
 
 export { edgeToDrawerSwipeDirection }
 export type {
@@ -160,6 +173,8 @@ function wrapOverlayChangeEventDetails(
   }
 }
 
+const branchWarnings = /*#__PURE__*/ new Set<string>()
+
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
 }
@@ -179,6 +194,20 @@ function resolveOverlayModalMode(
     return modal
   }
   return modal[surface] ?? surfaceDefault
+}
+
+// Each render collects only its own root subscriptions. Only the committed
+// exit owns them, so an abandoned render cannot reset another session.
+function createCloseObservers() {
+  const observers = new Set<(open: false) => void>()
+  return {
+    observeClose(callback: (open: false) => void) {
+      observers.add(callback)
+    },
+    notify() {
+      for (const callback of observers) callback(false)
+    },
+  }
 }
 
 function createSyntheticDetails(
@@ -201,11 +230,18 @@ type OverlayOpenChangeCallback = {
   ): void
 }["bivarianceHack"]
 
+type OverlayCommitMode = "immediate" | "staged"
+
 export interface UseAdaptiveOverlayOptions<
   TNative extends string = "dialog",
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
 > {
+  /** Selection Commit default for a bound Staged Draft, held until effective close. */
+  readonly commitMode?:
+    | OverlayCommitMode
+    | Partial<Record<TNative | "drawer" | "sheet", OverlayCommitMode>>
+    | undefined
   readonly responsive?: ResponsiveOverlayInput<TNative, TBreakpoint> | undefined
   readonly nativeSurface?: TNative | undefined
   readonly defaultDrawerEdge?: EdgeDirection | undefined
@@ -294,12 +330,14 @@ export interface AdaptiveOverlayContentPropOverrides {
 export interface AdaptiveOverlayContentProps {
   readonly ref: (node: HTMLElement | null) => () => void
   readonly finalFocus: AdaptiveOverlayFinalFocus
+  readonly "data-adaptive-deferred"?: string | undefined
   readonly "data-adaptive-swapped"?: "" | undefined
   readonly "data-non-modal"?: "" | undefined
 }
 
 export interface AdaptiveOverlayHoverCardContentProps {
   readonly ref: (node: HTMLElement | null) => () => void
+  readonly "data-adaptive-deferred"?: string | undefined
   readonly "data-adaptive-swapped"?: "" | undefined
 }
 
@@ -307,6 +345,11 @@ export interface UseAdaptiveOverlayResult<
   TNative extends string = "dialog",
   Payload = unknown,
 > {
+  /** A hover opening that has not yet been confirmed by the user. */
+  readonly isHoverPreview: boolean
+  /** Confirm a preview when a stock trigger activates the already open item. */
+  readonly confirmIntent: () => void
+  readonly commitMode: OverlayCommitMode
   readonly resolved: ResolvedSurfaceVariant<TNative | "drawer" | "sheet">
   readonly surface: TNative | "drawer" | "sheet"
   readonly edge: EdgeDirection | undefined
@@ -321,8 +364,10 @@ export interface UseAdaptiveOverlayResult<
   readonly isSwapActive: boolean
   readonly isSwappedEntry: boolean
   readonly hasVerticalDrawer: boolean
-  readonly registerBranchDriver: () => () => void
-  readonly requestBranchSwap: () => void
+  readonly renderBranch: (
+    tier: string | null,
+    branches: Readonly<Record<string, ReactNode>>,
+  ) => ReactNode
   readonly actionsRef: RefObject<AdaptiveOverlayActions>
   readonly triggerRef: RefObject<HTMLElement | null>
   readonly contentRef: RefObject<HTMLElement | null>
@@ -404,6 +449,7 @@ export function useAdaptiveOverlay<
 ): UseAdaptiveOverlayResult<TNative, Payload> {
   const {
     responsive,
+    commitMode: commitModeProp,
     nativeSurface = "dialog" as TNative,
     defaultDrawerEdge,
     open: openProp,
@@ -431,11 +477,27 @@ export function useAdaptiveOverlay<
       ? use(ResponsiveDefaultResponsiveContext)
       : undefined
 
-  const [externalBranchDriverCount, setExternalBranchDriverCount] = useState(0)
+  const [branches, setBranches] = useState({ total: 0, destinations: 0 })
+  const mountedBranches = useRef(branches)
+  const pendingBranches = useRef(0)
   const [pendingBranchSwap, setPendingBranchSwap] = useState(false)
-  const externalBranchDriven = externalBranchDriverCount > 0
+  const externalBranchDriven = branches.total > 0
+  const missingDestination = externalBranchDriven && branches.destinations === 0
+  const implicitBranches = externalBranchDriven && responsive === undefined
+  const needsSurfaceIdentity =
+    handle !== undefined ||
+    typeof commitModeProp === "object" ||
+    typeof modalProp === "object" ||
+    typeof defaultModalProp === "object"
   const disableInternalSurfaceListeners =
-    externalBranchDriven && responsive === undefined
+    implicitBranches && !needsSurfaceIdentity
+  if (implicitBranches && needsSurfaceIdentity) {
+    warnDevOnce(
+      branchWarnings,
+      nativeSurface,
+      "[systheme] Pass responsive to useAdaptiveOverlay when a handle, commit mode or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
+    )
+  }
 
   const compiled = compileResponsiveTable<
     TNative | "drawer" | "sheet",
@@ -503,6 +565,11 @@ export function useAdaptiveOverlay<
     payload: undefined,
   }))
 
+  const [requestedTrigger, setRequestedTrigger] = useState<{
+    element: HTMLElement | null
+    meta: AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>
+    wasOpen: boolean
+  } | null>(null)
   const [prevDisabled, setPrevDisabled] = useState(disabled)
   if (prevDisabled !== disabled) {
     setPrevDisabled(disabled)
@@ -519,15 +586,20 @@ export function useAdaptiveOverlay<
         ? handleStateSnapshot.open
         : uncontrolledOpen
 
-  const activeTriggerId: string | null =
-    triggerIdProp !== undefined
-      ? triggerIdProp
-      : handle !== undefined
-        ? activeHandleMeta.activeTriggerId
-        : inlineTriggerState.activeTriggerId
-
-  const activePayload: Payload | undefined =
-    handle !== undefined ? activeHandleMeta.payload : inlineTriggerState.payload
+  // A controlled opening becomes effective only when its owner accepts it in
+  // the same update. A controlled change of slot can also acknowledge a switch.
+  const acceptedTrigger =
+    requestedTrigger &&
+    effectiveOpen &&
+    (!requestedTrigger.wasOpen ||
+      triggerIdProp === requestedTrigger.meta.activeTriggerId)
+      ? requestedTrigger
+      : null
+  const activeMeta =
+    acceptedTrigger?.meta ?? (handle ? activeHandleMeta : inlineTriggerState)
+  const activeTriggerId =
+    triggerIdProp !== undefined ? triggerIdProp : activeMeta.activeTriggerId
+  const activePayload = activeMeta.payload
 
   // Track real `effectiveOpen` transitions via monotonic `transitionGeneration`
   const [openTracking, setOpenTracking] = useState<{
@@ -574,17 +646,35 @@ export function useAdaptiveOverlay<
     getResolvedSurfaceEdge(targetResolved) !==
       getResolvedSurfaceEdge(committedResolved)
   const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
+  const commitMode = useValueWhileOpen(
+    effectiveOpen,
+    (typeof commitModeProp === "object"
+      ? commitModeProp[targetResolved.surface as TNative | "drawer" | "sheet"]
+      : commitModeProp) ?? "immediate",
+    isExiting || preventUnmountActive,
+  )
+
+  const [hoverOnly, setHoverOnly] = useState(false)
+  if (hoverOnly && !effectiveOpen) setHoverOnly(false)
+  const changing = surfaceDiffers || pendingBranchSwap
+  const {
+    attach: watchInput,
+    ready: transferReady,
+    deferred,
+  } = useOverlaySafety(effectiveOpen, changing || missingDestination)
+  const confirmIntent = useCallback(() => setHoverOnly(false), [])
+  const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
-    (surfaceDiffers || pendingBranchSwap) && isSwapActive
+    changing &&
+    transferReady &&
+    isSwapActive &&
+    !dismissPreview &&
+    !(effectiveOpen && missingDestination)
 
   // Idle-closed or same-surface edge morph fast-paths: update directly without withdrawal or hostGeneration bump.
-  if ((surfaceDiffers && !needsTwoPhaseSwap) || edgeDiffers) {
+  if ((surfaceDiffers && !isSwapActive) || edgeDiffers) {
     setCommittedResolved(targetResolved)
   }
-  if (pendingBranchSwap && !isSwapActive) {
-    setPendingBranchSwap(false)
-  }
-
   const swapPhase: "idle" | "withdrawing" = needsTwoPhaseSwap
     ? "withdrawing"
     : "idle"
@@ -596,21 +686,23 @@ export function useAdaptiveOverlay<
     readonly element: HTMLElement | null
     readonly id: string | undefined
     readonly payload: Payload | undefined
-    readonly hasInlineMeta: boolean
   } | null>(null)
   const contentRef = useRef<HTMLElement | null>(null)
+  const lastFocused = useRef<Element | null>(null)
+  const focusSnapshot = useRef<ReturnType<typeof captureOverlayFocus>>(null)
   const internalPrimitiveActionsRef =
     useRef<AdaptiveOverlayPrimitiveActions | null>(null)
 
   const activeHostGenRef = useRef(hostGeneration)
   const transitionGenRef = useRef(transitionGeneration)
   const completedTransitionGenRef = useRef(0)
-  const pendingSynthesizedCloseGenRef = useRef<number | null>(null)
-  const pendingPreventedUnmountGenRef = useRef<number | null>(null)
-  const preventUnmountActiveRef = useRef(preventUnmountActive)
+  const closeObservers = createCloseObservers()
+  const pendingClose = useRef<{
+    generation: number
+    notify: () => void
+  } | null>(null)
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
-  const isSwapActiveRef = useRef(isSwapActive)
 
   const latestCallbacksRef = useRef({
     onOpenChange: onOpenChangeProp,
@@ -622,15 +714,50 @@ export function useAdaptiveOverlay<
     activePayload,
   })
 
+  const getDismissTriggerElement = useCallback((): HTMLElement | null => {
+    const latest = latestCallbacksRef.current
+    if (latest.handle !== undefined && latest.activeTriggerId !== null) {
+      const registeredEl = latest.handle.getTrigger(
+        latest.activeTriggerId,
+      )?.element
+      if (isConnectedOverlayHTMLElement(registeredEl)) {
+        return registeredEl
+      }
+    }
+    return triggerRef.current
+  }, [])
+
+  const finishClose = useCallback(() => {
+    const closing = pendingClose.current
+    if (!closing) return
+    pendingClose.current = null
+    completedTransitionGenRef.current = closing.generation
+    setPreventUnmountActive(false)
+    setOpenTracking((prev) =>
+      prev.isExiting ? { ...prev, isExiting: false } : prev,
+    )
+    closing.notify()
+    latestCallbacksRef.current.onOpenChangeComplete?.(false)
+  }, [])
+
   useIsomorphicLayoutEffect(() => {
     activeHostGenRef.current = hostGeneration
+    if (transitionGenRef.current !== transitionGeneration) {
+      if (effectiveOpen) {
+        // Reopening can interrupt a pending exit without a Surface Swap.
+        finishClose()
+      } else {
+        pendingClose.current = {
+          generation: transitionGeneration,
+          notify: closeObservers.notify,
+        }
+      }
+    }
     transitionGenRef.current = transitionGeneration
     effectiveOpenRef.current = effectiveOpen
-    isSwapActiveRef.current = isSwapActive
-    preventUnmountActiveRef.current = preventUnmountActive
-    if (effectiveOpen) {
-      pendingSynthesizedCloseGenRef.current = null
-      pendingPreventedUnmountGenRef.current = null
+    if (!effectiveOpen) {
+      focusSnapshot.current = null
+      lastFocused.current = null
     }
     latestCallbacksRef.current = {
       onOpenChange: onOpenChangeProp,
@@ -646,70 +773,71 @@ export function useAdaptiveOverlay<
   // Phase 2 of hardened S1 Surface Swap: runs synchronously after departing child
   // FloatingFocusManager updated `returnFocusRef.current = false`, before paint.
   useIsomorphicLayoutEffect(() => {
-    if (!needsTwoPhaseSwap) {
+    // Child layout effects have registered the incoming destinations, even
+    // when an explicit responsive map changed in this same commit.
+    const mounted = mountedBranches.current
+    if (
+      !needsTwoPhaseSwap ||
+      (!surfaceDiffers && pendingBranches.current === 0) ||
+      (effectiveOpen && mounted.total > 0 && mounted.destinations === 0)
+    ) {
       return
     }
-    if (
-      !effectiveOpen &&
-      (isExiting || preventUnmountActive) &&
-      completedTransitionGenRef.current < transitionGeneration
-    ) {
-      if (preventUnmountActive) {
-        pendingPreventedUnmountGenRef.current = transitionGeneration
-      } else {
-        pendingSynthesizedCloseGenRef.current = transitionGeneration
-      }
-    }
+    if (!effectiveOpen && !preventUnmountActive) finishClose()
+    if (effectiveOpen)
+      focusSnapshot.current = captureOverlayFocus(
+        contentRef.current,
+        lastFocused.current,
+        getDismissTriggerElement(),
+      )
     const nextHostGen = hostGeneration + 1
     activeHostGenRef.current = nextHostGen
     setHostGeneration(nextHostGen)
     if (!disableInternalSurfaceListeners) {
       setCommittedResolved(targetResolved)
     }
-    setPendingBranchSwap(false)
     setOpenTracking((prev) => ({
       ...prev,
       isExiting: false,
       swappedEntry: effectiveOpen,
     }))
   }, [
+    surfaceDiffers,
     disableInternalSurfaceListeners,
     effectiveOpen,
     hostGeneration,
-    isExiting,
+    finishClose,
+    getDismissTriggerElement,
     needsTwoPhaseSwap,
     preventUnmountActive,
     targetResolved,
     transitionGeneration,
   ])
 
-  const registerBranchDriver = useCallback(() => {
-    setExternalBranchDriverCount((count) => count + 1)
-    return () => {
-      setExternalBranchDriverCount((count) => Math.max(0, count - 1))
+  const registerBranchDriver = useCallback((hasDestination: boolean) => {
+    const update = (delta: number) => {
+      const current = mountedBranches.current
+      const next = {
+        total: current.total + delta,
+        destinations: current.destinations + (hasDestination ? delta : 0),
+      }
+      mountedBranches.current = next
+      setBranches(next)
     }
+    update(1)
+    return () => update(-1)
   }, [])
 
   const requestBranchSwap = useCallback(() => {
-    if (isSwapActiveRef.current) {
-      setPendingBranchSwap(true)
+    // The branch requests a swap in its layout effect before the parent's
+    // effect has observed a simultaneous controlled opening.
+    pendingBranches.current++
+    setPendingBranchSwap(true)
+    return () => {
+      pendingBranches.current--
+      if (!pendingBranches.current) setPendingBranchSwap(false)
     }
   }, [])
-
-  // Post-commit close completion synthesis when a mid-exit swap unmounts the departing host.
-  useEffect(() => {
-    const pendingGen = pendingSynthesizedCloseGenRef.current
-    if (
-      pendingGen !== null &&
-      pendingGen === transitionGenRef.current &&
-      !effectiveOpenRef.current &&
-      completedTransitionGenRef.current < pendingGen
-    ) {
-      pendingSynthesizedCloseGenRef.current = null
-      completedTransitionGenRef.current = pendingGen
-      latestCallbacksRef.current.onOpenChangeComplete?.(false)
-    }
-  }, [hostGeneration, effectiveOpen])
 
   // Sync active surface/edge & controlled open into optional handle
   const committedSurface = committedResolved.surface as
@@ -723,12 +851,20 @@ export function useAdaptiveOverlay<
     handle.setActiveSurface(committedSurface, committedEdge ?? null)
   }, [committedEdge, committedSurface, handle])
 
-  useEffect(() => {
-    if (handle === undefined || !isControlled) {
-      return
+  useIsomorphicLayoutEffect(() => {
+    if (requestedTrigger) {
+      setRequestedTrigger(null)
     }
-    handle.syncState({ open: effectiveOpen })
-  }, [effectiveOpen, handle, isControlled])
+    if (acceptedTrigger) {
+      lastOpenTriggerRef.current = acceptedTrigger.element
+      if (!handle) {
+        setInlineTriggerState(acceptedTrigger.meta)
+      }
+    }
+    if (isControlled) {
+      handle?.syncState({ open: effectiveOpen, ...acceptedTrigger?.meta })
+    }
+  }, [acceptedTrigger, effectiveOpen, handle, isControlled, requestedTrigger])
 
   // Seed uncontrolled defaultOpen onto handle on mount
   useEffect(() => {
@@ -752,7 +888,6 @@ export function useAdaptiveOverlay<
   }, [defaultOpen, defaultTriggerId, disabled, handle, isControlled])
 
   const markPreventUnmount = useCallback(() => {
-    preventUnmountActiveRef.current = true
     setPreventUnmountActive(true)
   }, [])
 
@@ -761,11 +896,8 @@ export function useAdaptiveOverlay<
       nextOpen: boolean,
       rawDetails?: AdaptiveOverlayChangeEventDetails,
       callerOnOpenChange?: OverlayOpenChangeCallback,
-      triggerOverride?: {
-        readonly activeTriggerId: string | null
-        readonly openedWithoutTrigger: boolean
-        readonly payload: Payload | undefined
-      },
+      triggerOverride?: AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>,
+      nativeTrigger?: HTMLElement | null,
     ): boolean => {
       const pendingClick = pendingTriggerClickRef.current
       pendingTriggerClickRef.current = null
@@ -807,76 +939,48 @@ export function useAdaptiveOverlay<
         : matchedPendingClick !== null &&
             isConnectedOverlayHTMLElement(matchedPendingClick.element)
           ? matchedPendingClick.element
-          : null
-      if (nextOpen && openTriggerEl !== null) {
-        lastOpenTriggerRef.current = openTriggerEl
-      }
-
-      if (triggerOverride !== undefined && latest.handle === undefined) {
-        latest.activeTriggerId = triggerOverride.activeTriggerId
-        latest.activePayload = triggerOverride.payload
-        setInlineTriggerState({
-          activeTriggerId: triggerOverride.activeTriggerId,
-          payload: triggerOverride.payload,
-        })
-      } else if (
-        matchedPendingClick !== null &&
-        latest.handle === undefined &&
-        matchedPendingClick.hasInlineMeta
-      ) {
-        latest.activeTriggerId = matchedPendingClick.id ?? null
-        latest.activePayload = matchedPendingClick.payload
-        setInlineTriggerState({
-          activeTriggerId: matchedPendingClick.id ?? null,
-          payload: matchedPendingClick.payload,
-        })
-      }
-
-      if (latest.handle !== undefined) {
-        if (nextOpen) {
-          const pendingIntent =
-            triggerOverride ??
-            (matchedPendingClick?.id !== undefined
-              ? {
-                  activeTriggerId: matchedPendingClick.id,
-                  openedWithoutTrigger: false,
-                  payload: matchedPendingClick.payload,
-                }
-              : undefined) ??
-            latest.handle.getPendingOpenIntent()
-          if (pendingIntent !== undefined) {
-            latest.handle.syncState({
-              ...(!latest.isControlled ? { open: true } : {}),
-              activeTriggerId: pendingIntent.activeTriggerId,
-              openedWithoutTrigger: pendingIntent.openedWithoutTrigger,
-              payload: pendingIntent.payload,
-            })
-          } else {
-            const matchedId = latest.handle.findTriggerIdByElement(
-              details.trigger,
-            )
-            const matchedEntry =
-              matchedId !== null
-                ? latest.handle.getTrigger(matchedId)
-                : undefined
-            if (!latest.isControlled || matchedId !== null) {
-              latest.handle.syncState({
-                ...(!latest.isControlled ? { open: true } : {}),
-                ...(matchedId !== null
-                  ? {
-                      activeTriggerId: matchedId,
-                      openedWithoutTrigger: false,
-                      payload: matchedEntry?.payload,
-                    }
-                  : {}),
-              })
-            }
+          : (nativeTrigger ?? null)
+      if (nextOpen) {
+        if (!effectiveOpenRef.current || details.reason !== "trigger-hover") {
+          setHoverOnly(details.reason === "trigger-hover")
+        }
+        const id =
+          matchedPendingClick?.id ??
+          latest.handle?.findTriggerIdByElement(openTriggerEl) ??
+          null
+        const meta = triggerOverride ??
+          latest.handle?.getPendingOpenIntent() ?? {
+            activeTriggerId: id,
+            openedWithoutTrigger: openTriggerEl === null && id === null,
+            payload:
+              matchedPendingClick?.payload ??
+              (id !== null
+                ? latest.handle?.getTrigger(id)?.payload
+                : undefined),
           }
-        } else if (!latest.isControlled) {
-          latest.handle.syncState({ open: false })
+        if (latest.isControlled) {
+          setRequestedTrigger({
+            element: openTriggerEl,
+            meta,
+            wasOpen: effectiveOpenRef.current,
+          })
+        } else {
+          lastOpenTriggerRef.current = openTriggerEl
+          latest.activeTriggerId = meta.activeTriggerId
+          latest.activePayload = meta.payload
+          if (latest.handle) {
+            latest.handle.syncState({ open: true, ...meta })
+          } else {
+            setInlineTriggerState(meta)
+            setUncontrolledOpen(true)
+          }
         }
       } else if (!latest.isControlled) {
-        setUncontrolledOpen(nextOpen)
+        if (latest.handle) {
+          latest.handle.syncState({ open: false })
+        } else {
+          setUncontrolledOpen(false)
+        }
       }
 
       if (!latest.isControlled) {
@@ -887,6 +991,29 @@ export function useAdaptiveOverlay<
     },
     [markPreventUnmount],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      effectiveOpen &&
+      transferReady &&
+      (missingDestination || dismissPreview)
+    ) {
+      applyOpenChange(
+        false,
+        createSyntheticDetails(
+          missingDestination ? "destination-missing" : "trigger-hover",
+          markPreventUnmount,
+        ),
+      )
+    }
+  }, [
+    applyOpenChange,
+    transferReady,
+    dismissPreview,
+    effectiveOpen,
+    markPreventUnmount,
+    missingDestination,
+  ])
 
   // Attach root bridge to optional handle so handle.open()/openWithPayload()/close() honor onOpenChange vetoes
   useEffect(() => {
@@ -958,23 +1085,12 @@ export function useAdaptiveOverlay<
       },
       unmount() {
         preventUnmountRequestedRef.current = false
-        preventUnmountActiveRef.current = false
         setPreventUnmountActive(false)
         internalPrimitiveActionsRef.current?.unmount()
-        const pendingPreventedGen = pendingPreventedUnmountGenRef.current
-        if (
-          pendingPreventedGen !== null &&
-          !effectiveOpenRef.current &&
-          completedTransitionGenRef.current < pendingPreventedGen
-        ) {
-          pendingPreventedUnmountGenRef.current = null
-          completedTransitionGenRef.current = pendingPreventedGen
-          setOpenTracking((prev) => ({ ...prev, isExiting: false }))
-          latestCallbacksRef.current.onOpenChangeComplete?.(false)
-        }
+        if (!effectiveOpenRef.current) finishClose()
       },
     }),
-    [applyOpenChange, markPreventUnmount],
+    [applyOpenChange, finishClose, markPreventUnmount],
   )
 
   const actionsRef = useRef<AdaptiveOverlayActions>(stableActions)
@@ -1009,19 +1125,6 @@ export function useAdaptiveOverlay<
     setOpen(false)
   }, [setOpen])
 
-  const getDismissTriggerElement = useCallback((): HTMLElement | null => {
-    const latest = latestCallbacksRef.current
-    if (latest.handle !== undefined && latest.activeTriggerId !== null) {
-      const registeredEl = latest.handle.getTrigger(
-        latest.activeTriggerId,
-      )?.element
-      if (isConnectedOverlayHTMLElement(registeredEl)) {
-        return registeredEl
-      }
-    }
-    return triggerRef.current
-  }, [])
-
   const onOutsideDismissOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: AdaptiveOverlayChangeEventDetails) => {
       applyOpenChange(nextOpen, eventDetails)
@@ -1053,20 +1156,15 @@ export function useAdaptiveOverlay<
       if (completedTransitionGenRef.current >= transitionGenRef.current) {
         return
       }
-      completedTransitionGenRef.current = transitionGenRef.current
       if (!completedOpen) {
-        pendingSynthesizedCloseGenRef.current = null
-        pendingPreventedUnmountGenRef.current = null
-        preventUnmountActiveRef.current = false
-        setPreventUnmountActive(false)
-        setOpenTracking((prev) =>
-          prev.isExiting ? { ...prev, isExiting: false } : prev,
-        )
+        finishClose()
+        return
       }
-      callerOnOpenChangeComplete?.(completedOpen)
-      latestCallbacksRef.current.onOpenChangeComplete?.(completedOpen)
+      completedTransitionGenRef.current = transitionGenRef.current
+      callerOnOpenChangeComplete?.(true)
+      latestCallbacksRef.current.onOpenChangeComplete?.(true)
     },
-    [],
+    [finishClose],
   )
 
   const getRootProps = useCallback(
@@ -1075,6 +1173,8 @@ export function useAdaptiveOverlay<
     ) => {
       const callerOnOpenChange = overrides?.onOpenChange
       const callerOnOpenChangeComplete = overrides?.onOpenChangeComplete
+      if (callerOnOpenChangeComplete)
+        closeObservers.observeClose(callerOnOpenChangeComplete)
       const {
         onOpenChange: _ignoredOpenChange,
         onOpenChangeComplete: _ignoredComplete,
@@ -1082,9 +1182,13 @@ export function useAdaptiveOverlay<
         modal: _ignoredModal,
         actionsRef: _ignoredActionsRef,
         ...rest
-      } = (overrides ?? {}) as Record<string, unknown>
+      } = overrides ?? ({} as TProps)
 
       const capturedHostGen = hostGeneration
+      function onOpenChangeComplete(open: boolean) {
+        completeTransition(capturedHostGen, open, callerOnOpenChangeComplete)
+      }
+      onOpenChangeComplete.observeClose = closeObservers.observeClose
 
       return {
         ...rest,
@@ -1097,25 +1201,12 @@ export function useAdaptiveOverlay<
         ) {
           applyOpenChange(nextOpen, eventDetails, callerOnOpenChange)
         },
-        onOpenChangeComplete(completedOpen: boolean) {
-          completeTransition(
-            capturedHostGen,
-            completedOpen,
-            callerOnOpenChangeComplete,
-          )
-        },
-      } as Omit<
-        TProps,
-        | "open"
-        | "modal"
-        | "actionsRef"
-        | "onOpenChange"
-        | "onOpenChangeComplete"
-      > &
-        AdaptiveOverlayRootProps
+        onOpenChangeComplete,
+      }
     },
     [
       applyOpenChange,
+      closeObservers,
       completeTransition,
       effectiveOpen,
       hostGeneration,
@@ -1149,6 +1240,9 @@ export function useAdaptiveOverlay<
         (!disableInternalSurfaceListeners && committedSurface === nativeSurface)
       const isSlotSelected = slotId === undefined || activeTriggerId === slotId
       const nativeOpen = isNativeActive && effectiveOpen && isSlotSelected
+      if (isNativeActive && isSlotSelected && callerOnOpenChangeComplete) {
+        closeObservers.observeClose(callerOnOpenChangeComplete)
+      }
       const capturedHostGen = hostGeneration
 
       const resolveTriggerEl = (
@@ -1192,8 +1286,16 @@ export function useAdaptiveOverlay<
               return
             }
             const triggerEl = resolveTriggerEl(eventDetails)
-            if (triggerEl !== null) {
-              lastOpenTriggerRef.current = triggerEl
+            // The departing Menubar may request an opening as Base UI
+            // restores focus to the accepted trigger after Drawer dismissal.
+            if (
+              eventDetails?.reason === "trigger-focus" &&
+              !effectiveOpenRef.current &&
+              triggerEl !== null &&
+              triggerEl === lastOpenTriggerRef.current
+            ) {
+              eventDetails.cancel()
+              return
             }
             const redirectedDetails = createSyntheticDetails(
               eventDetails?.reason ?? "trigger-press",
@@ -1211,15 +1313,12 @@ export function useAdaptiveOverlay<
           }
 
           if (nextOpen) {
-            const triggerEl = resolveTriggerEl(eventDetails)
-            if (triggerEl !== null) {
-              lastOpenTriggerRef.current = triggerEl
-            }
             applyOpenChange(
               true,
               eventDetails,
               callerOnOpenChange,
               makeSlotOverride(),
+              resolveTriggerEl(eventDetails),
             )
             return
           }
@@ -1256,6 +1355,7 @@ export function useAdaptiveOverlay<
       activeTriggerId,
       applyOpenChange,
       committedSurface,
+      closeObservers,
       completeTransition,
       disableInternalSurfaceListeners,
       effectiveOpen,
@@ -1267,38 +1367,82 @@ export function useAdaptiveOverlay<
     ],
   )
 
-  const attachDefaultTriggerRef = useCallback((node: HTMLElement | null) => {
-    triggerRef.current = node
-    return () => {
-      if (triggerRef.current === node) {
-        triggerRef.current = null
+  const watchEditableTrigger = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !isEditableTrigger(node)) return
+      const stop = watchInput(node, true)
+      const rememberFocus = () => {
+        lastFocused.current = node
       }
-    }
-  }, [])
+      node.addEventListener("focus", rememberFocus)
+      return () => {
+        stop()
+        node.removeEventListener("focus", rememberFocus)
+      }
+    },
+    [watchInput],
+  )
+
+  const attachDefaultTriggerRef = useCallback(
+    (node: HTMLElement | null) => {
+      triggerRef.current = node
+      const stop = watchEditableTrigger(node)
+      return () => {
+        stop?.()
+        if (triggerRef.current === node) {
+          triggerRef.current = null
+        }
+      }
+    },
+    [watchEditableTrigger],
+  )
 
   const handleDefaultTriggerClick = useCallback(
     (event: MouseEvent<HTMLElement>) => {
       if (event.defaultPrevented || latestCallbacksRef.current.disabled) {
         return
       }
+      setHoverOnly(false)
       pendingTriggerClickRef.current = {
         element: event.currentTarget,
         id: undefined,
         payload: undefined,
-        hasInlineMeta: false,
       }
     },
     [],
   )
 
-  const attachContentRef = useCallback((node: HTMLElement | null) => {
-    contentRef.current = node
-    return () => {
-      if (contentRef.current === node) {
-        contentRef.current = null
+  const attachContentRef = useCallback(
+    (node: HTMLElement | null) => {
+      contentRef.current = node
+      const stop = node && watchInput(node)
+      const rememberFocus = () => {
+        lastFocused.current = node?.ownerDocument.activeElement ?? null
       }
-    }
-  }, [])
+      node?.addEventListener("focusin", rememberFocus)
+      if (node && focusSnapshot.current) {
+        restoreOverlayFocus(
+          node,
+          focusSnapshot.current,
+          getDismissTriggerElement(),
+        )
+        focusSnapshot.current = null
+      }
+      const activate = () => setHoverOnly(false)
+      const events = ["pointerdown", "keydown", "input", "click"]
+      for (const event of events) node?.addEventListener(event, activate, true)
+      return () => {
+        stop?.()
+        node?.removeEventListener("focusin", rememberFocus)
+        for (const event of events)
+          node?.removeEventListener(event, activate, true)
+        if (contentRef.current === node) {
+          contentRef.current = null
+        }
+      }
+    },
+    [getDismissTriggerElement, watchInput],
+  )
 
   const resolveFallbackFinalFocusTarget = useCallback(
     (
@@ -1313,20 +1457,14 @@ export function useAdaptiveOverlay<
           (typeof document !== "undefined"
             ? document.getElementById(latest.activeTriggerId)
             : null)
-        if (isConnectedOverlayHTMLElement(byHandle)) {
+        if (canReceiveFocus(byHandle)) {
           fallback = byHandle
         }
       }
-      if (
-        fallback === null &&
-        isConnectedOverlayHTMLElement(lastOpenTriggerRef.current)
-      ) {
+      if (fallback === null && canReceiveFocus(lastOpenTriggerRef.current)) {
         fallback = lastOpenTriggerRef.current
       }
-      if (
-        fallback === null &&
-        isConnectedOverlayHTMLElement(triggerRef.current)
-      ) {
+      if (fallback === null && canReceiveFocus(triggerRef.current)) {
         fallback = triggerRef.current
       }
       return resolveOverlayFinalFocusTarget(
@@ -1363,7 +1501,15 @@ export function useAdaptiveOverlay<
 
       const internalRef = (node: HTMLElement | null) => {
         if (id !== undefined && handle !== undefined) {
-          return handle.registerTrigger(id, { element: node, payload })
+          const unregister = handle.registerTrigger(id, {
+            element: node,
+            payload,
+          })
+          const stop = watchEditableTrigger(node)
+          return () => {
+            stop?.()
+            unregister()
+          }
         }
         return attachDefaultTriggerRef(node)
       }
@@ -1383,17 +1529,17 @@ export function useAdaptiveOverlay<
           ) {
             return
           }
+          setHoverOnly(false)
           pendingTriggerClickRef.current = {
             element: event.currentTarget,
             id,
             payload,
-            hasInlineMeta: id !== undefined || payload !== undefined,
           }
         },
       } as Omit<TProps, "ref" | "onClick" | "payload"> &
         AdaptiveOverlayTriggerProps
     },
-    [attachDefaultTriggerRef, handle],
+    [attachDefaultTriggerRef, handle, watchEditableTrigger],
   )
 
   const getContentProps = useCallback(
@@ -1426,6 +1572,7 @@ export function useAdaptiveOverlay<
         ...rest,
         ref: mergedRef,
         finalFocus: resolvedFinalFocus,
+        ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
         ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
         ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
       } as Omit<
@@ -1436,6 +1583,7 @@ export function useAdaptiveOverlay<
     },
     [
       attachContentRef,
+      deferred,
       needsTwoPhaseSwap,
       resolveFallbackFinalFocusTarget,
       resolvedModal,
@@ -1443,7 +1591,7 @@ export function useAdaptiveOverlay<
     ],
   )
 
-  const root = useMemo(() => getRootProps(), [getRootProps])
+  const root = getRootProps()
   const trigger = useMemo<AdaptiveOverlayTriggerProps>(
     () => ({
       ref: attachDefaultTriggerRef,
@@ -1455,11 +1603,13 @@ export function useAdaptiveOverlay<
     () => ({
       ref: attachContentRef,
       finalFocus: needsTwoPhaseSwap ? false : resolveDefaultFinalFocus,
+      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
       ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
       ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
     }),
     [
       attachContentRef,
+      deferred,
       needsTwoPhaseSwap,
       resolveDefaultFinalFocus,
       resolvedModal,
@@ -1469,12 +1619,16 @@ export function useAdaptiveOverlay<
   const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
     () => ({
       ref: attachContentRef,
+      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
       ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
     }),
-    [attachContentRef, swappedEntry],
+    [attachContentRef, deferred, swappedEntry],
   )
 
   return {
+    isHoverPreview: hoverOnly,
+    confirmIntent,
+    commitMode,
     resolved: committedResolved,
     surface: committedSurface,
     edge: committedEdge,
@@ -1489,8 +1643,17 @@ export function useAdaptiveOverlay<
     isSwapActive,
     isSwappedEntry: swappedEntry,
     hasVerticalDrawer,
-    registerBranchDriver,
-    requestBranchSwap,
+    renderBranch(tier, branches) {
+      return renderOverlayBranch({
+        tier,
+        branches,
+        hostGeneration,
+        active: isSwapActive,
+        withdrawing: needsTwoPhaseSwap,
+        register: registerBranchDriver,
+        requestSwap: requestBranchSwap,
+      })
+    },
     actionsRef,
     triggerRef,
     contentRef,

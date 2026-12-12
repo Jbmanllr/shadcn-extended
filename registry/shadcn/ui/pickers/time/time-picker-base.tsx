@@ -588,7 +588,7 @@ export function TimePickerListBase({
     if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
     if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault()
-      actions.requestClose()
+      actions.requestClose(event.nativeEvent)
       return
     }
     if (config.disabled) {

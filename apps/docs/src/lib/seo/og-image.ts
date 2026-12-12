@@ -1,3 +1,9 @@
+import {
+  recipeHref,
+  recipes,
+  recipeSummary,
+  recipeCount,
+} from "../catalog/recipes.ts"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
@@ -26,7 +32,7 @@ import {
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
-} from "../../playgrounds/playground-catalog.ts"
+} from "../catalog/playgrounds.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -268,6 +274,25 @@ export function resolveOgSpecForPathname(
       ],
     }
   }
+
+  if (normalized === "/recipes") {
+    return {
+      pathname: normalized,
+      eyebrow: "RECIPES",
+      title: "Adaptive recipes",
+      description: recipeSummary,
+      pills: [recipeCount, "Editable TSX"],
+    }
+  }
+  const recipe = recipes.find((entry) => recipeHref(entry) === normalized)
+  if (recipe)
+    return {
+      pathname: normalized,
+      eyebrow: "RECIPE",
+      title: recipe.title,
+      description: recipe.description,
+      pills: [recipe.surface, "Editable TSX"],
+    }
 
   if (normalized === "/families") {
     return {

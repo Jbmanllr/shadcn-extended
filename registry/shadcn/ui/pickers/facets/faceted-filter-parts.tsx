@@ -182,6 +182,7 @@ export function FacetedFilterInput({
           placeholder={placeholder}
           onKeyDown={handleKeyDown}
           data-faceted-filter-part="input"
+          data-adaptive-inline=""
           className={className}
           render={render ?? FACETED_FILTER_INPUT_ELEMENT}
         />
@@ -513,7 +514,7 @@ function FacetedFilterItemBase({
         "data-disabled:opacity-50 data-disabled:data-highlighted:opacity-80",
         "any-pointer-coarse:min-h-11",
         !state.virtualized &&
-          "[content-visibility:auto] [contain-intrinsic-size:auto_2.75rem]",
+          "[content-visibility:auto] [contain-intrinsic-size:auto_1lh]",
         className,
       )}
       {...props}

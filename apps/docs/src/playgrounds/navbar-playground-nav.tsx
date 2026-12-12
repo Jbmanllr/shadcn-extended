@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, type MouseEvent, type ReactNode } from "react"
+import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { BookmarkIcon, MenuIcon } from "lucide-react"
 
 import { Adaptive } from "@/components/ui/adaptive"
@@ -14,7 +15,12 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { NavList, type NavListMode } from "@/components/ui/nav-list"
+import {
+  isNavLinkActivation,
+  NavList,
+  useNavListSession,
+  type NavListMode,
+} from "@/components/ui/nav-list"
 import {
   NavbarBadge,
   NavbarIndicator,
@@ -27,7 +33,7 @@ import {
   type NavIndicatorActivePolicy,
 } from "@/components/ui/navbar"
 import {
-  NavigationMenu,
+  NavigationMenuPositioner,
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
 import {
@@ -76,6 +82,7 @@ export function PlaygroundNavList({
   onJumpToSection,
 }: PlaygroundNavListProps) {
   const onLink = (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isNavLinkActivation(event)) return
     event.preventDefault()
     onJumpToSection(id)
   }
@@ -147,6 +154,7 @@ export function PlaygroundTooltipNav({
   onJumpToSection,
 }: PlaygroundTooltipNavProps) {
   const onLink = (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isNavLinkActivation(event)) return
     event.preventDefault()
     onJumpToSection(id)
   }
@@ -209,7 +217,8 @@ export function PlaygroundResponsiveNavMenu({
     responsive: NAV_MENU_RESPONSIVE,
   })
   const lockContext = useBarRetractionLockContext()
-  useBarRetractionLock(overlay.open)
+  useBarRetractionLock(overlay)
+  const nav = useNavListSession(overlay, children, { entry: "menu", mode })
 
   const insideNavLandmark = lockContext?.insideNavigationLandmark === true
   const mobileTrigger = (
@@ -224,53 +233,67 @@ export function PlaygroundResponsiveNavMenu({
       overlay={overlay}
       base={
         <Drawer
-          {...overlay.root}
+          {...nav.root}
           swipeDirection={overlay.drawerSwipeDirection}
           showSwipeHandle
         >
           <DrawerTrigger {...overlay.trigger} render={mobileTrigger} />
-          <DrawerContent {...overlay.content}>
+          <DrawerContent {...nav.content}>
             <DrawerHeader>
               <DrawerTitle>{title}</DrawerTitle>
               {description ? (
                 <DrawerDescription>{description}</DrawerDescription>
               ) : null}
             </DrawerHeader>
-            <div className="p-4 pt-2">
-              <NavList mode={mode} onNavigate={overlay.close}>
-                {children}
-              </NavList>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2">
+              <NavList {...nav.list} />
             </div>
             {footer ? <DrawerFooter>{footer}</DrawerFooter> : null}
           </DrawerContent>
         </Drawer>
       }
       sm={
-        <Sheet {...overlay.root}>
+        <Sheet {...nav.root}>
           <SheetTrigger {...overlay.trigger} render={mobileTrigger} />
-          <SheetContent {...overlay.content}>
+          <SheetContent {...nav.content}>
             <SheetHeader>
               <SheetTitle>{title}</SheetTitle>
               {description ? (
                 <SheetDescription>{description}</SheetDescription>
               ) : null}
             </SheetHeader>
-            <div className="px-4 pb-4">
-              <NavList mode={mode} onNavigate={overlay.close}>
-                {children}
-              </NavList>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+              <NavList {...nav.list} />
             </div>
             {footer ? <SheetFooter>{footer}</SheetFooter> : null}
           </SheetContent>
         </Sheet>
       }
       md={
-        <NavigationMenu
-          render={insideNavLandmark ? <div /> : undefined}
-          aria-label={insideNavLandmark ? undefined : ariaLabel}
-        >
-          <NavigationMenuList>{children}</NavigationMenuList>
-        </NavigationMenu>
+        nav.native && (
+          <NavigationMenuPrimitive.Root
+            {...nav.native}
+            data-slot="navigation-menu"
+            className="group/navigation-menu relative flex max-w-max flex-1 items-center justify-center"
+            orientation={lockContext?.orientation}
+            render={insideNavLandmark ? <div /> : undefined}
+            aria-label={insideNavLandmark ? undefined : ariaLabel}
+          >
+            <NavigationMenuList
+              className={
+                lockContext?.orientation === "vertical"
+                  ? "flex-col items-stretch"
+                  : undefined
+              }
+            >
+              {nav.nativeItems}
+            </NavigationMenuList>
+            <NavigationMenuPositioner
+              positionMethod={lockContext?.positionMethod}
+              side={lockContext?.popupSide}
+            />
+          </NavigationMenuPrimitive.Root>
+        )
       }
     />
   )

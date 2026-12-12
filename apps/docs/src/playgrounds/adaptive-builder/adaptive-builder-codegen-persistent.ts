@@ -1,12 +1,13 @@
 import {
-  pairUsesDrilldown,
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 
 export interface PersistentHostCodegenDeps {
-  readonly addHelper: (helper: "menu-items" | "frameworks") => void
+  readonly addHelper: (
+    helper: "menu-items" | "secondary-menus" | "frameworks",
+  ) => void
   readonly addUiImport: (file: string, spec: string) => void
   readonly addUiPrefixedImport: (
     file: string,
@@ -26,48 +27,29 @@ export interface PersistentHostCodegenDeps {
     },
   ) => string[]
   readonly resolveSelectBinding: (pair: EffectiveBuilderPair) => {
+    readonly stagedVar: string | null
     readonly valueExpr: string
     readonly onChangeExpr: string
     readonly popupFooterLines: readonly string[]
   }
 }
 
-function formatResponsiveSurfaceToken(
-  pair: EffectiveBuilderPair,
+export function persistentHostDeclarations(
   hostKind: PersistentTriggerHostKind,
-): string {
-  if (
-    (hostKind === "menubar" && pair.container.id === "menubar") ||
-    (hostKind === "context-menu" && pair.container.id === "context-menu") ||
-    (hostKind === "select" && pair.usesNativePopup)
-  ) {
-    return hostKind
-  }
-  if (
-    pair.container.id === "drawer" ||
-    pair.container.id === "drawer-keyboard-shell"
-  ) {
-    const edge = pair.container.edge ?? "bottom"
-    return edge === "bottom" ? "drawer" : `drawer-${edge}`
-  }
-  if (pair.container.id === "sheet") {
-    const edge = pair.container.edge ?? "right"
-    return edge === "right" ? "sheet" : `sheet-${edge}`
-  }
-  return pair.container.id
-}
-
-export function buildPersistentOverlayHookExpr(
-  hostKind: PersistentTriggerHostKind,
-  transitionTiers: readonly ResolvedBuilderTier[],
-): string {
-  const entries = transitionTiers.flatMap((tier) => {
-    if (tier.effectivePair === null) return []
-    const key = tier.breakpoint === "2xl" ? '"2xl"' : tier.breakpoint
-    const val = formatResponsiveSurfaceToken(tier.effectivePair, hostKind)
-    return [`${key}: "${val}"`]
+  tiers: readonly ResolvedBuilderTier[],
+): string[] {
+  const entries = tiers.map(({ breakpoint, effectivePair: pair }) => {
+    const key = breakpoint === "2xl" ? '"2xl"' : breakpoint
+    const native =
+      hostKind === "select"
+        ? pair?.usesNativePopup === true
+        : pair?.container.id === hostKind
+    return `${key}: { visible: ${pair !== null}, native: ${native} }`
   })
-  return `useAdaptiveOverlay({ nativeSurface: "${hostKind}", responsive: { ${entries.join(", ")} } })`
+  return [
+    `  const host = useBreakpointValue({ ${entries.join(", ")} })`,
+    '  const active = host.native && overlay.swapPhase !== "withdrawing"',
+  ]
 }
 
 export function renderPersistentHostReturnLines(
@@ -80,7 +62,9 @@ export function renderPersistentHostReturnLines(
     baseIndent: string,
   ): string[] => [
     `${baseIndent}<Adaptive`,
-    ...propLines.map((line) => `${baseIndent}${line.slice(4)}`),
+    ...propLines
+      .flatMap((block) => block.split("\n"))
+      .map((line) => `${baseIndent}${line.slice(4)}`),
     `${baseIndent}/>`,
   ]
 
@@ -96,6 +80,7 @@ export function renderPersistentHostReturnLines(
   }
 
   if (hostKind === "menubar") {
+    deps.addHelper("secondary-menus")
     deps.addHelper("menu-items")
     deps.addUiPrefixedImport("menubar", "Menubar", ". Content Menu Trigger")
     deps.addUiImport("menu-list", "MenuItem MenuList")
@@ -103,7 +88,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              '<MenubarContent {...overlay.content} className="w-56">{menuItems}</MenubarContent>',
+              '<MenubarContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</MenubarContent>',
             ]
           : ["null"],
       "          ",
@@ -112,7 +97,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              "<MenubarContent {...overlay.content}><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></MenubarContent>",
+              "<MenubarContent {...overlay.content}>{editItems}</MenubarContent>",
             ]
           : ["null"],
       "          ",
@@ -121,7 +106,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "menubar"
           ? [
-              "<MenubarContent {...overlay.content}><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></MenubarContent>",
+              "<MenubarContent {...overlay.content}>{viewItems}</MenubarContent>",
             ]
           : ["null"],
       "          ",
@@ -129,40 +114,38 @@ export function renderPersistentHostReturnLines(
     const adaptedOverlay = buildBranchBlock((tier) => {
       const pair = tier.effectivePair
       if (pair === null || pair.container.id === "menubar") return ["null"]
-      const subMode =
-        pair.content.menuSubMode === "nested-drawer"
-          ? ' subMode="nested-drawer"'
-          : ""
-      const drillAttr = pairUsesDrilldown(pair) ? " drilldown={drilldown}" : ""
       return deps.renderOverlayShell(pair, {
         omitTrigger: true,
         titleOverride:
           '{overlay.activeTriggerId === "edit" ? "Edit" : overlay.activeTriggerId === "view" ? "View" : "File"}',
         bodyLinesOverride: [
-          `<MenuList${subMode}${drillAttr} onClose={overlay.close}>`,
-          '  {overlay.activeTriggerId === "edit" ? (<><MenuItem>Undo</MenuItem><MenuItem>Redo</MenuItem></>) : overlay.activeTriggerId === "view" ? (<><MenuItem>Zoom in</MenuItem><MenuItem>Reset zoom</MenuItem></>) : menuItems}',
-          "</MenuList>",
+          '{overlay.activeTriggerId === "edit" || overlay.activeTriggerId === "view" ? (',
+          "  <MenuList onClose={overlay.close}>",
+          '    {overlay.activeTriggerId === "edit" ? editItems : viewItems}',
+          "  </MenuList>",
+          ") : <MenuList {...menu.list} />}",
         ],
       })
     }, "      ")
 
     return [
       "    <>",
-      "      <Menubar>",
-      '        <MenubarMenu {...overlay.getNativeRootProps("file")}>',
+      "      {host.visible && <Menubar>",
+      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "file", active })}>',
       "          <MenubarTrigger>File</MenubarTrigger>",
       ...fileContentAdaptive,
       "        </MenubarMenu>",
-      '        <MenubarMenu {...overlay.getNativeRootProps("edit")}>',
+      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "edit", active })}>',
       "          <MenubarTrigger>Edit</MenubarTrigger>",
       ...editContentAdaptive,
       "        </MenubarMenu>",
-      '        <MenubarMenu {...overlay.getNativeRootProps("view")}>',
+      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "view", active })}>',
       "          <MenubarTrigger>View</MenubarTrigger>",
       ...viewContentAdaptive,
       "        </MenubarMenu>",
-      "      </Menubar>",
+      "      </Menubar>}",
       ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
       "    </>",
     ]
   }
@@ -174,7 +157,7 @@ export function renderPersistentHostReturnLines(
       (tier) =>
         tier.effectivePair?.container.id === "context-menu"
           ? [
-              '<ContextMenuContent {...overlay.content} className="w-56">{menuItems}</ContextMenuContent>',
+              '<ContextMenuContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</ContextMenuContent>',
             ]
           : ["null"],
       "        ",
@@ -187,13 +170,14 @@ export function renderPersistentHostReturnLines(
 
     return [
       "    <>",
-      "      <ContextMenu {...overlay.getNativeRootProps()}>",
+      "      {host.visible && <ContextMenu {...overlay.getNativeRootProps({ active })}>",
       "        <ContextMenuTrigger>",
       '          <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click or long-press here</div>',
       "        </ContextMenuTrigger>",
       ...nativeAdaptive,
-      "      </ContextMenu>",
+      "      </ContextMenu>}",
       ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
       "    </>",
     ]
   }
@@ -204,18 +188,27 @@ export function renderPersistentHostReturnLines(
     "Select",
     ". Content Group Item Trigger Value",
   )
-  const firstNativePair = transitionTiers.find(
-    (tier) => tier.effectivePair?.usesNativePopup === true,
+  const selectPair = transitionTiers.find(
+    (tier) => tier.effectivePair?.usesNativePopup,
   )?.effectivePair
-  const selectBinding = deps.resolveSelectBinding(
-    firstNativePair ?? transitionTiers[0]!.effectivePair!,
-  )
+  if (!selectPair) throw new Error("Missing native Select tier")
+  const binding = deps.resolveSelectBinding(selectPair)
+  const staged = binding.stagedVar
+  const rootOptions = staged
+    ? '{ active, onOpenChange(open, details) { if (isStaged && !open && details.reason === "item-press") details.cancel() } }'
+    : "{ active }"
+  const value = staged
+    ? `(isStaged ? ${staged}.draft : ${staged}.committed)`
+    : binding.valueExpr
+  const change = staged
+    ? `(isStaged ? ${staged}.setDraft : ${staged}.commit)`
+    : binding.onChangeExpr
   const nativeAdaptive = buildBranchBlock((tier) => {
     const pair = tier.effectivePair
     if (pair === null || !pair.usesNativePopup) return ["null"]
     const tierBinding = deps.resolveSelectBinding(pair)
     return [
-      `<SelectContent {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
+      `<SelectContent alignItemWithTrigger={false} {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
       "  <SelectGroup>",
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       "  </SelectGroup>",
@@ -231,10 +224,10 @@ export function renderPersistentHostReturnLines(
 
   return [
     "    <>",
-    `      <Select {...overlay.getNativeRootProps()} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${selectBinding.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${selectBinding.onChangeExpr}(next) }}>`,
-    '        <SelectTrigger className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
+    `      {host.visible && <Select {...overlay.getNativeRootProps(${rootOptions})} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${value} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${change}(next) }}>`,
+    '        <SelectTrigger aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
     ...nativeAdaptive,
-    "      </Select>",
+    "      </Select>}",
     ...adaptedOverlay,
     "    </>",
   ]

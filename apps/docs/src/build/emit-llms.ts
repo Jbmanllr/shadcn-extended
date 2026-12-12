@@ -13,6 +13,8 @@ import {
   collectLlmsCatalogInputs,
   renderLlmsCatalogAppendix,
 } from "../../../../scripts/lib/llms-catalog.mjs"
+import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
+import { renderRecipeIndex, renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import { assertNoUnexpandedCustomTags } from "./remark-expand-mdx.ts"
@@ -196,35 +198,56 @@ export function renderLlmsIndexTxt(options: {
     siteUrl: siteConfig.siteUrl,
   }).trimEnd()
 
-  return `${llmsIndexRaw}\n\n${appendix}\n`
+  return (
+    [
+      llmsIndexRaw,
+      renderRecipeIndex(siteConfig.siteUrl, 2).trimEnd(),
+      appendix,
+    ].join("\n\n") + "\n"
+  )
 }
 
 export async function renderLlmsFullTxt(
   source: LlmsSourceLike,
+  siteConfig?: Pick<SiteConfig, "siteUrl">,
 ): Promise<string> {
-  const pageRenderCache = new Map<string, Promise<string>>()
-  const renderPageMemoized = (page: LlmsDocPageLike): Promise<string> => {
-    const existing = pageRenderCache.get(page.url)
-    if (existing) {
-      return existing
-    }
-    const task = renderDocPageMarkdown(page)
-    pageRenderCache.set(page.url, task)
-    return task
+  const bundle = await renderContents(source, siteConfig)
+  return bundle.llmsFullTxt
+}
+
+async function renderContents(
+  source: LlmsSourceLike,
+  siteConfig?: Pick<SiteConfig, "siteUrl">,
+) {
+  const markdownByPath = new Map<string, string>()
+  const llmsInstance = llms(source, {
+    renderPage: async (page) =>
+      markdownByPath.get(getMarkdownPath(page.url)) ??
+      renderDocPageMarkdown(page as unknown as LlmsDocPageLike),
+  })
+  const pages = source.getPages()
+  for (const page of pages) {
+    const mdPath = getMarkdownPath(page.url)
+    const rendered = await llmsInstance.page(
+      page as unknown as Parameters<typeof llmsInstance.page>[0],
+    )
+    assertNoUnexpandedCustomTags(rendered, mdPath)
+    markdownByPath.set(mdPath, rendered)
   }
 
-  const llmsInstance = llms(source, {
-    renderPage: (page) =>
-      renderPageMemoized(page as unknown as LlmsDocPageLike),
-  })
-
-  const llmsFullTxtRaw = await llmsInstance.full()
-  const llmsFullTxt =
-    llmsFullTxtRaw.trimEnd().length > 0
-      ? `${llmsFullTxtRaw.trimEnd()}\n`
-      : "# Systheme Documentation\n"
+  const docs =
+    (await llmsInstance.full()).trimEnd() || "# Systheme Documentation"
+  const config = { ...resolveSiteConfig(), ...siteConfig }
+  const index = renderRecipeIndex(config.siteUrl)
+  markdownByPath.set("/recipes.md", index)
+  const examples = await Promise.all(
+    recipes.map((recipe) => renderRecipeMarkdown(recipe, config)),
+  )
+  for (const [i, recipe] of recipes.entries())
+    markdownByPath.set(recipeHref(recipe) + ".md", examples[i])
+  const llmsFullTxt = [docs, ...examples].join("\n\n")
   assertNoUnexpandedCustomTags(llmsFullTxt, "/llms-full.txt")
-  return llmsFullTxt
+  return { llmsFullTxt, markdownByPath }
 }
 
 export async function renderLlmsBundle(options: {
@@ -238,56 +261,11 @@ export async function renderLlmsBundle(options: {
   readonly llmsFullTxt: string
   readonly markdownByPath: ReadonlyMap<string, string>
 }> {
-  const rootDir = options.rootDir ?? DEFAULT_REPO_ROOT_DIR
-  const siteConfig = options.siteConfig ?? resolveSiteConfig()
-  const assembleRegistry = options.assembleRegistry ?? assembleRegistryObject
-  const collectInputs = options.collectCatalogInputs ?? collectLlmsCatalogInputs
-
-  const pageRenderCache = new Map<string, Promise<string>>()
-  const renderPageMemoized = (page: LlmsDocPageLike): Promise<string> => {
-    const existing = pageRenderCache.get(page.url)
-    if (existing) {
-      return existing
-    }
-    const task = renderDocPageMarkdown(page)
-    pageRenderCache.set(page.url, task)
-    return task
-  }
-
-  const llmsInstance = llms(options.source, {
-    renderPage: (page) =>
-      renderPageMemoized(page as unknown as LlmsDocPageLike),
-  })
-
-  const pages = options.source.getPages()
-  const markdownByPath = new Map<string, string>()
-
-  for (const page of pages) {
-    const mdPath = getMarkdownPath(page.url)
-    const rendered = await llmsInstance.page(
-      page as unknown as Parameters<typeof llmsInstance.page>[0],
-    )
-    assertNoUnexpandedCustomTags(rendered, mdPath)
-    markdownByPath.set(mdPath, rendered)
-  }
-
-  const llmsFullTxtRaw = await llmsInstance.full()
-  const llmsFullTxt =
-    llmsFullTxtRaw.trimEnd().length > 0
-      ? `${llmsFullTxtRaw.trimEnd()}\n`
-      : "# Systheme Documentation\n"
-  assertNoUnexpandedCustomTags(llmsFullTxt, "/llms-full.txt")
-
-  const llmsIndexRaw = llmsInstance.index().trimEnd()
-  const registry = assembleRegistry()
-  const catalogInputs = collectInputs({ rootDir, registry })
-  const appendix = renderLlmsCatalogAppendix({
-    ...catalogInputs,
-    siteUrl: siteConfig.siteUrl,
-  }).trimEnd()
-
-  const llmsTxt = `${llmsIndexRaw}\n\n${appendix}\n`
-
+  const { markdownByPath, llmsFullTxt } = await renderContents(
+    options.source,
+    options.siteConfig,
+  )
+  const llmsTxt = renderLlmsIndexTxt(options)
   if (!markdownByPath.has("/docs.md")) {
     markdownByPath.set("/docs.md", llmsTxt)
   }

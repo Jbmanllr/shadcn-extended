@@ -5,6 +5,7 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { formatRegistryTarget } from "../../src/lib/cli-command"
 import reactRouterConfig from "../../react-router.config"
 import {
   ADAPTIVE_BUILDER_PRESETS,
@@ -18,8 +19,7 @@ import {
   contentHasSettings,
   createDefaultContainer,
   createDefaultContent,
-  generateAdaptiveRuntimeCode,
-  generateInstallCommand,
+  generateStudioRecipe,
   getGroupedContainersForContent,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   isContainerCustomized,
@@ -40,11 +40,12 @@ import {
   ContentSettingsPopover,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-settings-popover"
 import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
+import { studioPresetNames } from "../../src/lib/studio-presets"
 import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
 import {
   PLAYGROUND_CATALOG,
   PLAYGROUND_SLUGS,
-} from "../../src/playgrounds/playground-catalog"
+} from "../../src/lib/catalog/playgrounds"
 import {
   buildDefaultResponsiveInput,
   CASCADE_PRESETS,
@@ -428,11 +429,30 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
   )
 })
 
+const recipeCode = (config: AdaptiveBuilderConfig) =>
+  generateStudioRecipe(config, formatRegistryTarget).code
+
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 21 presets) and contextual container grouping", () => {
+  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 22 presets) and contextual container grouping", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(21)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(22)
+    expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
+      Object.keys(studioPresetNames).sort(),
+    )
+    const time = ADAPTIVE_BUILDER_PRESETS.find(
+      (preset) => preset.id === "time-picker",
+    )!
+    expect(resolveBuilderCascade(time.config).base.effectivePair).toMatchObject(
+      {
+        container: { id: "drawer", staged: true },
+        content: { id: "time-picker" },
+      },
+    )
+    expect(resolveBuilderCascade(time.config).md.effectivePair).toMatchObject({
+      container: { id: "popover", staged: false },
+      content: { id: "time-picker" },
+    })
 
     const grouped = getGroupedContainersForContent("faceted-filter")
     const totalGrouped =
@@ -662,32 +682,131 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(baseContentInherit.notice).toBeNull()
   })
 
+  it("addresses only registry targets and includes adaptive styles once", () => {
+    const config = INITIAL_ADAPTIVE_BUILDER_CONFIG
+    const url = generateStudioRecipe(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "url",
+        registryOrigin: "https://studio.example",
+      }),
+    ).installCommand
+    const namespace = generateStudioRecipe(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "namespace",
+        namespacePrefix: "@local",
+      }),
+    ).installCommand
+    const targets = url.split(" ").slice(4)
+    expect(targets).toContain("drawer")
+    expect(targets).toContain("input")
+    expect(targets).toContain("label")
+    expect(targets).toContain("https://studio.example/r/adaptive.json")
+    expect(
+      targets.filter(
+        (target) =>
+          target === "https://studio.example/r/adaptive-overlay-css.json",
+      ),
+    ).toHaveLength(1)
+    expect(namespace.split(" ").slice(4)).toEqual(
+      targets.map((target) =>
+        target.replace(
+          /^https:\/\/studio\.example\/r\/(.+)\.json$/,
+          "@local/$1",
+        ),
+      ),
+    )
+  })
+
+  const namespaceCommand = (config: AdaptiveBuilderConfig) =>
+    generateStudioRecipe(config, (name) =>
+      formatRegistryTarget(name, {
+        addressing: "namespace",
+        namespacePrefix: "@systheme",
+      }),
+    ).installCommand
+
+  it("flags the local time package only for exports with a time dependency", () => {
+    const required = ADAPTIVE_BUILDER_PRESETS.filter(
+      ({ config }) =>
+        generateStudioRecipe(config, (name) => name).requiresTimePackage,
+    ).map(({ id }) => id)
+    expect(required.sort()).toEqual([
+      "date-time-picker",
+      "time-picker",
+      "time-range-picker",
+    ])
+  })
+
+  it("installs the UI used for each effective presentation", () => {
+    const targets = (config: AdaptiveBuilderConfig) =>
+      namespaceCommand(config).split(" ").slice(4)
+    for (const id of [
+      "navbar-scroll-progress",
+      "by-input-capability",
+      "breadcrumb-collapse",
+    ]) {
+      const { config } = ADAPTIVE_BUILDER_PRESETS.find(
+        (preset) => preset.id === id,
+      )!
+      const installed = targets(config)
+      expect(installed).not.toContain("badge")
+      if (id !== "by-input-capability")
+        expect(installed).not.toContain("button")
+    }
+    const select: AdaptiveBuilderConfig = {
+      tiers: {
+        ...BUILDER_EMPTY_OVERRIDE_TIERS,
+        base: {
+          container: createDefaultContainer("drawer"),
+          content: createDefaultContent("select"),
+        },
+      },
+      includeOverlaySync: true,
+    }
+    expect(targets(select)).toContain("radio-group")
+    expect(targets(select)).not.toContain("select")
+    const popover = reconcileContainerEdit(select, "md", "popover").config
+    expect(targets(popover)).toContain("select")
+    expect(targets(popover)).not.toContain("popover")
+  })
+
   it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
     // Cards -> Table -> Split (0 B overlay hook)
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
-    const layoutCode = generateAdaptiveRuntimeCode(layoutPreset.config)
+    const layoutCode = recipeCode(layoutPreset.config)
     expect(layoutCode).toContain(
       'import { Adaptive } from "@/components/ui/adaptive"',
     )
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
     expect(layoutCode).not.toContain("useStagedValue")
-    expect(generateInstallCommand(layoutPreset.config)).toBe(
-      "pnpm dlx shadcn@latest add @systheme/adaptive card badge",
-    )
+    const layoutCommand = namespaceCommand(layoutPreset.config).split(" ")
+    expect(layoutCommand.slice(0, 4)).toEqual([
+      "pnpm",
+      "dlx",
+      "shadcn@latest",
+      "add",
+    ])
+    expect(layoutCommand.slice(4).sort()).toEqual([
+      "@systheme/adaptive",
+      "badge",
+      "button",
+      "card",
+      "table",
+    ])
 
     // Accordion -> Tabs (useAdaptiveSelection, 0 B overlay hook)
     const selectionPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "accordion-tabs",
     )!
-    const selectionCode = generateAdaptiveRuntimeCode(selectionPreset.config)
+    const selectionCode = recipeCode(selectionPreset.config)
     expect(selectionCode).toContain("useAdaptiveSelection")
     expect(selectionCode).toContain("<Accordion")
     expect(selectionCode).toContain("<Tabs")
     expect(selectionCode).not.toContain("useAdaptiveOverlay")
-    expect(generateInstallCommand(selectionPreset.config)).toContain(
+    expect(namespaceCommand(selectionPreset.config)).toContain(
       "@systheme/use-adaptive-selection",
     )
 
@@ -695,7 +814,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const stagedDatePreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "date-picker-staged",
     )!
-    const stagedDateCode = generateAdaptiveRuntimeCode(stagedDatePreset.config)
+    const stagedDateCode = recipeCode(stagedDatePreset.config)
     expect(stagedDateCode).toContain(
       'import { useStagedValue } from "@/hooks/use-staged-value"',
     )
@@ -705,12 +824,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(stagedDateCode).toContain("staged.committed")
     expect(stagedDateCode).toContain("new Intl.DateTimeFormat(")
     expect(stagedDateCode).not.toContain("date-fns")
-    expect(generateInstallCommand(stagedDatePreset.config)).toContain(
+    expect(namespaceCommand(stagedDatePreset.config)).toContain(
       "@systheme/use-staged-value",
     )
 
     // Calendar range (Drawer -> Popover) uses Intl.DateTimeFormat with zero date-fns imports
-    const calendarRangeCode = generateAdaptiveRuntimeCode({
+    const calendarRangeCode = recipeCode({
       tiers: {
         ...BUILDER_EMPTY_OVERRIDE_TIERS,
         base: {
@@ -731,11 +850,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "faceted-filter-staged",
     )!
-    const facetedCode = generateAdaptiveRuntimeCode(facetedPreset.config)
+    const facetedCode = recipeCode(facetedPreset.config)
     expect(facetedCode).toContain("<FacetedFilterInline")
     expect(facetedCode).toContain("<FacetedFilter")
     expect(facetedCode).toContain("useStagedValue")
-    expect(generateInstallCommand(facetedPreset.config)).toContain(
+    expect(namespaceCommand(facetedPreset.config)).toContain(
       "@systheme/faceted-filter",
     )
 
@@ -743,26 +862,21 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "menu-list-dropdown",
     )!
-    const menuDropdownCode = generateAdaptiveRuntimeCode(
-      menuDropdownPreset.config,
-    )
+    const menuDropdownCode = recipeCode(menuDropdownPreset.config)
     expect(menuDropdownCode).toContain("<MenuList")
     expect(menuDropdownCode).toContain("<DropdownMenu")
     expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
     expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
-    expect(menuDropdownCode).toContain("useDrilldown(")
-    expect(generateInstallCommand(menuDropdownPreset.config)).toContain(
+    expect(menuDropdownCode).toContain("useMenuListSession(")
+    expect(namespaceCommand(menuDropdownPreset.config)).toContain(
       "@systheme/menu-list",
     )
 
     const menuContextPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "menu-list-context",
     )!
-    const menuContextCode = generateAdaptiveRuntimeCode(
-      menuContextPreset.config,
-    )
+    const menuContextCode = recipeCode(menuContextPreset.config)
     expect(menuContextCode).toContain("<ContextMenu")
-    expect(menuContextCode).toContain("getNativeRootProps()")
     const menuContextBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: menuContextPreset.config,
@@ -776,11 +890,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const menuMenubarPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "menu-list-menubar",
     )!
-    const menuMenubarCode = generateAdaptiveRuntimeCode(
-      menuMenubarPreset.config,
-    )
+    const menuMenubarCode = recipeCode(menuMenubarPreset.config)
     expect(menuMenubarCode).toContain("<Menubar")
-    expect(menuMenubarCode).toContain('getNativeRootProps("file")')
     const menuMenubarBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: menuMenubarPreset.config,
@@ -806,11 +917,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const persistentSelectCode = generateAdaptiveRuntimeCode(
-      persistentSelectConfig,
-    )
+    const persistentSelectCode = recipeCode(persistentSelectConfig)
     expect(persistentSelectCode).toContain("<Select")
-    expect(persistentSelectCode).toContain("getNativeRootProps()")
+    expect(namespaceCommand(persistentSelectConfig).split(" ")).toContain(
+      "radio-group",
+    )
     const persistentSelectBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: persistentSelectConfig,
@@ -824,29 +935,27 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "nav-list-navigation",
     )!
-    const navCode = generateAdaptiveRuntimeCode(navPreset.config)
+    const navCode = recipeCode(navPreset.config)
     expect(navCode).toContain("<NavList")
     expect(navCode).toContain("<NavigationMenu")
-    expect(generateInstallCommand(navPreset.config)).toContain(
-      "@systheme/nav-list",
-    )
+    expect(namespaceCommand(navPreset.config)).toContain("@systheme/nav-list")
 
     // Combobox Inline -> Native Popup (strict Base UI modal={false})
     const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "combobox-inline-popup",
     )!
-    const comboboxCode = generateAdaptiveRuntimeCode(comboboxPreset.config)
+    const comboboxCode = recipeCode(comboboxPreset.config)
     expect(comboboxCode).toContain("<Combobox")
     expect(comboboxCode).toContain("modal={false}")
     expect(comboboxCode).toContain("<ComboboxContent")
-    expect(generateInstallCommand(comboboxPreset.config)).toContain("combobox")
+    expect(namespaceCommand(comboboxPreset.config)).toContain("combobox")
 
     // Breadcrumb Collapse (Drawer -> DropdownMenu -> Inline)
     const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "breadcrumb-collapse",
     )!
     expect(breadcrumbPreset.category).toBe("menus-nav")
-    const breadcrumbCode = generateAdaptiveRuntimeCode(breadcrumbPreset.config)
+    const breadcrumbCode = recipeCode(breadcrumbPreset.config)
     expect(breadcrumbCode).toContain(
       'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
     )
@@ -854,7 +963,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(breadcrumbCode).toContain("<BreadcrumbEllipsis")
     expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
     expect(breadcrumbCode).toContain("modal={overlay.modal === true}")
-    const breadcrumbCli = generateInstallCommand(breadcrumbPreset.config)
+    const breadcrumbCli = namespaceCommand(breadcrumbPreset.config)
     expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
     expect(breadcrumbCli).toContain("breadcrumb")
     expect(breadcrumbCli).toContain("@systheme/menu-list")
@@ -863,39 +972,37 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "action-bar-drawer",
     )!
-    expect(generateAdaptiveRuntimeCode(actionBarPreset.config)).toContain(
-      "<ActionBar",
-    )
-    expect(generateInstallCommand(actionBarPreset.config)).toContain(
+    expect(recipeCode(actionBarPreset.config)).toContain("<ActionBar")
+    expect(namespaceCommand(actionBarPreset.config)).toContain(
       "@systheme/action-bar",
     )
 
     const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "command-palette",
     )!
-    expect(generateAdaptiveRuntimeCode(commandPalettePreset.config)).toContain(
+    expect(recipeCode(commandPalettePreset.config)).toContain(
       "<DrawerKeyboardShell",
     )
-    expect(generateInstallCommand(commandPalettePreset.config)).toContain(
+    expect(namespaceCommand(commandPalettePreset.config)).toContain(
       "@systheme/drawer-keyboard-shell",
     )
 
     const alertPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "alert-drawer-dialog",
     )!
-    const alertCode = generateAdaptiveRuntimeCode(alertPreset.config)
+    const alertCode = recipeCode(alertPreset.config)
     expect(alertCode).toContain("<AlertDrawer")
     expect(alertCode).toContain("<AlertDialog")
 
     const drilldownPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drilldown-drawer-sheet-dialog",
     )!
-    const drilldownCode = generateAdaptiveRuntimeCode(drilldownPreset.config)
+    const drilldownCode = recipeCode(drilldownPreset.config)
     expect(drilldownCode).toContain("useDrilldown(")
     expect(drilldownCode).toContain("drilldown.bindOverlay(")
     expect(drilldownCode).toContain("<Drilldown")
 
-    const dateTimeCode = generateAdaptiveRuntimeCode(
+    const dateTimeCode = recipeCode(
       ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "date-time-picker")!.config,
     )
     expect(dateTimeCode).toContain("<DateTimePickerPanel")
@@ -903,29 +1010,25 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(dateTimeCode).toContain("new Intl.DateTimeFormat(")
     expect(dateTimeCode).not.toContain("date-fns")
 
-    const timeRangeCode = generateAdaptiveRuntimeCode(
+    const timeRangeCode = recipeCode(
       ADAPTIVE_BUILDER_PRESETS.find((p) => p.id === "time-range-picker")!
         .config,
     )
     expect(timeRangeCode).toContain("<TimeRangePickerPanel")
-    expect(timeRangeCode).toContain("<TimeRangePickerTrigger")
+    expect(timeRangeCode).toContain("<TimeRangePickerApply")
 
     const byInputPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "by-input-capability",
     )!
-    expect(generateAdaptiveRuntimeCode(byInputPreset.config)).toContain(
-      "<ByInput",
-    )
-    expect(generateInstallCommand(byInputPreset.config)).toContain(
+    expect(recipeCode(byInputPreset.config)).toContain("<ByInput")
+    expect(namespaceCommand(byInputPreset.config)).toContain(
       "@systheme/by-input",
     )
 
     const navbarProgressPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "navbar-scroll-progress",
     )!
-    const navbarProgressCode = generateAdaptiveRuntimeCode(
-      navbarProgressPreset.config,
-    )
+    const navbarProgressCode = recipeCode(navbarProgressPreset.config)
     expect(navbarProgressCode).toContain("<NavbarProvider")
     expect(navbarProgressCode).toContain("<ScrollProgress")
 
@@ -946,7 +1049,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const customCode = generateAdaptiveRuntimeCode(custom2xlConfig)
+    const customCode = recipeCode(custom2xlConfig)
     expect(customCode).toContain("useAdaptiveOverlay()")
     expect(customCode).toContain('swipeDirection="left"')
     expect(customCode).toContain('side="top"')
@@ -967,7 +1070,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const hoverCardCode = generateAdaptiveRuntimeCode(hoverCardConfig)
+    const hoverCardCode = recipeCode(hoverCardConfig)
     expect(hoverCardCode).toContain("<HoverCard")
     expect(hoverCardCode).toContain("overlay.hoverCardContent")
 
@@ -975,11 +1078,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       ...custom2xlConfig,
       includeOverlaySync: false,
     }
-    const unsyncedCode = generateAdaptiveRuntimeCode(unsyncedConfig)
+    const unsyncedCode = recipeCode(unsyncedConfig)
     expect(unsyncedCode).not.toContain("useAdaptiveOverlay")
     expect(unsyncedCode).not.toContain("overlay={overlay}")
     expect(unsyncedCode).not.toContain("{...overlay.root}")
-    expect(generateInstallCommand(unsyncedConfig)).not.toContain(
+    expect(namespaceCommand(unsyncedConfig)).not.toContain(
       "@systheme/use-adaptive-overlay",
     )
 
@@ -994,12 +1097,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: false,
     }
-    const standaloneBreadcrumbCode = generateAdaptiveRuntimeCode(
-      standaloneBreadcrumbConfig,
-    )
+    const standaloneBreadcrumbCode = recipeCode(standaloneBreadcrumbConfig)
     expect(standaloneBreadcrumbCode).toContain("useBreadcrumbCollapse(")
     expect(standaloneBreadcrumbCode).not.toContain("useAdaptiveOverlay")
-    expect(generateInstallCommand(standaloneBreadcrumbConfig)).toContain(
+    expect(namespaceCommand(standaloneBreadcrumbConfig)).toContain(
       "@systheme/use-breadcrumb-collapse",
     )
   })
@@ -1019,7 +1120,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const sheetDialogCli = generateInstallCommand(sheetDialogConfig)
+    const sheetDialogCli = namespaceCommand(sheetDialogConfig)
     expect(sheetDialogCli).toContain("@systheme/adaptive-overlay-css")
     expect(sheetDialogCli).toContain("@systheme/use-adaptive-overlay")
     expect(sheetDialogCli).not.toContain("@systheme/drawer-keyboard-shell")
@@ -1028,13 +1129,13 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const drawerDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-dialog",
     )!
-    expect(generateInstallCommand(drawerDialogPreset.config)).toContain(
+    expect(namespaceCommand(drawerDialogPreset.config)).toContain(
       "@systheme/adaptive-overlay-css",
     )
     const drawerSheetDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-sheet-dialog",
     )!
-    expect(generateInstallCommand(drawerSheetDialogPreset.config)).toContain(
+    expect(namespaceCommand(drawerSheetDialogPreset.config)).toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1052,7 +1153,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(sheetInlineConfig)).toContain(
+    expect(namespaceCommand(sheetInlineConfig)).toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1060,9 +1161,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "command-palette",
     )!
-    const commandPaletteCli = generateInstallCommand(
-      commandPalettePreset.config,
-    )
+    const commandPaletteCli = namespaceCommand(commandPalettePreset.config)
     expect(commandPaletteCli).toContain("@systheme/drawer-keyboard-shell")
     expect(commandPaletteCli).not.toContain("@systheme/adaptive-overlay-css")
 
@@ -1080,7 +1179,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    const alertDrawerDialogCli = generateInstallCommand(alertDrawerDialogConfig)
+    const alertDrawerDialogCli = namespaceCommand(alertDrawerDialogConfig)
     expect(alertDrawerDialogCli).toContain("@systheme/alert-drawer")
     expect(alertDrawerDialogCli).not.toContain("@systheme/adaptive-overlay-css")
 
@@ -1095,7 +1194,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(singleDialogConfig)).not.toContain(
+    expect(namespaceCommand(singleDialogConfig)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1109,7 +1208,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       },
       includeOverlaySync: true,
     }
-    expect(generateInstallCommand(singleSheetConfig)).not.toContain(
+    expect(namespaceCommand(singleSheetConfig)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
 
@@ -1117,7 +1216,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
-    expect(generateInstallCommand(layoutPreset.config)).not.toContain(
+    expect(namespaceCommand(layoutPreset.config)).not.toContain(
       "@systheme/adaptive-overlay-css",
     )
   })
@@ -1125,6 +1224,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("renders AdaptiveBuilderPlayground cleanly via SSR without extra landmarks", () => {
     const html = renderToStaticMarkup(
       createElement(AdaptiveBuilderPlayground, {
+        formatRegistryTarget,
         onBackToShowcase: () => {},
         backLabel: "Back to Playgrounds",
         asMain: false,
@@ -1135,10 +1235,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(html).toContain("15 containers · 24 contents")
     expect(html).toContain("Container")
     expect(html).toContain("Content")
-    expect(html).toContain("Sync overlay")
-    expect(html).toContain('role="switch"')
-    expect(html).toContain('id="studio-sync-overlay"')
-    expect(html).toContain("Generated runtime TSX")
+    expect(html).toContain('data-slot="drawer-trigger"')
+    expect(html).not.toContain('id="studio-sync-overlay"')
+    expect(html).toContain("View code")
+    expect(html).not.toContain('data-testid="adaptive-builder-code-output"')
     expect(html).toContain('data-testid="adaptive-builder-live-output"')
     expect(html).not.toContain("<main")
     expect(html).not.toContain("<header")
@@ -1232,7 +1332,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all 21 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders all 22 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
@@ -1247,7 +1347,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
           `Preset ${preset.id} at ${bp} should render live output`,
         ).toContain('data-testid="adaptive-builder-live-output"')
       }
-      const presetTsx = generateAdaptiveRuntimeCode(preset.config)
+      const presetTsx = recipeCode(preset.config)
       expect(presetTsx).toContain("export function AdaptiveExample()")
       expect(presetTsx).not.toContain("date-fns")
     }
@@ -1280,9 +1380,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         html,
         `Container ${containerMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
-      expect(generateAdaptiveRuntimeCode(config)).toContain(
-        "export function AdaptiveExample()",
-      )
+      expect(recipeCode(config)).toContain("export function AdaptiveExample()")
     }
 
     for (const contentMeta of BUILDER_CONTENT_CATALOG) {
@@ -1308,7 +1406,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         html,
         `Content ${contentMeta.id} should render cleanly via SSR`,
       ).toContain('data-testid="adaptive-builder-live-output"')
-      const contentTsx = generateAdaptiveRuntimeCode(config)
+      const contentTsx = recipeCode(config)
       expect(contentTsx).toContain("export function AdaptiveExample()")
       expect(contentTsx).not.toContain("date-fns")
     }

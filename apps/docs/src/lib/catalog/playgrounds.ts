@@ -29,9 +29,9 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     pageTitle: "Adaptive Composer Studio — Systheme",
     eyebrow: "Interactive Builder",
     cardDescription:
-      "Assign any stock or Systheme component and edge position to any Breakpoint, scrub viewport widths live even while overlays are open, and copy generated runtime TSX.",
+      "Try a project editor, picker, menu or layout. Resize it, change a Breakpoint and copy the recipe.",
     metaDescription:
-      "Interactive Adaptive Composer Studio: assign any component and edge position to any Breakpoint, test live open swaps, and generate copy-paste TSX.",
+      "Try a working recipe in Adaptive Composer Studio, edit each Breakpoint and copy the TSX and installation command.",
     highlights: [
       "6 Breakpoints",
       "Edge & Position",
@@ -40,9 +40,15 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
+      "apps/docs/src/lib/studio-presets.ts",
       "apps/docs/src/playgrounds/adaptive-builder-playground.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-catalog.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-codegen.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-codegen-persistent.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-imports.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-temporal.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-nav-items.tsx",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-menu-items.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-model.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payload-shared.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payloads.tsx",
