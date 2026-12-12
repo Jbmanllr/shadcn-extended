@@ -70,9 +70,11 @@ export interface UseDrilldownResult<TView extends string = string> {
   /**
    * Composes drilldown Escape/CloseWatcher interception and post-exit reset
    * onto `useAdaptiveOverlay().root` or raw `Dialog`, `Sheet`, or `Drawer` root props.
+   * Return false from acceptBack to leave the current level in place.
    */
   readonly bindOverlay: <TProps extends DrilldownOverlayBindableProps>(
     rootProps: TProps,
+    acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
   ) => TProps
 }
 
@@ -304,6 +306,7 @@ export function useDrilldown<TView extends string = string>(
   const bindOverlay = useCallback(
     <TProps extends DrilldownOverlayBindableProps>(
       rootProps: TProps,
+      acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
     ): TProps => {
       const complete = rootProps.onOpenChangeComplete
       const onClose = () => {
@@ -316,10 +319,12 @@ export function useDrilldown<TView extends string = string>(
           if (
             !nextOpen &&
             latestRef.current.depth > 0 &&
-            isDrilldownBackDismissReason(details?.reason)
+            details &&
+            isDrilldownBackDismissReason(details.reason)
           ) {
-            details?.cancel?.()
-            pop()
+            const accepted = acceptBack?.(details) ?? true
+            details.cancel?.()
+            if (accepted) pop()
             return
           }
           rootProps.onOpenChange?.(nextOpen, details)

@@ -18,7 +18,7 @@ status: new
 
 - You want a single shared menu subtree (`<MenuGroup>`, `<MenuLabel>`, `<MenuItem>`, `<MenuCheckboxItem>`, `<MenuRadioGroup>`, `<MenuRadioItem>`, `<MenuSeparator>`, `<MenuShortcut>`, `<MenuSub>`) that works natively inside stock `DropdownMenu`, `ContextMenu`, or `Menubar` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on mobile and touch viewports.
 - You want explicit choice between in-place multi-level drilldown (`subMode="drilldown"`, default) and stacked Base UI drawers (`subMode="nested-drawer"`) without maintaining parallel mobile and desktop item trees.
-- You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `useDrilldown()` so live **Surface Swaps** across **Breakpoints** preserve open state, focus, and selection.
+- You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `useMenuListSession()` so live **Surface Swaps** across **Breakpoints** preserve open state, focus, and selection.
 
 ### Avoid when
 
@@ -44,7 +44,7 @@ Runnable demo:
 
 ### Adaptive `Drawer` ↔ Stock `DropdownMenu`
 
-Declare your `<Menu*>` items once and render them directly inside stock `<DropdownMenuContent>` on desktop and inside `<MenuList>` within `<Drawer>` (or `<Sheet>` / `<Dialog>`) on mobile. Switch `subMode` between `"drilldown"` and `"nested-drawer"` at any time:
+Declare your `<Menu*>` items once and render them directly inside stock `<DropdownMenuContent>` on desktop and inside `<MenuList>` within `<Drawer>` (or `<Sheet>` / `<Dialog>`) on mobile. Choose `"drilldown"` or `"nested-drawer"` with `subMode`. Give each `MenuSub` a stable, unique `id` and each command a stable `data-adaptive-focus` key. The optional `useMenuListSession(overlay, items, subMode)` hook restores the path and the focused command, and binds Back handling only to the adapted host. Keep choices that survive a Surface Swap in controlled checkbox and radio state.
 
 ```tsx
 "use client"
@@ -79,9 +79,9 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   type MenuListSubMode,
+  useMenuListSession,
 } from "@/components/ui/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useDrilldown } from "@/hooks/use-drilldown"
 
 export function AdaptiveDocumentMenu({
   subMode = "drilldown",
@@ -92,35 +92,44 @@ export function AdaptiveDocumentMenu({
     nativeSurface: "dropdown",
     responsive: { base: "drawer", md: "dropdown" },
   })
-  const drilldown = useDrilldown<string>({ defaultView: "root" })
   const [pinned, setPinned] = useState(true)
   const [density, setDensity] = useState("comfortable")
-
-  const rootProps =
-    subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
 
   const items = (
     <>
       <MenuGroup>
         <MenuLabel>Document</MenuLabel>
-        <MenuItem onClick={() => console.log("Rename")}>
+        <MenuItem
+          data-adaptive-focus="rename"
+          onClick={() => console.log("Rename")}
+        >
           Rename
           <MenuShortcut>⌘R</MenuShortcut>
         </MenuItem>
         <MenuSub id="share" label="Share">
           <MenuSubTrigger>Share</MenuSubTrigger>
           <MenuSubContent>
-            <MenuItem onClick={() => console.log("Copy link")}>
+            <MenuItem
+              data-adaptive-focus="copy-link"
+              onClick={() => console.log("Copy link")}
+            >
               Copy link
             </MenuItem>
-            <MenuItem onClick={() => console.log("Export PDF")}>
+            <MenuItem
+              data-adaptive-focus="export-pdf"
+              onClick={() => console.log("Export PDF")}
+            >
               Export PDF
             </MenuItem>
           </MenuSubContent>
         </MenuSub>
       </MenuGroup>
       <MenuSeparator />
-      <MenuCheckboxItem checked={pinned} onCheckedChange={setPinned}>
+      <MenuCheckboxItem
+        data-adaptive-focus="pinned"
+        checked={pinned}
+        onCheckedChange={setPinned}
+      >
         Pin to sidebar
       </MenuCheckboxItem>
       <MenuSeparator />
@@ -130,18 +139,23 @@ export function AdaptiveDocumentMenu({
           if (typeof next === "string") setDensity(next)
         }}
       >
-        <MenuRadioItem value="compact">Compact</MenuRadioItem>
-        <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
+        <MenuRadioItem data-adaptive-focus="compact" value="compact">
+          Compact
+        </MenuRadioItem>
+        <MenuRadioItem data-adaptive-focus="comfortable" value="comfortable">
+          Comfortable
+        </MenuRadioItem>
       </MenuRadioGroup>
     </>
   )
 
+  const menu = useMenuListSession(overlay, items, subMode)
   return (
     <Adaptive
       overlay={overlay}
       base={
         <Drawer
-          {...rootProps}
+          {...menu.root}
           swipeDirection={overlay.drawerSwipeDirection}
           showSwipeHandle
         >
@@ -151,32 +165,26 @@ export function AdaptiveDocumentMenu({
           >
             Actions
           </DrawerTrigger>
-          <DrawerContent {...overlay.content}>
+          <DrawerContent {...menu.content}>
             <DrawerHeader>
               <DrawerTitle>Actions</DrawerTitle>
             </DrawerHeader>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pt-2">
-              <MenuList
-                subMode={subMode}
-                drilldown={drilldown}
-                onClose={overlay.close}
-              >
-                {items}
-              </MenuList>
+              <MenuList {...menu.list} />
             </div>
           </DrawerContent>
         </Drawer>
       }
       md={
-        <DropdownMenu {...rootProps} modal={overlay.modal === true}>
+        <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
           <DropdownMenuTrigger
             {...overlay.trigger}
             render={<Button variant="outline" />}
           >
             Actions
           </DropdownMenuTrigger>
-          <DropdownMenuContent {...overlay.content} align="start">
-            {items}
+          <DropdownMenuContent {...menu.nativeContent} align="start">
+            {menu.nativeItems}
           </DropdownMenuContent>
         </DropdownMenu>
       }

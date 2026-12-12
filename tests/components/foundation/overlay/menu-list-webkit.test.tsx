@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { MenuListDemo } from "../../../../registry/shadcn/examples/menus/menu-list-demo"
+
 import { Adaptive } from "@/components/ui/adaptive"
 import {
   Dialog,
@@ -26,6 +28,7 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import {
   MenuList,
+  useMenuListSession,
   MenuItem,
   MenuCheckboxItem,
   MenuRadioGroup,
@@ -228,11 +231,12 @@ describe.each(["drilldown", "nested-drawer"] as const)("%s", (subMode) => {
     let invoices: HTMLElement | null = null
     const activate = vi.fn()
     const modified = vi.fn()
+    const close = vi.fn()
     const original = window.location.href
     try {
       await render(
         <StrictMode>
-          <MenuList subMode={subMode}>
+          <MenuList subMode={subMode} onClose={close}>
             <MenuItem
               render={<a href="#billing" onClick={activate} />}
               ref={(element) => {
@@ -269,7 +273,9 @@ describe.each(["drilldown", "nested-drawer"] as const)("%s", (subMode) => {
       await link.click()
       expect(activate).toHaveBeenCalledOnce()
       await expect.poll(() => location.hash).toBe("#billing")
+      await link.click({ modifiers: ["Meta"] })
       await other.click({ modifiers: ["Meta"] })
+      expect(close).toHaveBeenCalledOnce()
       expect(modified).toHaveBeenCalledOnce()
       expect(location.hash).toBe("#billing")
       other.element().focus()
@@ -355,3 +361,209 @@ it.each(["stable", "removed", "generated"])(
     }
   },
 )
+
+it.each(["Drilldown", "Nested drawer"])(
+  "keeps Export Markdown focused in %s and unwinds one menu at a time",
+  async (mode) => {
+    await page.viewport(1190, 840)
+    await render(
+      <StrictMode>
+        <MenuListDemo />
+      </StrictMode>,
+    )
+    const item = (name: string) =>
+      page.getByRole("menuitem", { name, exact: true })
+    const trigger = page.getByRole("button", { name: "Document actions" })
+    await page.getByRole("button", { name: mode }).click()
+    trigger.element().focus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect
+      .element(page.getByRole("menuitem", { name: /Rename/ }))
+      .toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}")
+    await expect.element(item("Copy link")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}")
+    await expect.element(item("Export PDF")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    const md = item("Export Markdown")
+    await expect.element(md).toHaveFocus()
+    await page.viewport(390, 840)
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    await expect.element(md, { timeout: 1500 }).toHaveFocus()
+    expect(page.getByRole("menu").elements()).toHaveLength(1)
+    await userEvent.keyboard("{ArrowUp}")
+    await expect.element(item("Export PDF")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await page.viewport(1190, 840)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(md, { timeout: 1500 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowUp}")
+    await expect.element(item("Export PDF")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await page.viewport(390, 840)
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    await expect.element(md).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(item("Export")).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(item("Share")).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    await expect.element(trigger).toHaveFocus()
+  },
+)
+
+it.each(["Drilldown", "Nested drawer"])(
+  "enters %s by keyboard, selects a restored desktop action and reopens fresh",
+  async (mode) => {
+    await page.viewport(390, 840)
+    await render(
+      <StrictMode>
+        <MenuListDemo />
+      </StrictMode>,
+    )
+    const item = (name: string | RegExp) =>
+      page.getByRole("menuitem", { name, exact: true })
+    const trigger = page.getByRole("button", { name: "Document actions" })
+    await page.getByRole("button", { name: mode }).click()
+    trigger.element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item(/Rename/), { timeout: 1000 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}")
+    await expect.element(item("Copy link"), { timeout: 1000 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}")
+    await expect.element(item("Export PDF"), { timeout: 1000 }).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await page.viewport(1190, 840)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(item("Export Markdown")).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(trigger).toHaveFocus()
+    await expect
+      .element(page.getByText(/dropdown · Export Markdown/))
+      .toBeVisible()
+    await page.viewport(390, 840)
+    await trigger.click()
+    await expect.element(item(/Rename/)).toBeVisible()
+  },
+)
+
+it.each(["drilldown", "nested-drawer"] as const)(
+  "respects submenu and root vetoes through a %s swap",
+  async (subMode) => {
+    const back = vi.fn()
+    const close = vi.fn()
+    function Host() {
+      const o = useAdaptiveOverlay({
+        defaultOpen: true,
+        nativeSurface: "dropdown",
+        responsive: { base: "drawer", md: "dropdown" },
+        onOpenChange(next, details) {
+          if (!next) {
+            close()
+            details?.cancel()
+          }
+        },
+      })
+      const menu = useMenuListSession(
+        o,
+        <MenuSub
+          id="share"
+          label="Share"
+          onOpenChange={(next, details) => {
+            if (!next) {
+              back()
+              details.cancel()
+            }
+          }}
+        >
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem disabled>Disabled</MenuItem>
+            <MenuItem data-adaptive-focus="copy" closeOnClick={false}>
+              Copy
+            </MenuItem>
+            <MenuItem data-adaptive-focus="send">Send</MenuItem>
+          </MenuSubContent>
+        </MenuSub>,
+        subMode,
+      )
+      return (
+        <Adaptive
+          overlay={o}
+          base={
+            <Drawer {...menu.root}>
+              <DrawerContent {...menu.content}>
+                <DrawerTitle>Options</DrawerTitle>
+                <DrawerDescription>Settings</DrawerDescription>
+                <MenuList {...menu.list} />
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <DropdownMenu {...o.root} modal={o.modal === true}>
+              <DropdownMenuTrigger {...o.trigger}>Open</DropdownMenuTrigger>
+              <DropdownMenuContent {...menu.nativeContent}>
+                {menu.nativeItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+      )
+    }
+    await page.viewport(390, 844)
+    await render(
+      <StrictMode>
+        <Host />
+      </StrictMode>,
+    )
+    const item = (name: string) => page.getByRole("menuitem", { name })
+    await item("Share").click()
+    await item("Copy").click()
+    expect(close).not.toHaveBeenCalled()
+    await userEvent.keyboard("{Escape}")
+    expect(back).toHaveBeenCalledOnce()
+    await expect.element(item("Copy")).toBeVisible()
+    await item("Send").click()
+    expect(close).toHaveBeenCalledOnce()
+    await expect.element(item("Send")).toBeVisible()
+    item("Send").element().focus()
+    await page.viewport(1200, 844)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(item("Send")).toHaveFocus()
+    await userEvent.keyboard("{Escape}")
+    expect(back).toHaveBeenCalledTimes(2)
+    await expect.element(item("Send")).toBeVisible()
+  },
+)
+
+it("keeps a native menu open for a prevented router action or a modified link", async () => {
+  await render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>Open account</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <MenuItem
+          render={
+            <a href="#account" onClick={(event) => event.preventDefault()} />
+          }
+          nativeButton={false}
+        >
+          Account
+        </MenuItem>
+        <MenuItem
+          render={(props) => <a {...props} href="#help" />}
+          nativeButton={false}
+        >
+          Help
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  )
+  const trigger = page.getByRole("button", { name: "Open account" })
+  await trigger.click()
+  await page.getByRole("menuitem", { name: "Account" }).click()
+  expect(trigger.element()).toHaveAttribute("aria-expanded", "true")
+  await page
+    .getByRole("menuitem", { name: "Help" })
+    .click({ modifiers: ["Meta"] })
+  expect(trigger.element()).toHaveAttribute("aria-expanded", "true")
+})

@@ -552,7 +552,7 @@ Also exports `compileBreadcrumbCollapseTable` and `sliceBreadcrumbItems` for pre
 
 ## `use-drilldown`
 
-Manages controlled or uncontrolled multi-level view stacks (`push`, `pop`, `popTo`, `reset`, `depth`, `direction`) with trigger focus restoration and structural `bindOverlay()` composition for unmodified stock `Dialog`, `Sheet`, and `Drawer` roots (or `useAdaptiveOverlay().root`). Intercepts `Escape` and Android Back (`close-watcher`) to pop one level when `depth > 0`, lets `depth === 0` close the overlay normally, and resets back to root after exit completes (`resetOnClose: true` by default). Pairs with [`<Drilldown>`](/docs/components/drilldown) or custom view renderers; `AlertDialog` and `AlertDrawer` are intentionally excluded.
+Manages controlled or uncontrolled multi-level view stacks (`push`, `pop`, `popTo`, `reset`, `depth`, `direction`) with trigger focus restoration and structural `bindOverlay()` composition for unmodified stock `Dialog`, `Sheet`, and `Drawer` roots (or `useAdaptiveOverlay().root`). Intercepts `Escape` and Android Back (`close-watcher`) to pop one level when `depth > 0`, lets `depth === 0` close the overlay normally, and resets back to root after exit completes (`resetOnClose: true` by default). Pass `bindOverlay(root, acceptBack)` when a controlled submenu needs to accept a Back request first. Returning `false` keeps the current level open. Pairs with [`<Drilldown>`](/docs/components/drilldown) or custom view renderers; `AlertDialog` and `AlertDrawer` are intentionally excluded.
 
 <InstallTabs name="use-drilldown" />
 

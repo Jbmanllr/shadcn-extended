@@ -40,6 +40,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   type MenuListSubMode,
+  useMenuListSession,
 } from "@/components/ui/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
@@ -49,7 +50,6 @@ export function MenuListDemo() {
     nativeSurface: "dropdown",
     responsive: { base: "drawer", md: "dropdown" },
   })
-  const drilldown = useDrilldown<string>({ defaultView: "root" })
   const dialogDrilldown = useDrilldown<string>({ defaultView: "root" })
 
   const [subMode, setSubMode] = useState<MenuListSubMode>("drilldown")
@@ -58,34 +58,46 @@ export function MenuListDemo() {
   const [density, setDensity] = useState("comfortable")
   const [lastAction, setLastAction] = useState("None")
 
-  const rootProps =
-    subMode === "drilldown" ? drilldown.bindOverlay(overlay.root) : overlay.root
-
   const items = (
     <>
       <MenuGroup>
         <MenuLabel>Document</MenuLabel>
-        <MenuItem onClick={() => setLastAction("Rename")}>
+        <MenuItem
+          data-adaptive-focus="rename"
+          onClick={() => setLastAction("Rename")}
+        >
           Rename
           <MenuShortcut>⌘R</MenuShortcut>
         </MenuItem>
-        <MenuItem onClick={() => setLastAction("Duplicate")}>
+        <MenuItem
+          data-adaptive-focus="duplicate"
+          onClick={() => setLastAction("Duplicate")}
+        >
           Duplicate
           <MenuShortcut>⌘D</MenuShortcut>
         </MenuItem>
         <MenuSub id="share" label="Share">
           <MenuSubTrigger>Share</MenuSubTrigger>
           <MenuSubContent>
-            <MenuItem onClick={() => setLastAction("Copy link")}>
+            <MenuItem
+              data-adaptive-focus="copy-link"
+              onClick={() => setLastAction("Copy link")}
+            >
               Copy link
             </MenuItem>
             <MenuSub id="export" label="Export">
               <MenuSubTrigger>Export</MenuSubTrigger>
               <MenuSubContent>
-                <MenuItem onClick={() => setLastAction("Export PDF")}>
+                <MenuItem
+                  data-adaptive-focus="export-pdf"
+                  onClick={() => setLastAction("Export PDF")}
+                >
                   Export PDF
                 </MenuItem>
-                <MenuItem onClick={() => setLastAction("Export Markdown")}>
+                <MenuItem
+                  data-adaptive-focus="export-markdown"
+                  onClick={() => setLastAction("Export Markdown")}
+                >
                   Export Markdown
                 </MenuItem>
               </MenuSubContent>
@@ -97,6 +109,7 @@ export function MenuListDemo() {
       <MenuGroup>
         <MenuLabel>View</MenuLabel>
         <MenuCheckboxItem
+          data-adaptive-focus="pinned"
           checked={pinned}
           onCheckedChange={(next) => setPinned(next)}
         >
@@ -114,18 +127,27 @@ export function MenuListDemo() {
             }
           }}
         >
-          <MenuRadioItem value="compact">Compact</MenuRadioItem>
-          <MenuRadioItem value="comfortable">Comfortable</MenuRadioItem>
+          <MenuRadioItem data-adaptive-focus="compact" value="compact">
+            Compact
+          </MenuRadioItem>
+          <MenuRadioItem data-adaptive-focus="comfortable" value="comfortable">
+            Comfortable
+          </MenuRadioItem>
         </MenuRadioGroup>
       </MenuGroup>
       <MenuSeparator />
-      <MenuItem variant="destructive" onClick={() => setLastAction("Delete")}>
+      <MenuItem
+        data-adaptive-focus="delete"
+        variant="destructive"
+        onClick={() => setLastAction("Delete")}
+      >
         Delete
         <MenuShortcut>⌫</MenuShortcut>
       </MenuItem>
     </>
   )
 
+  const menu = useMenuListSession(overlay, items, subMode)
   return (
     <section
       aria-label="Menu list interactive demo"
@@ -151,10 +173,7 @@ export function MenuListDemo() {
           size="sm"
           variant={subMode === "drilldown" ? "secondary" : "outline"}
           aria-pressed={subMode === "drilldown"}
-          onClick={() => {
-            drilldown.reset()
-            setSubMode("drilldown")
-          }}
+          onClick={() => setSubMode("drilldown")}
         >
           Drilldown
         </Button>
@@ -163,10 +182,7 @@ export function MenuListDemo() {
           size="sm"
           variant={subMode === "nested-drawer" ? "secondary" : "outline"}
           aria-pressed={subMode === "nested-drawer"}
-          onClick={() => {
-            drilldown.reset()
-            setSubMode("nested-drawer")
-          }}
+          onClick={() => setSubMode("nested-drawer")}
         >
           Nested drawer
         </Button>
@@ -177,7 +193,7 @@ export function MenuListDemo() {
           overlay={overlay}
           base={
             <Drawer
-              {...rootProps}
+              {...menu.root}
               swipeDirection={overlay.drawerSwipeDirection}
               showSwipeHandle
             >
@@ -187,7 +203,7 @@ export function MenuListDemo() {
               >
                 Document actions
               </DrawerTrigger>
-              <DrawerContent {...overlay.content}>
+              <DrawerContent {...menu.content}>
                 <DrawerHeader>
                   <DrawerTitle>Document actions</DrawerTitle>
                   <DrawerDescription>
@@ -195,19 +211,13 @@ export function MenuListDemo() {
                   </DrawerDescription>
                 </DrawerHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pt-2">
-                  <MenuList
-                    subMode={subMode}
-                    drilldown={drilldown}
-                    onClose={overlay.close}
-                  >
-                    {items}
-                  </MenuList>
+                  <MenuList {...menu.list} />
                 </div>
               </DrawerContent>
             </Drawer>
           }
           md={
-            <DropdownMenu {...rootProps} modal={overlay.modal === true}>
+            <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
               <DropdownMenuTrigger
                 {...overlay.trigger}
                 render={<Button variant="outline" />}
@@ -215,11 +225,11 @@ export function MenuListDemo() {
                 Document actions
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                {...overlay.content}
+                {...menu.nativeContent}
                 align="start"
                 className="w-56"
               >
-                {items}
+                {menu.nativeItems}
               </DropdownMenuContent>
             </DropdownMenu>
           }

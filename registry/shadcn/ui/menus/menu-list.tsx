@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from "react"
 import { cn } from "cn"
 
@@ -46,12 +47,85 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
-import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
+import {
+  useDrilldown,
+  type DrilldownOverlayBindableProps,
+  type DrilldownOverlayChangeEventDetails,
+  type UseDrilldownResult,
+} from "@/hooks/use-drilldown"
 import { isEditableEventTarget } from "@/lib/dom-utils"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  mergeRefs,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+} from "@/lib/react-utils"
 import { resolveLinearRovingIndex } from "@/lib/roving-core"
 
 export type MenuListSubMode = "drilldown" | "nested-drawer"
+
+interface MenuOverlay {
+  readonly open: boolean
+  readonly swapPhase: "idle" | "withdrawing"
+  readonly close: () => void
+  readonly root: DrilldownOverlayBindableProps
+  readonly content: { readonly ref: Ref<HTMLDivElement> }
+  readonly hoverCardContent: { readonly ref: Ref<HTMLDivElement> }
+  readonly contentRef: { readonly current: HTMLElement | null }
+}
+
+type AcceptBack = (details: DrilldownOverlayChangeEventDetails) => boolean
+interface MenuSession {
+  readonly registerBack: (handler: AcceptBack) => () => void
+  readonly overlay: MenuOverlay
+  readonly drilldown: UseDrilldownResult<string>
+}
+
+const MenuSessionContext = /*#__PURE__*/ createContext<MenuSession | null>(null)
+
+function createBackGuard() {
+  let active: AcceptBack | null = null
+  return {
+    registerBack(handler: AcceptBack) {
+      active = handler
+      return () => {
+        if (active === handler) active = null
+      }
+    },
+    acceptBack(details: DrilldownOverlayChangeEventDetails) {
+      return active?.(details) ?? true
+    },
+  }
+}
+
+/** Carry an accepted submenu path between native menus and adapted lists. */
+export function useMenuListSession<TOverlay extends MenuOverlay>(
+  overlay: TOverlay,
+  items: ReactNode,
+  subMode: MenuListSubMode = "drilldown",
+) {
+  const drilldown = useDrilldown<string>()
+  const [{ registerBack, acceptBack }] = useState(createBackGuard)
+  const bound = drilldown.bindOverlay<TOverlay["root"]>(
+    overlay.root,
+    acceptBack,
+  )
+  const tree = (
+    <MenuSessionContext value={{ overlay, drilldown, registerBack }}>
+      {items}
+    </MenuSessionContext>
+  )
+  const parent = { ...overlay.content, ref: undefined }
+  return {
+    root: subMode === "drilldown" ? bound : overlay.root,
+    content:
+      subMode === "nested-drawer" && drilldown.canGoBack
+        ? { ...parent, initialFocus: false as const }
+        : { ...overlay.content, initialFocus: true as const },
+    nativeContent: drilldown.canGoBack ? parent : overlay.content,
+    nativeItems: tree,
+    list: { subMode, drilldown, onClose: overlay.close, children: tree },
+  }
+}
 
 export interface MenuListContextValue {
   readonly subMode: MenuListSubMode
@@ -624,12 +698,33 @@ export type MenuItemProps = StaticStyleProps<
   ComponentProps<typeof DropdownMenuItem>
 >
 
+function keepsMenuOpen(event: MouseEvent<HTMLElement>) {
+  return (
+    event.defaultPrevented ||
+    (event.currentTarget.matches("a[href]") &&
+      (event.altKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.metaKey ||
+        event.currentTarget.getAttribute("target") === "_blank"))
+  )
+}
+
 export function MenuItem({ className, ...props }: MenuItemProps) {
   const menuList = use(MenuListContext)
   const { isCurrentView } = useMenuViewVisibility()
 
   if (menuList === null) {
-    return <DropdownMenuItem className={className} {...props} />
+    return (
+      <DropdownMenuItem
+        className={className}
+        {...props}
+        onClick={(event) => {
+          props.onClick?.(event)
+          if (keepsMenuOpen(event)) event.preventBaseUIHandler()
+        }}
+      />
+    )
   }
   if (!isCurrentView) {
     return null
@@ -656,7 +751,7 @@ export function MenuItem({ className, ...props }: MenuItemProps) {
         onClick?.(
           event as unknown as Parameters<NonNullable<typeof onClick>>[0],
         )
-        if (!event.defaultPrevented && closeOnClick !== false) {
+        if (!keepsMenuOpen(event) && closeOnClick !== false) {
           menuList.onClose?.()
         }
       }}
@@ -941,6 +1036,17 @@ export function MenuSub({
   const viewCtx = use(MenuViewContext)
   const generatedId = useId()
   const subId = idProp ?? generatedId
+  const session = use(MenuSessionContext)
+  const path = idProp ? session?.drilldown : undefined
+  const expanded = path?.stack.includes(subId) ?? false
+  const open =
+    openProp ?? (path ? session?.overlay.open && expanded : undefined)
+  const change: MenuSubProps["onOpenChange"] = (next, details) => {
+    onOpenChange?.(next, details)
+    if (!path || details.isCanceled || openProp !== undefined) return
+    if (next && !expanded) path.push(subId)
+    if (!next && expanded) path.popTo(path.stack.indexOf(subId) - 1)
+  }
   const [capturedLabel, setCapturedLabel] = useState<string | null>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
 
@@ -977,8 +1083,17 @@ export function MenuSub({
     [onOpenChange, openProp],
   )
 
-  const drilldown = menuList?.drilldown
-  const parentId = viewCtx?.viewId
+  const drilldown = menuList?.drilldown ?? path
+  const parent = use(MenuSubContext)
+  const parentId = parent?.subId ?? viewCtx?.viewId ?? drilldown?.stack[0]
+  useIsomorphicLayoutEffect(() => {
+    if (!session || menuList?.drilldown?.currentView !== subId) return
+    return session.registerBack((details) => {
+      const request = details as Parameters<NonNullable<typeof onOpenChange>>[1]
+      onOpenChange?.(false, request)
+      return !request.isCanceled && openProp === undefined
+    })
+  }, [menuList, onOpenChange, openProp, session, subId])
   useIsomorphicLayoutEffect(() => {
     if (!drilldown || openProp === undefined) return
     const index = drilldown.stack.indexOf(subId)
@@ -1020,12 +1135,12 @@ export function MenuSub({
   if (menuList === null) {
     return (
       <DropdownMenuSub
-        open={openProp}
+        open={open}
         defaultOpen={defaultOpen}
-        onOpenChange={onOpenChange}
+        onOpenChange={change}
         {...props}
       >
-        {children}
+        <MenuSubContext value={subContextValue}>{children}</MenuSubContext>
       </DropdownMenuSub>
     )
   }
@@ -1034,10 +1149,10 @@ export function MenuSub({
     return (
       <MenuSubContext value={subContextValue}>
         <Drawer
-          open={!disabled && (openProp ?? uncontrolledOpen)}
+          open={!disabled && (open ?? uncontrolledOpen)}
           swipeDirection="down"
           onOpenChange={(nextOpen, details) => {
-            onOpenChange?.(
+            change(
               nextOpen,
               details as unknown as Parameters<
                 NonNullable<typeof onOpenChange>
@@ -1046,7 +1161,7 @@ export function MenuSub({
             if (details.isCanceled) {
               return
             }
-            if (openProp === undefined) {
+            if (open === undefined) {
               setUncontrolledOpen(nextOpen)
             }
           }}
@@ -1098,7 +1213,14 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
       window.getComputedStyle(event.currentTarget).direction === "rtl"
     if (event.key === (isRtl ? "ArrowLeft" : "ArrowRight")) {
       event.preventDefault()
+      const previous = menuList.activeMenu.current
       event.currentTarget.click()
+      if (menuList.drilldown) {
+        queueMicrotask(() => {
+          const menu = menuList.activeMenu.current
+          if (menu && menu !== previous) getEnabledMenuItems(menu)[0]?.focus()
+        })
+      }
     }
   }
 
@@ -1194,6 +1316,28 @@ export function MenuSubContent({
 }: MenuSubContentProps) {
   const menuList = use(MenuListContext)
   const subCtx = use(MenuSubContext)
+  const session = use(MenuSessionContext)
+  const active = session && session.drilldown.currentView === subCtx?.subId
+  const content = active ? session.overlay.hoverCardContent : undefined
+  const popupRef = content?.ref
+  const nativeRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || !popupRef) return
+      // Native menus focus each open submenu trigger as their parent mounts.
+      // Wait for that handoff before restoring the active command.
+      let attached = true
+      let detach: (() => void) | undefined
+      queueMicrotask(() => {
+        if (attached) detach = mergeRefs(popupRef)(node)
+      })
+      return () => {
+        attached = false
+        detach?.()
+      }
+    },
+    [popupRef],
+  )
+  const mergedRef = useMergedRefs(props.ref, nativeRef)
   const subViewContext = useMemo<MenuViewContextValue>(
     () => ({
       viewId: subCtx?.subId ?? "",
@@ -1204,7 +1348,12 @@ export function MenuSubContent({
 
   if (menuList === null) {
     return (
-      <DropdownMenuSubContent className={className} {...props}>
+      <DropdownMenuSubContent
+        className={className}
+        {...props}
+        {...content}
+        ref={mergedRef}
+      >
         {children}
       </DropdownMenuSubContent>
     )
@@ -1215,7 +1364,26 @@ export function MenuSubContent({
 
   if (menuList.subMode === "nested-drawer") {
     return (
-      <DrawerContent className={cn(className)}>
+      <DrawerContent
+        className={cn(className)}
+        {...content}
+        initialFocus={
+          session && !active
+            ? false
+            : session
+              ? () => {
+                  const menu =
+                    session.overlay.contentRef.current?.querySelector<HTMLElement>(
+                      '[role="menu"]',
+                    )
+                  return menu && getEnabledMenuItems(menu)[0]
+                }
+              : undefined
+        }
+        finalFocus={
+          session?.overlay.swapPhase === "withdrawing" ? false : undefined
+        }
+      >
         <DrawerHeader className="flex-row items-center gap-2 border-b border-border/60 pb-2.5 text-start md:gap-2">
           <DrawerClose
             render={
