@@ -16,6 +16,7 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/combobox",
   "@base-ui/react/context-menu",
   "@base-ui/react/dialog",
+  "@base-ui/react/direction-provider",
   "@base-ui/react/drawer",
   "@base-ui/react/field",
   "@base-ui/react/input",
@@ -41,6 +42,7 @@ const BROWSER_OPTIMIZE_DEPS = [
   "lucide-react",
   "react-day-picker",
   "react-day-picker/locale",
+  "react-router",
 ]
 
 export default defineConfig({
