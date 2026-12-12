@@ -191,6 +191,45 @@ export const recipes: readonly Recipe[] = [
     related: ["menubar", "menu-list"],
     dependencies: [...menuParts, "menubar"],
   },
+
+  {
+    slug: "set-priority",
+    title: "Set a priority",
+    surface: "Select",
+    component: "SetPriority",
+    description:
+      "Open the stock Select on desktop or pick from radio buttons in a Drawer. Each choice takes effect immediately.",
+    instructions:
+      "Use the arrow keys to explore the list and change widths. The same trigger and selected value remain in place. Escape dismisses the controls. Customize label or pass a ref to the trigger.",
+    related: ["select", "radio-group", "drawer"],
+    dependencies: [
+      "adaptive",
+      "use-adaptive-overlay",
+      "select",
+      "drawer",
+      "radio-group",
+    ],
+  },
+  {
+    slug: "find-city",
+    title: "Find a city",
+    surface: "Combobox",
+    component: "FindCity",
+    description:
+      "Search cities in a Combobox. Narrow the preview to finish your search in a Drawer with an inline list.",
+    instructions:
+      "Type Ber and resize, then choose Berlin. Open on mobile to wait for Apply or discard with Cancel. Open on desktop to choose immediately. The search text stays separate from the submitted city. Pass label or an input ref to customize the field.",
+    related: ["combobox", "drawer-keyboard-shell", "input-group"],
+    dependencies: [
+      "use-adaptive-overlay",
+      "use-staged-value",
+      "button",
+      "combobox",
+      "input-group",
+      "drawer",
+      "drawer-keyboard-shell",
+    ],
+  },
 ]
 
 export function recipeHref(recipe: Recipe) {

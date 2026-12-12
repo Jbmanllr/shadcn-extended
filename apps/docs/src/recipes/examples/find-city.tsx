@@ -1,0 +1,147 @@
+"use client"
+
+import { useState, type Ref } from "react"
+import { Button } from "@/components/ui/button"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
+import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import { InputGroupInput } from "@/components/ui/input-group"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
+
+const cities = ["Berlin", "London", "Paris", "Porto", "Seoul"]
+
+export function FindCity({
+  label = "City",
+  ref,
+}: {
+  label?: string
+  ref?: Ref<HTMLInputElement>
+}) {
+  const [query, setQuery] = useState("")
+  const city = useStagedValue({ defaultValue: "Paris" })
+  const overlay = city.bindOverlay(
+    useAdaptiveOverlay({
+      nativeSurface: "combobox",
+      responsive: { base: "drawer", md: "combobox" },
+      commitMode: { drawer: "staged", combobox: "immediate" },
+      onOpenChange(next, details) {
+        if (
+          !next &&
+          details.reason === "item-press" &&
+          overlay.commitMode === "staged"
+        )
+          details.cancel()
+      },
+      onOpenChangeComplete(open) {
+        if (!open) setQuery("")
+      },
+    }),
+  )
+  const staged = overlay.commitMode === "staged"
+  const inline = overlay.surface === "drawer"
+  const input = (
+    <ComboboxInput
+      {...(inline ? { "data-adaptive-inline": "" } : overlay.trigger)}
+      aria-label={label}
+      placeholder="Search cities"
+      showTrigger={!inline}
+      data-adaptive-focus="city"
+      render={<InputGroupInput ref={ref} />}
+    />
+  )
+  const choices = (
+    <>
+      <ComboboxEmpty>No matching cities</ComboboxEmpty>
+      <ComboboxList data-adaptive-scroll="cities" className="min-h-0">
+        {(item: string) => (
+          <ComboboxItem className="min-h-11" key={item} value={item}>
+            {item}
+          </ComboboxItem>
+        )}
+      </ComboboxList>
+      {staged && (
+        <div className="flex shrink-0 justify-end gap-2 border-t p-3">
+          <Button
+            type="button"
+            className="min-h-11"
+            variant="outline"
+            onClick={() => overlay.close()}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            className="min-h-11"
+            onClick={() => {
+              city.commit()
+              overlay.close()
+            }}
+          >
+            Apply
+          </Button>
+        </div>
+      )}
+    </>
+  )
+  const control = {
+    items: cities,
+    inputValue: query,
+    onInputValueChange: setQuery,
+    value: city.draft,
+    onValueChange(next: string | null) {
+      if (!next) return
+      if (staged) city.setDraft(next)
+      else {
+        city.commit(next)
+        overlay.close()
+      }
+    },
+  }
+  return (
+    <form
+      className="flex flex-wrap items-center gap-3"
+      data-surface={overlay.surface}
+    >
+      <input type="hidden" name="city" value={city.committed} />
+      <output className="text-sm font-medium">{city.committed}</output>
+      {inline ? (
+        <Drawer
+          {...overlay.root}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={
+              <Button type="button" className="min-h-11">
+                Choose city
+              </Button>
+            }
+          />
+          <DrawerKeyboardShell {...overlay.content} edge="bottom">
+            <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
+            <Combobox inline open {...control}>
+              <div className="p-3">{input}</div>
+              {choices}
+            </Combobox>
+          </DrawerKeyboardShell>
+        </Drawer>
+      ) : (
+        <Combobox {...overlay.root} {...control} modal={false}>
+          {input}
+          <ComboboxContent {...overlay.content} className="flex flex-col">
+            {choices}
+          </ComboboxContent>
+        </Combobox>
+      )}
+    </form>
+  )
+}

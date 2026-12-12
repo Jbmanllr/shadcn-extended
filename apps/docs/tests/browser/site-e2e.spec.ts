@@ -13,6 +13,7 @@ import {
 } from "./adaptive-studio"
 import { overlayRecipes } from "./recipe-overlays"
 import { actionRecipes } from "./recipe-actions"
+import { choiceRecipes } from "./recipe-choices"
 import { schedulingRecipes } from "./recipe-pickers"
 import { recipeJourneys } from "./recipes"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
@@ -56,6 +57,7 @@ afterAll(async () => {
 recipeJourneys(() => browser)
 overlayRecipes(() => browser)
 schedulingRecipes(() => browser)
+choiceRecipes(() => browser)
 actionRecipes(() => browser)
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {

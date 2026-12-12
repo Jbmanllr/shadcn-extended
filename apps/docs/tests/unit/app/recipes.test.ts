@@ -127,3 +127,18 @@ it("points to local package setup only when an installed picker depends on the p
     ).toBe(dependent.includes(recipe.slug))
   }
 })
+
+it("indexes each choice by its own stock control and links the runnable example", async () => {
+  const { renderRecipeIndex } =
+    await import("../../../src/build/recipe-markdown")
+  const markdown = renderRecipeIndex("https://recipes.example")
+  for (const [heading, slug] of [
+    ["Select", "set-priority"],
+    ["Combobox", "find-city"],
+  ] as const) {
+    const section = markdown.split("## " + heading + "\n")[1]?.split("## ")[0]
+    expect(section).toContain(
+      "(https://recipes.example/recipes/" + slug + ".md)",
+    )
+  }
+})
