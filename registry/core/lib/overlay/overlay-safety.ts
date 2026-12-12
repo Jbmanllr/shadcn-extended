@@ -19,8 +19,10 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
     if (pointers.size > 0) return "gesture"
     if (current?.querySelector("iframe, object, embed, [data-adaptive-defer]"))
       return "embed"
+    // Inline autocomplete controls expose aria-expanded for their permanent
+    // listbox. A separate popup still needs to finish before the host moves.
     const trigger = current?.querySelector(
-      '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]',
+      ':is([aria-haspopup], [role="combobox"])[aria-expanded="true"]:not([data-adaptive-inline])',
     )
     if (trigger) {
       popupTrigger = trigger

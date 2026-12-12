@@ -4,11 +4,143 @@ import { describe, expect, it } from "vitest"
 import {
   createMonitoredPage,
   getE2eBaseUrl,
+  getModShortcutKey,
   waitForPreviewReady,
+  waitForFamilyPageReady,
 } from "./e2e-helpers"
 
 export function recipeJourneys(getBrowser: () => Browser) {
   describe("Recipes", () => {
+    it("retains a keyboard-selected search result through Sheet and Drawer", async () => {
+      const session = await createMonitoredPage(getBrowser())
+      try {
+        const { page } = session
+        await page.goto(getE2eBaseUrl() + "/components", {
+          waitUntil: "networkidle",
+        })
+        const trigger = page
+          .locator("[data-slot=site-search-trigger]")
+          .filter({ visible: true })
+          .first()
+        await trigger.focus()
+        const shortcut = await getModShortcutKey(page)
+        await page.keyboard.press(shortcut)
+        const panel = page.locator("[data-site-search-dialog]")
+        const input = panel.getByRole("combobox")
+        await input.fill("menu")
+        await expect
+          .poll(async () => await panel.innerText())
+          .toMatch(/Documentation/i)
+        const dropdown = panel.getByRole("option", {
+          name: /Dropdown Menu.*Stock showcase/i,
+        })
+        await dropdown.waitFor({ timeout: 3000 })
+        const selected = () =>
+          dropdown.evaluate(
+            (el) =>
+              el.matches("[data-highlighted]") &&
+              document.activeElement?.getAttribute("aria-activedescendant") ===
+                el.id,
+          )
+        for (
+          let i = 0;
+          i <= (await panel.getByRole("option").count()) && !(await selected());
+          i++
+        ) {
+          await page.keyboard.press("ArrowDown")
+        }
+        expect(await selected()).toBe(true)
+        for (const [width, slot] of [
+          [690, "sheet-content"],
+          [390, "drawer-popup"],
+        ] as const) {
+          await page.setViewportSize({ width, height: 620 })
+          await page
+            .locator('[data-slot="' + slot + '"]')
+            .waitFor({ timeout: 3000 })
+          expect(await input.inputValue()).toBe("menu")
+          await expect.poll(selected).toBe(true)
+          await expect
+            .poll(() =>
+              dropdown.evaluate((el) => {
+                const rect = el.getBoundingClientRect()
+                const list = el
+                  .closest('[role="listbox"]')
+                  ?.getBoundingClientRect()
+                return Boolean(
+                  list &&
+                  rect.top < list.bottom &&
+                  rect.bottom > list.top &&
+                  rect.top < innerHeight,
+                )
+              }),
+            )
+            .toBe(true)
+        }
+        await page.keyboard.press("Enter")
+        await page.waitForURL("**/families/menus#dropdown-menu", {
+          timeout: 4000,
+        })
+        await panel.waitFor({ state: "hidden" })
+        await waitForFamilyPageReady(page, "menus")
+        await trigger.focus()
+        expect(await trigger.evaluate((el) => el.matches(":focus"))).toBe(true)
+        await page.keyboard.press(shortcut)
+        await expect
+          .poll(() => input.evaluate((el) => el.matches(":focus")))
+          .toBe(true)
+        await page.keyboard.press(shortcut)
+        await panel.waitFor({ state: "hidden" })
+        await expect
+          .poll(() => trigger.evaluate((el) => el.matches(":focus")))
+          .toBe(true)
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+    it("keeps the catalog family and last filter reachable on a short screen", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 390, height: 320 },
+      })
+      try {
+        const { page } = session
+        await page.goto(getE2eBaseUrl() + "/components?style=lyra", {
+          waitUntil: "networkidle",
+        })
+        const search = page.getByRole("searchbox", {
+          name: "Search components",
+        })
+        await search.fill("time")
+        await search.evaluate((el) => el.scrollIntoView({ block: "start" }))
+        const family = page.getByRole("combobox", { name: "Filter by family" })
+        await family.selectOption("pickers", { timeout: 3000 })
+        const last = page.getByRole("combobox", {
+          name: "Filter by adaptation",
+        })
+        const box = await last.boundingBox()
+        expect(box && box.y + box.height).toBeLessThanOrEqual(320)
+        await last.selectOption("standalone")
+        await page
+          .locator('[data-family="pickers"]')
+          .first()
+          .waitFor({ timeout: 3000 })
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page
+          .getByRole("button", { name: /^Pickers/, pressed: true })
+          .waitFor({ timeout: 3000 })
+        expect(await search.inputValue()).toBe("time")
+        expect(await last.inputValue()).toBe("standalone")
+        await page
+          .getByRole("button", { name: "Reset filters", exact: true })
+          .first()
+          .click()
+        expect(await search.inputValue()).toBe("")
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
     it("copies editable source and dependencies separately and serves equivalent Markdown", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         grantClipboard: getBrowser().browserType().name() === "chromium",

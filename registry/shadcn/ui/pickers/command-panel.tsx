@@ -234,6 +234,7 @@ export function CommandPanelInput({
       <InputGroup>
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Autocomplete.Input
+          data-adaptive-inline=""
           data-base-ui-swipe-ignore=""
           {...props}
           ref={mergedRef}
@@ -307,6 +308,10 @@ export function CommandPanelList({
   )
 
   const mergedRef = useMergedRefs(meta.listRef, ref)
+  useIsomorphicLayoutEffect(() => {
+    const list = meta.listRef.current
+    if (list) return () => internal.onListUnmount(list)
+  }, [internal, meta.listRef])
 
   const resolvedChildren = useMemo(
     () =>

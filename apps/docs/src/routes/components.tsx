@@ -10,6 +10,7 @@ import {
 import { useMemo, useState, useSyncExternalStore } from "react"
 import { Link } from "react-router"
 
+import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -343,6 +344,12 @@ export default function ComponentsCatalogPage() {
   const activeFamilySummary =
     filter.family !== "all" ? getFamilySummary(filter.family) : null
 
+  const selectFamily = (value: string = "all") => {
+    if (isCatalogFamilyFilter(value)) {
+      setFilter((prev) => ({ ...prev, family: value }))
+    }
+  }
+
   const handleResetFilters = () => {
     setFilter(DEFAULT_CATALOG_FILTER)
   }
@@ -497,56 +504,65 @@ export default function ComponentsCatalogPage() {
             </div>
           </div>
 
-          {/* Row 2: 9-family filter pills */}
-          <div className="flex min-h-8 flex-wrap items-center gap-1.5">
-            <ToggleGroup
-              aria-label="Filter by family"
-              variant="outline"
-              size="sm"
-              spacing={1.5}
-              value={[filter.family]}
-              onValueChange={(values) => {
-                const next = values[0]
-                if (next === undefined) {
-                  setFilter((prev) => ({ ...prev, family: "all" }))
-                  return
-                }
-                if (isCatalogFamilyFilter(next)) {
-                  setFilter((prev) => ({ ...prev, family: next }))
-                }
-              }}
-              className="flex-wrap"
-            >
-              {familyPills.map((pill) => {
-                const isActive = filter.family === pill.id
-                return (
-                  <ToggleGroupItem
-                    key={pill.id}
-                    value={pill.id}
-                    className="data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground"
-                  >
-                    <span>{pill.label}</span>
-                    <span
-                      className={cn(
-                        "rounded-sm px-1 py-0.5 font-mono text-[10px] leading-none",
-                        isActive
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-muted text-foreground/80",
-                      )}
-                    >
-                      {pill.count}
-                    </span>
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
-          </div>
+          <Adaptive
+            base={
+              <NativeSelect
+                aria-label="Filter by family"
+                value={filter.family}
+                className="min-h-11"
+                onChange={(event) => selectFamily(event.target.value)}
+              >
+                {familyPills.map(({ id, label, count }) => (
+                  <NativeSelectOption key={id} value={id}>
+                    {id === "all" ? "All families" : label} ({count})
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            }
+            md={
+              <div className="flex min-h-8 flex-wrap items-center gap-1.5">
+                <ToggleGroup
+                  aria-label="Filter by family"
+                  variant="outline"
+                  size="sm"
+                  spacing={1.5}
+                  value={[filter.family]}
+                  onValueChange={(values) => selectFamily(values[0])}
+                  className="flex-wrap"
+                >
+                  {familyPills.map((pill) => {
+                    const isActive = filter.family === pill.id
+                    return (
+                      <ToggleGroupItem
+                        key={pill.id}
+                        value={pill.id}
+                        className="data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground"
+                      >
+                        <span>{pill.label}</span>
+                        <span
+                          className={cn(
+                            "rounded-sm px-1 py-0.5 font-mono text-[10px] leading-none",
+                            isActive
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-muted text-foreground/80",
+                          )}
+                        >
+                          {pill.count}
+                        </span>
+                      </ToggleGroupItem>
+                    )
+                  })}
+                </ToggleGroup>
+              </div>
+            }
+          />
 
           {/* Row 3: Extended-only Tier & Adaptation filters + Reset + live count & active style readout */}
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-2">
               <NativeSelect
                 size="sm"
+                className="max-md:min-h-11"
                 aria-label="Filter by tier"
                 disabled={isStockOnly}
                 title={
@@ -582,6 +598,7 @@ export default function ComponentsCatalogPage() {
 
               <NativeSelect
                 size="sm"
+                className="max-md:min-h-11"
                 aria-label="Filter by adaptation"
                 disabled={isStockOnly}
                 title={

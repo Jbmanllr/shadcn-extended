@@ -8,6 +8,12 @@ import { page, userEvent } from "vitest/browser"
 import { Adaptive } from "@/components/ui/adaptive"
 import { ByInput } from "@/components/ui/by-input"
 import {
+  CommandPanel,
+  CommandPanelInput,
+  CommandPanelItem,
+  CommandPanelList,
+} from "@/components/ui/command-panel"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -536,6 +542,12 @@ it("keeps a nested popup accessible, returns to its trigger, then switches", asy
   await render(
     <StrictMode>
       <Session axis="width">
+        <CommandPanel>
+          <CommandPanelInput aria-label="Quick actions" />
+          <CommandPanelList>
+            <CommandPanelItem value="save">Save</CommandPanelItem>
+          </CommandPanelList>
+        </CommandPanel>
         <input aria-label="Before" />
         <Popover>
           <PopoverTrigger data-adaptive-focus="nested">

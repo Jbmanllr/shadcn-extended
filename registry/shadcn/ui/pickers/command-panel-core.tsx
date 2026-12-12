@@ -484,6 +484,7 @@ interface CommandPanelFilterState {
 }
 
 export interface CommandPanelInternalBridge {
+  readonly onListUnmount: (list: HTMLElement) => void
   readonly shouldHighlightItemOnHover: () => boolean
   readonly isProgrammaticHighlightSync: () => boolean
   readonly registerFilteredItemsConsumer: () => () => void
@@ -692,22 +693,12 @@ export function CommandPanelBody<ItemValue = string>({
     }
   }, [hasItemsProp, virtualized])
 
-  // Resync Base UI's internal `activeIndex` to option 0 in one synchronous
-  // pre-paint step without flipping `open` or calling `unmount()`.
-  const resyncActiveIndexToFirstOption = useCallback(() => {
-    const listEl = listRef.current
-    if (listEl === null) {
-      return
-    }
-    const firstOption = listEl.querySelector<HTMLElement>(
-      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
-    )
-    if (firstOption === null || !firstOption.isConnected) {
-      return
-    }
+  // Keep the visual highlight, active descendant and Base UI keyboard
+  // navigation on the same option.
+  const syncHighlight = useCallback((option: HTMLElement) => {
     isProgrammaticHighlightSyncRef.current = true
     try {
-      firstOption.dispatchEvent(
+      option.dispatchEvent(
         new MouseEvent("mousemove", {
           bubbles: true,
           cancelable: true,
@@ -718,7 +709,39 @@ export function CommandPanelBody<ItemValue = string>({
     } finally {
       isProgrammaticHighlightSyncRef.current = false
     }
-  }, [listRef])
+  }, [])
+
+  const resyncActiveIndexToFirstOption = useCallback(() => {
+    const firstOption = listRef.current?.querySelector<HTMLElement>(
+      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+    )
+    if (firstOption?.isConnected) syncHighlight(firstOption)
+  }, [listRef, syncHighlight])
+
+  const onListUnmount = useCallback(
+    (list: HTMLElement) => {
+      // When just the host changes, Base UI unregisters every option before
+      // registering the replacement list. Restore only a matching command,
+      // never a new result at the same index or a later reopening.
+      const active = list.querySelector('[role="option"][data-highlighted]')
+      if (!active?.id) return
+      const { id, textContent } = active
+      queueMicrotask(() => {
+        const next = listRef.current
+        if (next === list || !next?.closest("[data-adaptive-swapped]")) return
+        const option = next.ownerDocument.getElementById(id)
+        if (
+          option &&
+          next.contains(option) &&
+          option.textContent === textContent &&
+          !option.matches('[aria-disabled="true"], [data-disabled]')
+        ) {
+          syncHighlight(option)
+        }
+      })
+    },
+    [listRef, syncHighlight],
+  )
 
   const trimmedSearch = nav.search.trim()
   const strippedSearch =
@@ -913,6 +936,7 @@ export function CommandPanelBody<ItemValue = string>({
 
   const internalBridge = useMemo<CommandPanelInternalBridge>(
     () => ({
+      onListUnmount,
       shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
       isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
       registerFilteredItemsConsumer: () => {
@@ -952,7 +976,7 @@ export function CommandPanelBody<ItemValue = string>({
       hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
       warnItemsWithStaticChildren,
     }),
-    [],
+    [onListUnmount],
   )
 
   const contextValue = useMemo<CommandPanelContextValue>(

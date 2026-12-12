@@ -76,12 +76,6 @@ import {
   type UnifiedCatalogItem,
 } from "../families/unified-catalog"
 
-const SEARCH_RESPONSIVE_MAP = {
-  base: "drawer",
-  sm: "sheet",
-  md: "dialog",
-} as const
-
 export interface SearchDestinationItem {
   readonly id: string
   readonly title: string
@@ -495,6 +489,7 @@ export function SiteSearchDialog({
   links,
 }: SiteSearchDialogProps) {
   const inRouter = useInRouterContext()
+  const inputRef = useRef<HTMLInputElement>(null)
   const navigateRef = useRef<((to: string) => void) | null>(null)
   const { search, onSearchChange, isLoading, data, error } = useStaticSearch({
     from: "/api/search.json",
@@ -502,8 +497,6 @@ export function SiteSearchDialog({
   })
 
   const overlay = useAdaptiveOverlay({
-    nativeSurface: "dialog",
-    responsive: SEARCH_RESPONSIVE_MAP,
     open,
     onOpenChange,
   })
@@ -617,14 +610,16 @@ export function SiteSearchDialog({
   }, [destinationItems, search])
 
   const commandPanel = (
-    <CommandPanel
-      shouldFilter={false}
-      value={search}
-      onValueChange={onSearchChange}
-      className="border-0 bg-transparent shadow-none"
-    >
-      <CommandPanelInput placeholder="Search docs, families, components, props…" />
-      <CommandPanelList aria-label="Site search results">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-1">
+      <CommandPanelInput
+        ref={inputRef}
+        data-adaptive-focus="search"
+        placeholder="Search docs, families, components, props…"
+      />
+      <CommandPanelList
+        data-adaptive-scroll="results"
+        aria-label="Site search results"
+      >
         {!hasQuery ? (
           <>
             <CommandPanelGroup heading="Destinations">
@@ -812,68 +807,78 @@ export function SiteSearchDialog({
         <span>↑↓ Navigate</span>
         <span>↵ Open · Esc Close</span>
       </CommandPanelFooter>
-    </CommandPanel>
+    </div>
   )
 
   return (
     <>
       {inRouter ? <RouterNavigationBridge navigateRef={navigateRef} /> : null}
-      <Adaptive
-        overlay={overlay}
-        base={
-          <Drawer
-            {...overlay.root}
-            swipeDirection={overlay.drawerSwipeDirection}
-            showSwipeHandle
-          >
-            <DrawerKeyboardShell
-              {...overlay.content}
-              edge="bottom"
-              data-site-search-dialog=""
-              className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
-            >
-              <DrawerHeader className="sr-only">
-                <DrawerTitle>Search documentation and components</DrawerTitle>
-                <DrawerDescription>{SITE_SEARCH_DESCRIPTION}</DrawerDescription>
-              </DrawerHeader>
-              {commandPanel}
-            </DrawerKeyboardShell>
-          </Drawer>
-        }
-        sm={
-          <Sheet {...overlay.root}>
-            <SheetContent
-              {...overlay.content}
-              side="right"
-              showCloseButton={false}
-              data-site-search-dialog=""
-              className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
-            >
-              <SheetHeader className="sr-only">
-                <SheetTitle>Search documentation and components</SheetTitle>
-                <SheetDescription>{SITE_SEARCH_DESCRIPTION}</SheetDescription>
-              </SheetHeader>
-              {commandPanel}
-            </SheetContent>
-          </Sheet>
-        }
-        md={
-          <Dialog {...overlay.root}>
-            <DialogContent
-              {...overlay.content}
-              showCloseButton={false}
-              data-site-search-dialog=""
-              className="overflow-hidden p-0 sm:max-w-xl animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
-            >
-              <DialogHeader className="sr-only">
-                <DialogTitle>Search documentation and components</DialogTitle>
-                <DialogDescription>{SITE_SEARCH_DESCRIPTION}</DialogDescription>
-              </DialogHeader>
-              {commandPanel}
-            </DialogContent>
-          </Dialog>
-        }
-      />
+      <CommandPanel
+        className="contents"
+        shouldFilter={false}
+        value={search}
+        onValueChange={onSearchChange}
+      >
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+              <DrawerKeyboardShell
+                {...overlay.content}
+                initialFocus={inputRef}
+                edge="bottom"
+                data-site-search-dialog=""
+                className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+              >
+                <DrawerHeader className="sr-only">
+                  <DrawerTitle>Search documentation and components</DrawerTitle>
+                  <DrawerDescription>
+                    {SITE_SEARCH_DESCRIPTION}
+                  </DrawerDescription>
+                </DrawerHeader>
+                {commandPanel}
+              </DrawerKeyboardShell>
+            </Drawer>
+          }
+          sm={
+            <Sheet {...overlay.root}>
+              <SheetContent
+                {...overlay.content}
+                initialFocus={inputRef}
+                side="right"
+                showCloseButton={false}
+                data-site-search-dialog=""
+                className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+              >
+                <SheetHeader className="sr-only">
+                  <SheetTitle>Search documentation and components</SheetTitle>
+                  <SheetDescription>{SITE_SEARCH_DESCRIPTION}</SheetDescription>
+                </SheetHeader>
+                {commandPanel}
+              </SheetContent>
+            </Sheet>
+          }
+          md={
+            <Dialog {...overlay.root}>
+              <DialogContent
+                {...overlay.content}
+                initialFocus={inputRef}
+                showCloseButton={false}
+                data-site-search-dialog=""
+                className="overflow-hidden p-0 sm:max-w-xl animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+              >
+                <DialogHeader className="sr-only">
+                  <DialogTitle>Search documentation and components</DialogTitle>
+                  <DialogDescription>
+                    {SITE_SEARCH_DESCRIPTION}
+                  </DialogDescription>
+                </DialogHeader>
+                {commandPanel}
+              </DialogContent>
+            </Dialog>
+          }
+        />
+      </CommandPanel>
     </>
   )
 }
