@@ -126,6 +126,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
       "/",
       "/components",
+      "/recipes",
       "/families",
       "/docs",
       "/playgrounds",

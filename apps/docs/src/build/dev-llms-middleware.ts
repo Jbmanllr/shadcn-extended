@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, ViteDevServer } from "vite"
 
 import { recipes, recipeHref } from "../recipes/catalog.ts"
-import { renderRecipeMarkdown } from "./recipe-markdown.ts"
+import { renderRecipeIndex, renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import {
   findDocPageByMarkdownPath,
@@ -23,6 +23,7 @@ function isHandledLlmsPath(pathname: string): boolean {
     pathname === "/llms.txt" ||
     pathname === "/llms-full.txt" ||
     pathname === "/docs.md" ||
+    pathname === "/recipes.md" ||
     ((pathname.startsWith("/docs/") || pathname.startsWith("/recipes/")) &&
       pathname.endsWith(".md"))
   )
@@ -54,6 +55,15 @@ export async function handleDevLlmsRequest(
   }
 
   try {
+    const siteConfig = { ...resolveSiteConfig(), ...options.siteConfig }
+    if (pathname === "/recipes.md") {
+      res.statusCode = 200
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8")
+      res.end(
+        method === "HEAD" ? undefined : renderRecipeIndex(siteConfig.siteUrl),
+      )
+      return
+    }
     if (pathname.startsWith("/recipes/")) {
       const recipe = recipes.find(
         (entry) => `${recipeHref(entry)}.md` === pathname,
@@ -64,7 +74,7 @@ export async function handleDevLlmsRequest(
         method === "HEAD"
           ? undefined
           : recipe
-            ? await renderRecipeMarkdown(recipe)
+            ? await renderRecipeMarkdown(recipe, siteConfig)
             : "Not Found",
       )
       return
@@ -75,7 +85,6 @@ export async function handleDevLlmsRequest(
     }
 
     const source = await options.getSource()
-    const siteConfig = options.siteConfig ?? resolveSiteConfig()
 
     if (pathname === "/llms.txt") {
       res.statusCode = 200
@@ -102,7 +111,7 @@ export async function handleDevLlmsRequest(
         res.end()
         return
       }
-      const llmsFullTxt = await renderLlmsFullTxt(source)
+      const llmsFullTxt = await renderLlmsFullTxt(source, siteConfig)
       res.end(llmsFullTxt)
       return
     }

@@ -5,6 +5,8 @@ export interface Recipe {
   readonly surface: string
   readonly description: string
   readonly instructions: string
+  readonly related: readonly string[]
+  readonly keywords?: string
   readonly dependencies: readonly string[]
 }
 
@@ -17,6 +19,8 @@ export const profileRecipe = {
     "Start editing in a responsive Dialog. Narrow the preview to a Sheet or Drawer without losing your edits.",
   instructions:
     "Try a different display name, then switch widths. The form keeps its draft, focus and text selection. Save changes validates both fields and updates the profile. Cancel or Escape discards the edits. Change defaultName to personalize the example.",
+  related: ["dialog", "adaptive", "drawer", "sheet", "drawer-keyboard-shell"],
+  keywords: "mobile form responsive dialog",
   dependencies: [
     "adaptive",
     "use-adaptive-overlay",
@@ -35,4 +39,33 @@ export const recipes: readonly Recipe[] = [profileRecipe]
 
 export function recipeHref(recipe: Recipe) {
   return `/recipes/${recipe.slug}`
+}
+
+export const recipeSummary =
+  "Try a live example, install its dependencies and copy the TSX into your app."
+export const recipeCount =
+  recipes.length + (recipes.length === 1 ? " recipe" : " recipes")
+
+export const recipeGroups = Array.from(
+  new Set(recipes.map((recipe) => recipe.surface)),
+  (surface) => ({
+    surface,
+    entries: recipes.filter((recipe) => recipe.surface === surface),
+  }),
+)
+
+export function recipeSearchText(recipe: Recipe) {
+  return [
+    recipe.title,
+    recipe.surface,
+    recipe.description,
+    recipe.keywords,
+    "recipe",
+  ]
+    .join(" ")
+    .toLowerCase()
+}
+
+export function relatedRecipes(slug: string) {
+  return recipes.filter((recipe) => recipe.related.includes(slug))
 }

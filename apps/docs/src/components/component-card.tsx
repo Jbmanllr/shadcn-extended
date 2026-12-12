@@ -1,3 +1,4 @@
+import { recipeHref, relatedRecipes } from "../recipes/catalog"
 import { cn } from "cn"
 import {
   BookmarkIcon,
@@ -122,6 +123,7 @@ function ComponentCardView({
   const HeadingTag = headingLevel
   const primaryHref =
     item.source === "extended" ? item.docsHref : item.familyHref
+  const links = relatedRecipes(item.name)
   const subtitle =
     item.source === "extended"
       ? `${formatAdaptationLabel(item.entry.adaptation)} · Tier ${item.entry.tier}`
@@ -160,10 +162,23 @@ function ComponentCardView({
                 <Badge variant="secondary">Stock</Badge>
               )}
             </div>
-            <p className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">
-              {subtitle}
-            </p>
           </Link>
+          <div className="mt-0.5 flex items-center gap-2 text-xs leading-4 text-muted-foreground">
+            <span className="truncate">{subtitle}</span>
+            {links.length > 0 && (
+              <Link
+                className="relative z-10 shrink-0 text-foreground underline underline-offset-2"
+                aria-label={
+                  links.length === 1
+                    ? "Recipe · " + links[0].title
+                    : "Recipes for " + item.title
+                }
+                to={links.length === 1 ? recipeHref(links[0]) : item.familyHref}
+              >
+                {links.length === 1 ? "Recipe" : "Recipes"}
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="relative z-10 flex shrink-0 items-center gap-1">

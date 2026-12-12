@@ -1,3 +1,4 @@
+import { RelatedRecipes } from "../recipes/related"
 import { cn } from "cn"
 import {
   ArrowUpRightIcon,
@@ -308,6 +309,7 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
               {meta.description}
             </p>
           )}
+          <RelatedRecipes slug={slug} />
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

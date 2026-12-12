@@ -1,3 +1,9 @@
+import {
+  recipeHref,
+  recipes,
+  recipeSummary,
+  recipeCount,
+} from "../../recipes/catalog.ts"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
@@ -268,6 +274,25 @@ export function resolveOgSpecForPathname(
       ],
     }
   }
+
+  if (normalized === "/recipes") {
+    return {
+      pathname: normalized,
+      eyebrow: "RECIPES",
+      title: "Adaptive recipes",
+      description: recipeSummary,
+      pills: [recipeCount, "Editable TSX"],
+    }
+  }
+  const recipe = recipes.find((entry) => recipeHref(entry) === normalized)
+  if (recipe)
+    return {
+      pathname: normalized,
+      eyebrow: "RECIPE",
+      title: recipe.title,
+      description: recipe.description,
+      pills: [recipe.surface, "Editable TSX"],
+    }
 
   if (normalized === "/families") {
     return {

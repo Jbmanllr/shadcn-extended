@@ -76,15 +76,23 @@ import {
   type UnifiedCatalogItem,
 } from "../families/unified-catalog"
 
+import {
+  recipeHref,
+  recipes,
+  recipeCount,
+  recipeSearchText,
+} from "../recipes/catalog"
+
 export interface SearchDestinationItem {
   readonly id: string
   readonly title: string
   readonly subtitle: string
   readonly url: string
-  readonly kind: "home" | "components" | "families" | "docs" | "playgrounds"
+  readonly kind:
+    "home" | "components" | "recipes" | "families" | "docs" | "playgrounds"
 }
 
-export const SITE_SEARCH_DESCRIPTION = `Search docs headings, prose, props, ${FAMILY_ORDER.length} families, and all ${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock).`
+export const SITE_SEARCH_DESCRIPTION = `Search docs headings, prose, props, ${recipeCount}, ${FAMILY_ORDER.length} families, and all ${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock).`
 
 export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
@@ -100,6 +108,13 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
     subtitle: `${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} families`,
     url: "/components",
     kind: "components",
+  },
+  {
+    id: "dest-recipes",
+    title: "Recipes",
+    subtitle: recipeCount + " grouped by Native Surface",
+    url: "/recipes",
+    kind: "recipes",
   },
   {
     id: "dest-families",
@@ -474,6 +489,8 @@ function getDestinationIcon(kind: SearchDestinationItem["kind"]) {
       return SparklesIcon
     case "components":
       return LayersIcon
+    case "recipes":
+      return FileTextIcon
     case "families":
       return LayoutGridIcon
     case "docs":
@@ -534,6 +551,27 @@ export function SiteSearchDialog({
   const hasQuery = search.trim().length > 0
   const hasSearchIndexError = Boolean(error)
 
+  const queryTokens = tokenizeSearchQuery(search)
+  const recipeHits = hasQuery
+    ? recipes.filter((recipe) =>
+        matchesSearchTokens(recipeSearchText(recipe), queryTokens),
+      )
+    : []
+  const demoHits = queryTokens.includes("demo")
+    ? CATALOG_COMPONENTS.filter((item) =>
+        matchesSearchTokens(item.demoName.replaceAll("-", " "), queryTokens),
+      )
+    : []
+
+  const familyHits = useMemo(
+    () => (hasQuery ? filterFamilyQuickMatches(search) : []),
+    [hasQuery, search],
+  )
+
+  const catalogHits = useMemo(() => filterCatalogQuickMatches(search), [search])
+
+  // Append asynchronous docs after stable local results so a highlighted
+  // component keeps its position when the static index finishes loading.
   const docHits = useMemo(
     () =>
       selectFreshStaticSearchHits({
@@ -546,29 +584,12 @@ export function SiteSearchDialog({
           | undefined,
         error,
         limit: 16,
-      }),
-    [data, error, search],
-  )
-
-  const docHitUrls = useMemo(
-    () => new Set(docHits.map((hit) => hit.url.split("#")[0])),
-    [docHits],
-  )
-
-  const familyHits = useMemo(
-    () => (hasQuery ? filterFamilyQuickMatches(search) : []),
-    [hasQuery, search],
-  )
-
-  const catalogHits = useMemo(
-    () =>
-      hasQuery
-        ? filterCatalogQuickMatches(search, UNIFIED_COMPONENTS, 8).filter(
-            (entry) =>
-              entry.source === "stock" || !docHitUrls.has(entry.docsHref),
-          )
-        : [],
-    [docHitUrls, hasQuery, search],
+      }).filter(
+        (hit) =>
+          !hit.url.startsWith("/recipes/") &&
+          !catalogHits.some((item) => getCatalogMatchHref(item) === hit.url),
+      ),
+    [data, error, search, catalogHits],
   )
 
   const featuredComponents = useMemo(
@@ -614,7 +635,7 @@ export function SiteSearchDialog({
       <CommandPanelInput
         ref={inputRef}
         data-adaptive-focus="search"
-        placeholder="Search docs, families, components, props…"
+        placeholder="Search recipes, components, docs…"
       />
       <CommandPanelList
         data-adaptive-scroll="results"
@@ -692,39 +713,47 @@ export function SiteSearchDialog({
                 className="mx-2 my-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"
               >
                 Full-text docs search index failed to load. Showing local
-                family, component, and page matches.
+                recipe, family, component, and page matches.
               </div>
             )}
 
-            {docHits.length > 0 && (
-              <CommandPanelGroup heading="Documentation">
-                {docHits.map((hit) => (
+            {recipeHits.length > 0 && (
+              <CommandPanelGroup heading="Recipes">
+                {recipeHits.map((recipe) => (
                   <CommandPanelItem
-                    key={`${hit.id}:${hit.url}`}
-                    value={hit.url}
-                    onSelect={() => navigateTo(hit.url)}
+                    key={recipe.slug}
+                    value={recipeHref(recipe)}
+                    onSelect={() => navigateTo(recipeHref(recipe))}
                   >
-                    {hit.kind === "heading" ? (
-                      <HashIcon aria-hidden="true" className="size-4" />
-                    ) : (
-                      <FileTextIcon aria-hidden="true" className="size-4" />
-                    )}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-medium">{hit.title}</span>
-                      {hit.breadcrumbs.length > 0 && (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {hit.breadcrumbs.join(" › ")}
-                        </span>
-                      )}
-                    </span>
-                    <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
-                      {KIND_LABELS[hit.kind]}
+                    <FileTextIcon aria-hidden="true" className="size-4" />
+                    <span className="truncate font-medium">{recipe.title}</span>
+                    <span className="ms-auto text-xs text-muted-foreground">
+                      Recipe · {recipe.surface}
                     </span>
                   </CommandPanelItem>
                 ))}
               </CommandPanelGroup>
             )}
-
+            {demoHits.length > 0 && (
+              <CommandPanelGroup heading="Runnable demos">
+                {demoHits.map(({ name, demoName, title }) => {
+                  const href = "/docs/components/" + name + "#installation"
+                  return (
+                    <CommandPanelItem
+                      key={demoName}
+                      value={href}
+                      onSelect={() => navigateTo(href)}
+                    >
+                      <ComponentIcon aria-hidden="true" className="size-4" />
+                      <span>{title}</span>
+                      <span className="ms-auto text-xs text-muted-foreground">
+                        Installable demo
+                      </span>
+                    </CommandPanelItem>
+                  )
+                })}
+              </CommandPanelGroup>
+            )}
             {familyHits.length > 0 && (
               <CommandPanelGroup heading="Families">
                 {familyHits.map((family) => (
@@ -753,7 +782,7 @@ export function SiteSearchDialog({
                   const href = getCatalogMatchHref(component)
                   const subtitle =
                     component.source === "extended"
-                      ? `${FAMILY_META[component.family].shortLabel} · ${component.entry.adaptation}`
+                      ? `${FAMILY_META[component.family].shortLabel} · Systheme component`
                       : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
                   return (
                     <CommandPanelItem
@@ -793,6 +822,37 @@ export function SiteSearchDialog({
                 })}
               </CommandPanelGroup>
             )}
+            {docHits.length > 0 && (
+              <CommandPanelGroup heading="Documentation">
+                {docHits.map((hit) => (
+                  <CommandPanelItem
+                    key={`${hit.id}:${hit.url}`}
+                    value={hit.url}
+                    onSelect={() => navigateTo(hit.url)}
+                  >
+                    {hit.kind === "heading" ? (
+                      <HashIcon aria-hidden="true" className="size-4" />
+                    ) : (
+                      <FileTextIcon aria-hidden="true" className="size-4" />
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{hit.title}</span>
+                      {hit.breadcrumbs.length > 0 && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {hit.breadcrumbs.join(" › ")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
+                      {hit.kind === "page" &&
+                      hit.url.startsWith("/docs/components/")
+                        ? "Systheme component"
+                        : KIND_LABELS[hit.kind]}
+                    </span>
+                  </CommandPanelItem>
+                ))}
+              </CommandPanelGroup>
+            )}
           </>
         )}
       </CommandPanelList>
@@ -801,7 +861,7 @@ export function SiteSearchDialog({
           ? "Full-text documentation search index failed to load."
           : isLoading
             ? "Searching static index…"
-            : "No documentation or components matched."}
+            : "No recipes, documentation or components matched."}
       </CommandPanelEmpty>
       <CommandPanelFooter>
         <span>↑↓ Navigate</span>

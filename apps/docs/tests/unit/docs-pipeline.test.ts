@@ -520,6 +520,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Getting Started",
       "Guides",
       "Packages",
+      "Recipes",
       "Families",
       "Overlays 3",
       "Menus 1",
@@ -527,6 +528,15 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "Layout 2",
       "Pickers 5",
     ])
+
+    const recipesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Recipes",
+    )
+    expect(recipesFolder?.index?.url).toBe("/recipes")
+    expect(recipesFolder?.children).toContainEqual(
+      expect.objectContaining({ url: "/recipes/edit-profile" }),
+    )
 
     const familiesFolder = ordered.children.find(
       (node): node is PageTree.Folder =>
@@ -1083,6 +1093,13 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     )
     expect(llmsFullTxt).toContain("# Alert Drawer")
     expect(llmsFullTxt).toContain("export function Demo()")
+    const recipeMd = await fsPromises.readFile(
+      path.join(clientDir, "recipes/edit-profile.md"),
+      "utf8",
+    )
+    expect(llmsTxt).toContain("https://ui.systheme.dev/recipes/edit-profile.md")
+    expect(llmsFullTxt).toContain(recipeMd.trim())
+    expect(llmsTxt).not.toContain("/r/edit-profile.json")
 
     const nestedMd = await fsPromises.readFile(
       path.join(clientDir, "docs/components/alert-drawer.md"),

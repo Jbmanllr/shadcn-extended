@@ -1,3 +1,5 @@
+import { recipes } from "../recipes/catalog"
+import { RelatedRecipes } from "../recipes/related"
 import { cn } from "cn"
 import type { TOCItemType } from "fumadocs-core/toc"
 import { useFumadocsLoader } from "fumadocs-core/source/client"
@@ -83,6 +85,7 @@ const DOCS_TOP_LINKS = [
     to: "/components",
     badge: UNIFIED_COUNTS.total,
   },
+  { label: "Recipes", to: "/recipes", badge: recipes.length },
   {
     label: "Families",
     to: "/families",
@@ -726,6 +729,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
               playground={loaderData.playground}
             />
           )}
+          {catalogEntry && <RelatedRecipes slug={catalogEntry.name} />}
         </div>
 
         <DocsBody>

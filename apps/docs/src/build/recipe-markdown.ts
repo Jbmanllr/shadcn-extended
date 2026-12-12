@@ -1,7 +1,13 @@
 import { readFile } from "node:fs/promises"
 
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
-import { recipeHref, type Recipe } from "../recipes/catalog.ts"
+import {
+  recipeHref,
+  recipeGroups,
+  recipeSummary,
+  recipeCount,
+  type Recipe,
+} from "../recipes/catalog.ts"
 import {
   directComposition,
   recipeCommand,
@@ -35,4 +41,29 @@ export async function renderRecipeMarkdown(
     directComposition,
     `\`\`\`tsx\n${source}\`\`\`\n`,
   ].join("\n\n")
+}
+
+export function renderRecipeIndex(siteUrl: string, level = 1) {
+  const h = "#".repeat(level)
+  return (
+    [
+      h + " Recipes",
+      recipeCount + " · " + recipeSummary,
+      ...recipeGroups.map(({ surface, entries }) =>
+        [
+          h + "# " + surface,
+          ...entries.map(
+            (recipe) =>
+              "- [" +
+              recipe.title +
+              "](" +
+              siteUrl +
+              recipeHref(recipe) +
+              ".md) — " +
+              recipe.description,
+          ),
+        ].join("\n"),
+      ),
+    ].join("\n\n") + "\n"
+  )
 }
