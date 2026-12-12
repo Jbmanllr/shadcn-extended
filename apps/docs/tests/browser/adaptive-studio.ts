@@ -1151,11 +1151,13 @@ export function checkStudioLocalRange(
         return pick(page, "Container controls at md", "Hidden (null)")
       if (mode === "mixed")
         return pick(page, "Content controls at md", "Select")
-      await page.getByRole("switch", { name: /Sync overlay/ }).click()
+      const sync = page.getByRole("switch", { name: /Sync overlay/ })
+      await sync.click()
+      await expect.poll(() => sync.isChecked()).toBe(false)
       if (width === 800) {
-        await page
-          .getByRole("spinbutton", { name: "Preview width in pixels" })
-          .fill("800")
+        // Configure the tier directly. The exercise resizes both previews.
+        await page.getByRole("combobox", { name: /Edit Breakpoint/ }).click()
+        await page.getByRole("option", { name: /^md / }).click()
         await page
           .getByRole("button", { name: /Popover settings at md/ })
           .click()
