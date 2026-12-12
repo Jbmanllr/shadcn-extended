@@ -258,6 +258,15 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
   }
 }
 
+async function previewStyles(frame: FrameLocator) {
+  return frame.locator("body").evaluate((body) =>
+    Array.from(body.ownerDocument.styleSheets)
+      .filter((sheet) => !sheet.href || sheet.href.startsWith(location.origin))
+      .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+      .join("\n"),
+  )
+}
+
 async function checkForm(
   scope: FrameLocator | Page,
   resize: (width: number) => Promise<void>,
@@ -337,14 +346,7 @@ async function checkForm(
 export async function checkStudioForm(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
-    const styles = await frame.locator("body").evaluate((body) =>
-      Array.from(body.ownerDocument.styleSheets)
-        .filter(
-          (sheet) => !sheet.href || sheet.href.startsWith(location.origin),
-        )
-        .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
-        .join("\n"),
-    )
+    const styles = await previewStyles(frame)
     const input = preview.getByRole("spinbutton")
     const telemetry = preview.locator('[data-slot="preview-telemetry"]')
     for (const direct of [false, true]) {
@@ -799,6 +801,117 @@ export async function checkStudioClipboard(browser: Browser, baseUrl: string) {
       .filter({ hasText: /View code/ })
       .waitFor()
     session.assertZeroErrors("Studio Clipboard")
+  } finally {
+    await session.close()
+  }
+}
+
+async function exerciseSelectOpening(
+  scope: FrameLocator | Page,
+  resize: (width: number) => Promise<void>,
+  sync: boolean,
+  verifyPolicy?: () => Promise<void>,
+) {
+  const trigger = scope.getByRole("combobox")
+  const option = (name: string) =>
+    scope.getByRole("option", { name, exact: true })
+  const radio = (name: string) =>
+    scope.getByRole("radio", { name, exact: true })
+  const apply = scope.getByRole("button", { name: "Apply" })
+  await resize(800)
+  await trigger.click()
+  await option("Astro").click()
+  await apply.waitFor()
+  await resize(390)
+  if (sync) {
+    await scope.getByRole("radio", { name: "Astro", checked: true }).waitFor()
+    await verifyPolicy?.()
+    await apply.click()
+    await radio("Astro").waitFor({ state: "hidden" })
+    await expect.poll(() => trigger.innerText()).toContain("Astro")
+    await trigger.click()
+    await radio("Astro").waitFor()
+    await resize(800)
+    await option("Next.js").click()
+    await option("Next.js").waitFor({ state: "detached" })
+    await expect.poll(() => trigger.innerText()).toContain("Next.js")
+    await trigger.click()
+    await option("Next.js").waitFor()
+    await resize(390)
+    await radio("React Router").click()
+    await apply.waitFor()
+    await radio("React Router").press("Escape")
+    await radio("React Router").waitFor({ state: "hidden" })
+    await expect.poll(() => trigger.innerText()).toContain("Next.js")
+    await trigger.click()
+    await radio("React Router").click()
+    await radio("React Router").waitFor({ state: "hidden" })
+  } else {
+    await trigger.waitFor({ state: "hidden" })
+    expect(await radio("Astro").count()).toBe(0)
+    await resize(800)
+    await expect.poll(() => trigger.innerText()).toContain("React Router")
+    expect(await option("Astro").count()).toBe(0)
+    await checkSelection(scope, true)
+    await resize(390)
+    await scope
+      .getByRole("button", { name: /Astro|Choose framework/ })
+      .first()
+      .click()
+    await scope.getByRole("radio", { name: "Astro", checked: true }).waitFor()
+    await radio("Next.js").click()
+    await radio("Next.js").waitFor({ state: "hidden" })
+    await resize(800)
+    await expect.poll(() => trigger.innerText()).toContain("Next.js")
+  }
+}
+
+export async function checkStudioOpening(browser: Browser, baseUrl: string) {
+  const { session, preview, page, frame } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=drawer-popover",
+  )
+  try {
+    await pick(page, "Content controls at base", "Select")
+    const resize = async (width: number) => {
+      await preview.getByRole("spinbutton").fill(String(width))
+      await expect
+        .poll(
+          () => preview.locator('[data-slot="preview-telemetry"]').innerText(),
+          { timeout: 5000 },
+        )
+        .toContain(width + " px")
+    }
+    await resize(800)
+    await page.getByRole("button", { name: /Popover settings at md/ }).click()
+    await page.getByRole("switch", { name: /Staged draft/ }).click()
+    await page.keyboard.press("Escape")
+    for (const sync of [true, false]) {
+      if (!sync)
+        await page.getByRole("switch", { name: /Sync overlay/ }).click()
+      const description = page.getByText(
+        sync ? /Keep the current interaction/ : /Reopen after resizing/,
+      )
+      await description.waitFor()
+      await exerciseSelectOpening(frame, resize, sync, async () => {
+        await expect
+          .poll(() =>
+            preview.locator('[data-slot="preview-telemetry"]').innerText(),
+          )
+          .toContain("Apply required now. Next opening saves immediately.")
+      })
+      const example = await copyExample(page)
+      await example.addStyleTag({ content: await previewStyles(frame) })
+      await exerciseSelectOpening(
+        example,
+        (width) => example.setViewportSize({ width, height: 844 }),
+        sync,
+      )
+      await example.close()
+      await page.bringToFront()
+    }
+    session.assertZeroErrors("Studio opening policy")
   } finally {
     await session.close()
   }

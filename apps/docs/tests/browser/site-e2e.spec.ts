@@ -10,6 +10,7 @@ import {
   checkStudioEntry,
   checkStudioForm,
   checkStudioSelect,
+  checkStudioOpening,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { recipeJourneys } from "./recipes"
@@ -76,6 +77,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
     await checkStudioEntry(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps the opening policy through Select resizes", async () => {
+    await checkStudioOpening(browser, baseUrl)
   })
 
   it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {

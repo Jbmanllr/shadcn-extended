@@ -1,4 +1,4 @@
-import { CATALOG_ITEMS_BY_NAME } from "../../.generated/catalog"
+import { ImportCollector } from "./adaptive-builder-imports"
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
@@ -7,6 +7,7 @@ import {
 } from "./adaptive-builder-codegen-persistent"
 import {
   BUILDER_BREAKPOINTS,
+  BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
   INITIAL_PROJECT,
   SAMPLE_PROJECTS,
@@ -48,6 +49,7 @@ type GenericOverlayId =
 
 type HelperId =
   | "facet-items"
+  | "local-picker"
   | "frameworks"
   | "project-form"
   | "command"
@@ -146,70 +148,6 @@ const isTemporal = (id: BuilderContentId): id is TemporalContentId =>
   id === "time-range-picker" ||
   id === "date-time-picker"
 
-class ImportCollector {
-  private readonly mods = new Map<string, Set<string>>()
-
-  add(spec: string, ...syms: readonly string[]): void {
-    let set = this.mods.get(spec)
-    if (!set) {
-      set = new Set<string>()
-      this.mods.set(spec, set)
-    }
-    for (const s of syms) if (s.length > 0) set.add(s)
-  }
-
-  installCommand(
-    formatRegistryTarget: (name: string) => string,
-    visibleTiers: number,
-  ): string {
-    const names = new Set<string>()
-    const included = new Set<string>()
-    for (const specifier of this.mods.keys()) {
-      if (!specifier.startsWith("@/")) continue
-      const name = specifier.slice(specifier.lastIndexOf("/") + 1)
-      names.add(name)
-      const entry = CATALOG_ITEMS_BY_NAME[name]
-      if (!entry) continue
-      for (const dependency of entry.internalDependencies)
-        included.add(dependency)
-      for (const dependency of entry.hostDependencies) included.add(dependency)
-    }
-    if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
-      names.add("adaptive-overlay-css")
-    const targets = [...names]
-      .filter((name) => !included.has(name))
-      .map((name) =>
-        CATALOG_ITEMS_BY_NAME[name] ? formatRegistryTarget(name) : name,
-      )
-    return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
-  }
-
-  format(): string[] {
-    const ext: string[] = []
-    const int: string[] = []
-    for (const s of this.mods.keys()) (s.startsWith("@/") ? int : ext).push(s)
-    ext.sort((a, b) =>
-      a === "react" ? -1 : b === "react" ? 1 : a.localeCompare(b),
-    )
-    int.sort((a, b) => a.localeCompare(b))
-    const out = ext.map((s) => this.fmt(s))
-    if (ext.length > 0 && int.length > 0) out.push("")
-    for (const s of int) out.push(this.fmt(s))
-    return out
-  }
-
-  private fmt(spec: string): string {
-    const syms = [...(this.mods.get(spec) ?? [])].sort((a, b) => {
-      const aT = a.startsWith("type ")
-      const bT = b.startsWith("type ")
-      return aT !== bT ? (aT ? 1 : -1) : a.localeCompare(b)
-    })
-    return syms.length === 1 || spec === "react"
-      ? `import { ${syms.join(", ")} } from "${spec}"`
-      : `import {\n  ${syms.join(",\n  ")},\n} from "${spec}"`
-  }
-}
-
 interface ValueBinding {
   readonly valueExpr: string
   readonly onChangeExpr: string
@@ -220,6 +158,8 @@ interface ValueBinding {
 }
 
 interface CodegenContext {
+  readonly localTiers: string
+  readonly commitDefaults: string
   readonly syncOverlay: boolean
   readonly imports: ImportCollector
   readonly stagedHookVars: ReadonlyMap<StagedStateKey, string>
@@ -261,13 +201,24 @@ function resolveBinding(
   ctx.usedStateKeys.add(key)
   const spec = STATE_SPECS[key]
   const sv = ctx.stagedHookVars.get(key) ?? null
+  if (!ctx.syncOverlay && pair.container.id !== "inline")
+    ctx.helpers.add("local-picker")
   if (sv !== null) {
+    const session = ctx.syncOverlay && pair.container.id !== "inline"
     return {
-      valueExpr: pair.staged ? `${sv}.draft` : `${sv}.committed`,
-      onChangeExpr: pair.staged ? `${sv}.setDraft` : `${sv}.commit`,
+      valueExpr: session
+        ? `(isStaged ? ${sv}.draft : ${sv}.committed)`
+        : pair.staged
+          ? `(localPicker.open ? ${sv}.draft : ${sv}.committed)`
+          : `${sv}.committed`,
+      onChangeExpr: session
+        ? `(isStaged ? ${sv}.setDraft : ${sv}.commit)`
+        : pair.staged
+          ? `${sv}.setDraft`
+          : `${sv}.commit`,
       triggerReadExpr: `${sv}.committed`,
       stagedVar: sv,
-      useHookStaging: pair.staged,
+      useHookStaging: session || pair.staged,
       useNativeStaging: false,
     }
   }
@@ -293,10 +244,12 @@ function formatCollapseRule(map: Partial<Record<Breakpoint, number>>): string {
 }
 
 function stagedButtons(sv: string, sync: boolean, sizeAttr: string): string[] {
-  const c = sync ? "; overlay.close()" : ""
+  const c = sync ? "; overlay.close()" : "; setOpenedAt(null)"
   return [
+    ...(sync ? ["{isStaged && (<>"] : []),
     `<Button variant="outline"${sizeAttr} onClick={() => { ${sv}.discard()${c} }}>Cancel</Button>`,
     `<Button${sizeAttr} onClick={() => { ${sv}.commit()${c} }}>Apply</Button>`,
+    ...(sync ? ["</>)}"] : []),
   ]
 }
 
@@ -349,7 +302,7 @@ function comboboxInlineLines(
   ctx.helpers.add("frameworks")
   uiP(ctx, "combobox", "Combobox", ". Empty Input Item List")
   const onChange = closeOnSelect
-    ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+    ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
     : b.onChangeExpr
   return [
     `<Combobox inline open items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${onChange}}>`,
@@ -367,7 +320,13 @@ function selectListLines(
 ): string[] {
   ctx.helpers.add("frameworks")
   ui(ctx, "radio-group", "RadioGroup RadioGroupItem")
-  const c = closeOnSelect ? "; overlay.close()" : ""
+  const c = closeOnSelect
+    ? !ctx.syncOverlay
+      ? "; setOpenedAt(null)"
+      : b.useHookStaging
+        ? "; if (!isStaged) overlay.close()"
+        : "; overlay.close()"
+    : ""
   return [
     `<RadioGroup aria-label="Target framework" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
     "  {FRAMEWORK_OPTIONS.map((option) => (",
@@ -785,7 +744,7 @@ function renderNativePopupLines(
   const side = container.edge ?? "bottom"
   const align = container.align ?? "start"
   const b = resolveBinding(pair, ctx)
-  const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
+  const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
 
@@ -844,7 +803,7 @@ function renderNativePopupLines(
     return [
       `<Select${rootS}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <SelectTrigger${trigS} className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
-      `  <SelectContent${contS} side="${side}" align="${align}">`,
+      `  <SelectContent alignItemWithTrigger={false}${contS} side="${side}" align="${align}">`,
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       ...popupStagedFooter(b, ctx),
       "  </SelectContent>",
@@ -859,7 +818,9 @@ function renderNativePopupLines(
     const commitAttr = b.useNativeStaging
       ? ' commitMode="staged"'
       : b.useHookStaging
-        ? " closeOnSelect={false}"
+        ? ctx.syncOverlay
+          ? " closeOnSelect={!isStaged}"
+          : " closeOnSelect={false}"
         : ""
     let acts: string[] = []
     if (b.useNativeStaging) {
@@ -911,7 +872,7 @@ function describeOverlay(
 ): OverlayDesc {
   const { content } = pair
   const b = resolveBinding(pair, ctx)
-  const closeImm = !b.useHookStaging && ctx.syncOverlay
+  const closeImm = ctx.syncOverlay || !pair.staged
   const outline = 'render={<Button variant="outline" />}'
   if (content.id !== "breadcrumb") ui(ctx, "button", "Button")
 
@@ -937,7 +898,7 @@ function describeOverlay(
       return mk(
         "Edit project",
         "Edit project",
-        "Changes sync across breakpoints.",
+        BUILDER_CONTENT_BY_ID.form.description,
         ["{projectForm}"],
         { primaryAction: { label: "Save changes", submitForm: true } },
       )
@@ -1005,7 +966,7 @@ function describeOverlay(
       ui(ctx, "calendar", "Calendar")
       const onSel =
         !isRange && closeImm
-          ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+          ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
           : b.onChangeExpr
       return mk(
         isRange
@@ -1112,12 +1073,12 @@ function renderPopoverCalendar(
     ? dateRangeLabel(b.triggerReadExpr)
     : `{${b.triggerReadExpr} ? DATE_FORMATTER.format(${b.triggerReadExpr}) : "Pick a date"}`
   const onSel =
-    !isRange && !b.useHookStaging && ctx.syncOverlay
-      ? `(next) => { ${b.onChangeExpr}(next); overlay.close() }`
+    !isRange && ctx.syncOverlay
+      ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
       : b.onChangeExpr
 
   return [
-    `<Popover${ctx.syncOverlay ? " {...overlay.root}" : ""}>`,
+    `<Popover${ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"}>`,
     `  <PopoverTrigger${ctx.syncOverlay ? " {...overlay.trigger}" : ""} render={<Button variant="outline" />}>${label}</PopoverTrigger>`,
     `  <PopoverContent${ctx.syncOverlay ? " {...overlay.content}" : ""} side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}" className="w-auto p-0">`,
     `    <Calendar mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
@@ -1161,6 +1122,12 @@ function buildOverlayFooter(
         ...indent(btns, "  "),
         "</div>",
       ]
+    }
+    if (ctx.syncOverlay && (container.showFooterClose ?? true)) {
+      uiP(ctx, pkg, P, "Close")
+      btns.push(
+        `{!isStaged && <${P}Close render={<Button variant="outline" />}>Close</${P}Close>}`,
+      )
     }
     uiP(ctx, pkg, P, "Footer")
     return [`<${P}Footer>`, ...indent(btns, "  "), `</${P}Footer>`]
@@ -1255,7 +1222,9 @@ function renderOverlayShellLines(
       : " {...drilldown.bindOverlay({})}"
     : ctx.syncOverlay
       ? " {...overlay.root}"
-      : ""
+      : CONTENT_STATE_KEY[content.id]
+        ? " {...localPicker}"
+        : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
 
@@ -1578,14 +1547,44 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     }
   }
 
+  if (has("local-picker")) {
+    ctx.imports.add("react", "useState")
+    ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
+    const discard = [...ctx.stagedHookVars.values()]
+      .map((name) => `      if (next) ${name}.discard()`)
+      .join("\n")
+    out.push(`  const current = useBreakpointValue(${ctx.localTiers})
+  const [openedAt, setOpenedAt] = useState<string | null>(null)
+  if (openedAt !== null && openedAt !== current.tier) setOpenedAt(null)
+  const localPicker = {
+    open: current.tier === openedAt,
+    onOpenChange(next: boolean, details?: { reason: string; cancel(): void }) {
+      if (!next && current.staged && details?.reason === "item-press") {
+        details.cancel()
+        return
+      }
+${discard}
+      setOpenedAt(next ? current.tier : null)
+    },
+  }`)
+  }
   if (ctx.syncOverlay) {
     ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
     let expr = "useAdaptiveOverlay()"
+    if (ctx.stagedHookOrder.length) {
+      ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
+      out.push(
+        `  const defaultMode = useBreakpointValue<"immediate" | "staged">(${ctx.commitDefaults})`,
+      )
+      expr = "useAdaptiveOverlay({ commitMode: defaultMode })"
+    }
     for (const key of ctx.stagedHookOrder) {
       const sv = ctx.stagedHookVars.get(key)
       if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
     }
     out.push(`  const overlay = ${expr}`)
+    if (ctx.stagedHookOrder.length)
+      out.push('  const isStaged = overlay.commitMode === "staged"')
   }
 
   if (has("projects")) {
@@ -1847,6 +1846,25 @@ export function generateStudioRecipe(
   imports.add("@/components/ui/adaptive", "Adaptive")
 
   const ctx: CodegenContext = {
+    localTiers: JSON.stringify(
+      Object.fromEntries(
+        transitionTiers.map((tier) => [
+          tier.breakpoint,
+          {
+            tier: tier.breakpoint,
+            staged: tier.effectivePair?.staged ?? false,
+          },
+        ]),
+      ),
+    ),
+    commitDefaults: JSON.stringify(
+      Object.fromEntries(
+        transitionTiers.map((tier) => [
+          tier.breakpoint,
+          tier.effectivePair?.staged ? "staged" : "immediate",
+        ]),
+      ),
+    ),
     syncOverlay,
     imports,
     stagedHookVars,

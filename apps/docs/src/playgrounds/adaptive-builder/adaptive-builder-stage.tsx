@@ -123,6 +123,7 @@ import {
   getRealBreakpoints,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairUsesDrilldown,
+  pairSupportsStaged,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
@@ -222,11 +223,11 @@ function renderOverlayShell(
   const stagedActions = getStagedActions(content.id, contentCtx.staged)
   const applyStaged = () => {
     stagedActions?.commit()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const cancelStaged = () => {
     stagedActions?.discard()
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const confirmDelete = () => {
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
@@ -647,10 +648,19 @@ function renderBreadcrumbOverlayPair(
   )
 }
 
+function openingPair(pair: EffectiveBuilderPair, ctx: StageRenderContext) {
+  return ctx.syncOverlay &&
+    ctx.activeOverlay.open &&
+    pairSupportsStaged(pair.container.id, pair.content.id)
+    ? { ...pair, staged: ctx.activeOverlay.commitMode === "staged" }
+    : pair
+}
+
 function renderTierPair(
-  pair: EffectiveBuilderPair,
+  configuredPair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): ReactNode {
+  const pair = openingPair(configuredPair, ctx)
   const { contentCtx } = ctx
   const containerId: BuilderContainerId = pair.container.id
   if (pair.content.id === "breadcrumb" && containerId !== "inline") {
@@ -1033,19 +1043,20 @@ function renderPersistentTriggerHostStage({
   const isNativeSelectActive =
     !isWithdrawing && activePair?.usesNativePopup === true
   const ctrl = contentCtx.staged.framework
-  const activeStaged = activePair?.staged ?? false
+  const activeStaged = activeOverlay.commitMode === "staged"
   const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
   const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
   for (const bp of BUILDER_BREAKPOINTS) {
     const tier = resolved[bp]
     if (!tier.isTransition) continue
-    const pair = tier.effectivePair
+    const pair = tier.effectivePair && openingPair(tier.effectivePair, stageCtx)
     if (pair === null) {
       nativeBranches[bp] = null
       adaptedBranches[bp] = null
     } else if (pair.usesNativePopup) {
       nativeBranches[bp] = (
         <SelectContent
+          alignItemWithTrigger={false}
           {...activeOverlay.content}
           side={pair.container.edge ?? "bottom"}
           align={pair.container.align ?? "start"}
@@ -1133,7 +1144,10 @@ function AdaptiveBuilderInnerStage({
 }: AdaptiveBuilderInnerStageProps) {
   const liveBreakpoint =
     useBreakpointValue(LIVE_BREAKPOINT_MAP) ?? activeBreakpoint
-  const overlay = useAdaptiveOverlay()
+  const resolved = useMemo(() => resolveBuilderCascade(config), [config])
+  const activePair = resolved[liveBreakpoint].effectivePair
+  const nextMode = activePair?.staged ? "staged" : "immediate"
+  const overlay = useAdaptiveOverlay({ commitMode: nextMode })
   const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
   const menuDrilldown = useDrilldown<string>({ defaultView: "root" })
   const navDrilldown = useDrilldown<string>({ defaultView: "root" })
@@ -1149,7 +1163,6 @@ function AdaptiveBuilderInnerStage({
     }))
   }, [])
 
-  const resolved = useMemo(() => resolveBuilderCascade(config), [config])
   const breadcrumbCollapseMap = useMemo(
     () => getEffectiveBreadcrumbCollapseMap(config),
     [config],
@@ -1181,10 +1194,30 @@ function AdaptiveBuilderInnerStage({
     }
   }
 
+  const openingTier =
+    useBreakpointValue<Breakpoint>(
+      Object.fromEntries(transitionBreakpoints.map((bp) => [bp, bp])),
+    ) ?? "base"
+  const [openedAt, setOpenedAt] = useState<Breakpoint | null>(null)
+  if (openedAt !== null && (openedAt !== openingTier || syncOverlay))
+    setOpenedAt(null)
+  const localPicker: StageRenderContext["localPicker"] = {
+    open: openedAt === openingTier,
+    onOpenChange(next, details) {
+      if (!next && activePair?.staged && details?.reason === "item-press") {
+        details.cancel()
+        return
+      }
+      if (next && activePair)
+        getStagedActions(activePair.content.id, staged)?.discard()
+      setOpenedAt(next ? openingTier : null)
+    },
+  }
+
   const contentCtx: StudioContentContext = {
     projectFormId: useId(),
     syncOverlay,
-    onCloseOverlay: overlay.close,
+    onCloseOverlay: syncOverlay ? overlay.close : () => setOpenedAt(null),
     state: domainState,
     patch: patchDomainState,
     drilldown,
@@ -1198,6 +1231,7 @@ function AdaptiveBuilderInnerStage({
     onSwitchBreakpoint,
   }
   const stageCtx: StageRenderContext = {
+    localPicker,
     contentCtx,
     activeOverlay,
     syncOverlay,
@@ -1207,7 +1241,6 @@ function AdaptiveBuilderInnerStage({
     () => resolvePersistentTriggerHost(config, resolved),
     [config, resolved],
   )
-  const activePair = resolved[liveBreakpoint].effectivePair
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
   if (persistentHost === null) {
     for (const bp of BUILDER_BREAKPOINTS) {
@@ -1232,6 +1265,15 @@ function AdaptiveBuilderInnerStage({
     <div
       data-testid="adaptive-builder-live-output"
       data-preview-session={config.sessionNonce ?? 0}
+      data-opening-mode={
+        syncOverlay &&
+        overlay.open &&
+        activePair &&
+        pairSupportsStaged(activePair.container.id, activePair.content.id) &&
+        overlay.commitMode !== nextMode
+          ? overlay.commitMode
+          : undefined
+      }
       data-adaptive-deferred={
         syncOverlay ? overlay.content["data-adaptive-deferred"] : undefined
       }
@@ -1267,8 +1309,10 @@ function AdaptiveBuilderInnerStage({
       ) : null}
       {stagedSummary && (
         <p className="text-sm text-foreground/75">
-          {stagedSummary.isDirty ? "Edits pending. " : ""}Saved value ·{" "}
-          {stagedSummary.committedLabel}
+          {stagedSummary.isDirty && (syncOverlay || localPicker.open)
+            ? "Edits pending. "
+            : ""}
+          Saved value · {stagedSummary.committedLabel}
         </p>
       )}
     </div>

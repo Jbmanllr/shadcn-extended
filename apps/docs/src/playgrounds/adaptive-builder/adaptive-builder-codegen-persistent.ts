@@ -43,9 +43,7 @@ export function persistentHostDeclarations(
       hostKind === "select"
         ? pair?.usesNativePopup === true
         : pair?.container.id === hostKind
-    const staged =
-      hostKind === "select" ? `, staged: ${pair?.staged ?? false}` : ""
-    return `${key}: { visible: ${pair !== null}, native: ${native}${staged} }`
+    return `${key}: { visible: ${pair !== null}, native: ${native} }`
   })
   return [
     `  const host = useBreakpointValue({ ${entries.join(", ")} })`,
@@ -194,20 +192,20 @@ export function renderPersistentHostReturnLines(
   const binding = deps.resolveSelectBinding(selectPair)
   const staged = binding.stagedVar
   const rootOptions = staged
-    ? '{ active, onOpenChange(open, details) { if (host.staged && !open && details.reason === "item-press") details.cancel() } }'
+    ? '{ active, onOpenChange(open, details) { if (isStaged && !open && details.reason === "item-press") details.cancel() } }'
     : "{ active }"
   const value = staged
-    ? `(host.staged ? ${staged}.draft : ${staged}.committed)`
+    ? `(isStaged ? ${staged}.draft : ${staged}.committed)`
     : binding.valueExpr
   const change = staged
-    ? `(host.staged ? ${staged}.setDraft : ${staged}.commit)`
+    ? `(isStaged ? ${staged}.setDraft : ${staged}.commit)`
     : binding.onChangeExpr
   const nativeAdaptive = buildBranchBlock((tier) => {
     const pair = tier.effectivePair
     if (pair === null || !pair.usesNativePopup) return ["null"]
     const tierBinding = deps.resolveSelectBinding(pair)
     return [
-      `<SelectContent {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
+      `<SelectContent alignItemWithTrigger={false} {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
       "  <SelectGroup>",
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       "  </SelectGroup>",

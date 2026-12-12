@@ -829,13 +829,21 @@ export function AdaptiveBuilderPlayground({
       {renderTier(editedBreakpoint)}
       {notice}
       {hasOverlay && (
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
-          <Switch
-            id="studio-sync-overlay"
-            checked={config.includeOverlaySync}
-            onCheckedChange={handleOverlaySyncChange}
-          />
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
+            <Switch
+              id="studio-sync-overlay"
+              aria-describedby="studio-sync-help"
+              checked={config.includeOverlaySync}
+              onCheckedChange={handleOverlaySyncChange}
+            />
+          </div>
+          <p id="studio-sync-help" className="text-sm text-foreground/75">
+            {syncOverlay
+              ? "Keep the current interaction open across widths."
+              : "Reopen after resizing to another Surface. Only saved choices carry over."}
+          </p>
         </div>
       )}
       <details>
