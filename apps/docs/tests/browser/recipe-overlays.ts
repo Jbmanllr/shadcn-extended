@@ -38,7 +38,17 @@ export function overlayRecipes(getBrowser: () => Browser) {
           waitUntil: "networkidle",
         })
         const trigger = page.getByRole("button", { name: "Choose date" })
+        await page.setViewportSize({ width: 390, height: 340 })
         await trigger.press("Enter")
+        const apply = page.getByRole("button", { name: "Apply" })
+        await apply.waitFor()
+        await expect
+          .poll(() =>
+            apply.evaluate(
+              (el) => el.getBoundingClientRect().bottom <= innerHeight,
+            ),
+          )
+          .toBe(true)
         await page.getByRole("button").filter({ hasText: /^18$/ }).click()
         await page.setViewportSize({ width: 980, height: 740 })
         await page.locator("[data-slot=popover-content]").waitFor()

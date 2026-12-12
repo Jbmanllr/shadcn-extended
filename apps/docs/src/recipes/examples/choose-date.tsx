@@ -39,23 +39,25 @@ export function ChooseDate({
     </Button>
   )
   const panel = (
-    <div className="flex min-h-0 flex-col items-center gap-2 overflow-auto px-2 pb-3">
-      <Calendar
-        mode="single"
-        required
-        month={month}
-        onMonthChange={setMonth}
-        selected={day.draft}
-        onSelect={(next) => {
-          if (staged) day.setDraft(next)
-          else {
-            day.commit(next)
-            overlay.close()
-          }
-        }}
-      />
+    <div className="flex min-h-0 flex-col items-center gap-2 overflow-hidden px-2 pb-3">
+      <div className="min-h-0 overflow-auto" data-adaptive-scroll="calendar">
+        <Calendar
+          mode="single"
+          required
+          month={month}
+          onMonthChange={setMonth}
+          selected={day.draft}
+          onSelect={(next) => {
+            if (staged) day.setDraft(next)
+            else {
+              day.commit(next)
+              overlay.close()
+            }
+          }}
+        />
+      </div>
       {staged && (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
           <Button
             className="min-h-11"
             type="button"
