@@ -18,7 +18,7 @@ status: new
 
 - You want a single shared navigation tree (`<NavSection>` and `<NavLink>`) that renders natively inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList>` within a stock `Drawer`, `Sheet`, `Dialog`, or inline sidebar on mobile.
 - You want explicit choice between three mobile navigation patterns—`mode="accordion"` (default), `mode="drilldown"` (in-place multi-level stack), and `mode="nested-drawer"` (stacked Base UI drawers)—without rewriting your route markup.
-- You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `<Navbar>` so live **Surface Swaps** across **Breakpoints** preserve navigation state and keep mobile **Retraction Lock** behavior clean.
+- You want navigation to keep its place through a **Surface Swap** in a bare header or a [Navbar](/docs/components/navbar).
 
 ### Avoid when
 
@@ -34,7 +34,7 @@ status: new
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown).
 
-The base-nova install copies 8 TS/TSX files (99,719 bytes). With the same links available through stock NavigationMenu, adding the flat list costs 6,522 gzip bytes and adding a full list with sections costs 28,318. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons. These measurements use the production Rolldown fixtures on `eb9e56d`, with React external.
+The base-nova install copies 8 TS/TSX files (112,549 bytes). With the same links available through stock NavigationMenu, adding the flat list costs 6,803 gzip bytes and adding a full list with sections costs 29,017. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons. These measurements use the production Rolldown fixtures on `643a1a6`, with React external.
 
 Runnable demo:
 
@@ -116,6 +116,8 @@ export function SiteNav({ entry = "menu" }: { entry?: "menu" | "sections" }) {
 ```
 
 Set the session option `mode` to `"accordion"` (default), `"drilldown"` or `"nested-drawer"`. The same path determines expanded sections, Back history and the front Drawer. Spread `nav.root` and `nav.content` on the adapted host so Escape unwinds one level and the front panel restores focus.
+
+Inside `NavbarContent`, call `useBarRetractionLock(overlay)` from `@/lib/bar-retraction-lock-context` in the component that owns the session. A bare header needs only the list and its chosen hosts.
 
 A hover preview closes on a Surface Swap. Clicking the same trigger, activating it with the keyboard or interacting inside the panel makes the opening intentional. Give each section a unique, stable `value`. Links use the section path and `href` to recover focus. Set `data-adaptive-focus` on links without a stable destination and `data-adaptive-scroll` on matching scroll regions. With `multiple: true`, the focused path takes precedence over the last expanded path on the Native Surface. Route state stays independent. In a click handler, check `isNavLinkActivation(event)` before changing the current page locally so opening a new tab leaves this page selected.
 

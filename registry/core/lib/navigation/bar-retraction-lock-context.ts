@@ -167,9 +167,22 @@ export function useBarRetractionLockContext(): BarRetractionLockContextValue | n
  * Acquires a re-entrant **Retraction Lock** on the enclosing navigation bar
  * while `active` is `true`, releasing it automatically when `active` becomes
  * `false` or the component unmounts. Degrades to a safe no-op outside a
- * navigation bar provider.
+ * navigation bar provider. Pass an Overlay Session directly to keep its
+ * lock through a swap and the final exit. A fallback can receive focus
+ * when the opening trigger is removed before dismissal.
  */
-export function useBarRetractionLock(active: boolean): void {
+export function useBarRetractionLock(
+  session:
+    | boolean
+    | {
+        readonly isSwapActive: boolean
+        readonly triggerRef: { readonly current: HTMLElement | null }
+      },
+  fallback?: { readonly current: HTMLElement | null },
+): void {
+  const active = typeof session === "boolean" ? session : session.isSwapActive
+  const triggerRef =
+    typeof session === "boolean" ? undefined : session.triggerRef
   const context = use(BarRetractionLockContext)
   const acquire = context?.acquire
 
@@ -177,6 +190,20 @@ export function useBarRetractionLock(active: boolean): void {
     if (!active || !acquire) {
       return
     }
-    return acquire()
-  }, [active, acquire])
+    const release = acquire()
+    const trigger = triggerRef?.current
+    const target = fallback?.current
+    return () => {
+      release()
+      if (trigger && !trigger.isConnected && target) {
+        queueMicrotask(() => {
+          if (
+            target.isConnected &&
+            target.ownerDocument.activeElement === target.ownerDocument.body
+          )
+            target.focus({ preventScroll: true })
+        })
+      }
+    }
+  }, [active, acquire, triggerRef, fallback])
 }

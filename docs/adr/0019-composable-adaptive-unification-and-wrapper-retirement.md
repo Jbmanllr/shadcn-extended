@@ -83,20 +83,20 @@ Replacing those wrappers with stock-first composition required solving seven con
 
 ## Measured installation and transfer costs
 
-Measured on `eb9e56d` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
+Measured on `643a1a6` with the pinned stock sources, CLI 4.23.1 and production Rolldown. Installed sizes count copied TS/TSX files in a clean Base UI project, excluding packages, generated configuration and CSS. The remaining columns are bytes of minified JavaScript with React external, then gzip per single entry chunk. A delta subtracts the matching stock bundle after each build and compression.
 
 | Example              | Installed files / bytes | Adapted entry / gzip | Stock plus adapted entry / gzip | Increment over stock / gzip |
 | -------------------- | ----------------------: | -------------------: | ------------------------------: | --------------------------: |
-| Flat Menu List       |            10 / 138,871 |      58,372 / 21,969 |                180,077 / 62,815 |              20,223 / 6,719 |
-| Full Menu List       |            10 / 138,871 |     240,094 / 80,600 |                247,658 / 83,120 |             73,000 / 22,784 |
-| Flat Nav List        |              8 / 99,719 |      57,842 / 21,648 |                129,935 / 46,675 |              20,319 / 6,522 |
-| Full Nav List        |              8 / 99,719 |     188,988 / 63,243 |                227,870 / 77,039 |             92,352 / 28,318 |
-| Minimal Action Bar   |             10 / 93,513 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
-| Standalone Drilldown |              4 / 58,798 |      48,448 / 18,409 |                               — |                           — |
+| Flat Menu List       |            10 / 144,959 |      58,625 / 22,057 |                180,330 / 62,919 |              20,476 / 6,823 |
+| Full Menu List       |            10 / 144,959 |     241,275 / 81,072 |                248,844 / 83,576 |             74,186 / 23,240 |
+| Flat Nav List        |             8 / 112,549 |      58,603 / 21,921 |                130,696 / 46,956 |              21,080 / 6,803 |
+| Full Nav List        |             8 / 112,549 |     190,690 / 63,928 |                229,572 / 77,738 |             94,054 / 29,017 |
+| Minimal Action Bar   |             10 / 93,882 |      67,071 / 25,010 |                               — |              17,831 / 6,234 |
+| Standalone Drilldown |              4 / 59,484 |      48,480 / 18,419 |                               — |                           — |
 
 The list comparisons reuse the flat or full rows from `tests/unit/registry/menu-treeshaking.test.ts` in a runtime choice between a stock DropdownMenu or NavigationMenu host and the adapted list. The stock control renders the same actions or links only in the native host. The Action Bar control renders Base UI Toolbar with Badge and an Archive action styled with `buttonVariants`.
 
-Rolldown's module-level `renderedLength` attributes 6,285 bytes to `useDrilldown` and 11,851 / 13,571 to Drilldown in flat Menu List / Nav List. The 79 bytes from stock Drawer match a side-effect-only import. Full fixtures retain 54,777 / 54,829 of Base UI Drawer and 8,639 / 8,648 of Lucide. Both toolbar fixtures retain 2,084 of CVA. These contributions precede final minification and compression. The stock wrappers stay unmodified and the runtime mode switch remains available.
+Rolldown's module-level `renderedLength` attributes 6,373 bytes to `useDrilldown` and 11,851 / 13,571 to Drilldown in flat Menu List / Nav List. The 79 bytes from stock Drawer match a side-effect-only import. Full fixtures retain 54,777 / 54,829 of Base UI Drawer and 8,639 / 8,648 of Lucide. Both toolbar fixtures retain 2,084 of CVA. These contributions precede final minification and compression. The stock wrappers stay unmodified and the runtime mode switch remains available.
 
 ## Consequences
 

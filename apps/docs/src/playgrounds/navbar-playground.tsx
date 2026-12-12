@@ -52,7 +52,11 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { NavLink, NavSection } from "@/components/ui/nav-list"
+import {
+  isNavLinkActivation,
+  NavLink,
+  NavSection,
+} from "@/components/ui/nav-list"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {
@@ -124,6 +128,7 @@ function WorkbenchBarSurface({
 
   const handleLinkClick =
     (sectionId: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
+      if (!isNavLinkActivation(event)) return
       event.preventDefault()
       onJumpToSection(sectionId)
     }

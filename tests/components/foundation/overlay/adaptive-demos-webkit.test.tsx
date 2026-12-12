@@ -65,6 +65,36 @@ it("clears Share → Export after selecting a desktop action and reopening the D
 })
 
 it.each([2, 11] as const)(
+  "keeps Navbar scenario %i on Explore across width changes",
+  async (scenario) => {
+    await page.viewport(1140, 844)
+    await render(
+      <StrictMode>
+        <NavbarDemo defaultScenario={scenario} />
+      </StrictMode>,
+    )
+    const platform = page.getByRole("button", { name: "Platform" })
+    const explore = page.getByRole("link", { name: /Explore Bar Item Display/ })
+    await platform.click()
+    await expect.element(explore).toHaveAttribute("href", "#explore")
+    explore.element().focus()
+    await page.viewport(390, 844)
+    await expect
+      .element(page.getByRole("dialog"), { timeout: 1400 })
+      .toBeVisible()
+    await expect.element(explore).toHaveFocus()
+    await page.viewport(1140, 844)
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+    await expect.element(explore).toHaveFocus()
+    await expect
+      .element(page.getByRole("link", { name: /Overview 4-edge/ }))
+      .toHaveAttribute("aria-current", "page")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(platform).toHaveFocus()
+  },
+)
+
+it.each([2, 11] as const)(
   "releases Navbar scenario %i when desktop replaces Menu",
   async (scenario) => {
     await page.viewport(390, 844)
