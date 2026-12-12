@@ -779,6 +779,7 @@ export function useAdaptiveOverlay<
       rawDetails?: AdaptiveOverlayChangeEventDetails,
       callerOnOpenChange?: OverlayOpenChangeCallback,
       triggerOverride?: AdaptiveOverlayHandleTriggerMetaSnapshotLike<Payload>,
+      nativeTrigger?: HTMLElement | null,
     ): boolean => {
       const pendingClick = pendingTriggerClickRef.current
       pendingTriggerClickRef.current = null
@@ -820,7 +821,7 @@ export function useAdaptiveOverlay<
         : matchedPendingClick !== null &&
             isConnectedOverlayHTMLElement(matchedPendingClick.element)
           ? matchedPendingClick.element
-          : null
+          : (nativeTrigger ?? null)
       if (nextOpen) {
         const id =
           matchedPendingClick?.id ??
@@ -1174,8 +1175,16 @@ export function useAdaptiveOverlay<
               return
             }
             const triggerEl = resolveTriggerEl(eventDetails)
-            if (triggerEl !== null) {
-              lastOpenTriggerRef.current = triggerEl
+            // The departing Menubar may request an opening as Base UI
+            // restores focus to the accepted trigger after Drawer dismissal.
+            if (
+              eventDetails?.reason === "trigger-focus" &&
+              !effectiveOpenRef.current &&
+              triggerEl !== null &&
+              triggerEl === lastOpenTriggerRef.current
+            ) {
+              eventDetails.cancel()
+              return
             }
             const redirectedDetails = createSyntheticDetails(
               eventDetails?.reason ?? "trigger-press",
@@ -1193,15 +1202,12 @@ export function useAdaptiveOverlay<
           }
 
           if (nextOpen) {
-            const triggerEl = resolveTriggerEl(eventDetails)
-            if (triggerEl !== null) {
-              lastOpenTriggerRef.current = triggerEl
-            }
             applyOpenChange(
               true,
               eventDetails,
               callerOnOpenChange,
               makeSlotOverride(),
+              resolveTriggerEl(eventDetails),
             )
             return
           }
