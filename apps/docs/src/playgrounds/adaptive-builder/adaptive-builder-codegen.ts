@@ -1,7 +1,7 @@
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
-  buildPersistentOverlayHookExpr,
+  persistentHostDeclarations,
   renderPersistentHostReturnLines,
 } from "./adaptive-builder-codegen-persistent"
 import {
@@ -188,7 +188,6 @@ interface ValueBinding {
 
 interface CodegenContext {
   readonly syncOverlay: boolean
-  readonly overlayHookExpr?: string | undefined
   readonly imports: ImportCollector
   readonly stagedHookVars: ReadonlyMap<StagedStateKey, string>
   readonly stagedHookOrder: readonly StagedStateKey[]
@@ -334,14 +333,14 @@ function selectListLines(
   ctx: CodegenContext,
 ): string[] {
   ctx.helpers.add("frameworks")
-  ui(ctx, "button", "Button")
+  ui(ctx, "radio-group", "RadioGroup RadioGroupItem")
   const c = closeOnSelect ? "; overlay.close()" : ""
   return [
-    '<div role="radiogroup" aria-label="Choose framework" className="grid gap-1">',
+    `<RadioGroup aria-label="Target framework" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
     "  {FRAMEWORK_OPTIONS.map((option) => (",
-    `    <Button key={option} type="button" variant={${b.valueExpr} === option ? "secondary" : "ghost"} className="justify-start" onClick={() => { ${b.onChangeExpr}(option)${c} }}>{option}</Button>`,
+    '    <label key={option} className="flex items-center gap-2"><RadioGroupItem aria-label={option} value={option} />{option}</label>',
     "  ))}",
-    "</div>",
+    "</RadioGroup>",
   ]
 }
 
@@ -1477,7 +1476,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
 
   if (ctx.syncOverlay) {
     ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
-    let expr = ctx.overlayHookExpr ?? "useAdaptiveOverlay()"
+    let expr = "useAdaptiveOverlay()"
     for (const key of ctx.stagedHookOrder) {
       const sv = ctx.stagedHookVars.get(key)
       if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
@@ -1730,10 +1729,6 @@ export function generateAdaptiveRuntimeCode(
 
   const ctx: CodegenContext = {
     syncOverlay,
-    overlayHookExpr:
-      persistentHost !== null
-        ? buildPersistentOverlayHookExpr(persistentHost, transitionTiers)
-        : undefined,
     imports,
     stagedHookVars,
     stagedHookOrder,
@@ -1765,6 +1760,7 @@ export function generateAdaptiveRuntimeCode(
         resolveSelectBinding: (pair) => {
           const binding = resolveBinding(pair, ctx)
           return {
+            stagedVar: binding.stagedVar,
             valueExpr: binding.valueExpr,
             onChangeExpr: binding.onChangeExpr,
             popupFooterLines: popupStagedFooter(binding, ctx),
@@ -1788,6 +1784,10 @@ export function generateAdaptiveRuntimeCode(
   }
 
   const decls = buildDeclarations(ctx)
+  if (persistentHost !== null) {
+    imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
+    decls.push(...persistentHostDeclarations(persistentHost, transitionTiers))
+  }
   const moduleDecls = MODULE_FORMATTERS.flatMap(([id, line]) =>
     ctx.helpers.has(id) ? [line] : [],
   )

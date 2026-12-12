@@ -922,6 +922,7 @@ export function generateInstallCommand(config: AdaptiveBuilderConfig): string {
     const pair = resolved[bp].effectivePair
     if (pair === null) continue
     if (!pair.usesNativePopup) {
+      if (pair.content.id === "select") pkgs.add("radio-group")
       for (const pkg of BUILDER_CONTAINER_BY_ID[pair.container.id]
         .installPackages) {
         pkgs.add(pkg)

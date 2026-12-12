@@ -762,7 +762,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       menuContextPreset.config,
     )
     expect(menuContextCode).toContain("<ContextMenu")
-    expect(menuContextCode).toContain("getNativeRootProps()")
     const menuContextBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: menuContextPreset.config,
@@ -780,7 +779,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       menuMenubarPreset.config,
     )
     expect(menuMenubarCode).toContain("<Menubar")
-    expect(menuMenubarCode).toContain('getNativeRootProps("file")')
     const menuMenubarBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: menuMenubarPreset.config,
@@ -810,7 +808,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       persistentSelectConfig,
     )
     expect(persistentSelectCode).toContain("<Select")
-    expect(persistentSelectCode).toContain("getNativeRootProps()")
+    expect(generateInstallCommand(persistentSelectConfig).split(" ")).toContain(
+      "radio-group",
+    )
     const persistentSelectBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
         config: persistentSelectConfig,

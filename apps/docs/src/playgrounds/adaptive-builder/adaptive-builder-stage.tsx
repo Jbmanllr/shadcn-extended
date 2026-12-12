@@ -922,52 +922,54 @@ function renderPersistentTriggerHostStage({
 
     return (
       <StageBadgeFrame badge={menuStatusLabel(contentCtx)}>
-        <Menubar>
-          <MenubarMenu
-            {...activeOverlay.getNativeRootProps({
-              slotId: "file",
-              active: isMenubarActive,
-            })}
-          >
-            <MenubarTrigger>File</MenubarTrigger>
-            <Adaptive
-              overlay={activeOverlay}
-              {...buildMenuBranchProps(() => (
-                <MenubarContent {...activeOverlay.content} className="w-56">
-                  <SharedMenuItems ctx={contentCtx} />
-                </MenubarContent>
-              ))}
-            />
-          </MenubarMenu>
-          {STUDIO_MENUBAR_SECONDARY_MENUS.map((menu) => (
+        {activePair !== null && (
+          <Menubar>
             <MenubarMenu
-              key={menu.id}
               {...activeOverlay.getNativeRootProps({
-                slotId: menu.id,
+                slotId: "file",
                 active: isMenubarActive,
               })}
             >
-              <MenubarTrigger>{menu.label}</MenubarTrigger>
+              <MenubarTrigger>File</MenubarTrigger>
               <Adaptive
                 overlay={activeOverlay}
                 {...buildMenuBranchProps(() => (
-                  <MenubarContent {...activeOverlay.content} className="w-44">
-                    {menu.items.map((label) => (
-                      <MenuItem
-                        key={label}
-                        onClick={() =>
-                          contentCtx.patch({ lastMenuAction: label })
-                        }
-                      >
-                        {label}
-                      </MenuItem>
-                    ))}
+                  <MenubarContent {...activeOverlay.content} className="w-56">
+                    <SharedMenuItems ctx={contentCtx} />
                   </MenubarContent>
                 ))}
               />
             </MenubarMenu>
-          ))}
-        </Menubar>
+            {STUDIO_MENUBAR_SECONDARY_MENUS.map((menu) => (
+              <MenubarMenu
+                key={menu.id}
+                {...activeOverlay.getNativeRootProps({
+                  slotId: menu.id,
+                  active: isMenubarActive,
+                })}
+              >
+                <MenubarTrigger>{menu.label}</MenubarTrigger>
+                <Adaptive
+                  overlay={activeOverlay}
+                  {...buildMenuBranchProps(() => (
+                    <MenubarContent {...activeOverlay.content} className="w-44">
+                      {menu.items.map((label) => (
+                        <MenuItem
+                          key={label}
+                          onClick={() =>
+                            contentCtx.patch({ lastMenuAction: label })
+                          }
+                        >
+                          {label}
+                        </MenuItem>
+                      ))}
+                    </MenubarContent>
+                  ))}
+                />
+              </MenubarMenu>
+            ))}
+          </Menubar>
+        )}
         <Adaptive overlay={activeOverlay} {...adaptedBranches} />
       </StageBadgeFrame>
     )
@@ -1002,16 +1004,18 @@ function renderPersistentTriggerHostStage({
 
     return (
       <StageBadgeFrame badge={menuStatusLabel(contentCtx)}>
-        <ContextMenu
-          {...activeOverlay.getNativeRootProps({ active: isContextActive })}
-        >
-          <ContextMenuTrigger>
-            <div className="flex h-28 w-64 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-3 text-center text-xs font-medium text-muted-foreground">
-              Right-click or long-press here
-            </div>
-          </ContextMenuTrigger>
-          <Adaptive overlay={activeOverlay} {...nativeBranches} />
-        </ContextMenu>
+        {activePair !== null && (
+          <ContextMenu
+            {...activeOverlay.getNativeRootProps({ active: isContextActive })}
+          >
+            <ContextMenuTrigger>
+              <div className="flex h-28 w-64 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-3 text-center text-xs font-medium text-muted-foreground">
+                Right-click or long-press here
+              </div>
+            </ContextMenuTrigger>
+            <Adaptive overlay={activeOverlay} {...nativeBranches} />
+          </ContextMenu>
+        )}
         <Adaptive overlay={activeOverlay} {...adaptedBranches} />
       </StageBadgeFrame>
     )
@@ -1083,23 +1087,26 @@ function renderPersistentTriggerHostStage({
 
   return (
     <div className="flex w-full max-w-xs flex-col gap-2">
-      <Select
-        {...nativeSelectRootProps}
-        items={FRAMEWORK_SELECT_ITEMS}
-        value={
-          (activeStaged ? ctrl.draft : ctrl.committed) ?? FRAMEWORK_OPTIONS[0]!
-        }
-        onValueChange={(next) => {
-          if (typeof next !== "string") return
-          if (activeStaged) ctrl.setDraft(next)
-          else ctrl.commit(next)
-        }}
-      >
-        <SelectTrigger aria-label="Target framework" className="w-full">
-          <SelectValue placeholder="Choose framework" />
-        </SelectTrigger>
-        <Adaptive overlay={activeOverlay} {...nativeBranches} />
-      </Select>
+      {activePair !== null && (
+        <Select
+          {...nativeSelectRootProps}
+          items={FRAMEWORK_SELECT_ITEMS}
+          value={
+            (activeStaged ? ctrl.draft : ctrl.committed) ??
+            FRAMEWORK_OPTIONS[0]!
+          }
+          onValueChange={(next) => {
+            if (typeof next !== "string") return
+            if (activeStaged) ctrl.setDraft(next)
+            else ctrl.commit(next)
+          }}
+        >
+          <SelectTrigger aria-label="Target framework" className="w-full">
+            <SelectValue placeholder="Choose framework" />
+          </SelectTrigger>
+          <Adaptive overlay={activeOverlay} {...nativeBranches} />
+        </Select>
+      )}
       <Adaptive overlay={activeOverlay} {...adaptedBranches} />
       <p className="text-xs text-muted-foreground">
         Selected:{" "}

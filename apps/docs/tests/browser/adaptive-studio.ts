@@ -13,7 +13,6 @@ async function copyExample(page: Page) {
     { includeReact: true },
   )
   const example = await page.context().newPage()
-  example.on("pageerror", (error) => console.error(error.message))
   example.setDefaultTimeout(5000)
   await example.setContent('<main id="root"></main>')
   await example.addScriptTag({ type: "module", content: bundle.code })
@@ -67,6 +66,21 @@ async function checkSelection(scope: FrameLocator | Page, staged: boolean) {
   }
 }
 
+async function checkRadio(scope: FrameLocator | Page) {
+  const trigger = scope.getByRole("combobox")
+  await trigger.click()
+  const group = scope.getByRole("radiogroup", { name: "Target framework" })
+  await group
+    .getByRole("radio", { name: "Astro", checked: true })
+    .press("ArrowUp")
+  await group.waitFor({ state: "hidden" })
+  await expect.poll(() => trigger.textContent()).toContain("TanStack Start")
+  await trigger.click()
+  await group
+    .getByRole("radio", { name: "TanStack Start", checked: true })
+    .press("Escape")
+}
+
 async function openStudio(browser: Browser, baseUrl: string) {
   const session = await createMonitoredPage(browser, {
     grantClipboard: true,
@@ -106,11 +120,104 @@ export async function checkStudioSelect(browser: Browser, baseUrl: string) {
       const example = await copyExample(page)
       await example.setViewportSize({ width: 800, height: 844 })
       await checkSelection(example, staged)
+      if (staged) {
+        await example.setViewportSize({ width: 375, height: 844 })
+        await checkRadio(example)
+      }
       await example.close()
       await page.bringToFront()
       await checkSelection(frame, staged)
     }
+    await preview.locator('[data-breakpoint-preset="base"]').click()
+    await checkRadio(frame)
     session.assertZeroErrors("Studio Select")
+  } finally {
+    await session.close()
+  }
+}
+
+async function checkMenuTarget(
+  scope: FrameLocator | Page,
+  hidden: boolean,
+  resize: (wide: boolean) => Promise<void>,
+) {
+  await resize(false)
+  const edit = scope.getByRole("menuitem", { name: "Edit", exact: true })
+  const bar = scope.getByRole("menubar")
+  const undo = scope.getByRole("menuitem", { name: "Undo" })
+  await edit.click()
+  await undo.waitFor()
+  await expect
+    .poll(() =>
+      edit.evaluate(
+        (el) =>
+          el.getAttribute("aria-expanded") === "true" &&
+          el.ownerDocument
+            .getElementById(el.getAttribute("aria-controls") ?? "")
+            ?.getAttribute("role"),
+      ),
+    )
+    .toBe("menu")
+  await resize(true)
+  if (hidden) {
+    await bar.waitFor({ state: "detached" })
+    await resize(false)
+    await edit.waitFor()
+    expect(await undo.count()).toBe(0)
+    return
+  }
+  const dialog = scope.getByRole("dialog", { name: "Edit" })
+  await dialog.getByRole("menuitem", { name: "Undo" }).waitFor()
+  await expect
+    .poll(() =>
+      scope.locator('[data-slot="menubar-trigger"]').evaluateAll(
+        (items) =>
+          items.length === 3 &&
+          items.every((el) => {
+            const target = el.getAttribute("aria-controls")
+            return target
+              ? !!el.ownerDocument.getElementById(target)
+              : el.getAttribute("aria-expanded") !== "true"
+          }),
+      ),
+    )
+    .toBe(true)
+  await undo.press("Escape")
+  await dialog.waitFor({ state: "hidden" })
+  await expect
+    .poll(() => edit.evaluate((el) => el === el.ownerDocument.activeElement))
+    .toBe(true)
+}
+
+export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
+  const { session, preview, page, frame } = await openStudio(browser, baseUrl)
+  try {
+    await page
+      .getByRole("button", { name: "MenuList → Menubar", exact: true })
+      .click()
+    for (const hidden of [false, true]) {
+      await pick(
+        page,
+        "Container controls at lg",
+        hidden ? "Hidden (null)" : "Dialog",
+      )
+      const example = await copyExample(page)
+      await checkMenuTarget(example, hidden, (wide) =>
+        example.setViewportSize({ width: wide ? 1100 : 800, height: 844 }),
+      )
+      await example.close()
+      await page.bringToFront()
+      await checkMenuTarget(frame, hidden, (wide) =>
+        preview
+          .locator(
+            wide
+              ? '[data-breakpoint-preset="lg"]'
+              : '[data-breakpoint-preset="md"]',
+          )
+          .click(),
+      )
+    }
+    session.assertZeroErrors("Studio Menubar")
   } finally {
     await session.close()
   }
