@@ -14,6 +14,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  isNavLinkActivation,
   NavLink,
   NavList,
   NavSection,
@@ -59,7 +60,9 @@ export function NavListDemo() {
         <NavLink
           href="#analytics"
           active={activePath === "#analytics"}
-          onClick={() => setActivePath("#analytics")}
+          onClick={(event) =>
+            isNavLinkActivation(event) && setActivePath("#analytics")
+          }
         >
           Analytics
         </NavLink>
@@ -71,14 +74,18 @@ export function NavListDemo() {
           <NavLink
             href="#react-sdk"
             active={activePath === "#react-sdk"}
-            onClick={() => setActivePath("#react-sdk")}
+            onClick={(event) =>
+              isNavLinkActivation(event) && setActivePath("#react-sdk")
+            }
           >
             React SDK
           </NavLink>
           <NavLink
             href="#cli-tools"
             active={activePath === "#cli-tools"}
-            onClick={() => setActivePath("#cli-tools")}
+            onClick={(event) =>
+              isNavLinkActivation(event) && setActivePath("#cli-tools")
+            }
           >
             CLI Tools
           </NavLink>
@@ -87,7 +94,9 @@ export function NavListDemo() {
       <NavLink
         href="#pricing"
         active={activePath === "#pricing"}
-        onClick={() => setActivePath("#pricing")}
+        onClick={(event) =>
+          isNavLinkActivation(event) && setActivePath("#pricing")
+        }
       >
         Pricing
       </NavLink>
@@ -95,7 +104,9 @@ export function NavListDemo() {
   )
 
   const [sections, setSections] = useState(false)
-  const nav = useNavListSession(overlay, items)
+  const nav = useNavListSession(overlay, items, {
+    entry: sections ? "sections" : "menu",
+  })
   return (
     <section
       aria-label="Nav list interactive demo"
@@ -151,9 +162,7 @@ export function NavListDemo() {
               swipeDirection={overlay.drawerSwipeDirection}
               showSwipeHandle
             >
-              {sections ? (
-                nav.triggers
-              ) : (
+              {nav.triggers ?? (
                 <DrawerTrigger
                   {...overlay.trigger}
                   render={<Button variant="outline" />}
@@ -169,24 +178,20 @@ export function NavListDemo() {
                   </DrawerDescription>
                 </DrawerHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2">
-                  <NavList
-                    mode={mode}
-                    drilldown={drilldown}
-                    onNavigate={overlay.close}
-                  >
-                    {sections ? nav.list.children : items}
-                  </NavList>
+                  <NavList {...nav.list} mode={mode} drilldown={drilldown} />
                 </div>
               </DrawerContent>
             </Drawer>
           }
           md={
-            <NavigationMenu
-              {...nav.native}
-              aria-label="Nav list desktop navigation"
-            >
-              <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
-            </NavigationMenu>
+            nav.native && (
+              <NavigationMenu
+                {...nav.native}
+                aria-label="Nav list desktop navigation"
+              >
+                <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
+              </NavigationMenu>
+            )
           }
         />
 

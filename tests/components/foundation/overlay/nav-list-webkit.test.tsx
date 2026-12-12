@@ -1,5 +1,5 @@
 import { StrictMode, createRef, type Ref } from "react"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
@@ -9,6 +9,7 @@ import { ByInput } from "@/components/ui/by-input"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   Sheet,
+  SheetTrigger,
   SheetContent,
   SheetTitle,
   SheetDescription,
@@ -67,9 +68,17 @@ interface HeaderProps {
   pointer: "fine" | "coarse"
   options?: UseAdaptiveOverlayOptions
   anchor?: Ref<HTMLAnchorElement>
+  menu?: boolean
+  order?: "original" | "changed" | "removed"
 }
 
-function Header({ pointer, options, anchor }: HeaderProps) {
+function Header({
+  pointer,
+  options,
+  anchor,
+  menu,
+  order = "original",
+}: HeaderProps) {
   const overlay = useAdaptiveOverlay(options)
   const nav = useNavListSession(
     overlay,
@@ -83,7 +92,16 @@ function Header({ pointer, options, anchor }: HeaderProps) {
           Analytics
         </NavLink>
         <NavSection value="tools" title="Tools">
-          <NavLink href="#sdk">SDK</NavLink>
+          <div
+            data-adaptive-scroll="tools"
+            style={{ overflow: "auto", height: 90 }}
+          >
+            <div style={{ height: 120 }} />
+            {order !== "original" && <NavLink href="#intro">Intro</NavLink>}
+            {order !== "removed" && <NavLink href="#sdk">SDK</NavLink>}
+            {order === "original" && <NavLink href="#intro">Intro</NavLink>}
+            <div style={{ height: 80 }} />
+          </div>
         </NavSection>
       </NavSection>
       <NavSection value="company" title="Company">
@@ -93,19 +111,24 @@ function Header({ pointer, options, anchor }: HeaderProps) {
         Pricing
       </NavLink>
     </>,
+    { entry: menu ? "menu" : "sections", multiple: true },
   )
   return (
     <ResponsiveProvider inputCapability={pointer}>
       <ByInput
         overlay={overlay}
         fine={
-          <NavigationMenu aria-label="Site" {...nav.native}>
-            <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
-          </NavigationMenu>
+          nav.native && (
+            <NavigationMenu aria-label="Site" {...nav.native}>
+              <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
+            </NavigationMenu>
+          )
         }
         coarse={
           <Sheet {...overlay.root}>
-            {nav.triggers}
+            {nav.triggers ?? (
+              <SheetTrigger {...overlay.trigger}>Menu</SheetTrigger>
+            )}
             <SheetContent {...overlay.content}>
               <SheetTitle>Site</SheetTitle>
               <SheetDescription>Choose a destination</SheetDescription>
@@ -193,4 +216,201 @@ it("keeps the accepted section on an opening veto or a controlled refusal", asyn
   await userEvent.keyboard("{Escape}")
   await expect.element(link("Analytics")).toBeVisible()
   await expect.element(link("About")).not.toBeInTheDocument()
+})
+
+it.each(["menu", "sections"])(
+  "restores the focused leaf across widths and resets a fresh %s opening",
+  async (entry) => {
+    await page.viewport(390, 844)
+    await render(
+      <StrictMode>
+        <NavListDemo />
+      </StrictMode>,
+    )
+    if (entry === "sections") await button("Visible sections").click()
+    else await button("Open menu").click()
+    await button("Products").click()
+    await button("Developer SDKs").click()
+    const sdk = link("React SDK")
+    await expect.element(sdk).toBeVisible()
+    sdk.element().focus()
+    await page.viewport(1200, 800)
+    await expect
+      .element(
+        page.getByRole("navigation", { name: "Nav list desktop navigation" }),
+        { timeout: 2000 },
+      )
+      .toBeVisible()
+    await expect
+      .element(button("Products"))
+      .toHaveAttribute("aria-expanded", "true")
+    await expect.element(sdk, { timeout: 1500 }).toHaveFocus()
+    await expect
+      .element(link("Analytics"))
+      .toHaveAttribute("aria-current", "page")
+    await expect.element(link("Pricing")).toBeVisible()
+    await page.viewport(390, 844)
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    await expect.element(sdk, { timeout: 1500 }).toHaveFocus()
+    await expect
+      .element(button("Developer SDKs"))
+      .toHaveAttribute("aria-expanded", "true")
+    await userEvent.keyboard("{Escape}")
+    const opener = button(entry === "sections" ? "Products" : "Open menu")
+    await expect.element(opener).toHaveFocus()
+    await opener.click()
+    if (entry === "menu") {
+      await expect
+        .element(button("Products"))
+        .toHaveAttribute("aria-expanded", "false")
+      await button("Products").click()
+    }
+    await expect
+      .element(button("Developer SDKs"))
+      .toHaveAttribute("aria-expanded", "false")
+    expect(location.hash).toBe("")
+  },
+)
+
+it("prefers focus across expanded sections, restores regional scroll and falls back when SDK disappears", async () => {
+  const app = (
+    pointer: HeaderProps["pointer"],
+    order: HeaderProps["order"],
+  ) => (
+    <StrictMode>
+      <Header pointer={pointer} menu order={order} />
+    </StrictMode>
+  )
+  const view = await render(app("coarse", "original"))
+  await button("Menu").click()
+  await button("Products").click()
+  await button("Tools").click()
+  await button("Company").click()
+  await expect.element(link("About")).toBeVisible()
+  const sdk = link("SDK")
+  sdk.element().focus()
+  sdk.element().parentElement!.scrollTop = 118
+  await view.rerender(app("fine", "changed"))
+  await expect.element(sdk).toHaveFocus()
+  await expect
+    .element(button("Products"))
+    .toHaveAttribute("aria-expanded", "true")
+  await expect.element(link("Pricing")).toHaveAttribute("aria-current", "page")
+  expect(sdk.element().parentElement!.scrollTop).toBe(118)
+  await view.rerender(app("coarse", "removed"))
+  await expect.element(button("Tools")).toHaveAttribute("aria-expanded", "true")
+  await expect
+    .element(button("Company"))
+    .toHaveAttribute("aria-expanded", "true")
+  await expect.element(button("Tools"), { timeout: 1500 }).toHaveFocus()
+  await expect.element(link("Intro")).toBeVisible()
+  expect(location.hash).toBe("")
+})
+
+it("requests a close at the root and waits for acceptance before leaving a whole menu", async () => {
+  const app = (pointer: HeaderProps["pointer"], open: boolean) => (
+    <Header pointer={pointer} options={{ open }} menu />
+  )
+  const view = await render(app("coarse", true))
+  await view.rerender(app("fine", true))
+  await expect.element(page.getByRole("dialog")).toBeVisible()
+  await button("Products").click()
+  await expect.element(link("Analytics")).toBeVisible()
+  await expect
+    .element(button("Products"))
+    .toHaveAttribute("aria-expanded", "true")
+  await view.rerender(app("fine", false))
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+})
+
+it("hands modified clicks to the browser on both presentations", async () => {
+  const change = vi.fn()
+  const view = await render(
+    <Header pointer="coarse" options={{ onOpenChange: change }} />,
+  )
+  await button("Products").click()
+  for (const pointer of ["coarse", "fine"] as const) {
+    await view.rerender(
+      <Header pointer={pointer} options={{ onOpenChange: change }} />,
+    )
+    const analytics = link("Analytics")
+    await expect.element(analytics).toBeVisible()
+    if (pointer === "coarse") await button("Tools").click()
+    const intro = link("Intro")
+    await expect.element(intro).toBeVisible()
+    change.mockClear()
+    // Consume the browser's default action after React sees a real modified
+    // click. Control+click alone opens the context menu on macOS.
+    const received = vi.fn((event: Event) => event.preventDefault())
+    window.addEventListener("click", received, { once: true })
+    intro.element().dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+      }),
+    )
+    expect(received).toHaveBeenCalledOnce()
+    expect(change).not.toHaveBeenCalled()
+    await expect.element(intro, { timeout: 1000 }).toBeVisible()
+    expect(location.hash).toBe("")
+  }
+})
+
+it("keeps the last deliberately expanded section when focus is outside the tree", async () => {
+  const view = await render(<Header pointer="coarse" menu />)
+  await button("Menu").click()
+  await button("Products").click()
+  await button("Company").click()
+  page.getByRole("dialog").element().focus()
+  await view.rerender(<Header pointer="fine" menu />)
+  await expect.element(link("About")).toBeVisible()
+  await button("Products").click()
+  await expect.element(link("Analytics")).toBeVisible()
+  await view.rerender(<Header pointer="coarse" menu />)
+  await expect
+    .element(button("Products"))
+    .toHaveAttribute("aria-expanded", "true")
+  await expect
+    .element(button("Company"))
+    .toHaveAttribute("aria-expanded", "true")
+})
+
+it("keeps keyboard traversal and both router refs in an inline Nav List", async () => {
+  const element = createRef<HTMLAnchorElement>()
+  const fn = createRef<HTMLAnchorElement>()
+  const navigate = vi.fn()
+  await render(
+    <NavList onNavigate={navigate}>
+      <NavLink
+        render={
+          <a
+            href="#account"
+            ref={element}
+            onClick={(event) => event.preventDefault()}
+          />
+        }
+      >
+        Account
+      </NavLink>
+      <NavLink ref={fn} href="#help" render={(props) => <a {...props} />}>
+        Help
+      </NavLink>
+    </NavList>,
+  )
+  expect(element.current).toBe(link("Account").element())
+  expect(fn.current).toBe(link("Help").element())
+  element.current!.focus()
+  // macOS WebKit's default traversal skips links unless Option is pressed.
+  const tab =
+    navigator.userAgent.includes("Macintosh") &&
+    navigator.userAgent.includes("Version/")
+      ? "{Alt>}{Tab}{/Alt}"
+      : "{Tab}"
+  await userEvent.keyboard("{Enter}" + tab)
+  expect(navigate).not.toHaveBeenCalled()
+  await expect.element(link("Help")).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  expect(navigate).toHaveBeenCalledOnce()
+  expect(location.hash).toBe("#help")
 })
