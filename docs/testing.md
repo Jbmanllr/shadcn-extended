@@ -2,6 +2,8 @@
 
 Canonical test tiers, role gates, CI policy, and visual verification rules for **Systheme** (`shadcn-systheme`). Exact script definitions live in `package.json`.
 
+Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record iPhone Safari, VoiceOver, NVDA and native input results separately from automated browser checks.
+
 ## Verification tiers
 
 - **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` (~1.5 s) before running full `pnpm check:t1` after signature or API edits.
