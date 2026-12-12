@@ -1,3 +1,4 @@
+import type { StudioPresetId } from "../../lib/studio-presets"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
@@ -102,7 +103,7 @@ export type BuilderNavMode = "accordion" | "drilldown" | "nested-drawer"
 export type BuilderActionBarPosition = "bottom" | "top"
 export type BuilderActionBarAnchor = "center" | "start" | "end"
 export type BuilderPresetCategory =
-  "all" | "overlays" | "menus-nav" | "pickers" | "layout"
+  "overlays" | "menus-nav" | "pickers" | "layout"
 export type BuilderContainerCompatibility =
   "recommended" | "compatible" | "switches-content"
 
@@ -191,9 +192,9 @@ export interface BuilderContentMeta {
 }
 
 export interface AdaptiveBuilderPreset {
-  readonly id: string
+  readonly id: StudioPresetId
   readonly label: string
-  readonly category: Exclude<BuilderPresetCategory, "all">
+  readonly category: BuilderPresetCategory
   readonly summary: string
   readonly config: AdaptiveBuilderConfig
 }
@@ -264,11 +265,10 @@ export const ADAPTIVE_BUILDER_PRESET_CATEGORIES: readonly {
   readonly id: BuilderPresetCategory
   readonly label: string
 }[] = Object.freeze([
-  { id: "all", label: "All" },
-  { id: "overlays", label: "Overlays" },
-  { id: "menus-nav", label: "Menus & Nav" },
-  { id: "pickers", label: "Pickers" },
-  { id: "layout", label: "Layout" },
+  { id: "overlays", label: "Edit and confirm" },
+  { id: "menus-nav", label: "Run actions and navigate" },
+  { id: "pickers", label: "Choose a value" },
+  { id: "layout", label: "Compare layouts" },
 ])
 
 type ContainerOptionalKey =

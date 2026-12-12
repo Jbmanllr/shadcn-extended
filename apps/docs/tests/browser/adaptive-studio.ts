@@ -5,7 +5,7 @@ import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
 import { createMonitoredPage, waitForPreviewReady } from "./e2e-helpers"
 
 async function copyExample(page: Page) {
-  await page.getByRole("button", { name: "Copy TSX", exact: true }).click()
+  await page.getByRole("button", { name: "Copy recipe", exact: true }).click()
   const tsx = await page.evaluate(() => navigator.clipboard.readText())
   const bundle = await bundleFixture(
     tsx +
@@ -20,11 +20,14 @@ async function copyExample(page: Page) {
 }
 
 async function pick(page: Page, group: string, name: string) {
+  await page.getByText("Compare all Breakpoints").click()
   await page
+    .getByRole("region", { name: /^Compare / })
     .getByRole("group", { name: group, exact: true })
     .getByRole("combobox")
     .click()
   await page.getByRole("option", { name, exact: true }).click()
+  await page.getByText("Compare all Breakpoints").click()
 }
 
 async function checkSelection(scope: FrameLocator | Page, staged: boolean) {
@@ -81,14 +84,34 @@ async function checkRadio(scope: FrameLocator | Page) {
     .press("Escape")
 }
 
-async function openStudio(browser: Browser, baseUrl: string) {
+async function openStudio(
+  browser: Browser,
+  baseUrl: string,
+  search = "",
+  width = 1540,
+) {
   const session = await createMonitoredPage(browser, {
-    grantClipboard: true,
-    viewport: { width: 1540, height: 1280 },
+    grantClipboard: browser.browserType().name() === "chromium",
+    viewport: { width, height: 844 },
   })
   const { page } = session
   page.setDefaultTimeout(6500)
-  await page.goto(baseUrl + "/playgrounds/adaptive", {
+  if (browser.browserType().name() === "webkit") {
+    // WebKit cannot grant read access to the operating system clipboard.
+    await page.addInitScript(() => {
+      let copy = ""
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            copy = text
+          },
+          readText: async () => copy,
+        },
+        configurable: true,
+      })
+    })
+  }
+  await page.goto(baseUrl + "/playgrounds/adaptive" + search, {
     waitUntil: "networkidle",
     timeout: 25000,
   })
@@ -104,8 +127,9 @@ async function openStudio(browser: Browser, baseUrl: string) {
 export async function checkStudioSelect(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
+    await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
-      .getByRole("button", { name: "Drawer → Popover", exact: true })
+      .getByRole("option", { name: "Drawer → Popover", exact: true })
       .click()
     await pick(page, "Content controls at base", "Select")
     await preview.locator('[data-breakpoint-preset="md"]').click()
@@ -192,8 +216,9 @@ async function checkMenuTarget(
 export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
+    await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
-      .getByRole("button", { name: "MenuList → Menubar", exact: true })
+      .getByRole("option", { name: "Menu List → Menubar", exact: true })
       .click()
     for (const hidden of [false, true]) {
       await pick(
@@ -287,9 +312,6 @@ async function checkForm(
 export async function checkStudioForm(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
-    await page
-      .getByRole("button", { name: "Drawer → Sheet → Dialog", exact: true })
-      .click()
     const example = await copyExample(page)
     await checkForm(example, (tier) =>
       example.setViewportSize({
@@ -337,5 +359,52 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
     session.assertZeroErrors("Studio form")
   } finally {
     await session.close()
+  }
+}
+
+export async function checkStudioEntry(browser: Browser, baseUrl: string) {
+  for (const width of [1440, 390]) {
+    const { session, page, frame } = await openStudio(
+      browser,
+      baseUrl,
+      "?preset=accordion-tabs",
+      width,
+    )
+    try {
+      const recipes = page.getByRole("combobox", { name: /Starting recipe/ })
+      await recipes.waitFor()
+      expect(await recipes.innerText()).toContain("Accordion → Tabs")
+      const section = frame.getByRole(width === 390 ? "button" : "tab", {
+        name: "Overview",
+      })
+      await section.waitFor()
+      await recipes.click()
+      await page
+        .getByRole("option", { name: "Drawer → Sheet → Dialog", exact: true })
+        .click()
+      const edit = frame.getByRole("button", { name: /Edit (project|profile)/ })
+      await edit.waitFor()
+      const bounds = await edit.boundingBox()
+      expect(bounds!.y + bounds!.height).toBeLessThan(844)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width)
+      await edit.click()
+      const field = frame.getByLabel("Project name")
+      await field.fill("Discard this")
+      await page.getByRole("button", { name: "Reset", exact: true }).click()
+      await field.waitFor({ state: "hidden" })
+      await edit.click()
+      expect(await field.inputValue()).toBe("Systheme Studio")
+      await page.goto(baseUrl + "/playgrounds/adaptive?preset=constructor")
+      await page
+        .getByRole("alert")
+        .filter({ hasText: /unavailable/ })
+        .waitFor()
+      await edit.waitFor()
+      session.assertZeroErrors("Studio entry")
+    } finally {
+      await session.close()
+    }
   }
 }

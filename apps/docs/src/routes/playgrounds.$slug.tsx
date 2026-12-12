@@ -1,7 +1,7 @@
 import { cn } from "cn"
 import { ArrowLeftIcon } from "lucide-react"
-import { lazy, Suspense } from "react"
-import { Link, useNavigate, useParams } from "react-router"
+import { lazy, Suspense, useSyncExternalStore } from "react"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -13,6 +13,7 @@ import { ShowcaseShell } from "../components/showcase-shell"
 import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { formatRegistryTarget } from "../lib/cli-command"
+import { defaultStudioPreset, isStudioPresetId } from "../lib/studio-presets"
 import { buildPageMeta } from "../lib/seo/seo"
 import {
   isPlaygroundSlug,
@@ -87,7 +88,16 @@ function PlaygroundLoadingFallback() {
   )
 }
 
+// The prerendered page has no query string. Read the actual link after hydration.
+const subscribe = () => () => {}
+
 export default function PlaygroundSlugPage() {
+  const [params] = useSearchParams()
+  const requested = useSyncExternalStore(
+    subscribe,
+    () => params.get("preset"),
+    () => null,
+  )
   const { slug } = useParams()
   const navigate = useNavigate()
 
@@ -100,28 +110,28 @@ export default function PlaygroundSlugPage() {
   }
 
   if (slug === "adaptive") {
+    const preset =
+      requested !== null && isStudioPresetId(requested)
+        ? requested
+        : defaultStudioPreset
     return (
       <ShowcaseShell activeNav="playgrounds">
         <Suspense fallback={<PlaygroundLoadingFallback />}>
           <AdaptiveBuilderPlayground
+            key={requested}
+            initialPresetId={preset}
+            unavailablePreset={requested !== null && requested !== preset}
             formatRegistryTarget={formatRegistryTarget}
             onBackToShowcase={handleBackToPlaygrounds}
             backLabel="Back to Playgrounds"
             asMain={false}
-            renderPreview={({
-              config,
-              code,
-              codeBlock,
-              onActiveBreakpointChange,
-            }) => (
+            renderPreview={({ config, onActiveBreakpointChange }) => (
               <ComponentPreview
                 name="adaptive-builder"
                 title="Adaptive Composer Live Preview"
-                code={code}
-                codeBlock={codeBlock}
+                className="my-0"
                 heightTier="lg"
                 eager
-                showCodePeek
                 customPayload={config}
                 onTelemetryChange={(telemetry) => {
                   onActiveBreakpointChange(telemetry.breakpoint)

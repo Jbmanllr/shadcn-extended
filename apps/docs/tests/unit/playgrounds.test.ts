@@ -41,6 +41,7 @@ import {
   ContentSettingsPopover,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-settings-popover"
 import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
+import { studioPresetNames } from "../../src/lib/studio-presets"
 import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
 import {
   PLAYGROUND_CATALOG,
@@ -430,10 +431,26 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
 })
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 21 presets) and contextual container grouping", () => {
+  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 22 presets) and contextual container grouping", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(21)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(22)
+    expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
+      Object.keys(studioPresetNames).sort(),
+    )
+    const time = ADAPTIVE_BUILDER_PRESETS.find(
+      (preset) => preset.id === "time-picker",
+    )!
+    expect(resolveBuilderCascade(time.config).base.effectivePair).toMatchObject(
+      {
+        container: { id: "drawer", staged: true },
+        content: { id: "time-picker" },
+      },
+    )
+    expect(resolveBuilderCascade(time.config).md.effectivePair).toMatchObject({
+      container: { id: "popover", staged: false },
+      content: { id: "time-picker" },
+    })
 
     const grouped = getGroupedContainersForContent("faceted-filter")
     const totalGrouped =
@@ -1179,7 +1196,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(html).toContain("Sync overlay")
     expect(html).toContain('role="switch"')
     expect(html).toContain('id="studio-sync-overlay"')
-    expect(html).toContain("Generated runtime TSX")
+    expect(html).toContain("View code")
+    expect(html).not.toContain('data-testid="adaptive-builder-code-output"')
     expect(html).toContain('data-testid="adaptive-builder-live-output"')
     expect(html).not.toContain("<main")
     expect(html).not.toContain("<header")
@@ -1273,7 +1291,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all 21 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders all 22 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
