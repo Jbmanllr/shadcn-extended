@@ -208,7 +208,6 @@ export interface BuilderContainerMeta {
   readonly supportsActionBarLayout: boolean
   readonly supportsStaged: boolean
   readonly canonicalContent: BuilderContentId
-  readonly installPackages: readonly string[]
 }
 
 export interface BuilderContentMeta {
@@ -230,7 +229,6 @@ export interface BuilderContentMeta {
   ]
   readonly compatibleContainers: readonly BuilderContainerId[]
   readonly defaultDesktopContainer: BuilderContainerId
-  readonly installPackages: readonly string[]
 }
 
 export interface AdaptiveBuilderPreset {
@@ -324,7 +322,6 @@ type ContainerOptionalKey =
   | "supportsFooterClose"
   | "supportsActionBarLayout"
   | "supportsStaged"
-  | "installPackages"
 
 type ContainerSpec = Omit<BuilderContainerMeta, "id" | ContainerOptionalKey> &
   Partial<Pick<BuilderContainerMeta, ContainerOptionalKey>>
@@ -349,7 +346,6 @@ function buildContainerCatalog(
       supportsFooterClose: false,
       supportsActionBarLayout: false,
       supportsStaged: false,
-      installPackages: [],
       ...spec,
       id,
       shortLabel: spec.shortLabel ?? spec.label,
@@ -383,7 +379,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     ...DRAWER_SHARED,
     label: "Drawer",
     description: "Swipeable stock Drawer anchored to any Edge Direction.",
-    installPackages: ["drawer", "button"],
   },
   "drawer-keyboard-shell": {
     ...DRAWER_SHARED,
@@ -391,7 +386,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     shortLabel: "Drawer (KB)",
     description: "Virtual-keyboard safe Drawer wrapping DrawerKeyboardShell.",
     canonicalContent: "command-panel",
-    installPackages: ["drawer", "@systheme/drawer-keyboard-shell", "button"],
   },
   sheet: {
     ...OVERLAY_BASE,
@@ -403,7 +397,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     defaultShowCloseButton: true,
     supportsFooterClose: true,
     supportsStaged: true,
-    installPackages: ["sheet", "button"],
   },
   dialog: {
     ...OVERLAY_BASE,
@@ -413,7 +406,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     defaultShowCloseButton: true,
     supportsFooterClose: true,
     supportsStaged: true,
-    installPackages: ["dialog", "button"],
   },
   popover: {
     ...OVERLAY_BASE,
@@ -425,7 +417,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     supportsAlign: true,
     supportsFooterClose: true,
     supportsStaged: true,
-    installPackages: ["popover", "button"],
   },
   "hover-card": {
     ...OVERLAY_BASE,
@@ -434,7 +425,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     supportsEdge: true,
     defaultEdge: "bottom",
     supportsAlign: true,
-    installPackages: ["hover-card", "button"],
   },
   "alert-drawer": {
     label: "AlertDrawer",
@@ -445,7 +435,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     supportsEdge: true,
     defaultEdge: "bottom",
     canonicalContent: "alert-confirm",
-    installPackages: ["@systheme/alert-drawer", "button"],
   },
   "alert-dialog": {
     label: "AlertDialog",
@@ -454,7 +443,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     isOverlay: true,
     usesOverlayHook: true,
     canonicalContent: "alert-confirm",
-    installPackages: ["alert-dialog", "button"],
   },
   "dropdown-menu": {
     label: "DropdownMenu",
@@ -464,7 +452,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     isOverlay: true,
     usesOverlayHook: true,
     canonicalContent: "menu-list",
-    installPackages: ["dropdown-menu", "button"],
   },
   "context-menu": {
     label: "ContextMenu",
@@ -472,14 +459,12 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     description: "Right-click stock ContextMenu sharing MenuList items.",
     isOverlay: true,
     canonicalContent: "menu-list",
-    installPackages: ["context-menu"],
   },
   menubar: {
     label: "Menubar",
     category: "specialized",
     description: "Desktop Menubar (File, Edit, View) sharing MenuList items.",
     canonicalContent: "menu-list",
-    installPackages: ["menubar"],
   },
   "navigation-menu": {
     label: "NavigationMenu",
@@ -487,7 +472,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     category: "specialized",
     description: "Stock NavigationMenu sharing NavSection & NavLink items.",
     canonicalContent: "nav-list",
-    installPackages: ["navigation-menu"],
   },
   "action-bar": {
     label: "ActionBar",
@@ -495,7 +479,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     description: "Floating selection toolbar with top/bottom & anchor layout.",
     supportsActionBarLayout: true,
     canonicalContent: "bulk-actions",
-    installPackages: ["@systheme/action-bar", "button"],
   },
   inline: {
     label: "Inline",
@@ -524,7 +507,6 @@ type ContentOptionalKey =
   | "supportsNavMode"
   | "supportsScrollProgressEdge"
   | "supportsBreadcrumbMaxItems"
-  | "installPackages"
 
 type ContentSpec = Omit<BuilderContentMeta, "id" | ContentOptionalKey> &
   Partial<Pick<BuilderContentMeta, ContentOptionalKey>>
@@ -547,7 +529,6 @@ function buildContentCatalog(
       supportsNavMode: false,
       supportsScrollProgressEdge: false,
       supportsBreadcrumbMaxItems: false,
-      installPackages: [],
       ...spec,
       id,
       shortLabel: spec.shortLabel ?? spec.label,
@@ -611,10 +592,9 @@ const SECTION_COMPATIBLE: readonly BuilderContainerId[] = [
 const CONTENT_REGISTRY = buildContentCatalog({
   form: {
     label: "Profile Form",
-    installPackages: ["input", "label"],
     shortLabel: "Form",
     category: "flows",
-    description: "Editable Name & Role form preserving state across swaps.",
+    description: "Update the project name and your role.",
     recommendedContainers: FLOW_RECOMMENDED,
     compatibleContainers: GENERAL_WITH_HOVER,
     defaultDesktopContainer: "dialog",
@@ -627,7 +607,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     recommendedContainers: FLOW_RECOMMENDED,
     compatibleContainers: GENERAL_COMPATIBLE,
     defaultDesktopContainer: "dialog",
-    installPackages: ["@systheme/drilldown"],
   },
   "command-panel": {
     label: "CommandPanel",
@@ -642,7 +621,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     ],
     compatibleContainers: GENERAL_COMPATIBLE,
     defaultDesktopContainer: "dialog",
-    installPackages: ["@systheme/command-panel"],
   },
   "alert-confirm": {
     label: "Destructive Confirmation",
@@ -663,7 +641,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     shortLabel: "FacetFilter",
     description: "Multi-select FacetedFilter: native Popover or inline panel.",
     supportsNativePopup: true,
-    installPackages: ["@systheme/faceted-filter"],
   },
   combobox: {
     ...PICKER_BASE,
@@ -677,35 +654,30 @@ const CONTENT_REGISTRY = buildContentCatalog({
       "sheet",
       "dialog",
     ],
-    installPackages: ["combobox"],
   },
   select: {
     ...PICKER_BASE,
     label: "Select",
     description: "Single-choice Select sharing framework state with Combobox.",
     supportsNativePopup: true,
-    installPackages: ["select"],
   },
   calendar: {
     ...PICKER_BASE,
     label: "Calendar (Single Date)",
     shortLabel: "Calendar",
     description: "Stock Calendar single-date picker with optional staging.",
-    installPackages: ["calendar"],
   },
   "calendar-range": {
     ...PICKER_BASE,
     label: "Calendar (Date Range)",
     shortLabel: "Date Range",
     description: "Stock Calendar date-range picker with optional staging.",
-    installPackages: ["calendar"],
   },
   "time-picker": {
     ...PICKER_BASE,
     label: "TimePicker",
     description: "TimePicker: native Popover columns or TimePickerPanel.",
     supportsNativePopup: true,
-    installPackages: ["@systheme/time-picker"],
   },
   "time-range-picker": {
     ...PICKER_BASE,
@@ -713,7 +685,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     shortLabel: "TimeRange",
     description: "TimeRangePicker with paired bounds & duration badge.",
     supportsNativePopup: true,
-    installPackages: ["@systheme/time-range-picker"],
   },
   "date-time-picker": {
     ...PICKER_BASE,
@@ -721,7 +692,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     shortLabel: "DateTime",
     description: "DateTimePicker pairing Calendar and TimeColumns.",
     supportsNativePopup: true,
-    installPackages: ["@systheme/date-time-picker"],
   },
   "menu-list": {
     label: "MenuList",
@@ -741,7 +711,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
       ...GENERAL_WITH_HOVER,
     ],
     defaultDesktopContainer: "dropdown-menu",
-    installPackages: ["@systheme/menu-list"],
   },
   "nav-list": {
     label: "NavList",
@@ -751,7 +720,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     recommendedContainers: ["drawer", "sheet", "navigation-menu"],
     compatibleContainers: ["navigation-menu", ...GENERAL_WITH_HOVER],
     defaultDesktopContainer: "navigation-menu",
-    installPackages: ["@systheme/nav-list"],
   },
   breadcrumb: {
     label: "Breadcrumb Trail",
@@ -762,7 +730,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     recommendedContainers: ["drawer", "dropdown-menu", "inline"],
     compatibleContainers: ["dropdown-menu", ...GENERAL_COMPATIBLE],
     defaultDesktopContainer: "dropdown-menu",
-    installPackages: ["breadcrumb", "@systheme/use-breadcrumb-collapse"],
   },
   "bulk-actions": {
     label: "Bulk Actions",
@@ -771,7 +738,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     recommendedContainers: ["drawer", "action-bar"],
     compatibleContainers: ["action-bar", ...GENERAL_COMPATIBLE],
     defaultDesktopContainer: "action-bar",
-    installPackages: ["checkbox", "label"],
   },
   accordion: {
     ...INLINE_FIRST,
@@ -779,7 +745,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Stock Accordion synced via useAdaptiveSelection().",
     compatibleContainers: SECTION_COMPATIBLE,
-    installPackages: ["accordion", "button"],
   },
   tabs: {
     ...INLINE_FIRST,
@@ -788,7 +753,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     description: "Stock Tabs with orientation synced via selection hook.",
     supportsTabsOrientation: true,
     compatibleContainers: SECTION_COMPATIBLE,
-    installPackages: ["tabs", "button"],
   },
   "card-list": {
     ...INLINE_FIRST,
@@ -797,7 +761,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Stacked summary cards sharing selected project state.",
     compatibleContainers: [...SECTION_COMPATIBLE, "hover-card"],
-    installPackages: ["card", "badge", "button"],
   },
   "data-table": {
     ...INLINE_FIRST,
@@ -806,7 +769,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Dense tabular grid sharing selected project state.",
     compatibleContainers: ["inline", "dialog", "sheet", "none"],
-    installPackages: ["table", "badge", "button"],
   },
   "split-workbench": {
     ...INLINE_FIRST,
@@ -815,7 +777,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "sections",
     description: "Two-pane master/detail layout sharing selected project.",
     compatibleContainers: ["inline", "dialog", "none"],
-    installPackages: ["card", "badge", "button"],
   },
   navbar: {
     ...INLINE_FIRST,
@@ -823,7 +784,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     category: "chrome",
     description: "Scroll-reactive sticky/floating Navbar preview.",
     compatibleContainers: ["inline", "none"],
-    installPackages: ["@systheme/navbar", "badge", "button"],
   },
   "scroll-progress": {
     ...INLINE_FIRST,
@@ -833,7 +793,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
     description: "Synchronized scroll progress bar, ring, and chapters.",
     supportsScrollProgressEdge: true,
     compatibleContainers: ["inline", "none"],
-    installPackages: ["@systheme/scroll-progress"],
   },
   "by-input": {
     ...INLINE_FIRST,
@@ -849,7 +808,6 @@ const CONTENT_REGISTRY = buildContentCatalog({
       "popover",
       "none",
     ],
-    installPackages: ["@systheme/by-input", "badge", "button", "kbd"],
   },
 })
 

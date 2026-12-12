@@ -1,3 +1,4 @@
+import { CATALOG_ITEMS_BY_NAME } from "../../.generated/catalog"
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
@@ -155,6 +156,32 @@ class ImportCollector {
       this.mods.set(spec, set)
     }
     for (const s of syms) if (s.length > 0) set.add(s)
+  }
+
+  installCommand(
+    formatRegistryTarget: (name: string) => string,
+    visibleTiers: number,
+  ): string {
+    const names = new Set<string>()
+    const included = new Set<string>()
+    for (const specifier of this.mods.keys()) {
+      if (!specifier.startsWith("@/")) continue
+      const name = specifier.slice(specifier.lastIndexOf("/") + 1)
+      names.add(name)
+      const entry = CATALOG_ITEMS_BY_NAME[name]
+      if (!entry) continue
+      for (const dependency of entry.internalDependencies)
+        included.add(dependency)
+      for (const dependency of entry.hostDependencies) included.add(dependency)
+    }
+    if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
+      names.add("adaptive-overlay-css")
+    const targets = [...names]
+      .filter((name) => !included.has(name))
+      .map((name) =>
+        CATALOG_ITEMS_BY_NAME[name] ? formatRegistryTarget(name) : name,
+      )
+    return `pnpm dlx shadcn@latest add ${targets.join(" ")}`
   }
 
   format(): string[] {
@@ -1509,15 +1536,21 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
   const [savedCount, setSavedCount] = useState(0)
   const projectForm = (
-    <form id={formId} data-adaptive-scroll="project" className="-mx-1 grid max-h-[50dvh] gap-3 overflow-y-auto px-1 py-2" onSubmit={(event) => {
+    <form id={formId} data-adaptive-scroll="project" className="-mx-1 flex max-h-[50dvh] flex-col gap-3 overflow-y-auto px-1 py-2" onSubmit={(event) => {
       event.preventDefault()
       setSavedCount(count => count + 1)
     }}>
-      <Label htmlFor={formId + "-name"}>Project name</Label>
-      <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
-      <Label htmlFor={formId + "-role"}>Owner role</Label>
-      <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
-      {savedCount > 0 ? <span>Saved ({savedCount})</span> : <Button type="submit" variant="secondary" size="xs">Save draft</Button>}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={formId + "-name"}>Project name</Label>
+        <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={formId + "-role"}>Owner role</Label>
+        <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
+      </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
+      </p>
     </form>
   )`)
   }
@@ -1798,9 +1831,10 @@ const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
   ],
 ]
 
-export function generateAdaptiveRuntimeCode(
+export function generateStudioRecipe(
   config: AdaptiveBuilderConfig,
-): string {
+  formatRegistryTarget: (name: string) => string,
+) {
   const resolved = resolveBuilderCascade(config)
   const transitionTiers = BUILDER_BREAKPOINTS.map((bp) => resolved[bp]).filter(
     (tier) => tier.isTransition,
@@ -1877,7 +1911,7 @@ export function generateAdaptiveRuntimeCode(
     ctx.helpers.has(id) ? [line] : [],
   )
 
-  return [
+  const code = [
     '"use client"',
     "",
     ...imports.format(),
@@ -1890,4 +1924,14 @@ export function generateAdaptiveRuntimeCode(
     "  )",
     "}",
   ].join("\n")
+  const visibleTiers = transitionTiers.filter(
+    (tier) => tier.effectivePair !== null,
+  )
+  return {
+    code,
+    installCommand: imports.installCommand(
+      formatRegistryTarget,
+      visibleTiers.length,
+    ),
+  }
 }

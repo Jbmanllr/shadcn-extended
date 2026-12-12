@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
   checkStudioCascade,
+  checkStudioClipboard,
   checkStudioPhone,
   checkStudioLayouts,
   checkStudioViewport,
@@ -55,6 +56,10 @@ recipeJourneys(() => browser)
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio keeps the example alive behind phone settings and code", async () => {
     await checkStudioPhone(browser, baseUrl)
+  })
+
+  it("Adaptive Studio reports both clipboard outcomes and exposes exact source", async () => {
+    await checkStudioClipboard(browser, baseUrl)
   })
 
   it("Adaptive Studio distinguishes Hidden, inheritance and automatic adjustments", async () => {

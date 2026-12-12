@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
-import { CheckCircle2Icon, LayersIcon } from "lucide-react"
+import { LayersIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -608,23 +608,11 @@ export function StudioFormBody({
         </div>
       ))}
       <BreakpointSwapper ctx={ctx} />
-      <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        <span>
-          {ctx.syncOverlay
-            ? "Synced with useAdaptiveOverlay()"
-            : "Stateless (no overlay hook)"}
-        </span>
-        {ctx.state.savedCount > 0 ? (
-          <span className="inline-flex items-center gap-1 font-medium text-foreground">
-            <CheckCircle2Icon aria-hidden="true" className="size-3.5" />
-            Saved ({ctx.state.savedCount})
-          </span>
-        ) : (
-          <Button type="submit" size="xs" variant="secondary">
-            Save draft
-          </Button>
-        )}
-      </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {ctx.state.savedCount > 0
+          ? `Saved (${ctx.state.savedCount})`
+          : "Press Enter to save changes."}
+      </p>
     </form>
   )
 }

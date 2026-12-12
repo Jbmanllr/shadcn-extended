@@ -260,42 +260,18 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
 
 async function checkForm(
   scope: FrameLocator | Page,
-  resize: (size: "base" | "md" | "lg") => Promise<void>,
+  resize: (width: number) => Promise<void>,
+  direct: boolean,
 ) {
-  await resize("base")
-  const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
-  await opener.click()
-  const name = scope.getByLabel("Project name", { exact: true })
-  const role = scope.getByLabel("Owner role", { exact: true })
-  expect(await name.inputValue()).toBe("Systheme Studio")
-  expect(await role.inputValue()).toBe("Design Systems Lead")
-  await name.fill("Workspace")
-  await role.fill("Designer")
-  await role.evaluate((field: HTMLInputElement) =>
-    field.setSelectionRange(1, 4, "backward"),
-  )
-  for (const tier of ["md", "lg", "md", "base"] as const) {
-    await resize(tier)
-    const surface = { base: "drawer", md: "sheet", lg: "dialog" }[tier]
-    await scope
-      .locator(`[data-slot="${surface}-content"]`)
-      .getByLabel("Project name")
-      .waitFor()
-    expect(await name.inputValue()).toBe("Workspace")
-    expect(await role.inputValue()).toBe("Designer")
-    await expect
-      .poll(() =>
-        role.evaluate((field: HTMLInputElement) => [
-          field.ownerDocument.activeElement === field,
-          field.selectionStart,
-          field.selectionEnd,
-          field.selectionDirection,
-        ]),
-      )
-      .toEqual([true, 1, 4, "backward"])
-  }
+  const widths = direct ? [1150, 390, 1150] : [390, 800, 1150, 800, 390]
+  await resize(widths[0]!)
   const body = scope.locator("body")
   await body.evaluate((el) => {
+    // Reset replaces the example but intentionally keeps the iframe document.
+    if (el.dataset.submissions !== undefined) {
+      delete el.dataset.submissions
+      return
+    }
     el.addEventListener(
       "submit",
       (event) => {
@@ -308,29 +284,59 @@ async function checkForm(
       true,
     )
   })
-  await scope.getByRole("button", { name: /^Save( changes)?$/ }).press("Enter")
+  const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
+  await opener.click()
+  const name = scope.getByLabel("Project name", { exact: true })
+  const role = scope.getByLabel("Owner role", { exact: true })
+  expect(await name.inputValue()).toBe("Systheme Studio")
+  expect(await role.inputValue()).toBe("Design Systems Lead")
+  const save = scope.getByRole("button", { name: /^Save/ })
+  expect(await save.count()).toBe(1)
+  await name.fill("Private workspace")
+  await role.fill("Designer")
+  const scroll = await role.evaluate((field: HTMLInputElement, direct) => {
+    field.setSelectionRange(1, 4, "backward")
+    if (direct) field.form!.scrollTop = 18
+    return field.form!.scrollTop
+  }, direct)
+  if (direct) expect(scroll).toBeGreaterThan(0)
+  for (const width of widths.slice(1)) {
+    await resize(width)
+    const surface = width < 640 ? "drawer" : width < 1024 ? "sheet" : "dialog"
+    await scope
+      .locator(`[data-slot="${surface}-content"]`)
+      .getByLabel("Project name")
+      .waitFor()
+    expect(await name.inputValue()).toBe("Private workspace")
+    expect(await role.inputValue()).toBe("Designer")
+    await expect
+      .poll(() =>
+        role.evaluate((field: HTMLInputElement) => [
+          field.ownerDocument.activeElement === field,
+          field.selectionStart,
+          field.selectionEnd,
+          field.selectionDirection,
+          field.form!.scrollTop,
+        ]),
+      )
+      .toEqual([true, 1, 4, "backward", scroll])
+    expect(await body.getAttribute("data-submissions")).toBeNull()
+  }
+  if (direct) await role.press("Enter")
+  else await save.click()
   await scope.getByText("Saved (1)", { exact: true }).waitFor()
   expect(
     await body.evaluate((el) => JSON.parse(el.dataset.submissions ?? "[]")),
-  ).toEqual([{ projectName: "Workspace", projectRole: "Designer" }])
+  ).toEqual([{ projectName: "Private workspace", projectRole: "Designer" }])
   await role.press("Escape")
   await opener.click()
-  expect(await name.inputValue()).toBe("Workspace")
+  expect(await name.inputValue()).toBe("Private workspace")
   expect(await role.inputValue()).toBe("Designer")
 }
 
 export async function checkStudioForm(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
-    const example = await copyExample(page)
-    await checkForm(example, (tier) =>
-      example.setViewportSize({
-        width: { base: 375, md: 800, lg: 1100 }[tier],
-        height: 844,
-      }),
-    )
-    // The isolated TSX starts without styles. Exercise the actual stock
-    // geometry and pointer hit targets with the preview's compiled utilities.
     const styles = await frame.locator("body").evaluate((body) =>
       Array.from(body.ownerDocument.styleSheets)
         .filter(
@@ -339,33 +345,51 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
         .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
         .join("\n"),
     )
-    await example.addStyleTag({ content: styles })
-    await example.setViewportSize({ width: 390, height: 320 })
-    const save = example.getByRole("button", { name: "Save changes" })
-    await expect
-      .poll(() =>
-        save.evaluate((button) => {
-          const { bottom, top } = button.getBoundingClientRect()
-          return top >= 0 && bottom <= window.innerHeight
-        }),
-      )
-      .toBe(true)
-    await save.click()
-    await example.getByText("Saved (2)", { exact: true }).waitFor()
-    await example.close()
-    await page.bringToFront()
+    const input = preview.getByRole("spinbutton")
     const telemetry = preview.locator('[data-slot="preview-telemetry"]')
-    await checkForm(frame, async (tier) => {
-      await preview.locator(`[data-breakpoint-preset="${tier}"]`).click()
-      const surface = { base: "Drawer", md: "Sheet", lg: "Dialog" }[tier]
-      await expect.poll(() => telemetry.innerText()).toContain(surface)
-    })
-    await preview.locator('[data-breakpoint-preset="sm"]').click()
-    await frame
-      .locator('[data-slot="sheet-content"]')
-      .getByLabel("Project name")
-      .waitFor()
-    await expect.poll(() => telemetry.innerText()).toContain("Sheet")
+    for (const direct of [false, true]) {
+      const height = direct ? 320 : 600
+      if (direct) {
+        await page.getByRole("button", { name: "Reset", exact: true }).click()
+        await frame.getByLabel("Owner role").waitFor({ state: "hidden" })
+        await preview
+          .locator("iframe")
+          .evaluate((el) => (el.style.height = "320px"))
+      }
+      await checkForm(
+        frame,
+        async (width) => {
+          await input.fill(String(width))
+          await expect
+            .poll(() => telemetry.innerText())
+            .toContain(`${width} px`)
+        },
+        direct,
+      )
+      const example = await copyExample(page)
+      await example.addStyleTag({ content: styles })
+      await checkForm(
+        example,
+        (width) => example.setViewportSize({ width, height }),
+        direct,
+      )
+      if (direct) {
+        await example.setViewportSize({ width: 390, height: 320 })
+        const save = example.getByRole("button", { name: "Save changes" })
+        await expect
+          .poll(() =>
+            save.evaluate((button) => {
+              const { bottom, top } = button.getBoundingClientRect()
+              return top >= 0 && bottom <= window.innerHeight
+            }),
+          )
+          .toBe(true)
+        await save.click()
+        await example.getByText("Saved (2)", { exact: true }).waitFor()
+      }
+      await example.close()
+      await page.bringToFront()
+    }
     session.assertZeroErrors("Studio form")
   } finally {
     await session.close()
@@ -724,6 +748,57 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390)
     session.assertZeroErrors("Phone inspector")
+  } finally {
+    await session.close()
+  }
+}
+
+export async function checkStudioClipboard(browser: Browser, baseUrl: string) {
+  const { session, page } = await openStudio(browser, baseUrl)
+  try {
+    await page.getByRole("button", { name: "View code" }).click()
+    const dialog = page.getByRole("dialog")
+    const command = dialog.getByRole("button", { name: "Copy command" })
+    const recipe = dialog.getByRole("button", { name: "Copy recipe" })
+    const source = dialog.getByTestId("adaptive-builder-code-output")
+    await command.click()
+    await dialog.getByText("Copied command", { exact: true }).waitFor()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      await dialog.getByTestId("adaptive-builder-install-cmd").textContent(),
+    )
+    await recipe.click()
+    await dialog.getByText("Copied recipe", { exact: true }).waitFor()
+    const expected = await page.evaluate(() => navigator.clipboard.readText())
+    expect(await source.textContent()).toBe(expected)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            throw new Error("Permission denied")
+          },
+        },
+      })
+      document.execCommand = () => false
+    })
+    await command.click()
+    await dialog
+      .getByRole("alert")
+      .filter({ hasText: /command/i })
+      .waitFor()
+    await recipe.click()
+    await dialog
+      .getByRole("alert")
+      .filter({ hasText: /recipe/i })
+      .waitFor()
+    expect(await source.textContent()).toBe(expected)
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+    await page.getByRole("button", { name: "Copy recipe" }).click()
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /View code/ })
+      .waitFor()
+    session.assertZeroErrors("Studio Clipboard")
   } finally {
     await session.close()
   }
