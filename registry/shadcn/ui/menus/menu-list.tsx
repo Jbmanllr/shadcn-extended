@@ -1045,7 +1045,10 @@ export function MenuSub({
     onOpenChange?.(next, details)
     if (!path || details.isCanceled || openProp !== undefined) return
     if (next && !expanded) path.push(subId)
-    if (!next && expanded) path.popTo(path.stack.indexOf(subId) - 1)
+    // Base UI broadcasts an item press to every open popup. Only the root
+    // knows whether it closed, so its close observer owns that reset.
+    if (!next && expanded && details.reason !== "item-press")
+      path.popTo(path.stack.indexOf(subId) - 1)
   }
   const [capturedLabel, setCapturedLabel] = useState<string | null>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
