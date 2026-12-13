@@ -24,7 +24,7 @@ In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its nat
 
 ### Avoid when
 
-- **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary and produces zero client layout shift on mobile.
+- **Pure CSS (`md:hidden` / `@container`) is enough:** For lightweight, passive visual chrome where hiding a few inert DOM nodes causes no form-name, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). CSS media queries apply without a client boundary or a branch change after hydration.
 - **You need a live overlay Surface Swap without `useAdaptiveOverlay()`:** Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` on unmodified stock `Dialog`/`Drawer`/`Sheet`/`Popover`/`AlertDialog`/`HoverCard` (or polymorphic `MenuList`/`NavList`), and add `useStagedValue()` when overlays need explicit Apply/Cancel draft staging.
 - **You only want to branch by pointer modality:** Use `ByInput` instead so your bundle carries zero **Breakpoint** engine code.
 
@@ -130,7 +130,7 @@ Key patterns for Case 2 stock overlays:
 - **`AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` after handling the confirmation.
 - **Forms & state placement:** render `<form>` inside `*Content` (inside the portal) and keep form state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard user input.
 - **Focus and scroll:** give equivalent controls the same unique `name` or `id`. Set `data-adaptive-focus="owner"` on both controls when names differ or a radio group shares a name. Give matching scroll containers the same `data-adaptive-scroll="profile"`. On a Surface Swap, the controller restores the selection and direction on supported fields, clamps the scroll position and reveals the focused control. Hidden, disabled or absent controls leave focus to the arriving primitive.
-- **Opt-in overlay CSS (`adaptive-overlay-css`):** Because `Adaptive` and `useAdaptiveOverlay` live in the style-agnostic core layer (`0 B` CSS), composing stock `Dialog` or `Sheet` across **Breakpoints** (or non-modal `Dialog`/`Sheet` overlays) **without** `DrawerKeyboardShell` requires installing `adaptive-overlay-css` (`0 B` JS, `0 B` `Drawer`) for `[data-adaptive-swapped]` anti-flash suppression, non-modal backdrop hiding, coarse `44×44 px` close targets, and reduced-motion `Dialog` overlay parity. Projects that install `DrawerKeyboardShell` (or `AlertDrawer`) receive `adaptive-overlay-css` transitively. See [Base UI Styling](/docs/guides/styling).
+- Install the optional **overlay CSS** (`adaptive-overlay-css`) for stock Dialog and Sheet compositions. It limits deferred panels to the viewport, suppresses enter animations after a **Surface Swap** and handles non-modal backdrops, coarse-pointer close targets and reduced motion. Projects that install `DrawerKeyboardShell` or `AlertDrawer` receive it automatically. See [Base UI Styling](/docs/guides/styling).
 - **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
 
 <InstallTabs name="adaptive-overlay-css" />
@@ -195,10 +195,24 @@ export function ProfileEditor({ available }: { available: boolean }) {
 
 ### Use the controller’s Surface for an overflow panel
 
-When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `Adaptive.Surface` in the list’s `overflow` callback. Set the policy once on the controller, for example `responsive: { base: "drawer", md: "dropdown" }`. Pass the same controller as `overlay` to both the list and `Adaptive.Surface`.
+When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `Adaptive.Surface` in the list’s `overflow` callback. Set the policy once on the controller, for example `useAdaptiveOverlay({ nativeSurface: "dropdown", responsive: "md" })`. Pass the same controller as `overlay` to both the list and `Adaptive.Surface`.
 
 ```tsx
-<Adaptive.Surface overlay={overlay} drawer={drawer} fallback={dropdown} />
+"use client"
+
+import type { ReactElement } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
+import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
+
+export function overflowPanel(
+  overlay: UseAdaptiveOverlayResult<"dropdown">,
+  drawer: ReactElement,
+  dropdown: ReactElement,
+) {
+  return (
+    <Adaptive.Surface overlay={overlay} drawer={drawer} fallback={dropdown} />
+  )
+}
 ```
 
 Both panels must be React elements. `Adaptive.Surface` renders `drawer` when `overlay.surface` is `"drawer"` and `fallback` otherwise. The controller handles focus transfer before the old panel leaves. Moving links in or out of overflow adds no Breakpoint subscriptions. See the [complete Breadcrumb example](/recipes/browse-ancestors) for the trigger, panel and link bindings.
@@ -265,11 +279,16 @@ export function AccountSections() {
 - **Zero wrapper DOM elements:** `Adaptive` returns the resolved `ReactNode` directly and forbids `children` and `ssr="css"` at compile time.
 
 ```tsx
-// Renders MobileBanner on base/sm, then hides cleanly from md upward
-<Adaptive base={<MobileBanner />} md={null} />
+import { Adaptive } from "@/components/ui/adaptive"
 
-// Renders nothing below md, then mounts DesktopSidebar at md+
-<Adaptive md={<DesktopSidebar />} />
+export function OrderHelp() {
+  return (
+    <>
+      <Adaptive base={<p>Tap an order for details</p>} md={null} />
+      <Adaptive md={<aside>Choose an order from the table</aside>} />
+    </>
+  )
+}
 ```
 
 ## Examples
@@ -279,10 +298,16 @@ export function AccountSections() {
 When a Drawer moves from the bottom to the right, keep one Drawer and pass the resolved direction to `swipeDirection`. Studio generates this pattern for consecutive breakpoints that only change presentation props. Use `Adaptive` when switching from the Drawer to a Dialog.
 
 ```tsx
-const swipeDirection = useBreakpointValue<"down" | "right">({
-  base: "down",
-  sm: "right",
-})
+"use client"
+
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+
+export function useDrawerDirection() {
+  return useBreakpointValue<"down" | "right">({
+    base: "down",
+    sm: "right",
+  })
+}
 ```
 
 Use the companion `useBreakpointValue(map)` hook (exported by `@/hooks/use-responsive-surface`) when you need typed non-JSX values such as grid columns, page sizes, or chart ticks backed by the same shared cascade cache.
@@ -296,6 +321,7 @@ export function ResponsiveGrid() {
   const columns = useBreakpointValue({ base: 1, sm: 2, lg: 4 })
   return (
     <div
+      className="grid"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
     />
   )
@@ -324,9 +350,20 @@ function WorkspaceLayout() {
 
   return (
     <Adaptive<CustomTier>
-      base={<CompactPane density={density} />}
-      xs={<SplitPane density={density} />}
-      wide={<ThreeColumnPane density={density} />}
+      base={<section data-density={density}>Inbox</section>}
+      xs={
+        <section className="grid grid-cols-2" data-density={density}>
+          <div>Inbox</div>
+          <div>Messages</div>
+        </section>
+      }
+      wide={
+        <section className="grid grid-cols-3" data-density={density}>
+          <div>Inbox</div>
+          <div>Messages</div>
+          <div>Details</div>
+        </section>
+      }
     />
   )
 }
@@ -355,12 +392,26 @@ import { ByInput } from "@/components/ui/by-input"
 export function TwoAxisWorkspace() {
   return (
     <Adaptive
-      base={<CompactMobileList />}
+      base={<a href="/orders">Orders</a>}
       md={
-        <ByInput
-          fine={<DesktopTableWithHoverActions />}
-          coarse={<TabletTableWithTouchButtons />}
-        />
+        <nav aria-label="Orders">
+          <a href="/orders">All orders</a>
+          <ByInput
+            fine={
+              <a className="px-2 hover:underline" href="/orders/new">
+                New
+              </a>
+            }
+            coarse={
+              <a
+                className="inline-flex min-h-11 items-center px-4"
+                href="/orders/new"
+              >
+                New order
+              </a>
+            }
+          />
+        </nav>
       }
     />
   )
@@ -369,45 +420,12 @@ export function TwoAxisWorkspace() {
 
 ## Next.js App Router & SSR Guidance
 
-`Adaptive` uses React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with a deterministic SSR snapshot derived from `ssrBreakpoint` (defaults to `"md"`, overridable via `ResponsiveProvider` or `lib/responsive-config.ts`). During hydration, React matches the server HTML verbatim (`0` hydration mismatch warnings) before switching to the live viewport if needed.
+`Adaptive` uses React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with a deterministic SSR snapshot derived from `ssrBreakpoint` (defaults to `"md"`, overridable via `ResponsiveProvider` or `lib/responsive-config.ts`). The initial client render uses the same Breakpoint as the server. After hydration, the active branch can change to match the live viewport.
 
 ### Sharing One Server Component Across Branches
 
-When passing the same Server Component subtree into multiple `Adaptive` branches from a React Server Component, **hoist the JSX element into a shared variable**. React 19 Flight deduplicates shared element object identity via a path back-reference (`1×` server execution, `1×` Flight payload bytes), whereas duplicating the JSX expression executes and serializes it twice.
+Create the Server Component element once, then pass the same variable to each branch. See the [Server Component example](/docs/guides/installation#2-share-one-server-component-across-adaptive-branches) for a shared order summary.
 
-```tsx
-// Good: 1x server execution, 1x Flight payload (React 19 back-reference)
-export default function OrderPage({ id }: { id: string }) {
-  const details = <ServerOrderDetails orderId={id} />
-
-  return (
-    <Adaptive
-      base={<MobileCardFrame>{details}</MobileCardFrame>}
-      md={<DesktopPanelFrame>{details}</DesktopPanelFrame>}
-    />
-  )
-}
-
-// Avoid: 2x server execution, 2x Flight payload bytes
-export default function DuplicatedOrderPage({ id }: { id: string }) {
-  return (
-    <Adaptive
-      base={
-        <MobileCardFrame>
-          <ServerOrderDetails orderId={id} />
-        </MobileCardFrame>
-      }
-      md={
-        <DesktopPanelFrame>
-          <ServerOrderDetails orderId={id} />
-        </DesktopPanelFrame>
-      }
-    />
-  )
-}
-```
-
-- Avoid `React.cloneElement(details, ...)` on shared server elements—cloning creates a new element identity and breaks Flight deduplication.
 - **Distinct Server Components per branch:** Because all branch props passed from a Server Component are evaluated on the server so the client can resize without a network round-trip, wrap shared database/API queries in `React.cache()` (or fetch once in the parent Server Component) when `<MobileCardList />` and `<DesktopDataTable />` read the same data.
 - **Stock `Drawer` client boundary:** Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits `"use client"` while calling `React.createContext`. Never import `@/components/ui/drawer` directly inside a Server Component (`page.tsx` / `layout.tsx`)—place custom `Drawer` compositions inside a `"use client"` file and slot Server Components via `children` or props.
 
@@ -415,7 +433,7 @@ export default function DuplicatedOrderPage({ id }: { id: string }) {
 
 `Adaptive` and `useBreakpointValue` compile a frozen tier-name lookup table inside `responsive-engine`'s shared `createBreakpointConfigCache()` keyed by `(breakpoints, presentTiersKey)`, and reuse cached frozen `buildTransitionQueries` results plus `media-query-store`'s singleton `MediaQueryList` per unique query:
 
-- `N` concurrent `Adaptive` instances with the same active tier keys share one compiled table and one DOM media-query listener on mount.
+- `N` concurrent `Adaptive` instances with the same active tier keys share one compiled table for the same Breakpoint configuration. Each distinct transition query has one shared DOM listener.
 - Parent re-renders with fresh inline JSX branch props incur **`0`** post-mount `compileBreakpointCascade`, `buildTransitionQueries`, `window.matchMedia`, or `useSyncExternalStore` re-subscribe churn.
 
 ## API Reference

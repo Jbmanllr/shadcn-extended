@@ -36,7 +36,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
 - **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
-- **Optional zero-dependency hooks** (install only when needed):
+- **Optional hooks** require no additional npm packages.
 
 <InstallTabs name="use-async-facet-items" />
 
@@ -44,9 +44,9 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 ## Usage
 
-### Standalone Inline (0 B Overlay)
+### Inline panel
 
-Render `<FacetedFilterInline>` directly inside a sidebar or card with `0 B` overlay or breakpoint code (or use `<FacetedFilter>` for a static desktop-only `Popover`).
+Render `<FacetedFilterInline>` directly inside a sidebar or card. Use `<FacetedFilter>` for a Popover at any width.
 
 ```tsx
 "use client"
@@ -92,7 +92,7 @@ export function InlineStatusFilter() {
 }
 ```
 
-### Responsive composition with `<Adaptive>`, `useStagedValue`, & `<Drilldown>`
+### Share a draft across Drawer and Popover
 
 Inside a Drawer or Sheet, the search field and choices are 44 px tall. The surface supplies the outer frame. Give the panel a flexible body so the list can scroll while Clear and the surface actions stay in reach.
 
@@ -802,7 +802,7 @@ export function TanStackQueryFacetFilter({
 
 ### Large Lists (1,000–50,000+ Options) — `useVirtualFacetList` vs `@tanstack/react-virtual`
 
-Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`. Pass a taller `itemHeight` (such as `44`) when composing `<FacetedFilterInline>` inside a touch `Drawer` or `Sheet` via `<Adaptive>`.
+Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`. For taller touch targets inside a Drawer or Sheet, pass `itemHeight={44}` to the example body. It forwards that estimate to `useVirtualFacetList` as `estimateItemHeight`.
 
 #### Option A: Zero-Dependency `useVirtualFacetList` (Flat & Grouped)
 

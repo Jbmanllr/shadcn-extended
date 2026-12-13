@@ -1,6 +1,6 @@
 # ADR-0021: Keep Navigation Overflow independent of its Surface
 
-**Accepted on 2026-12-12.** This decision sets the design for [Navigation Overflow](../../GLOSSARY.md). The extension has yet to ship.
+**Accepted on 2026-12-12.** [NavigationMenuOverflowList](../components/navigation-menu-overflow-list.mdx) and [BreadcrumbOverflowList](../components/breadcrumb-overflow-list.mdx) now implement the extensions described as planned in [ADR-0022](0022-shared-path-cost-contracts.md). They share the [Core measurement module](../../registry/core/lib/navigation/overflow-measurement.ts). The [quality register](../testing.md#quality-register) records OV1–OV6 for both lists.
 
 A logo, search field or account control can shrink the space available to navigation without changing the viewport. The width allocated to the bar determines which entries fit. A Breakpoint can independently determine which Surface opens when someone activates the overflow trigger.
 
@@ -16,15 +16,15 @@ Each interactive entry has one location at a time. Mounting a hidden second tree
 
 ## An independent default
 
-The extension provides a `DropdownMenu` by default, with a submenu for each top-level section and labelled groups for deeper sections. Its standalone installation and bundle must exclude Drawer, Drilldown and Adaptive, even with sections. This requires separating the common navigation entries from the mobile presentation currently included in `nav-list`.
+The default `DropdownMenu` has a submenu for each top-level section and labelled groups for deeper sections. The standalone installation and [bundle](../../tests/unit/registry/menu-treeshaking.test.ts) exclude Drawer, Drilldown and Adaptive, even with sections. Import `NavLink` and `NavSection` from [`nav-entries`](../components/nav-entries.mdx) for this composition.
 
-Following [ADR-0019](./0019-composable-adaptive-unification-and-wrapper-retirement.md), the consumer can customize the trigger independently or compose the overflow panel with `Adaptive`. The optional `overflow` callback receives the default dropdown, the trigger and the entries in overflow. A Drawer can display those entries with `NavList`. Both presentations share one Overlay Session.
+Following [ADR-0019](./0019-composable-adaptive-unification-and-wrapper-retirement.md), customize the trigger independently or compose the overflow panel with `Adaptive.Surface`. The optional `overflow` callback receives `{ dropdown, trigger, items }`. For a Drawer, import the entries from `nav-list` so they also render inside `NavList`. Both presentations share one Overlay Session.
 
 ## Coordinating the root and the list
 
 A bar of direct links needs only the list extension. Keeping a section open across moves also requires control of the stock root, which owns the open section through `value` and `onValueChange`. A coordination hook supplies bindings for both the root and the list. It works independently and can accept the same overlay controller that drives `Adaptive`. This lets the recipe reuse the default dropdown without repeating the breakpoint or maintaining two open states.
 
-The proposed names are `NavigationMenuOverflowList` and `useNavigationMenuOverflow`. The hook belongs above the changing panels so the navigation path survives a move.
+Call `useNavigationMenuOverflow` above the changing panels so the navigation path survives a move. Spread its `root` bindings on `NavigationMenu` and its `list` bindings on `NavigationMenuOverflowList`. The [adaptive recipe](../../apps/docs/src/recipes/navigation/browse-overflow.tsx) passes the controller and the hook’s `drawer` binding to `useNavListOverflow`.
 
 ## When entries move during an interaction
 
@@ -36,6 +36,6 @@ Extend [ADR-0020](./0020-overlay-session-continuity.md) to redistribution at a f
 - Follow a deliberately opened section in either direction, preserving its path and focus without navigating. Dismiss a hover preview.
 - If a focused direct link in the panel returns to the bar, request closure and restore focus to that link. When all entries fit again, request closure before removing the trigger. If the owner declines, keep the controls usable until closure succeeds.
 
-## Examples to ship
+## Examples and verification
 
-Show the standalone dropdown on the component page. Provide a copyable recipe and a resizable Adaptive Composer Studio preset that let authors choose the overflow Surface by Breakpoint. Keep `BrowseSite` as the example for switching the entire navigation. The preview and exported code must behave alike.
+The [standalone demo](../../registry/shadcn/examples/navigation/navigation-menu-overflow-list-demo.tsx) uses a dropdown. The `navigation-menu-overflow` Studio preset lets you vary list width independently of the preview viewport. The [browser checks](../../tests/components/navigation/navigation-menu-overflow-measurement.test.tsx) cover redistribution, Surface Swaps and declined closure requests. Compare the preview and exported code with the same interactions. For switching the entire navigation tree, see [Browse a product site](../../apps/docs/src/recipes/examples/browse-site.tsx).

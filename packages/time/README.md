@@ -4,6 +4,8 @@ Zero-dependency, pure TypeScript, RSC-safe temporal engines powering `Systheme` 
 
 ## Installation
 
+Use Node.js 22.22.0 or later. During the preview, [configure the package in your workspace or npm registry](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/guides/installation.mdx#standalone-systhemetime-package) before running the install command.
+
 ```bash
 pnpm add @systheme/time
 ```

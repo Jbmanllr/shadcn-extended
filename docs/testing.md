@@ -6,12 +6,14 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 
 ## Verification tiers
 
-- **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` (~1.5 s) before running full `pnpm check:t1` after signature or API edits.
-- **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants (including Core Purity Rules C1–C3), typecheck, registry validation/invariants, and unit tests (including both Vite/Rolldown tree-shaking gates: `menu-treeshaking.test.ts` and `surface-treeshaking.test.ts`). Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
+- **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` before running full `pnpm check:t1` after signature or API edits.
+- **T1 (`pnpm check:t1`):** fast local gate covering the quality floor and register, formatting, linting, architecture invariants (including Core Purity Rules C1–C3), typecheck, registry validation/invariants, and unit tests (including both Vite/Rolldown tree-shaking gates: `menu-treeshaking.test.ts` and `surface-treeshaking.test.ts`). Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
 - **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, and CLI install verification.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
 - **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@systheme/docs` covering formatting, ESLint, `deslop`, typecheck, root `registry:check`, registry/doc parity tests, and docs unit tests including resolution of the root Nova primitives. Root `pnpm docs:check:t1` builds `@systheme/time` automatically (`pnpm time:build`); run `pnpm time:build` first only before direct workspace commands (`pnpm --filter @systheme/docs <script>`) on a fresh checkout or after `pnpm dev:clean`.
 - **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`). Root `pnpm docs:check:t2` builds `@systheme/time` automatically; direct `pnpm --filter @systheme/docs check:t2` needs `pnpm time:build` first on a fresh checkout or after `pnpm dev:clean`.
+
+Use [ADR-0025](adr/0025-unit-test-mounts.md) to choose between Node, jsdom and browser tests. For mounted root unit tests, use `createTestRoot` or `renderHook` from [the shared client fixture](../tests/setup/react-client.ts).
 
 ## Role gates
 
@@ -72,7 +74,7 @@ There are no active exceptions.
 With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pnpm check:t3` / `pnpm docs:check:t2`) in one place only:
 
 1. **Delegate heavy verification to GitHub Actions:** after `pnpm check:t1` (and `pnpm docs:check:t1` when docs-affecting paths changed) pass locally, push the PR branch without running `pnpm check:t2`, `pnpm check:t3`, or `pnpm docs:check:t2` locally. The same single-location rule applies to direct pushes to `main` when CI is healthy — skip redundant local heavy suites (`pnpm check:t2`, `pnpm docs:check:t2`, `pnpm verify:cli`, `pnpm test:browser:webkit`) right before pushing directly to `main`, since `push` to `main` runs the full CI matrix. Repo-markdown-only PRs (not site MDX or `apps/docs/`) skip heavy `t2`/`t3`/`docs-t2` jobs automatically in CI.
-2. **Watch CI immediately:** locate the triggered run (`gh run list --branch <branch> --limit 1 --json databaseId`) and attach `gh run watch <run-id> --exit-status --interval 30 >/dev/null`. On failure, inspect logs with `gh run view <run-id> --log-failed`, fix the root cause, push, and watch again. Never leave a red CI run unaddressed.
+2. **Watch CI immediately:** find the run for the pushed commit with `gh run list --branch <branch> --commit <full-sha> --workflow ci.yml --json databaseId`. Attach `gh run watch <run-id> --exit-status --compact --interval 15` in the background. On failure, inspect logs with `gh run view <run-id> --log-failed`, fix the root cause, push, and watch again. Never leave a red CI run unaddressed.
 3. **Automatic local fallback on credit exhaustion (do not block or ask the user):** if GitHub Actions fails to start or errors due to exhausted credits, minutes, spending limit, or billing (for example, an instant 0 s failure with a billing/spending-limit annotation, or Actions unavailable/disabled), immediately fall back to running the target gate locally under `scripts/with-heavy-lock.mjs` matching `.github/workflows/ci.yml`:
    - On pushes to `main` (any non-PR event) or changes touching `package.json`, `pnpm-lock.yaml`, or `.github/workflows/`, run the **full pipeline**: `pnpm check:t2`, `pnpm verify:cli:multi-style`, `pnpm test:browser:webkit`, `pnpm docs:check:t1`, and `pnpm docs:check:t2`.
    - On PR branches, mirror `.github/workflows/ci.yml`:

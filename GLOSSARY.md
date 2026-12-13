@@ -33,7 +33,7 @@ The mobile-first ascending rule that derives an unspecified **Breakpoint**'s act
 _Avoid_: Fallback (when referring to breakpoint inheritance)
 
 **Default Fallback Surface**:
-The **Surface** returned by surface resolution helpers when no explicit adapted **Surface** is configured—a **Drawer**—whereas declarative **Breakpoint** branching has no implicit fallback below its lowest configured **Breakpoint**.
+The **Drawer** that surface resolution helpers use below the first configured **Breakpoint**. It uses the configured **Edge Direction** for Drawers, initially bottom. With the default `"md"` shorthand, the **Native Surface** takes over at `md`. Declarative **Breakpoint** branches render nothing below their first configured tier.
 _Avoid_: Mobile mode, default surface, unqualified fallback
 
 **Overlay Session**:
@@ -45,7 +45,7 @@ A live transition from one **Surface** to another during the same **Overlay Sess
 _Avoid_: Host swap, root swap, S1 swap, remount
 
 **Input Capability**:
-The interaction modality of the user's primary pointing device—hover-capable fine pointer versus coarse touch pointer—evaluated independently of **Breakpoint**.
+The primary pointer classification, independent of **Breakpoint**. A fine pointer with hover support resolves to `fine`. All other primary inputs resolve to `coarse`. A hybrid device can also report both a coarse pointer and a hover-capable pointer through separate queries.
 _Avoid_: Mobile detection, touch breakpoint, screen size
 
 **Hybrid Component**:
@@ -93,7 +93,7 @@ A floating contextual toolbar anchored to a viewport **Edge Direction** that sur
 _Avoid_: Selection bar, bulk toolbar, floating footer
 
 **Breadcrumb Collapse**:
-A **Breakpoint**-driven truncation of a breadcrumb trail that folds intermediate items into an overflow trigger while preserving leading and trailing context items.
+The count-based rule that folds intermediate items in a breadcrumb trail. `useBreadcrumbCollapse` takes a fixed rule or a rule per **Breakpoint**. For a trail that fits the available width, [BreadcrumbOverflowList](docs/components/breadcrumb-overflow-list.mdx) measures the row and keeps the current page visible.
 _Avoid_: Breadcrumb overflow, responsive ellipsis, trail truncation
 
 **Bar Behavior**:

@@ -7,6 +7,8 @@ Zero-dependency, pure TypeScript, React Server Component (RSC)-safe temporal eng
 
 ## Installation
 
+Use Node.js 22.22.0 or later. During the preview, [configure the package in your workspace or npm registry](/docs/guides/installation#standalone-systhemetime-package) before running the install command.
+
 <InstallTabs package="@systheme/time" />
 
 > **No root barrel export:** `@systheme/time` intentionally defines **no root barrel** (`"."` or `"./index"`) in `package.json`. Import strictly from the subpath you need (`@systheme/time/grid`, `@systheme/time/range`, `@systheme/time/format`, or `@systheme/time/dst`) so RSC bundles and tree-shakers pull only the required engine.
@@ -44,7 +46,7 @@ Across its four subpaths, `@systheme/time` exports **72 unique functions** (74 d
 | **Sticky Duration**    | An opt-in **Time Range** editing policy (`durationPolicy="preserve"`) that shifts `to` alongside `from` to preserve the active duration—rolling `to` across midnight (`+1d`) when `allowOvernight` is enabled outside a bounded **Overnight Window**, and clamping within the permitted window when disallowed. |
 | **Overnight Window**   | A permitted selection window whose `min` **Wall Time** is later than its `max` **Wall Time** (`min > max`), spanning across midnight (distinct from a selected **Time Range** where `from > to`).                                                                                                               |
 | **Partial Selection**  | An incomplete selection state (such as a **Time Range** with only one bound entered) held outside committed state, distinct from a **Staged Draft**, and never emitted or submitted until completed, cleared, or reset.                                                                                         |
-| **DST Disambiguation** | Deterministic policy (`"compatible"`, `"earlier"`, `"later"`, or `"reject"`) governing how an ambiguous (fall-back) or nonexistent (spring-forward or skipped dateline day) **Wall Time** resolves or is rejected during a DST transition, independent of host `TZ`.                                            |
+| **DST Disambiguation** | Deterministic policy (`"compatible"`, `"earlier"`, `"later"`, or `"reject"`) governing how an ambiguous (fall-back) or nonexistent (spring-forward or skipped dateline day) **Wall Time** resolves or is rejected during a DST transition, independent of host `TZ` when you supply a valid `timeZone`.         |
 
 ## Picker Integration & Playground
 

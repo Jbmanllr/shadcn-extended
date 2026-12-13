@@ -101,6 +101,7 @@ Swap `<DrawerContent {...overlay.content}>` for `<DrawerKeyboardShell {...overla
 ```tsx
 "use client"
 
+import { useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
@@ -119,6 +120,16 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function AdaptiveFormOverlay() {
   const overlay = useAdaptiveOverlay()
+  const [note, setNote] = useState("")
+  const field = (
+    <Input
+      name="note"
+      aria-label="Note"
+      placeholder="Type a note..."
+      value={note}
+      onChange={(event) => setNote(event.target.value)}
+    />
+  )
 
   return (
     <Adaptive
@@ -133,9 +144,7 @@ export function AdaptiveFormOverlay() {
           </DrawerTrigger>
           <DrawerKeyboardShell {...overlay.content} edge="bottom">
             <DrawerTitle>Edit note</DrawerTitle>
-            <DrawerKeyboardShellBody>
-              <Input aria-label="Note" placeholder="Type a note..." />
-            </DrawerKeyboardShellBody>
+            <DrawerKeyboardShellBody>{field}</DrawerKeyboardShellBody>
           </DrawerKeyboardShell>
         </Drawer>
       }
@@ -149,7 +158,7 @@ export function AdaptiveFormOverlay() {
           </DialogTrigger>
           <DialogContent {...overlay.content}>
             <DialogTitle>Edit note</DialogTitle>
-            <Input aria-label="Note" placeholder="Type a note..." />
+            {field}
           </DialogContent>
         </Dialog>
       }
@@ -165,26 +174,44 @@ export function AdaptiveFormOverlay() {
 `DrawerKeyboardShell` supports both element children and function children `({ edge, surface }) => ReactNode`. Keyboard inset padding (`--drawer-keyboard-inset`) is CSS-gated strictly to `"bottom"` **Drawers**; `"left"` and `"right"` apply `env(safe-area-inset-bottom)` only, `"top"` applies `0px`, and consumers can override the bottom inset explicitly via `--responsive-overlay-bottom-inset`.
 
 ```tsx
-<Drawer swipeDirection="right">
-  <DrawerTrigger render={<Button variant="outline" />}>
-    Open right drawer
-  </DrawerTrigger>
-  <DrawerKeyboardShell edge="right">
-    {({ edge }) => (
-      <>
-        <DrawerHeader>
-          <DrawerTitle>Inspector ({edge})</DrawerTitle>
-        </DrawerHeader>
-        <DrawerKeyboardShellBody>
-          <p className="text-sm text-muted-foreground">
-            Lateral edges omit virtual-keyboard bottom inset while preserving
-            safe-area clearance.
-          </p>
-        </DrawerKeyboardShellBody>
-      </>
-    )}
-  </DrawerKeyboardShell>
-</Drawer>
+"use client"
+
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
+
+export function RightDrawer() {
+  return (
+    <Drawer swipeDirection="right">
+      <DrawerTrigger render={<Button variant="outline" />}>
+        Open right drawer
+      </DrawerTrigger>
+      <DrawerKeyboardShell edge="right">
+        {({ edge }) => (
+          <>
+            <DrawerHeader>
+              <DrawerTitle>Inspector ({edge})</DrawerTitle>
+            </DrawerHeader>
+            <DrawerKeyboardShellBody>
+              <p className="text-sm text-muted-foreground">
+                Lateral edges omit virtual-keyboard bottom inset while
+                preserving safe-area clearance.
+              </p>
+            </DrawerKeyboardShellBody>
+          </>
+        )}
+      </DrawerKeyboardShell>
+    </Drawer>
+  )
+}
 ```
 
 ## API Reference

@@ -183,32 +183,71 @@ Confirmation buttons (`AlertDrawerAction` and Base UI `AlertDialogAction`) do no
 `AlertDrawer` blocks `swipe`, `outside-press`, and `focus-out` at the root while forwarding `Escape` (`reason: "escape-key"`) to `onOpenChange`, so you can veto `Escape` cleanly during an in-flight destructive mutation:
 
 ```tsx
-<AlertDrawer
-  edge="bottom"
-  open={open}
-  onOpenChange={(nextOpen, details) => {
-    if (!nextOpen && isPending) {
-      details.cancel()
-      return
+"use client"
+
+import { useState } from "react"
+import {
+  AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
+  AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
+  AlertDrawerTitle,
+  AlertDrawerTrigger,
+} from "@/components/ui/alert-drawer"
+
+export function ConfirmPurge({ purge }: { purge: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [isPending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function handlePurge() {
+    setPending(true)
+    setFailed(false)
+    try {
+      await purge()
+      setOpen(false)
+    } catch {
+      setFailed(true)
+    } finally {
+      setPending(false)
     }
-    setOpen(nextOpen)
-  }}
->
-  <AlertDrawerContent>
-    <AlertDrawerHeader>
-      <AlertDrawerTitle>Purge cluster?</AlertDrawerTitle>
-      <AlertDrawerDescription>
-        Escape is locked while the purge request is in flight.
-      </AlertDrawerDescription>
-    </AlertDrawerHeader>
-    <AlertDrawerFooter>
-      <AlertDrawerCancel disabled={isPending}>Cancel</AlertDrawerCancel>
-      <AlertDrawerAction disabled={isPending} onClick={handlePurge}>
-        Purge
-      </AlertDrawerAction>
-    </AlertDrawerFooter>
-  </AlertDrawerContent>
-</AlertDrawer>
+  }
+
+  return (
+    <AlertDrawer
+      edge="bottom"
+      open={open}
+      onOpenChange={(nextOpen, details) => {
+        if (!nextOpen && isPending) {
+          details.cancel()
+          return
+        }
+        if (nextOpen) setFailed(false)
+        setOpen(nextOpen)
+      }}
+    >
+      <AlertDrawerTrigger>Purge cluster</AlertDrawerTrigger>
+      <AlertDrawerContent>
+        <AlertDrawerHeader>
+          <AlertDrawerTitle>Purge cluster?</AlertDrawerTitle>
+          <AlertDrawerDescription>
+            Escape is locked while the purge request is in flight.
+          </AlertDrawerDescription>
+        </AlertDrawerHeader>
+        {failed && <p role="alert">Purge failed. Try again.</p>}
+        <AlertDrawerFooter>
+          <AlertDrawerCancel disabled={isPending}>Cancel</AlertDrawerCancel>
+          <AlertDrawerAction disabled={isPending} onClick={handlePurge}>
+            Purge
+          </AlertDrawerAction>
+        </AlertDrawerFooter>
+      </AlertDrawerContent>
+    </AlertDrawer>
+  )
+}
 ```
 
 ## API Reference

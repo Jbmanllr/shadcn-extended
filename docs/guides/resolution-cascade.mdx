@@ -3,18 +3,18 @@ title: Resolution Cascade & Input Capability
 description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration across stock and Systheme components.
 ---
 
-Every adaptive component in `shadcn-systheme` resolves its active **Surface**, **Edge Direction**, or layout branch through a deterministic mobile-first **Resolution Cascade**, while pointer-sensitive controls arbitrate separately using **Input Capability**.
+Use **Breakpoints** to choose a layout or **Surface** by viewport width. Use **Input Capability** to choose interactions independently of width. You can combine the two by nesting `ByInput` in an `Adaptive` branch.
 
 ## Breakpoint Tiers & Mobile-First Inheritance
 
 By default, `shadcn-systheme` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
 
-1. Start at `"base"` (`0px`). For adaptive overlays, menus, and pickers, omitting `"base"` resolves to the **Default Fallback Surface** (`"drawer"` with `"bottom"` **Edge Direction**). For stateless [`Adaptive`](/docs/components/adaptive), there is no Default Fallback Surface—tiers below the lowest configured **Breakpoint** render `null`.
+1. Start at `"base"` (`0px`). When a Surface map omits `base`, `useResponsiveSurface` and `useAdaptiveOverlay` start with the **Default Fallback Surface** (a Drawer with its configured **Edge Direction**). For stateless [`Adaptive`](/docs/components/adaptive), there is no Default Fallback Surface—tiers below the lowest configured **Breakpoint** render `null`.
 2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).
 3. Any unspecified **Breakpoint** inherits the active **Surface** and **Edge Direction** from the nearest lower configured tier.
 4. When a tier explicitly switches **Surface** without an explicit **Edge Direction** suffix (for example bare `"sheet"` instead of `"sheet-left"`), it resets to that **Surface**'s own default **Edge Direction** (`drawer` → `"bottom"`, `sheet` → `"right"`) rather than inheriting across **Surfaces**.
 
-For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` on `useAdaptiveOverlay()` produces:
+With the default Breakpoints and edges, `useAdaptiveOverlay({ responsive: { base: "drawer", sm: "sheet", lg: "dialog" } })` resolves these Surfaces.
 
 | Viewport Tier | Width      | Resolved Surface              | Resolved Edge Direction                                               |
 | ------------- | ---------- | ----------------------------- | --------------------------------------------------------------------- |
@@ -23,17 +23,21 @@ For example, `responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}` on `us
 | `md`          | `>= 48rem` | **Sheet**                     | `"right"` (inherited from `sm`)                                       |
 | `lg`–`2xl`    | `>= 64rem` | `dialog` (**Native Surface**) | —                                                                     |
 
-Passing a single **Breakpoint** shorthand such as `responsive="lg"` is equivalent to `{ base: "drawer", lg: "<native-surface>" }`.
+Passing a single **Breakpoint** shorthand such as `responsive: "lg"` is equivalent to `{ base: "drawer", lg: "<native-surface>" }`.
 
 To pin an explicit **Edge Direction** (`"bottom" | "top" | "left" | "right"`) on **Drawer** or **Sheet**, use canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`):
 
 ```tsx
+"use client"
+
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
-const overlay = useAdaptiveOverlay({
-  nativeSurface: "dialog",
-  responsive: { base: "drawer-bottom", sm: "sheet-left", lg: "dialog" },
-})
+export function useEditorOverlay() {
+  return useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", sm: "sheet-left", lg: "dialog" },
+  })
+}
 ```
 
 Bare `"drawer"` and `"sheet"` track `defaultEdge`, while explicit hyphenated literals pin the chosen **Edge Direction** regardless of `defaultEdge`. **Edge Direction** suffixes attach exclusively to `"drawer"` and `"sheet"` (TypeScript rejects attaching an edge to **Native Surfaces** such as `"dialog"` or `"dropdown"`).
@@ -44,7 +48,7 @@ Because `<Adaptive overlay={overlay} />` composes unmodified stock `Drawer`, `Sh
 
 ## Global Config & `<ResponsiveProvider>`
 
-Installing any Tier 1 responsive item creates an editable, pure RSC-safe config file at `@/lib/responsive-config.ts`:
+Installing `adaptive` or `use-responsive-surface` includes the editable `@/lib/responsive-config.ts`. These are its default values. Keep the type definitions in the file when editing it.
 
 ```ts
 export const responsiveBreakpoints = {
@@ -64,7 +68,7 @@ export const responsiveConfig = {
   },
   ssrBreakpoint: "md",
   ssrInputCapability: "fine",
-} as const satisfies ResponsiveConfig
+} as const
 ```
 
 - **Custom breakpoints:** Add tiers such as `xs: "30rem"` or `"3xl": "112rem"` in strictly ascending order inside `responsiveBreakpoints`. TypeScript widens the `Breakpoint` union across your project automatically.
@@ -82,13 +86,13 @@ export const responsiveConfig = {
 - `useHasCoarsePointer(): boolean` — `(any-pointer: coarse)`
 - `useHasAnyHover(): boolean` — `(any-hover: hover)`
 
-Adaptive pointer components run a strict two-stage pipeline:
+To keep a Drawer on narrow viewports and adapt only the Native Surface to the pointer, compose the two choices explicitly.
 
-1. **Stage 1 (Breakpoint → Surface):** Resolve **Native Surface**, **Drawer**, or **Sheet** via **Resolution Cascade** ([`ByInput`](/docs/components/by-input), a strict **Hybrid Component**, skips Stage 1).
-2. **Stage 2 (Input Capability Arbitration):** Applies **only** when Stage 1 yields a hover- or pointer-dependent **Native Surface** (never downgrading a resolved **Drawer** or **Sheet**):
+1. Choose the **Surface** by **Breakpoint** with [`Adaptive`](/docs/components/adaptive).
+2. Place [`ByInput`](/docs/components/by-input) in the branch that needs different pointer interactions. A standalone `ByInput` makes this choice at any width.
    - **`<ByInput fine={...} coarse={...} />`:** Compose hover-driven stock `Tooltip` or `HoverCard` in `fine` and tap-friendly stock `Popover` (or a `<Drawer>` on compact tiers inside `<Adaptive>`) in `coarse`, without hijacking action buttons or links on touch devices.
    - **Stock `ContextMenu` + `<ByInput>` + [`MenuList`](/docs/components/menu-list):** Keep native right-click `ContextMenu` on fine pointers without hijack-prone long-press emulation, and expose an explicit coarse-pointer trigger (`⋯` / `⋮`) opening `<Drawer><MenuList>{items}</MenuList></Drawer>` sharing the exact same `<Menu*>` subtree.
-   - **`MenuShortcut` inside stock `Menubar` / `DropdownMenu` / `MenuList`:** Automatically hides keyboard shortcut hints via CSS `@media (any-hover: none)` while keeping shortcuts visible on hybrid devices with a hardware keyboard.
+   - **`MenuShortcut` inside stock `Menubar` / `DropdownMenu` / `MenuList`:** Automatically hides keyboard shortcut hints via CSS `@media (any-hover: none)` when no pointer supports hover. This query cannot detect a hardware keyboard.
 
 Experiment with live viewport breakpoints and simulated pointing devices in the [Resolution Cascade Playground](/playgrounds/resolution-cascade).
 

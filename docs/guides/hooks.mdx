@@ -1,9 +1,9 @@
 ---
 title: Standalone Hooks
-description: Reference for all 13 standalone public hooks covering responsive surfaces, overlays, staged drafts, drilldowns, breadcrumb collapse, facets, and scroll.
+description: Reference for all 13 standalone hook items covering responsive surfaces, overlays, staged drafts, drilldowns, breadcrumb collapse, facets, and scroll.
 ---
 
-`shadcn-systheme` exports **13 standalone public hooks** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-systheme` exports **13 standalone hook items** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
 | Hook                          | Tier   | Responsibility                                                                                        |
 | ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -16,7 +16,7 @@ description: Reference for all 13 standalone public hooks covering responsive su
 | `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`       |
 | `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
 | `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
-| `use-virtual-facet-list`      | Tier 2 | Zero-dependency variable-height virtualized list for flat and grouped facet options                   |
+| `use-virtual-facet-list`      | Tier 2 | Virtualized list with separate heights for options and group headers                                  |
 | `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars         |
 | `use-nav-indicator`           | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties         |
 | `use-virtual-keyboard`        | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards            |
@@ -592,19 +592,26 @@ export function useSettingsDrilldown() {
 
 ## `use-staged-value`
 
-Buffers draft edits inside any `Drawer`, `Sheet`, `Dialog`, or `Popover` with explicit `commit()` (Apply), `discard()` (Cancel), and `reset()` semantics, plus non-destructive `bindOverlay()` wrapping so uncommitted drafts automatically discard after exit animations complete and re-sync on open.
+Edit a **Staged Draft** with `setDraft(value)`. Call `commit()` to apply the draft or `discard()` to restore the committed value. `reset(nextValue)` updates the draft and requests an immediate change to the committed value. To restore a baseline that still needs Apply, call `setDraft(baseline)`. Use `bindOverlay()` to discard pending edits after the exit animation and sync the draft on opening.
 
 <InstallTabs name="use-staged-value" />
 
 By default, `Object.is` compares the committed value by reference for arrays and objects. A fresh controlled `value={[]}` counts as an external change and replaces an unsaved draft. Use a stable value from state (or `defaultValue` for an uncontrolled field). When the parent may recreate equivalent arrays, pass an `isEqual` comparator for the domain. For an ordered list of IDs, compare each ID in order.
 
 ```tsx
-const [ids, setIds] = useState<string[]>([])
-const staged = useStagedValue({
-  value: ids,
-  onValueChange: setIds,
-  isEqual: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
-})
+"use client"
+
+import { useState } from "react"
+import { useStagedValue } from "@/hooks/use-staged-value"
+
+export function useSelectedIds() {
+  const [ids, setIds] = useState<string[]>([])
+  return useStagedValue({
+    value: ids,
+    onValueChange: setIds,
+    isEqual: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+  })
+}
 ```
 
 ```tsx
@@ -793,7 +800,7 @@ export function useTagFacetItems(open: boolean) {
 
 ## `use-virtual-facet-list`
 
-Exports `useVirtualFacetList` for zero-dependency prefix-sum virtualization of flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing.
+Exports `useVirtualFacetList` for virtualization of flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing. The hook uses a shared option height and a separate group header height. Set `estimateItemHeight` and `estimateGroupHeight` to match your rows.
 
 <InstallTabs name="use-virtual-facet-list" />
 

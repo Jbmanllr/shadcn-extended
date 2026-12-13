@@ -1,23 +1,27 @@
 # Systheme
 
-An open-source modular [Base UI](https://base-ui.com) adaptive component ecosystem whose [shadcn/ui](https://ui.shadcn.com) **Style Target** (`shadcn-systheme`) ships 78 registry items across Tiers 1–3: 18 public UI components, 13 public hooks, 1 opt-in functional style (`adaptive-overlay-css`), and 18 runnable demos.
+Systheme adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-systheme`, ships 78 registry items. These include 18 public UI components, 13 public hooks, 18 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
 ## Quickstart
 
-Install any item directly via the `shadcn` CLI:
+Install the `Adaptive` component in your Base UI project.
 
 ```bash
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
-Run the `@systheme/docs` public site, catalog of 18 Systheme components, recipes, and interactive `/playgrounds/*` workbenches locally:
+For Time Picker, Time Range Picker and Date Time Picker, [configure `@systheme/time`](./docs/guides/installation.mdx#standalone-systhemetime-package) before running the picker installation command.
+
+To run the docs site from this repository, use the [versions in package.json](./package.json) or newer. The minimum versions are 22.22.0 for Node.js and 12.23.0 for pnpm.
 
 ```bash
 pnpm install
 pnpm dev
 ```
+
+Open [Adaptive Composer Studio](http://localhost:5173/playgrounds/adaptive) on the default dev server. Edit the project form and resize the preview. The bottom Drawer moves to the right at `md` and becomes a Dialog at `lg`.
 
 ## Components (18 Public UI Components · 78 Registry Items)
 
@@ -75,7 +79,7 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
+- Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
 - Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0025](./docs/adr/0025-unit-test-mounts.md))
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
@@ -84,13 +88,13 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 
 ```bash
 pnpm time:build          # Build @systheme/time dist exports (automatic in root docs:check:*; required before direct --filter @systheme/docs commands on a fresh checkout)
-pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
+pnpm check:t1            # Quality register and floor, Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
 pnpm docs:check:t1       # time:build + @systheme/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
 pnpm docs:check:t2       # time:build + @systheme/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
-pnpm test:browser:webkit # Targeted Playwright WebKit suite: 4-edge Navbar, time/datetime pickers, adaptive overlay race-matrix, DrawerKeyboardShell/AlertDrawer parity
+pnpm test:browser:webkit # Targeted Playwright WebKit suite: navigation and breadcrumb overflow, Navbar, overlays, pickers and foundation checks
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures
 pnpm verify:cli:multi-style  # base-nova + base-vega multi-style verification
 ```

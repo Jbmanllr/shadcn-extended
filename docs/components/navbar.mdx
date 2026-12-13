@@ -42,7 +42,7 @@ Runnable 5-view demo:
 
 <InstallTabs name="navbar-demo" />
 
-Standalone zero-dependency shared hooks and leaves:
+Install these hooks and helpers separately if you only need one part of the navigation bar.
 
 <InstallTabs name="use-scroll-state" />
 
@@ -431,7 +431,7 @@ Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) buil
 - **4-edge dual-scope `NavbarAccessory`:** Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`, supporting `placement`: `"trailing" | "leading" | "above" | "below"` with its own double-layer backdrop, safe-area/retraction/`inert`/post-transition `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom `above -> inline` CSS Grid collapse beside a minimized pill without unmounting, and `order-first` repositioning on single-tree `bottom <-> left` transitions) from inside-`<NavbarContent>` **Navigation Rail** placement (`inContent === true`, rendering between `NavbarBrand` and `NavbarNav` without a double backdrop while exposing `data-rail-mode` and `state.railMode` in `render` to morph between circular FAB and Extended FAB).
 - **Virtual Keyboard (`keyboardBehavior` on `edge="bottom"` & standalone `use-virtual-keyboard`):**
   - `Navbar` defaults `keyboardBehavior` to `"hide"` (applying `inert` + post-transition `hidden` only when an external editable control outside `Navbar` and sibling `NavbarAccessory` is focused while an on-screen keyboard is open: `inset >= 120px`, `navigator.virtualKeyboard.boundingRect.height > 0`, or `window.innerHeight` reduction `>= 150px` at constant `innerWidth`; focusing an internal input inside `Navbar` or `NavbarAccessory` keeps the bar visible and temporarily tracks passively in `"lift"` mode). `"lift"` applies passive zero-re-render DOM writes (`--navbar-keyboard-inset` + `data-keyboard-open`), disables transform transition lag while open, and zeroes `--navbar-safe-area-bottom` to eliminate 34px iOS double safe-area padding across both `full` and `pill` chromes; `"none"` attaches zero `visualViewport` listeners.
-  - Standalone `use-virtual-keyboard` (`useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, `VisualViewportLike`) installs with zero non-React npm or registry dependencies, guards against pinch-zoom (`scale > 1.01`) and orientation/viewport-width shifts, writes a configurable `cssVarName` with zero React re-renders by default (`subscribeKeyboardOpen: false`), and is shared DRY with [`ActionBar`](/docs/components/action-bar).
+  - Standalone `use-virtual-keyboard` (`useVirtualKeyboard`, `computeKeyboardInset`, `isVirtualKeyboardEditableTarget`, `VisualViewportLike`) installs the `dom-utils` registry item and needs only React from npm, guards against pinch-zoom (`scale > 1.01`) and orientation/viewport-width shifts, writes a configurable `cssVarName` with zero React re-renders by default (`subscribeKeyboardOpen: false`), and is shared DRY with [`ActionBar`](/docs/components/action-bar).
 
 ### Toggleable Lifecycle, `createNavbarHandle()` & Focus Management
 
