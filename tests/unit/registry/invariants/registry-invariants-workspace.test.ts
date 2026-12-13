@@ -551,7 +551,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         ).toBe(true)
       }
       expect(errors.some((e) => e.includes(".generated"))).toBe(false)
-      expect(errors.some((e) => e.includes("good-family.tsx"))).toBe(false)
+      expect(errors.some((e) => e.includes("good-helper.tsx"))).toBe(false)
     })
   })
 })

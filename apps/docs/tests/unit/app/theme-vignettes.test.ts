@@ -9,13 +9,14 @@ import {
   resetVignettePreloadForTest,
 } from "../../../src/components/vignettes"
 import { resolveRovingRadioIndex } from "../../../src/lib/preferences"
+
 afterEach(() => {
   resetVignettePreloadForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-describe("astra:F10 — radiogroup switchers use roving tabIndex and arrow-key navigation", () => {
+describe("astra:F10 — the theme switcher uses roving tabIndex and arrow-key navigation", () => {
   it("computes wrapping LTR/RTL arrow, Home, and End indices via resolveRovingRadioIndex", () => {
     expect(resolveRovingRadioIndex(0, 3, "ArrowRight", false)).toBe(1)
     expect(resolveRovingRadioIndex(2, 3, "ArrowRight", false)).toBe(0)
