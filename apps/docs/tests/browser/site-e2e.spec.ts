@@ -21,6 +21,7 @@ import {
   checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
+  checkStudioMenuRoundTrip,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { overlayRecipes } from "./recipe-overlays"
@@ -166,6 +167,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
     await checkStudioMenu(browser, baseUrl)
   })
+
+  it.each(["menu-list-context", "menu-list-menubar"])(
+    "Adaptive Studio preserves Export PDF across a %s round trip",
+    async (preset) => {
+      await checkStudioMenuRoundTrip(browser, baseUrl, preset)
+    },
+  )
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
     await checkStudioMenubar(browser, baseUrl)

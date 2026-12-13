@@ -1351,6 +1351,44 @@ function isFocused(el: Element) {
   return el.ownerDocument.activeElement === el
 }
 
+export function checkStudioMenuRoundTrip(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const item = (name: string) =>
+      scope.getByRole("menuitem", { name, exact: true })
+    const drawer = scope.getByRole("dialog")
+    for (const [width, command] of [
+      [390, "Export PDF"],
+      [1120, "Export Markdown"],
+    ] as const) {
+      await resize(width)
+      if (preset === "menu-list-context") {
+        await scope
+          .getByText("Right-click or long-press here")
+          .click({ button: "right" })
+      } else await item("File").press("Enter")
+      await item("Share").press("ArrowRight")
+      await item("Export").press("ArrowRight")
+      const leaf = item(command)
+      await leaf.focus()
+      if (width === 390) {
+        await resize(1120)
+        await drawer.waitFor({ state: "hidden" })
+        await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      }
+      await resize(390)
+      await drawer.waitFor()
+      await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      await leaf.press("Enter")
+      await drawer.waitFor({ state: "hidden" })
+      await scope.getByText(new RegExp("^Last: " + command)).waitFor()
+    }
+  })
+}
+
 export function checkStudioMenu(browser: Browser, baseUrl: string) {
   return studioListVersions(
     browser,
