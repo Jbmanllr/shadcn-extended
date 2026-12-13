@@ -870,6 +870,81 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
     await env.unmount()
   })
 
+  it("keeps the civil day independent of a stalled Now clock and resumes both on foreground events", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-06-15T23:59:00Z"))
+    const env = createFakeDomEnv()
+    const added = vi.spyOn(env.fakeWin, "addEventListener")
+    const removed = vi.spyOn(env.fakeWin, "removeEventListener")
+    let instant = new Date()
+    const getNow = vi.fn(() => instant)
+    let config: DateTimePickerConfigContextValue | null = null
+
+    function Probe() {
+      config = useDateTimePickerConfig()
+      return null
+    }
+
+    try {
+      await env.render(
+        <DateTimePickerRootBase
+          timeZone="UTC"
+          minDateTime={new Date("2026-06-16T00:00:00Z")}
+          getNow={getNow}
+        >
+          <Probe />
+          <DateTimePickerPanelBase>
+            <DateTimePickerNowBase />
+          </DateTimePickerPanelBase>
+        </DateTimePickerRootBase>,
+      )
+      const now = findByDataSlot(env.container, "date-time-picker-now")!
+      expect(now.disabled).toBe(true)
+      await act(async () => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(toUtcIso(config!.resolvedToday)).toBe("2026-06-16T00:00:00.000Z")
+      expect(now.disabled).toBe(true)
+      expect(getNow).toHaveBeenCalledTimes(2)
+      expect(vi.getTimerCount()).toBe(1)
+
+      instant = new Date()
+      env.fakeDoc.visibilityState = "hidden"
+      await act(async () => {
+        env.fakeDoc.dispatchEvent({ type: "visibilitychange" })
+      })
+      expect(getNow).toHaveBeenCalledTimes(2)
+      env.fakeDoc.visibilityState = "visible"
+      await act(async () => {
+        env.fakeDoc.dispatchEvent({ type: "visibilitychange" })
+      })
+      expect(now.disabled).toBe(false)
+      expect(getNow).toHaveBeenCalledTimes(3)
+      expect(vi.getTimerCount()).toBe(2)
+
+      vi.setSystemTime(new Date("2026-06-17T01:00:00Z"))
+      instant = new Date("2026-06-15T23:59:00Z")
+      await act(async () => {
+        env.fakeWin.dispatchEvent({ type: "focus" })
+      })
+      expect(now.disabled).toBe(true)
+      expect(toUtcIso(config!.resolvedToday)).toBe("2026-06-17T00:00:00.000Z")
+      expect(getNow).toHaveBeenCalledTimes(4)
+      expect(vi.getTimerCount()).toBe(2)
+    } finally {
+      await env.unmount()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+    const focusListeners = added.mock.calls.filter(([type]) => type === "focus")
+    expect(focusListeners).toHaveLength(2)
+    for (const [type, listener] of focusListeners) {
+      expect(removed).toHaveBeenCalledWith(type, listener)
+    }
+    env.fakeWin.dispatchEvent({ type: "focus" })
+    env.fakeDoc.dispatchEvent({ type: "visibilitychange" })
+    expect(getNow).toHaveBeenCalledTimes(4)
+  })
+
   it("astra:F6 — translates Calendar timeZone overrides for day selection, month navigation, and effectiveMonth projection", async () => {
     // 1. Westward Calendar timeZone override projects root June 2026 (UTC) into America/New_York without slipping back to May 2026
     const westwardHtml = renderToString(

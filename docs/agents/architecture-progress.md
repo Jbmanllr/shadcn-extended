@@ -10,6 +10,7 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 | Status               | Finding                         | Decision and evidence                                                                                                        |
 | -------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Investigating        | Client test fixtures            | Check whether the time test fixture can replace locally implemented DOMs without weakening tests.                            |
 | Verification         | Cross-workspace regression risk | Run cumulative T1 for the root and docs. Review the final graph and registry closure.                                        |
 | Pending confirmation | Timezone offset probe           | Keep the standalone package interface stable unless its owner opts into a new supported export and minimum consumer version. |
 
@@ -129,3 +130,9 @@ Both reviews confirmed registration order and independent subscription lifetimes
 Docs T1 caught a React Compiler lint error when the CSS memo depended on a catalog object passed to other helpers. Compute the lookup and CSS together from the item name and the two optional CSS inputs. This avoids an extra memo for a single lookup. Explicit blocks still take precedence over JSON, then catalog CSS.
 
 Both reviews found no regressions. Reused the successful time build and docs format check, checked the edited file with Prettier, then passed all docs T1 steps from lint onward, including the 21 registry documentation tests and 257 docs tests. The CSS-only installation journey passed again in Chromium.
+
+### Date Time clock lifecycle
+
+The duplicate block scan found two copies of focus, visibility, timeout and cleanup code. The Date Time Picker controls now own one scheduler per subscription. Sharing a single timer would tie civil midnight to a custom Now clock. The root still uses system time for the unpinned civil day, and the active constrained Now button reads its own clock once per refresh. Pinned dates, absent controls and disabled controls keep their guards.
+
+The new baseline initially compared two equivalent UTC spellings. Using the existing UTC projection fixed the fixture. The case passed before and after the migration, including a stalled clock across midnight, hidden and visible transitions, and focus after a time jump. Review found that an inactive callback could mask leaked focus listeners. Added direct removal checks for both and reran the case and type check. Passed 76 unit cases, six Chromium cases, registry sync and checks, focused lint and root type checking.

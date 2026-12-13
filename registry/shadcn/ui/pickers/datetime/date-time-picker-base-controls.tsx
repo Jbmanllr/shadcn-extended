@@ -74,6 +74,65 @@ import {
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 
+// Each subscription owns one timer. A custom clock can stand still or move
+// backwards. Wait for focus or visibility to resume it in that case.
+export function watchDateTimeBoundary({
+  initial,
+  refresh,
+  nextBoundaryMs,
+}: {
+  readonly initial: Date
+  readonly refresh: () => Date
+  readonly nextBoundaryMs: (now: Date) => number | null
+}): () => void {
+  const maxTimeoutMs = 2_147_483_647
+  let active = true
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  function schedule(now: Date) {
+    if (!active) return
+    const boundary = nextBoundaryMs(now)
+    if (boundary === null) return
+    const previous = now.getTime()
+    const delay = Math.max(1, Math.min(maxTimeoutMs, boundary - previous))
+    timer = setTimeout(() => {
+      timer = undefined
+      if (!active) return
+      const current = refresh()
+      if (current.getTime() > previous) schedule(current)
+    }, delay)
+  }
+
+  function resume() {
+    if (!active) return
+    clearTimeout(timer)
+    timer = undefined
+    schedule(refresh())
+  }
+
+  function onVisibilityChange() {
+    if (document.visibilityState === "visible") resume()
+  }
+
+  schedule(initial)
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange)
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", resume)
+  }
+  return () => {
+    active = false
+    clearTimeout(timer)
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+    }
+    if (typeof window !== "undefined") {
+      window.removeEventListener("focus", resume)
+    }
+  }
+}
+
 function resolveActiveElementFromSet(
   set: ReadonlySet<HTMLElement>,
 ): HTMLElement | null {
@@ -1158,10 +1217,6 @@ export function DateTimePickerBaseInner({
     // constraints change, focus/visibility returns, or the clock crosses the next
     // validity boundary; keep SSR and closed pickers free of idle timers/listeners.
     void shell.state.open
-    const MAX_TIMEOUT_MS = 2_147_483_647
-    let active = true
-    let timerId: ReturnType<typeof setTimeout> | null = null
-
     const nowOptions = {
       timeZone,
       granularity,
@@ -1177,81 +1232,19 @@ export function DateTimePickerBaseInner({
       disabledDates: effectiveDisabledDates,
     }
 
-    const clearTimer = () => {
-      if (timerId !== null) {
-        clearTimeout(timerId)
-        timerId = null
-      }
-    }
-
-    const scheduleNextTick = (nowInstant: Date) => {
-      const nextBoundaryMs = computeNextNowBoundaryMs(nowInstant, nowOptions)
-      if (nextBoundaryMs === null) {
-        return
-      }
-      const prevMs = nowInstant.getTime()
-      const delayMs = Math.max(
-        1,
-        Math.min(MAX_TIMEOUT_MS, nextBoundaryMs - prevMs),
-      )
-      timerId = setTimeout(() => {
-        timerId = null
-        if (!active) {
-          return
-        }
-        const currentInstant = readCurrentDateInstant(stableGetNow)
-        nowDisabledStore.set(
-          resolveDateTimeNowCandidate(currentInstant, nowOptions) === null,
-        )
-        if (currentInstant.getTime() > prevMs) {
-          scheduleNextTick(currentInstant)
-        }
-      }, delayMs)
-    }
-
-    const evaluateAndSchedule = () => {
-      clearTimer()
-      if (!active) {
-        return
-      }
-      const nowInstant = readCurrentDateInstant(stableGetNow)
+    const refreshNow = () => {
+      const now = readCurrentDateInstant(stableGetNow)
       nowDisabledStore.set(
-        resolveDateTimeNowCandidate(nowInstant, nowOptions) === null,
+        resolveDateTimeNowCandidate(now, nowOptions) === null,
       )
-      scheduleNextTick(nowInstant)
+      return now
     }
 
-    const handleVisibilityChange = () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "visible"
-      ) {
-        evaluateAndSchedule()
-      }
-    }
-
-    const handleFocus = () => {
-      evaluateAndSchedule()
-    }
-
-    evaluateAndSchedule()
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange)
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", handleFocus)
-    }
-
-    return () => {
-      active = false
-      clearTimer()
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange)
-      }
-      if (typeof window !== "undefined") {
-        window.removeEventListener("focus", handleFocus)
-      }
-    }
+    return watchDateTimeBoundary({
+      initial: refreshNow(),
+      refresh: refreshNow,
+      nextBoundaryMs: (now) => computeNextNowBoundaryMs(now, nowOptions),
+    })
   }, [
     disabled,
     dstDisambiguation,
