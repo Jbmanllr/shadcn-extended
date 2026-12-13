@@ -35,6 +35,12 @@ The registry and time contract selection passed 217 tests during migration. The 
 
 Both reviewers identified a prefilter that skipped relative imports in tests. A runner probe initially returned zero errors and then flagged both root and docs test fixtures. Vite also resolved both parent traversal probes that the checker now rejects. The focused registry selection passed 59 tests before review, the revised boundary files passed 26 tests, and 29 playground cases passed. Root and docs type checks passed. No shipped component or host primitive changed.
 
+#### 3. Catalog installation · closed
+
+[ADR-0027](../adr/0027-installation-planning.md) records the generated catalog's role. Replaced the two command planners and a list of style consumers with one dependency calculation. Both recipe outputs use the same result. Studio keeps its own policy for requesting styles.
+
+The new recipe seam failed on the old source. The migrated docs selection passed 68 tests and docs TypeScript passed. A before/after comparison found byte-identical commands and setup for 16 recipes, four package managers and both address forms (128 combinations). Independent review identified missing coverage of style dependencies. The extended recipe file passed 11 tests including direct, transitive, absent and redundant targets.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).
