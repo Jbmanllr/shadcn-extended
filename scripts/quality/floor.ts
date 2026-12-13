@@ -151,8 +151,7 @@ function scan(path: string, text: string) {
   function comment(text: string, line: number) {
     if (!suppression.test(text)) return
     const negative =
-      testFile &&
-      /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(text)
+      testFile && /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(text)
     const className = allowedClass.test(text) && functionClasses.has(line + 1)
     if (!negative && !className) record("suppression", line, text)
   }
