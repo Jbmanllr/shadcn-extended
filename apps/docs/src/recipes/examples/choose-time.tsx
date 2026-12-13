@@ -1,4 +1,7 @@
 "use client"
+
+import { useId, useRef, useState } from "react"
+
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
@@ -20,7 +23,13 @@ import {
 } from "@/components/ui/time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
+const min = "09:00"
+const max = "11:00"
+
 export function ChooseTime({ label = "Choose time" }: { label?: string }) {
+  const errorId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const [message, setMessage] = useState("")
   const overlay = useAdaptiveOverlay({
     nativeSurface: "popover",
     responsive: { base: "drawer", md: "popover" },
@@ -34,7 +43,20 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
   const panel = (
     <TimePickerPanel className="flex min-h-0 flex-col overflow-hidden">
       <div data-adaptive-scroll="slots" className="min-h-0 overflow-auto p-3">
-        <TimePickerInput data-adaptive-focus="time" aria-label="Meeting time" />
+        <TimePickerInput
+          ref={input}
+          data-adaptive-focus="time"
+          aria-label="Meeting time"
+          aria-errormessage={errorId}
+          containerClassName="peer"
+        />
+        <p
+          id={errorId}
+          role="alert"
+          className="mt-2 hidden text-sm text-destructive peer-data-invalid:block"
+        >
+          {message}. Choose a time from {min} to {max}.
+        </p>
         <TimePickerSlots />
       </div>
       <TimePickerFooter>
@@ -49,14 +71,17 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
       <TimePicker
         name="time"
         defaultValue="09:00"
-        min="09:00"
-        max="11:00"
+        min={min}
+        max={max}
         required
         hourCycle={24}
         minuteStep={30}
         open={overlay.open}
         commitMode={overlay.commitMode}
         onOpenChange={overlay.setOpen}
+        onInvalidInput={() => {
+          if (input.current) setMessage(input.current.validationMessage)
+        }}
         closeOnSelect={false}
       >
         <TimePickerValue placeholder="Choose a slot" />

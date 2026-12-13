@@ -116,6 +116,14 @@ export function consumeActiveViewPointerDiscardTarget(
   return true
 }
 
+// A Surface Swap can detach the pressed option before the document gets pointerup.
+export function timeViewOptionRef(node: HTMLElement | null) {
+  if (node === null) return
+  return () => {
+    consumeActiveViewPointerDiscardTarget(node)
+  }
+}
+
 export function preventPendingInputBlurOnViewMouseDown(
   event: {
     readonly defaultPrevented: boolean

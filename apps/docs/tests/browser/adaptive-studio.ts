@@ -1221,6 +1221,21 @@ async function exerciseRange(
   await slot("13:00").click()
   await scope.getByRole("button", { name: "Cancel" }).click()
   expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+
+  await apply.waitFor({ state: "hidden" })
+  await resize(800)
+  await opener.press("Enter")
+  await scope.locator('[data-slot="popover-content"]').waitFor()
+  await slot("11:00").press("Enter")
+  await resize(390)
+  await scope.locator('[data-slot="drawer-popup"]').waitFor()
+  await expect
+    .poll(() => slot("11:00").evaluate((el) => el.matches(":focus")))
+    .toBe(true)
+  await slot("11:00").press("ArrowRight")
+  await expect
+    .poll(() => slot("11:30").evaluate((el) => el.matches(":focus")))
+    .toBe(true)
 }
 
 type ExercisePair = (
