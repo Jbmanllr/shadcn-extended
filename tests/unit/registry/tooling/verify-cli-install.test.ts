@@ -23,7 +23,10 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  ROOT_DIR,
+  getNpmPackageName,
+} from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
@@ -1190,8 +1193,27 @@ describe("verify-cli-install helpers", () => {
     await withTempDir("verify-cli-time-pack-real-", async (packDir) => {
       const packed = await ensureAndPackTimePackage(packDir)
       expect(packed.packageName).toBe("@systheme/time")
-      expect(packed.version).toBe("0.1.0")
-      expect(packed.expectedSpecifier).toBe("@systheme/time@^0.1.0")
+      const pkg = JSON.parse(
+        fs.readFileSync(
+          path.join(ROOT_DIR, "packages/time/package.json"),
+          "utf8",
+        ),
+      )
+      expect(packed.version).toBe(pkg.version)
+      expect(packed.expectedSpecifier).toBe(`@systheme/time@^${pkg.version}`)
+
+      const timeDependencies = assembleRegistryObject().items.flatMap((item) =>
+        Array.isArray(item.dependencies)
+          ? item.dependencies.filter(
+              (dep) =>
+                typeof dep === "string" &&
+                getNpmPackageName(dep) === packed.packageName,
+            )
+          : [],
+      )
+      expect(new Set(timeDependencies)).toEqual(
+        new Set([packed.expectedSpecifier]),
+      )
       expect(fs.existsSync(packed.tarballPath)).toBe(true)
       expect(packed.tarballPath.endsWith(".tgz")).toBe(true)
       expect(packed.fileSpecifier).toMatch(/^@systheme\/time@file:.*\.tgz$/)
@@ -1203,7 +1225,7 @@ describe("verify-cli-install helpers", () => {
           timePickerBasePath,
           JSON.stringify({
             name: "time-picker-base",
-            dependencies: ["@base-ui/react", "@systheme/time@^0.1.0"],
+            dependencies: ["@base-ui/react", packed.expectedSpecifier],
           }),
           "utf8",
         )
@@ -1240,13 +1262,13 @@ describe("verify-cli-install helpers", () => {
           path.join(builtDir, "bad-drift.json"),
           JSON.stringify({
             name: "bad-drift",
-            dependencies: ["@systheme/time@^0.2.0"],
+            dependencies: ["@systheme/time@^0.1.0"],
           }),
           "utf8",
         )
         expect(() =>
           injectLocalTimePackageIntoBuiltRegistry(builtDir, packed),
-        ).toThrow(/expected "@systheme\/time@\^0\.1\.0"/)
+        ).toThrow(`expected "${packed.expectedSpecifier}"`)
       })
     })
 

@@ -22,6 +22,7 @@ import {
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
+import { getHostTimeZoneCacheKey } from "@systheme/time/dst"
 import { areDatesEqual } from "@/lib/selection-commit-core"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -558,6 +559,22 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
     expect(havanaFold.getTime()).toBe(Date.parse("2026-11-01T04:00:00.000Z"))
   })
 
+  it("keeps formatting with host offsets when Intl cannot report the host zone", () => {
+    const date = new Date("2026-03-20T12:00:00Z")
+    const options = { dateStyle: "long" } as const
+    const expected = new Intl.DateTimeFormat("en-US", options).format(date)
+    vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(123)
+    vi.spyOn(
+      Intl.DateTimeFormat.prototype,
+      "resolvedOptions",
+    ).mockImplementation(() => {
+      throw new Error("Host time zone unavailable")
+    })
+    const formatter = getCachedDateTimeFormat("en-US", undefined, options)
+    expect(formatter.format(date)).toBe(expected)
+    expect(getCachedDateTimeFormat("en-US", undefined, options)).toBe(formatter)
+  })
+
   it("invalidates implicit host-timezone formatter cache on process.env.TZ mutations and OS offset changes with zero steady-state allocations (astra:F39)", () => {
     const sample = new Date("2026-07-15T23:30:00.000Z")
     const originalTz = process.env.TZ
@@ -602,10 +619,18 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
       )
 
       process.env.TZ = "Asia/Tokyo"
+      const tokyoKey = getHostTimeZoneCacheKey()
+      const resolved = vi.spyOn(
+        Intl.DateTimeFormat.prototype,
+        "resolvedOptions",
+      )
       const tokyoFmt = getCachedDateTimeFormat("en-US", undefined, {
         dateStyle: "medium",
       })
       expect(tokyoFmt).not.toBe(honoluluFmt)
+      expect(getHostTimeZoneCacheKey()).toBe(tokyoKey)
+      expect(resolved).not.toHaveBeenCalled()
+      resolved.mockRestore()
       const tokyoText = formatDateValue(sample, {
         locale: "en-US",
         formatOptions: { dateStyle: "medium" },
@@ -634,11 +659,13 @@ process.stdout.write(JSON.stringify({ hostTimeZone, results }));
         expect(
           getCachedDateTimeFormat("en-US", undefined, { dateStyle: "short" }),
         ).toBe(beforeOsChange)
+        const beforeKey = getHostTimeZoneCacheKey()
         simulatedOffsets = { jan: 0, jul: -60 }
         const afterOsChange = getCachedDateTimeFormat("en-US", undefined, {
           dateStyle: "short",
         })
         expect(afterOsChange).not.toBe(beforeOsChange)
+        expect(getHostTimeZoneCacheKey()).not.toBe(beforeKey)
       } finally {
         offsetSpy.mockRestore()
       }

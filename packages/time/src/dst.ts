@@ -171,7 +171,7 @@ interface CachedHostWallPartsState {
   readonly tzEnv: string | undefined
   readonly offsetSignature: string
   readonly formatter: Intl.DateTimeFormat
-  readonly resolvedZone: string
+  readonly cacheKey: string
 }
 
 const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
@@ -364,14 +364,31 @@ function getHostWallPartsState(): CachedHostWallPartsState {
     cachedHostWallPartsState.offsetSignature !== currentOffsetSignature
   ) {
     const formatter = createWallPartsFormatter()
+    let resolvedZone: string
+    try {
+      resolvedZone = formatter.resolvedOptions().timeZone ?? ""
+    } catch {
+      // Some runtimes can format dates without reporting the zone name.
+      resolvedZone = ""
+    }
     cachedHostWallPartsState = {
       tzEnv: currentTzEnv,
       offsetSignature: currentOffsetSignature,
       formatter,
-      resolvedZone: formatter.resolvedOptions().timeZone,
+      // A missing TZ and an explicitly empty setting can share all offsets.
+      cacheKey: `host:${JSON.stringify([currentTzEnv, resolvedZone, currentOffsetSignature])}`,
     }
   }
   return cachedHostWallPartsState
+}
+
+/**
+ * Opaque key for in-memory caches that use the implicit host time zone.
+ * Recheck it on lookup. Explicit time zones should use their own identifier.
+ * The key can contain environment data. Never log, persist or parse it.
+ */
+export function getHostTimeZoneCacheKey(): string {
+  return getHostWallPartsState().cacheKey
 }
 
 function getWallPartsFormatterForResolvedZone(
@@ -837,7 +854,7 @@ function getDstEnvelopeForDay(
   let hostFormatter: Intl.DateTimeFormat | undefined
   if (resolvedTimeZone === undefined) {
     const hostState = getHostWallPartsState()
-    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}|${hostState.offsetSignature}`
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${hostState.cacheKey}`
     hostFormatter = hostState.formatter
   } else {
     cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`

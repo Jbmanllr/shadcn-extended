@@ -110,6 +110,39 @@ describe("@systheme/time/dst hardening", () => {
     ).toBe(-MAX_TIME_CLIP_MS)
   })
 
+  it("keys implicit formatters by the host even when two TZ settings have equal offsets", async () => {
+    const keys = await runIsolatedHostTzProbe<string[]>(`
+      process.env.TZ = "UTC";
+      const utc = getHostTimeZoneCacheKey();
+      getWallDateTimeParts(new Date(), "Asia/Tokyo");
+      const unchanged = getHostTimeZoneCacheKey();
+      process.env.TZ = "Etc/UTC";
+      const sameOffsets = getHostTimeZoneCacheKey();
+      process.env.TZ = "Asia/Tokyo";
+      const tokyo = getHostTimeZoneCacheKey();
+      process.env.TZ = "UTC";
+      return [utc, unchanged, sameOffsets, tokyo, getHostTimeZoneCacheKey()];
+    `)
+    const [utc, unchanged, sameOffsets, tokyo, restored] = keys
+    expect(utc).toBeTypeOf("string")
+    expect(unchanged).toBe(utc)
+    expect(sameOffsets).not.toBe(utc)
+    expect(tokyo).not.toBe(utc)
+    expect(restored).toBe(utc)
+  })
+
+  it("distinguishes an unset TZ from an empty TZ when host metadata is identical", async () => {
+    const [unset, empty] = await runIsolatedHostTzProbe<[string, string]>(`
+      Date.prototype.getTimezoneOffset = () => 0;
+      Intl.DateTimeFormat.prototype.resolvedOptions = () => ({});
+      delete process.env.TZ;
+      const unset = getHostTimeZoneCacheKey();
+      process.env.TZ = "";
+      return [unset, getHostTimeZoneCacheKey()];
+    `)
+    expect(empty).not.toBe(unset)
+  })
+
   it("invalidates cached host timezone state on OS offset changes (including pre-2019 historical offsets) and process.env.TZ mutations with zero steady-state allocations", async () => {
     const result = await runIsolatedHostTzProbe<{
       nyHour: number | undefined

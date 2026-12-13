@@ -17,7 +17,7 @@ This package intentionally exposes **no root barrel export** (`"@systheme/time"`
 - `@systheme/time/grid` — `00:00:00`-anchored **Wall Time** step grids, O(1) enablement, **Overnight Window** bounds (`min > max`), circular stepping, `ColumnGoal` resolution, and typed time parsing.
 - `@systheme/time/range` — **Time Range** validation, **Partial Selection** helpers, duration formatting, **Sticky Duration** shifting, and two-click **Time Slot** transitions.
 - `@systheme/time/format` — Canonical 24-hour **Wall Time** parsing/formatting, bounded-cache UTC `Intl` **Hour Cycle** detection, label/locale stabilization, and tolerant localized input parsing.
-- `@systheme/time/dst` — ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, wall-clock part reading, TC39 Temporal-aligned **DST Disambiguation**, and spring-forward gap / fall-back fold detection.
+- `@systheme/time/dst` — ECMAScript `TimeClip` validation, IANA/ISO timezone normalization, host cache invalidation with `getHostTimeZoneCacheKey()`, wall-clock part reading, TC39 Temporal-aligned **DST Disambiguation**, and spring-forward gap / fall-back fold detection.
 
 ## Documentation
 
