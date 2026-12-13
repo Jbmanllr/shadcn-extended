@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { ESLint } from "eslint"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -24,7 +25,10 @@ import {
   validateRscBoundaryPurity,
   validateTimePackageSubpathIsolation,
 } from "../../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  parseSourceFile,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
   it("evaluates canonical class branches across overflow-x, overflow-y, and vertical-separator without empty-arm drops, Cartesian misses, or 256-branch truncation", () => {
@@ -360,7 +364,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     },
   )
 
-  it("enforces distributed overlay manifest CSS sync across all 5 base-* styles with fail-fast negative controls", () => {
+  it("keeps overlay manifest CSS in sync with Nova stock slots and both stylesheets", () => {
     const readJson = (relPath: string) =>
       JSON.parse(
         fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
@@ -414,13 +418,29 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }),
     ).toEqual([])
 
-    // Verify all 5 base-* style files exist and carry stock overlay slots paired with our functional CSS
-    for (const styleName of ["nova", "vega", "maia", "lyra", "mira"]) {
-      const styleCss = readText(`apps/docs/src/styles/style-${styleName}.css`)
-      expect(styleCss).toContain(".cn-drawer-popup")
-      expect(styleCss).toContain(".cn-sheet-overlay")
-      expect(styleCss).toContain(".cn-dialog-overlay")
-      expect(styleCss).toContain(".cn-alert-dialog-overlay")
+    // The distributed CSS selectors target these slots on the installed stock primitives.
+    for (const [component, slot] of [
+      ["drawer", "drawer-popup"],
+      ["sheet", "sheet-overlay"],
+      ["dialog", "dialog-overlay"],
+      ["alert-dialog", "alert-dialog-overlay"],
+    ]) {
+      const file = `src/components/ui/${component}.tsx`
+      const slots: string[] = []
+      function collectSlots(node: ts.Node) {
+        if (
+          ts.isJsxAttribute(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === "data-slot" &&
+          node.initializer &&
+          ts.isStringLiteral(node.initializer)
+        ) {
+          slots.push(node.initializer.text)
+        }
+        ts.forEachChild(node, collectSlots)
+      }
+      collectSlots(parseSourceFile(readText(file), file))
+      expect(slots, file).toContain(slot)
     }
 
     // Negative control 1: drawer-keyboard-shell missing Chromium #12665 and adaptive-overlay-css missing shared overlay rules
