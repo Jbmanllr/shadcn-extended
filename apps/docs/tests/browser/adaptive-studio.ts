@@ -369,6 +369,7 @@ export function checkStudioFormAction(
 ) {
   return checkPair(browser, baseUrl, preset, async (scope, resize) => {
     await resize(390)
+    await scope.locator("[data-slot=drawer-trigger]").waitFor()
     const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
     await opener.press("Enter")
     const field = scope.getByLabel("Project name", { exact: true })
@@ -423,24 +424,23 @@ export function checkStudioAlert(
       const cancel = panel.getByRole("button", { name: "Cancel" })
       const confirm = panel.getByRole("button", { name: "Delete", exact: true })
       await resize(390)
+      await scope.locator("[data-slot=drawer-trigger]").waitFor()
       await opener.press("Enter")
       await cancel.press("Enter")
       await panel.waitFor({ state: "hidden" })
       expect(await scope.getByText(/^Confirmed/).count()).toBe(0)
       for (const [index, width] of [390, 1120, 390].entries()) {
-        if (!swap) await resize(width)
+        const surface = width === 390 ? "drawer" : "alert-dialog"
+        if (!swap) {
+          await resize(width)
+          await scope.locator(`[data-slot=${surface}-trigger]`).waitFor()
+        }
         await opener.press("Enter")
         await expect.poll(() => cancel.evaluate(isFocused)).toBe(true)
         await cancel.press("Tab")
         if (swap && index > 0) {
           await resize(width)
-          await scope
-            .locator(
-              width === 390
-                ? "[data-slot=drawer-popup]"
-                : "[data-slot=alert-dialog-content]",
-            )
-            .waitFor()
+          await scope.locator(`[data-slot=${surface}-content]`).waitFor()
         }
         await expect.poll(() => confirm.evaluate(isFocused)).toBe(true)
         await confirm.press("Enter")
@@ -452,9 +452,7 @@ export function checkStudioAlert(
     },
     swap
       ? undefined
-      : async (page) => {
-          await page.getByRole("switch", { name: /Sync overlay/ }).click()
-        },
+      : (page) => page.getByRole("switch", { name: /Sync overlay/ }).click(),
   )
 }
 
@@ -465,6 +463,7 @@ export function checkStudioDrilldown(browser: Browser, baseUrl: string) {
     "drilldown-drawer-sheet-dialog",
     async (scope, resize) => {
       await resize(390)
+      await scope.locator("[data-slot=drawer-trigger]").waitFor()
       await scope
         .getByRole("button", { name: /Workspace settings/ })
         .press("Enter")
