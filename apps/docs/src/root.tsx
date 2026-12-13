@@ -1,6 +1,6 @@
 import { useTheme } from "fumadocs-ui/provider/base"
 import { RootProvider } from "fumadocs-ui/provider/react-router"
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import {
   isRouteErrorResponse,
   Links,
@@ -10,6 +10,7 @@ import {
   Scripts,
   ScrollRestoration,
   useLocation,
+  useNavigation,
 } from "react-router"
 
 import type { Route } from "./+types/root"
@@ -71,6 +72,39 @@ function ThemeQuerySync() {
   return null
 }
 
+function DelayedLoadingMessage() {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 200)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  if (!visible) return null
+
+  return (
+    <div className="h-0.5 bg-primary motion-safe:animate-pulse">
+      <span className="sr-only">Loading page</span>
+    </div>
+  )
+}
+
+function NavigationStatus() {
+  const navigation = useNavigation()
+  const { pathname } = useLocation()
+  const changingPage =
+    navigation.state === "loading" && navigation.location.pathname !== pathname
+
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 top-0 z-50"
+    >
+      {changingPage && <DelayedLoadingMessage />}
+    </div>
+  )
+}
+
 export default function App() {
   const { pathname, search, key } = useLocation()
   const previewRoute = isPreviewRoute(pathname)
@@ -96,6 +130,7 @@ export default function App() {
       }}
     >
       <ThemeQuerySync />
+      <NavigationStatus />
       <Outlet />
     </RootProvider>
   )
