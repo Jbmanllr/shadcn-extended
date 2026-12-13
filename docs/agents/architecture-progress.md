@@ -77,6 +77,12 @@ The registry baseline comprised 57 cases. Independent review reproduced two more
 
 Before and after the migration, the effective ESLint configurations matched for all 573 tracked source and declaration files. Frozen offline install, 24 targeted lint and Core tests and root TypeScript passed. Independent review confirmed the dependency and policy migration without findings.
 
+#### 10. Process cleanup · closed
+
+[ADR-0030](../adr/0030-workspace-verification.md#process-cleanup) unifies process group signaling across the heavy lock, CLI and docs E2E runners. Kept each deadline and escalation policy with the runner. Added a real attached-child case for the docs fallback.
+
+Five process tests passed before and after the extraction. Independent review identified a CI path omission. The actual workflow returned false for a change confined to the new helper. The classifier, its fixtures and the local fallback instructions now cover both paths. All seven CI and pre-push integration cases and both workspace type checks passed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

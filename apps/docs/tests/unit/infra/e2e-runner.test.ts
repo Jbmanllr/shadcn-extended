@@ -376,6 +376,21 @@ describe("e2e-runner child tracking and signal cleanup (F25)", () => {
     ).toBe(true)
   })
 
+  it("stops a child that shares the parent process group", async () => {
+    const child = spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 2500)"],
+      {
+        cwd: DOCS_DIR,
+        detached: false,
+        stdio: "ignore",
+      },
+    )
+    await stopProcess(child)
+    expect(child.killed).toBe(true)
+    expect(child.exitCode).not.toBe(0)
+  })
+
   it("terminates an active child process cleanly when parent receives SIGTERM with handleSignals: true", async () => {
     const tempDir = makeTempDir()
     const pidFile = path.join(tempDir, "grandchild.pid")

@@ -15,3 +15,9 @@ A mirror compares actual declaration values and retains quoted strings. The [the
 [Workspace policy](../../scripts/lib/eslint-policy.mjs) owns plugin dependencies, JS, TypeScript, React Hooks, script cleanup and the shadcn rules. Each ESLint entry supplies its own TypeScript root, file scopes, ignores and local restrictions. A single root glob would change the docs working directory and include generated files. Keeping two copies of the recommended rules would let plugin versions and script checks drift.
 
 The [workspace lint test](../../tests/unit/registry/invariants/css-ast-invariants.test.ts) checks real diagnostics on synthetic components and scripts. It pins the root config to check its docs exclusion because default per-file lookup would select the nested docs config.
+
+## Process cleanup
+
+The heavy runner, CLI installer and docs E2E runner share [process group signaling](../../scripts/lib/process-group.mjs). Each runner owns when to escalate and how to report a timeout. The CLI and lock wrapper start detached POSIX groups. If the group is gone, their cleanup is complete. Docs also accepts attached children and must fall back to the child when no group exists. All three target the child directly on Windows.
+
+The workflow classifier and fallback instructions include both the heavy runner and the shared signal helper. The classifier test exercises each path in isolation.

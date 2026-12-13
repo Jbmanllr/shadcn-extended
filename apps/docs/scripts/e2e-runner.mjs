@@ -4,6 +4,8 @@ import { createRequire } from "node:module"
 import net from "node:net"
 import path from "node:path"
 
+import { signalProcessGroup } from "../../../scripts/lib/process-group.mjs"
+
 const MAX_STDERR_BYTES = 64 * 1024
 
 const VITEST_VALUE_FLAGS = new Set([
@@ -208,21 +210,8 @@ export function stopProcess(child) {
       return
     }
 
-    const sendSignal = (signal) => {
-      if (process.platform !== "win32" && child.pid) {
-        try {
-          process.kill(-child.pid, signal)
-          return
-        } catch {
-          // Fall back to direct child kill when process-group signaling is unavailable.
-        }
-      }
-      try {
-        child.kill(signal)
-      } catch {
-        // Ignore already-exited child.
-      }
-    }
+    const sendSignal = (signal) =>
+      signalProcessGroup(child, signal, { fallbackOnMissingGroup: true })
 
     const forceTimer = setTimeout(() => {
       sendSignal("SIGKILL")

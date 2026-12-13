@@ -779,6 +779,8 @@ describe.concurrent(
         ] as const
 
         const webkitPaths = new Set([
+          "scripts/with-heavy-lock.mjs",
+          "scripts/lib/process-group.mjs",
           "src/index.css",
           "registry/core/lib/runtime/react-utils.ts",
           "registry/core/lib/responsive-engine.ts",
