@@ -8,9 +8,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                            | Decision and evidence needed                                                                                                       |
-| -------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 2        | Shared cleanup in Selection Commit | Migrate the remaining no-op subscription that already installs runtime primitives. Recheck all standalone installation boundaries. |
+| Priority | Finding                                                    | Decision and evidence needed                                                                                            |
+| -------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 2        | Selection policy is copied into render and event snapshots | Share one configuration and move snapshot calculation into Core. Retain the timing and identity of committed callbacks. |
 
 ## Deliberate differences and open decisions
 
@@ -102,3 +102,9 @@ The baseline passed 48 tests, including a new three-family handover test. Passed
 Migrated the alert, demos, preview messages, Studio stage and exporter, and time playground. The new isolation test initially found the engine and config in the overlay contract's closure. Tightened the rule to the runtime leaf. Compared all 78 items to the baseline. Only the standalone overlay contract lost those two dependencies. All targets, third-party packages and CSS matched.
 
 Baseline checks passed 53 root tests, 38 docs tests and the four-edge Chromium case. Passed 74 root cases including bundle isolation, 47 docs cases, both type checks and registry checks. The three drawer cases passed in each of Chromium and WebKit, including explicit edge precedence. Added reverse mapping and config type parity tests and checked rejected prototype keys. Review found horizontal-only Studio coverage could miss a raw vertical anchor. The added bottom-to-down assertion, 26 playground tests, seven runtime tests, 12 preview tests and affected type checks passed.
+
+### Pending input ownership
+
+Moved the pending input registry out of the Selection Commit React hook into its existing Core library. Each mounted root owns one registry with lazily allocated sets. The root keeps the public guard and method names. It uses the runtime leaf's existing no-op subscription when there is no guard. Independent hooks and navbar helpers without this direct dependency keep local no-ops to preserve their install boundaries.
+
+A count-only store cannot flush edits in registration order. A set of callbacks cannot distinguish subscriptions that use the same callback. The new hook-level test establishes the difference between a flush, which includes inputs present at its start even after removal, and a notification, which skips removed subscriptions. Both reviews confirmed that distinction. The baseline passed 27 tests plus the new case. The migrated code passed 78 unit tests, targeted lint, registry sync and checks, root type checking and three Chromium journeys. Registration produced zero root renders, zero guard identity changes and zero Apply subscriptions.

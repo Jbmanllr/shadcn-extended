@@ -1214,6 +1214,52 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(onValueChange).not.toHaveBeenCalled()
   })
 
+  it("keeps the active flush stable but skips listeners removed during notification", () => {
+    let commit: UseSelectionCommitResult<string | null>
+    function Probe() {
+      commit = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        surface: "drawer",
+      })
+      return null
+    }
+    renderToString(<Probe />)
+
+    const calls: string[] = []
+    const listener = vi.fn()
+    const { subscribe } = commit!.inputGuard
+    const unsubscribeFirst = subscribe(() => {
+      unsubscribeSecond()
+      subscribe(listener)
+    })
+    const unsubscribeSecond = subscribe(listener)
+    const releaseFirst = commit!.registerPendingInput({
+      flushPendingInput() {
+        releaseSecond()
+        calls.push("first")
+        return false
+      },
+      discardPendingInput: vi.fn(),
+    })
+    expect(listener).not.toHaveBeenCalled()
+    unsubscribeFirst()
+    const releaseSecond = commit!.registerPendingInput({
+      flushPendingInput() {
+        calls.push("second")
+        return true
+      },
+      discardPendingInput: vi.fn(),
+    })
+
+    expect(commit!.flushPendingInputs()).toBe(false)
+    expect(calls).toEqual(["first", "second"])
+    expect(commit!.flushPendingInputs()).toBe(false)
+    expect(calls).toEqual(["first", "second", "first"])
+    releaseFirst()
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
   it("exposes an external-store SelectionCommitInputGuard notifying strictly on 0 <-> >0 transitions without root hasPendingInputRegistrations state", () => {
     let captured: UseSelectionCommitResult<string | null> | null = null
 

@@ -47,6 +47,90 @@ export interface PendingInputController {
   readonly hasDirtyPendingInput?: (() => boolean) | undefined
 }
 
+export interface SelectionCommitInputGuard {
+  readonly subscribe: (onStoreChange: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+  readonly hasRegisteredPendingInputs: () => boolean
+}
+
+export interface PendingInputRegistry {
+  readonly registerPendingInput: (
+    controller: PendingInputController,
+  ) => () => void
+  readonly flushPendingInputs: () => boolean
+  readonly discardPendingInputs: () => void
+  readonly hasDirtyPendingInputs: () => boolean
+  readonly hasRegisteredPendingInputs: () => boolean
+  readonly inputGuard: SelectionCommitInputGuard
+}
+
+/** A single selection root owns the inputs. Only the discard controls need presence updates. */
+export function createPendingInputRegistry(): PendingInputRegistry {
+  let inputs: Set<PendingInputController> | undefined
+  let listeners: Set<{ readonly callback: () => void }> | undefined
+
+  function notifyPresenceChange() {
+    if (!listeners?.size) return
+    // Each subscription has its own identity, even for the same callback.
+    for (const entry of [...listeners]) {
+      if (listeners.has(entry)) entry.callback()
+    }
+  }
+
+  function hasRegisteredPendingInputs() {
+    return Boolean(inputs?.size)
+  }
+
+  return {
+    registerPendingInput(controller) {
+      const registry = (inputs ??= new Set())
+      const wasEmpty = registry.size === 0
+      registry.add(controller)
+      if (wasEmpty) notifyPresenceChange()
+      return () => {
+        if (registry.delete(controller) && registry.size === 0) {
+          notifyPresenceChange()
+        }
+      }
+    },
+    flushPendingInputs() {
+      if (!inputs?.size) return true
+      // Every input present at the start must flush, even if a sibling fails or unmounts.
+      let valid = true
+      for (const controller of [...inputs]) {
+        if (!controller.flushPendingInput()) valid = false
+      }
+      return valid
+    },
+    discardPendingInputs() {
+      if (!inputs?.size) return
+      for (const controller of [...inputs]) controller.discardPendingInput()
+    },
+    hasDirtyPendingInputs() {
+      if (!inputs?.size) return false
+      for (const controller of inputs) {
+        if (controller.hasDirtyPendingInput?.() === true) return true
+      }
+      return false
+    },
+    hasRegisteredPendingInputs,
+    inputGuard: {
+      subscribe(callback) {
+        const subscriptions = (listeners ??= new Set())
+        const entry = { callback }
+        subscriptions.add(entry)
+        return () => {
+          subscriptions.delete(entry)
+        }
+      },
+      getSnapshot: hasRegisteredPendingInputs,
+      getServerSnapshot: () => false,
+      hasRegisteredPendingInputs,
+    },
+  }
+}
+
 export interface SelectionCommitActions<T = unknown> {
   readonly select: (
     next: T | ((prev: T) => T),

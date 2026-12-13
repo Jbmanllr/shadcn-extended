@@ -22,6 +22,7 @@ import {
 import {
   NOOP,
   normalizeSurfaceKind,
+  subscribeNoop,
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
 import {
@@ -29,6 +30,7 @@ import {
   areDatesEqual,
   areSetValuesEqual,
   areValuesEqual,
+  createPendingInputRegistry,
   createSelectionEquality,
   IMMEDIATE_COMMIT_DEFAULTS,
   isUpdater,
@@ -36,6 +38,8 @@ import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,
   type PendingInputController,
+  type PendingInputRegistry,
+  type SelectionCommitInputGuard,
   type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
@@ -59,6 +63,7 @@ export {
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type PendingInputController,
+  type SelectionCommitInputGuard,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
   type SelectionCommitMode,
@@ -72,16 +77,8 @@ export {
 
 const INACTIVE_DRAFT: DraftBuffer<never> = Object.freeze({ active: false })
 
-function subscribeNoop(): () => void {
-  return NOOP
-}
-
 function getFalseSnapshot(): boolean {
   return false
-}
-
-interface PendingInputGuardListener {
-  readonly callback: () => void
 }
 
 const PREVENTABLE_DISMISS_REASONS = new Set<string>([
@@ -213,16 +210,8 @@ export function useSelectionCommitOpenChangeBridge<
   return { onOverlayOpenChange, bindCommitOpenChange }
 }
 
-export interface SelectionCommitInputGuard {
-  readonly subscribe: (onStoreChange: () => void) => () => void
-  readonly getSnapshot: () => boolean
-  readonly getServerSnapshot: () => boolean
-  readonly hasRegisteredPendingInputs: () => boolean
-}
-
-export interface UseSelectionCommitResult<
-  T,
-> extends SelectionCommitContextValue<T> {
+export interface UseSelectionCommitResult<T>
+  extends SelectionCommitContextValue<T>, PendingInputRegistry {
   readonly contextValue: SelectionCommitContextValue<T>
   readonly handleOpenChange: SelectionCommitOpenChangeHandler
   /**
@@ -231,14 +220,6 @@ export interface UseSelectionCommitResult<
    * HTML `<form>` reset or external host picker synchronization).
    */
   readonly setCommittedValue: (next: T | ((prev: T) => T)) => void
-  readonly registerPendingInput: (
-    controller: PendingInputController,
-  ) => () => void
-  readonly flushPendingInputs: () => boolean
-  readonly discardPendingInputs: () => void
-  readonly hasDirtyPendingInputs: () => boolean
-  readonly hasRegisteredPendingInputs: () => boolean
-  readonly inputGuard: SelectionCommitInputGuard
 }
 
 interface DeriveCommitSnapshotInput<T> {
@@ -354,9 +335,9 @@ export function useSelectionCommit<T>({
     readonly explicit: boolean
     cancel: () => void
   } | null>(null)
-  const pendingInputsRef = useRef<Set<PendingInputController> | null>(null)
-  const pendingInputListenersRef =
-    useRef<Set<PendingInputGuardListener> | null>(null)
+  const [pendingInputs] = useState(createPendingInputRegistry)
+  const { flushPendingInputs, discardPendingInputs, hasDirtyPendingInputs } =
+    pendingInputs
 
   const controlledCommittedValue: T =
     isControlled && valueProp !== undefined ? valueProp : emptyValue
@@ -576,100 +557,6 @@ export function useSelectionCommit<T>({
       updateUncontrolledValue,
     ],
   )
-
-  const notifyPendingInputListeners = useCallback(() => {
-    const listeners = pendingInputListenersRef.current
-    if (listeners === null || listeners.size === 0) {
-      return
-    }
-    for (const registration of [...listeners]) {
-      if (listeners.has(registration)) {
-        registration.callback()
-      }
-    }
-  }, [])
-
-  const subscribePendingInputs = useCallback((listener: () => void) => {
-    let listeners = pendingInputListenersRef.current
-    if (listeners === null) {
-      listeners = new Set()
-      pendingInputListenersRef.current = listeners
-    }
-    const registration: PendingInputGuardListener = { callback: listener }
-    listeners.add(registration)
-    let unsubscribed = false
-    return () => {
-      if (unsubscribed) {
-        return
-      }
-      unsubscribed = true
-      listeners.delete(registration)
-    }
-  }, [])
-
-  const registerPendingInput = useCallback(
-    (controller: PendingInputController) => {
-      let registry = pendingInputsRef.current
-      if (registry === null) {
-        registry = new Set()
-        pendingInputsRef.current = registry
-      }
-      const wasEmpty = registry.size === 0
-      registry.add(controller)
-      if (wasEmpty && registry.size > 0) {
-        notifyPendingInputListeners()
-      }
-      return () => {
-        if (registry.delete(controller) && registry.size === 0) {
-          notifyPendingInputListeners()
-        }
-      }
-    },
-    [notifyPendingInputListeners],
-  )
-
-  const hasRegisteredPendingInputs = useCallback(
-    () =>
-      pendingInputsRef.current !== null && pendingInputsRef.current.size > 0,
-    [],
-  )
-
-  const flushPendingInputs = useCallback((): boolean => {
-    const registry = pendingInputsRef.current
-    if (registry === null || registry.size === 0) {
-      return true
-    }
-    let allValid = true
-    for (const controller of [...registry]) {
-      if (!controller.flushPendingInput()) {
-        allValid = false
-      }
-    }
-    return allValid
-  }, [])
-
-  const discardPendingInputs = useCallback(() => {
-    const registry = pendingInputsRef.current
-    if (registry === null || registry.size === 0) {
-      return
-    }
-    for (const controller of [...registry]) {
-      controller.discardPendingInput()
-    }
-  }, [])
-
-  const hasDirtyPendingInputs = useCallback((): boolean => {
-    const registry = pendingInputsRef.current
-    if (registry === null || registry.size === 0) {
-      return false
-    }
-    for (const controller of registry) {
-      if (controller.hasDirtyPendingInput?.() === true) {
-        return true
-      }
-    }
-    return false
-  }, [])
 
   const setCommittedValue = useCallback(
     (next: T | ((prev: T) => T)) => {
@@ -1056,16 +943,6 @@ export function useSelectionCommit<T>({
     [actions, meta, state],
   )
 
-  const inputGuard = useMemo<SelectionCommitInputGuard>(
-    () => ({
-      subscribe: subscribePendingInputs,
-      getSnapshot: hasRegisteredPendingInputs,
-      getServerSnapshot: getFalseSnapshot,
-      hasRegisteredPendingInputs,
-    }),
-    [hasRegisteredPendingInputs, subscribePendingInputs],
-  )
-
   return useMemo(
     () => ({
       state,
@@ -1074,24 +951,14 @@ export function useSelectionCommit<T>({
       contextValue,
       handleOpenChange,
       setCommittedValue,
-      registerPendingInput,
-      flushPendingInputs,
-      discardPendingInputs,
-      hasDirtyPendingInputs,
-      hasRegisteredPendingInputs,
-      inputGuard,
+      ...pendingInputs,
     }),
     [
       actions,
       contextValue,
-      discardPendingInputs,
-      flushPendingInputs,
       handleOpenChange,
-      hasDirtyPendingInputs,
-      hasRegisteredPendingInputs,
-      inputGuard,
       meta,
-      registerPendingInput,
+      pendingInputs,
       setCommittedValue,
       state,
     ],
