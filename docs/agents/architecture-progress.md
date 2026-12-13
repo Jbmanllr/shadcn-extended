@@ -8,10 +8,11 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                         | Decision and evidence needed                                                                                |
-| -------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 2        | Text and picker typeahead repeat buffer, expiry and index state | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods. |
-| 2        | Docs and build scripts repeat conventions                       | Check real callers before removing path discovery, command formatting or storage logic.                     |
+| Priority | Finding                                                                          | Decision and evidence needed                                                                  |
+| -------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1        | Docs demos and source files repeat the same code controls and highlighted markup | Verify expansion, separate state, copied text, accessible labels and fallback rendering.      |
+| 2        | Development SEO and Markdown handlers repeat method and path parsing             | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
+| 2        | Command construction, browser storage and build scripts                          | Inspect shared decisions and distinguish independent audit or install boundaries.             |
 
 ## Deliberate differences and open decisions
 
@@ -47,3 +48,9 @@ Both reviews prompted migration of the private, test-only `rewriteDependency` ex
 One walk now collects class sites and standalone strings. Both axes use the same traversal, lexical resolver and reporting machinery. Removed the second validator, declaration and duplicated parser and string predicates. Left type-only imports distinct from value bindings. An empty named import can execute a module without binding any value.
 
 The initial shared branch signature matched 882 cases. Independent review identified two more cases where it changed the results. Reproduced duplicate diagnostics for sibling arguments and a conditional on one axis changing the other. The fixed version projects branches independently and uses each original argument's axis for standalone strings. All 882 original and 2,352 additional comparisons matched, including diagnostic order, locations and documented exceptions. Added permanent mixed-axis, sibling and conditional examples. Passed 73 focused tests, root type checking and registry invariant checks for all 78 items. The runtime overflow measurement path and limits are unchanged.
+
+### Keyboard navigation
+
+Kept the picker to roving core dependency and the two public matcher factories. A shared buffer alone would still require each caller to coordinate clock reads, expiry and query updates. The core matcher now handles those and index bounds. The text, numeric and localized period policies decide what to consume. A failed text space clears the query. An ignored digit or period key leaves the expiry unchanged. Numeric fallback saves the query it actually matched.
+
+Before migration, 38 unit cases established the baseline, including new ignored-key and boundary cases. Compared 43,776 keyboard results, clock reads, expiry probes and buffers. All matched. Both reviews found a second copy of horizontal grid movement. Routed the public and event paths through the geometry-free resolver. All 1,600 grid comparisons matched. Passed 102 unit tests including isolation and menu tree shaking, registry sync and checks, root type checking and 16 Chromium time-picker tests. After the grid change, reran the 29 picker cases and the affected Chromium grid journey. No install or manifest change.

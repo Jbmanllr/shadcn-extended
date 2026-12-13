@@ -1,9 +1,11 @@
 import {
   createActiveOptionStore,
+  createBufferedTypeaheadMatcher,
   createTextTypeaheadMatcher,
   findCyclicalCollatorMatch,
   getTypeaheadCollator,
   isPrintableTypeaheadKey,
+  normalizeRovingIndex,
   resolveLinearRovingIndex,
   startsWithCollator,
   type ActiveOptionStore,
@@ -31,13 +33,6 @@ export interface RovingItemRect {
 export interface ResolveGridRovingOptions {
   readonly loop?: boolean | undefined
   readonly dir?: "ltr" | "rtl" | undefined
-}
-
-function normalizeIndex(index: number, length: number): number {
-  if (!Number.isInteger(index) || index < 0 || index >= length) {
-    return -1
-  }
-  return index
 }
 
 interface SpatialRow {
@@ -91,6 +86,38 @@ function groupSpatialRows(rects: readonly RovingItemRect[]): SpatialRow[] {
   return rows
 }
 
+function resolveGridNonVerticalIndex(
+  key: string,
+  currentIndex: number,
+  count: number,
+  options?: ResolveGridRovingOptions,
+): number | null {
+  if (count <= 0) {
+    return null
+  }
+  if (key === "Home") {
+    return 0
+  }
+  if (key === "End") {
+    return count - 1
+  }
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    const loop = options?.loop === true
+    const isRtl = options?.dir === "rtl"
+    const index = normalizeRovingIndex(currentIndex, count)
+    const step = (key === "ArrowRight" ? 1 : -1) * (isRtl ? -1 : 1)
+    if (index === -1) {
+      return step > 0 ? 0 : count - 1
+    }
+    const candidate = index + step
+    if (loop) {
+      return (candidate + count) % count
+    }
+    return Math.max(0, Math.min(count - 1, candidate))
+  }
+  return null
+}
+
 /**
  * Resolves the next active index for 2D spatial grid roving navigation
  * (`ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `Home`, `End`) using
@@ -108,40 +135,12 @@ export function resolveGridRovingIndex(
     return null
   }
 
-  if (
-    key !== "ArrowLeft" &&
-    key !== "ArrowRight" &&
-    key !== "ArrowUp" &&
-    key !== "ArrowDown" &&
-    key !== "Home" &&
-    key !== "End"
-  ) {
-    return null
+  if (key !== "ArrowUp" && key !== "ArrowDown") {
+    return resolveGridNonVerticalIndex(key, currentIndex, count, options)
   }
 
   const loop = options?.loop === true
-  const isRtl = options?.dir === "rtl"
-  const index = normalizeIndex(currentIndex, count)
-
-  if (key === "Home") {
-    return 0
-  }
-  if (key === "End") {
-    return count - 1
-  }
-
-  if (key === "ArrowRight" || key === "ArrowLeft") {
-    const step = (key === "ArrowRight" ? 1 : -1) * (isRtl ? -1 : 1)
-    if (index === -1) {
-      return step > 0 ? 0 : count - 1
-    }
-    const candidate = index + step
-    if (loop) {
-      return (candidate + count) % count
-    }
-    return Math.max(0, Math.min(count - 1, candidate))
-  }
-
+  const index = normalizeRovingIndex(currentIndex, count)
   if (index === -1) {
     return key === "ArrowDown" ? 0 : count - 1
   }
@@ -275,12 +274,6 @@ function findNumericMatchIndex(
   return prefixIdx
 }
 
-const UNCONSUMED_RESULT: TypeaheadMatchResult = Object.freeze({
-  matchedIndex: -1,
-  consumed: false,
-  query: "",
-})
-
 function matchPeriodTypeahead(
   key: string,
   labels: readonly string[],
@@ -307,30 +300,17 @@ function matchNumericTypeahead(
   digit: string,
   prevBuffer: string,
   labels: readonly string[],
-): { readonly result: TypeaheadMatchResult; readonly nextBuffer: string } {
-  const candidateQuery = prevBuffer.length === 1 ? prevBuffer + digit : digit
-  const directIdx = findNumericMatchIndex(labels, candidateQuery)
-  if (directIdx !== -1) {
+): TypeaheadMatchResult {
+  const query = prevBuffer.length === 1 ? prevBuffer + digit : digit
+  const matchedIndex = findNumericMatchIndex(labels, query)
+  if (matchedIndex === -1 && query.length > 1) {
     return {
-      result: {
-        matchedIndex: directIdx,
-        consumed: true,
-        query: candidateQuery,
-      },
-      nextBuffer: candidateQuery,
+      matchedIndex: findNumericMatchIndex(labels, digit),
+      consumed: true,
+      query: digit,
     }
   }
-  if (candidateQuery.length > 1) {
-    const fallbackIdx = findNumericMatchIndex(labels, digit)
-    return {
-      result: { matchedIndex: fallbackIdx, consumed: true, query: digit },
-      nextBuffer: digit,
-    }
-  }
-  return {
-    result: { matchedIndex: -1, consumed: true, query: digit },
-    nextBuffer: digit,
-  }
+  return { matchedIndex, consumed: true, query }
 }
 
 /**
@@ -349,85 +329,23 @@ export function createTypeaheadMatcher(
     return createTextTypeaheadMatcher(options)
   }
 
-  const collator = getTypeaheadCollator(options?.locale)
   const defaultTimeout =
     mode === "numeric"
       ? DEFAULT_NUMERIC_TYPEAHEAD_TIMEOUT_MS
       : DEFAULT_PERIOD_TYPEAHEAD_TIMEOUT_MS
-  const rawTimeout = options?.timeoutMs
-  const timeoutMs =
-    rawTimeout !== undefined && Number.isFinite(rawTimeout) && rawTimeout > 0
-      ? rawTimeout
-      : defaultTimeout
-  const now = options?.now ?? Date.now
-
-  let buffer = ""
-  let lastTimestamp = Number.NEGATIVE_INFINITY
-
-  function isWithinTimeout(timestamp: number): boolean {
-    return buffer.length > 0 && timestamp - lastTimestamp < timeoutMs
-  }
-
-  function readActiveBuffer(timestamp: number): string {
-    if (buffer.length > 0 && !isWithinTimeout(timestamp)) {
-      buffer = ""
-    }
-    return buffer
-  }
-
-  function reset(): void {
-    buffer = ""
-    lastTimestamp = Number.NEGATIVE_INFINITY
-  }
-
-  function match(
-    key: string,
-    labels: readonly string[],
-    currentIndex: number,
-  ): TypeaheadMatchResult {
-    if (!isPrintableTypeaheadKey(key) || labels.length === 0) {
-      return UNCONSUMED_RESULT
-    }
-
-    const timestamp = now()
-    const prevBuffer = readActiveBuffer(timestamp)
-    const safeIndex = normalizeIndex(currentIndex, labels.length)
-
-    if (mode === "period") {
-      const periodMatch = matchPeriodTypeahead(key, labels, safeIndex, collator)
-      if (periodMatch === null) {
-        return UNCONSUMED_RESULT
+  return createBufferedTypeaheadMatcher(
+    options,
+    defaultTimeout,
+    ({ key, labels, safeIndex, prevBuffer, collator }) => {
+      if (mode === "period") {
+        return matchPeriodTypeahead(key, labels, safeIndex, collator)
       }
-      buffer = key
-      lastTimestamp = timestamp
-      return periodMatch
-    }
-
-    const digit = normalizeAsciiDigit(key)
-    if (digit === null) {
-      return UNCONSUMED_RESULT
-    }
-    const { result, nextBuffer } = matchNumericTypeahead(
-      digit,
-      prevBuffer,
-      labels,
-    )
-    buffer = nextBuffer
-    lastTimestamp = timestamp
-    return result
-  }
-
-  return {
-    collator,
-    match,
-    isActive(timestamp?: number) {
-      return isWithinTimeout(timestamp ?? now())
+      const digit = normalizeAsciiDigit(key)
+      return digit === null
+        ? null
+        : matchNumericTypeahead(digit, prevBuffer, labels)
     },
-    getBuffer() {
-      return readActiveBuffer(now())
-    },
-    reset,
-  }
+  )
 }
 
 export const DEFAULT_OPTION_SELECTOR =
@@ -1110,38 +1028,6 @@ function isHandledRovingKey<TItem extends RovingItemElementLike>(
     return options.activateOnSpace !== false || options.typeahead != null
   }
   return options.typeahead != null && isPrintableTypeaheadKey(key)
-}
-
-function resolveGridNonVerticalIndex(
-  key: string,
-  currentIndex: number,
-  count: number,
-  options?: ResolveGridRovingOptions,
-): number | null {
-  if (count <= 0) {
-    return null
-  }
-  if (key === "Home") {
-    return 0
-  }
-  if (key === "End") {
-    return count - 1
-  }
-  if (key === "ArrowLeft" || key === "ArrowRight") {
-    const loop = options?.loop === true
-    const isRtl = options?.dir === "rtl"
-    const index = normalizeIndex(currentIndex, count)
-    const step = (key === "ArrowRight" ? 1 : -1) * (isRtl ? -1 : 1)
-    if (index === -1) {
-      return step > 0 ? 0 : count - 1
-    }
-    const candidate = index + step
-    if (loop) {
-      return (candidate + count) % count
-    }
-    return Math.max(0, Math.min(count - 1, candidate))
-  }
-  return null
 }
 
 function isImeComposingEvent(event: RovingKeyboardEventLike): boolean {

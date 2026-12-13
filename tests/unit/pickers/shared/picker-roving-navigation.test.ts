@@ -368,6 +368,33 @@ describe("PickerRovingNavigation — Typeahead & Collator", () => {
     expect(active).toBe(2)
   })
 
+  it.each([
+    { mode: "numeric", labels: ["01", "10"], key: "1", timeout: 700 },
+    { mode: "period", labels: ["AM", "PM"], key: "p", timeout: 500 },
+  ] as const)(
+    "preserves the $mode buffer without extending it on ignored keys",
+    ({ mode, labels, key, timeout }) => {
+      let now = 0
+      const matcher = createTypeaheadMatcher({
+        mode,
+        timeoutMs: Number.NaN,
+        now: () => now,
+      })
+      expect(matcher.match(key, labels, -1).consumed).toBe(true)
+      now = timeout - 1
+      expect(matcher.match("x", labels, -1).consumed).toBe(false)
+      expect(matcher.getBuffer()).toBe(key)
+      expect(matcher.isActive(timeout)).toBe(false)
+      expect(matcher.isActive()).toBe(true)
+      now = timeout
+      expect(matcher.getBuffer()).toBe("")
+      matcher.match(key, labels, -1)
+      matcher.reset()
+      expect(matcher.isActive()).toBe(false)
+      expect(matcher.getBuffer()).toBe("")
+    },
+  )
+
   it("supports 2-digit numeric entry (500-1000 ms window) and prefix matching (e.g. 3 -> 30)", () => {
     let now = 5_000
     const matcher = createTypeaheadMatcher({
