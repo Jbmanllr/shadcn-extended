@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "playwright"
+import { chromium, type Browser, type Page, type Route } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
@@ -27,43 +27,7 @@ let baseUrl: string
 beforeAll(async () => {
   baseUrl = getE2eBaseUrl()
   browser = await chromium.launch({ headless: true })
-
-  // Warm up Vite client optimizeDeps across every family showcase route before
-  // strict error monitoring so cold-start dependency discovery (e.g. pickers
-  // virtualizer/date/time deps) never returns 504 (Outdated Optimize Dep) mid-test.
-  const warmupContext = await browser.newContext()
-  const warmupPage = await warmupContext.newPage()
-  try {
-    for (const routePath of [
-      "/",
-      "/components",
-      "/families",
-      ...FAMILY_ORDER.map((slug) => `/families/${slug}`),
-      "/docs/components/menu-list",
-      "/playgrounds",
-    ]) {
-      let sawOptimizeDep504 = false
-      const onResponse = (response: { status(): number }) => {
-        if (response.status() === 504) {
-          sawOptimizeDep504 = true
-        }
-      }
-      warmupPage.on("response", onResponse)
-      try {
-        await warmupPage.goto(`${baseUrl}${routePath}`, {
-          waitUntil: "networkidle",
-        })
-        if (sawOptimizeDep504) {
-          await warmupPage.reload({ waitUntil: "networkidle" })
-        }
-      } finally {
-        warmupPage.off("response", onResponse)
-      }
-    }
-  } finally {
-    await warmupContext.close()
-  }
-}, 90_000)
+})
 
 afterAll(async () => {
   await browser?.close()
@@ -129,6 +93,92 @@ async function verifyDevFamilyRoutes(
 }
 
 describe("Live react-router dev regression suite", () => {
+  it("opens Components and Navbar on the first click without reloading the document", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      const documents: string[] = []
+      page.on("request", (request) => {
+        if (
+          request.isNavigationRequest() &&
+          request.frame() === page.mainFrame()
+        ) {
+          documents.push(request.url())
+        }
+      })
+
+      await page.goto(baseUrl, { waitUntil: "networkidle" })
+      await page.getByRole("link", { name: /Explore .*Components/ }).click()
+      await page.waitForURL("**/components", { waitUntil: "networkidle" })
+      expect(documents).toEqual([`${baseUrl}/`])
+
+      await page
+        .locator(
+          '[data-component-card="navbar"] a[href="/docs/components/navbar"]',
+        )
+        .click()
+      await page.waitForURL("**/docs/components/navbar", {
+        waitUntil: "networkidle",
+      })
+      await waitForPreviewReady(page.locator('[data-demo="navbar-demo"]'))
+      expect(documents).toEqual([`${baseUrl}/`])
+      session.assertZeroErrors("Cold navigation")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("fetches route data alongside MDX and signals a slow page change", async () => {
+    const session = await createMonitoredPage(browser)
+    const { page } = session
+    let hold!: (route: Route) => void
+    const mdx = new Promise<Route>((resolve) => {
+      hold = resolve
+    })
+    try {
+      await page.goto(`${baseUrl}/components`, { waitUntil: "networkidle" })
+      await page.clock.install()
+      await page.clock.pauseAt(new Date(Date.now() + 1000))
+      // Allow the eager frontmatter imports so the route can start loading.
+      await page.route(
+        (url) =>
+          url.pathname.endsWith("/components/navbar.mdx") &&
+          !url.searchParams.has("only"),
+        hold,
+      )
+      const [route, response] = await Promise.all([
+        mdx,
+        page.waitForResponse(
+          (res) =>
+            new URL(res.url()).pathname === "/docs/components/navbar.data",
+          { timeout: 10_000 },
+        ),
+        page
+          .locator(
+            '[data-component-card="navbar"] a[href="/docs/components/navbar"]',
+          )
+          .click(),
+      ])
+      expect(response.ok()).toBe(true)
+      expect(new URL(page.url()).pathname).toBe("/components")
+      const status = page
+        .getByRole("status")
+        .filter({ hasText: "Loading page" })
+      await page.clock.runFor(100)
+      expect(await status.count()).toBe(0)
+      await page.clock.runFor(250)
+      await status.waitFor({ timeout: 2000 })
+      await page.clock.resume()
+      await route.continue()
+      await page.waitForURL("**/docs/components/navbar")
+      await waitForPreviewReady(page.locator('[data-demo="navbar-demo"]'))
+      expect(await status.count()).toBe(0)
+      session.assertZeroErrors("Documentation loading")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("keeps the home heading readable and the simulator in view across the desktop breakpoint", async () => {
     const session = await createMonitoredPage(browser)
     try {

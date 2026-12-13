@@ -883,12 +883,14 @@ export function SiteSearchDialog({
           overlay={overlay}
           base={
             <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+              {/* Results scroll within a stable content box. Keyboard padding stays outside it. */}
               <DrawerKeyboardShell
                 {...overlay.content}
                 initialFocus={inputRef}
                 edge="bottom"
+                innerClassName="box-content h-84 flex-auto"
                 data-site-search-dialog=""
-                className="overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
+                className="max-h-[calc(100dvh-env(safe-area-inset-top,0px))] overflow-hidden p-0 animate-none transition-none duration-0 data-open:animate-none data-closed:animate-none"
               >
                 <DrawerHeader className="sr-only">
                   <DrawerTitle>Search documentation and components</DrawerTitle>

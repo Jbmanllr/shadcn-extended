@@ -287,8 +287,8 @@ export async function clientLoader({
 }: Route.ClientLoaderArgs) {
   const slugs = parseDocsSlugs(params["*"])
   const page = source.getPage(slugs) as DocsPageRecord | undefined
-  await page?.data.preload()
-  return await serverLoader()
+  const [loaderData] = await Promise.all([serverLoader(), page?.data.preload()])
+  return loaderData
 }
 clientLoader.hydrate = true as const
 

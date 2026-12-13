@@ -1,4 +1,4 @@
-import { chromium, webkit, type Browser } from "playwright"
+import { chromium, webkit, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
@@ -585,6 +585,88 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
+  async function openNavbarAndReturn(page: Page) {
+    const link = page.getByRole("link", { name: "Navbar", exact: true })
+    await link.focus()
+    await expect
+      .poll(() =>
+        link.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+      )
+      .toBe(true)
+    const scroll = await page.evaluate(() => scrollY)
+    expect(scroll).toBeGreaterThan(0)
+    await page.keyboard.press("Enter")
+    await page.getByRole("heading", { name: "Navbar", level: 1 }).waitFor()
+    await page.goBack()
+    await page.getByRole("searchbox", { name: "Search components" }).waitFor()
+    await expect
+      .poll(() => link.evaluate((el) => el.matches(":focus")))
+      .toBe(true)
+    expect(await page.evaluate(() => scrollY)).toBe(scroll)
+    return link
+  }
+
+  it("restores catalog filters and scroll only for the matching history entry", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 640 },
+    })
+    try {
+      const { page } = session
+      const catalog = baseUrl + "/components?theme=light"
+      await page.goto(catalog, { waitUntil: "networkidle" })
+      const search = page.getByRole("searchbox", { name: "Search components" })
+      const family = page.getByRole("combobox", { name: "Filter by family" })
+      const entries = await page.evaluate(() => history.length)
+      await family.selectOption("navigation")
+      await search.pressSequentially("Navbar")
+      expect(await search.evaluate((el) => el.matches(":focus"))).toBe(true)
+      expect(await page.evaluate(() => history.length)).toBe(entries)
+      expect(page.url()).toBe(catalog)
+
+      await page.getByRole("button", { name: "Bookmark Navbar" }).click()
+      const saved = page.getByRole("button", { name: /^Saved/ })
+      await saved.click()
+      await openNavbarAndReturn(page)
+      expect(await saved.getAttribute("aria-pressed")).toBe("true")
+      expect(await search.inputValue()).toBe("Navbar")
+      expect(await family.inputValue()).toBe("navigation")
+
+      await page.getByRole("button", { name: "Clear search" }).click()
+      await page.goForward()
+      await page.getByRole("heading", { name: "Navbar", level: 1 }).waitFor()
+      await page.goBack()
+      await search.waitFor()
+      expect(await search.inputValue()).toBe("")
+      expect(await family.inputValue()).toBe("navigation")
+
+      await page.getByRole("link", { name: "Systheme", exact: true }).click()
+      await page.getByRole("link", { name: /^Explore .* Components/ }).click()
+      await search.waitFor()
+      expect(await family.inputValue()).toBe("all")
+      session.assertZeroErrors("Catalog history")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("resumes keyboard navigation at the catalog card after Back", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+      const link = await openNavbarAndReturn(page)
+      await page.keyboard.press("Tab")
+      const card = page.locator('[data-component-card="navbar"]')
+      expect(await card.evaluate((el) => el.matches(":focus-within"))).toBe(
+        true,
+      )
+      expect(await link.evaluate((el) => el.matches(":focus"))).toBe(false)
+      session.assertZeroErrors("Catalog keyboard history")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("Journey 3 (/docs/components/menu-list & staged draft): Breakpoint Drawer↔DropdownMenu, narrow-column scaling, postMessage overlay/draft preservation, Reset preview, and /preview/* HTTP headers", async () => {
     const session = await createMonitoredPage(browser)
     try {
@@ -1108,6 +1190,41 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
+  it("keeps the mobile Navbar preview in place when telemetry arrives", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    })
+    try {
+      const { page } = session
+      await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+      const preview = page.locator('[data-demo="navbar-demo"]')
+      const toolbarHeight = () =>
+        preview
+          .locator('[data-slot="component-preview-toolbar"]')
+          .evaluate((toolbar) => toolbar.getBoundingClientRect().height)
+      let connectingHeight: number | undefined
+      await page.route(
+        "**/preview/navbar-demo*",
+        async (route) => {
+          connectingHeight = await toolbarHeight()
+          await route.continue()
+        },
+        { times: 1 },
+      )
+
+      await page.locator('a[href="/docs/components/navbar"]').first().tap()
+      await preview
+        .locator('[data-slot="preview-telemetry"]')
+        .filter({ hasText: "Drawer" })
+        .waitFor()
+      expect(await toolbarHeight()).toBe(connectingHeight)
+      session.assertZeroErrors("Navbar preview")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("Journey 7 (/families index): all 9 family overview cards, lazy chunk isolation, desktop/mobile zero overflow, and light/dark axe audit", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
@@ -1153,6 +1270,46 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
 
       session.assertZeroErrors("Families index (/families)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("keeps mobile site search steady when filtering immediately after opening", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    })
+    try {
+      const { page } = session
+      await page.emulateMedia({ colorScheme: "dark" })
+      await page.goto(baseUrl + "/families/overlays#dialog", {
+        waitUntil: "networkidle",
+      })
+      await page
+        .locator("[data-slot=site-search-trigger]:visible")
+        .first()
+        .tap()
+      const drawer = page.locator("[data-site-search-dialog]")
+      const height = () =>
+        drawer.evaluate((panel) => panel.getBoundingClientRect().height)
+      const initialHeight = await height()
+      await drawer.getByRole("combobox").fill("Navbar")
+      const result = drawer.getByRole("option", { name: /^Navbar/ }).first()
+      await result.waitFor()
+      expect(await height()).toBe(initialHeight)
+
+      // In landscape the software keyboard can cover half the viewport.
+      await page.setViewportSize({ width: 568, height: 320 })
+      await page.addStyleTag({
+        content:
+          "[data-site-search-dialog] { --drawer-keyboard-inset: 160px !important; }",
+      })
+      const box = await result.boundingBox()
+      expect(box && box.y + box.height).toBeLessThanOrEqual(160)
+      await result.tap()
+      await page.waitForURL(baseUrl + "/docs/components/navbar")
+      session.assertZeroErrors("Immediate mobile site search")
     } finally {
       await session.close()
     }

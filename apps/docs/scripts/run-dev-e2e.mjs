@@ -45,6 +45,7 @@ async function main() {
       serverArgs: [
         reactRouterEntry,
         "dev",
+        "--force",
         "--host",
         "127.0.0.1",
         "--port",
