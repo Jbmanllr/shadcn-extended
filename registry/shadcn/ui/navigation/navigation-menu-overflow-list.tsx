@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useMemo,
   useLayoutEffect,
   useCallback,
   useRef,
@@ -172,7 +173,10 @@ function sectionEntry(
       </DropdownMenuGroup>
     ) : (
       <DropdownMenuSub {...session?.sub(value)}>
+        {/* The coordinated submenu shares the session's path and focus.
+            Independent child popups must still defer a Surface Swap. */}
         <DropdownMenuSubTrigger
+          data-adaptive-inline={session ? "" : undefined}
           data-adaptive-focus={key}
           data-active={active ? "" : undefined}
           className="data-active:bg-muted"
@@ -324,7 +328,12 @@ export function useNavigationMenuOverflow({
           parents.length &&
           event.target.closest('[role="menu"]')
         )
-          visit([...parents].reverse())
+          visit((previous) =>
+            previous.length === parents.length &&
+            previous.every((part, i) => part === parents.at(-1 - i))
+              ? previous
+              : [...parents].reverse(),
+          )
         confirmIntent()
       }
     },
@@ -426,10 +435,15 @@ export function NavigationMenuOverflowList({
   session,
   ...props
 }: NavigationMenuOverflowListProps) {
+  const entries = useMemo(
+    () =>
+      overflowChildren(children).map((child) =>
+        navigationEntry(child, [], session),
+      ),
+    [children, session],
+  )
   const list = useOverflowList<HTMLUListElement>({
-    entries: overflowChildren(children).map((child) =>
-      navigationEntry(child, [], session),
-    ),
+    entries,
     handoff: session?.handoff,
     fallback: children,
     className,

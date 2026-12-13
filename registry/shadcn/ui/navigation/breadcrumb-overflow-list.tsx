@@ -85,7 +85,14 @@ function ancestor(
     </span>
   )
   if (terminal)
-    return { key: "page", row: item, probe, item: part, menu: <></> }
+    return {
+      key: "page",
+      placementKey: "page",
+      row: item,
+      probe,
+      item: part,
+      menu: <></>,
+    }
   const panelLink = close
     ? cloneElement(part, {
         className: cn(

@@ -575,6 +575,39 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     await page.viewport(1280, 900)
   })
 
+  it.each(["ltr", "rtl"])(
+    "keeps the closed trigger focused across both Surface changes in %s",
+    async (dir) => {
+      await page.viewport(1024, 800)
+      await render(
+        <div dir={dir}>
+          <BrowseAncestors maxWidth={208} />
+        </div>,
+      )
+      const home = page.getByRole("link", { name: "Home" })
+      const trigger = page.getByRole("button", {
+        name: "Show project ancestors",
+      })
+      await expect.element(trigger).toBeVisible()
+      home.element().focus()
+      await pressTab()
+      await expect.element(trigger).toHaveFocus()
+      for (const [width, popup] of [
+        [390, "dialog"],
+        [1024, "menu"],
+      ] as const) {
+        await page.viewport(width, 800)
+        await expect.element(trigger).toHaveAttribute("aria-haspopup", popup)
+        await expect.element(trigger).toHaveFocus()
+        await expect.element(trigger).toHaveAttribute("aria-expanded", "false")
+      }
+      home.element().focus()
+      await page.viewport(390, 800)
+      await expect.element(trigger).toHaveAttribute("aria-haspopup", "dialog")
+      await expect.element(home).toHaveFocus()
+    },
+  )
+
   it("keeps the recipe's trail, named destinations and focus across a Surface Swap in each direction", async () => {
     await page.viewport(1024, 800)
     await document.fonts.load('14px "Geist Variable"')
@@ -818,10 +851,11 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     const ancestors = page.getByRole("navigation", { name: "Ancestors" })
     const atlas = ancestors.getByRole("link", { name: "Atlas" })
     await expect.element(atlas).toHaveFocus()
-    expect(visible()).toEqual(["Home", "…", "Settings"])
     await expect
       .element(ancestors.getByRole("link", { name: "API", exact: true }))
       .toHaveAttribute("href", "/api")
+    expect(visible()).toEqual(["Home", "…", "Settings"])
+    await expect.element(atlas).toHaveFocus()
     expect(ref.current).toBe(atlas.element())
     expect(document.querySelectorAll("#atlas")).toHaveLength(1)
     await ancestors.getByRole("link", { name: "Projects" }).click()

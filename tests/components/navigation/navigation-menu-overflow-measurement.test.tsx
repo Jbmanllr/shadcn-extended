@@ -6,7 +6,10 @@ import {
   DrawerTitle,
   DrawerHeader,
 } from "@/components/ui/drawer"
-import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
+import {
+  BrowseOverflow,
+  SiteMenu,
+} from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { createRef, useState, useEffect, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { DirectionProvider } from "@base-ui/react/direction-provider"
@@ -994,6 +997,52 @@ it("honors Escape instead of reopening the section after a declined resize reque
 describe("NavigationMenu overflow measurement with Adaptive", () => {
   afterEach(async () => {
     await page.viewport(1280, 900)
+  })
+
+  it("publishes one section path for sibling destinations", async () => {
+    const changed = vi.fn()
+    function Site() {
+      const overlay = useAdaptiveOverlay({ nativeSurface: "dropdown" })
+      const navigation = useNavigationMenuOverflow({ overlay })
+      const { path } = navigation.drawer
+      useEffect(() => {
+        changed(path)
+      }, [path])
+      return <SiteMenu navigation={navigation} maxWidth={144} />
+    }
+    await page.viewport(1024, 800)
+    await render(<Site />)
+    await expect.element(trigger()).toBeVisible()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Overview")).toHaveFocus()
+    changed.mockClear()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("SDK")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("API")).toHaveFocus()
+    await userEvent.keyboard("{ArrowUp}")
+    await expect.element(item("SDK")).toHaveFocus()
+    expect(changed.mock.calls).toEqual([[["products", "tools"]]])
+  })
+
+  it("transfers an expanded pointer-opened submenu with its focused link", async () => {
+    await page.viewport(1024, 800)
+    await render(<BrowseOverflow />)
+    await trigger().click()
+    await item("Products").hover()
+    await item("SDK").hover()
+    await expect.element(item("SDK")).toHaveFocus()
+    await expect
+      .element(item("Products"))
+      .toHaveAttribute("aria-expanded", "true")
+    await page.viewport(390, 800)
+    const panel = page.getByRole("dialog", { name: "More destinations" })
+    await expect
+      .element(panel.getByRole("link", { name: "SDK" }), { timeout: 2000 })
+      .toHaveFocus()
   })
 
   it("keeps SDK focused in both directions while the recipe width stays fixed", async () => {
