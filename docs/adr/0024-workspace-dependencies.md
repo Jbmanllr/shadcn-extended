@@ -10,6 +10,8 @@ Keep the generator downstream of the model. The playground and export tests impo
 
 Discover docs consumers under the whole authored source root. An added recipe directory or root entry must follow the same public UI import rule as an existing component. Exclude generated files from this authorship rule.
 
+For Core Purity Rule C1, keep the stylesheet pattern with the registry checker. ESLint uses that same pattern in its built-in `no-restricted-imports` rule. This replaces the TypeScript extension named in ADR-0017. Its type-only exception could bypass a second restriction on the same path. A type import from a Base UI subpath remains valid only if the path also satisfies the other rules. Exercise both checkers with the same static import and re-export cases. The registry check also covers dynamic imports.
+
 ## Alternatives and consequences
 
 Removing the re-export alone fixes the immediate cycle but leaves the same failure possible in a different family. Combining model and generator would couple every model consumer to rendering source. A source scan adds work to T1 and gives maintainers a [queryable dependency graph](../architecture.md#dependency-direction). Type checking, package purity and install verification remain responsible for their own contracts.

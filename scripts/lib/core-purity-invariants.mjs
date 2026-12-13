@@ -47,7 +47,8 @@ export const CORE_FORBIDDEN_ROOT_BARRELS = Object.freeze(
   new Set(["@base-ui/react", "date-fns", "@systheme/time"]),
 )
 
-const STYLESHEET_IMPORT_RE = /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i
+export const CORE_STYLESHEET_IMPORT_RE =
+  /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i
 
 // Variant-colon matcher requires a utility token immediately after `:` so CSS
 // media queries like `(hover: hover)` and `(any-hover: hover)` never trigger.
@@ -278,7 +279,7 @@ function validateCoreSpecifier(spec, isTypeOnly, node, sourceFile, relPosix) {
   if (alwaysForbiddenPkg !== undefined) {
     return `[core-purity-c1] Forbidden style/UI/icon package "${spec}" in core module ${relPosix}:${line}.`
   }
-  if (STYLESHEET_IMPORT_RE.test(spec)) {
+  if (CORE_STYLESHEET_IMPORT_RE.test(spec)) {
     return `[core-purity-c1] Forbidden stylesheet import "${spec}" in core module ${relPosix}:${line}.`
   }
   const normalizedSpec = stripSourceExtension(spec)

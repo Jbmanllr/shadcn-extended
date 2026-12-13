@@ -17,6 +17,7 @@ import {
   CORE_ALWAYS_FORBIDDEN_PACKAGES,
   CORE_FORBIDDEN_ROOT_BARRELS,
   CORE_FORBIDDEN_STYLE_ALIASES,
+  CORE_STYLESHEET_IMPORT_RE,
 } from "./scripts/lib/core-purity-invariants.mjs"
 
 const CORE_RESTRICTED_PATHS = [
@@ -135,8 +136,7 @@ export default defineConfig(
     // (type-only `@base-ui/react/*` subpath imports are explicitly allowed).
     files: ["registry/core/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": "off",
-      "@typescript-eslint/no-restricted-imports": [
+      "no-restricted-imports": [
         "error",
         {
           paths: CORE_RESTRICTED_PATHS,
@@ -163,7 +163,8 @@ export default defineConfig(
                 "[core-purity-c1] Style, UI, icon, and forbidden packages are disallowed in style-agnostic registry/core/.",
             },
             {
-              regex: "\\.(?:css|scss|sass|less|styl)(?:\\?.*)?$",
+              regex: CORE_STYLESHEET_IMPORT_RE.source,
+              caseSensitive: !CORE_STYLESHEET_IMPORT_RE.ignoreCase,
               message:
                 "[core-purity-c1] Stylesheet imports are forbidden in style-agnostic registry/core/.",
             },
