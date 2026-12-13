@@ -23,7 +23,8 @@ export function overlayRecipes(getBrowser: () => Browser) {
         await note.fill(text)
         await note.evaluate((el: HTMLTextAreaElement) => {
           el.setSelectionRange(300, 305, "backward")
-          el.form!.scrollTop = 150
+          el.closest<HTMLElement>('[data-adaptive-scroll="note"]')!.scrollTop =
+            150
         })
         for (const width of [390, 1150, 390]) {
           await page.setViewportSize({ width, height: 300 })
@@ -37,7 +38,8 @@ export function overlayRecipes(getBrowser: () => Browser) {
                 el.selectionStart,
                 el.selectionEnd,
                 el.selectionDirection,
-                el.form!.scrollTop,
+                el.closest<HTMLElement>('[data-adaptive-scroll="note"]')!
+                  .scrollTop,
               ]),
             )
             .toEqual([true, text, 300, 305, "backward", 150])

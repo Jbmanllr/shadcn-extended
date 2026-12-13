@@ -45,6 +45,7 @@ export function EditNote({
   const form = (
     <form
       id={formId}
+      className="mx-auto w-full max-w-sm"
       onSubmit={(event) => {
         event.preventDefault()
         value.commit()

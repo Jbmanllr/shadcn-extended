@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import type { Browser } from "playwright"
 import { describe, it, expect } from "vitest"
 import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
@@ -26,9 +27,14 @@ export function navigationRecipes(getBrowser: () => Browser) {
           await trigger.press("Enter")
           await frame.getByRole("menu", { name }).waitFor()
           await page.keyboard.press("Escape")
-          const [command, source] = await page
-            .locator("article pre code")
-            .allTextContents()
+          const command = await page.locator("article pre code").innerText()
+          const source = await readFile(
+            new URL(
+              `../../src/recipes/navigation/${slug}.tsx`,
+              import.meta.url,
+            ),
+            "utf8",
+          )
           for (const [label, expected] of [
             ["Copy recipe", source],
             ["Install dependencies", command],
