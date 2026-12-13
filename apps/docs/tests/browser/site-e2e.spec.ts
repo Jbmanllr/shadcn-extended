@@ -1239,11 +1239,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         ["Submit", "Publish window"],
         ["Submit Offset", "Offset schedule"],
       ] as const) {
-        const form = page
-          .locator("form")
-          .filter({
-            has: page.getByRole("button", { name: action, exact: true }),
-          })
+        const form = page.locator("form").filter({
+          has: page.getByRole("button", { name: action, exact: true }),
+        })
         await form.locator('button[aria-haspopup="dialog"]').press("Enter")
         const dialog = page.getByRole("dialog")
         await dialog.waitFor()
