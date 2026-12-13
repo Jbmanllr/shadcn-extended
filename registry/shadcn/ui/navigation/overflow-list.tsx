@@ -4,6 +4,7 @@ import {
   Fragment,
   cloneElement,
   isValidElement,
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -80,6 +81,7 @@ export interface OverflowListProps extends Pick<
 
 export interface OverflowEntry {
   readonly key: string
+  readonly placementKey?: string
   readonly active?: boolean
   readonly row: ReactElement
   readonly probe: ReactNode
@@ -204,6 +206,11 @@ interface ListOptions extends OverflowListProps {
   separator?: ReactElement<ComponentProps<"li">>
 }
 
+// Public focus keys can also be "page" or "trigger".
+function placementKey(entry: OverflowEntry) {
+  return entry.placementKey ?? "entry:" + entry.key
+}
+
 function inPanel(layout: OverflowLayout, index: number) {
   return index >= layout.start && index < layout.end
 }
@@ -214,7 +221,7 @@ function rowEntries(
 ) {
   return entries.filter(
     (entry, index): entry is OverflowEntry =>
-      !!entry && !inPanel(layout, index),
+      !!entry && entry.placementKey !== "page" && !inPanel(layout, index),
   )
 }
 
@@ -228,10 +235,10 @@ function orderedEntries(entries: OverflowEntry[], layout: Placement) {
   if (
     !layout.keys ||
     (layout.keys.length === entries.length &&
-      layout.keys.every((key, index) => key === entries[index]?.key))
+      layout.keys.every((key, index) => key === placementKey(entries[index])))
   )
     return entries
-  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+  const byKey = new Map(entries.map((entry) => [placementKey(entry), entry]))
   return layout.keys.map((key) => byKey.get(key))
 }
 
@@ -492,7 +499,7 @@ function useMeasurement<T extends HTMLElement>(
   }, [])
   useLayoutEffect(() => {
     const [gapProbe, trigger, ...boxes] = Array.from(probes.current!.children)
-    keys.current = entries.map((entry) => entry.key)
+    keys.current = entries.map(placementKey)
     measurement.current!.update({
       entries: boxes,
       trigger,
@@ -550,11 +557,32 @@ export function useOverflowList<T extends HTMLElement>({
         ? String(triggerWidth) + "px"
         : triggerWidth,
   } as CSSProperties
+  // Closed Surface changes replace the trigger without changing the range.
+  const triggerRef = options.overlay?.triggerRef
+  const preserveFocus = useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (!node) return
+      const doc = node.ownerDocument
+      return () => {
+        if (doc.activeElement !== node) return
+        queueMicrotask(() => {
+          if (!node.isConnected && doc.activeElement === doc.body)
+            triggerRef?.current?.focus({ preventScroll: true })
+        })
+      }
+    },
+    [triggerRef],
+  )
   const control = (
     <Button
       {...triggerAppearance}
       ref={button}
       {...options.overlay?.trigger}
+      render={
+        triggerRef && !session.mounted ? (
+          <button ref={preserveFocus} />
+        ) : undefined
+      }
       onBlur={onBlur}
       type="button"
       className="w-(--overflow-trigger-width) transition-colors data-active:bg-muted"
@@ -587,7 +615,7 @@ export function useOverflowList<T extends HTMLElement>({
     const replaces = inPanel(layout, i)
     if (replaces ? i !== start : !entry) return null
     return (
-      <Fragment key={replaces ? "trigger" : entry?.key}>
+      <Fragment key={replaces || !entry ? "trigger" : placementKey(entry)}>
         {/* The terminal page never moves. Observe its live separator so a
             custom separator mounts once per boundary, even during sizing. */}
         {i > 0 && separator
@@ -637,7 +665,7 @@ export function useOverflowList<T extends HTMLElement>({
             <span className={triggerProbeClassName} style={dimensions} />
           </span>
           {entries.map((entry) => (
-            <span className="flex w-max" key={entry.key}>
+            <span className="flex w-max" key={placementKey(entry)}>
               {entry.probe}
             </span>
           ))}

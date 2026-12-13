@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { NavLink, NavSection } from "@/components/ui/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
@@ -16,7 +16,9 @@ function Header({ count }: { count: number }) {
     <NavigationMenu className="min-w-0 max-w-none">
       <NavigationMenuOverflowList>
         <>
-          <NavLink href="/">Home</NavLink>
+          <NavLink href="/" data-adaptive-focus="trigger">
+            Home
+          </NavLink>
           {names.slice(1, count).map((name) => (
             <NavLink key={name} href={"/" + name}>
               {name}
@@ -29,6 +31,7 @@ function Header({ count }: { count: number }) {
 }
 
 it("NavigationMenu overflow measurement keeps a prefix without rebuilding configuration or subscribing per link", async () => {
+  const errors = vi.spyOn(console, "error")
   const list = await mountOverflow("NavigationMenu", <Header count={2} />)
   await list.add(<Header count={4} />)
   for (const [width, shown] of [
@@ -42,6 +45,7 @@ it("NavigationMenu overflow measurement keeps a prefix without rebuilding config
     ).toEqual(names.slice(0, shown))
     expect(list.row.querySelectorAll("button")).toHaveLength(shown < 4 ? 1 : 0)
   }
+  expect(errors).not.toHaveBeenCalled()
 })
 
 it("NavigationMenu overflow measurement treats each section as one entry regardless of depth", async () => {
