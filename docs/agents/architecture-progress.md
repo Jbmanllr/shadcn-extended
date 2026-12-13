@@ -178,3 +178,9 @@ Matched all 21 cases by name and result. The standards review found an overly st
 The three scroll state suites each implemented a window and animation queue. One fixture now owns those controls, listener counts, intersection delivery and style observation. The separate iframe still has its own document, observer constructor and resize lifecycle. A real span in the shared React fixture replaces the Scroll Progress DOM simulation. The other cases stay in Node. Grouped these tests with their controls under `navigation/scroll` to make room in a directory with 14 of 15 slots occupied.
 
 All 41 cases passed with the original suite and test names. Both reviews confirmed the iframe semantics, cleanup and live counters. Root type checking and focused lint passed.
+
+### Navigation lifecycles and stock overlay slots
+
+Mounted the Nav Indicator hook on real links with controlled rectangles and font readiness. Bar hiding uses one hook fixture, computed CSS on an element, simulated animation completion, and separate native transition event and timeout cases. The stock slot check now explicitly verifies that the open element is outside the React container. The specialized Nav Indicator controller geometry and observer simulations remain in Node. The browser overflow measurement harness retains its own mount instrumentation.
+
+Both reviews found no missing coverage. All 31 original cases matched by name and passed, including repeated controller swaps, finite transitions beyond the old cap and four portal slots. Root type checking and focused lint passed. The root unit suites now share one React mount and teardown implementation.

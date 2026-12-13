@@ -1,5 +1,4 @@
-import { act, createElement, useRef, useSyncExternalStore } from "react"
-import { createRoot } from "react-dom/client"
+import { createElement, useRef, useSyncExternalStore } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -393,9 +392,6 @@ function installFakeDomEnvironment(): FakeEnvironment {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  ;(
-    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = undefined
 })
 
 describe("nav-indicator-engine geometry", () => {
@@ -1502,149 +1498,5 @@ describe("useNavIndicator SSR", () => {
     expect(htmlA).toContain('data-reason="idle"')
     expect(htmlA).toContain('data-rect="null"')
     expect(htmlA).toContain('data-store-match="true"')
-  })
-})
-
-describe("useNavIndicator controller replacement lifecycle (F30)", () => {
-  it("notifies onIndicatorChange with IDLE_NAV_INDICATOR_STATE once when replacing a visible controller with an idle one, without double-emitting on idle->idle or visible->visible swaps", async () => {
-    installFakeDomEnvironment()
-    ;(
-      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true
-
-    const fakeDoc = {
-      nodeType: 9,
-      activeElement: null,
-      fonts: { ready: Promise.resolve() },
-      addEventListener() {},
-      removeEventListener() {},
-      createElement: () => ({
-        nodeType: 1,
-        addEventListener() {},
-        removeEventListener() {},
-      }),
-    }
-    const fakeWin = {
-      document: fakeDoc,
-      HTMLIFrameElement: class {},
-      addEventListener() {},
-      removeEventListener() {},
-      requestAnimationFrame: globalThis.requestAnimationFrame,
-      cancelAnimationFrame: globalThis.cancelAnimationFrame,
-    }
-    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
-    vi.stubGlobal("window", fakeWin)
-    vi.stubGlobal("document", fakeDoc)
-
-    const rootContainer = {
-      nodeType: 1,
-      tagName: "DIV",
-      namespaceURI: "http://www.w3.org/1999/xhtml",
-      ownerDocument: fakeDoc,
-      firstChild: null,
-      childNodes: [],
-      addEventListener() {},
-      removeEventListener() {},
-      appendChild() {},
-      removeChild() {},
-    } as unknown as HTMLElement
-
-    const list = new FakeElement("ul", {
-      left: 0,
-      top: 0,
-      width: 400,
-      height: 40,
-    })
-    list.appendChild(
-      new FakeElement(
-        "a",
-        { left: 10, top: 4, width: 80, height: 32 },
-        { href: "#a", "aria-current": "page" },
-      ),
-    )
-    list.appendChild(
-      new FakeElement(
-        "a",
-        { left: 120, top: 4, width: 90, height: 32 },
-        { href: "#b", class: "alt-active" },
-      ),
-    )
-
-    const listRef = { current: list as unknown as HTMLElement }
-    const changes: NavIndicatorState[] = []
-    const latestHandle: { current: ReturnType<typeof useNavIndicator> | null } =
-      { current: null }
-
-    function HookProbe({
-      activePolicy,
-      activeSelector,
-    }: {
-      readonly activePolicy: "rest" | "none" | "separate"
-      readonly activeSelector?: string | undefined
-    }) {
-      latestHandle.current = useNavIndicator({
-        listRef,
-        activePolicy,
-        activeSelector,
-        onIndicatorChange: (next) => {
-          changes.push(next)
-        },
-      })
-      return null
-    }
-
-    const root = createRoot(rootContainer)
-    try {
-      // 1. Mount resting on active item -> emits visible state.
-      await act(async () => {
-        root.render(createElement(HookProbe, { activePolicy: "rest" }))
-      })
-      expect(latestHandle.current?.getSnapshot().visible).toBe(true)
-      expect(changes).toHaveLength(1)
-      expect(changes[0]).toMatchObject({ visible: true, reason: "active" })
-
-      // 2. Replace controller via activePolicy "rest" -> "none" -> MUST notify IDLE_NAV_INDICATOR_STATE once!
-      changes.length = 0
-      await act(async () => {
-        root.render(createElement(HookProbe, { activePolicy: "none" }))
-      })
-      expect(latestHandle.current?.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
-      expect(changes).toEqual([IDLE_NAV_INDICATOR_STATE])
-
-      // 3. Replace idle controller via activePolicy "none" -> "separate" -> NO redundant idle callback.
-      changes.length = 0
-      await act(async () => {
-        root.render(createElement(HookProbe, { activePolicy: "separate" }))
-      })
-      expect(changes).toEqual([])
-
-      // 4. Restore "rest" -> visible again, then replace with activeSelector=".alt-active" (visible -> visible):
-      // emits ONLY the new visible state (zero spurious idle callback).
-      await act(async () => {
-        root.render(createElement(HookProbe, { activePolicy: "rest" }))
-      })
-      expect(latestHandle.current?.getSnapshot().rect?.x).toBe(10)
-
-      changes.length = 0
-      await act(async () => {
-        root.render(
-          createElement(HookProbe, {
-            activePolicy: "rest",
-            activeSelector: ".alt-active",
-          }),
-        )
-      })
-      expect(latestHandle.current?.getSnapshot().rect?.x).toBe(120)
-      expect(changes).toHaveLength(1)
-      expect(changes[0]).toMatchObject({
-        visible: true,
-        reason: "active",
-        rect: { x: 120, y: 4, width: 90, height: 32 },
-      })
-    } finally {
-      await act(async () => {
-        root.unmount()
-      })
-    }
   })
 })

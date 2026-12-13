@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { act } from "react"
-import { createRoot } from "react-dom/client"
-import { expect, it, vi } from "vitest"
+import { expect, it } from "vitest"
 
+import { createTestRoot } from "../../../setup/react-client"
 import {
   AlertDialog,
   AlertDialogContent,
@@ -26,26 +25,16 @@ it.each([
 ] as const)(
   "exposes the %s CSS hook on the open %s element",
   async (slot, role, Root, Content, Title) => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    const root = createRoot(document.createElement("div"))
-    try {
-      await act(async () =>
-        root.render(
-          <Root defaultOpen>
-            <Content>
-              <Title>Confirm</Title>
-            </Content>
-          </Root>,
-        ),
-      )
-      expect(
-        document
-          .querySelector(`[role="${role}"][data-open]`)
-          ?.getAttribute("data-slot"),
-      ).toBe(slot)
-    } finally {
-      await act(async () => root.unmount())
-      vi.unstubAllGlobals()
-    }
+    const root = createTestRoot()
+    await root.render(
+      <Root defaultOpen>
+        <Content>
+          <Title>Confirm</Title>
+        </Content>
+      </Root>,
+    )
+    const overlay = document.querySelector(`[role="${role}"][data-open]`)
+    expect(overlay?.getAttribute("data-slot")).toBe(slot)
+    expect(root.container.contains(overlay)).toBe(false)
   },
 )
