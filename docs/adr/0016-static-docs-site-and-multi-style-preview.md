@@ -5,6 +5,9 @@
 - **Source:** [Issue #267](https://github.com/Jbmanllr/shadcn-extended/issues/267), [Issue #288](https://github.com/Jbmanllr/shadcn-extended/issues/288)
 - **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0014](0014-composable-time-and-date-time-pickers.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
+> [!IMPORTANT]
+> On 2026-12-13, [ADR-0023](0023-single-nova-docs.md) superseded the live style previews and component mirrors in this record, including the later amendments. The docs and tests now share the root Nova primitives.
+
 > [!NOTE]
 > **ADR-0019 Amendment:** Updates the unified docs catalog to `78` items (`15` extended `15/15` `.mdx` component docs + `63` stock Base UI primitives; `70` registry items including `1` opt-in style, `15` smoke demos), retires the 22 `adaptive-*` wrapper and `hybrid-tooltip` docs/`sheetSurface` previews, and adds the 2-Axis Adaptive Composer Studio (`/playgrounds/adaptive`). The static `@systheme/docs` pipeline, multi-style previews, and `OG_TEMPLATE_VERSION = 3` remain active.
 

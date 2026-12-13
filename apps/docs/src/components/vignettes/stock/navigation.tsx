@@ -39,7 +39,7 @@ const STOCK_NAVIGATION_VIGNETTES: Readonly<
           Docs
         </span>
       </div>
-      <div className="cn-popover-content grid w-full grid-cols-[1fr_1.3fr] gap-1.5 p-2 shadow-sm">
+      <div className="vignette-popup grid w-full grid-cols-[1fr_1.3fr] gap-1.5 p-2 shadow-sm">
         <div className="flex flex-col justify-end rounded-md bg-muted/70 p-2">
           <div className="text-[9px] font-semibold text-foreground">
             shadcn/ui
@@ -122,11 +122,11 @@ const STOCK_NAVIGATION_VIGNETTES: Readonly<
         </span>
         <span className="py-1 text-muted-foreground">Password</span>
       </div>
-      <div className="cn-card flex flex-col gap-1.5 p-2.5 shadow-xs">
+      <div className="vignette-card flex flex-col gap-1.5 p-2.5 shadow-xs">
         <div className="h-2 w-1/2 rounded-full bg-foreground/20" />
         <div className="h-4.5 rounded-sm border border-input bg-background" />
         <div className="flex justify-end">
-          <span className="cn-button cn-button-variant-default inline-flex h-4.5 items-center px-2 text-[8.5px]">
+          <span className="vignette-button bg-primary text-primary-foreground h-4.5 px-2 text-[8.5px]">
             Save
           </span>
         </div>

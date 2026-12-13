@@ -18,7 +18,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
   Record<StockLayoutVignetteSlug, () => ReactNode>
 > = {
   accordion: () => (
-    <div className="cn-card flex w-[86%] flex-col p-2.5 shadow-sm">
+    <div className="vignette-card flex w-[86%] flex-col p-2.5 shadow-sm">
       <div className="border-b border-border pb-1.5">
         <div className="flex items-center justify-between text-[9.5px] font-medium text-foreground">
           <span>Is it accessible?</span>
@@ -42,7 +42,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
   "aspect-ratio": () => (
     <div className="relative flex aspect-video w-[86%] items-center justify-center overflow-hidden rounded-lg border border-border bg-gradient-to-br from-primary/15 via-muted to-accent shadow-xs">
       <div className="flex flex-col items-center gap-1">
-        <span className="cn-badge cn-badge-variant-secondary font-mono text-[9px]">
+        <span className="vignette-badge bg-secondary text-secondary-foreground font-mono text-[9px]">
           16 : 9
         </span>
         <span className="text-[8px] text-muted-foreground">
@@ -53,9 +53,9 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
   ),
 
   card: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-2 p-2.5 shadow-sm">
+    <div className="vignette-card flex w-[84%] flex-col gap-2 p-2.5 shadow-sm">
       <div className="flex flex-col gap-0.5">
-        <div className="cn-font-heading text-[10.5px] font-semibold text-foreground">
+        <div className="text-[10.5px] font-semibold text-foreground">
           Deploy project
         </div>
         <div className="text-[8.5px] text-muted-foreground">
@@ -66,10 +66,10 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
         systheme
       </div>
       <div className="flex justify-between pt-0.5">
-        <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[8.5px]">
+        <span className="vignette-button border border-border bg-background h-5 px-2 text-[8.5px]">
           Cancel
         </span>
-        <span className="cn-button cn-button-variant-default inline-flex h-5 items-center px-2 text-[8.5px]">
+        <span className="vignette-button bg-primary text-primary-foreground h-5 px-2 text-[8.5px]">
           Deploy
         </span>
       </div>
@@ -82,7 +82,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
         <span className="text-[9px] font-semibold text-foreground">
           3 starred repos
         </span>
-        <span className="cn-button cn-button-variant-outline inline-flex size-5 items-center justify-center text-[8.5px]">
+        <span className="vignette-button border border-border bg-background size-5 justify-center text-[8.5px]">
           ⇅
         </span>
       </div>
@@ -97,15 +97,15 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
 
   direction: () => (
     <div className="grid w-[88%] grid-cols-2 gap-2">
-      <div className="cn-card flex flex-col gap-1.5 p-2 shadow-xs">
-        <span className="cn-badge cn-badge-variant-default font-mono text-[8px]">
+      <div className="vignette-card flex flex-col gap-1.5 p-2 shadow-xs">
+        <span className="vignette-badge bg-primary text-primary-foreground font-mono text-[8px]">
           LTR
         </span>
         <div className="h-1.5 w-full rounded-full bg-foreground/25" />
         <div className="h-1.5 w-2/3 rounded-full bg-muted-foreground/30" />
       </div>
-      <div className="cn-card flex flex-col items-end gap-1.5 p-2 shadow-xs">
-        <span className="cn-badge cn-badge-variant-secondary font-mono text-[8px]">
+      <div className="vignette-card flex flex-col items-end gap-1.5 p-2 shadow-xs">
+        <span className="vignette-badge bg-secondary text-secondary-foreground font-mono text-[8px]">
           RTL
         </span>
         <div className="h-1.5 w-full rounded-full bg-foreground/25" />
@@ -142,13 +142,13 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
           Release tags
         </div>
         <div className="border-b border-border/70 pb-1 font-mono text-[8.5px] text-foreground">
-          v1.9.0-base
+          v1.9.0
         </div>
         <div className="border-b border-border/70 pb-1 font-mono text-[8.5px] text-muted-foreground">
-          v1.8.4-nova
+          v1.8.4
         </div>
         <div className="font-mono text-[8.5px] text-muted-foreground/65">
-          v1.8.3-lyra
+          v1.8.3
         </div>
       </div>
       <div className="absolute top-1.5 right-1 bottom-1.5 w-1.5 rounded-full bg-muted">
@@ -158,7 +158,7 @@ const STOCK_LAYOUT_VIGNETTES: Readonly<
   ),
 
   separator: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
       <div className="flex flex-col gap-0.5">
         <span className="text-[10px] font-semibold text-foreground">
           Base UI

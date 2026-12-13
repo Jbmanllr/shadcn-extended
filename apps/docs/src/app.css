@@ -3,6 +3,7 @@
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 @import "./styles/simulated-input.css";
+@import "./components/vignettes/vignettes.css";
 @custom-variant dark (&:is(.dark *));
 @source "../../../registry/shadcn";
 @source "../../../src/components/ui";

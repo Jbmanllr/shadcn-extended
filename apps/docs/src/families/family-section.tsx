@@ -374,7 +374,7 @@ export function FamilyShowcaseCard(props: FamilyShowcaseCardProps) {
       <div
         data-slot="family-card-canvas"
         className={cn(
-          "docs-preview-surface relative flex min-h-28 min-w-0 flex-1 items-center justify-center border-t border-border bg-background/60 p-4 sm:p-6",
+          "relative flex min-h-28 min-w-0 flex-1 items-center justify-center border-t border-border bg-background/60 p-4 sm:p-6",
           canvasClassName,
         )}
       >
@@ -429,7 +429,7 @@ export function ExtendedDemoCanvas({
     return (
       <div
         className={cn(
-          "docs-preview-surface flex min-h-24 w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 p-4 text-xs text-muted-foreground",
+          "flex min-h-24 w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 p-4 text-xs text-muted-foreground",
           className,
         )}
       >
@@ -442,7 +442,7 @@ export function ExtendedDemoCanvas({
     <div
       data-extended-demo={resolvedDemoName}
       className={cn(
-        "docs-preview-surface flex min-w-0 w-full items-center justify-center",
+        "flex min-w-0 w-full items-center justify-center",
         className,
       )}
     >
