@@ -1043,6 +1043,7 @@ it.each(["element", "function"])(
   "Breadcrumb overflow measurement follows sizing on %s router render without mounting a second link",
   async (kind) => {
     const ref = createRef<HTMLAnchorElement>()
+    const reads = trackOverflowReads()
     function pathWithStyle(style: React.CSSProperties) {
       return (
         <MemoryRouter>
@@ -1086,6 +1087,20 @@ it.each(["element", "function"])(
       expect(visible()).toEqual(["…", "Settings"])
       expect(ref.current).toBeNull()
       expect(document.querySelectorAll("#router")).toHaveLength(0)
+      reads.reset()
+      await rerender(pathWithStyle({ paddingInline: 0 }))
+      await nextFrames()
+      checkOverflow("Breadcrumb", kind + " hidden renderer", {
+        ...reads.counts(row()),
+        affectedBoxes: new Set([row().querySelector("[inert]")!.children[2]]),
+        affectedStyles: new Set(),
+      })
+      expect(visible()).toEqual(["Projects", "Settings"])
+      expect(document.querySelectorAll("#router")).toHaveLength(1)
+      expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+      await rerender(pathWithStyle(style))
+      await nextFrames()
+      expect(visible()).toEqual(["…", "Settings"])
       await resize(300)
       expect(visible()).toEqual(["Projects", "Settings"])
       expect(document.querySelectorAll("#router")).toHaveLength(1)
@@ -1098,3 +1113,118 @@ it.each(["element", "function"])(
     }
   },
 )
+
+it("Breadcrumb overflow measurement keeps the retained router ref stable across allocations", async () => {
+  const attached = vi.fn()
+  const reads = trackOverflowReads()
+  await render(
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 500, columnGap: 0 }}
+          separator={<Divider />}
+        >
+          <BreadcrumbItem ref={attached}>
+            <BreadcrumbLink
+              render={<Link to="/" style={{ paddingInline: 5 }} />}
+            >
+              Root
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 160 }}>
+            <BreadcrumbLink href="/projects">Projects</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  expect(visible()).toEqual(["Root", "Projects", "Settings"])
+  attached.mockClear()
+  const rootStyle = row().querySelector("a")!.style
+  const snapshots = vi.spyOn(CSSStyleDeclaration.prototype, "cssText", "get")
+  for (const width of [215, 500, 215]) {
+    reads.reset()
+    await resize(width)
+    checkOverflow("Breadcrumb", "retained root " + width, {
+      ...reads.counts(row()),
+      widthOnly: true,
+    })
+    expect(visible()).toEqual([
+      "Root",
+      width === 215 ? "…" : "Projects",
+      "Settings",
+    ])
+    expect(attached).not.toHaveBeenCalled()
+    expect(snapshots.mock.contexts).not.toContain(rootStyle)
+  }
+})
+
+it("keeps a hidden router single through a sibling edit and vetoed restoration", async () => {
+  const renderer = vi.fn()
+  const ref = createRef<HTMLAnchorElement>()
+  const close = vi.fn()
+  let veto = true
+  const projects = (
+    <BreadcrumbItem>
+      <BreadcrumbLink
+        ref={ref}
+        id="projects"
+        data-adaptive-focus="projects"
+        render={(props) => {
+          renderer()
+          return (
+            <Link {...props} to="/projects" style={{ paddingInline: 32 }} />
+          )
+        }}
+      >
+        Projects
+      </BreadcrumbLink>
+    </BreadcrumbItem>
+  )
+  const trail = (sibling: string) => (
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 180, columnGap: 0 }}
+          separator={<Divider />}
+          onOpenChange={(open, details) => {
+            if (open) return
+            close()
+            if (veto) details.cancel()
+          }}
+        >
+          {projects}
+          <BreadcrumbItem>
+            <BreadcrumbPage>{sibling}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>
+  )
+  const { rerender } = await render(trail("Preferences"))
+  await nextFrames()
+  expect(visible()).toEqual(["…", "Preferences"])
+  renderer.mockClear()
+  await rerender(trail("Preferences 2"))
+  await nextFrames()
+  expect(visible()).toEqual(["…", "Preferences 2"])
+  expect(renderer).not.toHaveBeenCalled()
+  await button().click()
+  await expect.element(item("Projects")).toBeVisible()
+  item("Projects").element().focus()
+  await resize(300)
+  expect(close).toHaveBeenCalledOnce()
+  await expect.element(item("Projects")).toHaveFocus()
+  expect(ref.current).toBe(item("Projects").element())
+  expect(document.querySelectorAll("#projects")).toHaveLength(1)
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect
+    .element(page.getByRole("link", { name: "Projects" }))
+    .toHaveFocus()
+  expect(document.querySelectorAll("#projects")).toHaveLength(1)
+})

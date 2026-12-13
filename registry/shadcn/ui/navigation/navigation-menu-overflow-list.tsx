@@ -40,6 +40,7 @@ import {
 import {
   overflowChildren,
   overflowLink,
+  sizingProps,
   useOverflowList,
   type OverflowHandoff,
   type OverflowEntry,
@@ -68,7 +69,7 @@ function iconProbe(
 
 // Never run a router or mount a second icon component for sizing. Use
 // the stock link's classes with only label text and empty icon boxes.
-function labelProbe(children: ReactNode) {
+function labelProbe(children: ReactNode, trigger = false): ReactNode[] | null {
   const parts: ReactNode[] = []
   for (const part of overflowChildren(children)) {
     if (
@@ -78,9 +79,27 @@ function labelProbe(children: ReactNode) {
     ) {
       parts.push(part)
     } else if (
+      trigger &&
+      isValidElement<ComponentProps<"span">>(part) &&
+      part.type === "span" &&
+      !part.props.dangerouslySetInnerHTML
+    ) {
+      const label = labelProbe(part.props.children, true)
+      if (!label) return null
+      parts.push(
+        <span
+          key={parts.length}
+          className={part.props.className}
+          {...sizingProps(part.props)}
+        >
+          {label}
+        </span>,
+      )
+    } else if (
       isValidElement<ComponentProps<"svg">>(part) &&
       (part.type === "svg" ||
-        (typeof part.type !== "string" &&
+        (!trigger &&
+          typeof part.type !== "string" &&
           (part.props["aria-hidden"] === true ||
             part.props["aria-hidden"] === "true")))
     ) {
@@ -92,8 +111,11 @@ function labelProbe(children: ReactNode) {
   return parts
 }
 
-function linkProbe({ children, className, style, active }: NavLinkProps) {
-  const parts = labelProbe(children)
+function linkProbe(
+  { children, className, style, active }: NavLinkProps,
+  trigger = false,
+) {
+  const parts = labelProbe(children, trigger)
   if (!parts) return null
   return (
     <NavigationMenuLink
@@ -109,6 +131,10 @@ function linkProbe({ children, className, style, active }: NavLinkProps) {
       )}
     />
   )
+}
+
+function triggerProbe(props: NavLinkProps) {
+  return linkProbe(props, true)
 }
 
 function sectionEntry(
@@ -528,7 +554,7 @@ export function NavigationMenuOverflowList({
     className,
     policy: suffix,
     triggerItem,
-    renderTriggerProbe: linkProbe,
+    renderTriggerProbe: triggerProbe,
     triggerLabel,
     triggerIcon,
     triggerWidth,

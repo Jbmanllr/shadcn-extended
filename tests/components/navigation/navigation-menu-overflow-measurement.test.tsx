@@ -1557,13 +1557,7 @@ it.each([false, true])(
   },
 )
 
-it("NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger", async () => {
-  const reads = trackOverflowReads()
-  await render(
-    <Header width={104} triggerWidth="max-content" triggerIcon="More links" />,
-  )
-  await nextFrames()
-  expect(visible()).toEqual(["More links"])
+async function checkIntrinsicFit(reads: ReturnType<typeof trackOverflowReads>) {
   expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
   const width = trigger().element().getBoundingClientRect().width
   for (const [allocation, shown] of [
@@ -1579,6 +1573,64 @@ it("NavigationMenu overflow measurement reserves the intrinsic width of the labe
     })
     expect(visible()).toEqual(shown)
   }
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+}
+
+it("NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger", async () => {
+  const reads = trackOverflowReads()
+  await render(
+    <Header width={104} triggerWidth="max-content" triggerIcon="More links" />,
+  )
+  await nextFrames()
+  expect(visible()).toEqual(["More links"])
+  await checkIntrinsicFit(reads)
+})
+
+it("NavigationMenu overflow measurement sizes a wrapped trigger without duplicating its ref or ID", async () => {
+  const reads = trackOverflowReads()
+  const ref = vi.fn()
+  await render(
+    <Header
+      width={104}
+      triggerWidth="max-content"
+      triggerIcon={
+        <span ref={ref} id="more" style={{ paddingInline: 4 }}>
+          More links
+        </span>
+      }
+    />,
+  )
+  await nextFrames()
+  expect(visible()).toEqual(["More links"])
+  expect(document.querySelectorAll("#more")).toHaveLength(1)
+  expect(ref).toHaveBeenCalledOnce()
+  await checkIntrinsicFit(reads)
+})
+
+it("NavigationMenu overflow measurement scrolls for an opaque intrinsic trigger until given a width", async () => {
+  const mounted = vi.fn()
+  function Label() {
+    return <span ref={mounted}>More links</span>
+  }
+  const header = (triggerWidth: string | number) => (
+    <Header
+      width={104}
+      triggerWidth={triggerWidth}
+      triggerIcon={<Label aria-hidden />}
+    />
+  )
+  const { rerender } = await render(header("max-content"))
+  await nextFrames()
+  expect(visible()).toEqual(names)
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+  expect(mounted).not.toHaveBeenCalled()
+  await rerender(header(94))
+  await nextFrames()
+  expect(visible()).toEqual(["More links"])
+  expect(mounted).toHaveBeenCalledOnce()
+  await rerender(header("max-content"))
+  await nextFrames()
+  expect(visible()).toEqual(names)
   expect(getComputedStyle(row()).overflowX).toBe("auto")
 })
 

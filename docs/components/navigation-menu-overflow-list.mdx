@@ -123,6 +123,8 @@ For a single Menu button that opens every link, see [Browse a product site](/rec
 
 Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `triggerWidth` for a CSS width or a number of pixels. For a text button, set `triggerLabel="More links"`, `triggerIcon="More"` and `triggerWidth={64}` on the list. The button uses 2.25rem by default. It takes space only when at least one link moves. The optional `overflow` callback receives the bound `dropdown`, the `trigger` and the hidden `items`.
 
+Use `triggerWidth="max-content"` to fit text, including text wrapped in a `span`. For a custom React component, supply an explicit width. If the list cannot measure the button without mounting a second copy, it keeps all links in a scrollable row.
+
 The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
 
 ### `useNavigationMenuOverflow(options)`
