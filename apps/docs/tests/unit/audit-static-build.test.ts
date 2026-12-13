@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
 import { recipeHref, recipes } from "../../src/lib/catalog/recipes"
@@ -8,26 +8,8 @@ import {
   buildHtmlDocument,
   buildRealValidPng,
   buildValidSearchIndexJson,
-  createValidStaticClientFixture as createFixture,
+  createValidStaticClientFixture,
 } from "./infra/audit-fixture-helpers"
-
-const tempDirs: string[] = []
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
-
-function createValidStaticClientFixture(
-  siteUrl = "https://systheme.dev",
-  siteEnv: "production" | "preview" | "development" = "production",
-): string {
-  return createFixture(tempDirs, siteUrl, siteEnv)
-}
 
 describe("audit-static-build", () => {
   it("passes cleanly on a compliant static build/client fixture with legitimate LLM appendix repo links and normalizes SITE_URL query/hash/path to origin", () => {

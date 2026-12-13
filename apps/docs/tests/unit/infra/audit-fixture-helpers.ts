@@ -1,9 +1,9 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import zlib from "node:zlib"
 
 import { buildAntiFoucBootScript } from "../../../src/lib/boot-script"
+import { makeTempDir } from "./temp-directory"
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -258,12 +258,10 @@ export function buildHtmlDocument(options: {
 }
 
 export function createValidStaticClientFixture(
-  tempDirs: string[],
   siteUrl = "https://systheme.dev",
   siteEnv: "production" | "preview" | "development" = "production",
 ): string {
-  const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-client-"))
-  tempDirs.push(clientDir)
+  const clientDir = makeTempDir("audit-client-")
 
   const isProd = siteEnv === "production" && !siteUrl.includes("localhost")
   const robotsContent = isProd ? "index, follow" : "noindex, nofollow"

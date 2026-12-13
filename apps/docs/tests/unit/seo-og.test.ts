@@ -1,9 +1,10 @@
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import type { MetaDescriptor } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { makeTempDir } from "./infra/temp-directory"
 
 import { createMockHttp } from "./infra/mock-http"
 import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
@@ -39,22 +40,8 @@ import {
   routeToCandidateSourcePaths,
 } from "../../src/lib/seo/sitemap-robots"
 
-const tempDirs: string[] = []
-
-function makeTempDir(prefix = "docs-seo-og-"): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
 afterEach(() => {
   vi.restoreAllMocks()
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
 })
 
 function extractJsonLd(descriptors: readonly MetaDescriptor[]): unknown[] {

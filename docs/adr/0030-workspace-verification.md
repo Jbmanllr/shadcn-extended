@@ -21,3 +21,9 @@ The [workspace lint test](../../tests/unit/registry/invariants/css-ast-invariant
 The heavy runner, CLI installer and docs E2E runner share [process group signaling](../../scripts/lib/process-group.mjs). Each runner owns when to escalate and how to report a timeout. The CLI and lock wrapper start detached POSIX groups. If the group is gone, their cleanup is complete. Docs also accepts attached children and must fall back to the child when no group exists. All three target the child directly on Windows.
 
 The workflow classifier and fallback instructions include both the heavy runner and the shared signal helper. The classifier test exercises each path in isolation.
+
+## Test resources
+
+[Docs fixtures](../../apps/docs/tests/unit/infra/temp-directory.ts) register cleanup with the current Vitest test when a directory is created. The Fumadocs compiler needs a parent inside the workspace to resolve packages. Other fixtures use the operating system temporary directory. Tests restore their own mocks. This removes suite-level lists and lets each test own every directory it creates.
+
+The root registry harness still supports cleanup at the end of a callback, including asynchronous work. Lock fixtures additionally isolate process and Git state. Neither lifetime should be extended to test completion.

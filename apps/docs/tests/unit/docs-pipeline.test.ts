@@ -1,7 +1,6 @@
 import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 
 import type * as PageTree from "fumadocs-core/page-tree"
@@ -25,6 +24,7 @@ import {
 } from "../../src/.generated/catalog"
 import { REGISTRY_SOURCES } from "../../src/.generated/sources"
 import { createMockHttp } from "./infra/mock-http"
+import { makeTempDir } from "./infra/temp-directory"
 import { handleDevLlmsRequest } from "../../src/build/dev-llms-middleware"
 import {
   emitLlmsArtifacts,
@@ -211,16 +211,8 @@ function makeFakeMdxTree(bodyNodes: unknown[]) {
   }
 }
 
-const createdTempDirs: string[] = []
-
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks()
-  while (createdTempDirs.length > 0) {
-    const dir = createdTempDirs.pop()
-    if (dir) {
-      await fsPromises.rm(dir, { recursive: true, force: true })
-    }
-  }
 })
 
 describe("Filtered TypeTable pipeline & O(1) invariants", () => {
@@ -961,10 +953,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("emits /llms.txt, /llms-full.txt, and arbitrary-depth /docs/**.md without .md.data sidecars", async () => {
-    const tempDir = await fsPromises.mkdtemp(
-      path.join(os.tmpdir(), "llms-emit-test-"),
-    )
-    createdTempDirs.push(tempDir)
+    const tempDir = makeTempDir("llms-emit-test-")
     const clientDir = path.join(tempDir, "client")
     await fsPromises.mkdir(path.join(clientDir, "docs"), { recursive: true })
     await fsPromises.writeFile(
@@ -1112,10 +1101,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     const repoRoot = path.resolve(docsAppDir, "../..")
     const cacheRoot = path.join(docsAppDir, ".cache")
     await fsPromises.mkdir(cacheRoot, { recursive: true })
-    const tempDir = await fsPromises.mkdtemp(
-      path.join(cacheRoot, "fumadocs-mdx-real-test-"),
-    )
-    createdTempDirs.push(tempDir)
+    const tempDir = makeTempDir("fumadocs-mdx-real-test-", cacheRoot)
 
     const fixtureDocsDir = path.join(tempDir, "docs")
     await fsPromises.mkdir(fixtureDocsDir, { recursive: true })

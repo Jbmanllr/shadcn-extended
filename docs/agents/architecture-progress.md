@@ -83,6 +83,12 @@ Before and after the migration, the effective ESLint configurations matched for 
 
 Five process tests passed before and after the extraction. Independent review identified a CI path omission. The actual workflow returned false for a change confined to the new helper. The classifier, its fixtures and the local fallback instructions now cover both paths. All seven CI and pre-push integration cases and both workspace type checks passed.
 
+#### 11. Docs test resources · closed
+
+[ADR-0030](../adr/0030-workspace-verification.md#test-resources) replaces per-suite directory arrays, cleanup loops and the static fixture forwarding function. Each fixture registers its own teardown. Review found a seventh suite using asynchronous allocations. The pipeline cases now share the same lifetime while keeping the compiler fixture in the docs cache.
+
+The 68 initial cases, 17 static audit cases and 16 pipeline cases passed before migration. All 101 passed together after migration. A dedicated temporary root contained only the Node compile cache afterward. No compiler fixtures remained in the docs cache. Docs TypeScript passed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

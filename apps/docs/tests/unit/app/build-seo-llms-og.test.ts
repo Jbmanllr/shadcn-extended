@@ -1,9 +1,10 @@
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { makeTempDir } from "../infra/temp-directory"
 
 import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs"
 import { createMockHttp } from "../infra/mock-http"
@@ -33,20 +34,7 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
 const repoRoot = path.resolve(docsRoot, "../..")
 
-const tempDirs: string[] = []
-function makeTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
   vi.restoreAllMocks()
 })
 

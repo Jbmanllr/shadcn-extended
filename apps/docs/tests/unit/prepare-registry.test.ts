@@ -1,8 +1,9 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import ts from "typescript"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import { makeTempDir } from "./infra/temp-directory"
 
 import {
   CATALOG_COMPONENTS,
@@ -22,23 +23,6 @@ import {
   formatShadcnAddCommand,
 } from "../../src/shared/package-manager"
 import { resolveSiteConfig } from "../../src/lib/site-config"
-
-const tempDirs: string[] = []
-
-function makeTempDir(prefix = "docs-unit-"): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
 
 it.each([
   ["pnpm", "pnpm dlx"],
