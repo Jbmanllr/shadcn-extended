@@ -57,12 +57,18 @@ export function fitOverflow({
   return SCROLLABLE_OVERFLOW
 }
 
+export interface OverflowSizingSource {
+  readonly source: Element | null | undefined
+  readonly label: HTMLElement | null
+}
+
 /**
  * Use stable inert probes in source order. Observe bare max-content wrappers
  * so changes in child padding, borders and margins resize their content boxes.
  */
 export interface OverflowBoxes {
   readonly entries: readonly Element[]
+  readonly sources?: readonly OverflowSizingSource[]
   readonly trigger: Element
   /** A live separator can change padding without changing its content size. */
   readonly separator?:
@@ -86,6 +92,7 @@ export function createOverflowMeasurement(
   let order: readonly Element[] = []
   let inlineSize = 0
   let gap = NaN
+  const styled = new WeakSet<HTMLElement>()
   const widths = new Map<Element, number | undefined>()
 
   function publish(next: OverflowLayout) {
@@ -163,6 +170,16 @@ export function createOverflowMeasurement(
   observer?.observe(row)
 
   function update(next: OverflowBoxes) {
+    // A renderer can supply classes and inline styles only when mounted in
+    // the real row. Keep that snapshot through moves, until the host replaces
+    // the inert label. Never run a router for measurement.
+    for (const { source, label } of next.sources ?? []) {
+      if (!(source instanceof HTMLElement) || !label || styled.has(label))
+        continue
+      label.className = source.className
+      label.style.cssText = source.style.cssText
+      styled.add(label)
+    }
     const boxes = new Set(next.entries)
     boxes.add(next.trigger)
     if (next.separator) boxes.add(next.separator.element)

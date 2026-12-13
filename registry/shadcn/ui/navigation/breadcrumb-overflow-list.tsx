@@ -5,6 +5,8 @@ import {
   cloneElement,
   createRef,
   isValidElement,
+  useMemo,
+  useState,
   type ComponentProps,
   type ReactNode,
 } from "react"
@@ -20,6 +22,7 @@ import {
 import {
   overflowChildren,
   overflowLink,
+  sizingProps,
   useOverflowList,
   type OverflowEntry,
   type OverflowListProps,
@@ -34,12 +37,31 @@ function* ancestors(count: number) {
   }
 }
 
-function sizingProps({
-  style,
-  dir,
-  lang,
-}: Pick<ComponentProps<"span">, "style" | "dir" | "lang">) {
-  return { style, dir, lang }
+// Replace the inner label when its renderer changes, even in the menu.
+// The measured wrapper stays mounted so only a real resize invalidates it.
+function RouterLabel({
+  link,
+  ref,
+}: {
+  link: ComponentProps<typeof BreadcrumbLink>
+  ref: React.Ref<HTMLSpanElement>
+}) {
+  const { render, className, children } = link
+  const [previous, setPrevious] = useState({ render, key: 0 })
+  if (previous.render !== render) setPrevious({ render, key: previous.key + 1 })
+  const router = isValidElement<ComponentProps<"a">>(render)
+    ? render.props
+    : undefined
+  return (
+    <span
+      key={previous.key}
+      ref={ref}
+      className={cn(className, router?.className)}
+      {...sizingProps(link, router?.style)}
+    >
+      {children}
+    </span>
+  )
 }
 
 function ancestor(
@@ -72,34 +94,30 @@ function ancestor(
     )
   )
     return null
-  // Only a mounted router knows its final class and inline styles. The
-  // inert probe follows the row in DOM order and retains the last sizing
-  // while the router is unmounted or rendered with menu styling.
-  const source = part.props.render ? createRef<HTMLLIElement>() : null
-  const row = source
-    ? cloneElement(item, { ref: mergeRefs(item.props.ref, source) })
+  const router = part.props.render
+    ? {
+        source: createRef<HTMLLIElement>(),
+        label: createRef<HTMLSpanElement>(),
+      }
+    : null
+  const row = router
+    ? cloneElement(item, { ref: mergeRefs(item.props.ref, router.source) })
     : item
   const probe = (
     <span
       className={cn("inline-flex items-center gap-1", item.props.className)}
       {...sizingProps(item.props)}
     >
-      <span
-        ref={
-          source
-            ? (node) => {
-                const anchor = source.current?.firstElementChild
-                if (!node || !(anchor instanceof HTMLElement)) return
-                node.className = anchor.className
-                node.style.cssText = anchor.style.cssText
-              }
-            : undefined
-        }
-        className={cn(terminal && "font-normal", className)}
-        {...sizingProps(part.props)}
-      >
-        {children}
-      </span>
+      {router ? (
+        <RouterLabel link={part.props} ref={router.label} />
+      ) : (
+        <span
+          className={cn(terminal && "font-normal", className)}
+          {...sizingProps(part.props)}
+        >
+          {children}
+        </span>
+      )}
     </span>
   )
   if (terminal)
@@ -123,7 +141,15 @@ function ancestor(
         },
       })
     : part
-  return overflowLink({ row, probe, link: part.props, item: panelLink })
+  const entry = overflowLink({ row, probe, link: part.props, item: panelLink })
+  if (!router) return entry
+  return {
+    ...entry,
+    sizingSource: () => ({
+      source: router.source.current?.firstElementChild,
+      label: router.label.current,
+    }),
+  }
 }
 
 export interface BreadcrumbOverflowListProps
@@ -147,10 +173,15 @@ export function BreadcrumbOverflowList({
   ref,
   ...props
 }: BreadcrumbOverflowListProps) {
-  const parts = overflowChildren(children)
+  const parts = useMemo(() => overflowChildren(children), [children])
   const divider = <BreadcrumbSeparator>{separator}</BreadcrumbSeparator>
-  const entries = parts.map((child, index, all) =>
-    ancestor(child, index === all.length - 1, overlay?.close),
+  const close = overlay?.close
+  const entries = useMemo(
+    () =>
+      parts.map((child, index) =>
+        ancestor(child, index === parts.length - 1, close),
+      ),
+    [parts, close],
   )
   const list = useOverflowList<HTMLOListElement>({
     className,

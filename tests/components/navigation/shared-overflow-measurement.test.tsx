@@ -328,8 +328,10 @@ it("measures optional boundaries, exposes a decorated trigger and recovers after
       triggerLabel: "Parents",
       triggerWidth: 30,
       triggerIcon: "+",
-      renderTrigger: (button) =>
-        cloneElement(button, { title: "Host trigger" }),
+      overflow: ({ trigger }) =>
+        isValidElement<ComponentProps<"button">>(trigger)
+          ? cloneElement(trigger, { title: "Host trigger" })
+          : trigger,
       separator: (
         <li aria-hidden="true" style={{ width: 10 }}>
           /

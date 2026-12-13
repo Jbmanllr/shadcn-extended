@@ -33,6 +33,7 @@ import {
   createOverflowMeasurement,
   SCROLLABLE_OVERFLOW,
   type OverflowPolicy,
+  type OverflowSizingSource,
   type OverflowLayout,
 } from "@/lib/overflow-measurement"
 
@@ -87,6 +88,7 @@ export interface OverflowEntry {
   readonly empty?: ReactElement
   readonly row: ReactElement
   readonly probe: ReactNode
+  readonly sizingSource?: () => OverflowSizingSource
   readonly item: ReactElement
   readonly menu: ReactElement
 }
@@ -181,6 +183,14 @@ export function overflowChildren(children: ReactNode): ReactNode[] {
   return [children]
 }
 
+// Only forward attributes which size a label, never its id, handlers or ref.
+export function sizingProps(
+  { style, dir, lang }: Pick<ComponentProps<"span">, "style" | "dir" | "lang">,
+  override?: CSSProperties,
+) {
+  return { style: override ? { ...style, ...override } : style, dir, lang }
+}
+
 // Sections can be open in a separate portal. The host owns their path and
 // intent, while the list still owns both anchor lifetimes and focus timing.
 export interface OverflowHandoff {
@@ -204,9 +214,6 @@ interface ListOptions extends OverflowListProps {
   triggerLabel: string
   triggerItem?: (
     panel: ((className?: string) => ReactNode) | null,
-  ) => ReactElement
-  renderTrigger?: (
-    button: ReactElement<ComponentProps<"button">>,
   ) => ReactElement
   renderTriggerProbe?: (props: {
     className: string
@@ -513,6 +520,7 @@ function useMeasurement<T extends HTMLElement>(
     keys.current = entries.map(placementKey)
     measurement.current!.update({
       entries: boxes,
+      sources: entries.flatMap((entry) => entry.sizingSource?.() ?? []),
       trigger,
       gapProbe,
       policy,
@@ -533,7 +541,6 @@ export function useOverflowList<T extends HTMLElement>({
   triggerIcon,
   triggerWidth = "2.25rem",
   overflow,
-  renderTrigger,
   triggerItem,
   renderTriggerProbe,
   separator,
@@ -593,7 +600,11 @@ export function useOverflowList<T extends HTMLElement>({
       renderTriggerProbe?.({
         className: triggerProbeClassName,
         children: triggerIcon,
-      }) ?? <span className={triggerProbeClassName} />,
+      }) ?? (
+        // An empty label must report zero for intrinsic widths. Otherwise
+        // Core could mistake the button border for the entire trigger.
+        <span className={cn(triggerProbeClassName, "border-0 p-0")} />
+      ),
     [renderTriggerProbe, triggerIcon],
   )
   const control = (
@@ -612,7 +623,7 @@ export function useOverflowList<T extends HTMLElement>({
     </Button>
   )
   const trigger = useRender({
-    render: renderTrigger ? renderTrigger(control) : control,
+    render: control,
     ref: triggerRef && !session.mounted ? preserveFocus : null,
   })
   function panel(className?: string) {

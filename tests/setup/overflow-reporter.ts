@@ -68,6 +68,11 @@ const requiredMeasurements = new Map<string, string[]>([
   [
     "tests/components/navigation/breadcrumb-overflow-measurement",
     [
+      ...["element", "function"].map(
+        (kind) =>
+          `Breadcrumb overflow measurement follows sizing on ${kind} router render without mounting a second link`,
+      ),
+      "Breadcrumb overflow measurement keeps the retained router ref stable across allocations",
       "Breadcrumb overflow measurement includes live separator padding when the content stays fixed",
       "Breadcrumb overflow measurement > counts both gaps per separator, fits fractional allocations and recovers from a scrollable minimum",
       "Breadcrumb overflow measurement > remeasures only the changed label or live separator and refreshes all text after a font change",
@@ -79,6 +84,8 @@ const requiredMeasurements = new Map<string, string[]>([
   [
     "tests/components/navigation/navigation-menu-overflow-measurement",
     [
+      "NavigationMenu overflow measurement sizes a wrapped trigger without duplicating its ref or ID",
+      "NavigationMenu overflow measurement scrolls for an opaque intrinsic trigger until given a width",
       "NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger",
       ...[
         ["Home", false],
