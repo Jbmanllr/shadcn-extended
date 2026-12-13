@@ -390,15 +390,47 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toEqual([])
   })
 
-  it("removes the ineffective !apps/docs/src/playgrounds/** negation from root eslint.config.js", () => {
-    const rootEslintConfig = fs.readFileSync(
-      path.join(ROOT_DIR, "eslint.config.js"),
-      "utf8",
-    )
-    expect(rootEslintConfig).not.toContain("!apps/docs/src/playgrounds/**")
-    expect(rootEslintConfig).not.toContain(
-      "apps/docs/src/playgrounds/**/*.{ts,tsx}",
-    )
+  it("applies the same hook, TypeScript, button and script checks in each workspace", async () => {
+    const docsDir = path.join(ROOT_DIR, "apps", "docs")
+    // Pin the root config here. Normal per-file lookup finds the nearer docs config.
+    const root = new ESLint({
+      cwd: ROOT_DIR,
+      overrideConfigFile: path.join(ROOT_DIR, "eslint.config.js"),
+    })
+    const docs = new ESLint({ cwd: docsDir })
+    const playground = path.join(docsDir, "src/playgrounds/example.tsx")
+    expect(await root.isPathIgnored(playground)).toBe(true)
+    expect(await docs.isPathIgnored(playground)).toBe(false)
+
+    for (const [eslint, filePath] of [
+      [root, "registry/shadcn/examples/example.tsx"],
+      [docs, playground],
+    ] as const) {
+      const [component] = await eslint.lintText(
+        "export function Example({ active }: Props) { const extra = 1; if (active) useState(0); return <Button render={<a />} /> }",
+        { filePath },
+      )
+      const errors = component.messages.filter(
+        (message) => message.severity === 2,
+      )
+      expect(errors.map((message) => message.ruleId)).toEqual(
+        expect.arrayContaining([
+          "@typescript-eslint/no-unused-vars",
+          "react-hooks/rules-of-hooks",
+          "no-restricted-syntax",
+        ]),
+      )
+      const [script] = await eslint.lintText(
+        "try { process.exit(1) } finally { cleanup() }",
+        { filePath: "scripts/example.mjs" },
+      )
+      expect(script.messages).toContainEqual(
+        expect.objectContaining({
+          severity: 2,
+          ruleId: "no-restricted-syntax",
+        }),
+      )
+    }
   })
 
   it(

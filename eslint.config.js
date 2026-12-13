@@ -1,16 +1,9 @@
-import js from "@eslint/js"
-import { plugin as shadcn } from "@shadcn/lint"
 import { defineConfig } from "eslint/config"
-import reactHooks from "eslint-plugin-react-hooks"
-import globals from "globals"
-import tseslint from "typescript-eslint"
 
 import {
   BUTTON_NATIVE_BUTTON_RESTRICTIONS,
-  NO_EXIT_BEFORE_CLEANUP,
-  SHADCN_RULES,
-  SHADCN_SETTINGS,
-  TYPESCRIPT_RULES,
+  SHADCN_CONFIG,
+  workspaceLintConfig,
 } from "./scripts/lib/eslint-policy.mjs"
 
 import {
@@ -64,48 +57,10 @@ export default defineConfig(
       "playwright-report/**",
     ],
   },
-  js.configs.recommended,
-  ...tseslint.configs.recommended,
-  {
-    languageOptions: {
-      parserOptions: {
-        tsconfigRootDir: import.meta.dirname,
-      },
-    },
-  },
-  reactHooks.configs.flat["recommended-latest"],
+  ...workspaceLintConfig(import.meta.dirname),
   {
     files: ["**/*.{ts,tsx}"],
-    languageOptions: {
-      ecmaVersion: 2022,
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-      },
-    },
-    plugins: {
-      shadcn,
-    },
-    settings: SHADCN_SETTINGS,
-    rules: {
-      ...TYPESCRIPT_RULES,
-      ...SHADCN_RULES,
-    },
-  },
-  {
-    files: ["scripts/**/*.mjs"],
-    languageOptions: {
-      ecmaVersion: 2022,
-      parserOptions: {
-        tsconfigRootDir: import.meta.dirname,
-      },
-      globals: {
-        ...globals.node,
-      },
-    },
-    rules: {
-      "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP],
-    },
+    ...SHADCN_CONFIG,
   },
   {
     // Registry component definitions style their own internals while enforcing theme tokens and valid classes.

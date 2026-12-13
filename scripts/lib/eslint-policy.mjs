@@ -1,3 +1,9 @@
+import js from "@eslint/js"
+import { plugin as shadcn } from "@shadcn/lint"
+import reactHooks from "eslint-plugin-react-hooks"
+import globals from "globals"
+import tseslint from "typescript-eslint"
+
 export const BUTTON_NATIVE_BUTTON_RESTRICTIONS = [
   {
     selector:
@@ -13,21 +19,21 @@ export const BUTTON_NATIVE_BUTTON_RESTRICTIONS = [
   },
 ]
 
-export const NO_EXIT_BEFORE_CLEANUP = {
+const NO_EXIT_BEFORE_CLEANUP = {
   selector:
     "TryStatement[finalizer] CallExpression[callee.object.name='process'][callee.property.name='exit']",
   message:
     "Avoid process.exit() inside try/finally — it skips finally cleanup. Set process.exitCode and return instead.",
 }
 
-export const SHADCN_SETTINGS = {
+const SHADCN_SETTINGS = {
   shadcn: {
     ui: "@/components/ui",
     note: "Follow AGENTS.md, GLOSSARY.md, and ADR-0004 (semantic theme tokens only; no raw colors or inline styles).",
   },
 }
 
-export const SHADCN_RULES = {
+const SHADCN_RULES = {
   "shadcn/no-raw-colors": "error",
   "shadcn/no-unknown-classes": "error",
   "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],
@@ -36,7 +42,7 @@ export const SHADCN_RULES = {
   "shadcn/no-restyle": ["error", { allow: ["layout"] }],
 }
 
-export const TYPESCRIPT_RULES = {
+const TYPESCRIPT_RULES = {
   "@typescript-eslint/no-unused-vars": [
     "error",
     {
@@ -44,4 +50,34 @@ export const TYPESCRIPT_RULES = {
       varsIgnorePattern: "^_",
     },
   ],
+}
+
+export const SHADCN_CONFIG = {
+  plugins: { shadcn },
+  settings: SHADCN_SETTINGS,
+  rules: SHADCN_RULES,
+}
+
+export const SOURCE_LANGUAGE_OPTIONS = {
+  ecmaVersion: 2022,
+  globals: { ...globals.browser, ...globals.node },
+}
+
+export function workspaceLintConfig(tsconfigRootDir) {
+  return [
+    js.configs.recommended,
+    ...tseslint.configs.recommended,
+    { languageOptions: { parserOptions: { tsconfigRootDir } } },
+    reactHooks.configs.flat["recommended-latest"],
+    {
+      files: ["**/*.{ts,tsx}"],
+      languageOptions: SOURCE_LANGUAGE_OPTIONS,
+      rules: TYPESCRIPT_RULES,
+    },
+    {
+      files: ["scripts/**/*.mjs"],
+      languageOptions: { ecmaVersion: 2022, globals: globals.node },
+      rules: { "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP] },
+    },
+  ]
 }

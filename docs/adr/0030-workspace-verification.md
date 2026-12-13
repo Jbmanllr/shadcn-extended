@@ -9,3 +9,9 @@ The registry mirror, CLI fixtures and docs asset audit need to recognize the sam
 A mirror compares actual declaration values and retains quoted strings. The [theme audit](../../apps/docs/scripts/lib/css-token-audit.mjs) masks literal content so documentation examples cannot define variables or hide references. It preserves compound selector adjacency and walks nested scopes to track where variables are visible. Flattening the nested scopes into a single declaration map would let private definitions satisfy unrelated rules.
 
 [Surface governance](../../scripts/lib/css-invariants-surfaces.mjs) selects the style and two shell manifests. The runner reads the already loaded manifests. Each mutation fixture reads fresh objects from the same paths. Fixture assertions still name the expected style, selectors, dependencies and independent stylesheet locations.
+
+## ESLint
+
+[Workspace policy](../../scripts/lib/eslint-policy.mjs) owns plugin dependencies, JS, TypeScript, React Hooks, script cleanup and the shadcn rules. Each ESLint entry supplies its own TypeScript root, file scopes, ignores and local restrictions. A single root glob would change the docs working directory and include generated files. Keeping two copies of the recommended rules would let plugin versions and script checks drift.
+
+The [workspace lint test](../../tests/unit/registry/invariants/css-ast-invariants.test.ts) checks real diagnostics on synthetic components and scripts. It pins the root config to check its docs exclusion because default per-file lookup would select the nested docs config.

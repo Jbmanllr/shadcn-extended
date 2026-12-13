@@ -71,6 +71,12 @@ Before and after the change, 76 focused unit tests passed, including a new isola
 
 The registry baseline comprised 57 cases. Independent review reproduced two more errors for escaped quotes and adjacent selectors. After the new failing fixtures, the corrected checks passed 58 registry and 17 docs tests, both type checks and registry invariants. All 63 rule blocks extracted from tracked stylesheets produced identical selector, declaration and at-rule results before and after the migration. No shipped styles changed.
 
+#### 9. Lint ownership · closed
+
+[ADR-0030](../adr/0030-workspace-verification.md#eslint) keeps scope local and plugins in the root. Both configs consume the existing policy module. Removed four redundant docs development declarations and their importer records. No installed versions changed. A first test assumed root working directory forced root ESLint configuration. A live resolver probe showed the nested config was selected, so the exclusion check now pins its target. Both workspaces must emit the same errors for invalid hooks, locals, native button composition and cleanup.
+
+Before and after the migration, the effective ESLint configurations matched for all 573 tracked source and declaration files. Frozen offline install, 24 targeted lint and Core tests and root TypeScript passed. Independent review confirmed the dependency and policy migration without findings.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).
