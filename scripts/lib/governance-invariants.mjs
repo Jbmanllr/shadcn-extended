@@ -2,22 +2,24 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
-  extractCssRuleBlocks,
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
   getLineNumber,
   isIdentifierShadowed,
   isStringChunkNode,
-  normalizeCssDeclarationValue,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
   parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
   resolveStaticKeyExpr,
+} from "./css-invariants-ast.mjs"
+import {
+  extractCssRuleBlocks,
+  normalizeCssDeclarationValue,
+  normalizeCssFragment,
+  parseCssDeclarationMap,
   splitTopLevelCssSelectors,
   stripCssComments,
-} from "./css-invariants-ast.mjs"
+} from "./css-syntax.mjs"
 import {
   collectModuleSpecifierSites,
   moduleReference,

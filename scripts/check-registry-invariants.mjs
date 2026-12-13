@@ -19,6 +19,10 @@ import {
   parseWithParents,
 } from "./lib/css-invariants-ast.mjs"
 import {
+  readOverlayManifests,
+  validateSplitSurfaceCssGovernance,
+} from "./lib/css-invariants-surfaces.mjs"
+import {
   ADR_0012_BAR_INDICATOR_FILES,
   isOverlayShellTagName,
   validateBarAndIndicatorCssInvariants,
@@ -27,7 +31,6 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
 import {
@@ -1569,14 +1572,8 @@ export function runRegistryInvariants() {
 
   errors.push(
     ...validateSplitSurfaceCssGovernance({
-      adaptiveOverlayCssManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-      ),
-      drawerKeyboardShellManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-      ),
-      alertDrawerOverlayManifest: loadedManifestByRelPath.get(
-        "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+      ...readOverlayManifests((relPath) =>
+        loadedManifestByRelPath.get(relPath),
       ),
       indexCssSource,
     }),

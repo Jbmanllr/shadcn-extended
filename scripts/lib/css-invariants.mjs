@@ -29,8 +29,6 @@ import {
   unwrapTypeExpressions,
 } from "./registry-scan.mjs"
 
-export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"
-
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
 
 const STOCK_OVERLAY_SHELL_TAG_RE =

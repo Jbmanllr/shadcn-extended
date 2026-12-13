@@ -78,12 +78,6 @@ export declare function hasDocumentedOverflowReason(
   lines: string[],
   commentRe: RegExp,
 ): boolean
-export interface CssRuleBlock {
-  readonly prelude: string
-  readonly directDecls: string
-  readonly atRules: readonly string[]
-}
-
 export interface ForbiddenThemeSelectorHit {
   readonly token: string
   readonly selector: string
@@ -98,19 +92,6 @@ export interface ForbiddenThemeTokenHit {
 }
 
 export declare function getEffectiveClassTextForChunk(chunk: ts.Node): string
-export declare function stripCssComments(cssSource: string): string
-export declare function normalizeCssFragment(fragment: string): string
-export declare function normalizeCssDeclarationValue(value: unknown): string
-export declare function parseCssDeclarationMap(
-  directDecls: string,
-): Map<string, string>
-export declare function splitTopLevelCssSelectors(
-  selectorList: string,
-): string[]
-export declare function extractCssRuleBlocks(
-  strippedCss: string,
-  atRules?: readonly string[],
-): CssRuleBlock[]
 export declare function findForbiddenThemeSelectorsInManifestCss(
   cssObj: unknown,
   atRules?: readonly string[],

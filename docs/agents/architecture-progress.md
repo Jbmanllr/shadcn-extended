@@ -65,6 +65,12 @@ The same 53 validator cases passed before and after the migration. Independent r
 
 Before and after the change, 76 focused unit tests passed, including a new isolation test through programmatic selection. Five matching Chromium journeys passed for Menu List, Picker Shell, Action Bar and Command Panel. Registry sync, invariants, structural checks, lint and TypeScript passed. Review found that the generic return type let callers claim a literal flag that the helper overwrote. An independent type probe confirmed the mismatch and the corrected return type. No package or installation edges changed.
 
+#### 8. CSS verification · closed
+
+[ADR-0030](../adr/0030-workspace-verification.md) records the CSS boundary. Removed the docs selector splitter, standalone comment regex, repeated declaration splitter and duplicate overlay loaders. Moved the registry and CLI text routines out of the TypeScript AST module. All four fixture suites and the production runner use the same three manifest paths. The previous docs audit flagged two tokens from quoted examples and missed the actual missing token.
+
+The registry baseline comprised 57 cases. Independent review reproduced two more errors for escaped quotes and adjacent selectors. After the new failing fixtures, the corrected checks passed 58 registry and 17 docs tests, both type checks and registry invariants. All 63 rule blocks extracted from tracked stylesheets produced identical selector, declaration and at-rule results before and after the migration. No shipped styles changed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

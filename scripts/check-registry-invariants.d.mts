@@ -16,9 +16,9 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
+export { validateSplitSurfaceCssGovernance } from "./lib/css-invariants-surfaces.mjs"
 export {
   validateNoAsNever,
   validateNoDirectMatchMedia,

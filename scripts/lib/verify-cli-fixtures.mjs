@@ -12,7 +12,7 @@ import {
   parseCssDeclarationMap,
   splitTopLevelCssSelectors,
   stripCssComments,
-} from "./css-invariants-ast.mjs"
+} from "./css-syntax.mjs"
 import { FORBIDDEN_PACKAGES } from "./registry-scan.mjs"
 
 const THIRD_PARTY_FORBIDDEN_PACKAGES = [

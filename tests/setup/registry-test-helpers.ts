@@ -3,6 +3,8 @@ import os from "node:os"
 import path from "node:path"
 
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
+import { readOverlayManifests } from "../../scripts/lib/css-invariants-surfaces.mjs"
+import { ROOT_DIR } from "../../scripts/lib/registry-scan.mjs"
 
 let cachedRegistryMap: ReadonlyMap<string, Record<string, unknown>> | null =
   null
@@ -22,6 +24,18 @@ export function getAssembledRegistryMap(): ReadonlyMap<
     cachedRegistryMap = map
   }
   return cachedRegistryMap
+}
+
+export function loadOverlayManifests() {
+  const entries: { relPath: string; item: Record<string, unknown> }[] = []
+  const manifests = readOverlayManifests((relPath) => {
+    const item = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
+    ) as Record<string, unknown>
+    entries.push({ relPath, item })
+    return item
+  })
+  return { ...manifests, entries }
 }
 
 export function withTempDir<T>(

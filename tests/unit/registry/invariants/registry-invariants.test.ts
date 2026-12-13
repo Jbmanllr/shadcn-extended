@@ -2,7 +2,10 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { withTempDir } from "../../../setup/registry-test-helpers"
+import {
+  loadOverlayManifests,
+  withTempDir,
+} from "../../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
   validateBarAndIndicatorCssInvariants,
@@ -29,25 +32,6 @@ import {
   extractImportSpecifiers,
   ROOT_DIR,
 } from "../../../../scripts/lib/registry-scan.mjs"
-
-function loadOverlayManifests() {
-  const read = (relPath: string) =>
-    JSON.parse(fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")) as Record<
-      string,
-      unknown
-    >
-  return {
-    adaptiveOverlayCssManifest: read(
-      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-    ),
-    drawerKeyboardShellManifest: read(
-      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-    ),
-    alertDrawerOverlayManifest: read(
-      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-    ),
-  }
-}
 
 describe(
   "check-registry-invariants Tier 2 static rules",

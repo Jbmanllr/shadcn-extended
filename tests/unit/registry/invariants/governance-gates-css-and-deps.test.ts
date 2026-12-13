@@ -3,7 +3,10 @@ import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
-import { withTempDir } from "../../../setup/registry-test-helpers"
+import {
+  loadOverlayManifests,
+  withTempDir,
+} from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
   discoverManifestPaths,
@@ -27,7 +30,7 @@ import {
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import { parseWithParents } from "../../../../scripts/lib/css-invariants-ast.mjs"
-import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants.mjs"
+import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants-surfaces.mjs"
 import {
   validateManifestCssMirrorSync,
   validateManifestDepSpecifierConsistency,
@@ -40,45 +43,39 @@ import {
   walkFiles,
 } from "../../../../scripts/lib/registry-scan.mjs"
 
-function loadOverlayManifests() {
-  const read = (relPath: string) =>
-    JSON.parse(fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")) as Record<
-      string,
-      unknown
-    >
-  return {
-    adaptiveOverlayCssManifest: read(
-      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-    ),
-    drawerKeyboardShellManifest: read(
-      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-    ),
-    alertDrawerOverlayManifest: read(
-      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-    ),
-  }
-}
-
 describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
   it("verifies real overlay manifests and navbar.manifest.json css entries are mirrored in src/index.css", () => {
-    const overlayManifestPaths = [
-      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-      "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
-    ] as const
-    const manifestEntries = overlayManifestPaths.map((relPath) => ({
-      relPath,
-      item: JSON.parse(
-        fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
-      ) as Record<string, unknown>,
-    }))
+    const { entries } = loadOverlayManifests()
+    const relPath = "registry/shadcn/ui/navigation/navbar/navbar.manifest.json"
+    const item = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
+    ) as Record<string, unknown>
+    const manifestEntries = [...entries, { relPath, item }]
     const indexCss = fs.readFileSync(
       path.join(ROOT_DIR, "src/index.css"),
       "utf8",
     )
 
     expect(validateManifestCssMirrorSync(manifestEntries, indexCss)).toEqual([])
+  })
+
+  it("matches an escaped quote in a selector and a quoted semicolon in its value", () => {
+    const css = { ".target": { content: '"abc;def"' } }
+    const entries = [
+      { relPath: "sample.manifest.json", item: { name: "sample", css } },
+    ]
+    expect(
+      validateManifestCssMirrorSync(
+        entries,
+        String.raw`.foo\',.target {content:"abc;def"}`,
+      ),
+    ).toEqual([])
+    expect(
+      validateManifestCssMirrorSync(
+        entries,
+        String.raw`.foo\',.target {content:"abc"}`,
+      ),
+    ).toHaveLength(1)
   })
 
   it("rejects missing, commented-out, at-rule-mismatched, or declaration-drifted manifest css rules in src/index.css", () => {

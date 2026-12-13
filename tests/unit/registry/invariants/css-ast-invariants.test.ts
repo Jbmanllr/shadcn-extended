@@ -3,6 +3,8 @@ import path from "node:path"
 import { ESLint } from "eslint"
 import { describe, expect, it } from "vitest"
 
+import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
+
 import {
   isOverlayShellTagName,
   validateNoBaseUiDataSelectedVariant,
@@ -14,10 +16,10 @@ import {
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
-  extractCssRuleBlocks,
   hasHorizontalPadding,
   hasVerticalPadding,
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
+import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
@@ -439,22 +441,15 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   )
 
   it("keeps overlay manifest CSS in sync with both stylesheets", () => {
-    const readJson = (relPath: string) =>
-      JSON.parse(
-        fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
-      ) as Record<string, unknown>
     const readText = (relPath: string) =>
       fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
 
-    const adaptiveOverlayCssManifest = readJson(
-      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-    )
-    const drawerKeyboardShellManifest = readJson(
-      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-    )
-    const alertDrawerOverlayManifest = readJson(
-      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-    )
+    const {
+      adaptiveOverlayCssManifest,
+      drawerKeyboardShellManifest,
+      alertDrawerOverlayManifest,
+      entries: overlayManifestEntries,
+    } = loadOverlayManifests()
     const indexCssSource = readText("src/index.css")
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
@@ -468,21 +463,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     // Positive control: live overlay manifests pass full governance + stylesheet mirror sync
     expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
-    const overlayManifestEntries = [
-      {
-        relPath: "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-        item: adaptiveOverlayCssManifest,
-      },
-      {
-        relPath:
-          "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-        item: drawerKeyboardShellManifest,
-      },
-      {
-        relPath: "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-        item: alertDrawerOverlayManifest,
-      },
-    ]
     expect(
       validateManifestCssMirrorSync(overlayManifestEntries, indexCssSource),
     ).toEqual([])

@@ -543,6 +543,29 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)
   })
 
+  it("keeps quoted comment markers and example text out of CSS token analysis", () => {
+    const clientDir = createValidStaticClientFixture()
+    const assets = path.join(clientDir, "assets")
+    fs.mkdirSync(assets, { recursive: true })
+    fs.writeFileSync(
+      path.join(assets, "literals.css"),
+      [
+        '.example::before { content: "var(--color-example) /*"; }',
+        ".example { color: var(--color-missing); }",
+        ".example::after { content: '*/'; }",
+        "/* .comment { color: var(--color-in-comment); } */",
+        '.label { content: "var(--color-literal)"; }',
+      ].join("\n"),
+    )
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+    })
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]).toContain("--color-missing")
+    expect(result.errors[0]).not.toMatch(/--color-(example|literal|in-comment)/)
+  })
+
   it("audits built assets/*.css for undeclared unfallback Tailwind theme-token var(--*) references while ignoring runtime vars", () => {
     const validClientDir = createValidStaticClientFixture()
     fs.mkdirSync(path.join(validClientDir, "assets"), { recursive: true })
@@ -550,6 +573,9 @@ describe("audit-static-build", () => {
       path.join(validClientDir, "assets", "app-valid.css"),
       [
         ":root { --radius-md: 0.5rem; --text-2xl: 1.5rem; --color-popover: #fff; }",
+        ':root/**/[data-theme="dark"] { --color-ink: black; }',
+        String.raw`.foo\',:root { --color-paper: white; }`,
+        ".label { color: var(--color-ink); background: var(--color-paper); }",
         "@property --spacing { syntax: '<length>'; inherits: true; initial-value: 0.25rem; }",
         "@supports (backdrop-filter: var(--tw)) { .x { width: var(--anchor-width); color: var(--shiki-dark); } }",
         ".chart-swatch { background-color: var(--color-bg); border-color: var(--color-border); }",
