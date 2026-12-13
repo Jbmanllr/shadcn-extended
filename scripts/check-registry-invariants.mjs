@@ -505,10 +505,16 @@ export function validateLockfileForbiddenPackages(
   return errors
 }
 
-export function validateImportSpecifier(specifier, relPath) {
+function validateConsumerAlias(specifier, relPath) {
   if (specifier.startsWith("@/") && specifier.split(/[\\/]/).includes("..")) {
     return `Layer violation: consumer alias "${specifier}" must not traverse parent directories in ${relPath}`
   }
+  return null
+}
+
+export function validateImportSpecifier(specifier, relPath) {
+  const aliasError = validateConsumerAlias(specifier, relPath)
+  if (aliasError) return aliasError
   if (isForbiddenSpecifier(specifier)) {
     return `Forbidden import "${specifier}" in ${relPath}`
   }
@@ -1024,32 +1030,30 @@ function collectNonEntryUiAliases(items) {
   return nonEntryUiAliases
 }
 
-export function validateDocsSources(
+export function validateWorkspaceConsumers(
   scanRootDir = rootDir,
   items = assembleRegistryObject().items,
 ) {
   const aliases = collectNonEntryUiAliases(items)
   const errors = []
-  const docsSrcDir = path.join(scanRootDir, "apps", "docs", "src")
-
-  for (const filePath of walkFiles(docsSrcDir)) {
-    const baseName = path.basename(filePath)
-    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
-      continue
-    }
+  const roots = ["apps/docs/src", "tests", "apps/docs/tests"]
+  for (const filePath of roots.flatMap((dir) =>
+    walkFiles(path.join(scanRootDir, dir)),
+  )) {
+    if (!SOURCE_EXTENSIONS_RE.test(filePath)) continue
     const relPath = toPosixPath(path.relative(scanRootDir, filePath))
-    if (relPath.split("/").includes(".generated")) {
-      continue
-    }
+    const docs = relPath.startsWith("apps/docs/src/")
+    if (docs && relPath.split("/").includes(".generated")) continue
 
-    const playground = relPath.startsWith("apps/docs/src/playgrounds/")
     const content = fs.readFileSync(filePath, "utf8")
     const parsedSource = parseWithParents(content, relPath)
     const sites = collectModuleSpecifierSites(parsedSource)
     for (const { specifier: spec } of sites) {
-      const error =
-        validateImportSpecifier(spec, relPath) ??
-        validatePublicUiImport(relPath, spec, aliases)
+      // Tests exercise internal UI directly but share the alias and time boundaries.
+      const error = docs
+        ? (validateImportSpecifier(spec, relPath) ??
+          validatePublicUiImport(relPath, spec, aliases))
+        : validateConsumerAlias(spec, relPath)
       if (error) errors.push(error)
     }
     errors.push(
@@ -1060,7 +1064,7 @@ export function validateDocsSources(
         sites,
       ),
     )
-    if (!playground) continue
+    if (!relPath.startsWith("apps/docs/src/playgrounds/")) continue
     errors.push(
       ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
     )
@@ -1606,16 +1610,8 @@ export function runRegistryInvariants() {
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
   )
-  errors.push(...validateDocsSources(rootDir, assembledRegistry.items))
+  errors.push(...validateWorkspaceConsumers(rootDir, assembledRegistry.items))
 
-  for (const dir of ["tests", "apps/docs/tests"]) {
-    for (const filePath of walkFiles(path.join(rootDir, dir))) {
-      if (!SOURCE_EXTENSIONS_RE.test(filePath)) continue
-      const relPath = toPosixPath(path.relative(rootDir, filePath))
-      const content = fs.readFileSync(filePath, "utf8")
-      errors.push(...validateTimePackageSubpathIsolation(content, relPath))
-    }
-  }
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {
       ...sources,

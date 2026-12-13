@@ -101,6 +101,12 @@ The first root T1 run rejected an empty catch copied from the old teardown imple
 
 All five selected process tests and the failing README parity case passed after the fixes. The docs format, lint, structural, preparation, type and registry checks passed in the first run. The remaining docs unit stage passed 225 tests across 21 files.
 
+#### 14. Test import boundaries · closed
+
+Cumulative review reproduced a Vite alias reaching private time source in both test trees. The first regression fixture expected two errors and saw none. [ADR-0026](../adr/0026-module-references.md#authored-consumers) now covers one consumer scan for both test trees and docs, sharing the alias and time rules. Removed the test-only traversal. Tests can still use internal UI and negative dynamic package checks.
+
+The four registry files passed 54 cases. A runner probe returned the two expected diagnostics. Review prompted checking each path and forbidden target together. Type checking caught a direct call to Vite's optional resolver hook in the test. The reproduction uses the real resolver separately so the regression test does not require Vite to keep permitting the shortcut. All 13 workspace cases and TypeScript then passed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

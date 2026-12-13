@@ -68,7 +68,7 @@ export declare function validateManifestDependencySync(
   },
 ): string[]
 
-export declare function validateDocsSources(
+export declare function validateWorkspaceConsumers(
   scanRootDir?: string,
   items?: readonly RegistryItemLike[],
 ): string[]

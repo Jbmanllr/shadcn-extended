@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   discoverWorkspacePackageJsonPaths,
-  validateDocsSources,
+  validateWorkspaceConsumers,
   validateLayerImport,
   validateLockfileForbiddenPackages,
   validateRegistryJsonFreshness,
@@ -457,7 +457,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           'const load = () => import("../../../registry/shadcn/ui/navigation/overflow-list")',
         ].join("\n"),
       )
-      expect(validateDocsSources(root)).toEqual([
+      expect(validateWorkspaceConsumers(root)).toEqual([
         expect.stringContaining("picker-shell"),
         expect.stringContaining("overflow-list"),
       ])
@@ -476,9 +476,37 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         path.join(dir, "root.ts"),
         targets.map((target) => `import "${target}"`).join("\n"),
       )
-      expect(validateDocsSources(root)).toEqual(
+      expect(validateWorkspaceConsumers(root)).toEqual(
         targets.map((target) => expect.stringContaining(target)),
       )
+    })
+  })
+
+  it("blocks alias escapes in both test trees while allowing private UI fixtures", () => {
+    withTempDir("test-alias-", (root) => {
+      const shortcut = "@/../packages/time/src/dst"
+      const dirs = ["tests/unit", "apps/docs/tests/unit"]
+      for (const dir of dirs) {
+        fs.mkdirSync(path.join(root, dir), { recursive: true })
+        fs.writeFileSync(
+          path.join(root, dir, "fixture.ts"),
+          [
+            'import "@/components/ui/picker-shell"',
+            'import "@systheme/time/grid"',
+            'const expected = "ERR_PACKAGE_PATH_NOT_EXPORTED"',
+            'import("@systheme/time")',
+            `import("${shortcut}")`,
+          ].join("\n"),
+        )
+      }
+      const errors = validateWorkspaceConsumers(root)
+      expect(errors).toHaveLength(2)
+      for (const dir of dirs) {
+        const error = errors.find((message) =>
+          message.endsWith(`in ${dir}/fixture.ts`),
+        )
+        expect(error).toContain(shortcut)
+      }
     })
   })
 
@@ -508,7 +536,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           'import("cmdk")',
         ].join("\n"),
       )
-      const errors = validateDocsSources(root)
+      const errors = validateWorkspaceConsumers(root)
       expect(errors).toHaveLength(6)
       expect(errors).toEqual(
         expect.arrayContaining([
@@ -524,7 +552,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   })
 
   it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping .generated", () => {
-    expect(validateDocsSources(ROOT_DIR)).toEqual([])
+    expect(validateWorkspaceConsumers(ROOT_DIR)).toEqual([])
 
     const sampleItems = [
       {
@@ -619,7 +647,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
       )
 
-      const errors = validateDocsSources(tmp, sampleItems)
+      const errors = validateWorkspaceConsumers(tmp, sampleItems)
       expect(errors).toHaveLength(10)
       for (const expectedPath of [
         "apps/docs/src/playgrounds/bad-playground.tsx",

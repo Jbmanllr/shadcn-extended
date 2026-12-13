@@ -14,7 +14,7 @@ Adding the missed forms to each visitor would leave future syntax changes scatte
 
 An installable UI entry may still be a private foundation. Examples and authored docs use the same [internal item set](../../scripts/lib/registry-scan.mjs) as catalog generation. A filename suffix alone cannot identify entries such as `picker-shell`. Implementation modules can still import a declared foundation. Other items' split files remain private. Public `ResponsiveProvider` ships with a hook.
 
-Check all authored docs in one walk. Only playgrounds have the router and Fumadocs restriction. Preserve the separate generated catalog boundary. Test imports and docs must use the four published time subpaths. Traversing above an alias root is invalid even when the workspace resolver can find that file.
+The [workspace consumer check](../../scripts/check-registry-invariants.mjs) scans authored docs and both test trees. Tests can exercise private UI directly. Only playgrounds have the router and Fumadocs restriction. Preserve the separate generated catalog boundary. Test imports and docs must use the four published time subpaths. Parent traversal through a consumer alias is invalid even when the workspace resolver can find that file. A negative package export test may dynamically import a missing package subpath. That exception never covers workspace shortcuts.
 
 ## Registry source lookup
 
