@@ -1384,6 +1384,16 @@ export function useAdaptiveOverlay<
             ) {
               return
             }
+            // The Menubar trigger checks blur after focus can already have
+            // moved into a portaled submenu outside its original popup.
+            const content = contentRef.current
+            if (
+              eventDetails?.reason === "trigger-focus" &&
+              content?.contains(content.ownerDocument.activeElement)
+            ) {
+              eventDetails.cancel()
+              return
+            }
           }
           applyOpenChange(false, eventDetails, callerOnOpenChange)
         },

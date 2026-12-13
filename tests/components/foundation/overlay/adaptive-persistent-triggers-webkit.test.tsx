@@ -17,7 +17,14 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { MenuItem, MenuList } from "@/components/ui/menu-list"
+import {
+  MenuItem,
+  MenuList,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  useMenuListSession,
+} from "@/components/ui/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -40,6 +47,69 @@ afterEach(async () => {
 })
 
 describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () => {
+  it("keeps a focused submenu open when the File trigger's blur arrives late", async () => {
+    await page.viewport(1120, 844)
+    const exportDocument = vi.fn()
+    const onOpenChange = vi.fn()
+
+    function FileMenu() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "menubar",
+        onOpenChange,
+      })
+      const menu = useMenuListSession(
+        overlay,
+        <MenuSub id="export" label="Export">
+          <MenuSubTrigger>Export</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem onClick={exportDocument}>Export PDF</MenuItem>
+          </MenuSubContent>
+        </MenuSub>,
+      )
+      return (
+        <Menubar>
+          <MenubarMenu {...overlay.getNativeRootProps("file")}>
+            <MenubarTrigger>File</MenubarTrigger>
+            <MenubarContent {...menu.nativeContent}>
+              {menu.nativeItems}
+            </MenubarContent>
+          </MenubarMenu>
+        </Menubar>
+      )
+    }
+
+    await render(<FileMenu />)
+    const file = page.getByRole("menuitem", { name: "File" })
+    const submenu = page.getByRole("menuitem", { name: "Export", exact: true })
+    const command = page.getByRole("menuitem", { name: "Export PDF" })
+    file.element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(submenu).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(command).toHaveFocus()
+
+    onOpenChange.mockClear()
+    // Replay the File → Export blur once focus is in the portaled submenu.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      file.element().dispatchEvent(
+        new FocusEvent("focusout", {
+          bubbles: true,
+          relatedTarget: submenu.element(),
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(0)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await userEvent.keyboard("{Enter}")
+    expect(exportDocument).toHaveBeenCalledTimes(1)
+    await expect.element(command).not.toBeInTheDocument()
+    await expect.element(file).toHaveFocus()
+  })
+
   it("keeps stock Menubar visible on mobile, opens per-slot Drawer on base, swaps live to MenubarContent on md, and restores focus", async () => {
     await page.viewport(390, 844)
     const onAction = vi.fn()
