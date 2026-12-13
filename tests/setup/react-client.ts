@@ -9,17 +9,27 @@ export function createTestRoot() {
   env.IS_REACT_ACT_ENVIRONMENT = true
   const container = document.body.appendChild(document.createElement("div"))
   const root = createRoot(container)
-  onTestFinished(() => {
+  let mounted = true
+  function unmount() {
+    if (!mounted) return
+    mounted = false
     try {
       act(() => root.unmount())
     } finally {
       container.remove()
+    }
+  }
+  onTestFinished(() => {
+    try {
+      unmount()
+    } finally {
       if (previous === undefined) delete env.IS_REACT_ACT_ENVIRONMENT
       else env.IS_REACT_ACT_ENVIRONMENT = previous
     }
   })
   return {
     container,
+    unmount,
     render(element: ReactElement) {
       act(() => root.render(element))
     },
