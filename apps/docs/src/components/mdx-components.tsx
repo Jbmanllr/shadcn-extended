@@ -116,7 +116,7 @@ function HighlightedSourceBlock({
   return (
     <div
       data-slot="source-file-block"
-      className="my-4 overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+      className="not-prose my-4 overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">

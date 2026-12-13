@@ -13,7 +13,8 @@ import {
   ADAPTIVE_BUILDER_PRESETS,
   BUILDER_CONTAINER_CATALOG,
   BUILDER_CONTENT_CATALOG,
-  BUILDER_EMPTY_OVERRIDE_TIERS,
+  getStudioPreset,
+  getEffectiveBreadcrumbCollapseMap,
   buildSimulatedBreakpoints,
   configUsesOverlay,
   configUsesBreadcrumbCollapse,
@@ -33,7 +34,7 @@ import {
   resolveBuilderCascade,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
-import { generateStudioRecipe } from "../../src/playgrounds/adaptive-builder/adaptive-builder-codegen"
+import { generateStudioRecipe } from "../../src/playgrounds/adaptive-builder/codegen/recipe"
 import {
   formatDateRangeShort,
   formatDateShort,
@@ -441,7 +442,54 @@ const recipeCode = (config: AdaptiveBuilderConfig) =>
   generateStudioRecipe(config, formatRegistryTarget).code
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 24 presets) and contextual container grouping", () => {
+  it("exports a single editable Drawer when only its direction changes before a Dialog", () => {
+    const code = recipeCode({
+      content: { id: "form" },
+      surfaces: {
+        base: { id: "drawer", edge: "bottom" },
+        sm: { id: "drawer", edge: "right" },
+        md: { id: "dialog" },
+      },
+      includeOverlaySync: true,
+    })
+    expect(code.match(/<Drawer\b/g)).toHaveLength(1)
+    expect(code.match(/<Dialog\b/g)).toHaveLength(1)
+  })
+
+  it("keeps presentation settings on one surface across adjacent breakpoints", () => {
+    const code = recipeCode({
+      content: { id: "form" },
+      surfaces: {
+        base: { id: "drawer-keyboard-shell", showSwipeHandle: false },
+        sm: { id: "drawer-keyboard-shell", edge: "top" },
+        md: { id: "sheet" },
+        lg: { id: "sheet", edge: "left", showCloseButton: false },
+        xl: { id: "popover" },
+        "2xl": { id: "popover", edge: "right", align: "end" },
+      },
+      includeOverlaySync: true,
+    })
+    expect(code.match(/<DrawerKeyboardShell\b/g)).toHaveLength(1)
+    expect(code.match(/<Sheet\b/g)).toHaveLength(1)
+    expect(code.match(/<Popover\b/g)).toHaveLength(1)
+  })
+
+  it("can move the close action from the footer to the corner without repeating the form", () => {
+    const code = recipeCode({
+      content: { id: "form" },
+      surfaces: {
+        base: { id: "drawer" },
+        sm: { id: "drawer", showCloseButton: true, showFooterClose: false },
+        md: { id: "dialog" },
+        lg: { id: "dialog", showFooterClose: false },
+      },
+      includeOverlaySync: true,
+    })
+    expect(code.match(/<Drawer\b/g)).toHaveLength(1)
+    expect(code.match(/<Dialog\b/g)).toHaveLength(1)
+  })
+
+  it("groups only surfaces compatible with the selected content", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
     expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(24)
@@ -463,16 +511,17 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     })
 
     const grouped = getGroupedContainersForContent("faceted-filter")
-    const totalGrouped =
-      grouped.recommended.length +
-      grouped.compatible.length +
-      grouped.switchesContent.length
-    expect(totalGrouped).toBe(BUILDER_CONTAINER_CATALOG.length)
-    expect(grouped.recommended.map((item) => item.id)).toContain("drawer")
-    expect(grouped.recommended.map((item) => item.id)).toContain("popover")
-    expect(grouped.switchesContent.map((item) => item.id)).toContain(
-      "dropdown-menu",
+    expect(grouped.recommended.map((item) => item.id)).toEqual(
+      expect.arrayContaining(["drawer", "popover"]),
     )
+    expect(
+      [...grouped.recommended, ...grouped.compatible].map((item) => item.id),
+    ).not.toContain("dropdown-menu")
+    expect(
+      getGroupedContainersForContent("cards-table-split").compatible.map(
+        (item) => item.id,
+      ),
+    ).toEqual(["dialog", "none"])
 
     expect(containerHasSettings("drawer", "form")).toBe(true)
     expect(containerHasSettings("inline", "form")).toBe(false)
@@ -504,27 +553,44 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(
       isContainerCustomized(createDefaultContainer("drawer"), "faceted-filter"),
     ).toBe(false)
-    expect(
-      isContentCustomized({ id: "tabs", orientation: "vertical" }, "base"),
-    ).toBe(true)
-    expect(
-      isContentCustomized({ id: "tabs", orientation: "horizontal" }, "base"),
-    ).toBe(false)
+    expect(isContentCustomized({ id: "tabs", orientation: "vertical" })).toBe(
+      true,
+    )
+    expect(isContentCustomized({ id: "tabs", orientation: "horizontal" })).toBe(
+      false,
+    )
   })
 
-  it("resolves independent 2-axis mobile-first inheritance, width mapping, and simulated breakpoints", () => {
+  it("shares the chosen content across every surface and never changes it on a surface edit", () => {
+    const { config } = reconcileContentEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "time-picker",
+    )
+    const updated = reconcileContainerEdit(config, "md", "popover")
+    const tiers = resolveBuilderCascade(updated)
+    expect(
+      Object.values(tiers).map((t) => t.effectivePair?.content.id),
+    ).toEqual(Array(6).fill("time-picker"))
+    expect(
+      Object.values(tiers).map((t) => t.effectivePair?.container.id),
+    ).toEqual(["drawer", "sheet", "popover", "dialog", "dialog", "dialog"])
+    expect(reconcileContainerEdit(updated, "md", "dropdown-menu")).toBe(updated)
+    expect(
+      resolveBuilderCascade(reconcileContainerEdit(updated, "md", null)).md
+        .container.sourceBreakpoint,
+    ).toBe("sm")
+  })
+
+  it("inherits surfaces mobile-first and retains the content when hidden", () => {
     const resolved = resolveBuilderCascade(INITIAL_ADAPTIVE_BUILDER_CONFIG)
     expect(resolved.base.container.value.id).toBe("drawer")
     expect(resolved.base.container.isExplicit).toBe(true)
-    expect(resolved.base.content.value.id).toBe("form")
-    expect(resolved.base.content.isExplicit).toBe(true)
+    expect(resolved.base.effectivePair?.content.id).toBe("form")
     expect(resolved.base.isTransition).toBe(true)
 
     expect(resolved.sm.container.value.id).toBe("sheet")
     expect(resolved.sm.container.isExplicit).toBe(true)
-    expect(resolved.sm.content.value.id).toBe("form")
-    expect(resolved.sm.content.isExplicit).toBe(false)
-    expect(resolved.sm.content.sourceBreakpoint).toBe("base")
+    expect(resolved.sm.effectivePair?.content.id).toBe("form")
     expect(resolved.sm.isTransition).toBe(true)
 
     expect(resolved.md.container.value.id).toBe("sheet")
@@ -536,81 +602,38 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(resolved.lg.container.isExplicit).toBe(true)
     expect(resolved.lg.isTransition).toBe(true)
     expect(resolved["2xl"].container.sourceBreakpoint).toBe("lg")
-    expect(resolved["2xl"].content.sourceBreakpoint).toBe("base")
 
-    // Case 1: Container swaps at md while Content stays inherited from base
-    const containerSwapConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: { ...createDefaultContainer("drawer"), staged: true },
-          content: createDefaultContent("faceted-filter"),
-        },
-        md: {
-          container: {
-            ...createDefaultContainer("popover", "faceted-filter"),
-            staged: false,
-          },
-        },
-      },
-      includeOverlaySync: true,
-    }
+    const containerSwapConfig = getStudioPreset("faceted-filter-staged").config
     const containerSwap = resolveBuilderCascade(containerSwapConfig)
     expect(containerSwap.base.effectivePair?.staged).toBe(true)
     expect(containerSwap.base.effectivePair?.usesNativePopup).toBe(false)
     expect(containerSwap.sm.isTransition).toBe(false)
     expect(containerSwap.md.container.value.id).toBe("popover")
     expect(containerSwap.md.container.isExplicit).toBe(true)
-    expect(containerSwap.md.content.value.id).toBe("faceted-filter")
-    expect(containerSwap.md.content.isExplicit).toBe(false)
-    expect(containerSwap.md.content.sourceBreakpoint).toBe("base")
+    expect(containerSwap.md.effectivePair?.content.id).toBe("faceted-filter")
     expect(containerSwap.md.effectivePair?.staged).toBe(false)
     expect(containerSwap.md.effectivePair?.usesNativePopup).toBe(true)
     expect(containerSwap.md.isTransition).toBe(true)
 
-    // Case 2: Content swaps inline while Container stays inherited from base (0 B overlay)
-    const contentSwapConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("inline"),
-          content: createDefaultContent("card-list"),
-        },
-        md: { content: createDefaultContent("data-table") },
-        lg: { content: createDefaultContent("split-workbench") },
-      },
-      includeOverlaySync: true,
-    }
-    const contentSwap = resolveBuilderCascade(contentSwapConfig)
-    expect(configUsesOverlay(contentSwapConfig)).toBe(false)
-    expect(contentSwap.base.isTransition).toBe(true)
-    expect(contentSwap.sm.isTransition).toBe(false)
-    expect(contentSwap.md.container.isExplicit).toBe(false)
-    expect(contentSwap.md.container.sourceBreakpoint).toBe("base")
-    expect(contentSwap.md.content.value.id).toBe("data-table")
-    expect(contentSwap.md.isTransition).toBe(true)
-    expect(contentSwap.lg.container.isExplicit).toBe(false)
-    expect(contentSwap.lg.container.sourceBreakpoint).toBe("base")
-    expect(contentSwap.lg.content.value.id).toBe("split-workbench")
-    expect(contentSwap.lg.isTransition).toBe(true)
-    expect(contentSwap.xl.isTransition).toBe(false)
+    const projects = getStudioPreset("cards-table-split").config
+    const layout = resolveBuilderCascade(projects)
+    expect(configUsesOverlay(projects)).toBe(false)
+    expect(layout.base.effectivePair?.content.id).toBe("card-list")
+    expect(layout.sm.isTransition).toBe(false)
+    expect(layout.md.container.isExplicit).toBe(false)
+    expect(layout.md.effectivePair?.content.id).toBe("data-table")
+    expect(layout.md.isTransition).toBe(true)
+    expect(layout.lg.isTransition).toBe(false)
+    expect(layout.xl.effectivePair?.content.id).toBe("split-workbench")
+    expect(layout.xl.isTransition).toBe(true)
 
-    // Hidden container ("none") yields effectivePair: null without clearing Content cascade
-    const hiddenTierConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("drawer"),
-          content: createDefaultContent("form"),
-        },
-        md: { container: createDefaultContainer("none") },
-        lg: { container: createDefaultContainer("dialog") },
-      },
-      includeOverlaySync: true,
-    }
+    const hiddenTierConfig = reconcileContainerEdit(
+      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      "md",
+      "none",
+    )
     const hiddenResolved = resolveBuilderCascade(hiddenTierConfig)
     expect(hiddenResolved.md.effectivePair).toBeNull()
-    expect(hiddenResolved.md.content.value.id).toBe("form")
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
     expect(hiddenResolved.lg.effectivePair?.content.id).toBe("form")
 
@@ -623,71 +646,37 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     })
   })
 
-  it("reconciles incompatible container/content edits with undoable notices and protects base from inheriting", () => {
-    // Switching a form tier container to dropdown-menu soft-switches Content to menu-list + emits notice
-    const dropdownEdit = reconcileContainerEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      "md",
-      "dropdown-menu",
+  it("adjusts only incompatible surfaces on content change and keeps hidden and inherited widths", () => {
+    const menu = getStudioPreset("menu-list-dropdown").config
+    const custom = reconcileContainerEdit(menu, "xl", "none")
+    const { config, notice } = reconcileContentEdit(custom, "time-picker")
+    expect(notice).toContain("md")
+    expect(config.surfaces).toEqual({
+      base: menu.surfaces.base,
+      md: createDefaultContainer("popover", "time-picker"),
+      xl: { id: "none" },
+    })
+    expect(resolveBuilderCascade(config).lg.effectivePair?.content.id).toBe(
+      "time-picker",
     )
-    expect(dropdownEdit.notice).not.toBeNull()
-    expect(dropdownEdit.notice).toContain("MenuList")
-    expect(dropdownEdit.notice).toContain("DropdownMenu")
-    const dropdownCascade = resolveBuilderCascade(dropdownEdit.config)
-    expect(dropdownCascade.md.container.value.id).toBe("dropdown-menu")
-    expect(dropdownCascade.md.content.value.id).toBe("menu-list")
+    expect(reconcileContainerEdit(config, "base", null)).toBe(config)
+    expect(reconcileContentEdit(config, "time-picker").config).toBe(config)
+    expect(menu.surfaces.md?.id).toBe("dropdown-menu")
+  })
 
-    // Changing base container from inline to drawer when md has data-table auto-pins md to inline + emits notice
-    const cardsToTable: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("inline"),
-          content: createDefaultContent("card-list"),
-        },
-        md: { content: createDefaultContent("data-table") },
-      },
-      includeOverlaySync: true,
+  it("applies explicit content settings globally while Auto follows the available width", () => {
+    const config = getStudioPreset("breadcrumb-collapse").config
+    expect(getEffectiveBreadcrumbCollapseMap(config)).toEqual({
+      base: 2,
+      sm: 3,
+      md: 4,
+      lg: Infinity,
+    })
+    const custom = {
+      ...config,
+      content: { ...config.content, breadcrumbMaxItems: 3 },
     }
-    const baseToDrawer = reconcileContainerEdit(cardsToTable, "base", "drawer")
-    expect(baseToDrawer.notice).not.toBeNull()
-    expect(baseToDrawer.notice).toContain("Pinned")
-    expect(baseToDrawer.notice).toContain("md")
-    expect(baseToDrawer.notice).toContain("Inline")
-    const baseToDrawerCascade = resolveBuilderCascade(baseToDrawer.config)
-    expect(baseToDrawerCascade.base.container.value.id).toBe("drawer")
-    expect(baseToDrawerCascade.md.container.value.id).toBe("inline")
-    expect(baseToDrawerCascade.md.container.isExplicit).toBe(true)
-    expect(baseToDrawerCascade.md.content.value.id).toBe("data-table")
-
-    // Switching base content to navbar while base container is drawer adjusts base container to inline
-    const contentToNavbar = reconcileContentEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      "base",
-      "navbar",
-    )
-    expect(contentToNavbar.notice).not.toBeNull()
-    expect(contentToNavbar.notice).toContain("Inline")
-    expect(
-      resolveBuilderCascade(contentToNavbar.config).base.container.value.id,
-    ).toBe("inline")
-
-    // base cannot inherit on either axis
-    const baseContainerInherit = reconcileContainerEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      "base",
-      null,
-    )
-    expect(baseContainerInherit.config).toBe(INITIAL_ADAPTIVE_BUILDER_CONFIG)
-    expect(baseContainerInherit.notice).toBeNull()
-
-    const baseContentInherit = reconcileContentEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      "base",
-      null,
-    )
-    expect(baseContentInherit.config).toBe(INITIAL_ADAPTIVE_BUILDER_CONFIG)
-    expect(baseContentInherit.notice).toBeNull()
+    expect(getEffectiveBreadcrumbCollapseMap(custom)).toEqual({ base: 3 })
   })
 
   it("addresses only registry targets and includes adaptive styles once", () => {
@@ -733,6 +722,27 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }),
     ).installCommand
 
+  it("only installs the breakpoint hook for a standalone Drawer with four directions and sync off", () => {
+    const config: AdaptiveBuilderConfig = {
+      content: { id: "form" },
+      surfaces: {
+        base: { id: "drawer" },
+        sm: { id: "drawer", edge: "right" },
+        md: { id: "drawer", edge: "left" },
+        lg: { id: "drawer", edge: "top" },
+      },
+      includeOverlaySync: false,
+    }
+    expect(
+      namespaceCommand(config)
+        .split(" ")
+        .filter((target) => target.startsWith("@systheme/")),
+    ).toEqual(["@systheme/use-responsive-surface"])
+    const code = recipeCode(config)
+    expect(code.match(/<Drawer\b/g)).toHaveLength(1)
+    expect(code).not.toMatch(/<Adaptive\b/)
+  })
+
   it.each([
     ["navigation-menu-overflow", "navigation-menu-overflow-list", "Pricing"],
     ["breadcrumb-overflow", "breadcrumb-overflow-list", "Settings"],
@@ -744,10 +754,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       )!
       const standalone: AdaptiveBuilderConfig = {
         ...config,
-        tiers: {
-          ...config.tiers,
-          base: { ...config.tiers.base, container: { id: "dropdown-menu" } },
-        },
+        surfaces: { ...config.surfaces, base: { id: "dropdown-menu" } },
       }
       const targets = (value: AdaptiveBuilderConfig) =>
         namespaceCommand(value).split(" ").slice(4).sort()
@@ -803,18 +810,15 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         expect(installed).not.toContain("button")
     }
     const select: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("drawer"),
-          content: createDefaultContent("select"),
-        },
+      content: createDefaultContent("select"),
+      surfaces: {
+        base: createDefaultContainer("drawer"),
       },
       includeOverlaySync: true,
     }
     expect(targets(select)).toContain("radio-group")
     expect(targets(select)).not.toContain("select")
-    const popover = reconcileContainerEdit(select, "md", "popover").config
+    const popover = reconcileContainerEdit(select, "md", "popover")
     expect(targets(popover)).toContain("select")
     expect(targets(popover)).not.toContain("popover")
   })
@@ -879,15 +883,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // Calendar range (Drawer -> Popover) uses Intl.DateTimeFormat with zero date-fns imports
     const calendarRangeCode = recipeCode({
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("drawer", "calendar-range"),
-          content: createDefaultContent("calendar-range", "base"),
-        },
-        md: {
-          container: createDefaultContainer("popover", "calendar-range"),
-        },
+      content: createDefaultContent("calendar-range"),
+      surfaces: {
+        base: createDefaultContainer("drawer", "calendar-range"),
+        md: createDefaultContainer("popover", "calendar-range"),
       },
       includeOverlaySync: true,
     })
@@ -954,15 +953,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuMenubarBaseHtml).toContain(">View<")
 
     const persistentSelectConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("drawer", "select"),
-          content: createDefaultContent("select", "base"),
-        },
-        md: {
-          container: createDefaultContainer("popover", "select"),
-        },
+      content: createDefaultContent("select"),
+      surfaces: {
+        base: createDefaultContainer("drawer", "select"),
+        md: createDefaultContainer("popover", "select"),
       },
       includeOverlaySync: true,
     }
@@ -1003,7 +997,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "breadcrumb-collapse",
     )!
-    expect(breadcrumbPreset.category).toBe("menus-nav")
+    expect(breadcrumbPreset.surface).toBe("Breadcrumb")
     const breadcrumbCode = recipeCode(breadcrumbPreset.config)
     expect(breadcrumbCode).toContain(
       'import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"',
@@ -1083,18 +1077,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // Custom 2xl spread, HoverCard, and unsynced overlay toggle
     const custom2xlConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: { id: "drawer", edge: "left", showSwipeHandle: false },
-          content: createDefaultContent("form"),
-        },
-        md: {
-          container: { id: "popover", edge: "top", align: "end" },
-        },
-        "2xl": {
-          container: createDefaultContainer("none"),
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: { id: "drawer", edge: "left", showSwipeHandle: false },
+        md: { id: "popover", edge: "top", align: "end" },
+        "2xl": createDefaultContainer("none"),
       },
       includeOverlaySync: true,
     }
@@ -1107,15 +1094,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(customCode).toContain('{...{ "2xl": null }}')
 
     const hoverCardConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("drawer"),
-          content: createDefaultContent("form"),
-        },
-        md: {
-          container: { id: "hover-card", edge: "top", align: "center" },
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("drawer"),
+        md: { id: "hover-card", edge: "top", align: "center" },
       },
       includeOverlaySync: true,
     }
@@ -1138,12 +1120,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // Standalone inline Breadcrumb uses useBreadcrumbCollapse with 0 B overlay hook
     const standaloneBreadcrumbConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("inline"),
-          content: createDefaultContent("breadcrumb"),
-        },
+      content: createDefaultContent("breadcrumb"),
+      surfaces: {
+        base: createDefaultContainer("inline"),
       },
       includeOverlaySync: false,
     }
@@ -1158,15 +1137,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("emits @systheme/adaptive-overlay-css for multi-tier Dialog/Sheet compositions without DrawerKeyboardShell and omits duplicates", () => {
     // Multi-tier Sheet -> Dialog without DrawerKeyboardShell emits adaptive-overlay-css
     const sheetDialogConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("sheet"),
-          content: createDefaultContent("form"),
-        },
-        md: {
-          container: createDefaultContainer("dialog"),
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("sheet"),
+        md: createDefaultContainer("dialog"),
       },
       includeOverlaySync: true,
     }
@@ -1191,15 +1165,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // Multi-tier Sheet -> Inline emits adaptive-overlay-css
     const sheetInlineConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("sheet"),
-          content: createDefaultContent("form"),
-        },
-        md: {
-          container: createDefaultContainer("inline"),
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("sheet"),
+        md: createDefaultContainer("inline"),
       },
       includeOverlaySync: true,
     }
@@ -1217,15 +1186,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // AlertDrawer -> Dialog pulls drawer-keyboard-shell -> adaptive-overlay-css transitively -> no duplicate
     const alertDrawerDialogConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("alert-drawer"),
-          content: createDefaultContent("alert-confirm"),
-        },
-        md: {
-          container: createDefaultContainer("dialog"),
-        },
+      content: createDefaultContent("alert-confirm"),
+      surfaces: {
+        base: createDefaultContainer("alert-drawer"),
+        md: createDefaultContainer("dialog"),
       },
       includeOverlaySync: true,
     }
@@ -1235,12 +1199,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     // Single-tier modal Dialog and single-tier modal Sheet omit adaptive-overlay-css
     const singleDialogConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("dialog"),
-          content: createDefaultContent("form"),
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("dialog"),
       },
       includeOverlaySync: true,
     }
@@ -1249,12 +1210,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
 
     const singleSheetConfig: AdaptiveBuilderConfig = {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        base: {
-          container: createDefaultContainer("sheet"),
-          content: createDefaultContent("form"),
-        },
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("sheet"),
       },
       includeOverlaySync: true,
     }
@@ -1282,9 +1240,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
 
     expect(html).toContain("Adaptive Composer Studio")
-    expect(html).toContain("15 containers · 24 contents")
-    expect(html).toContain("Container")
-    expect(html).toContain("Content")
+    expect(html).toContain("Edit composition")
     expect(html).toContain('data-slot="drawer-trigger"')
     expect(html).not.toContain('id="studio-sync-overlay"')
     expect(html).toContain("View code")
@@ -1315,12 +1271,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(
       renderToStaticMarkup(
         createElement(ContentSettingsPopover, {
-          breakpoint: "base",
           content: createDefaultContent("form"),
-          containerId: "drawer",
-          effectiveBreadcrumbMaxItems: 2,
-          isExplicit: true,
-          sourceBreakpoint: "base",
           onPatch: () => {},
           onResetDefaults: () => {},
         }),
@@ -1368,17 +1319,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     // Content settings trigger for tabs renders cleanly
     const tabsTriggerHtml = renderToStaticMarkup(
       createElement(ContentSettingsPopover, {
-        breakpoint: "md",
         content: { id: "tabs", orientation: "vertical" },
-        containerId: "inline",
-        effectiveBreadcrumbMaxItems: Infinity,
-        isExplicit: true,
-        sourceBreakpoint: "md",
         onPatch: () => {},
         onResetDefaults: () => {},
       }),
     )
-    expect(tabsTriggerHtml).toContain("Tabs settings at md (customized)")
+    expect(tabsTriggerHtml).toContain("Tabs settings (customized)")
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
@@ -1404,18 +1350,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     for (const containerMeta of BUILDER_CONTAINER_CATALOG) {
       const config: AdaptiveBuilderConfig = {
-        tiers: {
-          ...BUILDER_EMPTY_OVERRIDE_TIERS,
-          base: {
-            container: createDefaultContainer(
-              containerMeta.id,
-              containerMeta.canonicalContent,
-            ),
-            content: createDefaultContent(
-              containerMeta.canonicalContent,
-              "base",
-            ),
-          },
+        content: createDefaultContent(containerMeta.canonicalContent),
+        surfaces: {
+          base: createDefaultContainer(
+            containerMeta.id,
+            containerMeta.canonicalContent,
+          ),
         },
         includeOverlaySync: true,
       }
@@ -1436,12 +1376,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     for (const contentMeta of BUILDER_CONTENT_CATALOG) {
       const containerId = contentMeta.recommendedContainers[0]
       const config: AdaptiveBuilderConfig = {
-        tiers: {
-          ...BUILDER_EMPTY_OVERRIDE_TIERS,
-          base: {
-            container: createDefaultContainer(containerId, contentMeta.id),
-            content: createDefaultContent(contentMeta.id, "base"),
-          },
+        content: createDefaultContent(contentMeta.id),
+        surfaces: {
+          base: createDefaultContainer(containerId, contentMeta.id),
         },
         includeOverlaySync: true,
       }
@@ -1478,14 +1415,15 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     ).toBe("May 14 – May 18")
 
     expect(formatDateTimeShort(undefined)).toBe("None")
+    // The Studio picker displays New York wall time across both DST offsets.
     expect(formatDateTimeShort(new Date("2026-05-14T13:05:00Z"))).toBe(
       "May 14, 09:05",
     )
     expect(formatDateTimeShort(new Date("2026-05-14T04:15:00Z"))).toBe(
       "May 14, 00:15",
     )
-    expect(formatDateTimeShort(new Date("2026-01-14T04:15:00Z"))).toBe(
-      "Jan 13, 23:15",
+    expect(formatDateTimeShort(new Date("2026-01-15T04:30:00Z"))).toBe(
+      "Jan 14, 23:30",
     )
   })
 

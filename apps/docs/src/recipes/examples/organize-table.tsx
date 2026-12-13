@@ -1,7 +1,12 @@
 "use client"
 import { useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import {
   Menubar,
   MenubarTrigger,
@@ -129,9 +134,9 @@ export function OrganizeTable({ label = "Table" }: { label?: string }) {
             showSwipeHandle
           >
             <DrawerContent {...menu.content}>
-              <DrawerTitle className="px-4 pt-3">
-                {view ? "View" : label}
-              </DrawerTitle>
+              <DrawerHeader>
+                <DrawerTitle>{view ? "View" : label}</DrawerTitle>
+              </DrawerHeader>
               <div
                 data-adaptive-scroll="commands"
                 className="min-h-0 overflow-auto p-3"

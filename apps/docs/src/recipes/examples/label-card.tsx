@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
+  DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
@@ -129,7 +130,9 @@ export function LabelCard({ label = "Project card" }: { label?: string }) {
               }
             />
             <DrawerContent {...menu.content}>
-              <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
+              <DrawerHeader>
+                <DrawerTitle>{label}</DrawerTitle>
+              </DrawerHeader>
               <div
                 data-adaptive-scroll="commands"
                 className="min-h-0 overflow-auto p-3"

@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -22,7 +23,10 @@ import {
   ActionBarGroup,
   ActionBarSeparator,
 } from "@/components/ui/action-bar"
-import { sharesTimeRangePicker } from "./adaptive-builder-temporal"
+import {
+  sharesTimeRangePicker,
+  STUDIO_TIMES,
+} from "./adaptive-builder-temporal"
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
@@ -133,14 +137,15 @@ import type { TimeValue } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 import {
   BUILDER_BREAKPOINTS,
-  BUILDER_CONTAINER_BY_ID,
-  BUILDER_CONTENT_BY_ID,
-  BUILDER_OVERRIDE_BREAKPOINTS,
+  isBuilderContainerId,
+  isPairCompatible,
+  isStudioContentId,
   buildSimulatedBreakpoints,
   configUsesOverlay,
   isLayoutContainer,
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
+  groupSurfaceTiers,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairSupportsStaged,
   pairUsesNativeStaging,
@@ -207,6 +212,17 @@ interface OverlayShellOverrides {
   readonly descriptionOverride?: string | undefined
 }
 
+function RangePanel() {
+  return (
+    <TimeRangePickerPanel>
+      <TimeRangePickerSlots aria-label="Time range slots" />
+      <TimeRangePickerFooter visibility="always">
+        <TimeRangePickerDuration />
+      </TimeRangePickerFooter>
+    </TimeRangePickerPanel>
+  )
+}
+
 function renderOverlayShell(
   pair: EffectiveBuilderPair,
   ctx: StageRenderContext,
@@ -216,14 +232,22 @@ function renderOverlayShell(
   const { container, content } = pair
   const rootProps = resolveDrilldownRootProps(pair, ctx)
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
+  const noSelection =
+    content.id === "bulk-actions" && !contentCtx.state.selectedDocIds.length
   const session =
     content.id === "nav-list"
       ? ctx.nav
       : content.id === "menu-list"
         ? ctx.menu
         : activeOverlay
+  const sessionContent = syncOverlay ? session.content : {}
+  const focusAfterAction = { finalFocus: ctx.getSelectAllButton }
   const contentProps = {
-    ...(syncOverlay ? session.content : {}),
+    ...(noSelection
+      ? syncOverlay
+        ? activeOverlay.getContentProps(focusAfterAction)
+        : focusAfterAction
+      : sessionContent),
     "data-surface": container.id,
     "data-edge": container.edge,
   }
@@ -242,10 +266,25 @@ function renderOverlayShell(
   const isFormLike = content.id === "form" || content.id === "drilldown"
   const isConfirm = content.id === "alert-confirm"
   const showFooterClose = container.showFooterClose ?? true
+  const localRange =
+    content.id === "time-range-picker" &&
+    pairUsesNativeStaging(pair) &&
+    !overrides.bodyOverride
+  const rangeActions =
+    content.id === "time-range-picker" &&
+    (localRange ||
+      (overrides.bodyOverride && activeOverlay.commitMode === "staged")) ? (
+      <>
+        <TimeRangePickerCancel />
+        <TimeRangePickerApply />
+      </>
+    ) : null
   const hideFooter = overrides.hideFooter || pairUsesNativeStaging(pair)
   const body =
     overrides.bodyOverride ??
-    (syncOverlay && content.id === "nav-list" ? (
+    (localRange ? (
+      <RangePanel />
+    ) : syncOverlay && content.id === "nav-list" ? (
       <NavList {...ctx.nav.list} />
     ) : syncOverlay && content.id === "menu-list" ? (
       <MenuList {...ctx.menu.list} />
@@ -277,9 +316,7 @@ function renderOverlayShell(
   const triggerRender = overrides.triggerRender ?? (
     <Button
       variant={isConfirm ? "destructive" : "outline"}
-      disabled={
-        content.id === "bulk-actions" && !contentCtx.state.selectedDocIds.length
-      }
+      disabled={noSelection}
     />
   )
   const makeTriggerLabel = (suffix: string): ReactNode =>
@@ -300,6 +337,7 @@ function renderOverlayShell(
     closeButton: ReactNode,
     size: "default" | "sm" = "default",
   ): ReactNode => {
+    if (rangeActions) return rangeActions
     if (hideFooter) return null
     if (pair.staged)
       return (
@@ -342,12 +380,32 @@ function renderOverlayShell(
   }
 
   const wrapHost = (shell: ReactNode): ReactNode => {
+    if (localRange) {
+      const range = contentCtx.staged.timeRange
+      return (
+        <TimeRangePicker
+          {...STUDIO_TIMES["time-range-picker"]}
+          value={range.committed}
+          onValueChange={(next) => range.commit(next)}
+          open={contentCtx.overlayOpen}
+          onOpenChange={(next) => {
+            if (!next) contentCtx.onCloseOverlay()
+          }}
+          commitMode="staged"
+        >
+          {shell}
+        </TimeRangePicker>
+      )
+    }
     if (overrides.triggerChildren !== undefined || overrides.hideTrigger)
       return shell
     if (content.id === "bulk-actions") {
       return (
         <div className="flex w-full flex-col items-center gap-3">
-          <StudioSelectableRows ctx={contentCtx} />
+          <StudioSelectableRows
+            ctx={contentCtx}
+            selectAllRef={ctx.setSelectAllButton}
+          />
           {shell}
         </div>
       )
@@ -413,12 +471,24 @@ function renderOverlayShell(
             <DrawerDescription>{headerCopy.description}</DrawerDescription>
           </DrawerHeader>
           {isKb ? (
-            <DrawerKeyboardShellBody>{body}</DrawerKeyboardShellBody>
+            <DrawerKeyboardShellBody className="flex flex-col scroll-py-4">
+              {body}
+            </DrawerKeyboardShellBody>
           ) : (
-            <div className="overflow-y-auto px-4 pt-2 pb-4">{body}</div>
+            <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+              {body}
+            </div>
           )}
           {footerNodes !== null ? (
-            <DrawerFooter>{footerNodes}</DrawerFooter>
+            <DrawerFooter
+              className={
+                content.id === "form"
+                  ? "shrink-0 *:min-h-11 [@media(max-height:24rem)]:flex-row [@media(max-height:24rem)]:flex-wrap [@media(max-height:24rem)]:*:flex-auto"
+                  : "*:min-h-11"
+              }
+            >
+              {footerNodes}
+            </DrawerFooter>
           ) : null}
         </>
       )
@@ -434,11 +504,20 @@ function renderOverlayShell(
             </DrawerTrigger>
           )}
           {isKb ? (
-            <DrawerKeyboardShell {...contentProps} edge={edge}>
+            <DrawerKeyboardShell
+              {...contentProps}
+              edge={edge}
+              className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
+            >
               {inner}
             </DrawerKeyboardShell>
           ) : (
-            <DrawerContent {...contentProps}>{inner}</DrawerContent>
+            <DrawerContent
+              {...contentProps}
+              className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
+            >
+              {inner}
+            </DrawerContent>
           )}
         </Drawer>,
       )
@@ -464,15 +543,20 @@ function renderOverlayShell(
           <SheetContent
             {...contentProps}
             side={side}
+            className="max-h-dvh"
             showCloseButton={container.showCloseButton ?? true}
           >
             <SheetHeader>
               <SheetTitle>{headerCopy.title}</SheetTitle>
               <SheetDescription>{headerCopy.description}</SheetDescription>
             </SheetHeader>
-            <div className="overflow-y-auto px-4 pb-4">{body}</div>
+            <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain px-4 py-1">
+              {body}
+            </div>
             {footerNodes !== null ? (
-              <SheetFooter>{footerNodes}</SheetFooter>
+              <SheetFooter className="shrink-0 *:min-h-11">
+                {footerNodes}
+              </SheetFooter>
             ) : null}
           </SheetContent>
         </Sheet>,
@@ -497,13 +581,16 @@ function renderOverlayShell(
           )}
           <DialogContent
             {...contentProps}
+            className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"
             showCloseButton={container.showCloseButton ?? true}
           >
             <DialogHeader>
               <DialogTitle>{headerCopy.title}</DialogTitle>
               <DialogDescription>{headerCopy.description}</DialogDescription>
             </DialogHeader>
-            {body}
+            <div className="-m-1 flex min-h-0 min-w-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain p-1">
+              {body}
+            </div>
             {footerNodes !== null ? (
               <DialogFooter>{footerNodes}</DialogFooter>
             ) : null}
@@ -936,12 +1023,12 @@ const STUDIO_MENUBAR_SECONDARY_MENUS = [
 
 function renderPersistentTriggerHostStage({
   hostKind,
-  resolved,
+  branches,
   activePair,
   stageCtx,
 }: {
   readonly hostKind: PersistentTriggerHostKind
-  readonly resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>
+  readonly branches: readonly ResolvedBuilderTier[]
   readonly activePair: EffectiveBuilderPair | null
   readonly stageCtx: StageRenderContext
 }): ReactNode {
@@ -959,22 +1046,20 @@ function renderPersistentTriggerHostStage({
     const buildMenuBranchProps = (
       renderNative: (pair: EffectiveBuilderPair) => ReactNode,
     ): Partial<Record<Breakpoint, ReactNode>> => {
-      const branches: Partial<Record<Breakpoint, ReactNode>> = {}
-      for (const bp of BUILDER_BREAKPOINTS) {
-        const tier = resolved[bp]
-        if (!tier.isTransition) continue
-        branches[bp] =
+      const menuBranches: Partial<Record<Breakpoint, ReactNode>> = {}
+      for (const tier of branches) {
+        const bp = tier.breakpoint
+        menuBranches[bp] =
           tier.effectivePair?.container.id === "menubar"
             ? renderNative(tier.effectivePair)
             : null
       }
-      return branches
+      return menuBranches
     }
 
     const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
-    for (const bp of BUILDER_BREAKPOINTS) {
-      const tier = resolved[bp]
-      if (!tier.isTransition) continue
+    for (const tier of branches) {
+      const bp = tier.breakpoint
       const pair = tier.effectivePair
       if (pair === null || pair.container.id === "menubar") {
         adaptedBranches[bp] = null
@@ -1071,9 +1156,8 @@ function renderPersistentTriggerHostStage({
       !isWithdrawing && activePair?.container.id === "context-menu"
     const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
     const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
-    for (const bp of BUILDER_BREAKPOINTS) {
-      const tier = resolved[bp]
-      if (!tier.isTransition) continue
+    for (const tier of branches) {
+      const bp = tier.breakpoint
       const pair = tier.effectivePair
       if (pair === null) {
         nativeBranches[bp] = null
@@ -1119,9 +1203,8 @@ function renderPersistentTriggerHostStage({
   const activeStaged = activeOverlay.commitMode === "staged"
   const nativeBranches: Partial<Record<Breakpoint, ReactNode>> = {}
   const adaptedBranches: Partial<Record<Breakpoint, ReactNode>> = {}
-  for (const bp of BUILDER_BREAKPOINTS) {
-    const tier = resolved[bp]
-    if (!tier.isTransition) continue
+  for (const tier of branches) {
+    const bp = tier.breakpoint
     const pair = tier.effectivePair && openingPair(tier.effectivePair, stageCtx)
     if (pair === null) {
       nativeBranches[bp] = null
@@ -1227,8 +1310,25 @@ function CompositionStage({
   const liveBreakpoint =
     useBreakpointValue(LIVE_BREAKPOINT_MAP) ?? activeBreakpoint
   const resolved = useMemo(() => resolveBuilderCascade(config), [config])
+  const groups = useMemo(() => groupSurfaceTiers(resolved), [resolved])
+  const branches = groups.map(([first, ...changes]) => {
+    let current = first
+    for (const tier of changes) {
+      if (
+        BUILDER_BREAKPOINTS.indexOf(tier.breakpoint) >
+        BUILDER_BREAKPOINTS.indexOf(liveBreakpoint)
+      )
+        break
+      current = tier
+    }
+    return { ...current, breakpoint: first.breakpoint }
+  })
   const activePair = resolved[liveBreakpoint].effectivePair
   const nextMode = activePair?.staged ? "staged" : "immediate"
+  const selectAllRef = useRef<HTMLButtonElement>(null)
+  const setSelectAllButton = useCallback((button: HTMLButtonElement | null) => {
+    selectAllRef.current = button
+  }, [])
   const [commandQuery, setCommandQuery] = useState("")
   const [facetQuery, setFacetQuery] = useState("")
   const [frameworkQuery, setFrameworkQuery] = useState<string | null>(null)
@@ -1274,9 +1374,7 @@ function CompositionStage({
   }, [resolved])
 
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
-  const sharedRange =
-    syncOverlay &&
-    sharesTimeRangePicker(transitionBreakpoints.map((bp) => resolved[bp]))
+  const sharedRange = syncOverlay && sharesTimeRangePicker(branches)
   let activeOverlay = overlay
   if (syncOverlay && !sharedRange && externalStagedContentIds.size > 0) {
     const bound = new Set<object>()
@@ -1291,7 +1389,9 @@ function CompositionStage({
 
   const openingTier =
     useBreakpointValue<Breakpoint>(
-      Object.fromEntries(transitionBreakpoints.map((bp) => [bp, bp])),
+      Object.fromEntries(
+        branches.map(({ breakpoint }) => [breakpoint, breakpoint]),
+      ),
     ) ?? "base"
   const [openedAt, setOpenedAt] = useState<Breakpoint | null>(null)
   if (openedAt !== null && (openedAt !== openingTier || syncOverlay))
@@ -1344,6 +1444,8 @@ function CompositionStage({
     activePair?.content.menuSubMode,
   )
   const stageCtx: StageRenderContext = {
+    setSelectAllButton,
+    getSelectAllButton: () => selectAllRef.current,
     menu,
     nav,
     localPicker,
@@ -1358,9 +1460,8 @@ function CompositionStage({
   )
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
   if (persistentHost === null) {
-    for (const bp of BUILDER_BREAKPOINTS) {
-      const tier = resolved[bp]
-      if (!tier.isTransition) continue
+    for (const tier of branches) {
+      const bp = tier.breakpoint
       branchProps[bp] =
         tier.effectivePair === null
           ? null
@@ -1372,20 +1473,7 @@ function CompositionStage({
                   <TimeRangePickerValue placeholder="Pick range" />
                 ),
                 hideFooter: true,
-                bodyOverride: (
-                  <TimeRangePickerPanel className="w-full">
-                    <TimeRangePickerSlots className="grid-cols-4" />
-                    <TimeRangePickerFooter visibility="always">
-                      <TimeRangePickerDuration />
-                      {overlay.commitMode === "staged" && (
-                        <>
-                          <TimeRangePickerCancel />
-                          <TimeRangePickerApply />
-                        </>
-                      )}
-                    </TimeRangePickerFooter>
-                  </TimeRangePickerPanel>
-                ),
+                bodyOverride: <RangePanel />,
               })
             : renderTierPair(tier.effectivePair, stageCtx)
     }
@@ -1434,9 +1522,7 @@ function CompositionStage({
               onValueChange={(value) => staged.timeRange.commit(value)}
               startName="start"
               endName="end"
-              min="08:00"
-              max="18:00"
-              minuteStep={30}
+              {...STUDIO_TIMES["time-range-picker"]}
               open={overlay.open}
               onOpenChange={(next) => {
                 if (!next) overlay.close()
@@ -1449,7 +1535,7 @@ function CompositionStage({
         ) : persistentHost !== null ? (
           renderPersistentTriggerHostStage({
             hostKind: persistentHost,
-            resolved,
+            branches,
             activePair,
             stageCtx,
           })
@@ -1463,8 +1549,8 @@ function CompositionStage({
       </div>
       {activePair === null ? (
         <div className="rounded-lg border border-dashed border-border px-4 py-3 text-center text-xs text-muted-foreground">
-          Hidden at {liveBreakpoint}. Choose another Container to show this
-          Content.
+          Hidden at {liveBreakpoint}. Choose another surface to show this
+          content.
         </div>
       ) : null}
       {stagedSummary && (
@@ -1491,8 +1577,6 @@ function isAdaptiveBuilderConfig(
 ): value is AdaptiveBuilderConfig {
   const isObj = (v: unknown): v is Record<string, unknown> =>
     typeof v === "object" && v !== null && !Array.isArray(v)
-  const isId = (v: unknown, cat: Readonly<Record<string, unknown>>) =>
-    isObj(v) && typeof v.id === "string" && Object.hasOwn(cat, v.id)
   if (!isObj(value) || typeof value.includeOverlaySync !== "boolean")
     return false
   if (
@@ -1501,46 +1585,33 @@ function isAdaptiveBuilderConfig(
       !Number.isFinite(value.sessionNonce))
   )
     return false
-  if (!isObj(value.tiers)) return false
-  const tiers = value.tiers
-  if (!isObj(tiers.base)) return false
-  if (
-    !isId(tiers.base.container, BUILDER_CONTAINER_BY_ID) ||
-    !isId(tiers.base.content, BUILDER_CONTENT_BY_ID)
-  )
-    return false
+  const { content, surfaces } = value
+  if (!isObj(content) || !isObj(surfaces)) return false
+  const id = content.id
+  if (typeof id !== "string" || !isStudioContentId(id)) return false
   const width = value.overflowWidth
-  if (width !== undefined) {
-    const { content, container } = tiers.base
-    if (
-      !isObj(content) ||
-      (content.id !== "nav-list" && content.id !== "breadcrumb") ||
+  if (
+    width !== undefined &&
+    ((id !== "nav-list" && id !== "breadcrumb") ||
       typeof width !== "number" ||
       !Number.isInteger(width) ||
-      width < minListWidth(content.id) ||
-      width > maxListWidth ||
-      !isObj(container) ||
-      (container.id !== "drawer" && container.id !== "dropdown-menu")
-    )
-      return false
-  }
-  return BUILDER_OVERRIDE_BREAKPOINTS.every((bp) => {
-    const slot = tiers[bp]
-    if (width !== undefined) {
+      width < minListWidth(id) ||
+      width > maxListWidth)
+  )
+    return false
+  return BUILDER_BREAKPOINTS.every((bp) => {
+    const surface = surfaces[bp]
+    if (width !== undefined && surface !== undefined)
       return (
-        isObj(slot) &&
-        slot.content == null &&
-        (slot.container == null ||
-          (isObj(slot.container) &&
-            (slot.container.id === "drawer" ||
-              slot.container.id === "dropdown-menu")))
+        isObj(surface) &&
+        (surface.id === "drawer" || surface.id === "dropdown-menu")
       )
-    }
+    if (surface === undefined) return bp !== "base"
     return (
-      isObj(slot) &&
-      (slot.container == null ||
-        isId(slot.container, BUILDER_CONTAINER_BY_ID)) &&
-      (slot.content == null || isId(slot.content, BUILDER_CONTENT_BY_ID))
+      isObj(surface) &&
+      typeof surface.id === "string" &&
+      isBuilderContainerId(surface.id) &&
+      isPairCompatible(surface.id, id)
     )
   })
 }

@@ -94,7 +94,7 @@ export function InlineTimeRangePicker() {
 
 ### Responsive composition with a stable picker root
 
-Keep `<TimeRangePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The picker footer shows Apply and Cancel for staged edits on either Surface.
+Keep `<TimeRangePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The same slot grid uses two, three or four columns according to the width inside the Drawer or Sheet. Arrow keys follow the visible grid.
 
 ```tsx
 "use client"
@@ -104,6 +104,7 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
+  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -111,6 +112,7 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
@@ -137,13 +139,15 @@ export function AdaptiveTimeRangePickerExample() {
       {value ? `${value.from} – ${value.to}` : "Pick a time range"}
     </Button>
   )
+  const actions = (
+    <>
+      <TimeRangePickerCancel>Cancel</TimeRangePickerCancel>
+      <TimeRangePickerApply>Apply</TimeRangePickerApply>
+    </>
+  )
   const panel = (
-    <TimeRangePickerPanel className="border-0 shadow-none">
+    <TimeRangePickerPanel>
       <TimeRangePickerSlots />
-      <TimeRangePickerFooter>
-        <TimeRangePickerCancel>Cancel</TimeRangePickerCancel>
-        <TimeRangePickerApply>Apply</TimeRangePickerApply>
-      </TimeRangePickerFooter>
     </TimeRangePickerPanel>
   )
 
@@ -151,6 +155,9 @@ export function AdaptiveTimeRangePickerExample() {
     <TimeRangePicker
       startName="start"
       endName="end"
+      min="09:00"
+      max="14:30"
+      minuteStep={30}
       open={overlay.open}
       onOpenChange={(next) => {
         if (!next) overlay.close()
@@ -166,15 +173,21 @@ export function AdaptiveTimeRangePickerExample() {
             <DrawerHeader>
               <DrawerTitle>Pick a time range</DrawerTitle>
             </DrawerHeader>
-            {panel}
+            <div className="min-h-0 overflow-y-auto px-4">{panel}</div>
+            {overlay.commitMode === "staged" && (
+              <DrawerFooter>{actions}</DrawerFooter>
+            )}
           </DrawerContent>
         </Drawer>
       ) : (
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto">
-            <PopoverTitle>Pick a time range</PopoverTitle>
+          <PopoverContent {...overlay.content} className="w-auto max-w-[90vw]">
+            <PopoverHeader>
+              <PopoverTitle>Pick a time range</PopoverTitle>
+            </PopoverHeader>
             {panel}
+            <TimeRangePickerFooter>{actions}</TimeRangePickerFooter>
           </PopoverContent>
         </Popover>
       )}

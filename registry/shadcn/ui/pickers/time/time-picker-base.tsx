@@ -645,7 +645,7 @@ export function TimePickerListBase({
         "relative flex flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-1 outline-none",
         isAdapted
           ? "min-h-0 flex-1 [--_tp-row-h:3rem]"
-          : "max-h-60 [--_tp-row-h:2.25rem] any-pointer-coarse:[--_tp-row-h:2.75rem]",
+          : "max-h-60 [--_tp-row-h:var(--picker-target,2.25rem)] any-pointer-coarse:[--_tp-row-h:2.75rem]",
         normalizedSurface === "drawer" && "max-h-72",
         "[--time-picker-fade-size:calc(var(--time-picker-list-row-height,var(--_tp-row-h))*0.75)]",
         OVERFLOW_FADE_MASK_CLASS,

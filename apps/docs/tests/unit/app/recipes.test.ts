@@ -113,7 +113,12 @@ it("points to local package setup only when an installed picker depends on the p
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { renderRecipeMarkdown } =
     await import("../../../src/build/recipe-markdown")
-  const dependent = ["choose-time", "schedule-window", "schedule-meeting"]
+  const dependent = [
+    "opening-time",
+    "choose-time",
+    "schedule-window",
+    "schedule-meeting",
+  ]
   for (const recipe of recipes) {
     const markdown = await renderRecipeMarkdown(recipe)
     const setup =

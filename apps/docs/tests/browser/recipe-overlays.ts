@@ -260,6 +260,15 @@ export function overlayRecipes(getBrowser: () => Browser) {
                 name,
               )
           expect(await submitted()).toBe(initial)
+          if (slug === "opening-time") {
+            // TimePickerInput handles Escape on unconfirmed text before the host.
+            await expect
+              .poll(() => field.evaluate((el) => el.matches(":focus")))
+              .toBe(true)
+            await page.keyboard.press("Escape")
+            expect(await field.inputValue()).toBe(initial)
+            expect(await submitted()).toBe(initial)
+          }
           await page.keyboard.press("Escape")
           await expect
             .poll(() => trigger.evaluate((el) => el.matches(":focus")))

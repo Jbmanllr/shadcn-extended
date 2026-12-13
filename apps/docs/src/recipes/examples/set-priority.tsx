@@ -2,7 +2,12 @@
 
 import { useState, type Ref } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
@@ -84,7 +89,9 @@ export function SetPriority({
             showSwipeHandle
           >
             <DrawerContent {...overlay.content}>
-              <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
+              <DrawerHeader>
+                <DrawerTitle>{label}</DrawerTitle>
+              </DrawerHeader>
               <RadioGroup
                 aria-label={label}
                 className="min-h-0 overflow-auto p-4"
@@ -97,7 +104,7 @@ export function SetPriority({
                 {priorities.map(({ value: option }) => (
                   <label
                     key={option}
-                    className="flex min-h-11 items-center gap-3 text-sm"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
                   >
                     <RadioGroupItem
                       aria-label={option}

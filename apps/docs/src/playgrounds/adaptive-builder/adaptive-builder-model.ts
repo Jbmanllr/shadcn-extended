@@ -11,21 +11,17 @@ import {
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
   BUILDER_CONTENT_BY_ID,
-  BUILDER_EMPTY_OVERRIDE_TIERS,
-  BUILDER_OVERRIDE_BREAKPOINTS,
   DEFAULT_BREADCRUMB_MAX_ITEMS,
+  STUDIO_LAYOUTS,
+  type StudioContentId,
+  type StudioLayoutId,
   type AdaptiveBuilderConfig,
   type AdaptiveBuilderPreset,
-  type BuilderBaseTierSlot,
   type BuilderContainerAssignment,
-  type BuilderContainerCompatibility,
   type BuilderContainerId,
-  type BuilderContainerMeta,
   type BuilderContentAssignment,
   type BuilderContentId,
   type BuilderOverrideBreakpoint,
-  type BuilderOverrideTierSlot,
-  type BuilderPresetCategory,
   type BuilderReconcileResult,
   type EffectiveBuilderPair,
   type GroupedBuilderContainers,
@@ -127,7 +123,6 @@ export function createDefaultContainer(
 
 export function createDefaultContent(
   id: BuilderContentId,
-  _bp?: Breakpoint,
 ): BuilderContentAssignment {
   const meta = BUILDER_CONTENT_BY_ID[id]
   return {
@@ -143,39 +138,63 @@ export function createDefaultContent(
   }
 }
 
+export function isStudioLayout(id: string): id is StudioLayoutId {
+  return Object.hasOwn(STUDIO_LAYOUTS, id)
+}
+
+export function isBuilderContainerId(id: string): id is BuilderContainerId {
+  return Object.hasOwn(BUILDER_CONTAINER_BY_ID, id)
+}
+
+export function createStudioContent(
+  id: StudioContentId,
+): AdaptiveBuilderConfig["content"] {
+  return isStudioLayout(id) ? { id } : createDefaultContent(id)
+}
+
+export function isStudioContentId(id: string): id is StudioContentId {
+  return isStudioLayout(id) || Object.hasOwn(BUILDER_CONTENT_BY_ID, id)
+}
+
+const layoutLabels: Record<StudioLayoutId, string> = {
+  "accordion-tabs": "Accordion → Tabs",
+  "cards-table-split": "Cards → Table → Split",
+  "navbar-scroll-progress": "Navbar → Scroll Progress",
+}
+
+export function studioContentLabel(id: StudioContentId): string {
+  return isStudioLayout(id) ? layoutLabels[id] : BUILDER_CONTENT_BY_ID[id].label
+}
+
+function baseView(id: StudioContentId): BuilderContentId {
+  return isStudioLayout(id) ? STUDIO_LAYOUTS[id].base : id
+}
+
 export function isPairCompatible(
   containerId: BuilderContainerId,
-  contentId: BuilderContentId,
+  contentId: StudioContentId,
 ): boolean {
-  return BUILDER_CONTENT_BY_ID[contentId].compatibleContainers.includes(
-    containerId,
+  // A surface may be inherited across a layout transition.
+  const views = isStudioLayout(contentId)
+    ? Object.values(STUDIO_LAYOUTS[contentId])
+    : [contentId]
+  return views.every((id) =>
+    BUILDER_CONTENT_BY_ID[id].compatibleContainers.includes(containerId),
   )
 }
 
-export function getContainerCompatibility(
-  containerId: BuilderContainerId,
-  contentId: BuilderContentId,
-): BuilderContainerCompatibility {
-  const meta = BUILDER_CONTENT_BY_ID[contentId]
-  if (meta.recommendedContainers.includes(containerId)) return "recommended"
-  if (meta.compatibleContainers.includes(containerId)) return "compatible"
-  return "switches-content"
-}
-
 export function getGroupedContainersForContent(
-  contentId: BuilderContentId,
+  contentId: StudioContentId,
 ): GroupedBuilderContainers {
-  const recommended = BUILDER_CONTENT_BY_ID[
-    contentId
-  ].recommendedContainers.map((id) => BUILDER_CONTAINER_BY_ID[id])
-  const compatible: BuilderContainerMeta[] = []
-  const switchesContent: BuilderContainerMeta[] = []
-  for (const containerMeta of BUILDER_CONTAINER_CATALOG) {
-    const compat = getContainerCompatibility(containerMeta.id, contentId)
-    if (compat === "compatible") compatible.push(containerMeta)
-    else if (compat === "switches-content") switchesContent.push(containerMeta)
-  }
-  return { recommended, compatible, switchesContent }
+  const { recommendedContainers } = BUILDER_CONTENT_BY_ID[baseView(contentId)]
+  const recommended = recommendedContainers
+    .filter((id) => isPairCompatible(id, contentId))
+    .map((id) => BUILDER_CONTAINER_BY_ID[id])
+  const compatible = BUILDER_CONTAINER_CATALOG.filter(
+    ({ id }) =>
+      !recommendedContainers.includes(id) && isPairCompatible(id, contentId),
+  )
+  return { recommended, compatible }
 }
 
 export function containerHasSettings(
@@ -244,8 +263,6 @@ export function isContainerCustomized(
 
 export function isContentCustomized(
   assignment: BuilderContentAssignment,
-  bp: Breakpoint,
-  containerId?: BuilderContainerId,
 ): boolean {
   const meta = BUILDER_CONTENT_BY_ID[assignment.id]
   return (
@@ -262,9 +279,7 @@ export function isContentCustomized(
       assignment.scrollProgressEdge !== undefined &&
       assignment.scrollProgressEdge !== "top") ||
     (meta.supportsBreadcrumbMaxItems &&
-      assignment.breadcrumbMaxItems !== undefined &&
-      assignment.breadcrumbMaxItems !==
-        getDefaultBreadcrumbMaxItems(bp, containerId))
+      assignment.breadcrumbMaxItems !== undefined)
   )
 }
 
@@ -391,25 +406,28 @@ function effectivePairSignature(pair: EffectiveBuilderPair | null): string {
 export function resolveBuilderCascade(
   config: AdaptiveBuilderConfig,
 ): Readonly<Record<Breakpoint, ResolvedBuilderTier>> {
-  let activeContainer = config.tiers.base.container
+  const { content, surfaces } = config
+  const views: Partial<Record<Breakpoint, BuilderContentId>> = isStudioLayout(
+    content.id,
+  )
+    ? STUDIO_LAYOUTS[content.id]
+    : {}
+  let view = baseView(content.id)
+  let activeContainer = surfaces.base
   let activeContainerSource: Breakpoint = "base"
-  let activeContent = config.tiers.base.content
-  let activeContentSource: Breakpoint = "base"
   let prevSignature: string | null = null
 
   const step = (bp: Breakpoint): ResolvedBuilderTier => {
-    const slot = config.tiers[bp]
-    const explicitContainer = slot.container ?? null
-    const explicitContent = slot.content ?? null
-    if (explicitContainer !== null) {
-      activeContainer = explicitContainer
+    const surface = surfaces[bp]
+    if (surface) {
+      activeContainer = surface
       activeContainerSource = bp
     }
-    if (explicitContent !== null) {
-      activeContent = explicitContent
-      activeContentSource = bp
-    }
-    const effectivePair = buildEffectivePair(activeContainer, activeContent)
+    view = views[bp] ?? view
+    const effectivePair = buildEffectivePair(activeContainer, {
+      ...content,
+      id: view,
+    })
     const signature = effectivePairSignature(effectivePair)
     const isTransition = bp === "base" || signature !== prevSignature
     prevSignature = signature
@@ -418,14 +436,8 @@ export function resolveBuilderCascade(
       container: {
         value: activeContainer,
         sourceBreakpoint: activeContainerSource,
-        isExplicit: explicitContainer !== null,
+        isExplicit: surface !== undefined,
       },
-      content: {
-        value: activeContent,
-        sourceBreakpoint: activeContentSource,
-        isExplicit: explicitContent !== null,
-      },
-      hasExplicitChange: explicitContainer !== null || explicitContent !== null,
       isTransition,
       effectivePair,
     }
@@ -441,206 +453,78 @@ export function resolveBuilderCascade(
   })
 }
 
-type MutableTiers = {
-  base: BuilderBaseTierSlot
-} & Record<BuilderOverrideBreakpoint, BuilderOverrideTierSlot>
-
-interface TierAdjustment {
-  readonly bp: Breakpoint
-  readonly containerId: BuilderContainerId
-  readonly previousContainer: BuilderContainerId
-  readonly contentId: BuilderContentId
-}
-
-function cloneTiers(config: AdaptiveBuilderConfig): MutableTiers {
-  return {
-    base: { ...config.tiers.base },
-    sm: { ...config.tiers.sm },
-    md: { ...config.tiers.md },
-    lg: { ...config.tiers.lg },
-    xl: { ...config.tiers.xl },
-    "2xl": { ...config.tiers["2xl"] },
-  }
-}
-
-function patchTier(
-  tiers: MutableTiers,
-  bp: Breakpoint,
-  patch: BuilderOverrideTierSlot,
-): void {
-  if (bp === "base") {
-    tiers.base = {
-      container: patch.container ?? tiers.base.container,
-      content: patch.content ?? tiers.base.content,
-    }
-    return
-  }
-  tiers[bp] = { ...tiers[bp], ...patch }
-}
-
-function pickCompatibleContainer(
-  contentId: BuilderContentId,
-  bp: Breakpoint,
-): BuilderContainerId {
-  const meta = BUILDER_CONTENT_BY_ID[contentId]
-  return bp === "base"
-    ? meta.recommendedContainers[0]
-    : meta.defaultDesktopContainer
-}
-
-function formatContainerAdjustments(
-  adjustments: readonly TierAdjustment[],
-  verb: "Adjusted" | "Pinned",
-): string | null {
-  if (adjustments.length === 0) return null
-  return adjustments
-    .map(
-      ({ bp, previousContainer, contentId, containerId }) =>
-        `${BUILDER_CONTAINER_BY_ID[previousContainer].label} cannot display ${BUILDER_CONTENT_BY_ID[contentId].shortLabel}. ${verb} the ${bp} Container to ${BUILDER_CONTAINER_BY_ID[containerId].shortLabel}.`,
-    )
-    .join(" ")
-}
-
-function repairIncompatibleTiers(
-  config: AdaptiveBuilderConfig,
-  tiers: MutableTiers,
-  startIndex = 0,
-): {
-  readonly config: AdaptiveBuilderConfig
-  readonly adjustments: readonly TierAdjustment[]
-} {
-  const adjustments: TierAdjustment[] = []
-  let current: AdaptiveBuilderConfig = { ...config, tiers }
-  for (let i = startIndex; i < BUILDER_BREAKPOINTS.length; i += 1) {
-    const bp = BUILDER_BREAKPOINTS[i]!
-    const tier = resolveBuilderCascade(current)[bp]
-    if (!isPairCompatible(tier.container.value.id, tier.content.value.id)) {
-      const replacementId = pickCompatibleContainer(tier.content.value.id, bp)
-      patchTier(tiers, bp, {
-        container: createDefaultContainer(replacementId, tier.content.value.id),
-      })
-      adjustments.push({
-        bp,
-        containerId: replacementId,
-        previousContainer: tier.container.value.id,
-        contentId: tier.content.value.id,
-      })
-      current = { ...config, tiers }
+// Consecutive changes to presentation props belong to the same mounted
+// surface. Content and commit policy can change the controls inside it.
+export function groupSurfaceTiers(
+  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
+) {
+  const groups: [ResolvedBuilderTier, ...ResolvedBuilderTier[]][] = []
+  for (const bp of BUILDER_BREAKPOINTS) {
+    const tier = resolved[bp]
+    if (!tier.isTransition) continue
+    const group = groups.at(-1)
+    const previous = group?.[0].effectivePair
+    const pair = tier.effectivePair
+    if (
+      group &&
+      previous &&
+      pair &&
+      previous.container.id === pair.container.id &&
+      previous.content.id === pair.content.id &&
+      previous.staged === pair.staged
+    ) {
+      group.push(tier)
+    } else {
+      groups.push([tier])
     }
   }
-  return { config: current, adjustments }
+  return groups
 }
 
 export function reconcileContainerEdit(
   config: AdaptiveBuilderConfig,
   bp: Breakpoint,
-  nextContainerId: BuilderContainerId | null,
-): BuilderReconcileResult {
-  if (bp === "base" && nextContainerId === null) {
-    return { config, notice: null }
+  nextId: BuilderContainerId | null,
+): AdaptiveBuilderConfig {
+  if (nextId === null) {
+    if (bp === "base" || !config.surfaces[bp]) return config
+    const surfaces = { ...config.surfaces }
+    delete surfaces[bp]
+    return { ...config, surfaces }
   }
-
-  const prevResolved = resolveBuilderCascade(config)
-  const tiers = cloneTiers(config)
-  const bpIndex = BUILDER_BREAKPOINTS.indexOf(bp)
-  const notices: string[] = []
-
-  if (nextContainerId === null) {
-    patchTier(tiers, bp, { container: null })
-    const cleared = resolveBuilderCascade({ ...config, tiers })[bp]
-    if (
-      !isPairCompatible(cleared.container.value.id, cleared.content.value.id)
-    ) {
-      patchTier(tiers, bp, { content: null })
-      const inherited = resolveBuilderCascade({ ...config, tiers })[bp].content
-        .value
-      notices.push(
-        `${BUILDER_CONTAINER_BY_ID[cleared.container.value.id].label} cannot display ${BUILDER_CONTENT_BY_ID[cleared.content.value.id].shortLabel}. The ${bp} Content now inherits ${BUILDER_CONTENT_BY_ID[inherited.id].shortLabel}.`,
-      )
-    }
-    const { config: repaired, adjustments } = repairIncompatibleTiers(
-      config,
-      tiers,
-      bpIndex,
-    )
-    const pinNotice = formatContainerAdjustments(adjustments, "Pinned")
-    if (pinNotice !== null) notices.push(pinNotice)
-    return {
-      config: repaired,
-      notice: notices.length > 0 ? notices.join(" ") : null,
-    }
-  }
-
-  const currentTier = prevResolved[bp]
-  let resolvedContentId = currentTier.content.value.id
-  if (!isPairCompatible(nextContainerId, resolvedContentId)) {
-    const targetContentId =
-      BUILDER_CONTAINER_BY_ID[nextContainerId].canonicalContent
-    const hasOverrideContent = BUILDER_OVERRIDE_BREAKPOINTS.some((obp) =>
-      Boolean(config.tiers[obp].content),
-    )
-    const targetBp: Breakpoint = hasOverrideContent ? bp : "base"
-    patchTier(tiers, targetBp, {
-      content: createDefaultContent(targetContentId, targetBp),
-    })
-    resolvedContentId = targetContentId
-    notices.push(
-      `${BUILDER_CONTAINER_BY_ID[nextContainerId].label} cannot display ${BUILDER_CONTENT_BY_ID[currentTier.content.value.id].shortLabel}. Switched ${targetBp} Content to ${BUILDER_CONTENT_BY_ID[targetContentId].shortLabel}.`,
-    )
-  }
-
-  patchTier(tiers, bp, {
-    container:
-      currentTier.container.value.id === nextContainerId
-        ? { ...currentTier.container.value }
-        : createDefaultContainer(nextContainerId, resolvedContentId),
-  })
-
-  const { config: repaired, adjustments } = repairIncompatibleTiers(
-    config,
-    tiers,
-    0,
-  )
-  const repairNotice = formatContainerAdjustments(
-    adjustments,
-    notices.length > 0 ? "Adjusted" : "Pinned",
-  )
-  if (repairNotice !== null) notices.push(repairNotice)
-  return {
-    config: repaired,
-    notice: notices.length > 0 ? notices.join(" ") : null,
-  }
+  if (!isPairCompatible(nextId, config.content.id)) return config
+  const current = resolveBuilderCascade(config)[bp].container.value
+  const surface =
+    current.id === nextId
+      ? current
+      : createDefaultContainer(nextId, baseView(config.content.id))
+  return { ...config, surfaces: { ...config.surfaces, [bp]: surface } }
 }
 
 export function reconcileContentEdit(
   config: AdaptiveBuilderConfig,
-  bp: Breakpoint,
-  nextContentId: BuilderContentId | null,
+  nextId: StudioContentId,
 ): BuilderReconcileResult {
-  if (bp === "base" && nextContentId === null) {
-    return { config, notice: null }
+  if (nextId === config.content.id) return { config, notice: null }
+  const view = baseView(nextId)
+  const meta = BUILDER_CONTENT_BY_ID[view]
+  const surfaces = { ...config.surfaces }
+  const changes: string[] = []
+  for (const bp of BUILDER_BREAKPOINTS) {
+    const surface = surfaces[bp]
+    if (!surface || isPairCompatible(surface.id, nextId)) continue
+    const id =
+      bp === "base"
+        ? meta.recommendedContainers[0]
+        : meta.defaultDesktopContainer
+    surfaces[bp] = createDefaultContainer(id, view)
+    changes.push(`${bp} → ${BUILDER_CONTAINER_BY_ID[id].shortLabel}`)
   }
-  const prevResolved = resolveBuilderCascade(config)
-  const tiers = cloneTiers(config)
-  if (nextContentId === null) {
-    patchTier(tiers, bp, { content: null })
-  } else {
-    const current = prevResolved[bp].content.value
-    patchTier(tiers, bp, {
-      content:
-        current.id === nextContentId
-          ? { ...current }
-          : createDefaultContent(nextContentId, bp),
-    })
-  }
-  const { config: repaired, adjustments } = repairIncompatibleTiers(
-    config,
-    tiers,
-    BUILDER_BREAKPOINTS.indexOf(bp),
-  )
   return {
-    config: repaired,
-    notice: formatContainerAdjustments(adjustments, "Adjusted"),
+    config: { ...config, content: createStudioContent(nextId), surfaces },
+    notice: changes.length
+      ? `Adjusted surfaces for ${studioContentLabel(nextId)}: ${changes.join(", ")}.`
+      : null,
   }
 }
 
@@ -715,33 +599,6 @@ export function configUsesBreadcrumbCollapse(
   )
 }
 
-function resolveTierBreadcrumbMaxItems(
-  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
-  bp: Breakpoint,
-): number {
-  const tier = resolved[bp]
-  const containerId = tier.container.value.id
-  const explicitMax = tier.content.value.breadcrumbMaxItems
-  if (explicitMax !== undefined) {
-    if (
-      containerId === "inline" &&
-      !tier.content.isExplicit &&
-      resolved[tier.content.sourceBreakpoint].container.value.id !== "inline"
-    ) {
-      return Infinity
-    }
-    return explicitMax
-  }
-  return getDefaultBreadcrumbMaxItems(bp, containerId)
-}
-
-export function getEffectiveBreadcrumbMaxItems(
-  config: AdaptiveBuilderConfig,
-  bp: Breakpoint,
-): number {
-  return resolveTierBreadcrumbMaxItems(resolveBuilderCascade(config), bp)
-}
-
 export function getEffectiveBreadcrumbCollapseMap(
   config: AdaptiveBuilderConfig,
 ): Partial<Record<Breakpoint, number>> {
@@ -751,7 +608,9 @@ export function getEffectiveBreadcrumbCollapseMap(
   for (const bp of BUILDER_BREAKPOINTS) {
     const pair = resolved[bp].effectivePair
     if (pair === null || pair.content.id !== "breadcrumb") continue
-    const maxItems = resolveTierBreadcrumbMaxItems(resolved, bp)
+    const maxItems =
+      pair.content.breadcrumbMaxItems ??
+      getDefaultBreadcrumbMaxItems(bp, pair.container.id)
     if (lastMaxItems === undefined || maxItems !== lastMaxItems) {
       map[bp] = maxItems
       lastMaxItems = maxItems
@@ -871,30 +730,23 @@ const NATIVE_IMMEDIATE_POPOVER: BuilderContainerAssignment = Object.freeze({
 
 function definePreset(
   id: StudioPresetId,
-  category: BuilderPresetCategory,
+  surface: string,
   summary: string,
   baseContainer: BuilderContainerAssignment,
-  baseContent: BuilderContentId | BuilderContentAssignment,
+  contentId: StudioContentId,
   overrides: Partial<
-    Record<BuilderOverrideBreakpoint, BuilderOverrideTierSlot>
+    Record<BuilderOverrideBreakpoint, BuilderContainerAssignment>
   > = {},
   includeOverlaySync = true,
 ): AdaptiveBuilderPreset {
-  const content: BuilderContentAssignment =
-    typeof baseContent === "string"
-      ? createDefaultContent(baseContent, "base")
-      : baseContent
   return Object.freeze({
     id,
     label: studioPresetNames[id],
-    category,
+    surface,
     summary,
     config: {
-      tiers: {
-        ...BUILDER_EMPTY_OVERRIDE_TIERS,
-        ...overrides,
-        base: { container: baseContainer, content },
-      },
+      content: createStudioContent(contentId),
+      surfaces: { base: baseContainer, ...overrides },
       includeOverlaySync,
     },
   })
@@ -907,104 +759,89 @@ function overflowPreset(
   const navigation = id === "navigation-menu-overflow"
   const preset = definePreset(
     id,
-    "menus-nav",
+    navigation ? "Navigation Menu" : "Breadcrumb",
     summary,
     DEFAULT_DRAWER,
-    navigation
-      ? { id: "nav-list", navMode: "accordion" }
-      : { id: "breadcrumb" },
-    { md: { container: { id: "dropdown-menu" } } },
+    navigation ? "nav-list" : "breadcrumb",
+    { md: { id: "dropdown-menu" } },
   )
   return {
     ...preset,
-    config: { ...preset.config, overflowWidth: navigation ? 144 : 208 },
+    config: {
+      ...preset.config,
+      content: navigation
+        ? { id: "nav-list", navMode: "accordion" }
+        : { id: "breadcrumb" },
+      overflowWidth: navigation ? 144 : 208,
+    },
   }
 }
 
 export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
   Object.freeze([
     definePreset(
-      "drawer-dialog",
-      "overlays",
-      "Bottom Drawer on phones, centered Dialog from md.",
+      "drawer-sheet-dialog",
+      "Dialog",
+      "Use a bottom Drawer, a right Sheet from 640 px and a Dialog from 1024 px.",
       DEFAULT_DRAWER,
       "form",
-      { md: { container: DEFAULT_DIALOG } },
+      { sm: DEFAULT_SHEET, lg: DEFAULT_DIALOG },
     ),
     definePreset(
-      "drawer-sheet-dialog",
-      "overlays",
-      "Edit a project in a bottom Drawer, a right Sheet from 640 px or a Dialog from 1024 px.",
+      "drawer-dialog",
+      "Dialog",
+      "Use a bottom Drawer on phones and a Dialog from 768 px.",
       DEFAULT_DRAWER,
       "form",
-      { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
+      { md: DEFAULT_DIALOG },
     ),
     definePreset(
       "drilldown-drawer-sheet-dialog",
-      "overlays",
-      "Explore nested settings and keep your place as the panel changes.",
+      "Dialog",
+      "Keep your place in nested settings across a Drawer, Sheet and Dialog.",
       DEFAULT_DRAWER,
       "drilldown",
-      { sm: { container: DEFAULT_SHEET }, lg: { container: DEFAULT_DIALOG } },
+      { sm: DEFAULT_SHEET, lg: DEFAULT_DIALOG },
     ),
     definePreset(
       "drawer-popover",
-      "overlays",
-      "Bottom Drawer on phones, trigger-anchored Popover from md.",
+      "Popover",
+      "Use a bottom Drawer on phones and a Popover beside the trigger from 768 px.",
       DEFAULT_DRAWER,
       "form",
-      { md: { container: DEFAULT_POPOVER } },
-    ),
-    definePreset(
-      "accordion-tabs",
-      "layout",
-      "Synced stock Accordion on mobile, stock Tabs from md.",
-      DEFAULT_INLINE,
-      "accordion",
-      { md: { content: createDefaultContent("tabs", "md") } },
-    ),
-    definePreset(
-      "cards-table-split",
-      "layout",
-      "Show cards on phones, a table on tablets and a split view on wide screens.",
-      DEFAULT_INLINE,
-      "card-list",
-      {
-        md: { content: { id: "data-table" } },
-        xl: { content: { id: "split-workbench" } },
-      },
+      { md: DEFAULT_POPOVER },
     ),
     definePreset(
       "alert-drawer-dialog",
-      "overlays",
-      "Non-dismissible mobile AlertDrawer to desktop AlertDialog.",
+      "Alert Dialog",
+      "Ask for confirmation in an Alert Drawer on phones or an Alert Dialog from 768 px.",
       { id: "alert-drawer", edge: "bottom" },
       "alert-confirm",
-      { md: { container: { id: "alert-dialog" } } },
+      { md: { id: "alert-dialog" } },
     ),
     definePreset(
       "menu-list-dropdown",
-      "menus-nav",
-      "Shared MenuList in mobile Drawer adapting to stock DropdownMenu.",
+      "Dropdown Menu",
+      "Open document actions in a Drawer or a Dropdown Menu.",
       DEFAULT_DRAWER,
       "menu-list",
-      { md: { container: { id: "dropdown-menu" } } },
+      { md: { id: "dropdown-menu" } },
     ),
     definePreset(
       "menu-list-context",
-      "menus-nav",
-      "Touch Drawer MenuList adapting to right-click ContextMenu from md.",
+      "Context Menu",
+      "Use a Drawer on phones and right-click to open a Context Menu from 768 px.",
       DEFAULT_DRAWER,
       "menu-list",
-      { md: { container: { id: "context-menu" } } },
+      { md: { id: "context-menu" } },
     ),
     definePreset(
       "menu-list-menubar",
-      "menus-nav",
-      "Mobile Drawer MenuList adapting to desktop Menubar from md.",
+      "Menubar",
+      "Keep File, Edit and View available as the menus switch to a Drawer.",
       DEFAULT_DRAWER,
       "menu-list",
-      { md: { container: { id: "menubar" } } },
+      { md: { id: "menubar" } },
     ),
     overflowPreset(
       "navigation-menu-overflow",
@@ -1016,98 +853,111 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     ),
     definePreset(
       "nav-list-navigation",
-      "menus-nav",
-      "Polymorphic NavList in mobile Drawer adapting to desktop NavigationMenu.",
+      "Navigation Menu",
+      "Explore the same links in a Drawer and a Navigation Menu.",
       DEFAULT_DRAWER,
       "nav-list",
-      { md: { container: { id: "navigation-menu" } } },
+      { md: { id: "navigation-menu" } },
     ),
     definePreset(
       "action-bar-drawer",
-      "menus-nav",
-      "Bulk selection Drawer on mobile adapting to floating ActionBar on desktop.",
+      "Action Bar",
+      "Select documents and act on them in a Drawer or a floating Action Bar.",
       DEFAULT_DRAWER,
       "bulk-actions",
-      { md: { container: createDefaultContainer("action-bar") } },
+      { md: createDefaultContainer("action-bar") },
     ),
     definePreset(
       "navbar-scroll-progress",
-      "menus-nav",
-      "Scroll-reactive Navbar preview adapting to synchronized ScrollProgress on wide viewports.",
+      "Layouts and input",
+      "Replace a retractable Navbar with a reading progress bar on wide screens.",
       DEFAULT_INLINE,
-      "navbar",
-      { lg: { content: createDefaultContent("scroll-progress", "lg") } },
+      "navbar-scroll-progress",
     ),
     definePreset(
       "breadcrumb-collapse",
-      "menus-nav",
+      "Breadcrumb",
       "Open collapsed links in a Drawer or a Dropdown Menu. See all links on wide screens.",
       DEFAULT_DRAWER,
       "breadcrumb",
       {
-        md: { container: { id: "dropdown-menu" } },
-        lg: { container: DEFAULT_INLINE },
+        md: { id: "dropdown-menu" },
+        lg: DEFAULT_INLINE,
       },
     ),
     definePreset(
       "command-palette",
-      "overlays",
+      "Dialog",
       "Find commands in a keyboard-aware Drawer or a Dialog.",
       DEFAULT_DRAWER_KB,
       "command-panel",
-      { md: { container: DEFAULT_DIALOG } },
+      { md: DEFAULT_DIALOG },
     ),
     definePreset(
       "date-picker-staged",
-      "pickers",
-      "Staged Calendar (Apply/Cancel) in mobile Drawer adapting to immediate desktop Popover.",
+      "Popover",
+      "Confirm the date in a Drawer or pick it directly in a Popover.",
       STAGED_DRAWER,
       "calendar",
-      { md: { container: { ...DEFAULT_POPOVER, staged: false } } },
+      { md: { ...DEFAULT_POPOVER, staged: false } },
     ),
     definePreset(
       "date-time-picker",
-      "pickers",
-      "Staged DateTimePicker in mobile Drawer adapting to immediate native Popover.",
+      "Popover",
+      "Choose a date and time together in a Drawer or a Popover.",
       STAGED_DRAWER,
       "date-time-picker",
-      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+      { md: NATIVE_IMMEDIATE_POPOVER },
     ),
     definePreset(
       "time-picker",
-      "pickers",
+      "Popover",
       "Apply a time in a Drawer or pick it immediately in a Popover from 768 px.",
       STAGED_DRAWER,
       "time-picker",
-      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+      { md: NATIVE_IMMEDIATE_POPOVER },
     ),
     definePreset(
       "time-range-picker",
-      "pickers",
-      "Staged TimeRangePicker in mobile Drawer adapting to immediate native Popover.",
+      "Popover",
+      "Choose a start and end time in a Drawer or a Popover.",
       STAGED_DRAWER,
       "time-range-picker",
-      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+      { md: NATIVE_IMMEDIATE_POPOVER },
     ),
     definePreset(
       "faceted-filter-staged",
-      "pickers",
-      "Staged FacetedFilter in mobile Drawer adapting to immediate native Popover.",
+      "Popover",
+      "Apply several filters in a Drawer or update them directly in a Popover.",
       STAGED_DRAWER,
       "faceted-filter",
-      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+      { md: NATIVE_IMMEDIATE_POPOVER },
     ),
     definePreset(
       "combobox-inline-popup",
-      "pickers",
-      "Staged inline Combobox in DrawerKeyboardShell adapting to immediate desktop Combobox popup.",
+      "Combobox",
+      "Search in a keyboard-aware Drawer or use the Combobox popup from 768 px.",
       STAGED_DRAWER_KB,
       "combobox",
-      { md: { container: NATIVE_IMMEDIATE_POPOVER } },
+      { md: NATIVE_IMMEDIATE_POPOVER },
+    ),
+    definePreset(
+      "accordion-tabs",
+      "Layouts and input",
+      "Keep the same section open when the accordion changes to tabs.",
+      DEFAULT_INLINE,
+      "accordion-tabs",
+    ),
+    definePreset(
+      "cards-table-split",
+      "Layouts and input",
+      "Show cards on phones, a table on tablets and a split view on wide screens.",
+      DEFAULT_INLINE,
+      "cards-table-split",
     ),
     definePreset(
       "by-input-capability",
-      "layout",
+      "Layouts and input",
       "Try a fine or coarse pointer in the preview options.",
       DEFAULT_INLINE,
       "by-input",

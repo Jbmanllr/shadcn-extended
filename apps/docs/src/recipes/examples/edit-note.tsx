@@ -3,12 +3,22 @@
 import { useId } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Popover,
+  PopoverHeader,
   PopoverTrigger,
   PopoverTitle,
   PopoverContent,
@@ -22,6 +32,7 @@ export function EditNote({
   defaultValue?: string
 }) {
   const id = useId()
+  const formId = useId()
   const value = useStagedValue({ defaultValue })
   const overlay = value.bindOverlay(
     useAdaptiveOverlay({ nativeSurface: "popover" }),
@@ -31,10 +42,9 @@ export function EditNote({
       Edit note
     </Button>
   )
-  const panel = (
+  const form = (
     <form
-      data-adaptive-scroll="note"
-      className="mx-auto flex min-h-0 w-full max-w-sm flex-col gap-4 overflow-auto p-4"
+      id={formId}
       onSubmit={(event) => {
         event.preventDefault()
         value.commit()
@@ -52,21 +62,28 @@ export function EditNote({
           onChange={(event) => value.setDraft(event.target.value)}
         />
       </Field>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          data-adaptive-focus="cancel"
-          variant="outline"
-          className="min-h-11"
-          onClick={() => overlay.close()}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" data-adaptive-focus="apply" className="min-h-11">
-          Apply
-        </Button>
-      </div>
     </form>
+  )
+  const actions = (
+    <>
+      <Button
+        data-adaptive-focus="cancel"
+        type="button"
+        variant="outline"
+        className="min-h-11"
+        onClick={() => overlay.close()}
+      >
+        Cancel
+      </Button>
+      <Button
+        form={formId}
+        data-adaptive-focus="apply"
+        type="submit"
+        className="min-h-11"
+      >
+        Apply
+      </Button>
+    </>
   )
   return (
     <form className="flex flex-wrap items-center justify-between gap-4">
@@ -82,11 +99,20 @@ export function EditNote({
               data-edge="bottom"
               render={trigger}
             />
-            <DrawerKeyboardShell {...overlay.content} edge="bottom">
-              <DrawerTitle className="mx-auto w-full max-w-sm px-4 pt-4">
-                Edit note
-              </DrawerTitle>
-              {panel}
+            <DrawerKeyboardShell
+              {...overlay.content}
+              edge="bottom"
+              className="max-h-[calc(100dvh-1rem)]"
+            >
+              <DrawerHeader>
+                <DrawerTitle>Edit note</DrawerTitle>
+              </DrawerHeader>
+              <DrawerKeyboardShellBody data-adaptive-scroll="note">
+                {form}
+              </DrawerKeyboardShellBody>
+              <DrawerFooter className="flex-col-reverse">
+                {actions}
+              </DrawerFooter>
             </DrawerKeyboardShell>
           </Drawer>
         }
@@ -101,8 +127,15 @@ export function EditNote({
               {...overlay.content}
               className="max-h-[var(--available-height)] w-80 gap-0 p-0"
             >
-              <PopoverTitle className="px-4 pt-4">Edit note</PopoverTitle>
-              {panel}
+              <PopoverHeader className="px-4 pt-4">
+                <PopoverTitle>Edit note</PopoverTitle>
+              </PopoverHeader>
+              <div data-adaptive-scroll="note" className="overflow-y-auto p-4">
+                {form}
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-2 px-4 pb-4">
+                {actions}
+              </div>
             </PopoverContent>
           </Popover>
         }

@@ -105,9 +105,9 @@ function PreviewCodeSurface({
   return (
     <div
       data-slot="component-preview-code"
-      className="relative bg-background text-foreground"
+      className="not-prose relative bg-background text-foreground"
     >
-      <div className="flex items-center justify-end gap-1.5 border-b border-border bg-muted/30 px-3 py-1.5">
+      <div className="flex items-center justify-end gap-1.5 border-b border-border px-3 py-1.5">
         <SourceCodeActions
           expansion={expansion}
           copied={copied}

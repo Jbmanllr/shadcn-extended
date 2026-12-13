@@ -3,10 +3,20 @@
 import { useId, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
 import {
   Popover,
+  PopoverHeader,
   PopoverTrigger,
   PopoverTitle,
   PopoverContent,
@@ -41,29 +51,30 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
     </Button>
   )
   const panel = (
-    <TimePickerPanel className="flex min-h-0 flex-col overflow-hidden">
-      <div data-adaptive-scroll="slots" className="min-h-0 overflow-auto p-3">
-        <TimePickerInput
-          ref={input}
-          data-adaptive-focus="time"
-          aria-label="Meeting time"
-          aria-errormessage={errorId}
-          containerClassName="peer"
-        />
-        <p
-          id={errorId}
-          role="alert"
-          className="mt-2 hidden text-sm text-destructive peer-data-invalid:block"
-        >
-          {message}. Choose a time from {min} to {max}.
-        </p>
-        <TimePickerSlots />
-      </div>
-      <TimePickerFooter>
-        <TimePickerCancel className="min-h-11">Cancel</TimePickerCancel>
-        <TimePickerApply className="min-h-11">Apply</TimePickerApply>
-      </TimePickerFooter>
+    <TimePickerPanel>
+      <TimePickerInput
+        ref={input}
+        data-adaptive-focus="time"
+        aria-label="Meeting time"
+        aria-errormessage={errorId}
+        containerClassName="peer"
+      />
+      <p
+        id={errorId}
+        role="alert"
+        className="mt-2 hidden text-sm text-destructive peer-data-invalid:block"
+      >
+        {message}. Choose a time from {min} to {max}.
+      </p>
+
+      <TimePickerSlots />
     </TimePickerPanel>
+  )
+  const actions = (
+    <>
+      <TimePickerCancel className="min-h-11">Cancel</TimePickerCancel>
+      <TimePickerApply className="min-h-11">Apply</TimePickerApply>
+    </>
   )
 
   return (
@@ -97,9 +108,22 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
               data-edge="bottom"
               render={trigger}
             />
-            <DrawerKeyboardShell {...overlay.content} edge="bottom">
-              <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
-              {panel}
+            <DrawerKeyboardShell
+              {...overlay.content}
+              edge="bottom"
+              className="max-h-[calc(100dvh-1rem)]"
+            >
+              <DrawerHeader>
+                <DrawerTitle>{label}</DrawerTitle>
+              </DrawerHeader>
+              <DrawerKeyboardShellBody data-adaptive-scroll="slots">
+                {panel}
+              </DrawerKeyboardShellBody>
+              {overlay.commitMode === "staged" && (
+                <DrawerFooter className="flex-col-reverse">
+                  {actions}
+                </DrawerFooter>
+              )}
             </DrawerKeyboardShell>
           </Drawer>
         ) : (
@@ -113,8 +137,16 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
               {...overlay.content}
               className="max-h-[var(--available-height)] w-fit max-w-[90vw] gap-0 p-0"
             >
-              <PopoverTitle className="px-4 pt-3">{label}</PopoverTitle>
-              {panel}
+              <PopoverHeader className="px-4 pt-3">
+                <PopoverTitle>{label}</PopoverTitle>
+              </PopoverHeader>
+              <div
+                data-adaptive-scroll="slots"
+                className="min-h-0 overflow-auto p-3"
+              >
+                {panel}
+              </div>
+              <TimePickerFooter>{actions}</TimePickerFooter>
             </PopoverContent>
           </Popover>
         )}

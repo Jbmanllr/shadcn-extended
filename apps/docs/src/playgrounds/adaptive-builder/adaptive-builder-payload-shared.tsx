@@ -1,8 +1,8 @@
 "use client"
 
-import { Fragment, useRef, type ReactNode } from "react"
+import { Fragment, useRef, type ReactNode, type Ref } from "react"
 import { cn } from "cn"
-import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
+import { TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -20,6 +20,8 @@ import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MenuList, MenuItem } from "@/components/ui/menu-list"
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+import { surfaceClasses } from "../../recipes/surface-classes"
 import {
   PREVIEW_CHAPTERS,
   PreviewChapterCards,
@@ -48,19 +50,6 @@ import {
   INITIAL_PROJECT,
   type BuilderContentId,
 } from "./adaptive-builder-model"
-
-export interface CommandActionItem {
-  readonly value: string
-  readonly label: string
-  readonly hint: string
-}
-
-export const COMMAND_ITEMS: readonly CommandActionItem[] = [
-  { value: "edit-profile", label: "Edit workspace profile", hint: "Overlay" },
-  { value: "invite-member", label: "Invite team member", hint: "Team" },
-  { value: "switch-theme", label: "Toggle color theme", hint: "UI" },
-  { value: "export-tokens", label: "Export design tokens", hint: "Build" },
-] as const
 
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
   Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
@@ -214,7 +203,7 @@ const MONTH_DAY_FMT = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
 })
 const DATE_TIME_SHORT_FMT = new Intl.DateTimeFormat("en-US", {
-  timeZone: STUDIO_TIME_ZONE,
+  timeZone: STUDIO_TIMES["date-time-picker"].timeZone,
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -392,8 +381,10 @@ export function SharedNavItems({
 
 export function StudioSelectableRows({
   ctx,
+  selectAllRef,
 }: {
   readonly ctx: StudioContentContext
+  readonly selectAllRef?: Ref<HTMLButtonElement>
 }) {
   const { selectedDocIds, lastBulkAction } = ctx.state
   const allSelected = selectedDocIds.length === SELECTABLE_DOCS.length
@@ -401,6 +392,7 @@ export function StudioSelectableRows({
     <div className="flex w-full max-w-md flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
+          ref={selectAllRef}
           type="button"
           size="xs"
           variant="outline"
@@ -487,7 +479,7 @@ export function StudioFormBody({
   return (
     <form
       data-adaptive-scroll="project"
-      className="-mx-1 flex max-h-[50dvh] flex-col gap-3 overflow-y-auto px-1 py-2"
+      className={surfaceClasses.projectForm}
       id={ctx.projectFormId}
       onSubmit={(event) => {
         event.preventDefault()

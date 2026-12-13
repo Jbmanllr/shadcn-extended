@@ -535,7 +535,6 @@ export function usePickerContainerActivation(
   options?: UsePickerContainerActivationOptions | undefined,
 ): void {
   const { isContainerVisible } = usePickerContainerScope()
-  const wasVisibleRef = useRef(false)
   const onActivateRef = useRef(onActivate)
   const onResizeRef = useRef(options?.onResize)
   const getElementOption = options?.getElement
@@ -579,18 +578,11 @@ export function usePickerContainerActivation(
   }, [])
 
   useIsomorphicLayoutEffect(() => {
-    if (isContainerVisible && !wasVisibleRef.current) {
-      wasVisibleRef.current = true
-      if (!isInsideHiddenTabPanel(getObservedElement())) {
-        runActivate()
-      }
-    } else if (!isContainerVisible) {
-      wasVisibleRef.current = false
-      cancelPending()
+    if (isContainerVisible && !isInsideHiddenTabPanel(getObservedElement())) {
+      runActivate()
     }
+    return cancelPending
   }, [cancelPending, getObservedElement, isContainerVisible, runActivate])
-
-  useEffect(() => cancelPending, [cancelPending])
 
   const prevContentKeyRef = useRef(contentKey)
   useEffect(() => {
@@ -661,7 +653,6 @@ export function usePickerContainerActivation(
     return () => {
       mo?.disconnect()
       ro?.disconnect()
-      cancelPending()
     }
   }, [
     cancelPending,

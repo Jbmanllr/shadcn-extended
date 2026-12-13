@@ -3,11 +3,11 @@ import {
   type AdaptiveBuilderConfig,
 } from "../../adaptive-builder-catalog"
 
-export function overflowPolicy({ tiers }: AdaptiveBuilderConfig) {
+export function overflowPolicy({ surfaces, content }: AdaptiveBuilderConfig) {
   const responsive: Record<string, "drawer" | "dropdown"> = {}
   let adaptive = false
   for (const bp of BUILDER_BREAKPOINTS) {
-    const id = tiers[bp].container?.id
+    const id = surfaces[bp]?.id
     if (!id) continue
     responsive[bp] = id === "drawer" ? "drawer" : "dropdown"
     if (id === "drawer") adaptive = true
@@ -15,7 +15,7 @@ export function overflowPolicy({ tiers }: AdaptiveBuilderConfig) {
   return {
     responsive,
     adaptive,
-    navigation: tiers.base.content.id === "nav-list",
+    navigation: content.id === "nav-list",
   }
 }
 

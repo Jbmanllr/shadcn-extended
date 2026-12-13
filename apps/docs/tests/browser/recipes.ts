@@ -11,6 +11,47 @@ import {
 
 export function recipeJourneys(getBrowser: () => Browser) {
   describe("Recipes", () => {
+    it.each([
+      "/recipes/set-priority",
+      "/docs/components/drawer-keyboard-shell",
+    ])(
+      "shows highlighted code without inline backgrounds on %s",
+      async (path) => {
+        const session = await createMonitoredPage(getBrowser())
+        try {
+          const { page } = session
+          page.setDefaultTimeout(6000)
+          await page.goto(getE2eBaseUrl() + path, { waitUntil: "networkidle" })
+          const preview = page
+            .locator('[data-slot="component-preview"]')
+            .first()
+          await waitForPreviewReady(preview)
+          await preview
+            .getByRole("button", { name: "Code", exact: true })
+            .click()
+          const code = preview.locator(
+            '[data-slot="component-preview-code"] pre code',
+          )
+          await code.locator("span[style]").first().waitFor()
+          expect(
+            await code.evaluate((element) => {
+              const style = getComputedStyle(element)
+              return [
+                style.backgroundColor,
+                style.borderTopWidth,
+                style.paddingLeft,
+              ]
+            }),
+          ).toEqual(["rgba(0, 0, 0, 0)", "0px", "0px"])
+          await preview.getByRole("button", { name: "Expand" }).click()
+          await preview.getByRole("button", { name: "Collapse" }).click()
+          session.assertZeroErrors()
+        } finally {
+          await session.close()
+        }
+      },
+    )
+
     it.each([1440, 390])(
       "opens the matching profile in Studio, resets and returns at %ipx",
       async (width) => {
@@ -26,13 +67,13 @@ export function recipeJourneys(getBrowser: () => Browser) {
             waitUntil: "networkidle",
           })
           await page
-            .getByRole("link", { name: /Studio.*Drawer → Sheet → Dialog/ })
+            .getByRole("link", { name: /Studio.*Edit a project/ })
             .click()
           await page.waitForURL(
             "**/playgrounds/adaptive?preset=drawer-sheet-dialog",
           )
           const recipe = page.getByRole("combobox", { name: /Starting recipe/ })
-          expect(await recipe.innerText()).toContain("Drawer → Sheet → Dialog")
+          expect(await recipe.innerText()).toContain("Edit a project")
           const frame = page.frameLocator(
             'iframe[data-slot="component-preview-iframe"]',
           )
@@ -41,7 +82,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
           })
           await edit.waitFor()
           await page.reload({ waitUntil: "networkidle" })
-          expect(await recipe.innerText()).toContain("Drawer → Sheet → Dialog")
+          expect(await recipe.innerText()).toContain("Edit a project")
           await edit.click()
           await frame
             .locator(
@@ -348,6 +389,62 @@ export function recipeJourneys(getBrowser: () => Browser) {
           .toBeLessThanOrEqual(844)
         await action.click()
         await frame.getByRole("dialog").waitFor({ state: "hidden" })
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+    it("keeps the profile title and actions in view while the fields scroll", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 375, height: 320 },
+      })
+      try {
+        const { page } = session
+        page.setDefaultTimeout(4500)
+        await page.goto(getE2eBaseUrl() + "/preview/edit-profile?style=vega", {
+          waitUntil: "networkidle",
+        })
+        const trigger = page.getByRole("button", { name: "Edit profile" })
+        const dialog = page.getByRole("dialog", { name: "Edit profile" })
+        await trigger.press("Enter")
+        for (const [width, surface] of [
+          [375, "drawer"],
+          [720, "sheet"],
+          [1120, "dialog"],
+        ] as const) {
+          await page.setViewportSize({ width, height: 320 })
+          const header = dialog.locator(`[data-slot=${surface}-header]`)
+          const body = dialog.locator("[data-adaptive-scroll=profile]")
+          const footer = dialog.locator(`[data-slot=${surface}-footer]`)
+          await header.getByRole("heading", { name: "Edit profile" }).waitFor()
+          await footer.getByRole("button", { name: "Save changes" }).waitFor()
+          await dialog.getByLabel("Email").focus()
+          for (const label of ["Email", "Display name"]) {
+            if (label === "Display name") await page.keyboard.press("Tab")
+            const field = dialog.getByLabel(label)
+            await expect
+              .poll(async () => {
+                const top = await header.boundingBox()
+                const viewport = await body.boundingBox()
+                const input = await field.boundingBox()
+                const bottom = await footer.boundingBox()
+                return (
+                  top &&
+                  viewport &&
+                  input &&
+                  bottom &&
+                  top.y >= 0 &&
+                  viewport.y <= input.y &&
+                  input.y + input.height <= viewport.y + viewport.height &&
+                  bottom.y + bottom.height <= 320 &&
+                  (await field.evaluate((el) => el.matches(":focus")))
+                )
+              })
+              .toBe(true)
+          }
+        }
+        await dialog.getByRole("button", { name: "Cancel" }).click()
+        await dialog.waitFor({ state: "hidden" })
         session.assertZeroErrors()
       } finally {
         await session.close()

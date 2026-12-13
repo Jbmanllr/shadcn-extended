@@ -416,7 +416,18 @@ export function PickerShellPanel({
           ? { "aria-describedby": ariaDescribedByProp }
           : {})}
         className={cn(
-          "flex flex-col rounded-lg border border-border bg-popover text-popover-foreground",
+          // A Panel may be portalled by its caller. The rendered host owns the
+          // frame, while the picker's own surface still describes its Popover.
+          "flex min-w-0 rounded-(--picker-frame,var(--radius-lg)) border-(length:--picker-frame,1px) border-border bg-(color:--picker-background,var(--popover)) text-popover-foreground [:where(&)]:[flex-flow:var(--picker-flow,column)]",
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--picker-frame:0px]",
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--picker-background:transparent]",
+          "in-[:is([data-slot=dialog-content],[data-slot=popover-content])]:[--picker-columns:3]",
+          // Inline-size containment would collapse intrinsic-width Popovers.
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:@container/picker",
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-target:2.75rem]",
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-inset:0px]",
+          "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-gap:--spacing(2)]",
+          "[:where(:is([data-slot=drawer-content],[data-slot=sheet-content])_&)]:w-full",
           className,
         )}
         {...props}
@@ -449,7 +460,7 @@ export function PickerShellHeader({
         data-slot={resolvedDataSlot}
         {...partProps}
         className={cn(
-          "col-span-full flex shrink-0 flex-col gap-0.5 border-b border-border px-3 py-2.5 text-sm",
+          "col-span-full flex w-full shrink-0 flex-col gap-0.5 border-b border-border px-(--picker-inset,--spacing(3)) py-2.5 text-sm",
           className,
         )}
         {...props}
@@ -1024,7 +1035,7 @@ function PickerPresetButton<TValue>({
             ? "sm:w-full sm:justify-start"
             : "w-full justify-start"),
         resolvedLayout === "rail" && "shrink-0",
-        "any-pointer-coarse:min-h-11",
+        "min-h-(--picker-target) any-pointer-coarse:min-h-11",
         isAdapted && "min-h-11",
         className,
       )}
@@ -1161,7 +1172,7 @@ export function PickerNow({
         }
       }}
       className={cn(
-        "any-pointer-coarse:min-h-11",
+        "min-h-(--picker-target) any-pointer-coarse:min-h-11",
         isAdapted && "min-h-11",
         className,
       )}
@@ -1196,6 +1207,7 @@ const FAMILY_ACTION_KEYS = {
 function PickerCommitAction({
   kind,
   disabled: disabledProp,
+  className,
   onClick,
   children,
   ...props
@@ -1217,6 +1229,10 @@ function PickerCommitAction({
   return (
     <ActionComponent
       disabled={resolvedDisabled}
+      className={cn(
+        "min-h-(--picker-target,var(--selection-commit-action-min))",
+        className,
+      )}
       onClick={
         resolvedHandler !== undefined
           ? (event) => {
@@ -1267,7 +1283,10 @@ export function PickerFooter({
 }: PickerFooterProps) {
   return (
     <SelectionCommitFooter
-      className={cn("order-3 col-span-full", className)}
+      className={cn(
+        "order-3 col-span-full w-full px-(--picker-inset,--spacing(3))",
+        className,
+      )}
       {...props}
     >
       {children ?? DEFAULT_PICKER_FOOTER_ACTIONS}

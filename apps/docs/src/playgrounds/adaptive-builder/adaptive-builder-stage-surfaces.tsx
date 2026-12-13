@@ -1,7 +1,9 @@
 "use client"
 
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+
 import { useState, type ReactNode } from "react"
-import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
+import { TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   CalendarClockIcon,
@@ -282,6 +284,7 @@ function StudioProjectView({
               action={
                 <Button
                   size="xs"
+                  className={isInline ? undefined : "min-h-11"}
                   variant={selected ? "secondary" : "ghost"}
                   aria-label={
                     (selected ? "Selected " : "Select ") + project.name
@@ -301,14 +304,25 @@ function StudioProjectView({
   }
 
   if (kind === "data-table") {
+    const cellClassName = isInline
+      ? undefined
+      : "@max-[26rem]:whitespace-normal"
     return (
       <div className="flex w-full flex-col gap-2.5">
-        <div className="w-full overflow-x-auto rounded-xl border border-border bg-card">
+        <div
+          className={
+            isInline
+              ? "w-full rounded-xl border border-border bg-card"
+              : "@container w-full"
+          }
+        >
           <Table>
             <TableHeader>
               <TableRow>
                 {["Project", "Owner", "Status", "Updated"].map((heading) => (
-                  <TableHead key={heading}>{heading}</TableHead>
+                  <TableHead className={cellClassName} key={heading}>
+                    {heading}
+                  </TableHead>
                 ))}
               </TableRow>
             </TableHeader>
@@ -320,10 +334,15 @@ function StudioProjectView({
                     key={project.id}
                     data-state={selected ? "selected" : undefined}
                   >
-                    <TableCell>
+                    <TableCell className={cellClassName}>
                       <Button
                         type="button"
                         size="xs"
+                        className={
+                          isInline
+                            ? undefined
+                            : "min-h-11 @max-[26rem]:h-auto @max-[26rem]:whitespace-normal"
+                        }
                         variant={selected ? "secondary" : "ghost"}
                         aria-pressed={selected}
                         onClick={() => selectProject(project.id)}
@@ -337,11 +356,15 @@ function StudioProjectView({
                         {project.name}
                       </Button>
                     </TableCell>
-                    <TableCell>{project.owner}</TableCell>
-                    <TableCell>
+                    <TableCell className={cellClassName}>
+                      {project.owner}
+                    </TableCell>
+                    <TableCell className={cellClassName}>
                       <Badge variant="secondary">{project.status}</Badge>
                     </TableCell>
-                    <TableCell>{project.updated}</TableCell>
+                    <TableCell className={cellClassName}>
+                      {project.updated}
+                    </TableCell>
                   </TableRow>
                 )
               })}
@@ -357,9 +380,16 @@ function StudioProjectView({
     SAMPLE_PROJECTS.find((item) => item.id === ctx.state.selectedProject) ??
     SAMPLE_PROJECTS[0]!
   return (
-    <div className="flex w-full flex-col gap-2.5">
-      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-12">
-        <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 sm:col-span-5">
+    <div className="@container flex w-full flex-col gap-2.5">
+      <div className="grid w-full grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5",
+            isInline
+              ? "rounded-xl border border-border bg-card p-2"
+              : "@min-[32rem]:rounded-xl @min-[32rem]:border @min-[32rem]:border-border @min-[32rem]:bg-card @min-[32rem]:p-2",
+          )}
+        >
           {SAMPLE_PROJECTS.map((project) => {
             const selected = project.id === active.id
             return (
@@ -370,7 +400,10 @@ function StudioProjectView({
                 variant={selected ? "secondary" : "ghost"}
                 aria-pressed={selected}
                 onClick={() => selectProject(project.id)}
-                className="w-full justify-between"
+                className={cn(
+                  "w-full justify-between",
+                  !isInline && "min-h-11",
+                )}
               >
                 <span className="truncate">{project.name}</span>
                 <Badge variant={selected ? "default" : "outline"}>
@@ -380,14 +413,19 @@ function StudioProjectView({
             )
           })}
         </div>
-        <div className="sm:col-span-7">
+        <div className="@min-[32rem]:col-span-7">
           <ProjectSummaryCard
             project={active}
             badgeVariant="outline"
             description={`Owned by ${active.owner} · Updated ${active.updated}`}
             body="Two-pane workbench sharing selected project across Card List and Data Table."
             action={
-              <Button size="xs" variant="outline" onClick={save}>
+              <Button
+                size="xs"
+                variant="outline"
+                className={isInline ? undefined : "min-h-11"}
+                onClick={save}
+              >
                 {ctx.state.savedCount
                   ? `Saved (${ctx.state.savedCount})`
                   : "Save changes"}
@@ -431,6 +469,8 @@ export function renderContentBody(
 }
 
 export interface StageRenderContext {
+  readonly setSelectAllButton: (button: HTMLButtonElement | null) => void
+  readonly getSelectAllButton: () => HTMLButtonElement | null
   readonly menu: ReturnType<
     typeof useMenuListSession<ReturnType<typeof useAdaptiveOverlay>>
   >
@@ -504,6 +544,7 @@ export function resolveDrilldownRootProps(
   if (!ctx.syncOverlay)
     return id === "nav-list" ||
       id === "menu-list" ||
+      id === "bulk-actions" ||
       id === "alert-confirm" ||
       getStagedActions(id, ctx.contentCtx.staged)
       ? ctx.localPicker
@@ -595,15 +636,19 @@ export function StudioAlertSurface({
           <AlertDrawerTrigger {...triggerProps} render={triggerRender}>
             {triggerBody(`Delete project (${edge} AlertDrawer)`)}
           </AlertDrawerTrigger>
-          <AlertDrawerContent {...contentProps} edge={edge}>
-            <AlertDrawerHeader>
+          <AlertDrawerContent
+            {...contentProps}
+            edge={edge}
+            className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
+          >
+            <AlertDrawerHeader className="mb-4 shrink overflow-y-auto">
               <AlertDrawerTitle>{titleText}</AlertDrawerTitle>
               <AlertDrawerDescription>
                 Non-dismissible AlertDrawer ({edge} edge) with Cancel-first
                 focus.
               </AlertDrawerDescription>
             </AlertDrawerHeader>
-            <AlertDrawerFooter>
+            <AlertDrawerFooter className="*:min-h-11">
               <AlertDrawerCancel data-adaptive-focus="cancel">
                 Cancel
               </AlertDrawerCancel>
@@ -886,9 +931,7 @@ export function renderNativePopoverFastPath(
           >
             <TimePicker
               {...temporalProps(ctrl)}
-              locale="en-US"
-              hourCycle={12}
-              minuteStep={5}
+              {...STUDIO_TIMES["time-picker"]}
             >
               <TimePickerTrigger {...triggerProps} className="w-44">
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
@@ -925,9 +968,7 @@ export function renderNativePopoverFastPath(
           >
             <TimeRangePicker
               {...temporalProps(ctrl)}
-              min="08:00"
-              max="18:00"
-              minuteStep={30}
+              {...STUDIO_TIMES["time-range-picker"]}
             >
               <TimeRangePickerTrigger {...triggerProps} className="w-56">
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
@@ -970,10 +1011,7 @@ export function renderNativePopoverFastPath(
         >
           <DateTimePicker
             {...temporalProps(ctrl)}
-            timeZone={STUDIO_TIME_ZONE}
-            locale="en-US"
-            hourCycle={12}
-            minuteStep={15}
+            {...STUDIO_TIMES["date-time-picker"]}
           >
             <DateTimePickerTrigger {...triggerProps} className="w-60">
               <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />

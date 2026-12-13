@@ -378,7 +378,7 @@ const TimeColumnOption = memo(function TimeColumnOption({
           onFocusOption(id)
         }
       }}
-      className="flex h-(--time-picker-option-height) min-w-14 shrink-0 snap-center cursor-default items-center justify-center rounded-md px-2 text-sm tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-primary aria-selected:font-medium aria-selected:text-primary-foreground aria-selected:hover:bg-primary aria-selected:hover:text-primary-foreground"
+      className="flex h-(--time-picker-option-height) min-w-14 shrink-0 snap-center cursor-default items-center justify-center rounded-md px-2 text-sm tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-primary aria-selected:font-medium aria-selected:text-primary-foreground aria-selected:hover:bg-primary aria-selected:hover:text-primary-foreground @min-[0rem]/picker:min-w-0"
     >
       {label}
     </div>
@@ -891,7 +891,7 @@ export function TimePickerColumnBase({
       data-slot={`${slotPrefix}-column`}
       data-column={type}
       className={cn(
-        "flex max-h-full min-h-0 flex-col items-center gap-1.5",
+        "flex max-h-full min-h-0 min-w-0 flex-[var(--picker-column-flex,0_1_auto)] flex-col items-center gap-1.5",
         className,
       )}
       {...props}
@@ -917,7 +917,7 @@ export function TimePickerColumnBase({
         onScroll={handleOverflowScroll}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative flex min-h-0 flex-1 max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1.5 outline-none",
+          "relative flex max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] min-h-0 w-full flex-1 touch-pan-y flex-col gap-0.5 overflow-y-auto overscroll-contain px-(--picker-column-inset,--spacing(2)) py-1.5 outline-none",
           "[scroll-snap-type:var(--time-picker-scroll-snap,none)] motion-reduce:[--time-picker-scroll-snap:none] motion-reduce:snap-none",
           OVERFLOW_FADE_MASK_CLASS,
           listClassName,
@@ -1051,8 +1051,10 @@ export function TimePickerColumnsBase({
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         className={cn(
-          "flex items-start justify-center gap-2 overflow-hidden px-3 py-2",
-          "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.85)]",
+          "flex min-h-0 justify-center gap-2 overflow-hidden px-(--picker-inset,--spacing(3)) py-(--picker-column-block,--spacing(2)) [:where(&)]:[align-items:var(--picker-column-align,flex-start)]",
+          "[--time-picker-option-height:var(--picker-target,2rem)] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.85)]",
+          "@min-[0rem]/picker:[--picker-column-flex:1_1_0%] @min-[0rem]/picker:[--picker-column-align:stretch] @min-[0rem]/picker:[--picker-column-inset:--spacing(1)]",
+          "[@media(max-height:24rem)]:@min-[0rem]/picker:[--picker-column-block:--spacing(1)] [@media(max-height:24rem)]:@min-[0rem]/picker:[--time-picker-fade-size:--spacing(1)]",
           "any-pointer-coarse:[--time-picker-option-height:2.75rem]",
           "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
           className,
@@ -1797,7 +1799,7 @@ export function TimePickerInputBase({
       data-readonly={isReadOnly ? "" : undefined}
       data-disabled={isDisabled ? "" : undefined}
       className={cn(
-        "any-pointer-coarse:h-auto any-pointer-coarse:min-h-11",
+        "min-h-(--picker-target) any-pointer-coarse:h-auto any-pointer-coarse:min-h-11",
         containerClassName,
       )}
     >
@@ -1827,7 +1829,10 @@ export function TimePickerInputBase({
           onChange={handleChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className={cn("tabular-nums any-pointer-coarse:text-base", className)}
+          className={cn(
+            "min-h-(--picker-target) tabular-nums any-pointer-coarse:text-base",
+            className,
+          )}
           {...props}
         />
       </ConditionalPickerFieldIsolation>

@@ -113,18 +113,12 @@ export const recipes: readonly Recipe[] = [
     surface: "Popover",
     component: "OpeningTime",
     description:
-      "Choose a single opening time with the native time input inside a Popover or Drawer.",
+      "Choose an opening time with the TimePicker’s hour and minute columns in a Popover or Drawer.",
     instructions:
-      "Use the device time control and press Apply. Cancel keeps the submitted opens field unchanged. Change defaultValue to start at a different time.",
-    related: ["popover", "input", "time-picker"],
-    keywords: "mobile native time",
-    dependencies: [
-      ...popoverParts,
-      "adaptive",
-      "use-staged-value",
-      "field",
-      "input",
-    ],
+      "Pick an hour and minute or type a 24-hour time. Apply updates the opens field. Cancel discards your edits. Change defaultValue to start at a different time.",
+    related: ["time-picker", "popover", "drawer"],
+    keywords: "mobile time picker columns",
+    dependencies: [...popoverParts, "adaptive", "time-picker"],
   },
   {
     slug: "choose-time",
@@ -338,13 +332,16 @@ export const recipeSummary =
 export const recipeCount =
   recipes.length + (recipes.length === 1 ? " recipe" : " recipes")
 
-export const recipeGroups = Array.from(
-  new Set(recipes.map((recipe) => recipe.surface)),
-  (surface) => ({
+export function groupRecipesBySurface<T extends Pick<Recipe, "surface">>(
+  items: readonly T[],
+) {
+  return Array.from(new Set(items.map((item) => item.surface)), (surface) => ({
     surface,
-    entries: recipes.filter((recipe) => recipe.surface === surface),
-  }),
-)
+    entries: items.filter((item) => item.surface === surface),
+  }))
+}
+
+export const recipeGroups = groupRecipesBySurface(recipes)
 
 export function recipeSearchText(recipe: Recipe) {
   return [

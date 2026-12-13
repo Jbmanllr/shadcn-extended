@@ -1035,8 +1035,11 @@ export function CommandPanelBody<ItemValue = string>({
                     data-disabled={disabled ? "" : undefined}
                     data-virtualized={virtualized ? "" : undefined}
                     className={cn(
-                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",
-                      !isDialog && "rounded-xl",
+                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-(color:--command-background,var(--popover)) p-(--command-inset,--spacing(1)) text-popover-foreground",
+                      !isDialog && "rounded-(--command-inset,var(--radius-xl))",
+                      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-inset:0px]",
+                      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-background:transparent]",
+                      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-target:2.75rem]",
                       className,
                     )}
                     {...divProps}

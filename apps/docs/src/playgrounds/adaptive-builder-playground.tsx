@@ -19,6 +19,8 @@ import {
   Drawer,
   DrawerClose,
   DrawerContent,
+  DrawerHeader,
+  DrawerFooter,
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
@@ -48,18 +50,21 @@ import {
   isStudioPresetId,
   type StudioPresetId,
 } from "../lib/studio-presets"
+import {
+  maxListWidth,
+  minListWidth,
+} from "./adaptive-builder/menus-nav/overflow/policy"
+import { groupRecipesBySurface } from "../lib/catalog/recipes"
 import { useCopyFeedback } from "../families/clipboard"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
-  ADAPTIVE_BUILDER_PRESET_CATEGORIES,
   ADAPTIVE_BUILDER_PRESETS,
   BREAKPOINT_MIN_WIDTH_PX,
   BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
-  BUILDER_CONTAINER_CATALOG,
-  BUILDER_CONTENT_BY_ID,
+  STUDIO_LAYOUTS,
   BUILDER_CONTENT_CATALOG,
   BUILDER_CONTENT_CATEGORIES,
   configUsesBreadcrumbCollapse,
@@ -70,8 +75,10 @@ import {
   containerHasSettings,
   contentHasSettings,
   createDefaultContainer,
-  createDefaultContent,
-  getEffectiveBreadcrumbMaxItems,
+  createStudioContent,
+  isBuilderContainerId,
+  isStudioContentId,
+  studioContentLabel,
   getGroupedContainersForContent,
   getStudioPreset,
   reconcileContainerEdit,
@@ -79,20 +86,16 @@ import {
   resolveBuilderCascade,
   type AdaptiveBuilderConfig,
   type BuilderContainerAssignment,
-  type BuilderContainerId,
+  type StudioLayoutId,
+  type GroupedBuilderContainers,
   type BuilderContentAssignment,
-  type BuilderContentId,
   type ResolvedBuilderTier,
 } from "./adaptive-builder/adaptive-builder-model"
-import { generateStudioRecipe } from "./adaptive-builder/adaptive-builder-codegen"
 import {
   ContainerSettingsPopover,
   ContentSettingsPopover,
 } from "./adaptive-builder/adaptive-builder-settings-popover"
-import {
-  maxListWidth,
-  minListWidth,
-} from "./adaptive-builder/menus-nav/overflow/policy"
+import { generateStudioRecipe } from "./adaptive-builder/codegen/recipe"
 import { AdaptiveBuilderStage } from "./adaptive-builder/adaptive-builder-stage"
 
 export interface AdaptiveBuilderPreviewSlotProps {
@@ -114,6 +117,8 @@ export interface AdaptiveBuilderPlaygroundProps {
 
 const INHERIT_VALUE = "__inherit__"
 
+const RECIPE_GROUPS = groupRecipesBySurface(ADAPTIVE_BUILDER_PRESETS)
+
 const CONTENT_GROUPS = BUILDER_CONTENT_CATEGORIES.map((category) => ({
   ...category,
   items: BUILDER_CONTENT_CATALOG.filter(
@@ -121,102 +126,16 @@ const CONTENT_GROUPS = BUILDER_CONTENT_CATEGORIES.map((category) => ({
   ),
 }))
 
-function isBuilderContainerId(value: string): value is BuilderContainerId {
-  return Object.hasOwn(BUILDER_CONTAINER_BY_ID, value)
-}
-
-function isBuilderContentId(value: string): value is BuilderContentId {
-  return Object.hasOwn(BUILDER_CONTENT_BY_ID, value)
-}
-
-function updateTierContainer(
-  prev: AdaptiveBuilderConfig,
-  bp: Breakpoint,
-  nextContainer: BuilderContainerAssignment | null,
-): AdaptiveBuilderConfig {
-  if (bp === "base") {
-    if (!nextContainer) return prev
-    return {
-      ...prev,
-      tiers: {
-        ...prev.tiers,
-        base: {
-          ...prev.tiers.base,
-          container: nextContainer,
-        },
-      },
-    }
-  }
-  return {
-    ...prev,
-    tiers: {
-      ...prev.tiers,
-      [bp]: {
-        ...prev.tiers[bp],
-        container: nextContainer,
-      },
-    },
-  }
-}
-
-function updateTierContent(
-  prev: AdaptiveBuilderConfig,
-  bp: Breakpoint,
-  nextContent: BuilderContentAssignment,
-): AdaptiveBuilderConfig {
-  if (bp === "base") {
-    return {
-      ...prev,
-      tiers: {
-        ...prev.tiers,
-        base: {
-          ...prev.tiers.base,
-          content: nextContent,
-        },
-      },
-    }
-  }
-  return {
-    ...prev,
-    tiers: {
-      ...prev.tiers,
-      [bp]: {
-        ...prev.tiers[bp],
-        content: nextContent,
-      },
-    },
-  }
-}
-
-function AxisLabel({
-  label,
-  axis,
-}: {
-  readonly label: string
-  readonly axis:
-    ResolvedBuilderTier["container"] | ResolvedBuilderTier["content"]
-}) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-1">
-      <span className="text-sm font-medium">{label}</span>
-      <span className="text-xs text-foreground/75">
-        {axis.isExplicit
-          ? axis.sourceBreakpoint === "base"
-            ? "Base value"
-            : `Override at ${axis.sourceBreakpoint}`
-          : `Inherited from ${axis.sourceBreakpoint}`}
-      </span>
-    </div>
-  )
-}
+const LAYOUT_IDS = Object.keys(STUDIO_LAYOUTS) as StudioLayoutId[]
 
 interface ReconcileNoticeState {
   readonly message: string
   readonly previousConfig: AdaptiveBuilderConfig
 }
 
-interface ContainerAxisCellProps {
+interface SurfaceControlProps {
   readonly bp: Breakpoint
+  readonly grouped: GroupedBuilderContainers
   readonly tier: ResolvedBuilderTier
   readonly lowerTier: ResolvedBuilderTier | null
   readonly includeOverlaySync: boolean
@@ -229,7 +148,8 @@ interface ContainerAxisCellProps {
   readonly onClear: (bp: Breakpoint) => void
 }
 
-function ContainerAxisCell({
+function SurfaceControl({
+  grouped,
   bp,
   tier,
   lowerTier,
@@ -238,13 +158,10 @@ function ContainerAxisCell({
   onPatch,
   onResetDefaults,
   onClear,
-}: ContainerAxisCellProps) {
+}: SurfaceControlProps) {
   const { value: container, isExplicit, sourceBreakpoint } = tier.container
-  const content = tier.content.value
+  const content = tier.effectivePair?.content
   const containerMeta = BUILDER_CONTAINER_BY_ID[container.id]
-  const contentMeta = BUILDER_CONTENT_BY_ID[content.id]
-  const grouped = getGroupedContainersForContent(content.id)
-  const showSettings = containerHasSettings(container.id, content.id)
   const canClear = isExplicit && bp !== "base"
   const lowerSourceBp = lowerTier?.container.sourceBreakpoint ?? "base"
   const lowerLabel =
@@ -255,8 +172,8 @@ function ContainerAxisCell({
   const triggerText = containerMeta.shortLabel
 
   const triggerAriaLabel = isExplicit
-    ? `Container at ${bp}: ${containerMeta.label}`
-    : `Container at ${bp}: inherited from ${sourceBreakpoint} (${containerMeta.label})`
+    ? `Surface at ${bp}: ${containerMeta.label}`
+    : `Surface at ${bp}: inherited from ${sourceBreakpoint} (${containerMeta.label})`
 
   const triggerTitle = isExplicit
     ? `${containerMeta.label} at ${bp}`
@@ -270,10 +187,7 @@ function ContainerAxisCell({
           "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
       )}
     >
-      <ButtonGroup
-        aria-label={`Container controls at ${bp}`}
-        className="w-full"
-      >
+      <ButtonGroup aria-label={`Surface controls at ${bp}`} className="w-full">
         <Select
           value={isExplicit ? container.id : INHERIT_VALUE}
           onValueChange={(nextValue) => {
@@ -285,7 +199,7 @@ function ContainerAxisCell({
             aria-label={triggerAriaLabel}
             title={triggerTitle}
             data-inherited={isExplicit ? undefined : ""}
-            className="min-w-0 flex-1"
+            className="min-h-10 min-w-0 flex-1 lg:min-h-8"
           >
             <SelectValue>
               <span className="truncate">{triggerText}</span>
@@ -294,7 +208,7 @@ function ContainerAxisCell({
           <SelectContent
             align="start"
             alignItemWithTrigger={false}
-            className="w-auto min-w-60"
+            className="w-auto max-w-(--available-width) min-w-60"
           >
             {bp !== "base" ? (
               <>
@@ -308,9 +222,7 @@ function ContainerAxisCell({
             ) : null}
 
             <SelectGroup>
-              <SelectLabel>
-                Recommended for {contentMeta.shortLabel}
-              </SelectLabel>
+              <SelectLabel>Recommended</SelectLabel>
               {grouped.recommended.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
                   {item.label}
@@ -331,25 +243,10 @@ function ContainerAxisCell({
                 </SelectGroup>
               </>
             ) : null}
-
-            {grouped.switchesContent.length > 0 ? (
-              <>
-                <SelectSeparator />
-                <SelectGroup>
-                  <SelectLabel>Requires different Content</SelectLabel>
-                  {grouped.switchesContent.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.label} ·{" "}
-                      {BUILDER_CONTENT_BY_ID[item.canonicalContent].shortLabel}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </>
-            ) : null}
           </SelectContent>
         </Select>
 
-        {showSettings ? (
+        {content && containerHasSettings(container.id, content.id) ? (
           <ContainerSettingsPopover
             breakpoint={bp}
             container={container}
@@ -378,161 +275,9 @@ function ContainerAxisCell({
             type="button"
             variant="outline"
             size="icon-sm"
-            aria-label={`Clear Container override at ${bp} and inherit from ${lowerSourceBp}`}
-            title={`Clear Container override (inherit from ${lowerSourceBp})`}
-            className="shrink-0"
-            onClick={() => {
-              onClear(bp)
-            }}
-          >
-            <XIcon aria-hidden="true" />
-          </Button>
-        ) : null}
-      </ButtonGroup>
-    </div>
-  )
-}
-
-interface ContentAxisCellProps {
-  readonly bp: Breakpoint
-  readonly tier: ResolvedBuilderTier
-  readonly lowerTier: ResolvedBuilderTier | null
-  readonly effectiveBreadcrumbMaxItems: number
-  readonly onSelect: (bp: Breakpoint, nextValue: string | null) => void
-  readonly onPatch: (
-    bp: Breakpoint,
-    patch: Partial<BuilderContentAssignment>,
-  ) => void
-  readonly onResetDefaults: (bp: Breakpoint) => void
-  readonly onClear: (bp: Breakpoint) => void
-}
-
-function ContentAxisCell({
-  bp,
-  tier,
-  lowerTier,
-  effectiveBreadcrumbMaxItems,
-  onSelect,
-  onPatch,
-  onResetDefaults,
-  onClear,
-}: ContentAxisCellProps) {
-  const { value: content, isExplicit, sourceBreakpoint } = tier.content
-  const containerId = tier.container.value.id
-  const isHidden = containerId === "none"
-  const contentMeta = BUILDER_CONTENT_BY_ID[content.id]
-  const showSettings = contentHasSettings(content.id, containerId)
-  const canClear = isExplicit && bp !== "base"
-  const lowerSourceBp = lowerTier?.content.sourceBreakpoint ?? "base"
-  const lowerLabel =
-    lowerTier !== null
-      ? BUILDER_CONTENT_BY_ID[lowerTier.content.value.id].shortLabel
-      : contentMeta.shortLabel
-
-  const triggerText = contentMeta.shortLabel
-
-  const triggerAriaLabel = isHidden
-    ? `Content at ${bp}: Container is Hidden at this breakpoint (cascade resolves to ${contentMeta.label})`
-    : isExplicit
-      ? `Content at ${bp}: ${contentMeta.label}`
-      : `Content at ${bp}: inherited from ${sourceBreakpoint} (${contentMeta.label})`
-
-  const triggerTitle = isHidden
-    ? `Container is Hidden at this breakpoint (${contentMeta.label} preserved for higher breakpoints)`
-    : isExplicit
-      ? `${contentMeta.label} at ${bp}`
-      : `Inherited from ${sourceBreakpoint}: ${contentMeta.label}`
-
-  return (
-    <div
-      className={cn(
-        "min-w-0 **:data-popup-open:bg-accent **:data-popup-open:text-accent-foreground",
-        !isExplicit &&
-          "**:data-[inherited]:border-dashed **:data-[inherited]:bg-muted/20",
-      )}
-    >
-      <ButtonGroup aria-label={`Content controls at ${bp}`} className="w-full">
-        <Select
-          value={isExplicit ? content.id : INHERIT_VALUE}
-          onValueChange={(nextValue) => {
-            onSelect(bp, nextValue)
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            aria-label={triggerAriaLabel}
-            title={triggerTitle}
-            data-inherited={!isExplicit ? "" : undefined}
-            className="min-w-0 flex-1"
-          >
-            <SelectValue>
-              <span className="truncate">{triggerText}</span>
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent
-            align="start"
-            alignItemWithTrigger={false}
-            className="w-auto min-w-56"
-          >
-            {bp !== "base" ? (
-              <>
-                <SelectGroup>
-                  <SelectItem value={INHERIT_VALUE}>
-                    ↳ Inherit from {lowerSourceBp} ({lowerLabel})
-                  </SelectItem>
-                </SelectGroup>
-                <SelectSeparator />
-              </>
-            ) : null}
-
-            {CONTENT_GROUPS.map((group, idx) => (
-              <Fragment key={group.id}>
-                {idx > 0 ? <SelectSeparator /> : null}
-                <SelectGroup>
-                  <SelectLabel>{group.label}</SelectLabel>
-                  {group.items.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </Fragment>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {showSettings ? (
-          <ContentSettingsPopover
-            breakpoint={bp}
-            content={content}
-            containerId={containerId}
-            effectiveBreadcrumbMaxItems={effectiveBreadcrumbMaxItems}
-            isExplicit={isExplicit}
-            sourceBreakpoint={sourceBreakpoint}
-            onPatch={(patch) => {
-              onPatch(bp, patch)
-            }}
-            onResetDefaults={() => {
-              onResetDefaults(bp)
-            }}
-            onResetToInherit={
-              canClear
-                ? () => {
-                    onClear(bp)
-                  }
-                : undefined
-            }
-          />
-        ) : null}
-
-        {canClear ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label={`Clear Content override at ${bp} and inherit from ${lowerSourceBp}`}
-            title={`Clear Content override (inherit from ${lowerSourceBp})`}
-            className="shrink-0"
+            aria-label={`Clear surface override at ${bp} and inherit from ${lowerSourceBp}`}
+            title={`Clear surface override (inherit from ${lowerSourceBp})`}
+            className="min-h-10 shrink-0 lg:min-h-8"
             onClick={() => {
               onClear(bp)
             }}
@@ -561,10 +306,6 @@ export function AdaptiveBuilderPlayground({
   }))
   const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
-  const [pinnedBreakpoint, setPinnedBreakpoint] = useState<Breakpoint | null>(
-    null,
-  )
-  const editedBreakpoint = pinnedBreakpoint ?? liveBreakpoint
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
 
@@ -584,110 +325,67 @@ export function AdaptiveBuilderPlayground({
   const useStagedFlow = configUsesStagedValue(config)
   const hasSelection = configUsesSelection(config)
   const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
+
+  const grouped = getGroupedContainersForContent(config.content.id)
+  const contentLabel = studioContentLabel(config.content.id)
+  const settings = Object.values(cascade).find(
+    ({ effectivePair: pair }) =>
+      pair && contentHasSettings(pair.content.id, pair.container.id),
+  )?.effectivePair
   const navigationOverflow =
-    config.overflowWidth !== undefined &&
-    config.tiers.base.content.id === "nav-list"
+    config.overflowWidth !== undefined && config.content.id === "nav-list"
+  const isOriginal =
+    config.overflowWidth === preset.config.overflowWidth &&
+    config.surfaces === preset.config.surfaces &&
+    config.content === preset.config.content &&
+    config.includeOverlaySync === preset.config.includeOverlaySync
 
-  const handleContainerSelect = (bp: Breakpoint, nextValue: string | null) => {
-    if (nextValue === null) {
+  const handleContainerSelect = (bp: Breakpoint, value: string | null) => {
+    if (
+      value === null ||
+      (value !== INHERIT_VALUE && !isBuilderContainerId(value))
+    )
       return
-    }
-    let nextContainerId: BuilderContainerId | null
-    if (nextValue === INHERIT_VALUE) {
-      if (bp === "base") {
-        return
-      }
-      nextContainerId = null
-    } else if (isBuilderContainerId(nextValue)) {
-      nextContainerId = nextValue
-    } else {
-      return
-    }
-
-    const result = reconcileContainerEdit(config, bp, nextContainerId)
-    setConfig(result.config)
-    setReconcileNotice(
-      result.notice !== null
-        ? {
-            message: result.notice,
-            previousConfig: config,
-          }
-        : null,
+    setReconcileNotice(null)
+    setConfig((prev) =>
+      reconcileContainerEdit(prev, bp, value === INHERIT_VALUE ? null : value),
     )
   }
 
-  const handleContentSelect = (bp: Breakpoint, nextValue: string | null) => {
-    if (nextValue === null) {
-      return
-    }
-    let nextContentId: BuilderContentId | null
-    if (nextValue === INHERIT_VALUE) {
-      if (bp === "base") {
-        return
-      }
-      nextContentId = null
-    } else if (isBuilderContentId(nextValue)) {
-      nextContentId = nextValue
-    } else {
-      return
-    }
-
-    const result = reconcileContentEdit(config, bp, nextContentId)
-    setConfig(result.config)
+  const handleContentSelect = (value: string | null) => {
+    if (!value || !isStudioContentId(value)) return
+    const result = reconcileContentEdit(config, value)
     setReconcileNotice(
-      result.notice !== null
-        ? {
-            message: result.notice,
-            previousConfig: config,
-          }
-        : null,
+      result.notice ? { message: result.notice, previousConfig: config } : null,
     )
+    setConfig(result.config)
   }
 
   const handleContainerPatch = (
     bp: Breakpoint,
-    patch: Partial<BuilderContainerAssignment>,
+    patch?: Partial<BuilderContainerAssignment>,
   ) => {
     setReconcileNotice(null)
     setConfig((prev) => {
-      const resolved = resolveBuilderCascade(prev)[bp].container.value
-      return updateTierContainer(prev, bp, { ...resolved, ...patch })
-    })
-  }
-
-  const handleContainerResetDefaults = (bp: Breakpoint) => {
-    setReconcileNotice(null)
-    setConfig((prev) => {
-      const tier = resolveBuilderCascade(prev)[bp]
-      return updateTierContainer(
-        prev,
-        bp,
-        createDefaultContainer(tier.container.value.id, tier.content.value.id),
-      )
+      const pair = resolveBuilderCascade(prev)[bp].effectivePair
+      if (!pair) return prev
+      const surface = patch
+        ? { ...pair.container, ...patch }
+        : createDefaultContainer(pair.container.id, pair.content.id)
+      return { ...prev, surfaces: { ...prev.surfaces, [bp]: surface } }
     })
   }
 
   const handleContentPatch = (
-    bp: Breakpoint,
-    patch: Partial<BuilderContentAssignment>,
+    patch?: Partial<Omit<BuilderContentAssignment, "id">>,
   ) => {
     setReconcileNotice(null)
-    setConfig((prev) => {
-      const resolved = resolveBuilderCascade(prev)[bp].content.value
-      return updateTierContent(prev, bp, { ...resolved, ...patch })
-    })
-  }
-
-  const handleContentResetDefaults = (bp: Breakpoint) => {
-    setReconcileNotice(null)
-    setConfig((prev) => {
-      const tier = resolveBuilderCascade(prev)[bp]
-      return updateTierContent(
-        prev,
-        bp,
-        createDefaultContent(tier.content.value.id, bp),
-      )
-    })
+    setConfig((prev) => ({
+      ...prev,
+      content: patch
+        ? { ...prev.content, ...patch }
+        : createStudioContent(prev.content.id),
+    }))
   }
 
   const handleOverlaySyncChange = (checked: boolean) => {
@@ -704,7 +402,6 @@ export function AdaptiveBuilderPlayground({
       ...next.config,
       sessionNonce: (prev.sessionNonce ?? 0) + 1,
     }))
-    setPinnedBreakpoint(null)
     setPreset(next)
     setShowFallback(false)
     setReconcileNotice(null)
@@ -718,98 +415,10 @@ export function AdaptiveBuilderPlayground({
     setReconcileNotice(null)
   }
 
-  const renderTier = (bp: Breakpoint) => {
-    const index = BUILDER_BREAKPOINTS.indexOf(bp)
-    const tier = cascade[bp]
-    const lowerTier =
-      index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
-    if (config.overflowWidth !== undefined) {
-      const current = config.tiers[bp].container?.id ?? INHERIT_VALUE
-      const inherit =
-        lowerTier?.container.value.id === "drawer" ? "Drawer" : "Dropdown Menu"
-      const options = {
-        ...(bp === "base" ? {} : { [INHERIT_VALUE]: `Inherit · ${inherit}` }),
-        "dropdown-menu": "Dropdown Menu",
-        drawer: "Drawer",
-      }
-      return (
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Overflow Surface</span>
-          <Select
-            value={current}
-            items={options}
-            onValueChange={(id) => {
-              if (id === "drawer" || id === "dropdown-menu")
-                setConfig((prev) => updateTierContainer(prev, bp, { id }))
-              else if (id === INHERIT_VALUE)
-                setConfig((prev) => updateTierContainer(prev, bp, null))
-            }}
-          >
-            <SelectTrigger
-              aria-label={`Overflow Surface at ${bp}`}
-              className="w-full"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              <SelectGroup>
-                {Object.entries(options).map(([id, label]) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      )
-    }
-    return (
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <AxisLabel label="Container" axis={tier.container} />
-          <ContainerAxisCell
-            bp={bp}
-            tier={tier}
-            lowerTier={lowerTier}
-            includeOverlaySync={config.includeOverlaySync}
-            onSelect={handleContainerSelect}
-            onPatch={handleContainerPatch}
-            onResetDefaults={handleContainerResetDefaults}
-            onClear={(targetBp) =>
-              handleContainerSelect(targetBp, INHERIT_VALUE)
-            }
-          />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <AxisLabel label="Content" axis={tier.content} />
-          {tier.effectivePair === null && (
-            <p className="text-xs text-foreground/75">
-              Hidden here. Wider Breakpoints can still inherit this Content.
-            </p>
-          )}
-          <ContentAxisCell
-            bp={bp}
-            tier={tier}
-            lowerTier={lowerTier}
-            effectiveBreadcrumbMaxItems={getEffectiveBreadcrumbMaxItems(
-              config,
-              bp,
-            )}
-            onSelect={handleContentSelect}
-            onPatch={handleContentPatch}
-            onResetDefaults={handleContentResetDefaults}
-            onClear={(targetBp) => handleContentSelect(targetBp, INHERIT_VALUE)}
-          />
-        </div>
-      </div>
-    )
-  }
-
   const inlineInspector = useBreakpointValue({ base: false, lg: true })
   const notice =
     reconcileNotice !== null ? (
-      <Alert data-testid="adaptive-builder-reconcile-banner" className="mb-2">
+      <Alert data-testid="adaptive-builder-reconcile-banner" className="block">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 flex-1 text-xs">
             {reconcileNotice.message}
@@ -838,80 +447,203 @@ export function AdaptiveBuilderPlayground({
         </div>
       </Alert>
     ) : null
-  const inspector = (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        {" "}
-        <Select
-          value={pinnedBreakpoint ?? "preview"}
-          onValueChange={(id) => {
-            if (id === "preview") setPinnedBreakpoint(null)
-            else {
-              const bp = BUILDER_BREAKPOINTS.find((value) => value === id)
-              if (bp) setPinnedBreakpoint(bp)
-            }
-          }}
-        >
-          <SelectTrigger
-            aria-label={`Edit Breakpoint, ${pinnedBreakpoint ?? "follow preview"}`}
-            className="w-full"
-          >
-            <SelectValue>
-              {pinnedBreakpoint
-                ? `${editedBreakpoint} · ${BREAKPOINT_MIN_WIDTH_PX[editedBreakpoint]} px and up`
-                : "Follow preview"}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            <SelectGroup>
-              <SelectItem value="preview">Follow preview</SelectItem>
-              {BUILDER_BREAKPOINTS.map((bp) => (
-                <SelectItem key={bp} value={bp}>
-                  {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]} px and up
-                </SelectItem>
+  const composition = (
+    <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-2">
+        <h2 className="text-sm font-medium">Content</h2>
+        <ButtonGroup aria-label="Content controls" className="w-full">
+          <Select value={config.content.id} onValueChange={handleContentSelect}>
+            <SelectTrigger
+              aria-label={`Content, ${contentLabel}`}
+              className="min-h-10 min-w-0 flex-1 lg:min-h-8"
+            >
+              <SelectValue>
+                <span className="truncate">{contentLabel}</span>
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              alignItemWithTrigger={false}
+              className="w-auto max-w-(--available-width) min-w-(--anchor-width)"
+            >
+              {CONTENT_GROUPS.map((group, index) => (
+                <Fragment key={group.id}>
+                  {index > 0 && <SelectSeparator />}
+                  <SelectGroup>
+                    <SelectLabel>{group.label}</SelectLabel>
+                    {group.items.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </Fragment>
               ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        {editedBreakpoint !== liveBreakpoint && (
-          <p className="text-sm text-foreground/75">
-            Previewing {liveBreakpoint}
-          </p>
-        )}
+              <SelectSeparator />
+              <SelectGroup>
+                <SelectLabel>Adaptive layouts</SelectLabel>
+                {LAYOUT_IDS.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {studioContentLabel(id)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {settings && (
+            <ContentSettingsPopover
+              content={settings.content}
+              onPatch={handleContentPatch}
+              onResetDefaults={() => handleContentPatch()}
+            />
+          )}
+        </ButtonGroup>
       </div>
-      {config.overflowWidth !== undefined && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="studio-list-width" className="justify-between">
-            List width{" "}
-            <span className="tabular-nums">{config.overflowWidth} px</span>
-          </Label>
-          <input
-            type="range"
-            id="studio-list-width"
-            aria-label="List width"
-            className="h-6 w-full cursor-pointer accent-primary"
-            min={minListWidth(config.tiers.base.content.id)}
-            max={maxListWidth}
-            value={config.overflowWidth}
-            onChange={(event) => {
-              const overflowWidth = event.currentTarget.valueAsNumber
-              setConfig((prev) => ({ ...prev, overflowWidth }))
-            }}
-          />
-          <p className="text-sm text-foreground/75">
-            Limit the row width at every Breakpoint. Use the preview toolbar to
-            resize the viewport.
-          </p>
-        </div>
-      )}
-      {renderTier(editedBreakpoint)}
       {notice}
-      {config.overflowWidth !== undefined && (
-        <p className="text-sm text-foreground/75">
-          {hasOverlay
-            ? "Choose Dropdown Menu at base and inherit it everywhere for a standalone install."
-            : "Standalone dropdown. Choose Drawer at any Breakpoint to include the adaptive panel."}
+      {/* Reset the Select item lists when a content change removes an option.
+          Otherwise a previously opened Select can restore its initial value. */}
+      <div key={config.content.id} className="flex min-w-0 flex-col gap-2">
+        <h2 className="text-sm font-medium">Surface by breakpoint</h2>
+        {BUILDER_BREAKPOINTS.map((bp, index) => {
+          const active = bp === liveBreakpoint
+          return (
+            <div
+              key={bp}
+              aria-current={active ? "true" : undefined}
+              className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className={cn(
+                    "font-mono text-xs font-medium",
+                    active &&
+                      "-mx-1 rounded bg-primary px-1 py-0.5 text-primary-foreground",
+                  )}
+                >
+                  {bp}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {BREAKPOINT_MIN_WIDTH_PX[bp]} px
+                </span>
+              </div>
+              <SurfaceControl
+                bp={bp}
+                grouped={grouped}
+                tier={cascade[bp]}
+                lowerTier={
+                  index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
+                }
+                includeOverlaySync={config.includeOverlaySync}
+                onSelect={handleContainerSelect}
+                onPatch={handleContainerPatch}
+                onResetDefaults={handleContainerPatch}
+                onClear={(target) =>
+                  handleContainerSelect(target, INHERIT_VALUE)
+                }
+              />
+            </div>
+          )
+        })}
+        <p className="text-xs text-muted-foreground">
+          Dashed fields inherit the surface above.
         </p>
+      </div>
+    </div>
+  )
+  const inspector = (
+    <div className="flex min-w-0 flex-col gap-5">
+      {config.overflowWidth === undefined ? (
+        composition
+      ) : (
+        <>
+          {" "}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="studio-list-width" className="justify-between">
+              List width{" "}
+              <span className="tabular-nums">{config.overflowWidth} px</span>
+            </Label>
+            <input
+              type="range"
+              id="studio-list-width"
+              aria-label="List width"
+              className="h-6 w-full cursor-pointer accent-primary"
+              min={minListWidth(config.content.id)}
+              max={maxListWidth}
+              value={config.overflowWidth}
+              onChange={(event) => {
+                const overflowWidth = event.currentTarget.valueAsNumber
+                setConfig((prev) => ({ ...prev, overflowWidth }))
+              }}
+            />
+            <p className="text-sm text-foreground/75">
+              Limit the row width at every Breakpoint. Use the preview toolbar
+              to resize the viewport.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-medium">Overflow Surface</h2>
+            {BUILDER_BREAKPOINTS.map((bp, index) => {
+              const lowerTier =
+                index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
+              const current = config.surfaces[bp]?.id ?? INHERIT_VALUE
+              const inherit =
+                lowerTier?.container.value.id === "drawer"
+                  ? "Drawer"
+                  : "Dropdown Menu"
+              const options = {
+                ...(bp === "base"
+                  ? {}
+                  : { [INHERIT_VALUE]: `Inherit · ${inherit}` }),
+                "dropdown-menu": "Dropdown Menu",
+                drawer: "Drawer",
+              }
+              return (
+                <div
+                  key={bp}
+                  className="grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2"
+                >
+                  <span className="text-sm font-medium">{bp}</span>
+                  <Select
+                    value={current}
+                    items={options}
+                    onValueChange={(id) => {
+                      if (!id) return
+                      setConfig((prev) => {
+                        const surfaces = { ...prev.surfaces }
+                        if (id === "drawer" || id === "dropdown-menu")
+                          surfaces[bp] = { id }
+                        else if (id === INHERIT_VALUE && bp !== "base")
+                          delete surfaces[bp]
+                        return { ...prev, surfaces }
+                      })
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={`Overflow Surface at ${bp}`}
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {Object.entries(options).map(([id, label]) => (
+                          <SelectItem key={id} value={id}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )
+            })}
+          </div>{" "}
+          <p className="text-sm text-foreground/75">
+            {hasOverlay
+              ? "Choose Dropdown Menu at base and inherit it everywhere for a standalone install."
+              : "Standalone dropdown. Choose Drawer at any Breakpoint to include the adaptive panel."}
+          </p>
+        </>
       )}
       {config.overflowWidth === undefined && hasOverlay && (
         <div className="flex flex-col gap-2">
@@ -1006,7 +738,9 @@ export function AdaptiveBuilderPlayground({
               </DialogTrigger>
               <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
-                  <DialogTitle>{preset.label}</DialogTitle>
+                  <DialogTitle>
+                    {isOriginal ? preset.label : contentLabel}
+                  </DialogTitle>
                   <DialogDescription>
                     Install the dependencies, then paste the editable TSX into a
                     local file.
@@ -1066,7 +800,8 @@ export function AdaptiveBuilderPlayground({
               aria-label={`Starting recipe, ${preset.label}`}
               className="w-full min-w-0 lg:w-auto lg:max-w-full"
             >
-              <SelectValue>
+              <span className="text-muted-foreground">Recipe</span>
+              <SelectValue className="min-w-0">
                 <span className="truncate">{preset.label}</span>
               </SelectValue>
             </SelectTrigger>
@@ -1075,12 +810,10 @@ export function AdaptiveBuilderPlayground({
               alignItemWithTrigger={false}
               className="w-auto max-w-(--available-width) min-w-(--anchor-width)"
             >
-              {ADAPTIVE_BUILDER_PRESET_CATEGORIES.map((group) => (
-                <SelectGroup key={group.id}>
-                  <SelectLabel>{group.label}</SelectLabel>
-                  {ADAPTIVE_BUILDER_PRESETS.filter(
-                    (item) => item.category === group.id,
-                  ).map((item) => (
+              {RECIPE_GROUPS.map(({ surface, entries }) => (
+                <SelectGroup key={surface}>
+                  <SelectLabel>{surface}</SelectLabel>
+                  {entries.map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.label}
                     </SelectItem>
@@ -1092,28 +825,29 @@ export function AdaptiveBuilderPlayground({
           {!inlineInspector && (
             <Drawer showSwipeHandle>
               <DrawerTrigger render={<Button variant="outline" />}>
-                Edit {editedBreakpoint}
+                Edit composition
               </DrawerTrigger>
               <DrawerContent className="max-h-[92dvh]">
-                <div className="flex items-center justify-between gap-3 p-4 pt-2">
-                  <DrawerTitle>Editing {editedBreakpoint}</DrawerTitle>
-                  <DrawerClose render={<Button size="sm" />}>Done</DrawerClose>
-                </div>
-                <div className="overflow-y-auto overscroll-contain px-4 pb-6">
+                <DrawerHeader className="mb-3">
+                  <DrawerTitle>Edit composition</DrawerTitle>
+                </DrawerHeader>
+                <div className="mb-3 min-h-0 overflow-y-auto overscroll-contain px-4 pb-1">
                   {inspector}
                 </div>
+                <DrawerFooter>
+                  <DrawerClose render={<Button className="min-h-10" />}>
+                    Done
+                  </DrawerClose>
+                </DrawerFooter>
               </DrawerContent>
             </Drawer>
           )}
           <p className="col-span-full max-w-prose text-sm text-foreground/75">
-            {config.overflowWidth === preset.config.overflowWidth &&
-            config.tiers === preset.config.tiers &&
-            config.includeOverlaySync === preset.config.includeOverlaySync
+            {isOriginal
               ? preset.summary
               : "Custom settings. Reset restores this starting recipe."}
           </p>
         </div>
-        {!inlineInspector && notice}
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
           <section aria-label="Live adaptive preview" className="min-w-0">
             {renderPreview ? (
@@ -1135,39 +869,10 @@ export function AdaptiveBuilderPlayground({
               aria-label="Inspector"
               className="flex min-w-0 flex-col gap-3"
             >
-              <h2 className="text-base font-semibold">
-                Editing {editedBreakpoint}
-              </h2>
               {inspector}
             </section>
           )}
         </div>
-        <details className="border-t pt-4">
-          <summary className="cursor-pointer text-sm font-medium">
-            Compare all Breakpoints
-          </summary>
-          <p className="py-2 text-sm text-foreground/75">
-            {config.overflowWidth !== undefined
-              ? "Each Surface applies until the next override."
-              : `${BUILDER_CONTAINER_CATALOG.length} containers · ${BUILDER_CONTENT_CATALOG.length} contents`}
-          </p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {BUILDER_BREAKPOINTS.map((bp) => (
-              <section
-                key={bp}
-                aria-label={`Compare ${bp}`}
-                aria-current={bp === liveBreakpoint ? "true" : undefined}
-                className="flex min-w-0 flex-col gap-2 border-t pt-3"
-              >
-                <h3 className="text-sm font-semibold">
-                  {bp} · {BREAKPOINT_MIN_WIDTH_PX[bp]}{" "}
-                  {bp === liveBreakpoint && "(preview)"}
-                </h3>
-                {renderTier(bp)}
-              </section>
-            ))}
-          </div>
-        </details>
       </div>
     </Wrapper>
   )

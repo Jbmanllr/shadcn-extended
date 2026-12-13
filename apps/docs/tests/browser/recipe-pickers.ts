@@ -4,6 +4,49 @@ import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
 
 export function schedulingRecipes(getBrowser: () => Browser) {
   describe("Scheduling recipes", () => {
+    it("edits opening-time directly in the Drawer with hour and minute columns", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 375, height: 640 },
+        hasTouch: true,
+      })
+      try {
+        const { page } = session
+        page.setDefaultTimeout(4500)
+        await page.goto(getE2eBaseUrl() + "/preview/opening-time", {
+          waitUntil: "networkidle",
+        })
+        const trigger = page.getByRole("button", { name: "Set opening time" })
+        const drawer = page.getByRole("dialog", { name: "Set opening time" })
+        const input = drawer.getByRole("textbox", { name: "Opening time" })
+        const hour = drawer.getByRole("listbox", { name: "Hour" })
+        const minute = drawer.getByRole("listbox", { name: "Minute" })
+        const submitted = () =>
+          page
+            .locator("form")
+            .evaluate((form) =>
+              new FormData(form as HTMLFormElement).get("opens"),
+            )
+
+        await trigger.tap()
+        await hour.getByRole("option", { name: "10", exact: true }).tap()
+        await minute.getByRole("option", { name: "03", exact: true }).tap()
+        expect(await page.getByRole("dialog").count()).toBe(1)
+        expect(await input.inputValue()).toBe("10:03")
+        expect(await submitted()).toBe("09:00")
+        await drawer.getByRole("button", { name: "Cancel" }).tap()
+        await drawer.waitFor({ state: "hidden" })
+        await trigger.tap()
+        expect(await input.inputValue()).toBe("09:00")
+        await minute.getByRole("option", { name: "07", exact: true }).tap()
+        await drawer.getByRole("button", { name: "Apply" }).tap()
+        await drawer.waitFor({ state: "hidden" })
+        expect(await submitted()).toBe("09:07")
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+
     it.each([390, 980])(
       "explains rejected meeting times at %i px",
       async (width) => {

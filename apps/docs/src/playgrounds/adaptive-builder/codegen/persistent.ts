@@ -1,8 +1,9 @@
+import { formatBranchProp } from "./format"
 import {
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
-} from "./adaptive-builder-model"
+} from "../adaptive-builder-model"
 
 export interface PersistentHostCodegenDeps {
   readonly addHelper: (
@@ -14,10 +15,7 @@ export interface PersistentHostCodegenDeps {
     prefix: string,
     suffixes: string,
   ) => void
-  readonly formatBranchProp: (
-    breakpoint: ResolvedBuilderTier["breakpoint"],
-    lines: readonly string[],
-  ) => string
+  readonly popupProps: (pair: EffectiveBuilderPair) => string
   readonly renderOverlayShell: (
     pair: EffectiveBuilderPair,
     overrides: {
@@ -74,7 +72,7 @@ export function renderPersistentHostReturnLines(
   ): string[] => {
     const props: string[] = ["      overlay={overlay}"]
     for (const tier of transitionTiers) {
-      props.push(deps.formatBranchProp(tier.breakpoint, renderTier(tier)))
+      props.push(formatBranchProp(tier.breakpoint, renderTier(tier)))
     }
     return formatAdaptiveBlock(props, baseIndent)
   }
@@ -208,7 +206,7 @@ export function renderPersistentHostReturnLines(
     if (pair === null || !pair.usesNativePopup) return ["null"]
     const tierBinding = deps.resolveSelectBinding(pair)
     return [
-      `<SelectContent alignItemWithTrigger={false} {...overlay.content} side="${pair.container.edge ?? "bottom"}" align="${pair.container.align ?? "start"}">`,
+      `<SelectContent alignItemWithTrigger={false} {...overlay.content}${deps.popupProps(pair)}>`,
       "  <SelectGroup>",
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       "  </SelectGroup>",

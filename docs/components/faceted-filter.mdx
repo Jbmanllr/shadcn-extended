@@ -94,6 +94,8 @@ export function InlineStatusFilter() {
 
 ### Responsive composition with `<Adaptive>`, `useStagedValue`, & `<Drilldown>`
 
+Inside a Drawer or Sheet, the search field and choices are 44 px tall. The surface supplies the outer frame. Give the panel a flexible body so the list can scroll while Clear and the surface actions stay in reach.
+
 A filter opened in a Drawer keeps **Apply** and **Cancel** when it moves to a Popover. Opening in the Popover applies each edit immediately, even after moving to the Drawer. Declare the breakpoint once and reuse the same list and [Staged Draft](/docs/guides/hooks#use-staged-value) in both hosts.
 
 ```tsx
@@ -180,7 +182,7 @@ export function ResponsiveStatusFilter() {
         <DrawerHeader>
           <DrawerTitle>Status</DrawerTitle>
         </DrawerHeader>
-        <div className="px-4">{body}</div>
+        <div className="flex min-h-0 flex-col px-4">{body}</div>
         {deferred && <DrawerFooter>{actions}</DrawerFooter>}
       </DrawerContent>
     </Drawer>

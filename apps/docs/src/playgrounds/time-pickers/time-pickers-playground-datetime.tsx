@@ -46,7 +46,11 @@ import {
   type DstDisambiguation,
   type WallDateParts,
 } from "@systheme/time/dst"
-import { formatDisplayTime, type TimeValue } from "@systheme/time/format"
+import {
+  formatDisplayTime,
+  type TimeHourCycle,
+  type TimeValue,
+} from "@systheme/time/format"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 
@@ -235,6 +239,27 @@ function formatGapWindow(startSecond: number, endSecond: number): string {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`
   }
   return `${fmt(startSecond)}–${fmt(endSecond)}`
+}
+
+// Use identical date and time separators during prerender and hydration.
+export function formatDateTimeSummary(
+  value: Date | undefined,
+  timeZone: string,
+  hourCycle: TimeHourCycle,
+  locale: string | undefined,
+): string {
+  if (value === undefined) {
+    return "empty"
+  }
+  const parts = getWallDateTimeParts(value, timeZone)
+  if (parts === undefined) {
+    return Date.prototype.toISOString.call(value)
+  }
+  const timeText = formatDisplayTime(
+    `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`,
+    { granularity: "minute", hourCycle, locale },
+  )
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")} ${timeText}`
 }
 
 export interface DateTimeDstInspectorProps {
@@ -706,6 +731,14 @@ export function DateTimeWorkbenchSection() {
                           value={value}
                           onValueChange={setValue}
                           name={isFieldModeActive ? undefined : "scheduledAt"}
+                          format={(instant) =>
+                            formatDateTimeSummary(
+                              instant,
+                              timeZone,
+                              12,
+                              "en-US",
+                            )
+                          }
                           formValueFormat={formValueFormat}
                           defaultTime={defaultTime}
                           dismissPolicy={dismissPolicy}

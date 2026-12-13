@@ -528,7 +528,7 @@ function TimeSlotButtonView({
       data-next-day={isNextDay ? "" : undefined}
       data-selection-commit-discard-input={disabled ? undefined : "pointer"}
       className={cn(
-        "tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
+        "min-h-(--picker-target) tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
         isRangeMiddle &&
           "border-primary/25 bg-primary/15 text-foreground hover:bg-primary/20",
         className,
@@ -1337,7 +1337,8 @@ export function TimePickerSlotsBase({
         onScroll={!isAdapted ? handleSlotsOverflowScroll : undefined}
         onKeyDown={handleKeyDown}
         className={cn(
-          "grid grid-cols-1 gap-1.5 px-3 py-2 tabular-nums",
+          "grid flex-[var(--picker-grid-flex,0_1_auto)] grid-cols-(--picker-grid,repeat(var(--picker-columns,1),minmax(0,1fr))) content-start gap-(--picker-gap,--spacing(1.5)) px-(--picker-inset,--spacing(3)) py-2 tabular-nums",
+          "@min-[0rem]/picker:[--picker-columns:2] @min-[16rem]/picker:[--picker-columns:3] @min-[21.5rem]/picker:[--picker-columns:4]",
           !isAdapted &&
             container === "overlay" && [
               "max-h-60 overflow-y-auto overscroll-contain px-3 [--time-picker-fade-size:1.75rem]",
