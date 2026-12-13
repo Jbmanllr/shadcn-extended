@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "playwright"
+import { chromium, type Browser, type Page, type Route } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
@@ -123,6 +123,57 @@ describe("Live react-router dev regression suite", () => {
       await waitForPreviewReady(page.locator('[data-demo="navbar-demo"]'))
       expect(documents).toEqual([`${baseUrl}/`])
       session.assertZeroErrors("Cold navigation")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("fetches route data alongside MDX and signals a slow page change", async () => {
+    const session = await createMonitoredPage(browser)
+    const { page } = session
+    let hold!: (route: Route) => void
+    const mdx = new Promise<Route>((resolve) => {
+      hold = resolve
+    })
+    try {
+      await page.goto(`${baseUrl}/components`, { waitUntil: "networkidle" })
+      await page.clock.install()
+      await page.clock.pauseAt(new Date(Date.now() + 1000))
+      // Allow the eager frontmatter imports so the route can start loading.
+      await page.route(
+        (url) =>
+          url.pathname.endsWith("/components/navbar.mdx") &&
+          !url.searchParams.has("only"),
+        hold,
+      )
+      const [route, response] = await Promise.all([
+        mdx,
+        page.waitForResponse(
+          (res) =>
+            new URL(res.url()).pathname === "/docs/components/navbar.data",
+          { timeout: 10_000 },
+        ),
+        page
+          .locator(
+            '[data-component-card="navbar"] a[href="/docs/components/navbar"]',
+          )
+          .click(),
+      ])
+      expect(response.ok()).toBe(true)
+      expect(new URL(page.url()).pathname).toBe("/components")
+      const status = page
+        .getByRole("status")
+        .filter({ hasText: "Loading page" })
+      await page.clock.runFor(100)
+      expect(await status.count()).toBe(0)
+      await page.clock.runFor(250)
+      await status.waitFor({ timeout: 2000 })
+      await page.clock.resume()
+      await route.continue()
+      await page.waitForURL("**/docs/components/navbar")
+      await waitForPreviewReady(page.locator('[data-demo="navbar-demo"]'))
+      expect(await status.count()).toBe(0)
+      session.assertZeroErrors("Documentation loading")
     } finally {
       await session.close()
     }
