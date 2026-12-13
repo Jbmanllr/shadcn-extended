@@ -8,9 +8,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                            | Decision and evidence needed                                                                     |
-| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| 2        | Picker trigger subscriptions and leaf state repeat snapshot stores | Preserve notification order, owner identity, trigger handovers, SSR and installation boundaries. |
+| Priority | Finding                                                                            | Decision and evidence needed                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 2        | Drawer edge validation and swipe direction repeat in Core, UI, examples and Studio | Use the existing runtime leaf. Check generated source, all four edges, public exports, isolation and direct installation dependencies. |
 
 ## Deliberate differences and open decisions
 
@@ -88,3 +88,9 @@ Compared 312 Markdown and source-attribute results over full, catalog-only, sour
 Consolidated the two Vite handlers' URL and method filtering and error delivery. The renderers still own routing, caching, HEAD and status semantics. An end-to-end router abstraction would tie unrelated Markdown and SEO responses together. A test first reproduced a rejected sitemap request that never reached Vite's error handler. It now reaches `next(error)`. Three suites use a single HTTP fixture.
 
 Passed 42 tests and the docs type check. Both reviews found the fixture's default 200 could hide a missing index or a full-text request returning the index. Added body and HEAD assertions and compared the full text and individual Markdown responses byte for byte with their emitted files. The 27 tests in the two edited suites and docs type check passed.
+
+### Picker trigger ownership and accessible labels
+
+All three time picker families now use one internal store for per-root scalar state, one resolver for Trigger and Panel attributes and one Panel subscription. Paired range validity, element maps and focus ordering remain family responsibilities. The shell's count-based slot registry cannot express trigger ID replacement. Time and Time Range keep fixed recipients during a notification. Date Time keeps its live listener set. Subscriptions are unnecessary when the Panel has its own label. The public component and hook contracts are unchanged.
+
+The baseline passed 48 tests, including a new three-family handover test. Passed 100 cases, the root type check, registry sync and checks, and 10 focused Chromium journeys covering focus, axe, hydration, validity and Now. Independent review identified missing labels in the fixture and a nullish label regression for untyped range users. Reproduced the latter with a JavaScript-style fixture in all three families. All three now treat null as omitted. Matching visible text and real ID targets make the typed fixture unambiguous. Reused the existing no-op subscription and cleanup primitives in both time pickers. After review, the same 100 cases, focused lint, root type checking, registry checks and six relevant browser journeys passed. Existing fake DOM button warnings were present before the migration.

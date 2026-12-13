@@ -320,9 +320,7 @@ export interface TimePickerActionsContextValue {
   readonly getOverlayDraftText?: ((key: string) => string | null) | undefined
   readonly setOverlayDraftText?:
     ((key: string, text: string | null) => void) | undefined
-  readonly subscribeTriggerPresence?:
-    ((listener: () => void) => () => void) | undefined
-  readonly getTriggerPresenceSnapshot?: (() => boolean) | undefined
+  readonly hasTriggerStore?: TimePickerStore<boolean> | undefined
 }
 
 export interface TimePickerCommittedContextValue {
@@ -520,31 +518,42 @@ function isTimeEmpty(value: TimeValue): boolean {
   return value === null || value === ""
 }
 
-interface TriggerPresenceStore {
+export interface TimePickerStore<T> {
   readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => boolean
-  readonly setPresent: (nextPresent: boolean) => void
+  readonly getSnapshot: () => T
+  readonly getServerSnapshot: () => T
 }
 
-function createTriggerPresenceStore(): TriggerPresenceStore {
-  let present = false
-  const listeners = new Set<() => void>()
-  return {
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot: () => present,
-    setPresent(nextPresent: boolean) {
-      if (present === nextPresent) return
-      present = nextPresent
-      for (const listener of [...listeners]) {
-        listener()
-      }
-    },
-  }
+/** Root-owned scalar state. Only the parts reading a snapshot subscribe to it. */
+export function useTimePickerStore<T>(
+  initial: T,
+  delivery: "snapshot" | "live",
+): TimePickerStore<T> & { readonly set: (next: T) => void } {
+  const [store] = useState(() => {
+    let current = initial
+    const listeners = new Set<() => void>()
+    return {
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      getSnapshot: () => current,
+      getServerSnapshot: () => initial,
+      set(next: T) {
+        if (current === next) return
+        current = next
+        // A snapshot fixes the recipients even when a listener unsubscribes another.
+        for (const listener of delivery === "snapshot"
+          ? [...listeners]
+          : listeners) {
+          listener()
+        }
+      },
+    }
+  })
+  return store
 }
 
 export function useStabilizedFlatRecord<T extends object>(
@@ -892,7 +901,7 @@ function TimePickerBaseInner({
   })
   const focusTargetRef = useRef<HTMLElement | null>(null)
   const mountedTriggersRef = useRef<Set<HTMLElement>>(new Set())
-  const [triggerPresenceStore] = useState(createTriggerPresenceStore)
+  const hasTriggerStore = useTimePickerStore(false, "snapshot")
   const refreshFormTargetRef = useRef<() => void>(NOOP)
 
   const syncResolvedFocusTarget = useCallback(() => {
@@ -913,13 +922,13 @@ function TimePickerBaseInner({
       focusTargetsRef.current[role] = element
       if (role === "trigger") {
         mountedTriggersRef.current.add(element)
-        triggerPresenceStore.setPresent(true)
+        hasTriggerStore.set(true)
       }
       syncResolvedFocusTarget()
       return () => {
         if (role === "trigger") {
           mountedTriggersRef.current.delete(element)
-          triggerPresenceStore.setPresent(mountedTriggersRef.current.size > 0)
+          hasTriggerStore.set(mountedTriggersRef.current.size > 0)
         }
         if (focusTargetsRef.current[role] === element) {
           focusTargetsRef.current[role] =
@@ -930,7 +939,7 @@ function TimePickerBaseInner({
         }
       }
     },
-    [syncResolvedFocusTarget, triggerPresenceStore],
+    [syncResolvedFocusTarget, hasTriggerStore],
   )
 
   const getOverlayDraftText = useCallback(
@@ -1288,8 +1297,7 @@ function TimePickerBaseInner({
       syncProxyDomValue,
       getOverlayDraftText,
       setOverlayDraftText,
-      subscribeTriggerPresence: triggerPresenceStore.subscribe,
-      getTriggerPresenceSnapshot: triggerPresenceStore.getSnapshot,
+      hasTriggerStore,
     }),
     [
       cancel,
@@ -1316,7 +1324,7 @@ function TimePickerBaseInner({
       shell.actions.registerPendingInput,
       shell.actions.requestClose,
       syncProxyDomValue,
-      triggerPresenceStore,
+      hasTriggerStore,
     ],
   )
 

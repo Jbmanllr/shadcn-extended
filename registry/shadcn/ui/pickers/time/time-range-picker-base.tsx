@@ -74,6 +74,8 @@ import {
   TimePickerListBase,
   TimePickerSlotBase,
   TimePickerSlotsBase,
+  resolveTimePickerAria,
+  useTimePickerPanelProps,
   readCurrentWallTimeParts,
   type TimePickerActionsContextValue,
   type TimePickerColumnBaseProps,
@@ -89,7 +91,6 @@ import {
   type TimeSlotRangeDecoration,
 } from "@/components/ui/time-picker-base"
 import {
-  NOOP,
   TimeRangeTabPanelBoundContext,
   TimeRangeTabsContext,
   useTimeRangeActions,
@@ -104,7 +105,12 @@ import {
   type TimeRangeTabsContextValue,
 } from "@/components/ui/time-range-picker-base-core"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { normalizeSurfaceKind, warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  NOOP,
+  normalizeSurfaceKind,
+  subscribeNoop,
+  warnDevOnce,
+} from "@/lib/runtime-primitives"
 import {
   parseTimeValue,
   type TimeParts,
@@ -166,8 +172,6 @@ const NON_INPUT_FOCUSABLE_SELECTOR = [
   `button:not([tabindex="-1"])${FOCUSABLE_EXCLUSION_GUARD}`,
 ].join(", ")
 
-const NOOP_SUBSCRIBE = () => NOOP
-const RETURN_FALSE = () => false
 const RETURN_NULL = () => null
 
 /** Shared trigger props supporting optional split `"from"` / `"to"` bound triggers. */
@@ -180,9 +184,6 @@ export function TimeRangePickerTriggerBase({
   id: idProp,
   bound,
   "aria-invalid": ariaInvalidProp,
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
   ref,
   ...props
 }: TimeRangePickerTriggerBaseProps) {
@@ -206,10 +207,6 @@ export function TimeRangePickerTriggerBase({
   )
   const mergedRef = useMergedRefs(registerRef, ref)
 
-  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
-
   return (
     <PickerTriggerButton
       skipFocusRegistration
@@ -222,16 +219,7 @@ export function TimeRangePickerTriggerBase({
         ariaInvalidProp ??
         (config.ariaInvalid || committed.partialBlurError ? true : undefined)
       }
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
-      {...props}
+      {...resolveTimePickerAria(props, config)}
     />
   )
 }
@@ -429,9 +417,6 @@ export type TimeRangePickerPanelBaseProps = Omit<
 >
 
 export function TimeRangePickerPanelBase({
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
@@ -440,15 +425,11 @@ export function TimeRangePickerPanelBase({
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
   useIsomorphicLayoutEffect(() => actions.registerOverlayBody(), [actions])
-  const hasTrigger = useSyncExternalStore(
-    actions.subscribeTriggerPresence,
-    actions.getTriggerPresenceSnapshot,
-    RETURN_FALSE,
+  const panelProps = useTimePickerPanelProps(
+    props,
+    config,
+    actions.hasTriggerStore,
   )
-  const resolvedAriaLabel =
-    ariaLabelProp ?? (!hasTrigger ? config.ariaLabel : undefined)
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
@@ -456,20 +437,11 @@ export function TimeRangePickerPanelBase({
       data-invalid={
         config.ariaInvalid || display.partialBlurError ? "" : undefined
       }
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
-      {...props}
+      {...panelProps}
     >
       <TimePickerContainerContext value="inline">
         {children}
@@ -846,7 +818,7 @@ function TimeRangeBoundBridge({
     (boundVal === null ||
       (bound === "to" && display.value?.from != null && !display.isComplete))
   const boundValidityOwner = useSyncExternalStore(
-    container === "overlay" ? NOOP_SUBSCRIBE : actions.subscribeBoundValidity,
+    container === "overlay" ? subscribeNoop : actions.subscribeBoundValidity,
     container === "overlay"
       ? RETURN_NULL
       : bound === "from"

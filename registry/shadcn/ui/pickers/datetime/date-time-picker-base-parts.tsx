@@ -83,6 +83,8 @@ import {
   TimePickerListBase,
   TimePickerSlotBase,
   TimePickerSlotsBase,
+  resolveTimePickerAria,
+  useTimePickerPanelProps,
   useTimePickerConfig,
   useTimePickerDisplay,
   type TimePickerColumnBaseProps,
@@ -106,10 +108,7 @@ import {
 import { formatTimeValue } from "@systheme/time/format"
 import { firstEnabledTime, resolveTypedTime } from "@systheme/time/grid"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { NOOP, normalizeSurfaceKind } from "@/lib/runtime-primitives"
-
-const subscribeNoop = () => NOOP
-const returnFalse = () => false
+import { normalizeSurfaceKind } from "@/lib/runtime-primitives"
 
 function hasDateValue(value: Date | undefined): value is Date {
   return isValidDate(value)
@@ -121,32 +120,17 @@ function hasDateValue(value: Date | undefined): value is Date {
 
 export type DateTimePickerTriggerBaseProps = PickerShellTriggerProps
 
-export function DateTimePickerTriggerBase({
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
-  ...props
-}: DateTimePickerTriggerBaseProps) {
+export function DateTimePickerTriggerBase(
+  props: DateTimePickerTriggerBaseProps,
+) {
   const config = useDateTimePickerConfig()
   const isPartial = useDateTimePickerPartial()
-  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerTriggerButton
       required={config.required}
       data-incomplete={isPartial ? "" : undefined}
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
-      {...props}
+      {...resolveTimePickerAria(props, config)}
     />
   )
 }
@@ -222,9 +206,6 @@ export type DateTimePickerPanelBaseProps = Omit<
 >
 
 export function DateTimePickerPanelBase({
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
@@ -242,36 +223,20 @@ export function DateTimePickerPanelBase({
     [timeConfig],
   )
 
-  const needsRootAriaLabelGuard =
-    ariaLabelProp === undefined && config.ariaLabel !== undefined
-  const hasTrigger = useSyncExternalStore(
-    needsRootAriaLabelGuard ? config.hasTriggerStore.subscribe : subscribeNoop,
-    needsRootAriaLabelGuard ? config.hasTriggerStore.getSnapshot : returnFalse,
-    returnFalse,
+  const panelProps = useTimePickerPanelProps(
+    props,
+    config,
+    config.hasTriggerStore,
   )
-
-  const resolvedAriaLabel =
-    ariaLabelProp ?? (hasTrigger ? undefined : config.ariaLabel)
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
       data-incomplete={isPartial ? "" : undefined}
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
       className={cn(
         "has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
-      {...props}
+      {...panelProps}
     >
       <DateTimePickerContainerContext value="inline">
         <TimePickerConfigContext value={inlineTimeConfig}>

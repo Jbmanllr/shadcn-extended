@@ -13,11 +13,9 @@ import {
   DateTimePickerTimeBridgeProvider,
   type DateTimePickerActionsContextValue,
   type DateTimePickerBaseInnerProps,
-  type DateTimePickerBooleanStore,
   type DateTimePickerCommittedContextValue,
   type DateTimePickerConfigContextValue,
   type DateTimePickerDisplayContextValue,
-  type DateTimePickerOwnerIdStore,
   type DateTimePickerSelectOptions,
   type IntentMemory,
 } from "@/components/ui/date-time-picker-base-content"
@@ -54,9 +52,10 @@ import {
   type PickerShellFamilyConfig,
 } from "@/components/ui/picker-shell"
 import { areDatesEqual } from "@/components/ui/selection-commit"
-import type {
-  TimePickerResolveTypedWallTimeFn,
-  TimePickerSelectOptions,
+import {
+  useTimePickerStore,
+  type TimePickerResolveTypedWallTimeFn,
+  type TimePickerSelectOptions,
 } from "@/components/ui/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
 import {
@@ -74,70 +73,6 @@ import {
 } from "@systheme/time/grid"
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
-
-interface MutableBooleanStore extends DateTimePickerBooleanStore {
-  readonly set: (next: boolean) => void
-}
-
-function createBooleanStore(): MutableBooleanStore {
-  let current = false
-  const listeners = new Set<() => void>()
-  return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot() {
-      return current
-    },
-    getServerSnapshot() {
-      return false
-    },
-    set(next) {
-      if (current === next) {
-        return
-      }
-      current = next
-      for (const listener of listeners) {
-        listener()
-      }
-    },
-  }
-}
-
-interface MutableOwnerIdStore extends DateTimePickerOwnerIdStore {
-  readonly set: (next: string | null) => void
-}
-
-function createOwnerIdStore(): MutableOwnerIdStore {
-  let current: string | null = null
-  const listeners = new Set<() => void>()
-  return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot() {
-      return current
-    },
-    getServerSnapshot() {
-      return null
-    },
-    set(next) {
-      if (current === next) {
-        return
-      }
-      current = next
-      for (const listener of listeners) {
-        listener()
-      }
-    },
-  }
-}
 
 function resolveActiveElementFromSet(
   set: ReadonlySet<HTMLElement>,
@@ -234,9 +169,9 @@ export function DateTimePickerBaseInner({
     commit.state.committedValue.resolvedDate,
   )
   const setValueSeqRef = useRef(0)
-  const [validityOwnershipStore] = useState(createOwnerIdStore)
-  const [hasTriggerStore] = useState(createBooleanStore)
-  const [nowDisabledStore] = useState(createBooleanStore)
+  const validityOwnershipStore = useTimePickerStore<string | null>(null, "live")
+  const hasTriggerStore = useTimePickerStore(false, "live")
+  const nowDisabledStore = useTimePickerStore(false, "live")
   const nowConsumerCountRef = useRef(0)
   const [hasNowConsumer, setHasNowConsumer] = useState(false)
 

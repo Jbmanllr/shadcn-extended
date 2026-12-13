@@ -35,16 +35,15 @@ import {
   useStabilizedFlatLabels,
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
+  useTimePickerStore,
   type TimePickerSetOpenOptions,
 } from "@/components/ui/time-picker-base"
 import {
-  NOOP,
   TimeRangePickerActionsContext,
   TimeRangePickerCommittedContext,
   TimeRangePickerConfigContext,
   TimeRangePickerDisplayContext,
   createBoundValidityOwnershipStore,
-  createTriggerPresenceStore,
   formatBoundKey,
   maybeWarnStagedWithoutApply,
   useNormalizedTimeRange,
@@ -60,7 +59,7 @@ import {
   type TimeRangeStaticConfig,
 } from "@/components/ui/time-range-picker-base-core"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
-import { isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
+import { NOOP, isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
 import { formatTimeValue, truncateTimeParts } from "@systheme/time/format"
 import { nearestEnabledTime, type ColumnGoal } from "@systheme/time/grid"
 import {
@@ -182,7 +181,7 @@ function TimeRangePickerBaseInner<
   const defaultToInputTriggerId = `${rootUid}-input-trigger-to`
 
   const [boundValidityStore] = useState(createBoundValidityOwnershipStore)
-  const [triggerPresenceStore] = useState(createTriggerPresenceStore)
+  const hasTriggerStore = useTimePickerStore(false, "snapshot")
 
   const regsRef = useRef({
     columnGoals: { from: null, to: null } as Record<
@@ -920,11 +919,11 @@ function TimeRangePickerBaseInner<
         if (el === null) return NOOP
         const map = regsRef.current.triggers
         map.set(triggerId, { bound, element: el })
-        triggerPresenceStore.setPresent(map.size > 0)
+        hasTriggerStore.set(map.size > 0)
         return () => {
           if (map.get(triggerId)?.element === el) {
             map.delete(triggerId)
-            triggerPresenceStore.setPresent(map.size > 0)
+            hasTriggerStore.set(map.size > 0)
           }
         }
       },
@@ -1066,8 +1065,7 @@ function TimeRangePickerBaseInner<
       subscribeBoundValidity: boundValidityStore.subscribe,
       getFromValidityOwnerSnapshot: boundValidityStore.getFromOwnerSnapshot,
       getToValidityOwnerSnapshot: boundValidityStore.getToOwnerSnapshot,
-      subscribeTriggerPresence: triggerPresenceStore.subscribe,
-      getTriggerPresenceSnapshot: triggerPresenceStore.getSnapshot,
+      hasTriggerStore,
     }
   }, [
     announceRange,
@@ -1082,7 +1080,7 @@ function TimeRangePickerBaseInner<
     stickyDurationSecondsRef,
     syncBoundValidity,
     syncProxies,
-    triggerPresenceStore,
+    hasTriggerStore,
     updateExternalPartial,
   ])
 
