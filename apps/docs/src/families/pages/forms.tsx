@@ -367,6 +367,7 @@ function InputOtpShowcase() {
         <FieldLabel htmlFor={otpId}>Verification code</FieldLabel>
         <InputOTP
           id={otpId}
+          containerClassName="gap-2 [direction:ltr]"
           maxLength={6}
           pattern={REGEXP_ONLY_DIGITS}
           value={code}

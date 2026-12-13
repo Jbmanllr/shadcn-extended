@@ -308,6 +308,8 @@ export async function measureClsDuringAction(
   )
 }
 
+export const NOVA_RADIUS = /^0?\.625rem$/
+
 export async function assertNovaPage(page: Page) {
   expect(
     await page
@@ -321,7 +323,7 @@ export async function assertNovaPage(page: Page) {
     .evaluate((root) =>
       getComputedStyle(root).getPropertyValue("--radius").trim(),
     )
-  expect(radius).toMatch(/^0?\.625rem$/)
+  expect(radius).toMatch(NOVA_RADIUS)
 }
 
 export async function assertRootCssTokens(

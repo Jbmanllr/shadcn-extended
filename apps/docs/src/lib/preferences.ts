@@ -1,8 +1,9 @@
+import { PACKAGE_MANAGERS } from "../families/stock-catalog.ts"
+
 export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
 export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
 export const THEME_PREFERENCES = ["light", "dark", "system"] as const
 export type ThemePreference = (typeof THEME_PREFERENCES)[number]
-export type PackageManagerName = "pnpm" | "npm" | "yarn" | "bun"
 
 export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = "sidebar"
 export const DEFAULT_THEME: ThemePreference = "system"
@@ -11,7 +12,7 @@ export const PM_STORAGE_KEY = "systheme:pm" as const
 export const BOOKMARKS_STORAGE_KEY = "systheme:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
 
-export interface SidebarVariantMeta {
+interface SidebarVariantMeta {
   readonly name: SidebarVariant
   readonly label: string
   readonly shortSummary: string
@@ -37,45 +38,17 @@ export const SIDEBAR_VARIANT_META: Readonly<
   },
 }
 
-const VALID_SIDEBAR_VARIANT_SET = new Set<string>(SIDEBAR_VARIANTS)
-const VALID_THEME_SET = new Set<string>(THEME_PREFERENCES)
-const VALID_PM_SET = new Set<string>(["pnpm", "npm", "yarn", "bun"])
-
-export function normalizeSidebarVariant(
-  raw: string | null | undefined,
-): SidebarVariant | null {
-  if (typeof raw !== "string") {
-    return null
+function preferenceNormalizer<T extends string>(choices: readonly T[]) {
+  return (raw: string | null | undefined): T | null => {
+    if (typeof raw !== "string") return null
+    const normalized = raw.trim().toLowerCase()
+    return choices.find((choice) => choice === normalized) ?? null
   }
-  const normalized = raw.trim().toLowerCase()
-  return VALID_SIDEBAR_VARIANT_SET.has(normalized)
-    ? (normalized as SidebarVariant)
-    : null
 }
 
-export function normalizeThemePreference(
-  raw: string | null | undefined,
-): ThemePreference | null {
-  if (typeof raw !== "string") {
-    return null
-  }
-  const normalized = raw.trim().toLowerCase()
-  return VALID_THEME_SET.has(normalized)
-    ? (normalized as ThemePreference)
-    : null
-}
-
-export function normalizePackageManager(
-  raw: string | null | undefined,
-): PackageManagerName | null {
-  if (typeof raw !== "string") {
-    return null
-  }
-  const normalized = raw.trim().toLowerCase()
-  return VALID_PM_SET.has(normalized)
-    ? (normalized as PackageManagerName)
-    : null
-}
+export const normalizeSidebarVariant = preferenceNormalizer(SIDEBAR_VARIANTS)
+export const normalizeThemePreference = preferenceNormalizer(THEME_PREFERENCES)
+export const normalizePackageManager = preferenceNormalizer(PACKAGE_MANAGERS)
 
 export function isPreviewRoute(pathname: string): boolean {
   return pathname === "/preview" || pathname.startsWith("/preview/")
@@ -238,13 +211,13 @@ export function resolveInitialPreferences(options: {
   }
 }
 
-export interface LocationLike {
+interface LocationLike {
   readonly pathname: string
   readonly search: string
   readonly hash?: string | undefined
 }
 
-export interface HistoryLike {
+interface HistoryLike {
   readonly state: unknown
   replaceState(data: unknown, unused: string, url?: string | URL | null): void
 }

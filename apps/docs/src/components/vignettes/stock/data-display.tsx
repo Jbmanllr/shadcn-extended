@@ -21,7 +21,7 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
       <div className="flex items-center">
         <span className="relative inline-flex size-8 items-center justify-center rounded-full border-2 border-background bg-primary text-[10px] font-semibold text-primary-foreground">
           JB
-          <span className="absolute right-0 bottom-0 size-2 rounded-full bg-emerald-500 ring-1 ring-background" />
+          <span className="absolute right-0 bottom-0 size-2 rounded-full bg-primary ring-1 ring-background" />
         </span>
         <span className="-ml-2 inline-flex size-8 items-center justify-center rounded-full border-2 border-background bg-secondary text-[10px] font-semibold text-secondary-foreground">
           AL

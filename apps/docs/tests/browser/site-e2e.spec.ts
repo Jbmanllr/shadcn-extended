@@ -55,6 +55,7 @@ import {
   getE2eBaseUrl,
   getModShortcutKey,
   measureClsDuringAction,
+  NOVA_RADIUS,
   runAxeAudit,
   setColorTheme,
   trackRequestedJsUrls,
@@ -921,7 +922,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           isDark: true,
           sidebar: "inset",
           colorScheme: "dark",
-          radius: expect.stringMatching(/^0?\.625rem$/),
+          radius: expect.stringMatching(NOVA_RADIUS),
         })
       } finally {
         await noJsContext.close()
@@ -1282,7 +1283,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
             .evaluate((el) =>
               getComputedStyle(el).getPropertyValue("--radius").trim(),
             ),
-        ).toMatch(/^0?\.625rem$/)
+        ).toMatch(NOVA_RADIUS)
 
         if (slug === "layout") {
           const dirCard = page.locator("#direction")
@@ -1469,6 +1470,23 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           desktop: false,
           label: `wrangler mobile /families/${slug}`,
         })
+
+        if (slug === "forms") {
+          const gaps = await page.locator("#input-otp").evaluate((card) => {
+            // Even in RTL, the numeric groups must read left to right.
+            card.setAttribute("dir", "rtl")
+            const parts = card.querySelectorAll(
+              '[data-slot="input-otp-group"], [data-slot="input-otp-separator"]',
+            )
+            const [first, separator, last] = Array.from(parts, (part) =>
+              part.getBoundingClientRect(),
+            )
+            if (!first || !separator || !last)
+              throw new Error("Missing OTP group or separator")
+            return [separator.left - first.right, last.left - separator.right]
+          })
+          expect(gaps).toEqual([8, 8])
+        }
       }
 
       session.assertZeroErrors("Families batch 2 (forms..ai)")

@@ -24,7 +24,7 @@ const OVERLAY_VIGNETTES: Readonly<
           <span className="vignette-button border border-border bg-background h-5 px-2 text-[9px] ring-2 ring-ring/50">
             Cancel
           </span>
-          <span className="inline-flex h-5 items-center rounded-md bg-destructive px-2 text-[9px] font-medium text-white">
+          <span className="vignette-button bg-destructive/10 text-destructive h-5 px-2 text-[9px]">
             Revoke
           </span>
         </div>

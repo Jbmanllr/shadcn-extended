@@ -36,7 +36,7 @@ const NAVIGATION_VIGNETTES: Readonly<
         <span className="size-4 rounded-full border border-border bg-muted/60" />
       </div>
       <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-popover px-2.5 py-1 text-[8.5px] text-muted-foreground shadow-xs">
-        <span className="size-1.5 rounded-full bg-emerald-500" />
+        <span className="size-1.5 rounded-full bg-primary" />
         <span>Minimized pill · 2D Nav Indicator</span>
       </div>
     </div>

@@ -384,8 +384,11 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain("shadcn@latest add")
     expect(html).toContain('data-demo="landing-hero"')
     expect(html.match(/data-component-card=/g) ?? []).toHaveLength(6)
-    expect(html).toContain("Resolution Cascade")
-    expect(html).toContain("Your shadcn/ui components")
-    expect(html).toContain("Agent &amp; LLM Ready")
+    expect(html).toContain('aria-label="Package manager"')
+    expect(html).not.toContain('aria-label="Design style"')
+    const pillars = html
+      .split('aria-label="Architecture pillars"')[1]
+      ?.split("</section>")[0]
+    expect(pillars?.match(/<article\b/g)).toHaveLength(3)
   })
 })
