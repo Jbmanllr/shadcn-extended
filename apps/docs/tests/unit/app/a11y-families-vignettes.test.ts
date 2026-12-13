@@ -5,16 +5,14 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { LandingHeroDemo } from "../../../src/components/landing-hero-demo"
 import { SidebarVariantSwitcher } from "../../../src/components/sidebar-variant-switcher"
-import { StyleSwitcher } from "../../../src/components/style-switcher"
 import { ThemeToggle } from "../../../src/components/theme-toggle"
 import {
   LiveVignette,
   observeVignettePreload,
   resetVignettePreloadForTest,
 } from "../../../src/components/vignettes"
-import { resolveRovingRadioIndex } from "../../../src/lib/style-preference"
+import { resolveRovingRadioIndex } from "../../../src/lib/preferences"
 import { scrollToFragmentHash } from "../../../src/routes/families.$family"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
@@ -41,15 +39,13 @@ describe("astra:F10 — radiogroup switchers use roving tabIndex and arrow-key n
     expect(resolveRovingRadioIndex(1, 3, "Enter", false)).toBeNull()
   })
 
-  it("renders single Tab stop (one tabIndex=0, others tabIndex=-1) across all four preference radiogroups", () => {
+  it("renders single Tab stop (one tabIndex=0, others tabIndex=-1) across theme and sidebar radiogroups", () => {
     const components = [
       { name: "ThemeToggle", el: createElement(ThemeToggle) },
-      { name: "StyleSwitcher", el: createElement(StyleSwitcher) },
       {
         name: "SidebarVariantSwitcher",
         el: createElement(SidebarVariantSwitcher, { mode: "segmented" }),
       },
-      { name: "LandingHeroDemo", el: createElement(LandingHeroDemo) },
     ]
 
     for (const { name, el } of components) {
@@ -82,12 +78,10 @@ describe("astra:F10 — radiogroup switchers use roving tabIndex and arrow-key n
       ).toBe(radioButtons.length - 1)
     }
 
-    // All four components wire arrow-key handling
+    // Both components wire arrow-key handling
     for (const rel of [
       "src/components/theme-toggle.tsx",
-      "src/components/style-switcher.tsx",
       "src/components/sidebar-variant-switcher.tsx",
-      "src/components/landing-hero-demo.tsx",
     ]) {
       const src = fs.readFileSync(path.join(docsRoot, rel), "utf8")
       expect(src, `${rel} should handle keyboard navigation`).toContain(

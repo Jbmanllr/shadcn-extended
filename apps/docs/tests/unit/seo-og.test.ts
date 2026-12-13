@@ -90,7 +90,7 @@ describe("seo helpers", () => {
   it("normalizes canonical URLs identically by stripping queries, hashes, and non-root trailing slashes", () => {
     const origin = "https://systheme.dev/"
     expect(canonicalUrl("/", origin)).toBe("https://systheme.dev/")
-    expect(canonicalUrl("/?style=lyra#hero", origin)).toBe(
+    expect(canonicalUrl("/?theme=dark#hero", origin)).toBe(
       "https://systheme.dev/",
     )
     expect(canonicalUrl("/components/", origin)).toBe(
@@ -126,7 +126,7 @@ describe("seo helpers", () => {
     expect(ogImagePath("/components/adaptive-dialog")).toBe(
       "/og/components/adaptive-dialog.png",
     )
-    expect(ogImagePath("/docs/components/navbar?style=nova#top")).toBe(
+    expect(ogImagePath("/docs/components/navbar?theme=light#top")).toBe(
       "/og/docs/components/navbar.png",
     )
     expect(ogImagePath("/playgrounds/navbar")).toBe(
@@ -147,7 +147,7 @@ describe("seo helpers", () => {
     expect(componentsSpec.pills).toEqual([
       "81 Components",
       "9 Families",
-      "5 Base UI Styles",
+      "Base Nova",
     ])
 
     const indexSpec = resolveOgSpecForPathname("/families")
@@ -715,7 +715,7 @@ describe("sitemap.xml and robots.txt generation", () => {
         "/r/registry.json",
         "/og/index.png",
         "/docs/components/navbar.md",
-        "/components?style=lyra",
+        "/components?theme=dark",
         "/docs",
       ],
       {

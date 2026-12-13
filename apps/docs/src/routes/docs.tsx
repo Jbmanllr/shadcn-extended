@@ -54,7 +54,6 @@ import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
 import { SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
 import { SidebarVariantSwitcher } from "../components/sidebar-variant-switcher"
 import { SiteSearchTrigger } from "../components/site-search"
-import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import {
   EXTENDED_CATEGORY_LABELS,
@@ -70,7 +69,7 @@ import {
   getServerSidebarVariantSnapshot,
   type SidebarVariant,
   subscribeSidebarVariant,
-} from "../lib/style-preference"
+} from "../lib/preferences"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
   breakpoint: "Breakpoint-Adaptive",
@@ -378,7 +377,6 @@ function DocsTopBar() {
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <SiteSearchTrigger compact />
-        <StyleSwitcher className="hidden sm:inline-flex" />
         <SidebarVariantSwitcher
           mode="select"
           className="hidden xl:inline-flex"
@@ -505,7 +503,7 @@ function DocsOverviewFallback() {
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               Inspect all {UNIFIED_COUNTS.total} components across{" "}
-              {FAMILY_ORDER.length} families and 5 Base UI styles.
+              {FAMILY_ORDER.length} families.
             </p>
           </div>
           <ArrowRightIcon
@@ -666,19 +664,11 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
       sidebar={{
         defaultOpenLevel: 1,
         footer: (
-          <div className="flex flex-col gap-2">
-            <div className="hidden flex-col gap-1.5 border-t border-sidebar-border/80 pt-3 md:flex">
-              <span className="text-[11px] font-medium tracking-wide text-sidebar-foreground/75 uppercase">
-                Sidebar Layout
-              </span>
-              <SidebarVariantSwitcher mode="segmented" />
-            </div>
-            <div className="flex items-center justify-between gap-2 pt-2 sm:hidden">
-              <span className="text-xs font-medium text-muted-foreground">
-                Style
-              </span>
-              <StyleSwitcher />
-            </div>
+          <div className="hidden flex-col gap-1.5 border-t border-sidebar-border/80 pt-3 md:flex">
+            <span className="text-[11px] font-medium tracking-wide text-sidebar-foreground/75 uppercase">
+              Sidebar Layout
+            </span>
+            <SidebarVariantSwitcher mode="segmented" />
           </div>
         ),
       }}

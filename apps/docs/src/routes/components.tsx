@@ -7,7 +7,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react"
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { useMemo, useState } from "react"
 import { Link } from "react-router"
 
 import { Adaptive } from "@/components/ui/adaptive"
@@ -51,12 +51,6 @@ import {
 } from "../families/unified-catalog"
 import { useBookmarks } from "../lib/bookmarks"
 import { buildPageMeta } from "../lib/seo/seo"
-import {
-  getActiveStyleSnapshot,
-  getServerStyleSnapshot,
-  STYLE_PRESETS,
-  subscribeStylePreference,
-} from "../lib/style-preference"
 
 export type CatalogSourceFilter = "all" | "extended" | "stock"
 export type CatalogFamilyFilter = "all" | FamilySlug
@@ -312,12 +306,6 @@ export default function ComponentsCatalogPage() {
     toggle: toggleBookmark,
   } = useBookmarks()
 
-  const activeStyle = useSyncExternalStore(
-    subscribeStylePreference,
-    getActiveStyleSnapshot,
-    getServerStyleSnapshot,
-  )
-
   const sourceScopedComponents = useMemo(() => {
     if (filter.source === "all") {
       return ORDERED_UNIFIED_COMPONENTS
@@ -339,7 +327,6 @@ export default function ComponentsCatalogPage() {
   )
 
   const filtersActive = hasActiveCatalogFilters(filter)
-  const activeStyleLabel = STYLE_PRESETS[activeStyle].label
   const isStockOnly = filter.source === "stock"
   const activeFamilySummary =
     filter.family !== "all" ? getFamilySummary(filter.family) : null
@@ -393,7 +380,7 @@ export default function ComponentsCatalogPage() {
               >
                 @systheme/time
               </Link>
-              ). Switch styles or themes above to inspect live token rendering.
+              ).
             </p>
           </div>
 
@@ -407,7 +394,6 @@ export default function ComponentsCatalogPage() {
           </Link>
         </div>
 
-        {/* Multi-tier filter bar (host-chrome dimensions stay invariant across 5-style swaps for CLS = 0) */}
         <div
           data-docs-host-chrome="true"
           className="flex flex-col gap-3 border-b border-border py-4"
@@ -557,7 +543,7 @@ export default function ComponentsCatalogPage() {
             }
           />
 
-          {/* Row 3: Extended-only Tier & Adaptation filters + Reset + live count & active style readout */}
+          {/* Row 3: Extended-only Tier & Adaptation filters + Reset + live count */}
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-2">
               <NativeSelect
@@ -651,16 +637,13 @@ export default function ComponentsCatalogPage() {
             <div
               data-slot="catalog-status-readout"
               aria-live="polite"
-              className="min-w-48 text-right text-xs text-muted-foreground tabular-nums"
+              className="text-right text-xs text-muted-foreground tabular-nums"
             >
               Showing{" "}
               <strong className="font-semibold text-foreground">
                 {filteredComponents.length}
               </strong>{" "}
-              of {ORDERED_UNIFIED_COMPONENTS.length} · Style:{" "}
-              <strong className="inline-block w-9 text-left font-semibold text-foreground">
-                {activeStyleLabel}
-              </strong>
+              of {ORDERED_UNIFIED_COMPONENTS.length}
             </div>
           </div>
         </div>

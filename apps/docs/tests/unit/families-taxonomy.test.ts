@@ -440,7 +440,7 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
         expect(html).toContain("<h1")
         expect(html).toContain("<h2")
         expect(html).toContain("<h3")
-        expect(html).toContain("docs-preview-surface")
+        expect(html).toContain('data-slot="family-card-canvas"')
 
         for (const item of summary.items) {
           expect(html).toContain(`id="${item.name}"`)
@@ -511,6 +511,6 @@ describe("/families and /families/:family routes, lazy registry, and SSR chrome"
     expect(html).toContain('href="/docs/components/alert-drawer"')
     expect(html).not.toContain('href="/recipes/archive-project"')
     expect(html).toContain('data-extended-demo="alert-drawer-demo"')
-    expect(html).toContain("docs-preview-surface")
+    expect(html).toContain('data-slot="family-card-canvas"')
   })
 })

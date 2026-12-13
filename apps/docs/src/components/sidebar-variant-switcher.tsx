@@ -13,7 +13,7 @@ import {
   SIDEBAR_VARIANTS,
   type SidebarVariant,
   subscribeSidebarVariant,
-} from "../lib/style-preference"
+} from "../lib/preferences"
 
 function SidebarVariantGlyph({
   variant,

@@ -48,6 +48,7 @@ import {
   assertFamilyAnchorsPresent,
   assertFaviconServed,
   assertNavbarGeometry,
+  assertNovaPage,
   assertNoHeavyLazyChunksLoaded,
   assertRootCssTokens,
   createMonitoredPage,
@@ -229,7 +230,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioForm(browser, baseUrl)
   })
 
-  it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and 5-style switcher", async () => {
+  it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and theme sync", async () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
@@ -341,20 +342,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         )
         .toContain("Fine Pointer · Tooltip")
 
-      // 5. 5-style switcher inside /preview/landing-hero
-      const styleGroup = frame.getByRole("radiogroup", {
-        name: "Simulator Base UI style",
-      })
-      for (const label of ["Vega", "Maia", "Lyra", "Mira", "Nova"]) {
-        await styleGroup.getByRole("radio", { name: label }).click()
-        await expect
-          .poll(async () =>
-            styleGroup
-              .getByRole("radio", { name: label })
-              .getAttribute("aria-checked"),
-          )
-          .toBe("true")
-      }
+      await assertNovaPage(page)
+      expect(
+        await frame
+          .getByRole("radiogroup", { name: "Simulator Base UI style" })
+          .count(),
+      ).toBe(0)
 
       // Dark-mode axe-core check on landing page
       await setColorTheme(page, "dark")
@@ -366,7 +359,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 2 (/components): 81-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, 5-style swap CLS = 0, bookmarks, and zero axe violations", async () => {
+  it("Journey 2 (/components): 81-item unified catalog, Extended/Stock/All & family filtering, stock CLI/upstream links, lazy chunk isolation, ⌘K search, theme change CLS = 0, bookmarks, and zero axe violations", async () => {
     const session = await createMonitoredPage(browser, { grantClipboard: true })
     try {
       const { page } = session
@@ -459,8 +452,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.keyboard.press("Escape")
       await searchDialog.waitFor({ state: "hidden" })
 
-      // Live 5-style swap with CLS = 0 (counting click-driven input shifts outside
-      // isolated live-font vignette preview stages + exact host-chrome & card rect stability) across all 81 items
+      // Measure all layout shifts, including those caused by user input.
       const readStableGeometry = () =>
         page.evaluate(() => {
           const snap = (selector: string) => {
@@ -492,55 +484,17 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       const baselineGeometry = await readStableGeometry()
       expect(
         baselineGeometry.every((entry) => entry !== null),
-        "all sampled catalog chrome & card elements must be mounted before style swap",
+        "all sampled catalog chrome & card elements must be mounted before changing theme",
       ).toBe(true)
-      const cls = await measureClsDuringAction(
-        page,
-        async () => {
-          for (const styleName of [
-            "vega",
-            "maia",
-            "lyra",
-            "mira",
-            "nova",
-          ] as const) {
-            await page.locator(`[data-style-option="${styleName}"]`).click()
-            await expect
-              .poll(async () =>
-                page.evaluate((target) => {
-                  const activeStyle =
-                    document.documentElement.getAttribute("data-style")
-                  if (activeStyle !== target) {
-                    return false
-                  }
-                  if (target === "nova") {
-                    return true
-                  }
-                  const link = document.head.querySelector<HTMLLinkElement>(
-                    `link[data-docs-style-sheet="${target}"]`,
-                  )
-                  return Boolean(
-                    link &&
-                    (link.getAttribute("data-loaded") === "true" ||
-                      link.sheet !== null),
-                  )
-                }, styleName),
-              )
-              .toBe(true)
-
-            const currentGeometry = await readStableGeometry()
-            expect(
-              currentGeometry,
-              `catalog chrome & card rects must remain stationary after switching to ${styleName}`,
-            ).toEqual(baselineGeometry)
-          }
-        },
-        {
-          includeRecentInput: true,
-          ignoreSourcesInside:
-            '[data-slot="vignette-frame"] > .docs-preview-surface',
-        },
-      )
+      const cls = await measureClsDuringAction(page, async () => {
+        for (const theme of ["dark", "light"] as const) {
+          await setColorTheme(page, theme)
+          expect(
+            await readStableGeometry(),
+            `catalog chrome & card rects must remain stationary after switching to ${theme}`,
+          ).toEqual(baselineGeometry)
+        }
+      })
       expect(cls).toBe(0)
 
       // PM-aware Copy CLI: Extended card matches exact formatRegistryAddCommand (full origin in URL mode, exact prefix in namespace mode)
@@ -704,18 +658,18 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .waitFor({ state: "visible" })
 
       await preview.locator('[data-slot="preview-overrides-trigger"]').click()
-      await page.locator('[data-override-style="lyra"]').click()
+      await page.locator('[data-override-theme="dark"]').click()
       await page.locator('[data-override-dir="rtl"]').click()
       await page.keyboard.press("Escape")
 
       await expect
         .poll(async () =>
           frame.locator(":root").evaluate((el) => ({
-            style: el.getAttribute("data-style"),
+            theme: el.style.colorScheme,
             dir: el.getAttribute("dir"),
           })),
         )
-        .toEqual({ style: "lyra", dir: "rtl" })
+        .toEqual({ theme: "dark", dir: "rtl" })
 
       // Drawer stayed open across postMessage sync
       await frame
@@ -744,11 +698,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await expect
         .poll(async () =>
           frame.locator(":root").evaluate((el) => ({
-            style: el.getAttribute("data-style"),
+            theme: el.style.colorScheme,
             dir: el.getAttribute("dir"),
           })),
         )
-        .toEqual({ style: "nova", dir: "ltr" })
+        .toEqual({ theme: "light", dir: "ltr" })
 
       // Narrow-column scaling preserves media query (lg) with zero horizontal overflow
       await page.setViewportSize({ width: 420, height: 900 })
@@ -803,20 +757,20 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .getByText("Push alerts")
         .waitFor({ state: "visible" })
 
-      // Trigger postMessage style override while Drilldown Sheet is on a nested sub-view
+      // Trigger postMessage theme override while Drilldown Sheet is on a nested sub-view
       await drilldownPreview
         .locator('[data-slot="preview-overrides-trigger"]')
         .click()
-      await page.locator('[data-override-style="maia"]').click()
+      await page.locator('[data-override-theme="dark"]').click()
       await page.keyboard.press("Escape")
 
       await expect
         .poll(async () =>
           drilldownFrame
             .locator(":root")
-            .evaluate((el) => el.getAttribute("data-style")),
+            .evaluate((el) => el.style.colorScheme),
         )
-        .toBe("maia")
+        .toBe("dark")
       await drilldownSheet.waitFor({ state: "visible" })
       await drilldownSheet
         .getByText("Push alerts")
@@ -838,7 +792,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 4 (/playgrounds & all 4 /playgrounds/*): zero console/axe errors, live :root style switching, and FOUC-free query boot", async () => {
+  it("Journey 4 (/playgrounds & all 4 /playgrounds/*): zero console/axe errors, theme switching, and FOUC-free query boot", async () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
@@ -858,8 +812,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
         const readSmallButtonRadius = async (): Promise<number> =>
           page
-            .locator('[data-slot="button"].cn-button-size-sm')
-            .first()
+            .getByRole("button", {
+              name:
+                routePath === "/playgrounds/faceted-filter"
+                  ? "Clear Cache"
+                  : "Back to Playgrounds",
+              exact: true,
+            })
             .evaluate((el) =>
               Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
             )
@@ -928,63 +887,15 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           await drawerPopup.waitFor({ state: "hidden" })
         }
 
-        if (routePath === "/playgrounds/faceted-filter") {
-          await page.locator('[data-style-option="vega"]').click()
-          await expect
-            .poll(async () =>
-              page.evaluate(() =>
-                document.documentElement.getAttribute("data-style"),
-              ),
-            )
-            .toBe("vega")
-          expect(
-            await readSmallButtonRadius(),
-            `${routePath} small button radius under Vega must be > 0`,
-          ).toBeGreaterThan(0)
-        }
-
-        // Verify live :root style switching
-        await page.locator('[data-style-option="lyra"]').click()
-        await expect
-          .poll(async () =>
-            page.evaluate(() => ({
-              scope: document.documentElement.getAttribute("data-docs-scope"),
-              style: document.documentElement.getAttribute("data-style"),
-              hasClass:
-                document.documentElement.classList.contains("style-lyra"),
-              radius: getComputedStyle(document.documentElement)
-                .getPropertyValue("--radius")
-                .trim(),
-            })),
-          )
-          .toEqual({
-            scope: "root",
-            style: "lyra",
-            hasClass: true,
-            radius: "0rem",
-          })
-
-        if (routePath !== "/playgrounds") {
-          await expect.poll(readSmallButtonRadius).toBe(0)
-        }
-
-        // Reset back to nova for clean next check
-        await page.locator('[data-style-option="nova"]').click()
-        await expect
-          .poll(async () =>
-            page.evaluate(() =>
-              document.documentElement.getAttribute("data-style"),
-            ),
-          )
-          .toBe("nova")
-
+        await assertNovaPage(page)
+        await setColorTheme(page, "dark")
         if (routePath !== "/playgrounds") {
           await expect.poll(readSmallButtonRadius).toBeGreaterThan(0)
         }
+        await setColorTheme(page, "light")
       }
 
-      // ?style=lyra&theme=dark FOUC-free boot check with all /assets/*.js client bundles aborted
-      // so ONLY the blocking synchronous inline <head> boot script can apply dark + style-lyra.
+      // Abort client bundles to exercise the blocking head script before hydration.
       const noJsContext = await browser.newContext({
         viewport: { width: 1440, height: 900 },
       })
@@ -992,14 +903,15 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         const noJsPage = await noJsContext.newPage()
         await noJsPage.route("**/assets/*.js", (route) => route.abort())
         const noJsRes = await noJsPage.goto(
-          `${baseUrl}/playgrounds/resolution-cascade?style=lyra&theme=dark`,
+          `${baseUrl}/playgrounds/resolution-cascade?sidebar=inset&theme=dark`,
           { waitUntil: "domcontentloaded" },
         )
         expect(noJsRes?.status()).toBe(200)
         const noJsBootState = await noJsPage.evaluate(() => ({
           isDark: document.documentElement.classList.contains("dark"),
-          isLyra: document.documentElement.classList.contains("style-lyra"),
-          dataStyle: document.documentElement.getAttribute("data-style"),
+          sidebar: document.documentElement.getAttribute(
+            "data-sidebar-variant",
+          ),
           colorScheme: document.documentElement.style.colorScheme,
           radius: getComputedStyle(document.documentElement)
             .getPropertyValue("--radius")
@@ -1007,23 +919,22 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         }))
         expect(noJsBootState).toEqual({
           isDark: true,
-          isLyra: true,
-          dataStyle: "lyra",
+          sidebar: "inset",
           colorScheme: "dark",
-          radius: "0rem",
+          radius: expect.stringMatching(/^0?\.625rem$/),
         })
       } finally {
         await noJsContext.close()
       }
 
-      // Full hydrated load & axe-core check for ?style=lyra&theme=dark
+      // Full hydrated load & axe-core check for ?sidebar=inset&theme=dark
       const queryRes = await page.goto(
-        `${baseUrl}/playgrounds/resolution-cascade?style=lyra&theme=dark`,
+        `${baseUrl}/playgrounds/resolution-cascade?sidebar=inset&theme=dark`,
         { waitUntil: "networkidle" },
       )
       expect(queryRes?.status()).toBe(200)
       await runAxeAudit(page, {
-        label: "Playgrounds (/playgrounds/resolution-cascade lyra dark)",
+        label: "Playgrounds (/playgrounds/resolution-cascade dark)",
       })
 
       session.assertZeroErrors("Playgrounds")
@@ -1321,7 +1232,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("Journey 8 (/families/{overlays,menus,navigation,layout,pickers}): anchors, desktop/mobile zero overflow, light/dark axe, live style switching, and Direction LTR/RTL toggle", async () => {
+  it("Journey 8 (/families/{overlays,menus,navigation,layout,pickers}): anchors, desktop/mobile zero overflow, light/dark axe, Nova radius, and Direction LTR/RTL toggle", async () => {
     const families: readonly FamilySlug[] = [
       "overlays",
       "menus",
@@ -1363,33 +1274,15 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         await runAxeAudit(page, { label: `wrangler /families/${slug} dark` })
         await setColorTheme(page, "light")
 
-        if (slug === "overlays") {
-          for (const [styleName, expectedRadius] of [
-            ["vega", "0.625rem"],
-            ["maia", "0.625rem"],
-            ["lyra", "0rem"],
-            ["nova", "0.625rem"],
-          ] as const) {
-            await page.locator(`[data-style-option="${styleName}"]`).click()
-            await expect
-              .poll(async () =>
-                page.evaluate(() => {
-                  const surface = document.querySelector<HTMLElement>(
-                    '[data-slot="family-card-canvas"]',
-                  )
-                  return {
-                    style: document.documentElement.getAttribute("data-style"),
-                    radius: surface
-                      ? getComputedStyle(surface)
-                          .getPropertyValue("--radius")
-                          .trim()
-                      : "",
-                  }
-                }),
-              )
-              .toEqual({ style: styleName, radius: expectedRadius })
-          }
-        }
+        await assertNovaPage(page)
+        expect(
+          await page
+            .locator('[data-slot="family-card-canvas"]')
+            .first()
+            .evaluate((el) =>
+              getComputedStyle(el).getPropertyValue("--radius").trim(),
+            ),
+        ).toMatch(/^0?\.625rem$/)
 
         if (slug === "layout") {
           const dirCard = page.locator("#direction")

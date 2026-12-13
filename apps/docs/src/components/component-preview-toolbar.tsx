@@ -28,13 +28,6 @@ import {
   type PreviewStateMessage,
   type PreviewTheme,
 } from "../lib/preview-protocol"
-import {
-  prefetchStylePreference,
-  STYLE_NAMES,
-  STYLE_PRESETS,
-  type StyleName,
-} from "../lib/style-preference"
-
 export type PreviewViewMode = "preview" | "code"
 
 export interface ComponentPreviewToolbarProps {
@@ -50,9 +43,6 @@ export interface ComponentPreviewToolbarProps {
   readonly previewReady: boolean
   readonly openInNewTabUrl: string
   readonly inputCapabilityControl: "primary" | "override"
-  readonly localStyle: StyleName | null
-  readonly globalStyle: StyleName
-  readonly onLocalStyleChange: (style: StyleName | null) => void
   readonly localTheme: PreviewTheme | null
   readonly globalTheme: PreviewTheme
   readonly onLocalThemeChange: (theme: PreviewTheme | null) => void
@@ -137,9 +127,6 @@ export function ComponentPreviewToolbar({
   previewReady,
   openInNewTabUrl,
   inputCapabilityControl,
-  localStyle,
-  globalStyle,
-  onLocalStyleChange,
   localTheme,
   globalTheme,
   onLocalThemeChange,
@@ -152,7 +139,6 @@ export function ComponentPreviewToolbar({
 }: ComponentPreviewToolbarProps) {
   const hasPopoverOverrides = hasActivePopoverOverrides(
     {
-      style: localStyle,
       theme: localTheme,
       dir: localDir,
       inputCapability: localInput,
@@ -391,56 +377,6 @@ export function ComponentPreviewToolbar({
                   className="w-72 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg outline-none"
                 >
                   <div className="flex flex-col gap-3.5">
-                    <div>
-                      <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-foreground">
-                        <span>Style</span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {localStyle
-                            ? STYLE_PRESETS[localStyle].label
-                            : `Global (${STYLE_PRESETS[globalStyle].label})`}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-1">
-                        <button
-                          type="button"
-                          aria-pressed={localStyle === null}
-                          onClick={() => onLocalStyleChange(null)}
-                          className={cn(
-                            "h-7 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                            localStyle === null
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          Global
-                        </button>
-                        {STYLE_NAMES.map((styleName) => {
-                          const isSelected = localStyle === styleName
-                          return (
-                            <button
-                              key={styleName}
-                              type="button"
-                              aria-pressed={isSelected}
-                              data-override-style={styleName}
-                              onPointerEnter={() =>
-                                prefetchStylePreference(styleName)
-                              }
-                              onFocus={() => prefetchStylePreference(styleName)}
-                              onClick={() => onLocalStyleChange(styleName)}
-                              className={cn(
-                                "h-7 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                                isSelected
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border bg-background text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              {STYLE_PRESETS[styleName].label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
                     <div>
                       <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-foreground">
                         <span>Theme</span>

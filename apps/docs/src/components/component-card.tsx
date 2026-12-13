@@ -28,7 +28,7 @@ import {
   formatUnifiedAddCommand,
   readStoredPackageManager,
 } from "../lib/cli-command"
-import type { StorageLike } from "../lib/style-preference"
+import type { StorageLike } from "../lib/preferences"
 import { LiveVignette } from "./vignettes"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {

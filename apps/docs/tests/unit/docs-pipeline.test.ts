@@ -71,7 +71,7 @@ import {
   DOCS_POSTPROCESS_OPTIONS,
   source,
 } from "../../src/lib/source"
-import type { StorageLike } from "../../src/lib/style-preference"
+import type { StorageLike } from "../../src/lib/preferences"
 import { runServerE2e, stopProcess } from "../../scripts/e2e-runner.mjs"
 import {
   parseDocsPathnameSlugs,

@@ -63,7 +63,7 @@ export default function FamiliesIndexPage() {
                 shadcn/ui
               </code>{" "}
               primitives—organized into {FAMILY_ORDER.length} live showcase
-              families with multi-style switching.
+              families.
             </p>
           </div>
 

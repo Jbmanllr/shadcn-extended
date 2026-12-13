@@ -28,12 +28,12 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
     expect(
       parsePreviewSyncMessage({
         type: PREVIEW_SYNC_MESSAGE_TYPE,
-        style: "vega",
+        theme: "dark",
         ping: true,
       }),
     ).toEqual({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: "vega",
+      theme: "dark",
       ping: true,
     })
 
@@ -50,7 +50,7 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
         {
           origin,
           source: rogueWindow,
-          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, style: "lyra", ping: true },
+          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, dir: "rtl", ping: true },
         },
         origin,
         parentWindow,
@@ -63,14 +63,14 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
         {
           origin,
           source: parentWindow,
-          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, style: "lyra", ping: true },
+          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, dir: "rtl", ping: true },
         },
         origin,
         parentWindow,
       ),
     ).toEqual({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: "lyra",
+      dir: "rtl",
       ping: true,
     })
   })
@@ -174,7 +174,7 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
     vi.stubGlobal("window", {
       location: {
         pathname: "/preview/adaptive-dialog-demo",
-        search: "?style=vega&theme=dark",
+        search: "?dir=rtl&theme=dark",
       },
       localStorage: {
         getItem: () => null,
@@ -189,9 +189,9 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
         false,
       )
 
-      // Once React re-renders with store.getSnapshot(), sync runs cleanly with vega/dark
+      // Once React re-renders with store.getSnapshot(), sync runs cleanly with rtl/dark
       const clientRuntime = store.getSnapshot()
-      expect(clientRuntime.style).toBe("vega")
+      expect(clientRuntime.dir).toBe("rtl")
       expect(clientRuntime.theme).toBe("dark")
       expect(shouldApplyPreviewDocumentSync(clientRuntime, store)).toBe(true)
     } finally {

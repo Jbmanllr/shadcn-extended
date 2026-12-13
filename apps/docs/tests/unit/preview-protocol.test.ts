@@ -21,7 +21,6 @@ import {
   readPreviewSyncEvent,
   resetPreviewOverrides,
   resolveBreakpointFromWidth,
-  resolveEffectivePreviewState,
   snapPreviewWidth,
   stepPreviewWidth,
 } from "../../src/lib/preview-protocol"
@@ -51,7 +50,6 @@ describe("preview protocol origin & schema validation", () => {
       }),
     ).toEqual({
       type: "systheme:preview-sync",
-      style: "lyra",
       theme: "dark",
       dir: "rtl",
       inputCapability: "coarse",
@@ -63,7 +61,7 @@ describe("preview protocol origin & schema validation", () => {
     expect(
       parsePreviewSyncMessage({
         type: "systheme:preview-sync",
-        style: "invalid-style",
+        inputCapability: "invalid-input",
       }),
     ).toBeNull()
     expect(
@@ -126,7 +124,7 @@ describe("preview protocol origin & schema validation", () => {
       readPreviewSyncEvent(
         {
           origin: "https://attacker.example",
-          data: { type: "systheme:preview-sync", style: "nova" },
+          data: { type: "systheme:preview-sync", theme: "light" },
         },
         origin,
       ),
@@ -161,13 +159,12 @@ describe("preview protocol origin & schema validation", () => {
 describe("preview URL query serialization & parsing", () => {
   it("serializes frozen /preview/<demo> URLs and parses query overrides cleanly", () => {
     const url = buildPreviewUrl("adaptive-dialog-demo", {
-      style: "maia",
       theme: "dark",
       dir: "rtl",
       input: "coarse",
     })
     expect(url).toBe(
-      "/preview/adaptive-dialog-demo?style=maia&theme=dark&dir=rtl&input=coarse",
+      "/preview/adaptive-dialog-demo?theme=dark&dir=rtl&input=coarse",
     )
 
     expect(
@@ -175,15 +172,14 @@ describe("preview URL query serialization & parsing", () => {
         "?style=base-lyra&theme=DARK&dir=RTL&input=COARSE",
       ),
     ).toEqual({
-      style: "lyra",
       theme: "dark",
       dir: "rtl",
       input: "coarse",
     })
 
-    expect(
-      parsePreviewQueryParams("?style=bad&theme=system&dir=up&input=pen"),
-    ).toEqual({})
+    expect(parsePreviewQueryParams("?theme=system&dir=up&input=pen")).toEqual(
+      {},
+    )
   })
 })
 
@@ -295,17 +291,16 @@ describe("telemetry formatting", () => {
 
 describe("Reset preview state isolation and override indicators", () => {
   it("resets local overrides and increments resetNonce without mutating global preferences", () => {
-    const globalPrefs = { style: "vega", theme: "dark" } as const
+    const globalTheme = "dark" as const
     const modified = {
-      style: "lyra",
       theme: "light",
       dir: "rtl",
       inputCapability: "coarse",
       resetNonce: 1,
     } as const
 
-    expect(resolveEffectivePreviewState(modified, globalPrefs)).toEqual({
-      style: "lyra",
+    expect(buildPreviewSyncMessage(modified, globalTheme)).toEqual({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
       theme: "light",
       dir: "rtl",
       inputCapability: "coarse",
@@ -328,21 +323,20 @@ describe("Reset preview state isolation and override indicators", () => {
 
     const reset = resetPreviewOverrides(modified)
     expect(reset).toEqual({
-      style: null,
       theme: null,
       dir: "ltr",
       inputCapability: "auto",
       resetNonce: 2,
     })
     expect(hasActivePopoverOverrides(reset, "override")).toBe(false)
-    expect(resolveEffectivePreviewState(reset, globalPrefs)).toEqual({
-      style: "vega",
+    expect(buildPreviewSyncMessage(reset, globalTheme)).toEqual({
+      type: PREVIEW_SYNC_MESSAGE_TYPE,
       theme: "dark",
       dir: "ltr",
       inputCapability: "auto",
       resetNonce: 2,
     })
-    expect(globalPrefs).toEqual({ style: "vega", theme: "dark" })
+    expect(modified.resetNonce).toBe(1)
   })
 })
 
@@ -354,13 +348,12 @@ describe("iframe postMessage handshake & pending override sync", () => {
 
     let pendingSync = buildPreviewSyncMessage(
       {
-        style: "lyra",
         theme: "dark",
         dir: "rtl",
         inputCapability: "coarse",
         resetNonce: 1,
       },
-      { style: "nova", theme: "light" },
+      "light",
     )
 
     let ready = false
@@ -429,7 +422,6 @@ describe("iframe postMessage handshake & pending override sync", () => {
     expect(postSync).toHaveBeenCalledTimes(1)
     expect(postSync).toHaveBeenLastCalledWith({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: "lyra",
       theme: "dark",
       dir: "rtl",
       inputCapability: "coarse",
@@ -472,13 +464,12 @@ describe("iframe postMessage handshake & pending override sync", () => {
     // still posts the latest pending overrides even though ready is already true.
     pendingSync = buildPreviewSyncMessage(
       {
-        style: "maia",
         theme: null,
         dir: "ltr",
         inputCapability: "fine",
         resetNonce: 2,
       },
-      { style: "nova", theme: "light" },
+      "light",
     )
     handlePreviewHostMessageEvent(
       {
@@ -498,7 +489,6 @@ describe("iframe postMessage handshake & pending override sync", () => {
     expect(postSync).toHaveBeenCalledTimes(2)
     expect(postSync).toHaveBeenLastCalledWith({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: "maia",
       theme: "light",
       dir: "ltr",
       inputCapability: "fine",

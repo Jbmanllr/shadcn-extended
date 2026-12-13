@@ -270,7 +270,7 @@ export function resolveOgSpecForPathname(
       pills: [
         `${UNIFIED_COUNTS.total} Components`,
         `${FAMILY_ORDER.length} Families`,
-        "5 Base UI Styles",
+        "Base Nova",
       ],
     }
   }
@@ -306,7 +306,7 @@ export function resolveOgSpecForPathname(
         `${FAMILY_ORDER.length} Families`,
         `${UNIFIED_COUNTS.extended} Extended`,
         `${UNIFIED_COUNTS.stock} Stock`,
-        "5 Base UI Styles",
+        "Base Nova",
       ],
     }
   }
