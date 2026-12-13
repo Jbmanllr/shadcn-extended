@@ -1,282 +1,20 @@
+// @vitest-environment jsdom
 import { act, createElement } from "react"
-import { createRoot } from "react-dom/client"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Dialog } from "@/components/ui/dialog"
 import { Drawer } from "@/components/ui/drawer"
 import { Sheet } from "@/components/ui/sheet"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import {
-  useDrilldown,
-  type UseDrilldownOptions,
-  type UseDrilldownResult,
-} from "@/hooks/use-drilldown"
+import { useDrilldown } from "@/hooks/use-drilldown"
 
-interface FakeDomElement {
-  readonly nodeType: 1
-  readonly nodeName: string
-  readonly tagName: string
-  readonly attributes: Map<string, string>
-  readonly children: FakeDomNode[]
-  parentNode: FakeDomElement | null
-  namespaceURI: string
-  ownerDocument: FakeDocument
-  get firstChild(): FakeDomNode | null
-  get lastChild(): FakeDomNode | null
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-  setAttribute(name: string, value: string): void
-  removeAttribute(name: string): void
-  getAttribute(name: string): string | null
-  appendChild(child: FakeDomNode): FakeDomNode
-  insertBefore(child: FakeDomNode, before: FakeDomNode | null): FakeDomNode
-  removeChild(child: FakeDomNode): FakeDomNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-interface FakeTextNode {
-  readonly nodeType: 3
-  nodeValue: string
-  parentNode: FakeDomElement | null
-  ownerDocument: FakeDocument
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-}
-
-type FakeDomNode = FakeDomElement | FakeTextNode
-
-interface FakeDocument {
-  readonly nodeType: number
-  readonly documentElement: {
-    readonly className: string
-    readonly style: { readonly length: number }
-  }
-  readonly defaultView: typeof window
-  createElement(tag: string): FakeDomElement
-  createTextNode(text: string): FakeTextNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-function createFakeElement(
-  tag: string,
-  ownerDocument: FakeDocument,
-): FakeDomElement {
-  const children: FakeDomNode[] = []
-  const attributes = new Map<string, string>()
-  const el: FakeDomElement = {
-    nodeType: 1,
-    nodeName: tag.toUpperCase(),
-    tagName: tag.toUpperCase(),
-    attributes,
-    children,
-    parentNode: null,
-    namespaceURI: "http://www.w3.org/1999/xhtml",
-    ownerDocument,
-    get firstChild() {
-      return children[0] ?? null
-    },
-    get lastChild() {
-      return children[children.length - 1] ?? null
-    },
-    get nextSibling() {
-      const p = el.parentNode
-      if (p === null) return null
-      const idx = p.children.indexOf(el)
-      return idx >= 0 && idx + 1 < p.children.length
-        ? (p.children[idx + 1] ?? null)
-        : null
-    },
-    get previousSibling() {
-      const p = el.parentNode
-      if (p === null) return null
-      const idx = p.children.indexOf(el)
-      return idx > 0 ? (p.children[idx - 1] ?? null) : null
-    },
-    setAttribute(name, value) {
-      attributes.set(name, String(value))
-    },
-    removeAttribute(name) {
-      attributes.delete(name)
-    },
-    getAttribute(name) {
-      return attributes.get(name) ?? null
-    },
-    appendChild(child) {
-      if (child.parentNode !== null) child.parentNode.removeChild(child)
-      child.parentNode = el
-      children.push(child)
-      return child
-    },
-    insertBefore(child, before) {
-      if (child.parentNode !== null) child.parentNode.removeChild(child)
-      child.parentNode = el
-      if (before === null) {
-        children.push(child)
-      } else {
-        const idx = children.indexOf(before)
-        if (idx === -1) children.push(child)
-        else children.splice(idx, 0, child)
-      }
-      return child
-    },
-    removeChild(child) {
-      const idx = children.indexOf(child)
-      if (idx !== -1) {
-        children.splice(idx, 1)
-        child.parentNode = null
-      }
-      return child
-    },
-    addEventListener() {},
-    removeEventListener() {},
-  }
-  return el
-}
-
-function createFakeDom(): {
-  readonly container: FakeDomElement
-  readonly restore: () => void
-} {
-  const prevWindow = globalThis.window
-  const prevDocument = globalThis.document
-  const prevActEnv = (
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT
-
-  class FakeHTMLElement {}
-  class FakeHTMLIFrameElement {}
-
-  const fakeWin = {
-    HTMLElement: FakeHTMLElement,
-    HTMLIFrameElement: FakeHTMLIFrameElement,
-  } as unknown as typeof window
-
-  const fakeDoc: FakeDocument = {
-    nodeType: 9,
-    documentElement: { className: "", style: { length: 0 } },
-    defaultView: fakeWin,
-    addEventListener() {},
-    removeEventListener() {},
-    createElement(tag) {
-      return createFakeElement(tag, fakeDoc)
-    },
-    createTextNode(text) {
-      const node: FakeTextNode = {
-        nodeType: 3,
-        nodeValue: text,
-        parentNode: null,
-        ownerDocument: fakeDoc,
-        get nextSibling() {
-          const p = node.parentNode
-          if (p === null) return null
-          const idx = p.children.indexOf(node)
-          return idx >= 0 && idx + 1 < p.children.length
-            ? (p.children[idx + 1] ?? null)
-            : null
-        },
-        get previousSibling() {
-          const p = node.parentNode
-          if (p === null) return null
-          const idx = p.children.indexOf(node)
-          return idx > 0 ? (p.children[idx - 1] ?? null) : null
-        },
-      }
-      return node
-    },
-  }
-
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: fakeWin,
-  })
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: fakeDoc,
-  })
-  ;(
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true
-
-  return {
-    container: fakeDoc.createElement("div"),
-    restore() {
-      if (prevWindow === undefined) {
-        delete (globalThis as unknown as { window?: typeof window }).window
-      } else {
-        Object.defineProperty(globalThis, "window", {
-          configurable: true,
-          value: prevWindow,
-        })
-      }
-      if (prevDocument === undefined) {
-        delete (globalThis as unknown as { document?: typeof document })
-          .document
-      } else {
-        Object.defineProperty(globalThis, "document", {
-          configurable: true,
-          value: prevDocument,
-        })
-      }
-      ;(
-        globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
-    },
-  }
-}
-
-const cleanups: Array<() => void> = []
-
-afterEach(() => {
-  while (cleanups.length > 0) {
-    cleanups.pop()?.()
-  }
-})
-
-function mountHook<TView extends string = string>(
-  initialOptions?: UseDrilldownOptions<TView>,
-) {
-  const dom = createFakeDom()
-  const root = createRoot(dom.container as unknown as Element)
-  let latest!: UseDrilldownResult<TView>
-  let currentOptions = initialOptions
-
-  function Harness({ opts }: { readonly opts?: UseDrilldownOptions<TView> }) {
-    latest = useDrilldown<TView>(opts)
-    return null
-  }
-
-  act(() => {
-    root.render(createElement(Harness, { opts: currentOptions }))
-  })
-
-  const unmount = () => {
-    act(() => {
-      root.unmount()
-    })
-    dom.restore()
-  }
-  cleanups.push(unmount)
-
-  return {
-    get current() {
-      return latest
-    },
-    rerender(nextOptions?: UseDrilldownOptions<TView>) {
-      currentOptions = nextOptions
-      act(() => {
-        root.render(createElement(Harness, { opts: currentOptions }))
-      })
-    },
-  }
-}
+import { renderHook } from "../../../setup/react-client"
 
 describe("useDrilldown core hook", () => {
   it("initializes with default root view and supports push, no-op duplicate push, pop, popTo, and reset", () => {
     type View = "root" | "notifications" | "quiet-hours" | "security"
     const onStackChange = vi.fn<(next: readonly View[]) => void>()
-    const hook = mountHook<View>({ onStackChange })
+    const hook = renderHook(useDrilldown<View>, { onStackChange })
 
     expect(hook.current.stack).toEqual(["root"])
     expect(hook.current.currentView).toBe("root")
@@ -358,7 +96,7 @@ describe("useDrilldown core hook", () => {
   })
 
   it("supports custom defaultView and tracks/consumes trigger elements per pushed level", () => {
-    const hook = mountHook<"home" | "level-1" | "level-2">({
+    const hook = renderHook(useDrilldown<"home" | "level-1" | "level-2">, {
       defaultView: "home",
     })
     expect(hook.current.stack).toEqual(["home"])
@@ -415,7 +153,7 @@ describe("useDrilldown core hook", () => {
       controlledStack = next
     })
 
-    const hook = mountHook<View>({
+    const hook = renderHook(useDrilldown<View>, {
       stack: controlledStack,
       onStackChange,
     })
@@ -451,7 +189,7 @@ describe("useDrilldown core hook", () => {
   })
 
   it("bindOverlay intercepts escape-key and close-watcher at depth > 0 via details.cancel(), allows close at depth === 0, forwards outside-press/close-press, and resets on onOpenChangeComplete(false)", () => {
-    const hook = mountHook()
+    const hook = renderHook(useDrilldown<string>, undefined)
     const rawOnOpenChange = vi.fn()
     const rawOnOpenChangeComplete = vi.fn()
 
@@ -560,7 +298,7 @@ describe("useDrilldown core hook", () => {
   })
 
   it("respects resetOnClose: false when onOpenChangeComplete(false) fires", () => {
-    const hook = mountHook({ resetOnClose: false })
+    const hook = renderHook(useDrilldown<string>, { resetOnClose: false })
     const rawOnOpenChangeComplete = vi.fn()
     const bound = hook.current.bindOverlay({
       onOpenChangeComplete: rawOnOpenChangeComplete,

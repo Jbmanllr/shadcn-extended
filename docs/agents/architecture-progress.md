@@ -10,7 +10,7 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 | Status               | Finding                         | Decision and evidence                                                                                                        |
 | -------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Investigating        | Client test fixtures            | Check whether the time test fixture can replace locally implemented DOMs without weakening tests.                            |
+| Investigating        | Client test fixtures            | Use the installed jsdom environment for client behavior. Preserve Node server rendering and isolated media controls.         |
 | Verification         | Cross-workspace regression risk | Run cumulative T1 for the root and docs. Review the final graph and registry closure.                                        |
 | Pending confirmation | Timezone offset probe           | Keep the standalone package interface stable unless its owner opts into a new supported export and minimum consumer version. |
 
@@ -136,3 +136,9 @@ Both reviews found no regressions. Reused the successful time build and docs for
 The duplicate block scan found two copies of focus, visibility, timeout and cleanup code. The Date Time Picker controls now own one scheduler per subscription. Sharing a single timer would tie civil midnight to a custom Now clock. The root still uses system time for the unpinned civil day, and the active constrained Now button reads its own clock once per refresh. Pinned dates, absent controls and disabled controls keep their guards.
 
 The new baseline initially compared two equivalent UTC spellings. Using the existing UTC projection fixed the fixture. The case passed before and after the migration, including a stalled clock across midnight, hidden and visible transitions, and focus after a time jump. Review found that an inactive callback could mask leaked focus listeners. Added direct removal checks for both and reran the case and type check. Passed 76 unit cases, six Chromium cases, registry sync and checks, focused lint and root type checking.
+
+### Hook test environments
+
+The first scan excluded tests from the runtime duplicate inventory. A separate test scan found locally implemented DOMs in multiple client suites. Reusing the installed jsdom project environment removes the fake documents, manual global overrides and per-suite cleanup arrays. The React fixture registers cleanup before the first render, including failed renders. Moved the Staged Value server case to a Node file with the same suite name. Drilldown and Adaptive Selection call the hook fixture directly. Staged Value also tests an options factory on every render.
+
+Collected all 996 unit case names with expanded parameters before changing the harness. All 26 affected cases passed and matched the original suite names and assertions. Type checking caught unconstrained Drilldown calls after removing the wrappers. Supplied their original string type at those call sites. Type checking and focused lint passed. Both reviews checked cleanup order and server coverage. The mounted container is used in the subsequent client fixture migration.
