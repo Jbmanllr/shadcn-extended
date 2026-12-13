@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
+import { Root, type DayButtonProps } from "react-day-picker"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import { Calendar, CalendarDayButton } from "@/components/ui/calendar"
 import { Drawer, DrawerTrigger, DrawerTitle } from "@/components/ui/drawer"
 import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
 import {
@@ -13,6 +14,22 @@ import {
 } from "@/components/ui/popover"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
+
+export function FocusableDay(props: DayButtonProps) {
+  const ref = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (props.modifiers.focused) button?.focus()
+    },
+    [props.modifiers.focused],
+  )
+  const buttonProps = { ...props, ref }
+  return (
+    <CalendarDayButton
+      {...buttonProps}
+      data-adaptive-focus={`day-${props.day.isoDate}`}
+    />
+  )
+}
 
 export function ChooseDate({
   initialDate = new Date(2027, 5, 14),
@@ -42,6 +59,8 @@ export function ChooseDate({
     <div className="flex min-h-0 flex-col items-center gap-2 overflow-hidden px-2 pb-3">
       <div className="min-h-0 overflow-auto" data-adaptive-scroll="calendar">
         <Calendar
+          data-slot="calendar"
+          components={{ Root, DayButton: FocusableDay }}
           mode="single"
           required
           month={month}

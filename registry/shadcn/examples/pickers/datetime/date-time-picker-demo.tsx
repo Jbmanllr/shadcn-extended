@@ -208,6 +208,9 @@ function DateTimeUtcFormSection() {
           </DateTimePickerTrigger>
         </Field>
         <DateTimePickerContent align="start">
+          <DateTimePickerHeader>
+            <DateTimePickerTitle>Publish window</DateTimePickerTitle>
+          </DateTimePickerHeader>
           <div className="flex flex-col sm:flex-row">
             <DateTimePickerCalendar />
             <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">
@@ -265,8 +268,8 @@ function DateTimeOffsetFormSection() {
           Base UI Field.Root (&quot;iso-offset&quot;) &amp; defaultTime
         </h4>
         <p className="text-xs text-muted-foreground">
-          Inherits name from Base UI Field.Root, serializes zone-offset ISO
-          timestamps, and seeds 09:00 via defaultTime after Clear.
+          This optional field submits an ISO timestamp with its New York offset.
+          Clear the field and select a day to start at 09:00.
         </p>
       </div>
       <BaseField.Root name="publishOffsetAt" className="flex flex-col gap-1.5">
@@ -281,13 +284,15 @@ function DateTimeOffsetFormSection() {
           locale="en-US"
           hourCycle={24}
           minuteStep={15}
-          required
         >
           <DateTimePickerTrigger className="w-full max-w-60">
             <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
             <DateTimePickerValue placeholder="Choose offset time" />
           </DateTimePickerTrigger>
           <DateTimePickerContent align="start">
+            <DateTimePickerHeader>
+              <DateTimePickerTitle>Offset schedule</DateTimePickerTitle>
+            </DateTimePickerHeader>
             <div className="flex flex-col sm:flex-row">
               <DateTimePickerCalendar />
               <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">

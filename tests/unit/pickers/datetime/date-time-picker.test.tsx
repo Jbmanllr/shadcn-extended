@@ -273,6 +273,24 @@ describe("DateTimePicker Node SSR & public contract", () => {
     )
   })
 
+  it.each([
+    ["vi-VN", "14:30 15 thg 6, 2026"],
+    ["ja-JP", "2026年6月15日 14:30"],
+    ["ar-EG", "١٥ يونيو ٢٠٢٦، ١٤:٣٠"],
+  ])("retains %s date and time order and punctuation", (locale, label) => {
+    const html = renderToString(
+      <DateTimePicker
+        locale={locale}
+        timeZone="UTC"
+        hourCycle={24}
+        defaultValue={new Date("2026-06-15T14:30:00Z")}
+      >
+        <DateTimePickerValue />
+      </DateTimePicker>,
+    )
+    expect(html).toContain(label)
+  })
+
   it("renders DateTimePickerDemo deterministically in Node SSR with explicit timeZone and iso-utc form value", () => {
     const html = renderToString(<DateTimePickerDemo />)
 
