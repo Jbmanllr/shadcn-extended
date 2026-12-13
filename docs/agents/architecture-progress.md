@@ -1,5 +1,30 @@
 # Architecture work log
 
+## Source audit from a4f81f68
+
+On 2026-12-13 the isolated checkout started at `a4f81f68`. The [map](../architecture.md) was derived afresh from the tracked tree, package contracts, manifests, installed TypeScript resolver and ADRs. Earlier measurements below are historical.
+
+Before docs generation the workspace graph had 570 JS/TS files including declarations and tests, 2,159 local edges and zero reported cycles. The installation graph had 78 items, 165 internal and 100 stock references and zero reported cycles. The frozen install, time build, registry invariants and structural checks passed. The baseline includes 18 public UI entries, 10 internal UI items, 13 hooks, 18 libraries, 18 demos and one style. No stock edits, version changes or new packages are planned.
+
+### Optimization task pool
+
+| Area                     | Finding and disposition                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source contracts         | Three AST walks recognize the same import syntax. Test missed forms through the graph, Core purity and time package checks.                                                                                                                |
+| Presentation             | The docs rule checks split filenames. Verify whether an internal UI item's own entry can leak through demos and docs.                                                                                                                      |
+| Docs output              | Recipes and Studio both compute which transitive targets to omit and whether time must be installed. Compare commands for all recipes before sharing a rule.                                                                               |
+| Time                     | Five host timezone probes, environment reads and cache lifetime policy are duplicated in DST and calendar formatting. Retain the four public subpaths and test host changes.                                                               |
+| Verification             | Time tests duplicate child-process isolation. Registry validator tests duplicate AST fixture logic. Compare actual semantics before sharing.                                                                                               |
+| Deliberate separation    | Standalone recipes copy their own navigation subscription. Short no-op subscriptions, array comparisons and development warnings span independently installed items. Sharing would add edges or make examples incomplete.                  |
+| Distinct state lifetimes | Bookmark snapshots survive failed reads. Package manager snapshots read storage directly. Boot runs before React. The shortcut store already delegates editable detection with its own roles. Keep these policies separate.                |
+| Operations               | Source fetch failures are evicted. Facet retries belong to query and pagination controllers. No separate application logging, database, account or permission stack to migrate. Leave deployment authority and quality ceilings unchanged. |
+
+### Verification and decisions
+
+The agreed checks use public APIs, components, registry and workspace validators and output artifacts. Each round runs focused checks. Cumulative root and docs T1 cover the final tree. Full browser, CLI and static deployment checks belong to the ready gate.
+
+## Earlier audit
+
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).
 
 ## Baseline
