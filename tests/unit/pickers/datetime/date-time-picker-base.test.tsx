@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { TZDate } from "react-day-picker"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -1143,5 +1145,31 @@ describe("DateTimePickerBase draft invariants and DST state machine", () => {
       },
     )
     expect(backward).toEqual({ hour: 1, minute: 45, second: 0 })
+  })
+})
+
+describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent, clock", () => {
+  it("neon:F9 — documents minTime > maxTime as an empty daily window (not an Overnight Window) while preserving intentional dayFullyDisabled semantics", () => {
+    const rootSource = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
+      ),
+      "utf8",
+    )
+    expect(rootSource).not.toContain(
+      "minTime > maxTime` defines an **Overnight Window**",
+    )
+    expect(rootSource).toContain("empty daily window")
+
+    // Intentional astra:F4 runtime semantics remain preserved
+    const inverted = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 6, day: 15 },
+      timeZone: "UTC",
+      minTime: "22:00",
+      maxTime: "06:00",
+    })
+    expect(inverted.dayFullyDisabled).toBe(true)
+    expect(inverted.grid.isOvernight).toBe(false)
   })
 })

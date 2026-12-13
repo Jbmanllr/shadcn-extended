@@ -154,3 +154,9 @@ All 23 existing cases passed with identical suite and test names. Type checking 
 Removed the filter's private DOM. Kept two Trigger render cases in the existing Node suite. The seven client cases use the shared root. Load More now receives keyboard and click events on an enabled button instead of reaching into private React props. The Intersection Observer fixture still supplies the visibility signal unavailable in jsdom.
 
 The pagination case caught an early assertion before the queued load check. Returning React's act result lets callers await effects while synchronous hook tests keep their current behavior. All 36 tests across the two files passed with the same suite and test names. Root type checking, focused lint and both reviews passed.
+
+### Date Time root test environment
+
+Deleted the custom element tree and private React property inspection. Calendar navigation uses button clicks. Native reset and focus now drive the form and surviving trigger tests. The clock case dispatches window and document events and checks the actual focus listener removals. The mixed Calendar case now has a separate Node render case for the westward projection. The original interaction case retains eastward selection and month navigation.
+
+All 17 original test names and the new server projection passed. Review prompted deletion of an obsolete click comment and migration of the pure inverted-window case to the existing Node engine suite per ADR-0004. Its documentation and grid checks remain intact. Passed all 26 affected cases after the move, root type checking and focused lint. The jsdom root suite emitted no fake button warnings.
