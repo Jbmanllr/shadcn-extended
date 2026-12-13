@@ -32,46 +32,6 @@ const VALID_PRIMARY_CATEGORIES = new Set([
 ])
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
-const VALID_NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
-
-function assertValidRegistryDepPrefix(prefix, addressing) {
-  if (typeof prefix !== "string" || prefix.length === 0 || /\s/.test(prefix)) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${String(prefix)}": must not be empty or contain whitespace.`,
-    )
-  }
-  if (addressing === "namespace" || prefix.startsWith("@")) {
-    if (!VALID_NAMESPACE_PREFIX_RE.test(prefix)) {
-      throw new Error(
-        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
-      )
-    }
-    return
-  }
-  if (prefix.includes("?") || prefix.includes("#")) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": URL prefix must not contain query strings or hash fragments.`,
-    )
-  }
-  let parsed
-  try {
-    parsed = new URL(prefix)
-  } catch {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a valid http(s) URL.`,
-    )
-  }
-  if (
-    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-    parsed.search.length > 0 ||
-    parsed.hash.length > 0 ||
-    parsed.hostname.length === 0
-  ) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a clean http(s) URL without query or fragment.`,
-    )
-  }
-}
 
 function extractItemCss(item) {
   if (
@@ -653,10 +613,6 @@ export function prepareRegistry(options = {}) {
   const previewTiers = resolvePreviewTiers(options.previewTiers)
 
   const config = resolveSiteConfigFromEnv(env)
-  assertValidRegistryDepPrefix(
-    config.registryDepPrefix,
-    config.registryCliAddressing,
-  )
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
   const serialized = serialize(registryObj)
 

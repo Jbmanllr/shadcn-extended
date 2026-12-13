@@ -12,7 +12,10 @@ import {
   type RegistryCliAddressing,
   type SiteConfig,
 } from "./site-config.ts"
-import { normalizeOrigin } from "./site-config-core.mjs"
+import {
+  DEFAULT_NAMESPACE_PREFIX,
+  normalizeOrigin,
+} from "./site-config-core.mjs"
 import {
   getSafeLocalStorage,
   normalizePackageManager,
@@ -124,7 +127,7 @@ export function formatRegistryTarget(
       options.namespacePrefix ??
       (config.registryDepPrefix.startsWith("@")
         ? config.registryDepPrefix
-        : "@systheme")
+        : DEFAULT_NAMESPACE_PREFIX)
     ).replace(/\/+$/, "")
     return `${ns}/${cleanItem}`
   }

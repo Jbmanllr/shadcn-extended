@@ -8,13 +8,12 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                              | Decision and evidence needed                                                                                                   |
-| -------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 1        | Build, site config and preparation each validate dependency prefixes | Use one grammar, preserve hosted defaults and build paths. Check custom namespaces, diagnostics, staging and published output. |
-| 1        | Two CSS clearance rules walk the same syntax independently           | Share lexical traversal. Preserve axis-specific padding, reasons, source locations and diagnostics.                            |
-| 2        | Text and picker typeahead repeat buffer, expiry and index state      | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods.                    |
-| 2        | Registry validators repeat import and string handling                | Share only semantically identical checks. Check type-only imports and lexical scope.                                           |
-| 2        | Docs and build scripts repeat conventions                            | Check real callers before removing path discovery, command formatting or storage logic.                                        |
+| Priority | Finding                                                         | Decision and evidence needed                                                                                |
+| -------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 1        | Two CSS clearance rules walk the same syntax independently      | Share lexical traversal. Preserve axis-specific padding, reasons, source locations and diagnostics.         |
+| 2        | Text and picker typeahead repeat buffer, expiry and index state | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods. |
+| 2        | Registry validators repeat import and string handling           | Share only semantically identical checks. Check type-only imports and lexical scope.                        |
+| 2        | Docs and build scripts repeat conventions                       | Check real callers before removing path discovery, command formatting or storage logic.                     |
 
 ## Deliberate differences and open decisions
 
@@ -38,3 +37,9 @@ Passed the two registry invariant suites, 23 Studio tests, 19 docs parity and li
 Docs now inherit the root TypeScript configuration and keep their own router types, roots and includes. Removed the private docs `~/*` alias after checking authored and generated callers. Consumer alias fixtures own their independent configuration. A separate generated config would have added a synchronization step. The two ESLint configs keep their own file scopes, exceptions and plugins. The shared policy owns the Button selectors, semantic style rules, unused variable rules and cleanup restriction.
 
 Compared the effective ESLint rules, plugins, settings and globals for 599 files and resolved all 160 stock and registry modules in each TypeScript project. The before and after results matched byte for byte. The 21 root invariant and four docs stock tests passed, including Vite client and SSR resolution. The docs type check passed.
+
+### Registry addresses
+
+Kept site defaults and CLI origin selection in docs. Replaced three prefix validators with a dependency-free grammar in `scripts/lib/registry-addressing.mjs`. Build paths remain local to the build contract. The rewriter captures the validated destination before processing files. Validation inside each dependency rewrite had parsed a single URL seven times for three items. The new assertion checks one parse across three files.
+
+Both reviews prompted migration of the private, test-only `rewriteDependency` export to the production factory and expansion of the parse check to the multi-file fixture. A comparison of 328 outputs and error messages caught and corrected the hosted slash-only diagnostic. All matched afterwards. Passed 20 build tests, 33 docs tests, both type checks and generation of 78 registry items. The package exports, CLI, hosted formats and existing defaults are unchanged.
