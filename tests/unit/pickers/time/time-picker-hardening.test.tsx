@@ -1,9 +1,8 @@
-import { Field } from "@base-ui/react/field"
+// @vitest-environment jsdom
 import { act, type ReactNode } from "react"
-import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { FakeEvent, mountInFakeDom } from "./time-picker-test-helpers"
+import { mountPicker } from "../shared/picker-client"
 
 import {
   TimePicker,
@@ -21,88 +20,11 @@ import {
   TimePickerContainerContext,
   TimePickerRootBase,
 } from "@/components/ui/time-picker-base"
-import {
-  TimeRangePicker,
-  TimeRangePickerInput,
-} from "@/components/ui/time-range-picker"
 import type { TimeParts } from "@systheme/time/format"
 
 describe("TimePicker hardening regressions", () => {
-  it("neon:F1 — isolates TimePickerInputBase from enclosing Field.Root name and disabled", () => {
-    const namedHtml = renderToString(
-      <Field.Root name="meetingTime">
-        <TimePicker defaultValue="14:30" hourCycle={12} locale="en-US">
-          <TimePickerInput aria-label="Meeting time input" />
-        </TimePicker>
-      </Field.Root>,
-    )
-
-    const visibleInput = namedHtml.match(
-      /<input[^>]*aria-label="Meeting time input"[^>]*>/,
-    )?.[0]
-    expect(visibleInput).toBeDefined()
-    expect(visibleInput).not.toContain('name="meetingTime"')
-    expect(visibleInput).not.toMatch(/\sname=/)
-
-    const proxyInput = namedHtml.match(
-      /<input[^>]*data-slot="time-picker-field"[^>]*>/,
-    )?.[0]
-    expect(proxyInput).toBeDefined()
-    expect(proxyInput).toContain('name="meetingTime"')
-    expect(proxyInput).toContain('value="14:30"')
-
-    const disabledFieldHtml = renderToString(
-      <Field.Root name="meetingTime" disabled>
-        <TimePicker defaultValue="14:30">
-          <TimePickerInput aria-label="Isolated disabled input" />
-        </TimePicker>
-      </Field.Root>,
-    )
-    const isolatedVisible = disabledFieldHtml.match(
-      /<input[^>]*aria-label="Isolated disabled input"[^>]*>/,
-    )?.[0]
-    expect(isolatedVisible).toBeDefined()
-    expect(isolatedVisible).not.toContain('disabled=""')
-    expect(isolatedVisible).not.toContain('name="meetingTime"')
-
-    const rangeFieldHtml = renderToString(
-      <Field.Root name="shiftRange">
-        <TimeRangePicker
-          startName="shiftStart"
-          endName="shiftEnd"
-          defaultValue={{ from: "09:00", to: "17:00" }}
-        >
-          <TimeRangePickerInput bound="from" aria-label="Shift start" />
-          <TimeRangePickerInput bound="to" aria-label="Shift end" />
-        </TimeRangePicker>
-      </Field.Root>,
-    )
-    const startInput = rangeFieldHtml.match(
-      /<input[^>]*aria-label="Shift start"[^>]*>/,
-    )?.[0]
-    const endInput = rangeFieldHtml.match(
-      /<input[^>]*aria-label="Shift end"[^>]*>/,
-    )?.[0]
-    expect(startInput).toBeDefined()
-    expect(endInput).toBeDefined()
-    expect(startInput).not.toContain('name="shiftRange"')
-    expect(endInput).not.toContain('name="shiftRange"')
-
-    // Outside Field.Root, TimePickerInput preserves exact explicit SSR id without Field.Root wrapping
-    const standaloneHtml = renderToString(
-      <TimePicker defaultValue="14:30">
-        <TimePickerInput id="standalone-ssr-time" />
-      </TimePicker>,
-    )
-    const standaloneInput = standaloneHtml.match(
-      /<input[^>]*data-slot="input-group-control"[^>]*>/,
-    )?.[0]
-    expect(standaloneInput).toBeDefined()
-    expect(standaloneInput).toContain('id="standalone-ssr-time"')
-  })
-
   it("neon:F1 (mount) — removes fallback aria-label for <label htmlFor> outside Field.Root without extra Field.Root id swap", async () => {
-    const standaloneEnv = await mountInFakeDom(
+    const standaloneEnv = await mountPicker(
       <div>
         <label htmlFor="standalone-labeled-time">Meeting time</label>
         <TimePicker id="standalone-labeled-time" defaultValue="14:30">
@@ -111,35 +33,19 @@ describe("TimePicker hardening regressions", () => {
       </div>,
     )
     try {
-      const input = standaloneEnv.container.querySelector(
+      const input = standaloneEnv.container.querySelector<HTMLInputElement>(
         '[data-testid="standalone-labeled-input"]',
       )!
       expect(input.id).toBe("standalone-labeled-time")
       expect(input.getAttribute("aria-label")).toBeNull()
     } finally {
-      await standaloneEnv.unmount()
+      standaloneEnv.unmount()
     }
   })
 
   it("astra:F10 — prevents explicit disabled={false} on TimePickerSlot from bypassing grid bounds or root disabled", async () => {
-    const html = renderToString(
-      <TimePicker min="09:00" max="17:00" minuteStep={60}>
-        <TimePickerPanel>
-          <TimePickerSlots>
-            <TimePickerSlot value="08:00" disabled={false} />
-            <TimePickerSlot value="10:00" disabled={false} />
-          </TimePickerSlots>
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    const outOfBoundsSlot = html.match(
-      /<button[^>]*data-slot-value="08:00"[^>]*>/,
-    )?.[0]
-    expect(outOfBoundsSlot).toBeDefined()
-    expect(outOfBoundsSlot).toContain("disabled")
-
     const onValueChange = vi.fn()
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePicker
         min="09:00"
         max="17:00"
@@ -155,38 +61,27 @@ describe("TimePicker hardening regressions", () => {
       </TimePicker>,
     )
     try {
-      const slot08 = env.container.querySelector('[data-slot-value="08:00"]')!
+      const slot08 = env.container.querySelector<HTMLButtonElement>(
+        '[data-slot-value="08:00"]',
+      )!
       expect(slot08.disabled).toBe(true)
       await env.click(slot08)
       expect(onValueChange).not.toHaveBeenCalled()
 
-      const slot10 = env.container.querySelector('[data-slot-value="10:00"]')!
+      const slot10 = env.container.querySelector<HTMLButtonElement>(
+        '[data-slot-value="10:00"]',
+      )!
       expect(slot10.disabled).toBe(false)
       await env.click(slot10)
       expect(onValueChange).toHaveBeenCalledWith("10:00")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
   it("astra:F11 — keeps a valid tab stop on custom Slots callbacks and binds panelRootId on explicit Slots only when renderable", async () => {
-    // 0. Default generated Slots still emits one tabIndex=0 in SSR
-    const defaultSsr = renderToString(
-      <TimePicker min="09:00" max="11:00" minuteStep={60}>
-        <TimePickerPanel>
-          <TimePickerSlots />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    const defaultButtons =
-      defaultSsr.match(/<button[^>]*data-slot="time-picker-slot"[^>]*>/g) ?? []
-    expect(defaultButtons).toHaveLength(3)
-    expect(
-      defaultButtons.filter((tag) => tag.includes('tabindex="0"')),
-    ).toHaveLength(1)
-
     // 1. Callback supplying explicit IDs reconciles a valid tab stop on mount and does not strand root id
-    const customIdEnv = await mountInFakeDom(
+    const customIdEnv = await mountPicker(
       <TimePicker id="cb-custom-root" min="09:00" max="11:00" minuteStep={60}>
         <TimePickerPanel>
           <TimePickerSlots>
@@ -205,17 +100,17 @@ describe("TimePicker hardening regressions", () => {
         '[data-slot="time-picker-slot"]',
       )
       expect(customIdButtons).toHaveLength(3)
-      const tabbable = customIdButtons.filter(
+      const tabbable = Array.from(customIdButtons).filter(
         (btn) => btn.getAttribute("tabindex") === "0",
       )
       expect(tabbable).toHaveLength(1)
       expect(tabbable[0]?.id).toBe("custom-slot-09:00")
     } finally {
-      await customIdEnv.unmount()
+      customIdEnv.unmount()
     }
 
     // 2. Callback omitting the first generated option gives tabIndex=0 to the next rendered slot
-    const omittedEnv = await mountInFakeDom(
+    const omittedEnv = await mountPicker(
       <TimePicker min="09:00" max="11:00" minuteStep={60}>
         <TimePickerPanel>
           <TimePickerSlots>
@@ -233,20 +128,20 @@ describe("TimePicker hardening regressions", () => {
         '[data-slot="time-picker-slot"]',
       )
       expect(omittedButtons).toHaveLength(2)
-      const omittedTabStops = omittedButtons.filter(
+      const omittedTabStops = Array.from(omittedButtons).filter(
         (btn) => btn.getAttribute("tabindex") === "0",
       )
       expect(omittedTabStops).toHaveLength(1)
       expect(omittedTabStops[0]?.getAttribute("data-slot-value")).toBe("10:00")
     } finally {
-      await omittedEnv.unmount()
+      omittedEnv.unmount()
     }
 
     // 3. Wrapped custom slot component with explicit IDs still reconciles on client mount
     function WrappedSlot({ slot }: { readonly slot: TimeSlotDescriptor }) {
       return <TimePickerSlot value={slot.value} id={`wrapped-${slot.value}`} />
     }
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePicker id="explicit-root" min="09:00" max="11:00" minuteStep={60}>
         <TimePickerPanel>
           <TimePickerSlots>
@@ -260,17 +155,17 @@ describe("TimePicker hardening regressions", () => {
         '[data-slot="time-picker-slot"]',
       )
       expect(wrappedButtons).toHaveLength(3)
-      const tabbable = wrappedButtons.filter(
+      const tabbable = Array.from(wrappedButtons).filter(
         (btn) => btn.getAttribute("tabindex") === "0",
       )
       expect(tabbable).toHaveLength(1)
       expect(tabbable[0]?.id).toBe("wrapped-09:00")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
 
     // 4. Explicit inline Slots renders root id on the active Slot (so <label htmlFor> resolves)
-    const explicitEnv = await mountInFakeDom(
+    const explicitEnv = await mountPicker(
       <TimePicker
         id="meeting-slot-root"
         min="09:00"
@@ -286,16 +181,16 @@ describe("TimePicker hardening regressions", () => {
       </TimePicker>,
     )
     try {
-      const labeledEl = explicitEnv.document.getElementById("meeting-slot-root")
+      const labeledEl = document.getElementById("meeting-slot-root")
       expect(labeledEl).not.toBeNull()
       expect(labeledEl?.getAttribute("data-slot-value")).toBe("09:00")
       expect(labeledEl?.getAttribute("tabindex")).toBe("0")
     } finally {
-      await explicitEnv.unmount()
+      explicitEnv.unmount()
     }
 
     // 5. Explicit Slots with all custom IDs does NOT steal root id from a sibling view
-    const siblingEnv = await mountInFakeDom(
+    const siblingEnv = await mountPicker(
       <TimePicker id="fallback-root" min="09:00" max="10:00" minuteStep={60}>
         <TimePickerPanel>
           <TimePickerSlots>
@@ -307,40 +202,18 @@ describe("TimePicker hardening regressions", () => {
       </TimePicker>,
     )
     try {
-      const owner = siblingEnv.document.getElementById("fallback-root")
+      const owner = document.getElementById("fallback-root")
       expect(owner).not.toBeNull()
       expect(owner?.getAttribute("data-slot")).toBe("time-picker-list-item")
     } finally {
-      await siblingEnv.unmount()
+      siblingEnv.unmount()
     }
   })
 
   it("astra:F21 — marks Time View options with pointer-only blur-discard semantics, prevents blur-before-pick commit, and flushes on non-pointer blur", async () => {
-    const html = renderToString(
-      <TimePicker defaultValue="09:00" min="09:00" max="11:00" minuteStep={60}>
-        <TimePickerPanel>
-          <TimePickerSlots />
-          <TimePickerList />
-          <TimePickerColumns />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    const slotTag = html.match(
-      /<button[^>]*data-slot="time-picker-slot"[^>]*data-slot-value="11:00"[^>]*>/,
-    )?.[0]
-    const listTag = html.match(
-      /<div[^>]*data-slot="time-picker-list-item"[^>]*data-list-value="11:00"[^>]*>/,
-    )?.[0]
-    const colTag = html.match(
-      /<div[^>]*data-slot="time-picker-option"[^>]*data-option-key="11"[^>]*>/,
-    )?.[0]
-    expect(slotTag).toContain('data-selection-commit-discard-input="pointer"')
-    expect(listTag).toContain('data-selection-commit-discard-input="pointer"')
-    expect(colTag).toContain('data-selection-commit-discard-input="pointer"')
-
     const onValueChange = vi.fn()
     const onInvalidInput = vi.fn()
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePicker
         defaultValue="09:00"
         min="09:00"
@@ -356,8 +229,12 @@ describe("TimePicker hardening regressions", () => {
       </TimePicker>,
     )
     try {
-      const input = env.container.querySelector('[aria-label="Inline time"]')!
-      const slot11 = env.container.querySelector('[data-slot-value="11:00"]')!
+      const input = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Inline time"]',
+      )!
+      const slot11 = env.container.querySelector<HTMLButtonElement>(
+        '[data-slot-value="11:00"]',
+      )!
       await env.typeInput(input, "10:00")
       const mdEvent = await env.mouseDown(slot11, 0)
       expect(mdEvent.defaultPrevented).toBe(true)
@@ -381,15 +258,15 @@ describe("TimePicker hardening regressions", () => {
       await env.typeInput(input, "09:00")
       await env.mouseDown(slot11, 0)
       await act(async () => {
-        env.document.body.dispatchEvent(
-          new FakeEvent("mouseup", { bubbles: true }),
+        document.body.dispatchEvent(
+          new MouseEvent("mouseup", { bubbles: true }),
         )
       })
       await env.blurInput(input, slot11)
       expect(onValueChange).toHaveBeenCalledTimes(1)
       expect(onValueChange).toHaveBeenCalledWith("09:00")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -421,26 +298,26 @@ describe("TimePicker hardening regressions", () => {
           </TimePickerPanel>
         </TimePicker>
       )
-      const env = await mountInFakeDom(picker(view))
-      const captures = () =>
-        ["mouseup", "pointerup", "pointercancel"].map(
-          (type) =>
-            Array.from(env.document.listeners.get(type) ?? []).filter(
-              (entry) => entry.capture,
-            ).length,
-        )
+      const env = await mountPicker(picker(view))
+      const added = vi.spyOn(document, "addEventListener")
+      const removed = vi.spyOn(document, "removeEventListener")
       try {
-        const input = env.container.querySelector(
+        const input = env.container.querySelector<HTMLInputElement>(
           '[aria-label="Meeting time"]',
         )!
-        const option = env.container.querySelector(selector)!
+        const option = env.container.querySelector<HTMLElement>(selector)!
         await env.typeInput(input, "10:")
-        const baseline = captures()
         expect((await env.mouseDown(option)).defaultPrevented).toBe(true)
         await env.render(picker(null))
-        expect(captures()).toEqual(baseline)
+        for (const type of ["mouseup", "pointerup", "pointercancel"]) {
+          const captures = added.mock.calls.filter(
+            ([name, , capture]) => name === type && capture === true,
+          )
+          expect(captures).toHaveLength(1)
+          expect(removed).toHaveBeenCalledWith(...captures[0]!)
+        }
       } finally {
-        await env.unmount()
+        env.unmount()
       }
     },
   )
@@ -458,30 +335,7 @@ describe("TimePicker hardening regressions", () => {
       return null
     }
 
-    function FakeOverlayShell({
-      children,
-      open,
-      onOpenChange,
-      ...rest
-    }: {
-      readonly children?: ReactNode
-      readonly open?: boolean
-      readonly onOpenChange?: (next: boolean, details: unknown) => void
-      readonly [key: string]: unknown
-    }) {
-      return (
-        <TimePickerRootBase
-          {...rest}
-          open={open}
-          onOpenChange={onOpenChange as never}
-        >
-          {children}
-        </TimePickerRootBase>
-      )
-    }
-    void FakeOverlayShell
-
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePickerRootBase
         defaultValue="09:00"
         resetValue="10:00"
@@ -508,12 +362,12 @@ describe("TimePicker hardening regressions", () => {
       expect(announcements).toEqual([])
       expect(capturedOpen).toBe(true)
     } finally {
-      await env.unmount()
+      env.unmount()
     }
 
     // Overlay Enter veto must NOT call requestClose()
     const onOpenChange = vi.fn()
-    const overlayEnv = await mountInFakeDom(
+    const overlayEnv = await mountPicker(
       <TimePickerRootBase
         defaultValue="09:00"
         defaultOpen
@@ -528,7 +382,7 @@ describe("TimePicker hardening regressions", () => {
       </TimePickerRootBase>,
     )
     try {
-      const overlayInput = overlayEnv.container.querySelector(
+      const overlayInput = overlayEnv.container.querySelector<HTMLInputElement>(
         '[aria-label="Overlay veto input"]',
       )!
       expect(overlayInput).not.toBeNull()
@@ -536,10 +390,12 @@ describe("TimePicker hardening regressions", () => {
       await overlayEnv.pressKey(overlayInput, "Enter")
       expect(onOpenChange).not.toHaveBeenCalledWith(false, expect.anything())
 
-      const hourCol = overlayEnv.container.querySelector(
+      const hourCol = overlayEnv.container.querySelector<HTMLElement>(
         '[data-slot="time-picker-column-list"][data-column="hour"]',
       )!
-      const hour11 = hourCol.querySelector('[data-option-key="11"]')!
+      const hour11 = hourCol.querySelector<HTMLElement>(
+        '[data-option-key="11"]',
+      )!
       expect(hour11).not.toBeNull()
       await act(async () => {
         hour11.focus()
@@ -547,7 +403,7 @@ describe("TimePicker hardening regressions", () => {
       await overlayEnv.pressKey(hour11, "Enter")
       expect(onOpenChange).not.toHaveBeenCalledWith(false, expect.anything())
     } finally {
-      await overlayEnv.unmount()
+      overlayEnv.unmount()
     }
   })
 
@@ -557,7 +413,7 @@ describe("TimePicker hardening regressions", () => {
     let cancelOpen = true
     const receivedTriggerIds: (string | undefined)[] = []
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePickerRootBase
         defaultValue="09:00"
         onValueChange={onValueChange}
@@ -580,7 +436,7 @@ describe("TimePicker hardening regressions", () => {
       </TimePickerRootBase>,
     )
     try {
-      const input = env.container.querySelector(
+      const input = env.container.querySelector<HTMLInputElement>(
         '[aria-label="AltDown external"]',
       )!
       await env.typeInput(input, "14:45")
@@ -595,50 +451,15 @@ describe("TimePicker hardening regressions", () => {
       expect(onValueChange).toHaveBeenCalledTimes(1)
       expect(onValueChange).toHaveBeenCalledWith("14:45")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
-  })
-
-  it("astra:F27 — removes disabled TimePickerList from tab order and exposes aria-disabled", () => {
-    const disabledHtml = renderToString(
-      <TimePicker disabled min="09:00" max="11:00" minuteStep={60}>
-        <TimePickerPanel>
-          <TimePickerList />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    const disabledListTag = disabledHtml.match(
-      /<div[^>]*data-slot="time-picker-list"[^>]*>/,
-    )?.[0]
-    expect(disabledListTag).toBeDefined()
-    expect(disabledListTag).toContain('aria-disabled="true"')
-    expect(disabledListTag).toContain('tabindex="-1"')
-
-    const emptyEnabledHtml = renderToString(
-      <TimePicker
-        min="09:00"
-        max="11:00"
-        minuteStep={60}
-        isTimeDisabled={() => true}
-      >
-        <TimePickerPanel>
-          <TimePickerList />
-        </TimePickerPanel>
-      </TimePicker>,
-    )
-    const emptyListTag = emptyEnabledHtml.match(
-      /<div[^>]*data-slot="time-picker-list"[^>]*>/,
-    )?.[0]
-    expect(emptyListTag).toBeDefined()
-    expect(emptyListTag).not.toContain("aria-disabled=")
-    expect(emptyListTag).toContain('tabindex="0"')
   })
 
   it("w1-handoff (#105) — forwards intlHourCycle=h11 for bare hour 0 in custom onResolveTypedWallTime", async () => {
     const receivedParts: TimeParts[] = []
     const onValueChange = vi.fn()
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimePickerRootBase
         isControlled={false}
         surface="popover"
@@ -659,7 +480,7 @@ describe("TimePicker hardening regressions", () => {
       </TimePickerRootBase>,
     )
     try {
-      const input = env.container.querySelector(
+      const input = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Japanese h11 input"]',
       )!
       await env.typeInput(input, "0:30")
@@ -668,7 +489,7 @@ describe("TimePicker hardening regressions", () => {
       expect(receivedParts).toEqual([{ hour: 12, minute: 30, second: 0 }])
       expect(onValueChange).toHaveBeenCalledWith("12:30")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 })

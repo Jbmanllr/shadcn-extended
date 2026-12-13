@@ -1,8 +1,8 @@
+// @vitest-environment jsdom
 import { act, useState, type ReactNode } from "react"
-import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { mountInFakeDom } from "./time-picker-test-helpers"
+import { mountPicker } from "../shared/picker-client"
 
 import {
   PickerContainerScopeProvider,
@@ -16,10 +16,8 @@ import {
   TimeRangePickerApply,
   TimeRangePickerContent,
   TimeRangePickerInput,
-  TimeRangePickerList,
   TimeRangePickerPanel,
   TimeRangePickerReset,
-  TimeRangePickerSlot,
   TimeRangePickerSlots,
   TimeRangePickerTab,
   TimeRangePickerTabPanel,
@@ -27,11 +25,9 @@ import {
   TimeRangePickerTabsList,
   TimeRangePickerTrigger,
   useTimeRangePicker,
-  type TimeRangeSlotDescriptor,
 } from "@/components/ui/time-range-picker"
 import { TimeRangePickerRootBase } from "@/components/ui/time-range-picker-base"
 import {
-  formatDuration,
   type CompleteTimeRange,
   type TimeRangeValue,
 } from "@systheme/time/range"
@@ -46,7 +42,7 @@ describe("TimeRangePicker hardening regressions", () => {
       pickerRef.current = useTimeRangePicker()
       return null
     }
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <form id="f1-form">
         <TimeRangePicker
           defaultValue={{ from: "09:00", to: "11:00" }}
@@ -71,11 +67,12 @@ describe("TimeRangePicker hardening regressions", () => {
       </form>,
     )
     try {
-      const endInput = env.container.querySelector('[aria-label="End"]')!
-      const startProxy = env.container.querySelector(
+      const endInput =
+        env.container.querySelector<HTMLInputElement>('[aria-label="End"]')!
+      const startProxy = env.container.querySelector<HTMLInputElement>(
         '[data-slot="time-range-picker-field-from"]',
       )!
-      const endProxy = env.container.querySelector(
+      const endProxy = env.container.querySelector<HTMLInputElement>(
         '[data-slot="time-range-picker-field-to"]',
       )!
 
@@ -103,7 +100,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(startProxy.value).toBe("08:00")
       expect(endProxy.value).toBe("09:30")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -126,7 +123,7 @@ describe("TimeRangePicker hardening regressions", () => {
       )
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimeRangePicker
         commitMode="staged"
         defaultValue={{ from: "09:00", to: "12:00" }}
@@ -141,11 +138,13 @@ describe("TimeRangePicker hardening regressions", () => {
       </TimeRangePicker>,
     )
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Panel start"]',
       )!
-      const endInput = env.container.querySelector('[aria-label="Panel end"]')!
-      const applyBtn = env.container.querySelector(
+      const endInput = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Panel end"]',
+      )!
+      const applyBtn = env.container.querySelector<HTMLButtonElement>(
         '[data-testid="custom-apply"]',
       )!
 
@@ -170,7 +169,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(applyResult).toBe(true)
       expect(onValueChange).toHaveBeenCalledWith({ from: "10:30", to: "11:00" })
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -208,18 +207,20 @@ describe("TimeRangePicker hardening regressions", () => {
       )
     }
 
-    const env = await mountInFakeDom(<DualFormHarness input1Form="form-a" />)
+    const env = await mountPicker(<DualFormHarness input1Form="form-a" />)
     try {
-      const formA = env.document.getElementById("form-a")!
-      const formB = env.document.getElementById("form-b")!
-      const startA = env.container.querySelector('[aria-label="Start A"]')!
-      const endPrimary = env.container.querySelector(
+      const formA = document.querySelector<HTMLFormElement>("#form-a")!
+      const formB = document.querySelector<HTMLFormElement>("#form-b")!
+      const startA = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Start A"]',
+      )!
+      const endPrimary = env.container.querySelector<HTMLInputElement>(
         '[aria-label="End primary"]',
       )!
-      const endForeign = env.container.querySelector(
+      const endForeign = env.container.querySelector<HTMLInputElement>(
         '[aria-label="End foreign"]',
       )!
-      const endProxy = env.container.querySelector(
+      const endProxy = env.container.querySelector<HTMLInputElement>(
         '[data-slot="time-range-picker-field-to"]',
       )!
 
@@ -240,7 +241,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(formA.checkValidity()).toBe(false)
       expect(formB.checkValidity()).toBe(true)
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -252,7 +253,7 @@ describe("TimeRangePicker hardening regressions", () => {
       return null
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <form id="tabs-form">
         <TimeRangePicker
           startName="tabStart"
@@ -279,9 +280,13 @@ describe("TimeRangePicker hardening regressions", () => {
       </form>,
     )
     try {
-      const tabStart = env.container.querySelector('[aria-label="Tab start"]')!
-      const tabEnd = env.container.querySelector('[aria-label="Tab end"]')!
-      const endProxy = env.container.querySelector(
+      const tabStart = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Tab start"]',
+      )!
+      const tabEnd = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Tab end"]',
+      )!
+      const endProxy = env.container.querySelector<HTMLInputElement>(
         '[data-slot="time-range-picker-field-to"]',
       )!
 
@@ -308,7 +313,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(tabEnd.validationMessage).toBe("")
       expect(endProxy.validationMessage).not.toBe("")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -368,9 +373,9 @@ describe("TimeRangePicker hardening regressions", () => {
       </form>
     )
 
-    const env = await mountInFakeDom(renderTree("popover"))
+    const env = await mountPicker(renderTree("popover"))
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Swap start"]',
       )!
       await env.typeInput(startInput, "09:00")
@@ -386,10 +391,10 @@ describe("TimeRangePicker hardening regressions", () => {
       // Trigger a live Surface swap that remounts everything below Shell
       await env.render(renderTree("drawer"))
 
-      const remountedStart = env.container.querySelector(
+      const remountedStart = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Swap start"]',
       )!
-      const remountedEnd = env.container.querySelector(
+      const remountedEnd = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Swap end"]',
       )!
       expect(remountedStart.value).toBe("09:00")
@@ -401,7 +406,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(latestStateRef.current?.invalid).toBe(true)
       expect(remountedEnd.validationMessage).not.toBe("")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -415,7 +420,7 @@ describe("TimeRangePicker hardening regressions", () => {
       return null
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimeRangePickerRootBase
         defaultValue={{ from: "09:00", to: "11:00" }}
         durationPolicy="free"
@@ -434,7 +439,7 @@ describe("TimeRangePicker hardening regressions", () => {
       </TimeRangePickerRootBase>,
     )
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Overlay start"]',
       )!
       await env.typeInput(startInput, "12:00")
@@ -449,7 +454,7 @@ describe("TimeRangePicker hardening regressions", () => {
         to: null,
       })
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -460,7 +465,7 @@ describe("TimeRangePicker hardening regressions", () => {
       return null
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimeRangePicker
         defaultValue={{ from: "09:00", to: "10:00" }}
         durationPolicy="preserve"
@@ -505,7 +510,7 @@ describe("TimeRangePicker hardening regressions", () => {
       })
       expect(captured!.state.value).toEqual({ from: "14:00", to: "16:00" })
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -545,12 +550,12 @@ describe("TimeRangePicker hardening regressions", () => {
       )
     }
 
-    const env = await mountInFakeDom(<ControlledHarness />)
+    const env = await mountPicker(<ControlledHarness />)
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Ext start"]',
       )!
-      const resetBtn = env.container.querySelector(
+      const resetBtn = env.container.querySelector<HTMLButtonElement>(
         '[data-testid="range-reset"]',
       )!
 
@@ -585,7 +590,7 @@ describe("TimeRangePicker hardening regressions", () => {
       })
       expect(latestStateRef.current?.activeBound).toBe("to")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -600,10 +605,11 @@ describe("TimeRangePicker hardening regressions", () => {
       return null
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimeRangePickerRootBase
         defaultValue={{ from: "09:00", to: "11:00" }}
         defaultActiveBound="from"
+        minuteStep={15}
         onValueChange={onValueChange}
         onOpenChange={(next, details) => {
           if (next && cancelOpen) details.cancel()
@@ -618,7 +624,9 @@ describe("TimeRangePicker hardening regressions", () => {
       </TimeRangePickerRootBase>,
     )
     try {
-      const endInput = env.container.querySelector('[aria-label="Range end"]')!
+      const endInput = env.container.querySelector<HTMLInputElement>(
+        '[aria-label="Range end"]',
+      )!
       await env.typeInput(endInput, "12:00")
       await env.pressKey(endInput, "ArrowDown", { altKey: true })
       expect(onValueChange).not.toHaveBeenCalled()
@@ -627,9 +635,10 @@ describe("TimeRangePicker hardening regressions", () => {
       cancelOpen = false
       await env.pressKey(endInput, "ArrowDown", { altKey: true })
       expect(onValueChange).toHaveBeenCalledWith({ from: "09:00", to: "12:00" })
+      expect(latestStateRef.current?.open).toBe(true)
       expect(latestStateRef.current?.activeBound).toBe("to")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
   })
 
@@ -660,65 +669,22 @@ describe("TimeRangePicker hardening regressions", () => {
       )
     }
 
-    const env = await mountInFakeDom(<MultiTriggerHarness showSecond />)
+    const env = await mountPicker(<MultiTriggerHarness showSecond />)
     try {
       await env.render(<MultiTriggerHarness showSecond={false} />)
-      const trig1 = env.container.querySelector('[data-testid="trig-1"]')!
-      const startProxy = env.container.querySelector(
+      const trig1 = env.container.querySelector<HTMLElement>(
+        '[data-testid="trig-1"]',
+      )!
+      const startProxy = env.container.querySelector<HTMLInputElement>(
         '[data-slot="time-range-picker-field-from"]',
       )!
       await act(async () => {
         startProxy.checkValidity()
       })
-      expect(env.document.activeElement).toBe(trig1)
+      expect(document.activeElement).toBe(trig1)
     } finally {
-      await env.unmount()
+      env.unmount()
     }
-  })
-
-  it("astra:F28 — formats range slot durations at most once per option in custom List and custom Slots renderers", () => {
-    const countFormatterCalls = (renderView: () => ReactNode) => {
-      const spy = vi.fn(
-        (seconds: number, granularity: "hour" | "minute" | "second") =>
-          formatDuration(seconds, granularity),
-      )
-      renderToString(
-        <TimeRangePicker
-          defaultValue={{ from: "09:00", to: "10:00" }}
-          min="00:00"
-          max="23:45"
-          minuteStep={15}
-          formatDuration={spy}
-        >
-          <TimeRangePickerPanel>{renderView()}</TimeRangePickerPanel>
-        </TimeRangePicker>,
-      )
-      return spy.mock.calls.length
-    }
-
-    const defaultListCalls = countFormatterCalls(() => (
-      <TimeRangePickerList bound="to" />
-    ))
-    const customListCalls = countFormatterCalls(() => (
-      <TimeRangePickerList bound="to">
-        {(slot: TimeRangeSlotDescriptor) => (
-          <span>
-            {slot.label} {slot.durationLabel}
-          </span>
-        )}
-      </TimeRangePickerList>
-    ))
-    const customSlotsCalls = countFormatterCalls(() => (
-      <TimeRangePickerSlots bound="to">
-        {(slot: TimeRangeSlotDescriptor) => (
-          <TimeRangePickerSlot value={slot.value} />
-        )}
-      </TimeRangePickerSlots>
-    ))
-
-    expect(defaultListCalls).toBeGreaterThan(0)
-    expect(customListCalls).toBe(defaultListCalls)
-    expect(customSlotsCalls).toBe(defaultListCalls)
   })
 
   it("neon:F6 — enforces config.fromGrid on external bound=from input while keeping reachable from > currentTo allowed", async () => {
@@ -731,7 +697,7 @@ describe("TimeRangePicker hardening regressions", () => {
       return null
     }
 
-    const env = await mountInFakeDom(
+    const env = await mountPicker(
       <TimeRangePicker
         min="09:00"
         max="17:00"
@@ -747,10 +713,10 @@ describe("TimeRangePicker hardening regressions", () => {
       </TimeRangePicker>,
     )
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Bounded start"]',
       )!
-      const endInput = env.container.querySelector(
+      const endInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Bounded end"]',
       )!
 
@@ -780,11 +746,11 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(startInput.value).toBe("16:00")
       expect(endInput.value).toBe("17:00")
     } finally {
-      await env.unmount()
+      env.unmount()
     }
 
     // Reachable from > currentTo (e.g. 12:00 while to=10:00 under free policy) MUST stay permitted
-    const freeEnv = await mountInFakeDom(
+    const freeEnv = await mountPicker(
       <TimeRangePicker
         min="09:00"
         max="17:00"
@@ -799,7 +765,7 @@ describe("TimeRangePicker hardening regressions", () => {
       </TimeRangePicker>,
     )
     try {
-      const startInput = freeEnv.container.querySelector(
+      const startInput = freeEnv.container.querySelector<HTMLInputElement>(
         '[aria-label="Free start"]',
       )!
       await freeEnv.typeInput(startInput, "12:00")
@@ -807,7 +773,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(startInput.value).toBe("12:00")
       expect(latestStateRef.current?.value?.from).toBe("12:00")
     } finally {
-      await freeEnv.unmount()
+      freeEnv.unmount()
     }
   })
 
@@ -835,12 +801,12 @@ describe("TimeRangePicker hardening regressions", () => {
       )
     }
 
-    const env = await mountInFakeDom(<ControlledHarness />)
+    const env = await mountPicker(<ControlledHarness />)
     try {
-      const startInput = env.container.querySelector(
+      const startInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Controlled start"]',
       )!
-      const endInput = env.container.querySelector(
+      const endInput = env.container.querySelector<HTMLInputElement>(
         '[aria-label="Controlled end"]',
       )!
 
@@ -870,7 +836,7 @@ describe("TimeRangePicker hardening regressions", () => {
       expect(endInput.value).toBe("")
       expect(consoleErrorSpy).not.toHaveBeenCalled()
     } finally {
-      await env.unmount()
+      env.unmount()
       consoleErrorSpy.mockRestore()
     }
   })

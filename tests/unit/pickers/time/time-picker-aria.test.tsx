@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest"
 
 import {
@@ -15,7 +16,7 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerTrigger,
 } from "@/components/ui/time-range-picker"
-import { mountInFakeDom } from "./time-picker-test-helpers"
+import { createTestRoot } from "../../../setup/react-client"
 
 describe.each([
   ["TimePicker", TimePicker, TimePickerPanel, TimePickerTrigger],
@@ -68,29 +69,32 @@ describe.each([
       )
     }
 
-    const env = await mountInFakeDom(picker(2))
-    try {
-      const panel = env.container.querySelector('[data-testid="panel"]')!
-      const first = env.container.querySelector('[data-testid="first"]')!
-      const second = env.container.querySelector('[data-testid="second"]')!
-      expect(first.getAttribute("aria-label")).toBe("Schedule")
-      expect(first.getAttribute("aria-describedby")).toBe("hint")
-      expect(second.getAttribute("aria-label")).toBe("Other")
-      expect(panel.getAttribute("aria-label")).toBeNull()
-      expect(panel.getAttribute("aria-describedby")).toBe("inline-hint")
+    const env = createTestRoot()
+    await env.render(picker(2))
+    const panel = env.container.querySelector<HTMLElement>(
+      '[data-testid="panel"]',
+    )!
+    const first = env.container.querySelector<HTMLElement>(
+      '[data-testid="first"]',
+    )!
+    const second = env.container.querySelector<HTMLElement>(
+      '[data-testid="second"]',
+    )!
+    expect(first.getAttribute("aria-label")).toBe("Schedule")
+    expect(first.getAttribute("aria-describedby")).toBe("hint")
+    expect(second.getAttribute("aria-label")).toBe("Other")
+    expect(panel.getAttribute("aria-label")).toBeNull()
+    expect(panel.getAttribute("aria-describedby")).toBe("inline-hint")
 
-      await env.render(picker(1))
-      expect(panel.getAttribute("aria-label")).toBeNull()
-      await env.render(picker(1, "Inline"))
-      expect(panel.getAttribute("aria-label")).toBe("Inline")
-      await env.render(picker(0))
-      expect(panel.getAttribute("aria-label")).toBe("Schedule")
-      await env.render(picker(1))
-      expect(panel.getAttribute("aria-label")).toBeNull()
-      await env.render(picker(0, undefined, "heading"))
-      expect(panel.getAttribute("aria-labelledby")).toBe("heading")
-    } finally {
-      await env.unmount()
-    }
+    await env.render(picker(1))
+    expect(panel.getAttribute("aria-label")).toBeNull()
+    await env.render(picker(1, "Inline"))
+    expect(panel.getAttribute("aria-label")).toBe("Inline")
+    await env.render(picker(0))
+    expect(panel.getAttribute("aria-label")).toBe("Schedule")
+    await env.render(picker(1))
+    expect(panel.getAttribute("aria-label")).toBeNull()
+    await env.render(picker(0, undefined, "heading"))
+    expect(panel.getAttribute("aria-labelledby")).toBe("heading")
   })
 })
