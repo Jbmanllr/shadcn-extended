@@ -95,6 +95,12 @@ The 68 initial cases, 17 static audit cases and 16 pipeline cases passed before 
 
 Before and after, five Chromium cases and one WebKit case passed. The filters intentionally excluded 26 Chromium and seven WebKit cases. Root TypeScript passed. Independent review confirmed the selectors, scope and fixture values. No runtime, style or test assertion changed.
 
+#### 13. Cumulative gate corrections
+
+The first root T1 run rejected an empty catch copied from the old teardown implementations. The first docs T1 run caught the stale latest-ADR link in the README. Updated the index. [Process cleanup](../adr/0030-workspace-verification.md#process-cleanup) now reports an exception through Node's opt-in debug channel while preserving the original failure. A child process probe failed before this change and then proved that default stderr stays quiet, debug output includes the signal and cause, and execution continues.
+
+All five selected process tests and the failing README parity case passed after the fixes. The docs format, lint, structural, preparation, type and registry checks passed in the first run. The remaining docs unit stage passed 225 tests across 21 files.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

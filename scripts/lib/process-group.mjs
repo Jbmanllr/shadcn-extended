@@ -1,3 +1,7 @@
+import { debuglog } from "node:util"
+
+const debug = debuglog("systheme")
+
 // CLI and heavy-lock runners start a detached group on POSIX. Once that
 // group disappears, cleanup is complete. The docs runner also accepts
 // attached children, whose PID may never have named a process group.
@@ -16,7 +20,8 @@ export function signalProcessGroup(
   }
   try {
     child.kill(signal)
-  } catch {
-    // The child may already have exited.
+  } catch (error) {
+    // Cleanup must not mask the command's original failure.
+    debug("Failed to send %s to child %s: %s", signal, child.pid, error)
   }
 }
