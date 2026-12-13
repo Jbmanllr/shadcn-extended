@@ -196,3 +196,4 @@
 - [ADR-0022](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0022-shared-path-cost-contracts.md): Cost contracts for shared paths
 - [ADR-0023](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0023-single-nova-docs.md): Use the same Nova primitives in the docs and tests
 - [ADR-0024](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0024-workspace-dependencies.md): Check source imports separately from registry installation
+- [ADR-0025](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0025-unit-test-mounts.md): Share React mounts in client unit tests

@@ -184,3 +184,9 @@ All 41 cases passed with the original suite and test names. Both reviews confirm
 Mounted the Nav Indicator hook on real links with controlled rectangles and font readiness. Bar hiding uses one hook fixture, computed CSS on an element, simulated animation completion, and separate native transition event and timeout cases. The stock slot check now explicitly verifies that the open element is outside the React container. The specialized Nav Indicator controller geometry and observer simulations remain in Node. The browser overflow measurement harness retains its own mount instrumentation.
 
 Both reviews found no missing coverage. All 31 original cases matched by name and passed, including repeated controller swaps, finite transitions beyond the old cap and four portal slots. Root type checking and focused lint passed. The root unit suites now share one React mount and teardown implementation.
+
+### Unit mount guard
+
+[ADR-0025](../adr/0025-unit-test-mounts.md) records the split between server, simulated client and browser tests. Added a narrow static import rule to the existing lint gate. A ban on the whole module would also block hydration and type imports. The guard avoids brittle checks for fake class names.
+
+The live config initially accepted all 16 former root imports. It now flags all 16, and seven additional probes match the intended behavior for aliases, types, hydration, setup and browser files. Review caught a deprecated TypeScript wrapper for the new rule. Verified the replacement against the installed ESLint and repeated the probes. Passed lint, structural checks, four live config cases, registry sync and 17 catalog tests. Review of the existing Core rule exposed a separate discrepancy in type-only stylesheet imports.

@@ -336,6 +336,21 @@ export default defineConfig(
     },
   },
   {
+    files: ["tests/unit/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          name: "react-dom/client",
+          importNames: ["createRoot"],
+          allowTypeImports: true,
+          message:
+            "Use createTestRoot() or renderHook() from tests/setup/react-client in a jsdom suite so the root is cleaned up even when rendering fails.",
+        },
+      ],
+    },
+  },
+  {
     // Synthetic test harnesses may exercise layout/style edge cases directly.
     files: ["tests/**/*.{ts,tsx}"],
     rules: {
