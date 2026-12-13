@@ -1578,6 +1578,23 @@ export function useAdaptiveOverlay<
     [attachDefaultTriggerRef, handle, watchEditableTrigger],
   )
 
+  // Multiple content getters can share one controller. Cache by caller
+  // without keeping discarded inline refs alive.
+  const getContentRef = useMemo(() => {
+    const merged = new WeakMap<
+      NonNullable<Ref<HTMLElement>>,
+      typeof attachContentRef
+    >()
+    return (ref?: Ref<HTMLElement>) => {
+      if (!ref) return attachContentRef
+      const cached = merged.get(ref)
+      if (cached) return cached
+      const binding = mergeRefs<HTMLElement>(attachContentRef, ref)
+      merged.set(ref, binding)
+      return binding
+    }
+  }, [attachContentRef])
+
   const getContentProps = useCallback(
     <
       TProps extends AdaptiveOverlayContentPropOverrides = Record<
@@ -1593,7 +1610,7 @@ export function useAdaptiveOverlay<
         ...rest
       } = (overrides ?? {}) as AdaptiveOverlayContentPropOverrides
 
-      const mergedRef = mergeRefs<HTMLElement>(attachContentRef, callerRef)
+      const mergedRef = getContentRef(callerRef)
 
       // Phase 1 withdrawal: pass `finalFocus: false` so departing FloatingFocusManager
       // updates `returnFocusRef.current = false` before Phase 2 unmounts it.
@@ -1618,7 +1635,7 @@ export function useAdaptiveOverlay<
         AdaptiveOverlayContentProps
     },
     [
-      attachContentRef,
+      getContentRef,
       deferred,
       needsTwoPhaseSwap,
       resolveFallbackFinalFocusTarget,

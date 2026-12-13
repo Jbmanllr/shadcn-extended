@@ -932,3 +932,43 @@ it("reports each completion to the controller and only the mounted root", async 
   expect(dialog.mock.calls).toEqual([[true], [false]])
   expect(drawer.mock.calls).toEqual([[true], [false]])
 })
+
+it("keeps a content ref attached across parent renders and cleans it up on replacement", async () => {
+  const detach = vi.fn()
+  const attach = vi.fn(() => detach)
+  const replacement = { current: null as HTMLElement | null }
+  function Host({
+    epoch,
+    replace = false,
+  }: {
+    epoch: number
+    replace?: boolean
+  }) {
+    const o = useAdaptiveOverlay({ defaultOpen: true })
+    return (
+      <Dialog {...o.root}>
+        <DialogContent
+          {...o.getContentProps({ ref: replace ? replacement : attach })}
+        >
+          <DialogTitle>Editor</DialogTitle>
+          <DialogDescription>Revision {epoch}</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  const screen = await render(<Host epoch={0} />)
+  const dialog = page.getByRole("dialog", { name: "Editor" })
+  await expect.element(dialog).toBeVisible()
+  const node = dialog.element()
+  const attachments = attach.mock.calls.length
+  expect(attachments).toBeGreaterThan(0)
+  detach.mockClear()
+  for (const epoch of [1, 2, 3]) await screen.rerender(<Host epoch={epoch} />)
+  expect(detach).not.toHaveBeenCalled()
+  expect(attach).toHaveBeenCalledTimes(attachments)
+  await screen.rerender(<Host epoch={4} replace />)
+  expect(detach).toHaveBeenCalledOnce()
+  expect(replacement.current).toBe(node)
+  await screen.unmount()
+  expect(replacement.current).toBeNull()
+})
