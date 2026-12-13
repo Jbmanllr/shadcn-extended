@@ -26,30 +26,13 @@ import {
   resetEmulation,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
+import { getCalendarDayButton } from "./calendar-day"
 
 afterEach(async () => {
   vi.restoreAllMocks()
   await resetEmulation()
   await emulateFineDesktop(1280, 900)
 })
-
-function findCalendarDayButton(
-  dayNumber: number,
-  root: ParentNode = document,
-): HTMLButtonElement {
-  const buttons = Array.from(
-    root.querySelectorAll<HTMLButtonElement>(
-      '[data-slot="calendar"] td:not([data-outside="true"]) button[data-day]',
-    ),
-  )
-  const match = buttons.find(
-    (btn) => btn.textContent?.trim() === String(dayNumber),
-  )
-  if (match === undefined) {
-    throw new Error(`Calendar day button ${dayNumber} not found`)
-  }
-  return match
-}
 
 describe("DateTimePicker hardening", () => {
   it("enforces W2 form validity across inline, portaled overlay, form attributes, readOnly, Escape, and lazy TimeInput", async () => {
@@ -222,7 +205,7 @@ describe("DateTimePicker hardening", () => {
     const inlinePanel = document.querySelector<HTMLElement>(
       '[data-testid="inline-panel"]',
     )!
-    await userEvent.click(findCalendarDayButton(15, inlinePanel))
+    await userEvent.click(getCalendarDayButton(15, inlinePanel))
     await nextFrames(2)
 
     const inlineProxy = inlineForm.querySelector<HTMLInputElement>(
@@ -280,7 +263,7 @@ describe("DateTimePicker hardening", () => {
     const overlayContent = document.querySelector<HTMLElement>(
       '[data-date-time-picker-part="content"]',
     )!
-    await userEvent.click(findCalendarDayButton(16, overlayContent))
+    await userEvent.click(getCalendarDayButton(16, overlayContent))
     await nextFrames(2)
 
     const overlayInput = page
@@ -318,8 +301,8 @@ describe("DateTimePicker hardening", () => {
     const dissociatedPanel = document.querySelector<HTMLElement>(
       '[data-testid="dissociated-panel"]',
     )!
-    await userEvent.click(findCalendarDayButton(17, bookingPanel))
-    await userEvent.click(findCalendarDayButton(18, dissociatedPanel))
+    await userEvent.click(getCalendarDayButton(17, bookingPanel))
+    await userEvent.click(getCalendarDayButton(18, dissociatedPanel))
     await nextFrames(2)
 
     const bookingInput = page
@@ -477,8 +460,8 @@ describe("DateTimePicker hardening", () => {
     const disabledPanel = document.querySelector<HTMLElement>(
       '[data-testid="disabled-panel"]',
     )!
-    expect(findCalendarDayButton(5, disabledPanel).disabled).toBe(true)
-    expect(findCalendarDayButton(6, disabledPanel).disabled).toBe(false)
+    expect(getCalendarDayButton(5, disabledPanel).disabled).toBe(true)
+    expect(getCalendarDayButton(6, disabledPanel).disabled).toBe(false)
     expect(
       (page.getByTestId("preset-disabled").element() as HTMLButtonElement)
         .disabled,
@@ -614,9 +597,9 @@ describe("DateTimePicker hardening", () => {
     const isoPanel = document.querySelector<HTMLElement>(
       '[data-testid="iso-panel"]',
     )!
-    await userEvent.click(findCalendarDayButton(16, isoPanel))
+    await userEvent.click(getCalendarDayButton(16, isoPanel))
     await nextFrames(2)
-    await userEvent.click(findCalendarDayButton(17, isoPanel))
+    await userEvent.click(getCalendarDayButton(17, isoPanel))
     await nextFrames(2)
     expect(configRenderCount).toBe(rendersBeforeDayClick)
 
@@ -723,7 +706,7 @@ describe("DateTimePicker hardening", () => {
     await nextFrames(3)
 
     // 1. Stage a day-only partial draft in staged mode -> <form> stays valid before Apply
-    await userEvent.click(findCalendarDayButton(15))
+    await userEvent.click(getCalendarDayButton(15))
     await nextFrames(2)
     const stagedForm = page
       .getByTestId("staged-dt-form")

@@ -50,27 +50,13 @@ import {
   nextFrames,
   resetEmulation,
 } from "../../../setup/browser-helpers"
+import { getCalendarDayButton } from "./calendar-day"
 
 afterEach(async () => {
   vi.restoreAllMocks()
   await resetEmulation()
   await emulateFineDesktop(1280, 900)
 })
-
-function getCalendarDayButton(dayNumber: number): HTMLButtonElement {
-  const buttons = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(
-      '[data-slot="calendar"] td:not([data-outside="true"]) button[data-day]',
-    ),
-  )
-  const found = buttons.find(
-    (btn) => btn.textContent?.trim() === String(dayNumber),
-  )
-  if (found === undefined) {
-    throw new Error(`Calendar day button "${dayNumber}" not found`)
-  }
-  return found
-}
 
 describe("DateTimePicker Popover & all 4 Time* views", () => {
   it("opens Popover without clobbering data-slot, enforces render parity, and exercises all 4 Time* views", async () => {
@@ -515,12 +501,7 @@ describe("DateTimePicker native <form>, setCustomValidity & symmetric reset", ()
     const utcPanel = document.querySelector<HTMLElement>(
       '[aria-label="UTC form panel"]',
     )!
-    const day16 = Array.from(
-      utcPanel.querySelectorAll<HTMLButtonElement>(
-        'td:not([data-outside="true"]) button[data-day]',
-      ),
-    ).find((b) => b.textContent?.trim() === "16")!
-    await userEvent.click(day16)
+    await userEvent.click(getCalendarDayButton(16, utcPanel))
 
     await page.getByRole("button", { name: "Submit all" }).click()
     expect(submitted[0]).toEqual({

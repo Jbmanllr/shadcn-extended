@@ -27,3 +27,7 @@ The workflow classifier and fallback instructions include both the heavy runner 
 [Docs fixtures](../../apps/docs/tests/unit/infra/temp-directory.ts) register cleanup with the current Vitest test when a directory is created. The Fumadocs compiler needs a parent inside the workspace to resolve packages. Other fixtures use the operating system temporary directory. Tests restore their own mocks. This removes suite-level lists and lets each test own every directory it creates.
 
 The root registry harness still supports cleanup at the end of a callback, including asynchronous work. Lock fixtures additionally isolate process and Git state. Neither lifetime should be extended to test completion.
+
+## Browser fixtures
+
+Four picker suites share [current-month day lookup](../../tests/components/pickers/datetime/calendar-day.ts). A caller with multiple mounted calendars supplies its own panel. Tests that distinguish the same date across grids still use the full accessible name. Both large-list suites use [the same numbered option generator](../../tests/components/pickers/facets/faceted-filter-test-helpers.ts) for flat data. Grouped and typeahead cases have their own labels and structure.

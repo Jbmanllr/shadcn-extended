@@ -89,6 +89,12 @@ Five process tests passed before and after the extraction. Independent review id
 
 The 68 initial cases, 17 static audit cases and 16 pipeline cases passed before migration. All 101 passed together after migration. A dedicated temporary root contained only the Node compile cache afterward. No compiler fixtures remained in the docs cache. Docs TypeScript passed.
 
+#### 12. Picker browser fixtures · closed
+
+[ADR-0030](../adr/0030-workspace-verification.md#browser-fixtures) covers shared current-month button lookup and flat facet options. All four picker suites now use the same lookup, including the scoped UTC form and WebKit case. Both large-list suites use the existing facet fixture module. Other queries distinguish dates in different months.
+
+Before and after, five Chromium cases and one WebKit case passed. The filters intentionally excluded 26 Chromium and seven WebKit cases. Root TypeScript passed. Independent review confirmed the selectors, scope and fixture values. No runtime, style or test assertion changed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).
