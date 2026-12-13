@@ -8,8 +8,7 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
@@ -27,10 +26,89 @@ import {
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
+  it("reports both axes while keeping clearance requirements and documented reasons independent", () => {
+    const file = "registry/shadcn/ui/navigation/sample.tsx"
+    const panel = '<section className="overflow-x-auto overflow-y-scroll" />'
+    expect(validateOverflowClearance(panel, file)).toEqual([
+      expect.stringContaining(
+        '[overflow-y-auto-horizontal-clearance] "overflow-y-scroll"',
+      ),
+      expect.stringContaining('[overflow-x-auto-clearance] "overflow-x-auto"'),
+    ])
+    expect(
+      validateOverflowClearance(
+        `// overflow-y-auto: parent padding\n${panel}`,
+        file,
+      ),
+    ).toEqual([expect.stringContaining("[overflow-x-auto-clearance]")])
+    expect(
+      validateOverflowClearance(
+        `// overflow-x-auto: parent padding\n${panel}`,
+        file,
+      ),
+    ).toEqual([
+      expect.stringContaining("[overflow-y-auto-horizontal-clearance]"),
+    ])
+    expect(
+      validateOverflowClearance(
+        '<div className="overflow-y-scroll overflow-x-auto px-2" />',
+        file,
+      ),
+    ).toEqual([
+      expect.stringContaining('"overflow-x-auto" without vertical padding'),
+    ])
+  })
+
+  it("checks each standalone cn argument against its own documented axes and shared padding", () => {
+    const file = "registry/shadcn/ui/navigation/sample.tsx"
+    const classes = `export const strip = cn(
+      "overflow-x-auto",
+      "overflow-y-scroll",
+      "py-2",
+    )`
+    expect(validateOverflowClearance(classes, file)).toEqual([
+      expect.stringContaining(
+        `"overflow-y-scroll" without horizontal padding (px-* / p-*) in ${file}:3`,
+      ),
+      expect.stringContaining(
+        `"overflow-x-auto" without horizontal padding (px-* / p-*) in ${file}:2`,
+      ),
+    ])
+    expect(
+      validateOverflowClearance(
+        `export const strip = cn(
+      // overflow-x-auto: parent padding
+      "overflow-x-auto",
+      // overflow-y-auto: parent padding
+      "overflow-y-scroll",
+    )`,
+        file,
+      ),
+    ).toEqual([])
+  })
+
+  it("keeps an unconditional axis independent of conditionals on the other axis", () => {
+    const classes = `<div className={cn(
+      b && "md:overflow-x-scroll",
+      a ? "overflow-x-auto overflow-y-auto" : "overflow-x-auto",
+    )} />`
+    expect(
+      validateOverflowClearance(
+        classes,
+        "registry/shadcn/ui/navigation/sample.tsx",
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        '[overflow-y-auto-horizontal-clearance] "overflow-y-auto"',
+      ),
+      expect.stringContaining('[overflow-x-auto-clearance] "overflow-x-auto"'),
+    ])
+  })
+
   it("evaluates canonical class branches across overflow-x, overflow-y, and vertical-separator without empty-arm drops, Cartesian misses, or 256-branch truncation", () => {
     // 1. overflow-x: empty ternary arm drops padding -> must be caught
     expect(
-      validateOverflowXAutoClearance(
+      validateOverflowClearance(
         `export const A = ({ b }: { b: boolean }) => <div className={cn("overflow-x-auto", b ? "p-2" : undefined)} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
       ),
@@ -38,7 +116,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     // 2. overflow-x: Cartesian product across two conditional groups where every combination has padding -> must pass
     expect(
-      validateOverflowXAutoClearance(
+      validateOverflowClearance(
         `export const A = ({ a, b }: { a: boolean; b: boolean }) => <div className={cn(a ? "overflow-x-auto" : "overflow-hidden", b ? "p-1" : "p-2")} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
       ),
@@ -46,7 +124,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     // 3. overflow-x: computed lexical property key for className in spread/object -> must be caught
     expect(
-      validateOverflowXAutoClearance(
+      validateOverflowClearance(
         `
           const CLS_KEY = "className" as const
           const props = { [CLS_KEY]: "overflow-x-auto" }
@@ -110,7 +188,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       )
     `
     expect(
-      validateOverflowYAutoHorizontalClearance(
+      validateOverflowClearance(
         largeBranchSource,
         "registry/shadcn/ui/navigation/sample.tsx",
       ),

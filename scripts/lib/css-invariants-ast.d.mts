@@ -64,12 +64,13 @@ export declare function collectLexicalClassBranches(
 ): ClassBranchEntry[]
 export declare function hasAnyAncestorInSet(
   node: ts.Node | undefined,
-  nodeSet: ReadonlySet<ts.Node>,
+  nodeSet: Pick<ReadonlySet<ts.Node>, "has">,
 ): boolean
 export declare function collectSpreadObjects(
   rawExpr: ts.Expression | undefined,
   visited?: ReadonlySet<ts.Node>,
 ): ts.ObjectLiteralExpression[]
+export declare function isStringChunkNode(node: ts.Node): boolean
 export declare function collectStringChunks(root: ts.Node): ts.Node[]
 export declare function getPaddingAxisSignature(classText: string): string
 export declare function hasHorizontalPadding(classText: string): boolean

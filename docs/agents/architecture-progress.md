@@ -10,9 +10,7 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 | Priority | Finding                                                         | Decision and evidence needed                                                                                |
 | -------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 1        | Two CSS clearance rules walk the same syntax independently      | Share lexical traversal. Preserve axis-specific padding, reasons, source locations and diagnostics.         |
 | 2        | Text and picker typeahead repeat buffer, expiry and index state | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods. |
-| 2        | Registry validators repeat import and string handling           | Share only semantically identical checks. Check type-only imports and lexical scope.                        |
 | 2        | Docs and build scripts repeat conventions                       | Check real callers before removing path discovery, command formatting or storage logic.                     |
 
 ## Deliberate differences and open decisions
@@ -43,3 +41,9 @@ Compared the effective ESLint rules, plugins, settings and globals for 599 files
 Kept site defaults and CLI origin selection in docs. Replaced three prefix validators with a dependency-free grammar in `scripts/lib/registry-addressing.mjs`. Build paths remain local to the build contract. The rewriter captures the validated destination before processing files. Validation inside each dependency rewrite had parsed a single URL seven times for three items. The new assertion checks one parse across three files.
 
 Both reviews prompted migration of the private, test-only `rewriteDependency` export to the production factory and expansion of the parse check to the multi-file fixture. A comparison of 328 outputs and error messages caught and corrected the hosted slash-only diagnostic. All matched afterwards. Passed 20 build tests, 33 docs tests, both type checks and generation of 78 registry items. The package exports, CLI, hosted formats and existing defaults are unchanged.
+
+### Registry syntax and overflow clearance
+
+One walk now collects class sites and standalone strings. Both axes use the same traversal, lexical resolver and reporting machinery. Removed the second validator, declaration and duplicated parser and string predicates. Left type-only imports distinct from value bindings. An empty named import can execute a module without binding any value.
+
+The initial shared branch signature matched 882 cases. Independent review identified two more cases where it changed the results. Reproduced duplicate diagnostics for sibling arguments and a conditional on one axis changing the other. The fixed version projects branches independently and uses each original argument's axis for standalone strings. All 882 original and 2,352 additional comparisons matched, including diagnostic order, locations and documented exceptions. Added permanent mixed-axis, sibling and conditional examples. Passed 73 focused tests, root type checking and registry invariant checks for all 78 items. The runtime overflow measurement path and limits are unchanged.

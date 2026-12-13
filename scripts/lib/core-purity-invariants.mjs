@@ -6,6 +6,7 @@ import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
 import {
   collectSpreadObjects,
   getLineNumber,
+  isStringChunkNode,
   parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
@@ -157,16 +158,6 @@ function isTypeOnlyExportDeclaration(stmt) {
     )
   }
   return false
-}
-
-function isStringChunkNode(node) {
-  return (
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    ts.isTemplateHead(node) ||
-    ts.isTemplateMiddle(node) ||
-    ts.isTemplateTail(node)
-  )
 }
 
 function isTypeOrModuleSpecifierContext(node) {

@@ -13,7 +13,9 @@ import {
   hasAnyAncestorInSet,
   hasDocumentedOverflowReason,
   hasHorizontalPadding,
+  hasVerticalPadding,
   isIdentifierShadowed,
+  isStringChunkNode,
   parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
@@ -27,7 +29,6 @@ import {
   toPosixPath,
 } from "./registry-scan.mjs"
 
-export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
 export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
@@ -57,6 +58,11 @@ const FIXED_HEIGHT_CLASS_RE =
 
 const VERTICAL_SEPARATOR_CENTER_RE =
   /(?:^|\s)(?:data-vertical:self-center|(?:data-vertical:)?my-auto)(?=$|\s)/
+
+const OVERFLOW_X_AUTO_CLASS_RE =
+  /(?:^|[\s:])(overflow-x-auto|overflow-x-scroll)(?=$|\s)/
+
+const OVERFLOW_X_AUTO_COMMENT_RE = /\/\/\s*overflow-x-auto:\s*\S+/
 
 const OVERFLOW_Y_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-y-auto|overflow-y-scroll|overflow-auto)(?=$|\s)/
@@ -411,11 +417,25 @@ export function validateVerticalSeparatorAlignment(
   return errors
 }
 
-export function validateOverflowYAutoHorizontalClearance(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
+function verticalOverflowError(text, matchedClass, location) {
+  if (hasHorizontalPadding(text)) return null
+  return `[overflow-y-auto-horizontal-clearance] "${matchedClass}" without horizontal padding (px-* / p-*) in ${location} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`
+}
+
+function horizontalOverflowError(text, matchedClass, location) {
+  const missingHorizontal = !hasHorizontalPadding(text)
+  const missingVertical = !hasVerticalPadding(text)
+  if (!missingHorizontal && !missingVertical) return null
+  const missingDesc =
+    missingHorizontal && missingVertical
+      ? "vertical (py-* / p-*) and horizontal (px-* / p-*) padding"
+      : missingVertical
+        ? "vertical padding (py-* / p-*)"
+        : "horizontal padding (px-* / p-*)"
+  return `[overflow-x-auto-clearance] "${matchedClass}" without ${missingDesc} in ${location} clips descendant focus rings (overflow-x: auto forces overflow-y: auto) — add both vertical and horizontal clearance (e.g. "-mx-1 -my-1 px-1 py-1" or "p-1") or document caller/child padding ownership with a "// overflow-x-auto: <reason>" comment.`
+}
+
+export function validateOverflowClearance(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (!isRegistryUiPath(relPosix)) {
     return []
@@ -423,146 +443,101 @@ export function validateOverflowYAutoHorizontalClearance(
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const lines = source.split(/\r?\n/)
-  const errors = []
-  const inspectedRoots = new Set()
-  const consumedConstDecls = new Set()
-  const branchOptions = {
-    getSignature(branch) {
-      const overflowMatch =
-        OVERFLOW_Y_AUTO_CLASS_RE.exec(branch.text)?.[1] ?? ""
-      const paddingSig = getPaddingAxisSignature(branch.text)
-      const documented = branch.sources.some((srcNode) =>
-        hasDocumentedOverflowReason(
-          srcNode,
-          sourceFile,
-          lines,
-          OVERFLOW_Y_AUTO_COMMENT_RE,
-        ),
-      )
-      return `${overflowMatch}|${paddingSig}|${documented ? "1" : "0"}`
-    },
-  }
+  const classSites = new Map()
+  const chunks = []
 
-  function evaluateClassBranches(siteNode, branches) {
-    const reportedClasses = new Set()
-    for (const branch of branches) {
-      const overflowMatch = OVERFLOW_Y_AUTO_CLASS_RE.exec(branch.text)
-      if (!overflowMatch) {
-        continue
-      }
-      if (hasHorizontalPadding(branch.text)) {
-        continue
-      }
-
-      const documented =
-        hasDocumentedOverflowReason(
-          siteNode,
-          sourceFile,
-          lines,
-          OVERFLOW_Y_AUTO_COMMENT_RE,
-        ) ||
-        branch.sources.some((srcNode) =>
-          hasDocumentedOverflowReason(
-            srcNode,
-            sourceFile,
-            lines,
-            OVERFLOW_Y_AUTO_COMMENT_RE,
-          ),
-        )
-      if (documented) {
-        continue
-      }
-
-      const matchedClass = overflowMatch[1]
-      if (reportedClasses.has(matchedClass)) {
-        continue
-      }
-      reportedClasses.add(matchedClass)
-
-      const line = getLineNumber(sourceFile, siteNode)
-      errors.push(
-        `[overflow-y-auto-horizontal-clearance] "${matchedClass}" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
-      )
-    }
-  }
-
-  function visitClassSites(node) {
+  function visit(node) {
     if (
       ts.isJsxAttribute(node) &&
       node.name.getText(sourceFile) === "className" &&
       node.initializer
     ) {
-      inspectedRoots.add(node)
-      if (ts.isStringLiteral(node.initializer)) {
-        evaluateClassBranches(node, [
-          { text: node.initializer.text, sources: [node.initializer] },
-        ])
-      } else if (
-        ts.isJsxExpression(node.initializer) &&
-        node.initializer.expression
-      ) {
-        evaluateClassBranches(
-          node,
-          collectLexicalClassBranches(
-            node.initializer.expression,
-            consumedConstDecls,
-            new Set(),
-            branchOptions,
-          ),
-        )
-      }
+      const value = node.initializer
+      classSites.set(node, ts.isJsxExpression(value) ? value.expression : value)
     } else if (
       ts.isPropertyAssignment(node) &&
       resolveLexicalPropertyName(node.name) === "className"
     ) {
-      inspectedRoots.add(node)
-      evaluateClassBranches(
-        node,
-        collectLexicalClassBranches(
-          node.initializer,
-          consumedConstDecls,
-          new Set(),
-          branchOptions,
-        ),
-      )
+      classSites.set(node, node.initializer)
     } else if (
       ts.isShorthandPropertyAssignment(node) &&
       node.name.text === "className"
     ) {
-      inspectedRoots.add(node)
-      evaluateClassBranches(
-        node,
+      classSites.set(node, node.name)
+    } else if (isStringChunkNode(node)) {
+      chunks.push(node)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+
+  // A conditional on one axis must not turn an unconditional class on the
+  // other axis into a conditional one. Project lexical branches separately.
+  function checkAxis(classPattern, commentPattern, clearanceError) {
+    const errors = []
+    const consumedConstDecls = new Set()
+    const documented = (node) =>
+      hasDocumentedOverflowReason(node, sourceFile, lines, commentPattern)
+    const branchOptions = {
+      getSignature({ text, sources }) {
+        const match = classPattern.exec(text)?.[1] ?? ""
+        return `${match}|${getPaddingAxisSignature(text)}|${sources.some(documented)}`
+      },
+    }
+
+    function evaluate(site, branches) {
+      const reported = new Set()
+      for (const { text, sources } of branches) {
+        const matchedClass = classPattern.exec(text)?.[1]
+        if (!matchedClass || documented(site) || sources.some(documented))
+          continue
+        const location = `${relPosix}:${getLineNumber(sourceFile, site)}`
+        const error = clearanceError(text, matchedClass, location)
+        if (error) reported.add(error)
+      }
+      errors.push(...reported)
+    }
+
+    for (const [site, expression] of classSites) {
+      if (!expression) continue
+      evaluate(
+        site,
         collectLexicalClassBranches(
-          node.name,
+          expression,
           consumedConstDecls,
           new Set(),
           branchOptions,
         ),
       )
     }
-    ts.forEachChild(node, visitClassSites)
+
+    // Standalone strings can share sibling padding, but each owns its reason.
+    for (const chunk of chunks) {
+      if (
+        !classPattern.test(chunk.text) ||
+        hasAnyAncestorInSet(chunk, classSites) ||
+        hasAnyAncestorInSet(chunk, consumedConstDecls)
+      )
+        continue
+      evaluate(chunk, [
+        { text: getEffectiveClassTextForChunk(chunk), sources: [chunk] },
+      ])
+    }
+    return errors
   }
 
-  visitClassSites(sourceFile)
-
-  for (const chunk of collectStringChunks(sourceFile)) {
-    if (!OVERFLOW_Y_AUTO_CLASS_RE.test(chunk.text)) {
-      continue
-    }
-    if (
-      hasAnyAncestorInSet(chunk, inspectedRoots) ||
-      hasAnyAncestorInSet(chunk, consumedConstDecls)
-    ) {
-      continue
-    }
-
-    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
-    evaluateClassBranches(chunk, [
-      { text: effectiveClassText, sources: [chunk] },
-    ])
-  }
-
-  return errors
+  return [
+    ...checkAxis(
+      OVERFLOW_Y_AUTO_CLASS_RE,
+      OVERFLOW_Y_AUTO_COMMENT_RE,
+      verticalOverflowError,
+    ),
+    ...checkAxis(
+      OVERFLOW_X_AUTO_CLASS_RE,
+      OVERFLOW_X_AUTO_COMMENT_RE,
+      horizontalOverflowError,
+    ),
+  ]
 }
 
 export function validateBarAndIndicatorCssInvariants(

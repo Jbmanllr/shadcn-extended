@@ -16,6 +16,7 @@ import {
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
+  parseWithParents,
 } from "./lib/css-invariants-ast.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
@@ -24,8 +25,7 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
@@ -82,8 +82,7 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateRegistryJsonFreshness,
   validateSplitSurfaceCssGovernance,
@@ -119,10 +118,6 @@ const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/
-
-function parseWithParents(source, relPosix) {
-  return parseSourceFile(source, relPosix, true)
-}
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
@@ -1444,16 +1439,7 @@ export function runRegistryInvariants() {
       errors.push(
         ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
       )
-      errors.push(
-        ...validateOverflowYAutoHorizontalClearance(
-          content,
-          relPath,
-          parsedSource,
-        ),
-      )
-      errors.push(
-        ...validateOverflowXAutoClearance(content, relPath, parsedSource),
-      )
+      errors.push(...validateOverflowClearance(content, relPath, parsedSource))
       errors.push(
         ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),
       )
