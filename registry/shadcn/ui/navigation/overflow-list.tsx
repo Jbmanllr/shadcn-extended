@@ -84,6 +84,7 @@ export interface OverflowEntry {
   readonly key: string
   readonly placementKey?: string
   readonly active?: boolean
+  readonly empty?: ReactElement
   readonly row: ReactElement
   readonly probe: ReactNode
   readonly item: ReactElement
@@ -201,6 +202,9 @@ interface ListOptions extends OverflowListProps {
   className?: string | undefined
   policy: OverflowPolicy
   triggerLabel: string
+  triggerItem?: (
+    panel: ((className?: string) => ReactNode) | null,
+  ) => ReactElement
   renderTrigger?: (
     button: ReactElement<ComponentProps<"button">>,
   ) => ReactElement
@@ -333,7 +337,7 @@ function useOverflowFocus(
       return
     }
     const controls = Array.from(
-      list.querySelectorAll<HTMLElement>("a,button"),
+      list.querySelectorAll<HTMLElement>("a,button:not([hidden])"),
     ).filter((node) => node !== button.current)
     const visible = rowEntries(placed, layout)
     const focus = restore.current
@@ -530,6 +534,7 @@ export function useOverflowList<T extends HTMLElement>({
   triggerWidth = "2.25rem",
   overflow,
   renderTrigger,
+  triggerItem,
   renderTriggerProbe,
   separator,
   ...options
@@ -610,25 +615,46 @@ export function useOverflowList<T extends HTMLElement>({
     render: renderTrigger ? renderTrigger(control) : control,
     ref: triggerRef && !session.mounted ? preserveFocus : null,
   })
-  const dropdown = (
-    <DropdownMenu {...session.root}>
-      <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent
-        ref={content}
-        {...options.overlay?.content}
-        finalFocus={
-          layout === next ? options.overlay?.content.finalFocus : false
-        }
-        aria-label={triggerLabel}
-      >
-        {hidden.map((entry) => (
-          <Fragment key={entry.key}>{entry.menu}</Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  function panel(className?: string) {
+    const button =
+      className && isValidElement<ComponentProps<"button">>(trigger)
+        ? cloneElement(trigger, {
+            className: cn(className, control.props.className),
+          })
+        : trigger
+    const dropdown = (
+      <DropdownMenu {...session.root}>
+        <DropdownMenuTrigger render={button} />
+        <DropdownMenuContent
+          ref={content}
+          {...options.overlay?.content}
+          finalFocus={
+            layout === next ? options.overlay?.content.finalFocus : false
+          }
+          aria-label={triggerLabel}
+        >
+          {hidden.map((entry) => (
+            <Fragment key={entry.key}>{entry.menu}</Fragment>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+    return overflow
+      ? overflow({
+          trigger: button,
+          dropdown,
+          items: hidden.map((e) => e.item),
+        })
+      : dropdown
+  }
   const visible = placed.map((entry, i) => {
     const replaces = inPanel(layout, i)
+    if (triggerItem)
+      return entry ? (
+        <Fragment key={placementKey(entry)}>
+          {replaces ? entry.empty : entry.row}
+        </Fragment>
+      ) : null
     if (replaces ? i !== start : !entry) return null
     return (
       <Fragment key={replaces || !entry ? "trigger" : placementKey(entry)}>
@@ -639,19 +665,7 @@ export function useOverflowList<T extends HTMLElement>({
             ? cloneElement(separator, { ref: boundary })
             : separator
           : null}
-        {replaces ? (
-          <li>
-            {overflow
-              ? overflow({
-                  trigger,
-                  dropdown,
-                  items: hidden.map((e) => e.item),
-                })
-              : dropdown}
-          </li>
-        ) : (
-          entry?.row
-        )}
+        {replaces ? <li>{panel()}</li> : entry?.row}
       </Fragment>
     )
   })
@@ -666,7 +680,14 @@ export function useOverflowList<T extends HTMLElement>({
     ),
     children: (
       <>
-        {unsupported && !retain ? fallback : visible}
+        {unsupported && !retain ? (
+          fallback
+        ) : (
+          <>
+            {visible}
+            {triggerItem?.(start === end ? null : panel)}
+          </>
+        )}
         <li
           inert
           aria-hidden="true"
