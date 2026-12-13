@@ -94,6 +94,8 @@ interface NavSession {
   readonly region: (node: HTMLDivElement | null) => void
   readonly layer: (depth: number) => Ref<HTMLDivElement>
   readonly focus: (node: HTMLElement, path: readonly string[]) => void
+  readonly directFocus?: (key: string | null) => void
+  readonly restoreDirect?: Ref<HTMLAnchorElement>
   readonly accordion: (
     path: readonly string[],
   ) => Pick<AccordionRootProps, "value" | "onValueChange">
@@ -189,6 +191,20 @@ function useNavSession<TOverlay extends NavOverlay>(
   const focused = useRef<{ node: HTMLElement; path: readonly string[] } | null>(
     null,
   )
+  // While a direct link has focus, request closure instead of reopening
+  // an expanded section. Keep its accordion history intact through a veto.
+  const directKey = useRef<string | null>(null)
+  const [leavingSection, setLeavingSection] = useState(false)
+  const restoreDirect = useCallback((node: HTMLAnchorElement | null) => {
+    if (
+      node &&
+      directKey.current !== null &&
+      linkKey(node) === directKey.current
+    ) {
+      directKey.current = null
+      node.focus()
+    }
+  }, [])
   function start(previous?: Expanded) {
     const path = trigger === null ? [] : [trigger]
     return {
@@ -238,6 +254,10 @@ function useNavSession<TOverlay extends NavOverlay>(
       visit(direct ? next : next.slice(1))
     },
   })
+  function directFocus(key: string | null) {
+    directKey.current = key
+    setLeavingSection(key !== null && section !== null)
+  }
   const focus: NavSession["focus"] = (node, path) => {
     focused.current = { node, path }
     overflow?.focus(node, path)
@@ -245,11 +265,15 @@ function useNavSession<TOverlay extends NavOverlay>(
   useIsomorphicLayoutEffect(() => {
     const target = focused.current
     if (!overlay.open) focused.current = null
+    if (!overlay.isSwapActive) {
+      directKey.current = null
+      setLeavingSection(false)
+    }
     if (!target || overlay.swapPhase !== "withdrawing" || !overlay.open) return
     const { node, path } = target
     if (node !== node.ownerDocument.activeElement || !path.length) return
     visit(path)
-  }, [overlay.swapPhase, overlay.open, visit])
+  }, [overlay.swapPhase, overlay.open, overlay.isSwapActive, visit])
   const restoreParent = useCallback((node: HTMLDivElement | null) => {
     const target = focused.current
     if (!node || !target || target.node.isConnected) return
@@ -332,6 +356,7 @@ function useNavSession<TOverlay extends NavOverlay>(
     path: history.path,
     visit,
     focus,
+    ...(!overflow && entry === "menu" ? { directFocus, restoreDirect } : {}),
     accordion,
     region,
   }
@@ -352,7 +377,8 @@ function useNavSession<TOverlay extends NavOverlay>(
     content: nested
       ? { ...overlay.content, ref: undefined, initialFocus: false as const }
       : overlay.content,
-    native: overlay.open && section === null ? null : native,
+    native:
+      overlay.open && (section === null || leavingSection) ? null : native,
     nativeItems: (
       <NativeNavSessionContext value={{ section, overlay, region }}>
         {tree("native")}
@@ -830,6 +856,7 @@ interface CustomRenderElementProps {
   readonly className?: string | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
   readonly onFocus?: NavLinkProps["onFocus"]
+  readonly onBlur?: NavLinkProps["onBlur"]
   readonly ref?: Ref<HTMLElement> | undefined
   readonly children?: ReactNode | undefined
   readonly [key: string]: unknown
@@ -925,6 +952,10 @@ function AdaptedNavLink({
         elementProps.onFocus?.(event)
         props.onFocus?.(event)
       },
+      onBlur(event: React.FocusEvent<HTMLAnchorElement>) {
+        elementProps.onBlur?.(event)
+        props.onBlur?.(event)
+      },
       ref: mergedRenderRef,
       children: elementProps.children ?? children,
     })
@@ -985,6 +1016,10 @@ function DrilldownNavLink(
   return <AdaptedNavLink {...props} />
 }
 
+function linkKey(node: HTMLAnchorElement) {
+  return node.dataset.adaptiveFocus ?? node.getAttribute("href")
+}
+
 /**
  * Polymorphic navigation link/action row that renders stock `<NavigationMenuLink>`
  * (auto-wrapped in `<NavigationMenuItem>` at top level) outside `<NavList>` and
@@ -995,8 +1030,26 @@ function PolymorphicNavLink({ className, ...props }: NavLinkProps) {
   const path = use(NavPathContext)
   const insideSection = path.length > 0
   const session = use(NavSessionContext)
-  const linkProps =
-    session && insideSection
+  const directFocus =
+    !insideSection && session?.part === "menu" ? session.directFocus : undefined
+  const restore =
+    !insideSection && session?.part === "native"
+      ? session.restoreDirect
+      : undefined
+  const directRef = useMergedRefs(props.ref, restore)
+  const linkProps = directFocus
+    ? {
+        ...props,
+        onFocus(event: React.FocusEvent<HTMLAnchorElement>) {
+          directFocus(linkKey(event.currentTarget))
+          props.onFocus?.(event)
+        },
+        onBlur(event: React.FocusEvent<HTMLAnchorElement>) {
+          if (event.relatedTarget) directFocus(null)
+          props.onBlur?.(event)
+        },
+      }
+    : session && insideSection
       ? {
           ...props,
           "data-adaptive-focus":
@@ -1019,7 +1072,14 @@ function PolymorphicNavLink({ className, ...props }: NavLinkProps) {
       />
     )
   }
-  if (!navList) return <NavLink.native {...linkProps} className={className} />
+  if (!navList)
+    return (
+      <NavLink.native
+        {...linkProps}
+        ref={restore ? directRef : props.ref}
+        className={className}
+      />
+    )
   const Link = navList.mode === "drilldown" ? DrilldownNavLink : AdaptedNavLink
   return (
     <Link
