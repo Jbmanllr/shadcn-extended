@@ -42,7 +42,6 @@ function changes(base: string) {
   return result
 }
 
-const isTest = (path: string) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
 const secret =
   /(?:gh[pousr]_[\w]{30,}|github_pat_\w{40,}|AKIA[A-Z\d]{16}|sk-(?:live-|proj-)?[\w-]{20,}|-----BEGIN (?:\w+ )?PRIVATE KEY-----|\b[\w-]*(?:password|secret|token|api[_-]?key)\b["']?\s*[:=]\s*["']?[\w+/.-]{12,})/i
 const suppression =
@@ -146,11 +145,13 @@ function scan(path: string, text: string) {
   }
   const lines = text.split("\n")
   const code = /\.[cm]?[jt]sx?$/.test(path)
+  const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
+  const checkCoverage = testFile || /^(?:apps\/docs\/)?tests\//.test(path)
   const functionClasses = new Set<number>()
   function comment(text: string, line: number) {
     if (!suppression.test(text)) return
     const negative =
-      isTest(path) &&
+      testFile &&
       /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(text)
     const className = allowedClass.test(text) && functionClasses.has(line + 1)
     if (!negative && !className) record("suppression", line, text)
@@ -194,13 +195,13 @@ function scan(path: string, text: string) {
       )
         record("unfinished stub", line(node.getStart()), node.getText())
       if (
-        isTest(path) &&
+        checkCoverage &&
         ts.isIfStatement(node) &&
         node.expression.kind === ts.SyntaxKind.FalseKeyword
       ) {
         scope += " > if (false)"
       }
-      if (isTest(path) && ts.isCallExpression(node)) {
+      if (checkCoverage && ts.isCallExpression(node)) {
         const call = node.expression.getText()
         if (/^(?:it|test|describe|suite)(?:\.|$)/.test(call)) {
           if (/\.(?:skip|skipIf|runIf|todo|only|fails|fixme)\b/.test(call))
