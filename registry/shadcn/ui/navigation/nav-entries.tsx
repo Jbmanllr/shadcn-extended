@@ -67,7 +67,7 @@ export function NavSection({
     // The trigger owns the Base UI registration. Keep its element while its
     // value is in overflow, with no title, content, action or consumer ref.
     return (
-      <NavigationMenuItem hidden inert value={value}>
+      <NavigationMenuItem hidden aria-hidden="true" value={value}>
         <NavigationMenuTrigger hidden disabled />
       </NavigationMenuItem>
     )
