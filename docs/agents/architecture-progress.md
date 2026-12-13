@@ -136,7 +136,7 @@ The closing source review distinguished caller-owned controlled values from pick
 
 All planned safe migrations are committed independently on `codex/system-audit`. At this checkpoint the package decision was still open. Round 16 records the approved change.
 
-### 16. Host time zone cache key · implementation
+### 16. Host time zone cache key · closed
 
 [ADR-0028](../adr/0028-time-rules.md#host-time-zone-cache-key) records the approved public export. Removed the calendar probe, process environment reader and cached host state. The DST module owns the key used by both caches. The four subpaths, independent locale cache and explicit zone handling remain intact.
 
@@ -145,6 +145,10 @@ The baseline passed 24 cases. A native ESM test first failed on the missing expo
 Independent review found a key collision when `TZ` changed from absent to empty with identical offsets and no zone name. The failing isolated case passed after encoding the three fields as a tuple on a cache miss. The revised four-file selection passed 27 tests. Both the API and package documentation warn against logging or persisting the key.
 
 The local tarball was extracted into a consumer and its real declaration and JS exports used with the calendar and runtime sources from the generated registry. TypeScript compiled the consumer. Calendar formatting, warm reuse, wall parts and DST gaps matched explicit zones for UTC, New York, Lord Howe, Tokyo, Buenos Aires and São Paulo. The registry diff contains only the eight version changes. Docs T1 passed 21 parity tests and 227 docs unit tests. The workspace scan counted 579 modules, 2,249 local edges and zero cycles.
+
+Implementation commit `2f3a4943` passed root T1 with 1,020 tests in 111 files, including all package and registry checks. After the final key correction, docs type generation and type checking passed and all 59 affected docs tests passed again. The eight generated consumer artifacts require `^0.2.0`. No DOM or layout change needed a browser run. Full release gates and remote publication were outside this pass.
+
+For public distribution, the owner must publish `@systheme/time@0.2.0` before making the updated registry available. Until then, the [local installation procedure](../guides/installation.mdx#standalone-systhemetime-package) uses the matching archive. Nothing was pushed or published.
 
 ## Earlier audit
 
