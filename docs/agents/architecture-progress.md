@@ -29,6 +29,12 @@ The agreed checks use public APIs, components, registry and workspace validators
 
 The registry and time contract selection passed 217 tests during migration. The expanded Core and governance files passed 9 and 19 cases respectively. Root TypeScript, targeted lint and the 78-item registry check passed. Standards and spec review caught utility-looking module strings, missing static checker and server coverage and omitted diagram edges. Fixed them and verified the literal, ESLint, shadowing and graph cases. No runtime or measurement path changed.
 
+#### 2. Public consumers · closed
+
+[ADR-0026](../adr/0026-module-references.md#authored-consumers) extends the same rule to the entire authored docs tree. Before the change the demo checker accepted an internal picker foundation, the docs checker missed all four initial package violations and the playground checker missed a Fumadocs re-export. Replaced the playground-specific scan and temporary map with a single docs walk. Replaced both docs regex assertions with AST validation of every discovered import, preserving the file-count guard. The two checkers share parsed references.
+
+Both reviewers identified a prefilter that skipped relative imports in tests. A runner probe initially returned zero errors and then flagged both root and docs test fixtures. Vite also resolved both parent traversal probes that the checker now rejects. The focused registry selection passed 59 tests before review, the revised boundary files passed 26 tests, and 29 playground cases passed. Root and docs type checks passed. No shipped component or host primitive changed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

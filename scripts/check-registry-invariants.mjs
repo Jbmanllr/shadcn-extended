@@ -46,12 +46,14 @@ import {
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
+  collectModuleSpecifierSites,
   detectDependencyCycles,
   extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
   getRegistryLayerRoot,
   INTERNAL_GITHUB_PREFIX,
+  INTERNAL_UI_ITEMS,
   isPackageMatch,
   isRegistryExamplePath,
   isRegistryUiPath,
@@ -93,8 +95,6 @@ const rootDir = ROOT_DIR
 const registryDir = REGISTRY_DIR
 const registryCoreDir = REGISTRY_CORE_DIR
 const registryShadcnDir = REGISTRY_SHADCN_DIR
-const playgroundsDir = path.join(rootDir, "apps", "docs", "src", "playgrounds")
-const testsDir = path.join(rootDir, "tests")
 const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
@@ -503,6 +503,9 @@ export function validateLockfileForbiddenPackages(
 }
 
 export function validateImportSpecifier(specifier, relPath) {
+  if (specifier.startsWith("@/") && specifier.split(/[\\/]/).includes("..")) {
+    return `Layer violation: consumer alias "${specifier}" must not traverse parent directories in ${relPath}`
+  }
   if (isForbiddenSpecifier(specifier)) {
     return `Forbidden import "${specifier}" in ${relPath}`
   }
@@ -511,6 +514,42 @@ export function validateImportSpecifier(specifier, relPath) {
   }
   if (specifier === "date-fns") {
     return `Root "date-fns" barrel import forbidden (use subpath imports like "date-fns/startOfMonth"): ${relPath}`
+  }
+  if (
+    toPosixPath(relPath).startsWith("apps/docs/src/playgrounds/") &&
+    (specifier === "react-router" ||
+      specifier.startsWith("react-router/") ||
+      specifier.startsWith("fumadocs-") ||
+      specifier.startsWith("@fumadocs/"))
+  ) {
+    return `Layer violation: pure playground module ${relPath} must not import router/docs package "${specifier}"`
+  }
+  return null
+}
+
+// A foundation can have an installable entry of its own without being public.
+function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
+  const target = specifier.split("?")[0]
+  const alias = target.startsWith(".")
+    ? registryPathToConsumerAlias(
+        path.posix.join(path.posix.dirname(relPath), target),
+      )
+    : target
+  if (!alias?.startsWith("@/components/ui/")) return null
+
+  const name = stripSourceExtension(path.posix.basename(alias))
+  const split = nonEntryUiAliases?.get(`@/components/ui/${name}`)
+  if (INTERNAL_UI_ITEMS.has(split?.owner ?? name)) {
+    return `Layer violation: ${relPath} must not import internal UI item "${specifier}" (use a public component instead)`
+  }
+  if (split) {
+    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "@/components/ui/${split.owner}" instead)`
+  }
+  if (
+    isRegistryExamplePath(relPath) &&
+    INTERNAL_SPLIT_UI_MODULE_RE.test(name)
+  ) {
+    return `Layer violation: registry example ${relPath} must not import internal split module "${specifier}" (use the public barrel-free component entry point instead)`
   }
   return null
 }
@@ -612,14 +651,7 @@ export function validateLayerImport(
     ) {
       return `Layer violation: registry example ${relPosix} must not import "${specifier}"`
     }
-    if (specifier.startsWith("@/components/ui/")) {
-      const targetName = stripSourceExtension(
-        specifier.slice("@/components/ui/".length),
-      )
-      if (INTERNAL_SPLIT_UI_MODULE_RE.test(targetName)) {
-        return `Layer violation: registry example ${relPosix} must not import internal split module "${specifier}" (use the public barrel-free component entry point instead)`
-      }
-    }
+    return validatePublicUiImport(relPosix, specifier)
   }
 
   return null
@@ -989,13 +1021,11 @@ function collectNonEntryUiAliases(items) {
   return nonEntryUiAliases
 }
 
-export function validateDocsNonEntryUiImports(
+export function validateDocsSources(
   scanRootDir = rootDir,
-  { items, nonEntryUiAliases, specifiersByRelPath } = {},
+  items = assembleRegistryObject().items,
 ) {
-  const aliases =
-    nonEntryUiAliases ??
-    collectNonEntryUiAliases(items ?? assembleRegistryObject().items)
+  const aliases = collectNonEntryUiAliases(items)
   const errors = []
   const docsSrcDir = path.join(scanRootDir, "apps", "docs", "src")
 
@@ -1009,28 +1039,34 @@ export function validateDocsNonEntryUiImports(
       continue
     }
 
-    let specifiers = specifiersByRelPath?.get(relPath)
-    if (specifiers === undefined) {
-      const content = fs.readFileSync(filePath, "utf8")
-      specifiers = extractImportSpecifiers(parseWithParents(content, relPath))
+    const playground = relPath.startsWith("apps/docs/src/playgrounds/")
+    const content = fs.readFileSync(filePath, "utf8")
+    const parsedSource = parseWithParents(content, relPath)
+    const sites = collectModuleSpecifierSites(parsedSource)
+    for (const { specifier: spec } of sites) {
+      const error =
+        validateImportSpecifier(spec, relPath) ??
+        validatePublicUiImport(relPath, spec, aliases)
+      if (error) errors.push(error)
     }
-
-    for (const spec of specifiers) {
-      const target = spec.split("?")[0]
-      const alias = target.startsWith("@/components/ui/")
-        ? `@/components/ui/${stripSourceExtension(path.posix.basename(target))}`
-        : target.startsWith(".")
-          ? registryPathToConsumerAlias(
-              path.posix.join(path.posix.dirname(relPath), target),
-            )
-          : null
-      const nonEntry = alias && aliases.get(alias)
-      if (nonEntry) {
-        errors.push(
-          `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
-        )
-      }
-    }
+    errors.push(
+      ...validateTimePackageSubpathIsolation(
+        content,
+        relPath,
+        parsedSource,
+        sites,
+      ),
+    )
+    if (!playground) continue
+    errors.push(
+      ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
+    )
+    errors.push(
+      ...validateNoOverlayShellDataSlotOverride(content, relPath, parsedSource),
+    )
+    errors.push(
+      ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
+    )
   }
 
   return errors
@@ -1400,7 +1436,8 @@ export function runRegistryInvariants() {
         source: content,
         parsedSourceFile: parsedSource,
       })
-      const specifiers = extractImportSpecifiers(parsedSource)
+      const sites = collectModuleSpecifierSites(parsedSource)
+      const specifiers = sites.map((site) => site.specifier)
       specifiersByRelPath.set(relPath, specifiers)
       for (const spec of specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
@@ -1418,7 +1455,12 @@ export function runRegistryInvariants() {
       }
 
       errors.push(
-        ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
+        ...validateTimePackageSubpathIsolation(
+          content,
+          relPath,
+          parsedSource,
+          sites,
+        ),
       )
       errors.push(
         ...validateCoreTargetAgnosticPurity(content, relPath, parsedSource),
@@ -1600,67 +1642,13 @@ export function runRegistryInvariants() {
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
   )
-  const nonEntryUiAliases = collectNonEntryUiAliases(assembledRegistry.items)
+  errors.push(...validateDocsSources(rootDir, assembledRegistry.items))
 
-  const playgroundSpecifiersByRelPath = new Map()
-  const playgroundFiles = walkFiles(playgroundsDir)
-  for (const filePath of playgroundFiles) {
-    const baseName = path.basename(filePath)
-    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
-      continue
-    }
-    const relPath = toPosixPath(path.relative(rootDir, filePath))
-    const content = fs.readFileSync(filePath, "utf8")
-    const parsedSource = parseWithParents(content, relPath)
-    const specifiers = extractImportSpecifiers(parsedSource)
-    playgroundSpecifiersByRelPath.set(relPath, specifiers)
-    for (const spec of specifiers) {
-      const importError = validateImportSpecifier(spec, relPath)
-      if (importError !== null) {
-        errors.push(importError)
-      }
-      if (
-        spec === "react-router" ||
-        spec.startsWith("react-router/") ||
-        spec === "fumadocs-core" ||
-        spec.startsWith("fumadocs-core/") ||
-        spec === "fumadocs-ui" ||
-        spec.startsWith("fumadocs-ui/") ||
-        spec.startsWith("@fumadocs/")
-      ) {
-        errors.push(
-          `Layer violation: pure playground module ${relPath} must not import router/docs package "${spec}"`,
-        )
-      }
-    }
-    errors.push(
-      ...validateTimePackageSubpathIsolation(content, relPath, parsedSource),
-    )
-    errors.push(
-      ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
-    )
-    errors.push(
-      ...validateNoOverlayShellDataSlotOverride(content, relPath, parsedSource),
-    )
-    errors.push(
-      ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
-    )
-  }
-
-  errors.push(
-    ...validateDocsNonEntryUiImports(rootDir, {
-      nonEntryUiAliases,
-      specifiersByRelPath: playgroundSpecifiersByRelPath,
-    }),
-  )
-
-  for (const filePath of walkFiles(testsDir)) {
-    if (!SOURCE_EXTENSIONS_RE.test(path.basename(filePath))) {
-      continue
-    }
-    const content = fs.readFileSync(filePath, "utf8")
-    if (content.includes("@systheme/time")) {
+  for (const dir of ["tests", "apps/docs/tests"]) {
+    for (const filePath of walkFiles(path.join(rootDir, dir))) {
+      if (!SOURCE_EXTENSIONS_RE.test(filePath)) continue
       const relPath = toPosixPath(path.relative(rootDir, filePath))
+      const content = fs.readFileSync(filePath, "utf8")
       errors.push(...validateTimePackageSubpathIsolation(content, relPath))
     }
   }

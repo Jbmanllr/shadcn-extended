@@ -74,19 +74,9 @@ export declare function validateManifestDependencySync(
   },
 ): string[]
 
-export declare function validateDocsNonEntryUiImports(
+export declare function validateDocsSources(
   scanRootDir?: string,
-  options?: {
-    readonly items?: readonly RegistryItemLike[] | undefined
-    readonly nonEntryUiAliases?:
-      | ReadonlyMap<
-          string,
-          { readonly owner: string; readonly baseName: string }
-        >
-      | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
-  },
+  items?: readonly RegistryItemLike[],
 ): string[]
 
 export declare function validateRegistryJsonFreshness(

@@ -1,4 +1,5 @@
 import type ts from "typescript"
+import type { ModuleReference } from "./registry-scan.mjs"
 
 export interface RscSourceEntry {
   readonly relPath: string
@@ -51,6 +52,7 @@ export declare function validateTimePackageSubpathIsolation(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
+  sites?: readonly ModuleReference[],
 ): string[]
 
 export declare function validateManifestDepSpecifierConsistency(

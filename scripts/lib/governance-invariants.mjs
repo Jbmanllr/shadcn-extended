@@ -885,12 +885,15 @@ export function validateTimePackageSubpathIsolation(
   source,
   relPath,
   parsedSourceFile,
+  sites,
 ) {
   const relPosix = toPosixPath(relPath)
+  const test =
+    relPosix.startsWith("tests/") || relPosix.startsWith("apps/docs/tests/")
   if (
     (!relPosix.startsWith("registry/") &&
-      !relPosix.startsWith("apps/docs/src/playgrounds/") &&
-      !relPosix.startsWith("tests/")) ||
+      !relPosix.startsWith("apps/docs/src/") &&
+      !test) ||
     !SOURCE_EXTENSIONS_RE.test(relPosix)
   ) {
     return []
@@ -899,22 +902,21 @@ export function validateTimePackageSubpathIsolation(
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
   const allowsNegativeDynamicCheck =
-    relPosix.startsWith("tests/") &&
-    source.includes("ERR_PACKAGE_PATH_NOT_EXPORTED")
+    test && source.includes("ERR_PACKAGE_PATH_NOT_EXPORTED")
 
-  for (const {
-    specifier,
-    node,
-    isDynamicImport,
-  } of collectModuleSpecifierSites(sourceFile)) {
-    if (
-      specifier !== TIME_PACKAGE_NAME &&
-      !specifier.startsWith(`${TIME_PACKAGE_NAME}/`)
-    ) {
-      continue
-    }
+  for (const { specifier, node, isDynamicImport } of sites ??
+    collectModuleSpecifierSites(sourceFile)) {
+    const packageImport =
+      specifier === TIME_PACKAGE_NAME ||
+      specifier.startsWith(`${TIME_PACKAGE_NAME}/`)
+    const relativeImport =
+      specifier.startsWith(".") &&
+      path.posix
+        .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
+        .startsWith("packages/time/")
+    if (!packageImport && !relativeImport) continue
     if (!ALLOWED_TIME_PACKAGE_SPECIFIERS.has(specifier)) {
-      if (isDynamicImport && allowsNegativeDynamicCheck) {
+      if (packageImport && isDynamicImport && allowsNegativeDynamicCheck) {
         continue
       }
       const line = getLineNumber(sourceFile, node)

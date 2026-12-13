@@ -47,7 +47,7 @@ export declare function unwrapTypeExpressions(
   expr: ts.Expression | undefined,
 ): ts.Expression | undefined
 
-interface ModuleReference {
+export interface ModuleReference {
   readonly specifier: string
   readonly node: ts.StringLiteralLike
   readonly isTypeOnly: boolean

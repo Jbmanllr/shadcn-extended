@@ -366,6 +366,18 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     ).toEqual([])
   })
 
+  it("rejects workspace shortcuts even in package contract tests", () => {
+    for (const [file, spec] of [
+      ["tests/unit/registry/test.ts", "../../../packages/time/src/dst"],
+      ["apps/docs/tests/unit/test.ts", "../../../../packages/time/dist/grid"],
+    ]) {
+      const source = `const expected = "ERR_PACKAGE_PATH_NOT_EXPORTED"; import("${spec}")`
+      expect(validateTimePackageSubpathIsolation(source, file)).toEqual([
+        expect.stringContaining(spec),
+      ])
+    }
+  })
+
   it("restricts @systheme/time/range inside registry/ exclusively to time-range-picker* modules and its demo", () => {
     const rangeImport = `import { formatDuration } from "@systheme/time/range"\nexport { formatDuration }`
     const gridImport = `import { isOvernightWindow } from "@systheme/time/grid"\nexport { isOvernightWindow }`

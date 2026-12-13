@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   discoverWorkspacePackageJsonPaths,
-  validateDocsNonEntryUiImports,
+  validateDocsSources,
+  validateLayerImport,
   validateLockfileForbiddenPackages,
   validateRegistryJsonFreshness,
   validateWorkspaceManifests,
@@ -431,8 +432,99 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(cliBadFlag.status).not.toBe(0)
   })
 
+  it("keeps internal UI items available to components but out of demos and authored docs", () => {
+    const internal = "@/components/ui/picker-shell"
+    const demo = "registry/shadcn/examples/pickers/time/time-picker-demo.tsx"
+    expect(
+      validateLayerImport(
+        "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
+        internal,
+      ),
+    ).toBeNull()
+    expect(validateLayerImport(demo, "@/components/ui/time-picker")).toBeNull()
+    expect(validateLayerImport(demo, internal)).toContain("picker-shell")
+
+    withTempDir("docs-entry-", (root) => {
+      const dir = path.join(root, "apps/docs/src")
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(
+        path.join(dir, "page.ts"),
+        [
+          'import "@/components/ui/dialog"',
+          'import "@/components/ui/responsive-provider"',
+          'export * from "@/components/ui/time-picker"',
+          'export type T = import("@/components/ui/picker-shell.tsx").Props',
+          'const load = () => import("../../../registry/shadcn/ui/navigation/overflow-list")',
+        ].join("\n"),
+      )
+      expect(validateDocsSources(root)).toEqual([
+        expect.stringContaining("picker-shell"),
+        expect.stringContaining("overflow-list"),
+      ])
+    })
+  })
+
+  it("rejects parent traversal through consumer aliases resolved by Vite", () => {
+    withTempDir("alias-escape-", (root) => {
+      const dir = path.join(root, "apps/docs/src")
+      fs.mkdirSync(dir, { recursive: true })
+      const targets = [
+        "@/../packages/time/src/dst",
+        "@/../registry/shadcn/ui/navigation/overflow-list",
+      ]
+      fs.writeFileSync(
+        path.join(dir, "root.ts"),
+        targets.map((target) => `import "${target}"`).join("\n"),
+      )
+      expect(validateDocsSources(root)).toEqual(
+        targets.map((target) => expect.stringContaining(target)),
+      )
+    })
+  })
+
+  it("applies package boundaries to recipes and limits the router ban to playgrounds", () => {
+    withTempDir("docs-packages-", (root) => {
+      const dir = path.join(root, "apps/docs/src")
+      for (const name of ["playgrounds", "recipes", "routes", ".generated"]) {
+        fs.mkdirSync(path.join(dir, name), { recursive: true })
+      }
+      fs.writeFileSync(
+        path.join(dir, "playgrounds/demo.ts"),
+        'import "react-router/dom"\nexport * from "fumadocs-typescript"\nimport("@fumadocs/base-ui")',
+      )
+      fs.writeFileSync(
+        path.join(dir, "routes/page.ts"),
+        'import "react-router"\nimport "@systheme/time/grid"',
+      )
+      fs.writeFileSync(
+        path.join(dir, ".generated/index.ts"),
+        'import "@systheme/time"',
+      )
+      fs.writeFileSync(
+        path.join(dir, "recipes/page.ts"),
+        [
+          'import type T = require("@systheme/time/_internal/cache")',
+          'export * from "../../../../packages/time/src/dst"',
+          'import("cmdk")',
+        ].join("\n"),
+      )
+      const errors = validateDocsSources(root)
+      expect(errors).toHaveLength(6)
+      expect(errors).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("react-router/dom"),
+          expect.stringContaining("fumadocs-typescript"),
+          expect.stringContaining("@fumadocs/base-ui"),
+          expect.stringContaining("@systheme/time/_internal/cache"),
+          expect.stringContaining("packages/time/src/dst"),
+          expect.stringContaining("cmdk"),
+        ]),
+      )
+    })
+  })
+
   it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping .generated", () => {
-    expect(validateDocsNonEntryUiImports(ROOT_DIR)).toEqual([])
+    expect(validateDocsSources(ROOT_DIR)).toEqual([])
 
     const sampleItems = [
       {
@@ -527,7 +619,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
       )
 
-      const errors = validateDocsNonEntryUiImports(tmp, { items: sampleItems })
+      const errors = validateDocsSources(tmp, sampleItems)
       expect(errors).toHaveLength(10)
       for (const expectedPath of [
         "apps/docs/src/playgrounds/bad-playground.tsx",
