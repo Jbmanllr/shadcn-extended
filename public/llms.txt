@@ -200,3 +200,4 @@
 - [ADR-0026](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0026-module-references.md): Use one classifier for source dependencies
 - [ADR-0027](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0027-installation-planning.md): Derive installation instructions from catalog dependencies
 - [ADR-0028](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0028-time-rules.md): Keep range validation and wall clock formatting in the time package
+- [ADR-0029](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0029-picker-lifecycle.md): Coordinate time picker lifecycle at the overlay root

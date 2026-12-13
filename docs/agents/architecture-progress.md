@@ -47,6 +47,12 @@ The new recipe seam failed on the old source. The migrated docs selection passed
 
 The range baseline passed 34 cases including a new overnight restart, rejection and completion test. All 62,424 generated before/after transitions and disabled callback traces matched. Six focused files passed 97 tests. Package build, root TypeScript, lint and registry checks passed. Independent standards and spec review found no issues. The second comparison covered 198,288 transitions and 125 host and named zone cases. Pending confirmation covers only a shared host probe across separately installed versions.
 
+#### 5. Picker transitions · closed
+
+[ADR-0029](../adr/0029-picker-lifecycle.md) covers controlled closes and mounted controls. Time, Date Time and Time Range now register their lifecycle with the existing overlay hook. Removed two pairs of bind callbacks, range forwarding and a duplicate scheduling and cleanup branch. Explicit closes still skip ordinary settlement. Replaced repeated cancelable detail fixtures with one per-test factory.
+
+Before and after the migration, 153 focused unit tests passed. The four targeted Chromium files passed 31 interactions across selection and all three picker families. Registry invariants, TypeScript, lint and structural checks passed. Independent review identified a gap in reentrant request coverage. The updated 27 selection tests include distinct frame IDs and verify that both a thrown error and an outer veto preserve the nested request.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

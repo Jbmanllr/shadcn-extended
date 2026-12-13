@@ -36,6 +36,7 @@ import {
   TimePickerConfigContext,
   TimePickerContainerContext,
   TimePickerDisplayContext,
+  type RegisterTimeOverlayLifecycle,
   type TimePickerActionsContextValue,
   type TimePickerCommittedContextValue,
   type TimePickerConfigContextValue,
@@ -523,8 +524,7 @@ export interface DateTimePickerBaseInnerProps {
   readonly onApplyCountChange: ((count: number) => void) | undefined
   readonly setOpenImperative: (nextOpen: boolean) => void
   readonly setIntentMemory: (next: IntentMemory | null) => void
-  readonly bindFlushOnOpen: (fn: () => boolean) => void
-  readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly registerLifecycle: RegisterTimeOverlayLifecycle
   readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly children: ReactNode | undefined
 }

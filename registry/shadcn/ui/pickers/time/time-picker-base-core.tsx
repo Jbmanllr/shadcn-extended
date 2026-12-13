@@ -588,6 +588,35 @@ export function useStabilizedFlatLabels<T extends object>(
   )
 }
 
+interface TimeOverlayLifecycle {
+  readonly onBeforeOpen: (triggerId?: string) => void
+  readonly onAfterClose: () => void
+}
+
+export type RegisterTimeOverlayLifecycle = (
+  lifecycle: TimeOverlayLifecycle,
+) => () => void
+
+// The inputs live inside the shell, while the root coordinates open changes.
+// Ranges also manage the active bound and register their own lifecycle.
+export function useTimeInputLifecycle(
+  registerLifecycle: RegisterTimeOverlayLifecycle,
+  flushPendingInputs: () => boolean,
+  resetColumnGoal: () => void,
+) {
+  useIsomorphicLayoutEffect(
+    () =>
+      registerLifecycle({
+        onBeforeOpen() {
+          flushPendingInputs()
+          resetColumnGoal()
+        },
+        onAfterClose: resetColumnGoal,
+      }),
+    [registerLifecycle, flushPendingInputs, resetColumnGoal],
+  )
+}
+
 export function useTimeOverlayOpenState<
   TDetails extends SelectionCommitOpenChangeDetails,
 >({
@@ -597,8 +626,6 @@ export function useTimeOverlayOpenState<
   actionsRef,
   disabled,
   readOnly,
-  onBeforeOpen,
-  onAfterClose,
 }: {
   readonly open: boolean | undefined
   readonly defaultOpen?: boolean | undefined
@@ -607,8 +634,6 @@ export function useTimeOverlayOpenState<
   readonly actionsRef?: RefObject<TimePickerActionsHandle | null> | undefined
   readonly disabled: boolean
   readonly readOnly: boolean
-  readonly onBeforeOpen?: ((triggerId?: string) => void) | undefined
-  readonly onAfterClose?: (() => void) | undefined
 }) {
   const isOpenControlled = openProp !== undefined
   const [internalOpen, setInternalOpen] = useState(defaultOpen)
@@ -619,18 +644,24 @@ export function useTimeOverlayOpenState<
   const controlledOpenSeqRef = useRef(0)
   const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
+  const lifecycleRef = useRef<TimeOverlayLifecycle | null>(null)
+  const registerLifecycle = useCallback<RegisterTimeOverlayLifecycle>(
+    (lifecycle) => {
+      lifecycleRef.current = lifecycle
+      return () => {
+        if (lifecycleRef.current === lifecycle) lifecycleRef.current = null
+      }
+    },
+    [],
+  )
   const latestRef = useRef({
     onOpenChange,
     disabledOrReadOnly: disabled || readOnly,
-    onBeforeOpen,
-    onAfterClose,
   })
   useIsomorphicLayoutEffect(() => {
     latestRef.current = {
       onOpenChange,
       disabledOrReadOnly: disabled || readOnly,
-      onBeforeOpen,
-      onAfterClose,
     }
   })
 
@@ -643,12 +674,12 @@ export function useTimeOverlayOpenState<
     }
     if (prevOpen === true && open === false) {
       handledControlledOpenRef.current = false
-      latestRef.current.onAfterClose?.()
+      lifecycleRef.current?.onAfterClose()
     } else if (prevOpen === false && open === true) {
       if (handledControlledOpenRef.current) {
         handledControlledOpenRef.current = false
       } else {
-        latestRef.current.onBeforeOpen?.(undefined)
+        lifecycleRef.current?.onBeforeOpen(undefined)
       }
     }
   }, [isOpenControlled, open])
@@ -669,7 +700,7 @@ export function useTimeOverlayOpenState<
             }
           })
         }
-        latestRef.current.onBeforeOpen?.(
+        lifecycleRef.current?.onBeforeOpen(
           typeof trigger?.id === "string" && trigger.id.length > 0
             ? trigger.id
             : undefined,
@@ -685,7 +716,7 @@ export function useTimeOverlayOpenState<
         openRef.current = nextOpen
         setInternalOpen(nextOpen)
         if (!nextOpen) {
-          latestRef.current.onAfterClose?.()
+          lifecycleRef.current?.onAfterClose()
         }
       }
     },
@@ -730,7 +761,7 @@ export function useTimeOverlayOpenState<
       if (!details.isCanceled && !isOpenControlled) {
         openRef.current = false
         setInternalOpen(false)
-        latestRef.current.onAfterClose?.()
+        lifecycleRef.current?.onAfterClose()
       }
     },
     [effectiveActionsRef, handleOpenChange, isOpenControlled],
@@ -739,6 +770,7 @@ export function useTimeOverlayOpenState<
   return {
     open,
     effectiveActionsRef,
+    registerLifecycle,
     handleOpenChange,
     handleAfterOpenChange,
     setOpenImperative,
@@ -850,8 +882,7 @@ interface TimePickerBaseInnerProps {
     nextOpen: boolean,
     options?: TimePickerSetOpenOptions,
   ) => void
-  readonly bindFlushOnOpen: (fn: () => boolean) => void
-  readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly registerLifecycle: RegisterTimeOverlayLifecycle
   readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly shellVetoedRef: RefObject<boolean>
   readonly children: ReactNode | undefined
@@ -869,8 +900,7 @@ function TimePickerBaseInner({
   form,
   inputRef,
   setOpenImperative,
-  bindFlushOnOpen,
-  bindResetColumnGoal,
+  registerLifecycle,
   overlayDraftsRef,
   shellVetoedRef,
   children,
@@ -1024,15 +1054,11 @@ function TimePickerBaseInner({
   const stableOnInvalidInput = useLatestCallback(onInvalidInput)
   const stableOnResolveTypedWallTime = useLatestCallback(onResolveTypedWallTime)
 
-  useIsomorphicLayoutEffect(() => {
-    bindFlushOnOpen(shell.actions.flushPendingInputs)
-    bindResetColumnGoal(resetColumnGoal)
-  }, [
-    bindFlushOnOpen,
-    bindResetColumnGoal,
-    resetColumnGoal,
+  useTimeInputLifecycle(
+    registerLifecycle,
     shell.actions.flushPendingInputs,
-  ])
+    resetColumnGoal,
+  )
 
   const select = useCallback(
     (next: TimeValue, options?: TimePickerSelectOptions): boolean => {
@@ -1463,8 +1489,6 @@ export function TimePickerRootBase<
   } = props
 
   const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
-  const flushOnOpenRef = useRef<(() => boolean) | null>(null)
-  const resetColumnGoalRef = useRef<(() => void) | null>(null)
   const overlayDraftsRef = useRef<Map<string, string>>(new Map())
   const shellVetoedRef = useRef(false)
   const stableOnValueChange = useLatestCallback(onValueChange)
@@ -1480,14 +1504,6 @@ export function TimePickerRootBase<
     [stableOnValueChange],
   )
 
-  const bindFlushOnOpen = useCallback((fn: () => boolean) => {
-    flushOnOpenRef.current = fn
-  }, [])
-
-  const bindResetColumnGoal = useCallback((fn: () => void) => {
-    resetColumnGoalRef.current = fn
-  }, [])
-
   const openState = useTimeOverlayOpenState<TDetails>({
     open: openProp,
     defaultOpen,
@@ -1495,13 +1511,6 @@ export function TimePickerRootBase<
     actionsRef,
     disabled,
     readOnly,
-    onBeforeOpen: () => {
-      flushOnOpenRef.current?.()
-      resetColumnGoalRef.current?.()
-    },
-    onAfterClose: () => {
-      resetColumnGoalRef.current?.()
-    },
   })
 
   const fmt = useTimeLocaleFormatting({
@@ -1621,8 +1630,7 @@ export function TimePickerRootBase<
       form={form}
       inputRef={inputRef}
       setOpenImperative={openState.setOpenImperative}
-      bindFlushOnOpen={bindFlushOnOpen}
-      bindResetColumnGoal={bindResetColumnGoal}
+      registerLifecycle={openState.registerLifecycle}
       overlayDraftsRef={overlayDraftsRef}
       shellVetoedRef={shellVetoedRef}
     >

@@ -562,17 +562,6 @@ export function DateTimePickerRootBase<
     [isMonthControlled, resolvedTimeZone],
   )
 
-  const flushOnOpenRef = useRef<(() => boolean) | null>(null)
-  const resetColumnGoalRef = useRef<(() => void) | null>(null)
-
-  const bindFlushOnOpen = useCallback((fn: () => boolean) => {
-    flushOnOpenRef.current = fn
-  }, [])
-
-  const bindResetColumnGoal = useCallback((fn: () => void) => {
-    resetColumnGoalRef.current = fn
-  }, [])
-
   const openState = useTimeOverlayOpenState<TDetails>({
     open: openProp,
     defaultOpen,
@@ -580,13 +569,6 @@ export function DateTimePickerRootBase<
     actionsRef,
     disabled,
     readOnly,
-    onBeforeOpen: () => {
-      flushOnOpenRef.current?.()
-      resetColumnGoalRef.current?.()
-    },
-    onAfterClose: () => {
-      resetColumnGoalRef.current?.()
-    },
   })
 
   // Refresh unpinned `resolvedToday` post-hydration on open, visibility/focus,
@@ -936,8 +918,7 @@ export function DateTimePickerRootBase<
         onApplyCountChange={onApplyCountChange}
         setOpenImperative={openState.setOpenImperative}
         setIntentMemory={setIntentMemory}
-        bindFlushOnOpen={bindFlushOnOpen}
-        bindResetColumnGoal={bindResetColumnGoal}
+        registerLifecycle={openState.registerLifecycle}
         overlayDraftsRef={overlayDraftsRef}
       >
         {children}
