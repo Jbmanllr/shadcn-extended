@@ -409,6 +409,7 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
   )
 
   const filtersActive = hasActiveCatalogFilters(filter)
+  const showClearSearch = filter.query.length > 0
   const isStockOnly = filter.source === "stock"
   const activeFamilySummary =
     filter.family !== "all" ? getFamilySummary(filter.family) : null
@@ -520,6 +521,9 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
               </InputGroupAddon>
               <InputGroupInput
                 type="search"
+                className={cn(
+                  showClearSearch && "[&::-webkit-search-cancel-button]:hidden",
+                )}
                 value={filter.query}
                 onChange={(event) =>
                   setFilter((prev) => ({
@@ -530,7 +534,7 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
                 placeholder={`Search ${UNIFIED_COUNTS.total} components…`}
                 aria-label="Search components"
               />
-              {filter.query.length > 0 && (
+              {showClearSearch && (
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton
                     size="icon-xs"
