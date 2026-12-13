@@ -1,5 +1,7 @@
 # Architecture work log
 
+This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).
+
 ## Baseline
 
 Started from `a5262cfe`, the merge of [green CI 49058999146](https://github.com/Jbmanllr/shadcn-extended/actions/runs/49058999146). The tested and merged trees matched. A frozen offline installation, time package build, registry preparation and router type generation succeeded in the isolated checkout.
