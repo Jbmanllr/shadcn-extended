@@ -38,6 +38,53 @@ function observations(
   return observed
 }
 
+// A matching browser digest cannot detect a case omitted from both collections.
+const requiredMeasurements = new Map<string, string[]>([
+  [
+    "tests/components/navigation/header-overflow-measurement",
+    ["standalone", "adaptive"].map(
+      (kind) =>
+        `Header overflow measurement keeps ${kind} allocations, focus and sessions independent`,
+    ),
+  ],
+  [
+    "tests/unit/navigation/breadcrumb-overflow-measurement",
+    [
+      "Breadcrumb overflow measurement keeps the current page with progressively fewer ancestors and no responsive work per entry",
+      "Breadcrumb overflow measurement reuses the adaptive Surface policy as ancestors move",
+    ],
+  ],
+  [
+    "tests/unit/navigation/navigation-menu-overflow-measurement",
+    [
+      "NavigationMenu overflow measurement keeps a prefix without rebuilding configuration or subscribing per link",
+      "NavigationMenu overflow measurement treats each section as one entry regardless of depth",
+      "NavigationMenu overflow measurement keeps adaptive configuration and subscriptions independent of section count",
+    ],
+  ],
+  [
+    "tests/components/navigation/breadcrumb-overflow-measurement",
+    [
+      "Breadcrumb overflow measurement > counts both gaps per separator, fits fractional allocations and recovers from a scrollable minimum",
+      "Breadcrumb overflow measurement > remeasures only the changed label or live separator and refreshes all text after a font change",
+      "Breadcrumb overflow measurement with Adaptive > keeps the recipe's trail, named destinations and focus across a Surface Swap in each direction",
+      "Breadcrumb overflow measurement with Adaptive > uses the same cache and preserves the focused link over consecutive width changes",
+      "Breadcrumb overflow measurement with Adaptive > remeasures only resized labels in the adaptive recipe before a global font change",
+    ],
+  ],
+  [
+    "tests/components/navigation/navigation-menu-overflow-measurement",
+    [
+      "NavigationMenu overflow measurement > measures the exact leading fit once and keeps the remaining destinations in order",
+      "NavigationMenu overflow measurement refreshes visible, hidden and font sizing independently",
+      "NavigationMenu overflow measurement measures only the section title and keeps the submenu in source order",
+      "NavigationMenu overflow measurement refreshes one visible or hidden section independently",
+      "NavigationMenu overflow measurement with Adaptive > keeps SDK focused in both directions while the recipe width stays fixed",
+      "NavigationMenu overflow measurement with Adaptive > measures adaptive entries once and uses cached labels across allocations and invalidations",
+    ],
+  ],
+])
+
 export function verifyOverflowCases(
   required: ReadonlyMap<string, string>,
   collected: Case[],
@@ -45,7 +92,16 @@ export function verifyOverflowCases(
   operations = new Map<string, string[]>(),
   run?: { engine: string; register: string },
 ) {
+  const key = ({ file, name }: Case) => `${file} > ${name}`
+  const ids = collected.map(key).sort()
+  const inventory = new Set(ids)
   for (const [file, prefix] of required) {
+    const suite = file.replace(/\.test\.tsx?$/, "")
+    const missing = requiredMeasurements
+      .get(suite)
+      ?.filter((name) => !inventory.has(key({ file, name })))
+    if (missing?.length)
+      throw new Error(`${file} missing from collection: ${missing.join(", ")}`)
     if (
       !collected.some(
         (test) => test.file === file && test.name.startsWith(prefix),
@@ -54,10 +110,8 @@ export function verifyOverflowCases(
       throw new Error(`${file} missing from collection: ${prefix}`)
     }
   }
-  const key = ({ file, name }: Case) => `${file} > ${name}`
   const passed = executed.filter((test) => test.state === "passed")
   const matched = new Map<string, OverflowSample[][]>()
-  const ids = collected.map(key).sort()
   for (const id of ids) {
     const index = passed.findIndex((test) => key(test) === id)
     if (index < 0) throw new Error(`${id} did not pass`)

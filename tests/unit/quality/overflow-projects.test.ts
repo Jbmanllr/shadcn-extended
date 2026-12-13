@@ -208,3 +208,50 @@ it("compares per-source maxima from each passing public host against the promote
     )
   }
 })
+
+it("requires both header presentations even when both browsers omit the same case", () => {
+  const file =
+    "tests/components/navigation/header-overflow-measurement.test.tsx"
+  const header = new Map([[file, "Header overflow measurement"]])
+  const presentations = ["standalone", "adaptive"].map((kind) => ({
+    file,
+    name: `Header overflow measurement keeps ${kind} allocations, focus and sessions independent`,
+    state: "passed",
+  }))
+  for (const engine of ["chromium", "webkit"]) {
+    const run = { engine, register: "" }
+    expect(
+      verifyOverflowCases(header, presentations, presentations, undefined, run),
+    ).toHaveLength(2)
+    for (const missing of presentations) {
+      const remaining = presentations.filter((item) => item !== missing)
+      const wrong = [
+        ...remaining,
+        { ...missing, name: missing.name + " unrelated" },
+      ]
+      expect(() =>
+        verifyOverflowCases(header, wrong, wrong, undefined, run),
+      ).toThrow(missing.name)
+      expect(() =>
+        verifyOverflowCases(header, presentations, remaining, undefined, run),
+      ).toThrow(missing.name)
+    }
+  }
+})
+
+it("requires the adaptive measurement alongside standalone measurements in each public project", () => {
+  const name = "Breadcrumb overflow measurement"
+  for (const [project, missing] of [
+    ["unit", "reuses the adaptive Surface policy as ancestors move"],
+    [
+      "components",
+      "with Adaptive > uses the same cache and preserves the focused link over consecutive width changes",
+    ],
+  ]) {
+    const file = `tests/${project}/navigation/breadcrumb-overflow-measurement.test.tsx`
+    const other = [{ file, name: name + " unrelated", state: "passed" }]
+    expect(() =>
+      verifyOverflowCases(new Map([[file, name]]), other, other),
+    ).toThrow(missing)
+  }
+})
