@@ -16,6 +16,7 @@ import {
   checkStudioRange,
   checkStudioLocalRange,
   checkStudioCombobox,
+  checkStudioSearch,
   checkStudioFacets,
   checkStudioWithdrawal,
   checkStudioSlots,
@@ -137,6 +138,17 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio withdraws the Drawer before rendering the %s layout",
     async (preset) => {
       await checkStudioWithdrawal(browser, baseUrl, preset)
+    },
+  )
+
+  it.each([
+    ["command-palette", "prof", /profile/i],
+    ["combobox-inline-popup", "Ast", /Astro/],
+    ["faceted-filter-staged", "Back", /Backlog/],
+  ] as const)(
+    "Adaptive Studio carries the search through both swaps in %s",
+    async (preset, query, result) => {
+      await checkStudioSearch(browser, baseUrl, preset, query, result)
     },
   )
 

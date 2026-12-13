@@ -1,3 +1,10 @@
+import {
+  FACET_INNER,
+  commandPalette,
+  searchState,
+  facetSearch,
+  frameworkSearch,
+} from "./adaptive-builder-search"
 import { generateOverflowRecipe } from "./menus-nav/overflow/codegen"
 import menuSource from "./menus-nav/adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "./menus-nav/adaptive-builder-nav-items.tsx?raw"
@@ -59,6 +66,7 @@ type HelperId =
   | "save-count"
   | "local-picker"
   | "frameworks"
+  | "framework-search"
   | "project-form"
   | "command"
   | "drilldown-hook"
@@ -279,15 +287,6 @@ function popupStagedFooter(b: ValueBinding, ctx: CodegenContext): string[] {
 const dateRangeLabel = (r: string) =>
   `{${r}?.from ? (${r}.to ? \`\${MONTH_DAY_FORMATTER.format(${r}.from)} – \${MONTH_DAY_FORMATTER.format(${r}.to)}\` : MONTH_DAY_FORMATTER.format(${r}.from)) : "Pick date range"}`
 
-const FACET_INNER = [
-  '<FacetedFilterInput placeholder="Filter status..." />',
-  "<FacetedFilterSelectAll />",
-  "<FacetedFilterList>",
-  "  {(item) => <FacetedFilterItem key={item.value} value={item.value} count={item.count}>{item.label}</FacetedFilterItem>}",
-  "</FacetedFilterList>",
-  "<FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>",
-]
-
 function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
   ctx.helpers.add("facet-items")
   uiP(
@@ -297,7 +296,7 @@ function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
     "Clear Empty Footer Inline Input Item List SelectAll",
   )
   return [
-    `<FacetedFilterInline title="Status" items={FACET_ITEMS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+    `<FacetedFilterInline title="Status" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
     ...indent(FACET_INNER, "  "),
     "  <FacetedFilterFooter><FacetedFilterClear /></FacetedFilterFooter>",
     "</FacetedFilterInline>",
@@ -310,12 +309,13 @@ function comboboxInlineLines(
   ctx: CodegenContext,
 ): string[] {
   ctx.helpers.add("frameworks")
+  ctx.helpers.add("framework-search")
   uiP(ctx, "combobox", "Combobox", ". Empty Input Item List")
   const onChange = closeOnSelect
     ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
     : b.onChangeExpr
   return [
-    `<Combobox inline open items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${onChange}}>`,
+    `<Combobox inline open items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${onChange}}>`,
     '  <ComboboxInput aria-label="Target framework" data-adaptive-focus="framework" data-adaptive-inline="" showTrigger={false} placeholder="Search frameworks…" />',
     '  <ComboboxEmpty className="flex">No framework found.</ComboboxEmpty>',
     "  <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
@@ -700,7 +700,7 @@ function renderNativePopupLines(
           stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'))
         : []
     return [
-      `<FacetedFilter${rootS} title="Status" items={FACET_ITEMS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `<FacetedFilter${rootS} title="Status" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <FacetedFilterTrigger${trigS} />`,
       `  <FacetedFilterContent${contS} side="${side}" align="${align}" className="w-64">`,
       ...indent(FACET_INNER, "    "),
@@ -721,9 +721,10 @@ function renderNativePopupLines(
 
   if (content.id === "combobox") {
     ctx.helpers.add("frameworks")
+    ctx.helpers.add("framework-search")
     uiP(ctx, "combobox", "Combobox", ". Content Empty Input Item List")
     return [
-      `<Combobox${choiceRoot} modal={false} items={FRAMEWORK_OPTIONS} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `<Combobox${choiceRoot} modal={false} items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay, b.triggerReadExpr)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <ComboboxInput${trigS} aria-label="Target framework" data-adaptive-focus="framework" placeholder="Search frameworks…" className="w-64" />`,
       `  <ComboboxContent${contS} side="${side}" align="${align}">`,
       "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
@@ -1554,14 +1555,21 @@ ${discard}
   }
   if (ctx.syncOverlay) {
     ctx.imports.add("@/hooks/use-adaptive-overlay", "useAdaptiveOverlay")
-    let expr = "useAdaptiveOverlay()"
+    const search = searchState(has)
+    if (search.declarations.length) ctx.imports.add("react", "useState")
+    out.push(...search.declarations)
+    const options: string[] = []
     if (ctx.stagedHookOrder.length || ctx.sharedRange) {
       ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
       out.push(
         `  const defaultMode = useBreakpointValue<"immediate" | "staged">(${ctx.commitDefaults})`,
       )
-      expr = "useAdaptiveOverlay({ commitMode: defaultMode })"
+      options.push("commitMode: defaultMode")
     }
+    if (search.reset) options.push(search.reset)
+    let expr = options.length
+      ? `useAdaptiveOverlay({ ${options.join(", ")} })`
+      : "useAdaptiveOverlay()"
     for (const key of ctx.stagedHookOrder) {
       const sv = ctx.stagedHookVars.get(key)
       if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
@@ -1704,15 +1712,7 @@ ${discard}
       "CommandPanel",
       ". Collection Empty Input Item List",
     )
-    out.push(`  const commandPalette = (
-    <CommandPanel items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>
-      <CommandPanelInput placeholder="Jump to..." />
-      <CommandPanelList>
-        <CommandPanelEmpty>No matches.</CommandPanelEmpty>
-        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>
-      </CommandPanelList>
-    </CommandPanel>
-  )`)
+    out.push(commandPalette(ctx.syncOverlay))
   }
 
   if (has("breadcrumb-trail")) {
