@@ -238,9 +238,29 @@ function missing(previous: string[], current: string[]) {
   })
 }
 
+function renamedDocsTypecheck(
+  manifest: Change | undefined,
+  before: string,
+  after: string,
+) {
+  if (!manifest?.before || !manifest.after) return false
+  const previous = JSON.parse(manifest.before)
+  const current = JSON.parse(manifest.after)
+  const matches = (name: string, command: string) =>
+    /^@[a-z0-9][a-z0-9-]*\/docs$/.test(name) &&
+    command === `\`pnpm --filter ${name} typecheck\``
+  return (
+    matches(previous.name, before) &&
+    matches(current.name, after) &&
+    Boolean(previous.scripts?.typecheck) &&
+    previous.scripts.typecheck === current.scripts?.typecheck
+  )
+}
+
 function registerChanges(
   { before, after }: Change,
   reasons: Map<string, string>,
+  docsManifest: Change | undefined,
 ) {
   const issues = []
   for (const entry of table(after, "### Exceptions")) {
@@ -263,7 +283,12 @@ function registerChanges(
       !row ||
       (prior.enforced && !row.enforced) ||
       (prior.zeroBound && prior.zeroBound !== row.zeroBound) ||
-      (prior.commands && prior.commands !== row.commands) ||
+      (prior.commands &&
+        prior.commands !== row.commands &&
+        !(
+          prior.id === "Docs" &&
+          renamedDocsTypecheck(docsManifest, prior.commands, row.commands)
+        )) ||
       (prior.tier && prior.tier !== row.tier)
     )
       issues.push(prior.id + " removed or weakened check")
@@ -315,7 +340,14 @@ export function inspectFloor(base: string) {
         else if (section(before) !== section(after) && !reason)
           errors.add(path + " " + label + " changes need Quality-change")
       }
-      for (const issue of registerChanges({ path, before, after }, reasons))
+      const docsManifest = diff.find(
+        (file) => file.path === "apps/docs/package.json",
+      )
+      for (const issue of registerChanges(
+        { path, before, after },
+        reasons,
+        docsManifest,
+      ))
         errors.add(`${path} ${issue}`)
     }
     if (path === pathsAdr && before)

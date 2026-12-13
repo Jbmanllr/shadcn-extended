@@ -128,6 +128,36 @@ it("requires matching trailers and verifies moved assertions, even when the cand
   })
 })
 
+it("accepts a renamed docs package only for the same workspace typecheck", async () => {
+  await history(({ write, commit, inspect }) => {
+    function docs(name: string, typecheck = "tsc --noEmit") {
+      write("apps/docs/package.json", [
+        JSON.stringify({ name, scripts: { typecheck } }),
+      ])
+    }
+    function register(command: string) {
+      write("docs/testing.md", [
+        "### Enforced",
+        "| Dimension | Rule | Checked by | Runs at |",
+        "| --- | --- | --- | --- |",
+        `| Docs TypeScript diagnostics | 0 errors | \`${command}\` | Docs T1 |`,
+      ])
+    }
+    docs("@before/docs")
+    register("pnpm --filter @before/docs typecheck")
+    commit()
+    register("pnpm --filter @after/docs typecheck")
+    expect(inspect(1)).toContain("Docs removed or weakened check")
+    docs("@after/docs")
+    inspect(0)
+    register("pnpm --filter @after/docs lint")
+    expect(inspect(1)).toContain("Docs removed or weakened check")
+    register("pnpm --filter @after/docs typecheck")
+    docs("@after/docs", "true")
+    expect(inspect(1)).toContain("Docs removed or weakened check")
+  })
+})
+
 it("accepts a tightening, records an increase and refuses an exception or an ADR breach", async () => {
   await history(({ write, commit, inspect }) => {
     const rows = (limit: number) => [
