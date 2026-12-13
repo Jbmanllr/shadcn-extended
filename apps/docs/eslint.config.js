@@ -13,15 +13,6 @@ import {
   TYPESCRIPT_RULES,
 } from "../../scripts/lib/eslint-policy.mjs"
 
-const SIDEBAR_DOM_ATTR_RESTRICTIONS = [
-  {
-    selector:
-      "CallExpression[callee.property.name=/^(setAttribute|removeAttribute)$/][arguments.0.value=/^data-sidebar-variant$/]",
-    message:
-      "Mutate data-sidebar-variant only through src/lib/preferences.ts helpers (single owner).",
-  },
-]
-
 export default defineConfig(
   {
     ignores: [
@@ -55,17 +46,6 @@ export default defineConfig(
     },
     rules: {
       ...TYPESCRIPT_RULES,
-      "no-restricted-syntax": [
-        "error",
-        ...BUTTON_NATIVE_BUTTON_RESTRICTIONS,
-        ...SIDEBAR_DOM_ATTR_RESTRICTIONS,
-      ],
-    },
-  },
-  {
-    // Canonical owner of the documentElement sidebar attribute.
-    files: ["src/lib/preferences.ts"],
-    rules: {
       "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],
     },
   },
@@ -82,9 +62,9 @@ export default defineConfig(
     },
   },
   {
-    // Enforce acyclic DAG (.generated <- families <- lib <- (components, build) <- routes)
-    // and block forbidden third-party runtimes across apps/docs/src/families/**.
-    files: ["src/families/**/*.{ts,tsx}"],
+    // Enforce acyclic DAG (.generated <- shared <- lib <- (components, build) <- routes)
+    // and block forbidden third-party runtimes across apps/docs/src/shared/**.
+    files: ["src/shared/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -94,13 +74,13 @@ export default defineConfig(
               regex:
                 "^(?:(?:\\.\\./)+|~/)(?:lib|components|build|routes)(?:/|$)",
               message:
-                "src/families/** must obey the acyclic DAG (.generated <- families <- lib <- (components, build) <- routes) and cannot import from lib/, components/, build/, or routes/.",
+                "src/shared/** must obey the acyclic DAG (.generated <- shared <- lib <- (components, build) <- routes) and cannot import from lib/, components/, build/, or routes/.",
             },
             {
               regex:
                 "^(?:motion|framer-motion|@ai-sdk|@radix-ui|cmdk|vaul)(?:/|$)",
               message:
-                "Do not import forbidden animation, AI SDK, or non-Base-UI packages in src/families/**.",
+                "Do not import forbidden animation, AI SDK, or non-Base-UI packages in src/shared/**.",
             },
           ],
         },

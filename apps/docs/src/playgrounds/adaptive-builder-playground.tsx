@@ -61,7 +61,7 @@ import {
   minListWidth,
 } from "./adaptive-builder/menus-nav/overflow/policy"
 import { groupRecipesBySurface } from "../lib/catalog/recipes"
-import { useCopyFeedback } from "../families/clipboard"
+import { useCopyFeedback } from "../shared/clipboard"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import type { Breakpoint } from "@/lib/responsive-config"
 

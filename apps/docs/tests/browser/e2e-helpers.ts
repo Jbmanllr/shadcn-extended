@@ -555,14 +555,12 @@ export async function assertDocsLayoutGeometry(
       "[object Object]",
     )
 
-    const nestedSidebarLink = document.querySelector<HTMLElement>(
-      '#nd-sidebar a[href^="/docs/components/"], #nd-sidebar a[href^="/docs/guides/"]',
+    const sidebarLink = document.querySelector<HTMLElement>(
+      '#nd-sidebar a[href^="/docs/components/"], #nd-sidebar a[href^="/docs/guides/"]:not([href="/docs/guides/getting-started"])',
     )
-    const sidebarPaddingStart = nestedSidebarLink
-      ? parseFloat(
-          getComputedStyle(nestedSidebarLink).paddingInlineStart || "0",
-        )
-      : 0
+    const sidebarPaddingStart = sidebarLink
+      ? parseFloat(getComputedStyle(sidebarLink).paddingInlineStart || "0")
+      : null
 
     const rectsOverlap = (
       a: DOMRect | undefined,
@@ -637,10 +635,12 @@ export async function assertDocsLayoutGeometry(
       metrics.ndTocLeft,
       `${label} desktop #nd-toc starts after #nd-page`,
     ).toBeGreaterThanOrEqual(metrics.ndPageRight - 2)
-    expect(
-      metrics.sidebarPaddingStart,
-      `${label} sidebar nested item paddingInlineStart`,
-    ).toBeGreaterThanOrEqual(12)
+    if (metrics.sidebarPaddingStart !== null) {
+      expect(
+        metrics.sidebarPaddingStart,
+        `${label} sidebar nested item paddingInlineStart`,
+      ).toBeGreaterThanOrEqual(12)
+    }
   } else {
     expect(
       metrics.ndPageWidth,
@@ -711,62 +711,8 @@ export async function setColorTheme(
   }
 }
 
-export async function waitForFamilyPageReady(
-  page: Page,
-  slug: string,
-): Promise<void> {
-  await page.locator(`[data-family-page="${slug}"]`).waitFor({
-    state: "visible",
-    timeout: 15_000,
-  })
-  await expect
-    .poll(async () => page.locator('[aria-busy="true"]').count(), {
-      timeout: 15_000,
-    })
-    .toBe(0)
-  await expect
-    .poll(
-      async () =>
-        page.evaluate(
-          () =>
-            document.querySelectorAll(
-              '[role="combobox"][aria-expanded="true"]:not([aria-controls])',
-            ).length,
-        ),
-      { timeout: 15_000 },
-    )
-    .toBe(0)
-
-  if (slug === "ai") {
-    // Wait for async Shiki highlighter tokens before running axe-core contrast checks.
-    await expect
-      .poll(
-        async () =>
-          page
-            .locator(
-              '[data-slot="code-block-content"] code span[style*="--shiki-light"]',
-            )
-            .count(),
-        { timeout: 15_000 },
-      )
-      .toBeGreaterThan(0)
-  }
-}
-
-export async function assertFamilyAnchorsPresent(
-  page: Page,
-  expectedSlugs: readonly string[],
-  label: string,
-): Promise<void> {
-  const missing = await page.evaluate((slugs) => {
-    return slugs.filter((slug) => document.getElementById(slug) === null)
-  }, expectedSlugs)
-
-  expect(missing, `${label} missing #slug anchors`).toEqual([])
-}
-
 const HEAVY_CHUNK_URL_RE =
-  /(?:^|\/)(?:recharts|shiki|github-dark|github-light|shellscript)(?:[-_.][^/?]*)?\.js(?:\?|$)|\/families\/pages\/(?:data-display|ai)(?:\/|\.(?:ts|tsx|js))|\/node_modules\/.*\/(?:recharts|shiki)\//i
+  /(?:^|\/)(?:recharts|shiki|github-dark|github-light|shellscript)(?:[-_.][^/?]*)?\.js(?:\?|$)|\/node_modules\/.*\/(?:recharts|shiki)\//i
 const HEAVY_CHUNK_BODY_RE =
   /\brecharts-(?:wrapper|surface|cartesian-grid|bar-rectangle)\b|\b(?:createHighlighterCore|createJavaScriptRegexEngine|ShikiError)\b/
 

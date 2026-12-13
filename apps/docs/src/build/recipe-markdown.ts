@@ -26,7 +26,7 @@ export async function renderRecipeMarkdown(
   const studio = studioLink(recipe)
   const source = await readFile(file, "utf8")
   const parts = recipeParts(recipe).map(
-    (part) => `[${part.title}](${config.siteUrl}${part.href})`,
+    (part) => `[${part.title}](${new URL(part.href, config.siteUrl).href})`,
   )
   return [
     `# ${recipe.title}`,

@@ -1,6 +1,4 @@
-import { recipes } from "../lib/catalog/recipes"
 import { RelatedRecipes } from "../recipes/related"
-import { cn } from "cn"
 import type { TOCItemType } from "fumadocs-core/toc"
 import { useFumadocsLoader } from "fumadocs-core/source/client"
 import { DocsLayout } from "fumadocs-ui/layouts/docs"
@@ -22,11 +20,9 @@ import {
 import {
   type CSSProperties,
   Fragment,
-  type HTMLAttributes,
   isValidElement,
   type ReactNode,
   useMemo,
-  useSyncExternalStore,
 } from "react"
 import { data, Link } from "react-router"
 
@@ -51,48 +47,17 @@ import {
 } from "../.generated/catalog"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
 import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
-import { SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
-import { SidebarVariantSwitcher } from "../components/sidebar-variant-switcher"
+import { SiteHeader, SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
 import { SiteSearchTrigger } from "../components/site-search"
-import { ThemeToggle } from "../components/theme-toggle"
-import {
-  EXTENDED_CATEGORY_LABELS,
-  EXTENDED_CATEGORY_ORDER,
-  FAMILY_ORDER,
-} from "../families/taxonomy"
-import { UNIFIED_COUNTS } from "../families/unified-catalog"
+import { CATEGORY_LABELS, CATEGORY_ORDER } from "../shared/catalog"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo/seo"
 import { type DocsPageRecord, source } from "../lib/source"
-import {
-  getActiveSidebarVariantSnapshot,
-  getServerSidebarVariantSnapshot,
-  type SidebarVariant,
-  subscribeSidebarVariant,
-} from "../lib/preferences"
-
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
   breakpoint: "Breakpoint-Adaptive",
   hybrid: "Hybrid Component",
   standalone: "Standalone",
 }
-
-const DOCS_TOP_LINKS = [
-  { label: "Showcase", to: "/" },
-  {
-    label: "Components",
-    to: "/components",
-    badge: UNIFIED_COUNTS.total,
-  },
-  { label: "Recipes", to: "/recipes", badge: recipes.length },
-  {
-    label: "Families",
-    to: "/families",
-    badge: FAMILY_ORDER.length,
-  },
-  { label: "Docs", to: "/docs", active: true },
-  { label: "Playgrounds", to: "/playgrounds" },
-] as const
 
 type DocsPageKind = "mdx" | "overview"
 
@@ -192,7 +157,7 @@ function buildSectionBreadcrumbs(
     }
   } else if (section === "components") {
     articleSection = catalogEntry
-      ? EXTENDED_CATEGORY_LABELS[catalogEntry.primaryCategory]
+      ? CATEGORY_LABELS[catalogEntry.primaryCategory]
       : "Components"
     breadcrumbs.push({ name: "Components", pathname: "/components" })
   }
@@ -318,89 +283,17 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 function DocsTopBar() {
   return (
-    <header
-      data-slot="docs-topbar"
-      className="sticky top-0 z-40 col-span-full flex h-[52px] w-full items-center justify-between gap-3 border-b border-border bg-background/90 px-3 backdrop-blur-md sm:px-5"
-    >
-      <div className="flex min-w-0 items-center gap-2.5 lg:gap-4">
-        <div className="flex items-center gap-2">
-          <SidebarTrigger
-            aria-label="Toggle documentation navigation"
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none md:hidden"
-          >
-            <PanelLeftIcon aria-hidden="true" className="size-4" />
-          </SidebarTrigger>
-
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-2 rounded-md text-sm font-semibold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 items-center justify-center rounded-md bg-primary font-mono text-[11px] font-bold text-primary-foreground"
-            >
-              sy
-            </span>
-            <span className="truncate">Systheme</span>
-          </Link>
-        </div>
-
-        <nav
-          aria-label="Primary"
-          className="hidden items-center gap-0.5 lg:flex xl:gap-1"
+    <SiteHeader
+      activeNav="docs"
+      navigationTrigger={
+        <SidebarTrigger
+          aria-label="Toggle documentation navigation"
+          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none md:hidden"
         >
-          {DOCS_TOP_LINKS.map((item) => {
-            const isActive = "active" in item && item.active
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
-              >
-                <span>{item.label}</span>
-                {"badge" in item && item.badge !== undefined && (
-                  <span className="hidden rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-foreground/80 2xl:inline-flex">
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
-            )
-          })}
-        </nav>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <SiteSearchTrigger compact />
-        <SidebarVariantSwitcher
-          mode="select"
-          className="hidden xl:inline-flex"
-        />
-        <ThemeToggle />
-        <a
-          href={SHOWCASE_GITHUB_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="GitHub repository"
-          title="GitHub repository"
-          className="hidden size-8 items-center justify-center rounded-lg border border-border bg-background/80 text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 lg:inline-flex"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-            className="size-4"
-          >
-            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-          </svg>
-        </a>
-      </div>
-    </header>
+          <PanelLeftIcon aria-hidden="true" className="size-4" />
+        </SidebarTrigger>
+      }
+    />
   )
 }
 
@@ -502,8 +395,8 @@ function DocsOverviewFallback() {
               Visual Component Catalog
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Inspect all {UNIFIED_COUNTS.total} components across{" "}
-              {FAMILY_ORDER.length} families.
+              Inspect all {CATALOG_STATS.publicComponents} components across{" "}
+              {CATEGORY_ORDER.length} categories.
             </p>
           </div>
           <ArrowRightIcon
@@ -513,16 +406,13 @@ function DocsOverviewFallback() {
         </Link>
 
         <Link
-          to="/families"
+          to="/recipes"
           className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
         >
           <div>
-            <div className="text-sm font-semibold text-foreground">
-              Component Families
-            </div>
+            <div className="text-sm font-semibold text-foreground">Recipes</div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Explore {FAMILY_ORDER.length} interactive family showcases uniting
-              extended and stock Base UI primitives.
+              Try a working example and copy its source.
             </p>
           </div>
           <ArrowRightIcon
@@ -551,7 +441,7 @@ function DocsOverviewFallback() {
         </Link>
       </section>
 
-      {EXTENDED_CATEGORY_ORDER.map((category) => {
+      {CATEGORY_ORDER.map((category) => {
         const items = CATALOG_COMPONENTS.filter(
           (item) => item.primaryCategory === category,
         ).sort((a, b) => a.title.localeCompare(b.title, "en"))
@@ -559,7 +449,7 @@ function DocsOverviewFallback() {
           <section key={category}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-semibold tracking-tight text-foreground">
-                {EXTENDED_CATEGORY_LABELS[category]}
+                {CATEGORY_LABELS[category]}
               </h2>
               <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/80">
                 {items.length}
@@ -594,23 +484,13 @@ const DOCS_LAYOUT_GRID_STYLE: CSSProperties = {
 "sidebar sidebar toc-popover toc toc"
 "sidebar sidebar tabs toc toc"
 "sidebar sidebar main toc toc" 1fr / minmax(0, 1fr) var(--fd-sidebar-col) minmax(0, calc(var(--fd-layout-width,97rem) - var(--fd-sidebar-width) - var(--fd-toc-width))) var(--fd-toc-width) minmax(0, 1fr)`,
-  ["--fd-banner-height" as string]: "52px",
-}
-
-interface DocsContainerProps extends HTMLAttributes<HTMLDivElement> {
-  "data-sidebar-variant"?: SidebarVariant | undefined
+  ["--fd-banner-height" as string]: "56px",
 }
 
 export default function DocsRoute({ loaderData }: Route.ComponentProps) {
   const { tree } = useFumadocsLoader({ tree: loaderData.tree })
   const mdxComponents = useMemo(() => getMdxComponents(), [])
-  const sidebarVariant = useSyncExternalStore(
-    subscribeSidebarVariant,
-    getActiveSidebarVariantSnapshot,
-    getServerSidebarVariantSnapshot,
-  )
-  const containerProps: DocsContainerProps = {
-    "data-sidebar-variant": sidebarVariant,
+  const containerProps = {
     className: "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px]",
     style: DOCS_LAYOUT_GRID_STYLE,
   }
@@ -661,17 +541,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
         },
       }}
       themeSwitch={{ enabled: false }}
-      sidebar={{
-        defaultOpenLevel: 1,
-        footer: (
-          <div className="hidden flex-col gap-1.5 border-t border-sidebar-border/80 pt-3 md:flex">
-            <span className="text-[11px] font-medium tracking-wide text-sidebar-foreground/75 uppercase">
-              Sidebar Layout
-            </span>
-            <SidebarVariantSwitcher mode="segmented" />
-          </div>
-        ),
-      }}
+      sidebar={{ defaultOpenLevel: 0 }}
       slots={{
         header: DocsTopBar,
       }}

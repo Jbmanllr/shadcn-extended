@@ -4,7 +4,6 @@ import { describe, it, expect } from "vitest"
 import { recipeSourcePath } from "../../../src/lib/catalog/recipes"
 import config from "../../../react-router.config"
 import { CATALOG_ITEMS } from "../../../src/.generated/catalog"
-import { UNIFIED_COUNTS } from "../../../src/families/unified-catalog"
 import { hasPreviewDemo } from "../../../src/routes/preview.$demo"
 
 describe("public recipe exports", () => {
@@ -20,7 +19,6 @@ describe("public recipe exports", () => {
     expect(CATALOG_ITEMS.some((item) => item.name === "edit-profile")).toBe(
       false,
     )
-    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 18, total: 81 })
     const { loader } = await import("../../../src/routes/recipes.$slug")
     const result = await loader({ params: { slug: "edit-profile" } } as never)
     expect(result.source).toBe(
@@ -67,6 +65,9 @@ it("publishes copyable profile TSX and only installable dependencies in both add
       ]),
     )
     expect(md).toContain(source)
+    expect(md).toContain(
+      "[Dialog](https://ui.shadcn.com/docs/components/base/dialog)",
+    )
   }
 })
 
@@ -106,6 +107,21 @@ it("lists every local import of each standalone recipe and resolves it to a real
       [...new Set(required)].sort(),
     )
     expect(new Set(recipe.dependencies).size).toBe(recipe.dependencies.length)
+    for (const part of parts) {
+      if (part.source === "stock") {
+        expect(part.href).toBe(
+          "https://ui.shadcn.com/docs/components/base/" + part.name,
+        )
+        expect(
+          await readFile(
+            "../../src/components/ui/" + part.name + ".tsx",
+            "utf8",
+          ),
+        ).not.toBe("")
+      } else {
+        expect(part.href).toMatch(/^\/docs\//)
+      }
+    }
   }
 })
 

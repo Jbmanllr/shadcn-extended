@@ -20,19 +20,6 @@ export const REQUIRED_PLAYGROUND_ROUTES = Object.freeze([
   "/playgrounds/resolution-cascade",
 ])
 
-export const REQUIRED_FAMILY_ROUTES = Object.freeze([
-  "/families",
-  "/families/overlays",
-  "/families/menus",
-  "/families/navigation",
-  "/families/layout",
-  "/families/pickers",
-  "/families/forms",
-  "/families/data-display",
-  "/families/feedback",
-  "/families/ai",
-])
-
 function walkMdxRelativePaths(rootDir, currentDir, out) {
   if (!fs.existsSync(currentDir)) {
     return
@@ -67,7 +54,6 @@ function mdxRelPathToDocRoute(relPosix) {
 export function deriveDefaultExpectedInventory(rootDir) {
   const expectedRoutes = new Set([
     ...CORE_PUBLIC_ROUTES,
-    ...REQUIRED_FAMILY_ROUTES,
     ...REQUIRED_PLAYGROUND_ROUTES,
     "/recipes",
     ...RECIPE_DETAIL_ROUTES,

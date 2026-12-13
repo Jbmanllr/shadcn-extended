@@ -18,7 +18,7 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import { useCopyFeedback } from "../families/clipboard"
+import { useCopyFeedback } from "../shared/clipboard"
 import {
   buildPreviewSyncMessage,
   buildPreviewUrl,

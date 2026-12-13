@@ -13,12 +13,10 @@ import {
 import { ComponentCard } from "../components/component-card"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
-import { useCopyFeedback } from "../families/clipboard"
-import { FAMILY_ORDER } from "../families/taxonomy"
-import { UNIFIED_COUNTS } from "../families/unified-catalog"
+import { useCopyFeedback } from "../shared/clipboard"
 import { useBookmarks } from "../lib/bookmarks"
 import { formatRegistryAddCommand } from "../lib/cli-command"
-import { PACKAGE_MANAGERS } from "../families/package-manager"
+import { PACKAGE_MANAGERS } from "../shared/package-manager"
 import { usePackageManager } from "../lib/package-manager-store"
 import { buildPageMeta } from "../lib/seo/seo"
 import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
@@ -130,14 +128,14 @@ export default function HomePage() {
               to="/components"
               className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-[transform,background-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-primary/90"
             >
-              <span>Explore {UNIFIED_COUNTS.total} Components</span>
+              <span>Explore {CATALOG_STATS.publicComponents} Components</span>
               <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
             <Link
-              to="/families"
+              to="/playgrounds/adaptive"
               className="inline-flex h-10 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground shadow-2xs transition-[transform,background-color,color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent [@media(hover:hover)_and_(pointer:fine)]:hover:text-accent-foreground"
             >
-              Browse {FAMILY_ORDER.length} Families
+              Try Adaptive
             </Link>
             <Link
               to="/docs"
@@ -220,7 +218,7 @@ export default function HomePage() {
             to="/components"
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground shadow-2xs transition-[transform,background-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent"
           >
-            <span>View all {UNIFIED_COUNTS.total}</span>
+            <span>View all {CATALOG_STATS.publicComponents}</span>
             <ArrowRightIcon aria-hidden="true" className="size-3.5" />
           </Link>
         </div>

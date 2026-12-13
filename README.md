@@ -12,7 +12,7 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
-Run the `@systheme/docs` public site, 81-component visual catalog (18 `shadcn-systheme` + 63 stock across 9 families), `/families/*` live showcases, and interactive `/playgrounds/*` workbenches locally:
+Run the `@systheme/docs` public site, catalog of 18 Systheme components, recipes, and interactive `/playgrounds/*` workbenches locally:
 
 ```bash
 pnpm install

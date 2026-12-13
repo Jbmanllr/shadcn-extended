@@ -64,7 +64,6 @@ import {
   shouldKeepTypeProperty,
   wrapGeneratorWithDomFilter,
 } from "../../src/lib/filtered-type-table"
-import { FAMILY_ORDER } from "../../src/families/taxonomy"
 import { resolveSiteConfig } from "../../src/lib/site-config"
 import {
   buildOrderedDocsPageTree,
@@ -454,9 +453,9 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 })
 
 describe("Multi-source pageTree programmatic ordering", () => {
-  it("orders Getting Started, Guides, Packages (@systheme/time), and 4 component categories with exact counts", () => {
+  it("keeps the Studio link and every custom component in a compact docs sidebar", () => {
     const rawChildren: PageTree.Node[] = [
-      { type: "page", name: "Overview", url: "/docs" },
+      { type: "page", name: "Documentation", url: "/docs" },
       { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
       { type: "page", name: "Installation", url: "/docs/guides/installation" },
       { type: "page", name: "DST Guide", url: "/docs/packages/time/dst" },
@@ -475,22 +474,24 @@ describe("Multi-source pageTree programmatic ordering", () => {
     }
 
     const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
-    const folderNames = ordered.children
-      .filter((node): node is PageTree.Folder => node.type === "folder")
-      .map((node) => node.name)
-
-    expect(folderNames).toEqual([
-      "Getting Started",
+    expect(ordered.children.map((node) => node.name)).toEqual([
+      "Overview",
       "Guides",
       "Packages",
+      "Adaptive",
       "Recipes",
-      "Families",
-      "Overlays 3",
-      "Menus 1",
-      "Navigation 7",
-      "Layout 2",
-      "Pickers 5",
+      "Components",
     ])
+    expect(ordered.children).toContainEqual(
+      expect.objectContaining({
+        type: "page",
+        name: "Adaptive",
+        url: "/playgrounds/adaptive",
+      }),
+    )
+    for (const node of ordered.children) {
+      if (node.type === "folder") expect(node.defaultOpen).not.toBe(true)
+    }
 
     const recipesFolder = ordered.children.find(
       (node): node is PageTree.Folder =>
@@ -501,16 +502,19 @@ describe("Multi-source pageTree programmatic ordering", () => {
       expect.objectContaining({ url: "/recipes/edit-profile" }),
     )
 
-    const familiesFolder = ordered.children.find(
+    const components = ordered.children.find(
       (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "Families",
+        node.type === "folder" && node.name === "Components",
     )
-    expect(familiesFolder?.index?.url).toBe("/families")
     expect(
-      familiesFolder?.children.map((node) =>
+      components?.children.map((node) =>
         node.type === "page" ? node.url : "",
       ),
-    ).toEqual(FAMILY_ORDER.map((slug) => `/families/${slug}`))
+    ).toEqual(
+      [...CATALOG_COMPONENTS]
+        .sort((a, b) => a.title.localeCompare(b.title, "en"))
+        .map((entry) => "/docs/components/" + entry.name),
+    )
 
     const guidesFolder = ordered.children.find(
       (node): node is PageTree.Folder =>
@@ -1525,14 +1529,13 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
         ),
       ),
     )
-    expect(html).toContain('data-slot="docs-topbar"')
-    expect(html).toContain('href="/families"')
-    expect(html).toContain('href="/families/ai"')
-    expect(html).toContain('data-sidebar-variant="sidebar"')
-    expect(html).toContain('data-slot="sidebar-variant-select-trigger"')
-    expect(html).toContain('data-sidebar-variant-option="sidebar"')
-    expect(html).toContain('data-sidebar-variant-option="floating"')
-    expect(html).toContain('data-sidebar-variant-option="inset"')
+    expect(html).toContain('data-slot="navbar"')
+    expect(html).toContain('data-chrome="full"')
+    expect(html).toContain('data-fill="solid"')
+    expect(html).not.toContain('href="/families')
+    expect(html).toContain('href="/playgrounds/adaptive"')
+    expect(html).not.toContain("Sidebar Layout")
+    expect(html).not.toContain("data-sidebar-variant")
     expect(html).toContain('data-slot="ai-handoff-copy"')
     expect(html).toContain('data-slot="docs-component-badges"')
     expect(html).toContain("Menu List")

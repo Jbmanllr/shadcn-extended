@@ -3,7 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
-import { findDuplicateIds } from "../families/test-helpers"
+import { findDuplicateIds } from "./html-helpers"
 
 const DOCS_APP_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -37,7 +37,7 @@ function stripMarkdownCode(source: string): string {
     .replace(/`[^`\n]+`/g, "")
 }
 
-describe("families/test-helpers findDuplicateIds (astra:F42)", () => {
+describe("infra/html-helpers findDuplicateIds (astra:F42)", () => {
   it("ignores repeated data-id / aria-id attributes and attribute values while catching real duplicate HTML id attributes", () => {
     const cleanHtml = [
       '<div data-id="row-1" aria-id="row-1" title=\'id="row-1"\'>First</div>',

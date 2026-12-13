@@ -1,31 +1,42 @@
-import { CATALOG_HOOKS } from "../.generated/catalog.ts"
+import {
+  CATALOG_COMPONENTS_BY_NAME,
+  CATALOG_HOOKS,
+} from "../.generated/catalog.ts"
 import {
   formatShadcnAddCommand,
   type PackageManager,
-} from "../families/package-manager.ts"
-import { UNIFIED_COMPONENT_MAP } from "../families/unified-catalog.ts"
+} from "../shared/package-manager.ts"
+import { componentHref } from "../shared/catalog.ts"
 import { formatRegistryTarget } from "../lib/cli-command.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import type { Recipe } from "../lib/catalog/recipes.ts"
 
 export function recipeParts(recipe: Recipe) {
   return recipe.dependencies.map((name) => {
-    const item = UNIFIED_COMPONENT_MAP.get(name)
-    if (item)
+    const component = CATALOG_COMPONENTS_BY_NAME[name]
+    if (component)
       return {
         name,
-        title: item.title,
-        href: item.source === "stock" ? item.familyHref : item.docsHref,
-        source: item.source,
+        title: component.title,
+        href: componentHref(component),
+        source: "component" as const,
       }
     const hook = CATALOG_HOOKS.find((entry) => entry.name === name)
-    if (!hook)
-      throw new Error(`Unknown dependency ${name} in recipe ${recipe.slug}`)
+    if (hook)
+      return {
+        name,
+        title: hook.title,
+        href: `/docs/guides/hooks#${name}`,
+        source: "hook" as const,
+      }
     return {
       name,
-      title: hook.title,
-      href: `/docs/guides/hooks#${name}`,
-      source: "hook" as const,
+      title: name
+        .split("-")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" "),
+      href: "https://ui.shadcn.com/docs/components/base/" + name,
+      source: "stock" as const,
     }
   })
 }
@@ -38,11 +49,9 @@ export function recipeCommand(
   const parts = recipeParts(recipe)
   const included = new Set<string>()
   for (const { name } of parts) {
-    const item = UNIFIED_COMPONENT_MAP.get(name)
     const entry =
-      item?.source === "extended"
-        ? item.entry
-        : CATALOG_HOOKS.find((hook) => hook.name === name)
+      CATALOG_COMPONENTS_BY_NAME[name] ??
+      CATALOG_HOOKS.find((hook) => hook.name === name)
     if (entry)
       for (const dep of [
         ...entry.hostDependencies,
@@ -60,12 +69,8 @@ export function recipeCommand(
 
 export function recipeSetup(recipe: Recipe) {
   const localTime = recipe.dependencies.some((name) => {
-    const item = UNIFIED_COMPONENT_MAP.get(name)
-    return (
-      item?.source === "extended" &&
-      item.entry.npmDependencies.some((specifier) =>
-        specifier.startsWith("@systheme/time@"),
-      )
+    return CATALOG_COMPONENTS_BY_NAME[name]?.npmDependencies.some((specifier) =>
+      specifier.startsWith("@systheme/time@"),
     )
   })
   const needsStyles = recipe.dependencies.some(

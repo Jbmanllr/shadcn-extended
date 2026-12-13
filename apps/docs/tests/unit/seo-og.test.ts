@@ -8,8 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { createMockHttp } from "./infra/mock-http"
 import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
 import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
-import { FAMILY_META, FAMILY_ORDER } from "../../src/families/taxonomy"
-import { getFamilySummary } from "../../src/families/unified-catalog"
 
 import {
   createOgGenerator,
@@ -131,60 +129,25 @@ describe("seo helpers", () => {
     expect(ogImagePath("/playgrounds/navbar")).toBe(
       "/og/playgrounds/navbar.png",
     )
-    expect(ogImagePath("/families")).toBe("/og/families.png")
-    expect(ogImagePath("/families/ai")).toBe("/og/families/ai.png")
   })
 
-  it("resolves OG card specs and sitemap source paths for /components, /families, and all 9 /families/<slug> routes", () => {
+  it("resolves OG card specs and sitemap source paths for the component catalog", () => {
     const componentsSpec = resolveOgSpecForPathname("/components")
     expect(componentsSpec.pathname).toBe("/components")
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "81 components (18 extended + 63 stock) across 9 Base UI families.",
+      "18 Systheme components across 5 Base UI categories.",
     )
     expect(componentsSpec.pills).toEqual([
-      "81 Components",
-      "9 Families",
+      "18 Components",
+      "5 Categories",
       "Base Nova",
     ])
 
-    const indexSpec = resolveOgSpecForPathname("/families")
-    expect(indexSpec.pathname).toBe("/families")
-    expect(indexSpec.eyebrow).toBe("FAMILIES")
-    expect(indexSpec.title).toContain("Families")
-    expect(indexSpec.description).toContain("81")
-    expect(indexSpec.pills).toContain("9 Families")
-    expect(indexSpec.pills).toContain("18 Extended")
-    expect(indexSpec.pills).toContain("63 Stock")
-
-    for (const slug of FAMILY_ORDER) {
-      const summary = getFamilySummary(slug)
-      const spec = resolveOgSpecForPathname(`/families/${slug}`)
-      expect(spec.pathname).toBe(`/families/${slug}`)
-      expect(spec.eyebrow).toBe("FAMILY")
-      expect(spec.title).toBe(FAMILY_META[slug].label)
-      expect(spec.description).toBe(FAMILY_META[slug].description)
-      if (summary.extendedCount > 0) {
-        expect(spec.pills).toContain(`${summary.extendedCount} Extended`)
-      }
-      expect(spec.pills).toContain(`${summary.stockCount} Stock`)
-      expect(spec.pills).toContain(`${summary.total} Components`)
-    }
-
-    expect(routeToCandidateSourcePaths("/families")).toContain(
-      "apps/docs/src/routes/families.index.tsx",
+    expect(routeToCandidateSourcePaths("/components")).toContain(
+      "apps/docs/src/routes/components.tsx",
     )
-    expect(routeToCandidateSourcePaths("/families/overlays")).toEqual([
-      "apps/docs/src/families/pages/overlays.tsx",
-      "apps/docs/src/routes/families.$family.tsx",
-      "apps/docs/src/families/taxonomy.ts",
-    ])
-    expect(routeToCandidateSourcePaths("/families/ai")).toEqual([
-      "apps/docs/src/families/pages/ai",
-      "apps/docs/src/routes/families.$family.tsx",
-      "apps/docs/src/families/taxonomy.ts",
-    ])
   })
 
   it("strips markdown syntax cleanly into single-line plain text", () => {
@@ -791,7 +754,7 @@ describe("sitemap.xml and robots.txt generation", () => {
     expect(shallowXml).not.toContain("<lastmod>")
   })
 
-  it("tracks the entire /families/ai directory and picks the latest <lastmod> across all candidate source paths", () => {
+  it("picks the latest <lastmod> across all candidate source paths for each page", () => {
     const multiCandidateExec = vi.fn((args: readonly string[]) => {
       if (args[0] === "rev-parse") {
         return "false\n"
@@ -799,21 +762,20 @@ describe("sitemap.xml and robots.txt generation", () => {
       if (args[0] === "log") {
         return [
           "COMMIT:2026-12-09T09:00:00+01:00",
-          "apps/docs/src/families/pages/ai/ai-elements-chat.tsx",
+          "apps/docs/src/lib/catalog/playgrounds.ts",
           "",
           "COMMIT:2026-12-08T18:00:00+01:00",
-          "apps/docs/src/families/taxonomy.ts",
+          "apps/docs/src/lib/catalog/recipes.ts",
           "",
           "COMMIT:2026-12-08T12:00:00+01:00",
-          "apps/docs/src/routes/families.$family.tsx",
-          "apps/docs/src/families/pages/overlays.tsx",
-          "apps/docs/src/families/pages/ai/index.tsx",
+          "apps/docs/src/routes/playgrounds.index.tsx",
+          "apps/docs/src/routes/recipes.index.tsx",
         ].join("\n")
       }
       return ""
     })
 
-    const xml = buildSitemapXml(["/families/ai", "/families/overlays"], {
+    const xml = buildSitemapXml(["/playgrounds", "/recipes"], {
       siteUrl: "https://systheme.dev",
       cwd: "/repo",
       execGit: multiCandidateExec,
@@ -821,10 +783,10 @@ describe("sitemap.xml and robots.txt generation", () => {
 
     expect(multiCandidateExec).toHaveBeenCalledTimes(2)
     expect(xml).toContain(
-      "<loc>https://systheme.dev/families/ai</loc>\n    <lastmod>2026-12-09T09:00:00+01:00</lastmod>",
+      "<loc>https://systheme.dev/playgrounds</loc>\n    <lastmod>2026-12-09T09:00:00+01:00</lastmod>",
     )
     expect(xml).toContain(
-      "<loc>https://systheme.dev/families/overlays</loc>\n    <lastmod>2026-12-08T18:00:00+01:00</lastmod>",
+      "<loc>https://systheme.dev/recipes</loc>\n    <lastmod>2026-12-08T18:00:00+01:00</lastmod>",
     )
   })
 
@@ -971,12 +933,7 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(sitemapRes.headers.get("content-type")).toContain("application/xml")
     const sitemapBody = sitemapRes.body?.toString("utf8") ?? ""
     expect(sitemapBody).toContain("<loc>http://localhost:5173/</loc>")
-    expect(sitemapBody).toContain("<loc>http://localhost:5173/families</loc>")
-    for (const slug of FAMILY_ORDER) {
-      expect(sitemapBody).toContain(
-        `<loc>http://localhost:5173/families/${slug}</loc>`,
-      )
-    }
+    expect(sitemapBody).not.toContain("/families")
     expect(sitemapBody).toContain(
       "<loc>http://localhost:5173/docs/guides/getting-started</loc>",
     )
@@ -1003,15 +960,17 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(unknownOgRes.nextCalled).toBe(false)
     expect(unknownOgRes.statusCode).toBe(404)
 
-    for (const familyOgPath of ["/og/families.png", "/og/families/ai.png"]) {
-      const famOgRes = await invoke(familyOgPath)
-      expect(famOgRes.ended).toBe(true)
-      expect(famOgRes.statusCode).toBe(200)
-      expect(famOgRes.headers.get("content-type")).toBe("image/png")
-      const famDims = readPngDimensions(famOgRes.body ?? new Uint8Array())
-      expect(famDims.signatureValid).toBe(true)
-      expect(famDims.width).toBe(OG_WIDTH)
-      expect(famDims.height).toBe(OG_HEIGHT)
+    for (const imagePath of ["/og/components.png", "/og/playgrounds.png"]) {
+      const imageResponse = await invoke(imagePath)
+      expect(imageResponse.ended).toBe(true)
+      expect(imageResponse.statusCode).toBe(200)
+      expect(imageResponse.headers.get("content-type")).toBe("image/png")
+      const imageDimensions = readPngDimensions(
+        imageResponse.body ?? new Uint8Array(),
+      )
+      expect(imageDimensions.signatureValid).toBe(true)
+      expect(imageDimensions.width).toBe(OG_WIDTH)
+      expect(imageDimensions.height).toBe(OG_HEIGHT)
     }
 
     const passThrough = await invoke("/docs/components/navbar")

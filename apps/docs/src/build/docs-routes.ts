@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url"
 import { createGetUrl, getSlugs } from "fumadocs-core/source"
 
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
-import { FAMILY_ORDER } from "../families/taxonomy.ts"
 import { isPublicSitemapRoute } from "../lib/seo/sitemap-robots.ts"
 import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
 import { PLAYGROUND_CATALOG } from "../lib/catalog/playgrounds.ts"
@@ -74,12 +73,8 @@ export function getPublicPrerenderRoutes(
     "/components",
     "/recipes",
     ...recipes.map(recipeHref),
-    "/families",
     "/playgrounds",
   ])
-  for (const family of FAMILY_ORDER) {
-    routes.add(`/families/${family}`)
-  }
   for (const playground of PLAYGROUND_CATALOG) {
     routes.add(`/playgrounds/${playground.slug}`)
   }

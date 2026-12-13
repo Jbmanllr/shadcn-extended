@@ -19,17 +19,6 @@ export function formatShadcnAddCommand(
   }
 }
 
-export function getStockCliCommand(
-  slug: string,
-  pm: PackageManager = DEFAULT_PACKAGE_MANAGER,
-): string {
-  const cleanItem = slug.trim().replace(/\.json$/, "")
-  if (cleanItem.length === 0) {
-    throw new Error("Stock component name must not be empty.")
-  }
-  return formatShadcnAddCommand([cleanItem], pm)
-}
-
 export function formatPackageInstallCommand(
   packageName: string,
   pm: PackageManager = DEFAULT_PACKAGE_MANAGER,

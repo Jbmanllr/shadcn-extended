@@ -1,8 +1,5 @@
 import {
-  DEFAULT_SIDEBAR_VARIANT,
   DEFAULT_THEME,
-  SIDEBAR_VARIANT_STORAGE_KEY,
-  SIDEBAR_VARIANTS,
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
 } from "./preferences"
@@ -11,10 +8,7 @@ import {
 export function buildAntiFoucBootScript(): string {
   const config = JSON.stringify({
     themes: THEME_PREFERENCES,
-    sidebarVariants: SIDEBAR_VARIANTS,
-    defaultSidebarVariant: DEFAULT_SIDEBAR_VARIANT,
     defaultTheme: DEFAULT_THEME,
-    sidebarVariantKey: SIDEBAR_VARIANT_STORAGE_KEY,
     themeKey: THEME_STORAGE_KEY,
   })
 
@@ -51,7 +45,6 @@ export function buildAntiFoucBootScript(): string {
     }
 
     var theme = preference("theme", config.themeKey, config.themes, config.defaultTheme);
-    var sidebar = preference("sidebar", config.sidebarVariantKey, config.sidebarVariants, config.defaultSidebarVariant);
     var dir = normalize(params.get("dir"), ["ltr", "rtl"]);
     if (dir) root.setAttribute("dir", dir);
     if (theme === "system") {
@@ -60,7 +53,6 @@ export function buildAntiFoucBootScript(): string {
     root.classList.remove("light", "dark");
     root.classList.add(theme);
     root.style.colorScheme = theme;
-    root.setAttribute("data-sidebar-variant", sidebar);
     if (changed) {
       window.history.replaceState(window.history.state, "", path + "?" + params + (location.hash || ""));
     }

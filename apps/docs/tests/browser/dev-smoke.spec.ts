@@ -1,15 +1,10 @@
-import { chromium, type Browser, type Page, type Route } from "playwright"
+import { chromium, type Browser, type Route } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { REGISTRY_SOURCES } from "../../src/.generated/sources"
-import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
-import {
-  getFamilySummary,
-  UNIFIED_COUNTS,
-} from "../../src/families/unified-catalog"
+import { CATALOG_STATS } from "../../src/.generated/catalog"
 import {
   assertDocsLayoutGeometry,
-  assertFamilyAnchorsPresent,
   assertFaviconServed,
   assertNavbarGeometry,
   assertNovaPage,
@@ -18,7 +13,6 @@ import {
   getE2eBaseUrl,
   runAxeAudit,
   setColorTheme,
-  waitForFamilyPageReady,
   waitForPreviewReady,
 } from "./e2e-helpers"
 
@@ -52,44 +46,6 @@ function assertNoForbiddenConsoleMessages(
         `${label} unexpected console message matching ${String(pattern)}: ${msg}`,
       ).toBe(false)
     }
-  }
-}
-
-async function verifyDevFamilyRoutes(
-  page: Page,
-  slugs: readonly FamilySlug[],
-): Promise<void> {
-  for (const slug of slugs) {
-    await page.setViewportSize({ width: 1280, height: 900 })
-    const res = await page.goto(`${baseUrl}/families/${slug}`, {
-      waitUntil: "networkidle",
-    })
-    expect(res?.status(), `dev GET /families/${slug}`).toBe(200)
-    await waitForFamilyPageReady(page, slug)
-
-    await assertFamilyAnchorsPresent(
-      page,
-      getFamilySummary(slug).items.map((item) => item.name),
-      `dev /families/${slug}`,
-    )
-    await assertNavbarGeometry(page, {
-      desktop: true,
-      label: `dev desktop /families/${slug}`,
-    })
-    await runAxeAudit(page, {
-      label: `dev desktop /families/${slug} light`,
-    })
-    await setColorTheme(page, "dark")
-    await runAxeAudit(page, { label: `dev desktop /families/${slug} dark` })
-    await setColorTheme(page, "light")
-
-    await assertNovaPage(page)
-
-    await page.setViewportSize({ width: 390, height: 844 })
-    await assertNavbarGeometry(page, {
-      desktop: false,
-      label: `dev mobile /families/${slug}`,
-    })
   }
 }
 
@@ -453,20 +409,10 @@ describe("Live react-router dev regression suite", () => {
       expect(componentsRes?.status()).toBe(200)
       await expect
         .poll(async () => page.locator("[data-component-card]").count())
-        .toBe(UNIFIED_COUNTS.total)
-      const devSourceGroup = page.locator('[aria-label="Filter by source"]')
-      await devSourceGroup.getByRole("button", { name: /^Extended\b/ }).click()
-      await expect
-        .poll(async () => page.locator("[data-component-card]").count())
-        .toBe(UNIFIED_COUNTS.extended)
-      await devSourceGroup.getByRole("button", { name: /^Stock\b/ }).click()
-      await expect
-        .poll(async () => page.locator("[data-component-card]").count())
-        .toBe(UNIFIED_COUNTS.stock)
-      await devSourceGroup.getByRole("button", { name: /^All\b/ }).click()
-      await expect
-        .poll(async () => page.locator("[data-component-card]").count())
-        .toBe(UNIFIED_COUNTS.total)
+        .toBe(CATALOG_STATS.publicComponents)
+      expect(
+        await page.getByRole("group", { name: "Filter by source" }).count(),
+      ).toBe(0)
       await page
         .locator(
           '[data-component-card="menu-list"] a[href="/docs/components/menu-list"]',
@@ -484,30 +430,15 @@ describe("Live react-router dev regression suite", () => {
         label: "dev desktop client-nav /docs/components/menu-list",
       })
 
-      // 2b. Switch shadcn sidebar layout variants (floating -> inset -> sidebar) with persistence
-      for (const variant of ["floating", "inset", "sidebar"] as const) {
-        await page.locator(`[data-sidebar-variant-option="${variant}"]`).click()
-        await expect
-          .poll(async () =>
-            page.evaluate(() => ({
-              html: document.documentElement.getAttribute(
-                "data-sidebar-variant",
-              ),
-              layout: document
-                .querySelector("#nd-docs-layout")
-                ?.getAttribute("data-sidebar-variant"),
-              stored: window.localStorage.getItem("systheme:sidebar-variant"),
-            })),
-          )
-          .toEqual({ html: variant, layout: variant, stored: variant })
-        await assertDocsLayoutGeometry(page, {
-          desktop: true,
-          label: `dev desktop /docs/components/menu-list (${variant})`,
-        })
-        await runAxeAudit(page, {
-          label: `dev desktop /docs/components/menu-list (${variant})`,
-        })
-      }
+      const sidebar = page.locator("#nd-sidebar")
+      await sidebar.locator('a[href="/docs/components/menu-list"]').waitFor()
+      expect(
+        await page.getByRole("radiogroup", { name: "Sidebar layout" }).count(),
+      ).toBe(0)
+      expect(await page.locator("[data-sidebar-variant]").count()).toBe(0)
+      await runAxeAudit(page, {
+        label: "dev desktop /docs/components/menu-list",
+      })
 
       // 2c. Dark-mode axe-core audit on docs layout (sidebar + Shiki + badges)
       await setColorTheme(page, "dark")
@@ -549,101 +480,97 @@ describe("Live react-router dev regression suite", () => {
     }
   })
 
-  it("serves /families index and /families/{overlays,menus,navigation,layout,pickers} in react-router dev with zero console/axe errors, valid anchors, and desktop/mobile geometry", async () => {
-    const session = await createMonitoredPage(browser, {
-      viewport: { width: 1280, height: 900 },
-    })
-    try {
+  it.each([1280, 390])(
+    "starts with closed docs groups and shares the Fumadocs theme across routes at %ipx",
+    async (width) => {
+      const session = await createMonitoredPage(browser, {
+        viewport: { width, height: 844 },
+      })
       const { page } = session
-
-      // 1. /families index desktop + light/dark axe
-      const indexRes = await page.goto(`${baseUrl}/families`, {
-        waitUntil: "networkidle",
-      })
-      expect(indexRes?.status()).toBe(200)
-      await assertRootCssTokens(page, "dev desktop /families")
-      await assertNavbarGeometry(page, {
-        desktop: true,
-        label: "dev desktop /families",
-      })
-      expect(await page.locator("[data-family-overview-card]").count()).toBe(
-        FAMILY_ORDER.length,
-      )
-      await runAxeAudit(page, { label: "dev desktop /families light" })
-      await setColorTheme(page, "dark")
-      await runAxeAudit(page, { label: "dev desktop /families dark" })
-      await setColorTheme(page, "light")
-
-      // 2. First 5 /families/<slug> routes on desktop + mobile + light/dark axe
-      await verifyDevFamilyRoutes(page, [
-        "overlays",
-        "menus",
-        "navigation",
-        "layout",
-        "pickers",
-      ])
-
-      // 3. Mobile 390x844 on /families index
-      await page.setViewportSize({ width: 390, height: 844 })
-      const mobileFamiliesRes = await page.goto(`${baseUrl}/families`, {
-        waitUntil: "networkidle",
-      })
-      expect(mobileFamiliesRes?.status()).toBe(200)
-      await assertNavbarGeometry(page, {
-        desktop: false,
-        label: "dev mobile /families",
-      })
-
-      session.assertZeroErrors("react-router dev families batch 1")
-      assertNoForbiddenConsoleMessages(
-        session.consoleWarnings,
-        "react-router dev families batch 1 warnings",
-      )
-    } finally {
-      await session.close()
-    }
-  })
-
-  it("serves /families/{forms,data-display,feedback,ai} and /components family banner client nav in react-router dev with zero console/axe errors", async () => {
-    const session = await createMonitoredPage(browser, {
-      viewport: { width: 1280, height: 900 },
-    })
-    try {
-      const { page } = session
-
-      // 1. Remaining 4 /families/<slug> routes on desktop + mobile + light/dark axe
-      await verifyDevFamilyRoutes(page, [
-        "forms",
-        "data-display",
-        "feedback",
-        "ai",
-      ])
-
-      // 2. Client-side navigation from /components family filter banner -> /families/ai
-      await page.setViewportSize({ width: 1280, height: 900 })
-      const compRes = await page.goto(`${baseUrl}/components`, {
-        waitUntil: "networkidle",
-      })
-      expect(compRes?.status()).toBe(200)
-      await page
-        .locator('[aria-label="Filter by family"]')
-        .getByRole("button", { name: /^AI, Chat & Code\b/ })
-        .click()
-      await page
-        .locator(
-          '[data-slot="family-showcase-banner"][data-family="ai"] a[href="/families/ai"]',
+      try {
+        await page.goto(baseUrl + "/docs", { waitUntil: "networkidle" })
+        const mobile = width < 768
+        if (mobile)
+          await page
+            .getByRole("button", { name: "Toggle documentation navigation" })
+            .click()
+        const nav = page.locator(mobile ? "#nd-sidebar-mobile" : "#nd-sidebar")
+        const adaptive = nav.locator('a[href="/playgrounds/adaptive"]')
+        await adaptive.waitFor({ timeout: 4000 })
+        expect(await adaptive.innerText()).toBe("Adaptive")
+        expect(await nav.getByText("Families", { exact: true }).count()).toBe(0)
+        expect(await nav.locator('a[href^="/recipes/"]:visible').count()).toBe(
+          0,
         )
-        .click()
-      await page.waitForURL("**/families/ai")
-      await waitForFamilyPageReady(page, "ai")
-
-      session.assertZeroErrors("react-router dev families batch 2")
-      assertNoForbiddenConsoleMessages(
-        session.consoleWarnings,
-        "react-router dev families batch 2 warnings",
-      )
-    } finally {
-      await session.close()
-    }
-  })
+        expect(
+          await nav.getByRole("link", { name: "Recipes" }).getAttribute("href"),
+        ).toBe("/recipes")
+        for (const name of ["Guides", "Packages", "Components"]) {
+          expect(
+            await nav
+              .getByRole("button", { name, exact: true })
+              .getAttribute("aria-expanded"),
+          ).toBe("false")
+        }
+        await nav
+          .getByRole("button", { name: "Components", exact: true })
+          .click()
+        const links = nav.locator('a[href^="/docs/components/"]:visible')
+        await expect
+          .poll(() => links.count())
+          .toBe(CATALOG_STATS.publicComponents)
+        expect(
+          await links
+            .first()
+            .evaluate((link) =>
+              parseFloat(getComputedStyle(link).paddingInlineStart),
+            ),
+        ).toBeGreaterThanOrEqual(12)
+        await nav
+          .getByRole("button", { name: "Components", exact: true })
+          .click()
+        await adaptive.click()
+        await page.waitForURL("**/playgrounds/adaptive", { timeout: 5000 })
+        const readTheme = () =>
+          page.evaluate(() => {
+            const body = getComputedStyle(document.body)
+            const header = document.querySelector("header")
+            if (!header) throw new Error("Missing site header")
+            const bar = getComputedStyle(header)
+            return {
+              background: body.backgroundColor,
+              text: body.color,
+              font: body.fontFamily,
+              height: bar.height,
+              width: bar.width,
+              color: bar.color,
+            }
+          })
+        const backgrounds = new Set<string>()
+        for (const theme of ["light", "dark"] as const) {
+          await page.goto(baseUrl + "/docs", { waitUntil: "networkidle" })
+          await setColorTheme(page, theme)
+          const expected = await readTheme()
+          backgrounds.add(expected.background)
+          for (const path of [
+            "/",
+            "/components",
+            "/recipes",
+            "/playgrounds/adaptive",
+          ]) {
+            await page.goto(baseUrl + path, { waitUntil: "networkidle" })
+            expect(await readTheme(), path).toEqual(expected)
+            await assertNavbarGeometry(page, {
+              desktop: !mobile,
+              label: theme + " " + path,
+            })
+          }
+        }
+        expect(backgrounds.size).toBe(2)
+        session.assertZeroErrors("site theme and collapsed docs navigation")
+      } finally {
+        await session.close()
+      }
+    },
+  )
 })

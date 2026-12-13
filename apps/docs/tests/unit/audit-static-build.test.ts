@@ -42,9 +42,8 @@ describe("audit-static-build", () => {
 
     expect(result.errors).toEqual([])
     expect(result.ok).toBe(true)
-    expect(result.stats.ogCount).toBe(16)
-    expect(result.stats.sitemapUrls).toBe(16)
-    expect(result.stats.familyRoutes).toBe(10)
+    expect(result.stats.ogCount).toBe(6)
+    expect(result.stats.sitemapUrls).toBe(6)
   })
 
   it("requires nonempty loader data paired with the HTML of each recipe detail", () => {
@@ -125,9 +124,9 @@ describe("audit-static-build", () => {
     }
   })
 
-  it("rejects static builds missing any of the 10 required family routes", () => {
+  it("rejects static builds missing the catalog", () => {
     const clientDir = createValidStaticClientFixture()
-    fs.rmSync(path.join(clientDir, "families", "ai"), {
+    fs.rmSync(path.join(clientDir, "components"), {
       recursive: true,
       force: true,
     })
@@ -143,38 +142,24 @@ describe("audit-static-build", () => {
     expect(result.ok).toBe(false)
     expect(
       result.errors.some(
-        (e) => e.includes("/families/ai") && e.includes("Missing"),
+        (e) => e.includes("/components") && e.includes("Missing"),
       ),
     ).toBe(true)
   })
 
-  it("enforces CollectionPage + BreadcrumbList JSON-LD and zero .data sidecars for /families and /families/*", () => {
+  it("enforces CollectionPage + BreadcrumbList JSON-LD and zero .data sidecars for /components", () => {
     const clientDir = createValidStaticClientFixture()
     fs.writeFileSync(
-      path.join(clientDir, "families", "index.html"),
+      path.join(clientDir, "components", "index.html"),
       buildHtmlDocument({
-        title: "Component Families",
+        title: "Components",
         robots: "index, follow",
-        canonical: "https://systheme.dev/families",
-        ogImage: "https://systheme.dev/og/families.png",
+        canonical: "https://systheme.dev/components",
+        ogImage: "https://systheme.dev/og/components.png",
         jsonLdTypes: ["WebSite"],
       }),
     )
-    fs.writeFileSync(
-      path.join(clientDir, "families", "overlays", "index.html"),
-      buildHtmlDocument({
-        title: "Overlays",
-        robots: "index, follow",
-        canonical: "https://systheme.dev/families/overlays",
-        ogImage: "https://systheme.dev/og/families/overlays.png",
-        jsonLdTypes: ["CollectionPage"],
-      }),
-    )
-    fs.writeFileSync(path.join(clientDir, "families.data"), "unexpected")
-    fs.writeFileSync(
-      path.join(clientDir, "families", "overlays.data"),
-      "unexpected",
-    )
+    fs.writeFileSync(path.join(clientDir, "components.data"), "unexpected")
 
     const result = auditStaticBuild({
       clientDir,
@@ -187,18 +172,10 @@ describe("audit-static-build", () => {
     expect(result.ok).toBe(false)
     expect(
       result.errors.some(
-        (e) => e.includes("/families") && e.includes("CollectionPage"),
+        (e) => e.includes("/components") && e.includes("CollectionPage"),
       ),
     ).toBe(true)
-    expect(
-      result.errors.some(
-        (e) => e.includes("/families/overlays") && e.includes("BreadcrumbList"),
-      ),
-    ).toBe(true)
-    expect(result.errors.some((e) => e.includes("families.data"))).toBe(true)
-    expect(
-      result.errors.some((e) => e.includes("families/overlays.data")),
-    ).toBe(true)
+    expect(result.errors.some((e) => e.includes("components.data"))).toBe(true)
   })
 
   it("rejects .md.data / .png.data sidecars, leftover 404/ dir, and __spa-fallback.html", () => {
@@ -620,7 +597,7 @@ describe("audit-static-build", () => {
     )
   })
 
-  it("enforces lazy chunk isolation so /, /components, and /families never eagerly load recharts or shiki", () => {
+  it("enforces lazy chunk isolation so /, /components, and /playgrounds never eagerly load recharts or shiki", () => {
     const validClientDir = createValidStaticClientFixture()
     const validAssets = path.join(validClientDir, "assets")
     fs.mkdirSync(validAssets, { recursive: true })
@@ -656,11 +633,11 @@ describe("audit-static-build", () => {
         ["CollectionPage", "BreadcrumbList"],
       ],
       [
-        "families/index.html",
-        "https://systheme.dev/families",
-        "https://systheme.dev/og/families.png",
-        "Component Families",
-        ["CollectionPage", "BreadcrumbList"],
+        "playgrounds/index.html",
+        "https://systheme.dev/playgrounds",
+        "https://systheme.dev/og/playgrounds.png",
+        "Playgrounds",
+        ["WebApplication", "BreadcrumbList"],
       ],
     ] as const) {
       fs.writeFileSync(
@@ -698,7 +675,7 @@ describe("audit-static-build", () => {
       'export const cls = "recharts-wrapper";',
     )
     fs.writeFileSync(
-      path.join(brokenAssets, "families-entry.js"),
+      path.join(brokenAssets, "playgrounds-entry.js"),
       'import { hl } from "./shiki-transitive.js"; hl();',
     )
     fs.writeFileSync(
@@ -728,14 +705,14 @@ describe("audit-static-build", () => {
       }),
     )
     fs.writeFileSync(
-      path.join(brokenClientDir, "families", "index.html"),
+      path.join(brokenClientDir, "playgrounds", "index.html"),
       buildHtmlDocument({
-        title: "Component Families",
+        title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/families",
-        ogImage: "https://systheme.dev/og/families.png",
-        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-        scripts: ["/assets/families-entry.js"],
+        canonical: "https://systheme.dev/playgrounds",
+        ogImage: "https://systheme.dev/og/playgrounds.png",
+        jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+        scripts: ["/assets/playgrounds-entry.js"],
       }),
     )
 
@@ -759,7 +736,7 @@ describe("audit-static-build", () => {
     ).toBe(true)
     expect(
       brokenResult.errors.some(
-        (e) => e.includes("/families") && e.includes("shiki"),
+        (e) => e.includes("/playgrounds") && e.includes("shiki"),
       ),
     ).toBe(true)
   })
@@ -797,9 +774,9 @@ describe("audit-static-build", () => {
       "export function a(){return createHighlighterCore({});}",
     )
 
-    // Route /families: minified side-effect import (no whitespace) -> recharts chunk
+    // Route /playgrounds: minified side-effect import (no whitespace) -> recharts chunk
     fs.writeFileSync(
-      path.join(assetsDir, "families-min.js"),
+      path.join(assetsDir, "playgrounds-min.js"),
       'import"./side-effect-recharts.js";export const ok=1;',
     )
     fs.writeFileSync(
@@ -836,14 +813,14 @@ describe("audit-static-build", () => {
       }),
     )
     fs.writeFileSync(
-      path.join(clientDir, "families", "index.html"),
+      path.join(clientDir, "playgrounds", "index.html"),
       buildHtmlDocument({
-        title: "Component Families",
+        title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/families",
-        ogImage: "https://systheme.dev/og/families.png",
-        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-        scripts: ["/assets/families-min.js"],
+        canonical: "https://systheme.dev/playgrounds",
+        ogImage: "https://systheme.dev/og/playgrounds.png",
+        jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+        scripts: ["/assets/playgrounds-min.js"],
       }),
     )
 
@@ -870,7 +847,7 @@ describe("audit-static-build", () => {
     ).toBe(true)
     expect(
       result.errors.some(
-        (e) => e.includes("/families") && e.includes("recharts"),
+        (e) => e.includes("/playgrounds") && e.includes("recharts"),
       ),
     ).toBe(true)
   })

@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { useCopyFeedback } from "../families/clipboard"
+import { useCopyFeedback } from "../shared/clipboard"
 import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,

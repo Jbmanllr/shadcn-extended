@@ -52,7 +52,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     const pureModules = [
       "apps/docs/src/lib/cli-command.ts",
       "apps/docs/src/lib/preferences.ts",
-      "apps/docs/src/families/package-manager.ts",
+      "apps/docs/src/shared/package-manager.ts",
     ]
     const reachable = new Set(pureModules)
     for (const name of reachable) {
@@ -60,9 +60,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       for (const dependency of dependencies) reachable.add(dependency)
     }
     for (const name of pureModules) {
-      expect(imports[name]).not.toContain(
-        "apps/docs/src/families/stock-catalog.ts",
-      )
+      expect(imports[name]).not.toContain("apps/docs/src/.generated/catalog.ts")
     }
     expect(reachable).not.toContain("react")
     expect(reachable).not.toContain(
@@ -470,7 +468,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
       )
       write(
-        "apps/docs/src/families/pages/bad-family.tsx",
+        "apps/docs/src/shared/bad-helper.tsx",
         'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
       )
       write(
@@ -515,7 +513,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
       // Public entry imports MUST pass
       write(
-        "apps/docs/src/families/pages/good-family.tsx",
+        "apps/docs/src/shared/good-helper.tsx",
         'import { Navbar } from "@/components/ui/navbar"\nimport { FacetedFilter } from "@/components/ui/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
       )
 
@@ -533,7 +531,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       expect(errors).toHaveLength(10)
       for (const expectedPath of [
         "apps/docs/src/playgrounds/bad-playground.tsx",
-        "apps/docs/src/families/pages/bad-family.tsx",
+        "apps/docs/src/shared/bad-helper.tsx",
         "apps/docs/src/components/bad-component.tsx",
         "apps/docs/src/routes/bad-route.tsx",
         "apps/docs/src/lib/bad-lib.ts",

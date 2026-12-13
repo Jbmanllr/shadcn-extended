@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   CATALOG_COMPONENTS,
   CATALOG_STATS,
+  CATALOG_COMPONENTS_BY_NAME,
+  type CatalogComponentEntry,
   type PrimaryCategory,
 } from "../../src/.generated/catalog"
 import {
@@ -17,14 +19,8 @@ import {
   getComponentCliCommand,
 } from "../../src/components/component-card"
 import {
-  ALL_VIGNETTE_SLUGS,
-  EXTENDED_VIGNETTE_SLUGS,
-  EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY,
   observeVignettePreload,
   resetVignettePreloadForTest,
-  STOCK_VIGNETTE_SLUGS,
-  STOCK_VIGNETTE_SLUGS_BY_FAMILY,
-  VIGNETTE_SLUGS_BY_FAMILY,
   VignetteFrame,
 } from "../../src/components/vignettes"
 import {
@@ -47,50 +43,7 @@ import {
   PICKER_VIGNETTE_SLUGS,
   PickerVignette,
 } from "../../src/components/vignettes/extended/pickers"
-import {
-  STOCK_AI_VIGNETTE_SLUGS,
-  StockAiVignette,
-} from "../../src/components/vignettes/stock/ai"
-import {
-  STOCK_DATA_DISPLAY_VIGNETTE_SLUGS,
-  StockDataDisplayVignette,
-} from "../../src/components/vignettes/stock/data-display"
-import {
-  STOCK_FEEDBACK_VIGNETTE_SLUGS,
-  StockFeedbackVignette,
-} from "../../src/components/vignettes/stock/feedback"
-import {
-  STOCK_FORMS_VIGNETTE_SLUGS,
-  StockFormsVignette,
-} from "../../src/components/vignettes/stock/forms"
-import {
-  STOCK_LAYOUT_VIGNETTE_SLUGS,
-  StockLayoutVignette,
-} from "../../src/components/vignettes/stock/layout"
-import {
-  STOCK_MENUS_VIGNETTE_SLUGS,
-  StockMenusVignette,
-} from "../../src/components/vignettes/stock/menus"
-import {
-  STOCK_NAVIGATION_VIGNETTE_SLUGS,
-  StockNavigationVignette,
-} from "../../src/components/vignettes/stock/navigation"
-import {
-  STOCK_OVERLAYS_VIGNETTE_SLUGS,
-  StockOverlaysVignette,
-} from "../../src/components/vignettes/stock/overlays"
-import {
-  STOCK_PICKERS_VIGNETTE_SLUGS,
-  StockPickersVignette,
-} from "../../src/components/vignettes/stock/pickers"
-import { copyTextToClipboard } from "../../src/families/clipboard"
-import { STOCK_COMPONENTS } from "../../src/families/stock-catalog"
-import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
-import {
-  UNIFIED_COMPONENT_MAP,
-  UNIFIED_COMPONENTS,
-  type UnifiedCatalogItem,
-} from "../../src/families/unified-catalog"
+import { copyTextToClipboard } from "../../src/shared/clipboard"
 import * as bookmarksModule from "../../src/lib/bookmarks"
 import {
   applyBookmarksStorageEvent,
@@ -112,13 +65,8 @@ import {
   type StorageLike,
 } from "../../src/lib/preferences"
 import {
-  applySourceFilterChange,
-  buildFamilyPills,
-  buildSourcePills,
   DEFAULT_CATALOG_FILTER,
   filterCatalogComponents,
-  getFamilyCounts,
-  getSourceCounts,
   hasActiveCatalogFilters,
   meta as componentsCatalogMeta,
   sortCatalogComponents,
@@ -574,8 +522,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("catalog metadata and unified 9-family partition (18 extended + 63 stock = 81)", () => {
-  it("matches exact live manifest counts and 9-family unified source/family pills", () => {
+describe("Registry component catalog", () => {
+  it("matches public registry counts and CollectionPage metadata", () => {
     expect(CATALOG_STATS.publicComponents).toBe(18)
     expect(CATALOG_COMPONENTS).toHaveLength(18)
     expect(CATALOG_STATS.categories).toEqual({
@@ -586,66 +534,6 @@ describe("catalog metadata and unified 9-family partition (18 extended + 63 stoc
       pickers: 5,
     })
 
-    const sourceCounts = getSourceCounts(UNIFIED_COMPONENTS)
-    expect(sourceCounts).toEqual({
-      all: 81,
-      extended: 18,
-      stock: 63,
-    })
-
-    const sourcePills = buildSourcePills(UNIFIED_COMPONENTS)
-    expect(sourcePills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 81",
-      "Extended 18",
-      "Stock 63",
-    ])
-
-    const familyCounts = getFamilyCounts(UNIFIED_COMPONENTS)
-    expect(familyCounts).toEqual({
-      all: 81,
-      overlays: 10,
-      menus: 4,
-      navigation: 12,
-      layout: 10,
-      pickers: 9,
-      forms: 14,
-      "data-display": 7,
-      feedback: 7,
-      ai: 8,
-    })
-
-    const familyPills = buildFamilyPills(UNIFIED_COMPONENTS)
-    expect(familyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 81",
-      "Overlays 10",
-      "Menus 4",
-      "Navigation 12",
-      "Layout 10",
-      "Pickers 9",
-      "Forms 14",
-      "Data Display 7",
-      "Feedback 7",
-      "AI, Chat & Code 8",
-    ])
-
-    // Dynamic family pills scoped to Extended (18) vs Stock (63)
-    const extendedOnlyPills = buildFamilyPills(
-      UNIFIED_COMPONENTS.filter((item) => item.source === "extended"),
-    )
-    expect(extendedOnlyPills.map((p) => `${p.label} ${p.count}`)).toEqual([
-      "All 18",
-      "Overlays 3",
-      "Menus 1",
-      "Navigation 7",
-      "Layout 2",
-      "Pickers 5",
-      "Forms 0",
-      "Data Display 0",
-      "Feedback 0",
-      "AI, Chat & Code 0",
-    ])
-
-    // Route meta reports 81 total items in CollectionPage JSON-LD
     const metaTags = componentsCatalogMeta({
       loaderData: undefined,
       params: {},
@@ -668,25 +556,11 @@ describe("catalog metadata and unified 9-family partition (18 extended + 63 stoc
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 81 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 18 }),
     })
   })
 
-  it("maps all 81 unified components (18 extended + 63 stock) 1:1 to subdirectory-split vignettes", () => {
-    const unifiedSlugs = UNIFIED_COMPONENTS.map((c) => c.name).sort()
-    const vignetteSlugs = [...ALL_VIGNETTE_SLUGS].sort()
-
-    expect(vignetteSlugs).toHaveLength(81)
-    expect(vignetteSlugs).toEqual(unifiedSlugs)
-
-    const extendedManifestSlugs = CATALOG_COMPONENTS.map((c) => c.name).sort()
-    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toHaveLength(18)
-    expect([...EXTENDED_VIGNETTE_SLUGS].sort()).toEqual(extendedManifestSlugs)
-
-    const stockCatalogSlugs = STOCK_COMPONENTS.map((c) => c.name).sort()
-    expect([...STOCK_VIGNETTE_SLUGS].sort()).toHaveLength(63)
-    expect([...STOCK_VIGNETTE_SLUGS].sort()).toEqual(stockCatalogSlugs)
-
+  it("maps each public registry component to exactly one vignette in its category", () => {
     const manifestByCategory: Record<PrimaryCategory, string[]> = {
       overlays: [],
       menus: [],
@@ -713,121 +587,31 @@ describe("catalog metadata and unified 9-family partition (18 extended + 63 stoc
     expect([...PICKER_VIGNETTE_SLUGS].sort()).toEqual(
       manifestByCategory.pickers.sort(),
     )
-
-    expect([...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.overlays].sort()).toEqual(
-      [...OVERLAY_VIGNETTE_SLUGS].sort(),
-    )
-    expect([...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.menus].sort()).toEqual(
-      [...MENU_VIGNETTE_SLUGS].sort(),
-    )
-    expect([...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.navigation].sort()).toEqual(
-      [...NAVIGATION_VIGNETTE_SLUGS].sort(),
-    )
-    expect([...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.layout].sort()).toEqual(
-      [...LAYOUT_VIGNETTE_SLUGS].sort(),
-    )
-    expect([...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.pickers].sort()).toEqual(
-      [...PICKER_VIGNETTE_SLUGS].sort(),
-    )
-
-    const stockByFamily: Record<FamilySlug, string[]> = {
-      overlays: [],
-      menus: [],
-      navigation: [],
-      layout: [],
-      pickers: [],
-      forms: [],
-      "data-display": [],
-      feedback: [],
-      ai: [],
-    }
-    for (const stock of STOCK_COMPONENTS) {
-      stockByFamily[stock.family].push(stock.name)
-    }
-
-    const stockModuleSlugs: Record<FamilySlug, readonly string[]> = {
-      overlays: STOCK_OVERLAYS_VIGNETTE_SLUGS,
-      menus: STOCK_MENUS_VIGNETTE_SLUGS,
-      navigation: STOCK_NAVIGATION_VIGNETTE_SLUGS,
-      layout: STOCK_LAYOUT_VIGNETTE_SLUGS,
-      pickers: STOCK_PICKERS_VIGNETTE_SLUGS,
-      forms: STOCK_FORMS_VIGNETTE_SLUGS,
-      "data-display": STOCK_DATA_DISPLAY_VIGNETTE_SLUGS,
-      feedback: STOCK_FEEDBACK_VIGNETTE_SLUGS,
-      ai: STOCK_AI_VIGNETTE_SLUGS,
-    }
-
-    for (const family of FAMILY_ORDER) {
-      expect([...stockModuleSlugs[family]].sort()).toEqual(
-        stockByFamily[family].sort(),
-      )
-      expect([...STOCK_VIGNETTE_SLUGS_BY_FAMILY[family]].sort()).toEqual(
-        stockByFamily[family].sort(),
-      )
-      const unifiedInFamily = UNIFIED_COMPONENTS.filter(
-        (item) => item.family === family,
-      )
-        .map((item) => item.name)
-        .sort()
-      expect([...VIGNETTE_SLUGS_BY_FAMILY[family]].sort()).toEqual(
-        unifiedInFamily,
-      )
-    }
   })
 })
 
-describe("catalog multi-axis filtering across 81 unified items", () => {
-  const ordered = sortCatalogComponents(UNIFIED_COMPONENTS)
+describe("catalog filters", () => {
+  const ordered = sortCatalogComponents(CATALOG_COMPONENTS)
 
-  it("places alert-drawer at the top of default view and filters by source, family, tier, adaptation, bookmarks, and search query", () => {
+  it("places alert-drawer at the top of default view and filters by category, tier, adaptation, bookmarks, and search query", () => {
     expect(hasActiveCatalogFilters(DEFAULT_CATALOG_FILTER)).toBe(false)
     const defaultResults = filterCatalogComponents(
       ordered,
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(81)
+    expect(defaultResults).toHaveLength(18)
     // alert-drawer stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
     ).toBe(true)
 
-    const extendedOnly = filterCatalogComponents(
-      ordered,
-      { ...DEFAULT_CATALOG_FILTER, source: "extended" },
-      new Set(),
-    )
-    expect(extendedOnly).toHaveLength(18)
-    expect(extendedOnly.every((c) => c.source === "extended")).toBe(true)
-    expect(
-      hasActiveCatalogFilters({
-        ...DEFAULT_CATALOG_FILTER,
-        source: "extended",
-      }),
-    ).toBe(true)
-
-    const stockOnly = filterCatalogComponents(
-      ordered,
-      { ...DEFAULT_CATALOG_FILTER, source: "stock" },
-      new Set(),
-    )
-    expect(stockOnly).toHaveLength(63)
-    expect(stockOnly.every((c) => c.source === "stock")).toBe(true)
-
     const overlays = filterCatalogComponents(
       ordered,
-      { ...DEFAULT_CATALOG_FILTER, family: "overlays" },
+      { ...DEFAULT_CATALOG_FILTER, category: "overlays" },
       new Set(),
     )
-    expect(overlays).toHaveLength(10)
-
-    const aiFamily = filterCatalogComponents(
-      ordered,
-      { ...DEFAULT_CATALOG_FILTER, family: "ai" },
-      new Set(),
-    )
-    expect(aiFamily).toHaveLength(8)
-    expect(aiFamily.every((c) => c.source === "stock")).toBe(true)
+    expect(overlays).toHaveLength(3)
 
     const tier1 = filterCatalogComponents(
       ordered,
@@ -835,7 +619,7 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
       new Set(),
     )
     expect(tier1).toHaveLength(11)
-    expect(tier1.every((c) => c.source === "extended")).toBe(true)
+    expect(tier1.every((c) => c.tier === 1)).toBe(true)
 
     const tier2 = filterCatalogComponents(
       ordered,
@@ -865,40 +649,28 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
     )
     expect(standalone).toHaveLength(15)
 
-    // Switching to Stock clears extended-only tier/adaptation filters cleanly
-    const switchedToStock = applySourceFilterChange(
-      { ...DEFAULT_CATALOG_FILTER, tier: 1, adaptation: "breakpoint" },
-      "stock",
-    )
-    expect(switchedToStock).toEqual({
-      ...DEFAULT_CATALOG_FILTER,
-      source: "stock",
-      tier: "all",
-      adaptation: "all",
-    })
-
     const saved = new Set(["menu-list", "navbar", "time-picker", "code-block"])
     const bookmarkedPickers = filterCatalogComponents(
       ordered,
       {
         ...DEFAULT_CATALOG_FILTER,
-        family: "pickers",
+        category: "pickers",
         bookmarkedOnly: true,
       },
       saved,
     )
     expect(bookmarkedPickers.map((c) => c.name)).toEqual(["time-picker"])
 
-    const bookmarkedStock = filterCatalogComponents(
+    const savedResults = filterCatalogComponents(
       ordered,
-      {
-        ...DEFAULT_CATALOG_FILTER,
-        source: "stock",
-        bookmarkedOnly: true,
-      },
+      { ...DEFAULT_CATALOG_FILTER, bookmarkedOnly: true },
       saved,
     )
-    expect(bookmarkedStock.map((c) => c.name)).toEqual(["code-block"])
+    expect(savedResults.map((c) => c.name).sort()).toEqual([
+      "menu-list",
+      "navbar",
+      "time-picker",
+    ])
 
     const dstSearch = filterCatalogComponents(
       ordered,
@@ -907,14 +679,14 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
     )
     expect(dstSearch.length).toBeGreaterThanOrEqual(1)
     expect(dstSearch.map((c) => c.name)).toContain("date-time-picker")
-    expect(dstSearch.every((c) => c.family === "pickers")).toBe(true)
+    expect(dstSearch.every((c) => c.primaryCategory === "pickers")).toBe(true)
 
     const shikiSearch = filterCatalogComponents(
       ordered,
       { ...DEFAULT_CATALOG_FILTER, query: "shiki" },
       new Set(),
     )
-    expect(shikiSearch.map((c) => c.name)).toEqual(["code-block"])
+    expect(shikiSearch.map((c) => c.name)).toEqual([])
 
     expect(
       hasActiveCatalogFilters({ ...DEFAULT_CATALOG_FILTER, query: "dst" }),
@@ -922,12 +694,10 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
   })
 
   it("matches space-separated multi-token search queries across intervening words in live catalog filtering", () => {
-    const actionBar = UNIFIED_COMPONENT_MAP.get("action-bar")!
-    const stockSelect = UNIFIED_COMPONENT_MAP.get("select")!
-    if (actionBar.source !== "extended") {
-      throw new Error("Expected action-bar to be an extended catalog item")
-    }
-    const pairItems: readonly UnifiedCatalogItem[] = [actionBar, stockSelect]
+    const pairItems = [
+      CATALOG_COMPONENTS_BY_NAME["action-bar"]!,
+      CATALOG_COMPONENTS_BY_NAME["time-picker"]!,
+    ]
 
     expect(
       filterCatalogComponents(
@@ -937,7 +707,6 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
       ).map((c) => c.name),
     ).toEqual(["action-bar"])
 
-    // Live 81-item catalog multi-token matches for composable taxonomy queries
     expect(
       filterCatalogComponents(
         ordered,
@@ -988,7 +757,7 @@ describe("catalog multi-axis filtering across 81 unified items", () => {
       { ...DEFAULT_CATALOG_FILTER, query: "shiki code" },
       new Set(),
     )
-    expect(liveMultiToken.map((c) => c.name)).toEqual(["code-block"])
+    expect(liveMultiToken.map((c) => c.name)).toEqual([])
   })
 })
 
@@ -1090,33 +859,6 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
         createMemoryStorage({ [PM_STORAGE_KEY]: "bun" }),
       ),
     ).toMatch(/^bunx --bun shadcn@latest add .*\/r\/alert-drawer\.json$/)
-
-    // Stock items use official upstream shadcn@latest add <slug> without hosted /r/ URL
-    const stockCodeBlock = UNIFIED_COMPONENT_MAP.get("code-block")!
-    expect(
-      getComponentCliCommand(
-        stockCodeBlock,
-        createMemoryStorage({ [PM_STORAGE_KEY]: "pnpm" }),
-      ),
-    ).toBe("pnpm dlx shadcn@latest add code-block")
-    expect(
-      getComponentCliCommand(
-        stockCodeBlock,
-        createMemoryStorage({ [PM_STORAGE_KEY]: "npm" }),
-      ),
-    ).toBe("npx shadcn@latest add code-block")
-    expect(
-      getComponentCliCommand(
-        "dialog",
-        createMemoryStorage({ [PM_STORAGE_KEY]: "yarn" }),
-      ),
-    ).toBe("yarn dlx shadcn@latest add dialog")
-    expect(
-      getComponentCliCommand(
-        "dialog",
-        createMemoryStorage({ [PM_STORAGE_KEY]: "bun" }),
-      ),
-    ).toBe("bunx --bun shadcn@latest add dialog")
   })
 })
 
@@ -1157,8 +899,8 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
     const el1 = {} as Element
     const el2 = {} as Element
-    const detach1 = observeVignettePreload(el1, "extended:overlays")
-    const detach2 = observeVignettePreload(el2, "stock:ai")
+    const detach1 = observeVignettePreload(el1, "overlays")
+    const detach2 = observeVignettePreload(el2, "pickers")
 
     expect(captured.constructedCount).toBe(1)
     expect(captured.options).toEqual({ rootMargin: "300px 0px" })
@@ -1173,92 +915,42 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(disconnect).toHaveBeenCalledTimes(1)
   })
 
-  it("renders all 81 vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
-    const renderUnifiedVignette = (item: UnifiedCatalogItem): string => {
+  it("renders all registry vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
+    const renderVignette = (item: CatalogComponentEntry): string => {
       let node: React.ReactElement
-      if (item.source === "extended") {
-        switch (item.entry.primaryCategory) {
-          case "overlays":
-            node = createElement(OverlayVignette, {
-              name: item.name as (typeof OVERLAY_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "menus":
-            node = createElement(MenuVignette, {
-              name: item.name as (typeof MENU_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "navigation":
-            node = createElement(NavigationVignette, {
-              name: item.name as (typeof NAVIGATION_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "layout":
-            node = createElement(LayoutVignette, {
-              name: item.name as (typeof LAYOUT_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "pickers":
-            node = createElement(PickerVignette, {
-              name: item.name as (typeof PICKER_VIGNETTE_SLUGS)[number],
-            })
-            break
-        }
-      } else {
-        switch (item.family) {
-          case "overlays":
-            node = createElement(StockOverlaysVignette, {
-              name: item.name as (typeof STOCK_OVERLAYS_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "menus":
-            node = createElement(StockMenusVignette, {
-              name: item.name as (typeof STOCK_MENUS_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "navigation":
-            node = createElement(StockNavigationVignette, {
-              name: item.name as (typeof STOCK_NAVIGATION_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "layout":
-            node = createElement(StockLayoutVignette, {
-              name: item.name as (typeof STOCK_LAYOUT_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "pickers":
-            node = createElement(StockPickersVignette, {
-              name: item.name as (typeof STOCK_PICKERS_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "forms":
-            node = createElement(StockFormsVignette, {
-              name: item.name as (typeof STOCK_FORMS_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "data-display":
-            node = createElement(StockDataDisplayVignette, {
-              name: item.name as (typeof STOCK_DATA_DISPLAY_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "feedback":
-            node = createElement(StockFeedbackVignette, {
-              name: item.name as (typeof STOCK_FEEDBACK_VIGNETTE_SLUGS)[number],
-            })
-            break
-          case "ai":
-            node = createElement(StockAiVignette, {
-              name: item.name as (typeof STOCK_AI_VIGNETTE_SLUGS)[number],
-            })
-            break
-        }
+      switch (item.primaryCategory) {
+        case "overlays":
+          node = createElement(OverlayVignette, {
+            name: item.name as (typeof OVERLAY_VIGNETTE_SLUGS)[number],
+          })
+          break
+        case "menus":
+          node = createElement(MenuVignette, {
+            name: item.name as (typeof MENU_VIGNETTE_SLUGS)[number],
+          })
+          break
+        case "navigation":
+          node = createElement(NavigationVignette, {
+            name: item.name as (typeof NAVIGATION_VIGNETTE_SLUGS)[number],
+          })
+          break
+        case "layout":
+          node = createElement(LayoutVignette, {
+            name: item.name as (typeof LAYOUT_VIGNETTE_SLUGS)[number],
+          })
+          break
+        case "pickers":
+          node = createElement(PickerVignette, {
+            name: item.name as (typeof PICKER_VIGNETTE_SLUGS)[number],
+          })
+          break
       }
 
       return renderToStaticMarkup(createElement(VignetteFrame, null, node))
     }
 
-    for (const component of UNIFIED_COMPONENTS) {
-      const html = renderUnifiedVignette(component)
+    for (const component of CATALOG_COMPONENTS) {
+      const html = renderVignette(component)
       expect(html, `vignette ${component.name}`).toContain("aspect-[16/10]")
       expect(html, `vignette ${component.name}`).toContain(
         "content-visibility:auto",
@@ -1291,50 +983,14 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     }
   })
 
-  it("keeps Menu List docs, related recipes, bookmark and installation separate in both catalog formats", () => {
-    const legacyEntry = CATALOG_COMPONENTS.find((c) => c.name === "menu-list")!
-    const unifiedEntry = UNIFIED_COMPONENT_MAP.get("menu-list")!
-
-    for (const sample of [legacyEntry, unifiedEntry]) {
-      const html = renderToStaticMarkup(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(ComponentCard, {
-            component: sample,
-            headingLevel: "h2",
-            isBookmarked: false,
-            onToggleBookmark: () => {},
-          }),
-        ),
-      )
-
-      const links = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? []
-      const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
-      expect(links).toHaveLength(2)
-      expect(buttons).toHaveLength(2)
-      expect(links[0]).toContain('href="/docs/components/menu-list"')
-      expect(links[1]).toContain('href="/families/menus#menu-list"')
-      expect(links[1]).toContain('aria-label="Recipes for Menu List"')
-      for (const link of links) expect(link).not.toMatch(/<button\b/i)
-      expect(html).toContain('data-component-card="menu-list"')
-      expect(html).toContain('data-source="extended"')
-      expect(html).toContain("<h2 ")
-      expect(html).toContain("Tier 1")
-      expect(html).toContain('aria-live="polite"')
-    }
-  })
-
-  it("renders stock ComponentCard with Stock badge, /families/<family>#<slug> link, external ui.shadcn.com link, and zero nested interactive controls", () => {
-    const codeBlock = UNIFIED_COMPONENT_MAP.get("code-block")!
-    const sonner = UNIFIED_COMPONENT_MAP.get("sonner")!
-
+  it("keeps Menu List docs, related recipes, bookmark and installation separate", () => {
+    const sample = CATALOG_COMPONENTS_BY_NAME["menu-list"]!
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
         null,
         createElement(ComponentCard, {
-          component: codeBlock,
+          component: sample,
           headingLevel: "h2",
           isBookmarked: false,
           onToggleBookmark: () => {},
@@ -1346,38 +1002,18 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
     expect(links).toHaveLength(2)
     expect(buttons).toHaveLength(2)
-    expect(links[0]).toContain('href="/families/ai#code-block"')
-    expect(links[0]).not.toMatch(/<button\b/i)
-    expect(links[1]).toContain(
-      'href="https://ui.shadcn.com/docs/components/base/code-block"',
-    )
-    expect(links[1]).toContain('target="_blank"')
-    expect(links[1]).toContain('rel="noopener noreferrer"')
-    expect(links[1]).not.toMatch(/<button\b/i)
-    expect(html).toContain('data-component-card="code-block"')
-    expect(html).toContain('data-source="stock"')
-    expect(html).toContain(">Stock<")
+    expect(links[0]).toContain('href="/docs/components/menu-list"')
+    expect(links[1]).toContain('href="/recipes"')
+    expect(links[1]).toContain('aria-label="Recipes for Menu List"')
+    for (const link of links) expect(link).not.toMatch(/<button\b/i)
+    expect(html).toContain('data-component-card="menu-list"')
     expect(html).toContain("<h2 ")
+    expect(html).toContain("Tier 1")
     expect(html).toContain('aria-live="polite"')
-
-    const sonnerHtml = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(ComponentCard, {
-          component: sonner,
-          headingLevel: "h2",
-        }),
-      ),
-    )
-    expect(sonnerHtml).toContain('href="/families/feedback#sonner"')
-    expect(sonnerHtml).toContain(
-      'href="https://ui.shadcn.com/docs/components/radix/sonner"',
-    )
   })
 
   it("skips useBookmarks() when ComponentCard receives controlled bookmark props and subscribes only when uncontrolled", () => {
-    const menuItem = UNIFIED_COMPONENT_MAP.get("menu-list")!
+    const menuItem = CATALOG_COMPONENTS_BY_NAME["menu-list"]!
     const useBookmarksSpy = vi.spyOn(bookmarksModule, "useBookmarks")
 
     renderToStaticMarkup(
@@ -1463,15 +1099,6 @@ describe("static AST vignette isolation guard", () => {
       "extended/overlays.tsx",
       "extended/pickers.tsx",
       "index.ts",
-      "stock/ai.tsx",
-      "stock/data-display.tsx",
-      "stock/feedback.tsx",
-      "stock/forms.tsx",
-      "stock/layout.tsx",
-      "stock/menus.tsx",
-      "stock/navigation.tsx",
-      "stock/overlays.tsx",
-      "stock/pickers.tsx",
       "vignette-frame.tsx",
     ])
 

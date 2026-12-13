@@ -7,7 +7,6 @@ import {
   FileTextIcon,
   HashIcon,
   LayersIcon,
-  LayoutGridIcon,
   SearchIcon,
   SparklesIcon,
 } from "lucide-react"
@@ -65,16 +64,13 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import { FAMILY_META, FAMILY_ORDER, isFamilySlug } from "../families/taxonomy"
 import {
-  ALL_FAMILY_SUMMARIES,
   buildCatalogSearchText,
+  CATEGORY_LABELS,
+  componentHref,
   matchesSearchTokens,
   tokenizeSearchQuery,
-  UNIFIED_COMPONENTS,
-  UNIFIED_COUNTS,
-  type UnifiedCatalogItem,
-} from "../families/unified-catalog"
+} from "../shared/catalog"
 
 import {
   recipeHref,
@@ -88,11 +84,10 @@ export interface SearchDestinationItem {
   readonly title: string
   readonly subtitle: string
   readonly url: string
-  readonly kind:
-    "home" | "components" | "recipes" | "families" | "docs" | "playgrounds"
+  readonly kind: "home" | "components" | "recipes" | "docs" | "playgrounds"
 }
 
-export const SITE_SEARCH_DESCRIPTION = `Search docs headings, prose, props, ${recipeCount}, ${FAMILY_ORDER.length} families, and all ${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock).`
+export const SITE_SEARCH_DESCRIPTION = `Search documentation, ${recipeCount}, and ${CATALOG_COMPONENTS.length} Systheme components.`
 
 export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
@@ -105,7 +100,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-components",
     title: "Components",
-    subtitle: `${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} families`,
+    subtitle: `${CATALOG_COMPONENTS.length} Systheme components for shadcn/ui and Base UI`,
     url: "/components",
     kind: "components",
   },
@@ -117,11 +112,11 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
     kind: "recipes",
   },
   {
-    id: "dest-families",
-    title: "Families",
-    subtitle: `${FAMILY_ORDER.length} unified families covering all ${UNIFIED_COUNTS.total} extended & stock Base UI components`,
-    url: "/families",
-    kind: "families",
+    id: "dest-adaptive",
+    title: "Adaptive",
+    subtitle: "Build and preview a responsive component",
+    url: "/playgrounds/adaptive",
+    kind: "playgrounds",
   },
   {
     id: "dest-docs",
@@ -138,18 +133,6 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
     kind: "playgrounds",
   },
 ] as const
-
-export const FAMILY_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] =
-  ALL_FAMILY_SUMMARIES.map((summary) => ({
-    id: `dest-family-${summary.meta.slug}`,
-    title: summary.meta.label,
-    subtitle:
-      summary.extendedCount > 0
-        ? `${summary.total} components (${summary.extendedCount} extended + ${summary.stockCount} stock)`
-        : `${summary.stockCount} stock Base UI components`,
-    url: `/families/${summary.meta.slug}`,
-    kind: "families",
-  }))
 
 const FEATURED_COMPONENT_SLUGS: readonly string[] = [
   "adaptive",
@@ -297,86 +280,22 @@ export function useModShortcutLabel(key = "K"): string {
   return formatModShortcutLabel(key, apple)
 }
 
-export function getCatalogMatchHref(item: UnifiedCatalogItem): string {
-  return item.source === "extended" ? item.docsHref : item.familyHref
-}
-
-function hasWordPrefixMatch(text: string, query: string): boolean {
-  return text
-    .toLowerCase()
-    .split(/[^a-z0-9-]+/)
-    .some((token) => token.length > 0 && token.startsWith(query))
-}
-
-export function filterFamilyQuickMatches(
-  query: string,
-  families: readonly SearchDestinationItem[] = FAMILY_SEARCH_DESTINATIONS,
-): readonly SearchDestinationItem[] {
-  const queryTokens = tokenizeSearchQuery(query)
-  if (queryTokens.length === 0) {
-    return []
-  }
-  const normalized = queryTokens.join(" ")
-
-  const primary: SearchDestinationItem[] = []
-  const secondary: SearchDestinationItem[] = []
-
-  for (const family of families) {
-    const slug = family.url.slice("/families/".length)
-    const meta = isFamilySlug(slug) ? FAMILY_META[slug] : undefined
-    const labelText = [family.title, meta?.shortLabel ?? "", slug]
-      .join(" ")
-      .toLowerCase()
-
-    const matchesPrimary =
-      queryTokens.length === 1
-        ? slug === normalized ||
-          hasWordPrefixMatch(labelText, normalized) ||
-          (normalized.length >= 3 && labelText.includes(normalized))
-        : queryTokens.every(
-            (token) =>
-              hasWordPrefixMatch(labelText, token) ||
-              (token.length >= 3 && labelText.includes(token)),
-          )
-
-    if (matchesPrimary) {
-      primary.push(family)
-      continue
-    }
-
-    if (meta) {
-      const descriptionText = `${labelText} ${meta.description.toLowerCase()}`
-      const matchesSecondary =
-        queryTokens.length === 1
-          ? hasWordPrefixMatch(meta.description, normalized)
-          : queryTokens.every((token) =>
-              hasWordPrefixMatch(descriptionText, token),
-            )
-      if (matchesSecondary) {
-        secondary.push(family)
-      }
-    }
-  }
-
-  return [...primary, ...secondary]
-}
-
 export function filterCatalogQuickMatches(
   query: string,
-  components: readonly UnifiedCatalogItem[] = UNIFIED_COMPONENTS,
+  components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
   limit = 8,
-): readonly UnifiedCatalogItem[] {
+): readonly CatalogComponentEntry[] {
   const queryTokens = tokenizeSearchQuery(query)
   if (queryTokens.length === 0) {
     return []
   }
   const normalized = queryTokens.join(" ")
 
-  const exactMatches: UnifiedCatalogItem[] = []
-  const prefixMatches: UnifiedCatalogItem[] = []
-  const titleOrNameSubstring: UnifiedCatalogItem[] = []
+  const exactMatches: CatalogComponentEntry[] = []
+  const prefixMatches: CatalogComponentEntry[] = []
+  const titleOrNameSubstring: CatalogComponentEntry[] = []
   const metadataMatches: Array<{
-    readonly item: UnifiedCatalogItem
+    readonly item: CatalogComponentEntry
     readonly nameTokenHits: number
     readonly titleLength: number
   }> = []
@@ -491,8 +410,6 @@ function getDestinationIcon(kind: SearchDestinationItem["kind"]) {
       return LayersIcon
     case "recipes":
       return FileTextIcon
-    case "families":
-      return LayoutGridIcon
     case "docs":
       return BookOpenIcon
     case "playgrounds":
@@ -563,11 +480,6 @@ export function SiteSearchDialog({
       )
     : []
 
-  const familyHits = useMemo(
-    () => (hasQuery ? filterFamilyQuickMatches(search) : []),
-    [hasQuery, search],
-  )
-
   const catalogHits = useMemo(() => filterCatalogQuickMatches(search), [search])
 
   // Append asynchronous docs after stable local results so a highlighted
@@ -587,7 +499,7 @@ export function SiteSearchDialog({
       }).filter(
         (hit) =>
           !hit.url.startsWith("/recipes/") &&
-          !catalogHits.some((item) => getCatalogMatchHref(item) === hit.url),
+          !catalogHits.some((item) => componentHref(item) === hit.url),
       ),
     [data, error, search, catalogHits],
   )
@@ -664,32 +576,12 @@ export function SiteSearchDialog({
               })}
             </CommandPanelGroup>
             <CommandPanelSeparator />
-            <CommandPanelGroup heading="Families">
-              {FAMILY_SEARCH_DESTINATIONS.map((family) => (
-                <CommandPanelItem
-                  key={family.id}
-                  value={family.url}
-                  onSelect={() => navigateTo(family.url)}
-                >
-                  <LayoutGridIcon aria-hidden="true" className="size-4" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium">{family.title}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {family.subtitle}
-                    </span>
-                  </span>
-                </CommandPanelItem>
-              ))}
-            </CommandPanelGroup>
-            <CommandPanelSeparator />
             <CommandPanelGroup heading="Featured Components">
               {featuredComponents.map((component) => (
                 <CommandPanelItem
                   key={component.name}
-                  value={`/docs/components/${component.name}`}
-                  onSelect={() =>
-                    navigateTo(`/docs/components/${component.name}`)
-                  }
+                  value={componentHref(component)}
+                  onSelect={() => navigateTo(componentHref(component))}
                 >
                   <ComponentIcon aria-hidden="true" className="size-4" />
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -713,7 +605,7 @@ export function SiteSearchDialog({
                 className="mx-2 my-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"
               >
                 Full-text docs search index failed to load. Showing local
-                recipe, family, component, and page matches.
+                recipe, component, and page matches.
               </div>
             )}
 
@@ -754,36 +646,11 @@ export function SiteSearchDialog({
                 })}
               </CommandPanelGroup>
             )}
-            {familyHits.length > 0 && (
-              <CommandPanelGroup heading="Families">
-                {familyHits.map((family) => (
-                  <CommandPanelItem
-                    key={family.id}
-                    value={family.url}
-                    onSelect={() => navigateTo(family.url)}
-                  >
-                    <LayoutGridIcon aria-hidden="true" className="size-4" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-medium">
-                        {family.title}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {family.subtitle}
-                      </span>
-                    </span>
-                  </CommandPanelItem>
-                ))}
-              </CommandPanelGroup>
-            )}
-
             {catalogHits.length > 0 && (
               <CommandPanelGroup heading="Components">
                 {catalogHits.map((component) => {
-                  const href = getCatalogMatchHref(component)
-                  const subtitle =
-                    component.source === "extended"
-                      ? `${FAMILY_META[component.family].shortLabel} · Systheme component`
-                      : `${FAMILY_META[component.family].shortLabel} · Stock showcase`
+                  const href = componentHref(component)
+                  const subtitle = `${CATEGORY_LABELS[component.primaryCategory]} · Systheme component`
                   return (
                     <CommandPanelItem
                       key={component.name}

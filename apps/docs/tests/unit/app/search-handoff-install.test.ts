@@ -317,21 +317,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
   })
 })
 
-describe("astra:F19 — /families/pickers mounts standalone picker demos without conflicting global mod+k bindings", () => {
-  it("keeps global mod+k exclusively in SiteSearchDialog while PickersFamilyPage renders standalone pickers", () => {
-    const pickersSrc = fs.readFileSync(
-      path.join(docsRoot, "src/families/pages/pickers.tsx"),
-      "utf8",
-    )
-    const searchSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/site-search.tsx"),
-      "utf8",
-    )
-    expect(pickersSrc).not.toContain("useCommandShortcut")
-    expect(searchSrc).toContain('useCommandShortcut("mod+k"')
-  })
-})
-
 describe("astra:F32 — platform-aware shortcut label on search and 404 triggers", () => {
   it("formats ⌘K on Apple/SSR and Ctrl K on Windows/Linux", () => {
     expect(isApplePlatform({ platform: "MacIntel", userAgent: "" })).toBe(true)

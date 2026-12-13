@@ -1,7 +1,7 @@
 import { CopyIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { useCopyFeedback } from "../families/clipboard"
+import { useCopyFeedback } from "../shared/clipboard"
 import { usePackageManager } from "../lib/package-manager-store"
 import {
   directComposition,
@@ -170,7 +170,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
                   >
                     {part.title}
                     <span className="text-xs text-muted-foreground">
-                      {part.source === "stock" ? "Stock" : "Systheme"}
+                      {part.source === "stock" ? "shadcn/ui" : "Systheme"}
                     </span>
                   </Link>
                 </li>

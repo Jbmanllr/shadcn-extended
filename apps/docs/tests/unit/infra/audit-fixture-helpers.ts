@@ -196,18 +196,6 @@ export const VALID_HEADERS = `/assets/*
   Content-Security-Policy: frame-ancestors 'self'
 `
 
-export const ALL_FAMILY_SLUGS = [
-  "overlays",
-  "menus",
-  "navigation",
-  "layout",
-  "pickers",
-  "forms",
-  "data-display",
-  "feedback",
-  "ai",
-] as const
-
 export const DEFAULT_ANTI_FOUC_SCRIPT = `<script>${buildAntiFoucBootScript()}</script>`
 
 export function buildHtmlDocument(options: {
@@ -374,10 +362,6 @@ export function createValidStaticClientFixture(
   const png = buildRealValidPng()
   write("og/index.png", png)
   write("og/components.png", png)
-  write("og/families.png", png)
-  for (const slug of ALL_FAMILY_SLUGS) {
-    write(`og/families/${slug}.png`, png)
-  }
   write("og/docs.png", png)
   write("og/docs/components/adaptive-dialog.png", png)
   write("og/playgrounds.png", png)
@@ -403,28 +387,6 @@ export function createValidStaticClientFixture(
       jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
     }),
   )
-  write(
-    "families/index.html",
-    buildHtmlDocument({
-      title: "Component Families",
-      robots: robotsContent,
-      canonical: `${siteUrl}/families`,
-      ogImage: `${siteUrl}/og/families.png`,
-      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-    }),
-  )
-  for (const slug of ALL_FAMILY_SLUGS) {
-    write(
-      `families/${slug}/index.html`,
-      buildHtmlDocument({
-        title: `${slug} — Component Families`,
-        robots: robotsContent,
-        canonical: `${siteUrl}/families/${slug}`,
-        ogImage: `${siteUrl}/og/families/${slug}.png`,
-        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-      }),
-    )
-  }
   write(
     "docs/index.html",
     buildHtmlDocument({
@@ -486,8 +448,6 @@ export function createValidStaticClientFixture(
   const sitemapUrls = [
     `${siteUrl}/`,
     `${siteUrl}/components`,
-    `${siteUrl}/families`,
-    ...ALL_FAMILY_SLUGS.map((slug) => `${siteUrl}/families/${slug}`),
     `${siteUrl}/docs`,
     `${siteUrl}/docs/components/adaptive-dialog`,
     `${siteUrl}/playgrounds`,

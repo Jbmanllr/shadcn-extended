@@ -5,12 +5,10 @@ import { describe, expect, it, vi } from "vitest"
 
 import { buildAntiFoucBootScript } from "../../../src/lib/boot-script"
 import {
-  normalizeSidebarVariant,
   normalizeThemePreference,
   resolveInitialPreferences,
   syncActiveQueryParams,
   THEME_STORAGE_KEY,
-  SIDEBAR_VARIANT_STORAGE_KEY,
 } from "../../../src/lib/preferences"
 import { Layout as RootLayout } from "../../../src/root"
 
@@ -21,7 +19,7 @@ function boot(
 ) {
   const values = new Map([
     [THEME_STORAGE_KEY, "light"],
-    [SIDEBAR_VARIANT_STORAGE_KEY, "floating"],
+    ["systheme:sidebar-variant", "floating"],
     ["systheme:style", "vega"],
   ])
   const attributes = new Map<string, string>()
@@ -47,13 +45,14 @@ function boot(
 }
 
 describe("Docs preferences before hydration", () => {
-  it("ignores style in links and storage while normalizing host theme and sidebar", () => {
+  it("ignores style in links and storage while normalizing the theme and ignoring old sidebar settings", () => {
     const host = boot("/docs", "?theme=DARK&style=maia&sidebar=INSET")
     expect(host.documentElement.classList.add).toHaveBeenCalledWith("dark")
     expect(host.documentElement.style.colorScheme).toBe("dark")
-    expect(host.attributes.get("data-sidebar-variant")).toBe("inset")
+    expect(host.attributes.has("data-sidebar-variant")).toBe(false)
     expect(host.values.get(THEME_STORAGE_KEY)).toBe("dark")
-    expect(host.values.get(SIDEBAR_VARIANT_STORAGE_KEY)).toBe("inset")
+    expect(host.values.get("systheme:sidebar-variant")).toBe("floating")
+    expect(host.getItem).not.toHaveBeenCalledWith("systheme:sidebar-variant")
     expect(host.getItem).not.toHaveBeenCalledWith("systheme:style")
     expect(host.values.get("systheme:style")).toBe("vega")
     expect(host.attributes.has("data-style")).toBe(false)
@@ -61,7 +60,7 @@ describe("Docs preferences before hydration", () => {
     expect(host.replaceState).toHaveBeenCalledWith(
       null,
       "",
-      "/docs?theme=dark&style=maia&sidebar=inset#section",
+      "/docs?theme=dark&style=maia&sidebar=INSET#section",
     )
   })
 
@@ -73,12 +72,12 @@ describe("Docs preferences before hydration", () => {
     expect(preview.documentElement.classList.add).toHaveBeenCalledWith("dark")
     expect(preview.documentElement.style.colorScheme).toBe("dark")
     expect(preview.attributes.get("dir")).toBe("rtl")
-    expect(preview.attributes.get("data-sidebar-variant")).toBe("inset")
+    expect(preview.attributes.has("data-sidebar-variant")).toBe(false)
     expect(preview.setItem).not.toHaveBeenCalled()
     expect(preview.replaceState).not.toHaveBeenCalled()
   })
 
-  it("keeps the stored sidebar when theme storage is inaccessible", () => {
+  it("uses the system theme when theme storage is inaccessible", () => {
     const storage = {
       getItem(key: string) {
         if (key === THEME_STORAGE_KEY)
@@ -88,27 +87,20 @@ describe("Docs preferences before hydration", () => {
     }
     expect(resolveInitialPreferences({ storage })).toMatchObject({
       theme: "system",
-      sidebarVariant: "inset",
     })
   })
 
-  it("normalizes sidebar and theme preferences", () => {
+  it("normalizes theme preferences", () => {
     expect(normalizeThemePreference("DARK")).toBe("dark")
     expect(normalizeThemePreference("light")).toBe("light")
     expect(normalizeThemePreference("system")).toBe("system")
     expect(normalizeThemePreference("midnight")).toBeNull()
-
-    expect(normalizeSidebarVariant("sidebar")).toBe("sidebar")
-    expect(normalizeSidebarVariant("  FLOATING ")).toBe("floating")
-    expect(normalizeSidebarVariant("Inset")).toBe("inset")
-    expect(normalizeSidebarVariant("dock")).toBeNull()
-    expect(normalizeSidebarVariant(null)).toBeNull()
   })
 
   it("resolves URL -> localStorage -> default precedence and normalizes active query via history.replaceState", () => {
     const store = new Map<string, string>([
       [THEME_STORAGE_KEY, "light"],
-      [SIDEBAR_VARIANT_STORAGE_KEY, "floating"],
+      ["systheme:sidebar-variant", "floating"],
     ])
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
@@ -121,29 +113,23 @@ describe("Docs preferences before hydration", () => {
       }),
     ).toMatchObject({
       theme: "dark",
-      sidebarVariant: "inset",
       themeFromQuery: true,
-      sidebarVariantFromQuery: true,
     })
 
     expect(resolveInitialPreferences({ search: "", storage })).toMatchObject({
       theme: "light",
-      sidebarVariant: "floating",
       themeFromQuery: false,
-      sidebarVariantFromQuery: false,
     })
 
     expect(
       resolveInitialPreferences({ search: "", storage: null }),
     ).toMatchObject({
       theme: "system",
-      sidebarVariant: "sidebar",
     })
 
     const replaceState = vi.fn()
     const changed = syncActiveQueryParams({
       theme: "dark",
-      sidebarVariant: "inset",
       location: {
         pathname: "/docs",
         search: "?theme=DARK&sidebar=FLOATING",
@@ -155,7 +141,7 @@ describe("Docs preferences before hydration", () => {
     expect(replaceState).toHaveBeenCalledWith(
       null,
       "",
-      "/docs?theme=dark&sidebar=inset#section",
+      "/docs?theme=dark&sidebar=FLOATING#section",
     )
 
     // /preview/* routes must not rewrite their URL query params
@@ -218,6 +204,6 @@ describe("Docs preferences before hydration", () => {
     expect(typeof inlineHtml).toBe("string")
     const page = boot("/", "?theme=dark", inlineHtml)
     expect(page.documentElement.classList.add).toHaveBeenCalledWith("dark")
-    expect(page.attributes.get("data-sidebar-variant")).toBe("floating")
+    expect(page.attributes.has("data-sidebar-variant")).toBe(false)
   })
 })

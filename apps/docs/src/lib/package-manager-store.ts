@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react"
 import {
   DEFAULT_PACKAGE_MANAGER,
   type PackageManager,
-} from "../families/package-manager.ts"
+} from "../shared/package-manager.ts"
 import {
   getSafeLocalStorage,
   normalizePackageManager,

@@ -45,13 +45,9 @@ export default function PlaygroundsIndexPage() {
   return (
     <ShowcaseShell
       activeNav="playgrounds"
-      className="bg-muted/40 dark:bg-background"
-      mainClassName="px-3 py-5 sm:px-6 sm:py-7"
+      mainClassName="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-12"
     >
-      <section
-        aria-labelledby="playgrounds-heading"
-        className="mx-auto max-w-[1280px] rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-6"
-      >
+      <section aria-labelledby="playgrounds-heading">
         <div className="border-b border-border pb-5">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Interactive Multi-Axis Workbenches

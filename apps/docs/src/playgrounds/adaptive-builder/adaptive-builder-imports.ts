@@ -1,5 +1,5 @@
 import { CATALOG_ITEMS_BY_NAME } from "../../.generated/catalog"
-import { formatShadcnAddCommand } from "../../families/package-manager"
+import { formatShadcnAddCommand } from "../../shared/package-manager"
 
 export class ImportCollector {
   private readonly mods = new Map<string, Set<string>>()

@@ -530,7 +530,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/og
-          key: docs-og-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/docs/src/lib/og-image.ts', 'apps/docs/src/lib/seo.ts', 'apps/docs/src/families/taxonomy.ts', 'apps/docs/src/families/stock-catalog.ts', 'apps/docs/src/families/unified-catalog.ts', 'apps/docs/src/routes/*.tsx', 'docs/**/*.mdx', 'registry/core/**/*.manifest.json', 'registry/shadcn/**/*.manifest.json') }}
+          key: docs-og-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/docs/src/lib/seo/*.ts', 'apps/docs/src/lib/catalog/*.ts', 'apps/docs/src/shared/catalog.ts', 'apps/docs/src/routes/*.tsx', 'docs/**/*.mdx', 'registry/core/**/*.manifest.json', 'registry/shadcn/**/*.manifest.json') }}
           restore-keys: docs-og-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Resolve Playwright version

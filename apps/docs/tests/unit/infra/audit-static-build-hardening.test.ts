@@ -309,7 +309,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
   })
 
   it("F16 & neon:F7: catches root-relative /assets/*.js imports, missing static chunks, missing isolation routes, and flat *.html routes", () => {
-    // 1. Root-relative /assets/*.js import & flat components.html / families.html
+    // 1. Root-relative /assets/*.js import & flat components.html / playgrounds.html
     const flatDir = createValidStaticClientFixture(tempDirs)
     const assetsDir = path.join(flatDir, "assets")
     fs.mkdirSync(assetsDir, { recursive: true })
@@ -317,7 +317,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       recursive: true,
       force: true,
     })
-    fs.rmSync(path.join(flatDir, "families", "index.html"))
+    fs.rmSync(path.join(flatDir, "playgrounds", "index.html"))
 
     fs.writeFileSync(
       path.join(assetsDir, "entry-root.js"),
@@ -328,7 +328,7 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       'export const cls = "recharts-wrapper";',
     )
     fs.writeFileSync(
-      path.join(assetsDir, "families-root.js"),
+      path.join(assetsDir, "playgrounds-root.js"),
       'import { hl } from "/assets/missing-transitive.js"; export const x = hl;',
     )
 
@@ -344,14 +344,14 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       }),
     )
     fs.writeFileSync(
-      path.join(flatDir, "families.html"),
+      path.join(flatDir, "playgrounds.html"),
       buildHtmlDocument({
-        title: "Component Families",
+        title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/families",
-        ogImage: "https://systheme.dev/og/families.png",
-        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
-        scripts: ["/assets/families-root.js"],
+        canonical: "https://systheme.dev/playgrounds",
+        ogImage: "https://systheme.dev/og/playgrounds.png",
+        jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+        scripts: ["/assets/playgrounds-root.js"],
       }),
     )
     fs.writeFileSync(
@@ -375,7 +375,8 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     ).toBe(true)
     expect(
       flatRes.errors.some(
-        (e) => e.includes("/families") && e.includes("missing-transitive.js"),
+        (e) =>
+          e.includes("/playgrounds") && e.includes("missing-transitive.js"),
       ),
     ).toBe(true)
     expect(

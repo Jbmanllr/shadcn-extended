@@ -21,7 +21,7 @@ import { collectTransitiveDependencies } from "./registry-dependencies.ts"
 import {
   formatPackageInstallCommand,
   PACKAGE_MANAGERS,
-} from "../families/package-manager.ts"
+} from "../shared/package-manager.ts"
 import { highlightCodeToHtml } from "../lib/filtered-type-table.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import {

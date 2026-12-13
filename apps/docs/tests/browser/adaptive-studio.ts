@@ -917,7 +917,7 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
     await page.getByRole("option", { name: "Navbar", exact: true }).tap()
     await settings.getByRole("button", { name: "Undo" }).tap()
     await settings
-      .getByRole("combobox", { name: /^Content, Profile Form/ })
+      .getByRole("combobox", { name: /^Content, Project Form/ })
       .waitFor()
     await page.setViewportSize({ width: 390, height: 320 })
     await settings.getByRole("combobox", { name: /^Surface at 2xl/ }).tap()

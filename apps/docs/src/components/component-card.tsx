@@ -1,32 +1,19 @@
 import { recipeHref, relatedRecipes } from "../lib/catalog/recipes"
 import { cn } from "cn"
-import {
-  BookmarkIcon,
-  CheckIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-} from "lucide-react"
+import { BookmarkIcon, CheckIcon, CopyIcon } from "lucide-react"
 import { Link } from "react-router"
 
-import { Badge } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 
 import type {
   AdaptationKind,
   CatalogComponentEntry,
 } from "../.generated/catalog"
-import { useCopyFeedback } from "../families/clipboard"
-import { FAMILY_META } from "../families/taxonomy"
-import {
-  UNIFIED_COMPONENT_MAP,
-  type UnifiedCatalogItem,
-} from "../families/unified-catalog"
+import { useCopyFeedback } from "../shared/clipboard"
+import { componentHref } from "../shared/catalog"
 import { useBookmarks } from "../lib/bookmarks"
-import {
-  formatRegistryAddCommand,
-  formatUnifiedAddCommand,
-} from "../lib/cli-command"
+import { formatRegistryAddCommand } from "../lib/cli-command"
 import { readStoredPackageManager } from "../lib/package-manager-store"
 import type { StorageLike } from "../lib/preferences"
 import { LiveVignette } from "./vignettes"
@@ -41,47 +28,15 @@ function formatAdaptationLabel(adaptation: AdaptationKind): string {
   return ADAPTATION_LABELS[adaptation]
 }
 
-export type ComponentCardInput = UnifiedCatalogItem | CatalogComponentEntry
-
-function normalizeCardComponent(
-  component: ComponentCardInput,
-): UnifiedCatalogItem {
-  if ("source" in component) {
-    return component
-  }
-  const existing = UNIFIED_COMPONENT_MAP.get(component.name)
-  if (existing) {
-    return existing
-  }
-  return {
-    source: "extended",
-    name: component.name,
-    title: component.title,
-    description: component.description,
-    family: component.primaryCategory,
-    familyHref: `/families/${component.primaryCategory}#${component.name}`,
-    docsHref: `/docs/components/${component.name}`,
-    entry: component,
-  }
-}
-
 export function getComponentCliCommand(
-  target: ComponentCardInput | string,
+  name: string,
   storage?: StorageLike | null,
 ): string {
-  const pm = readStoredPackageManager(storage)
-  if (typeof target === "string") {
-    const unified = UNIFIED_COMPONENT_MAP.get(target)
-    if (unified) {
-      return formatUnifiedAddCommand(unified, pm)
-    }
-    return formatRegistryAddCommand(target, pm)
-  }
-  return formatUnifiedAddCommand(normalizeCardComponent(target), pm)
+  return formatRegistryAddCommand(name, readStoredPackageManager(storage))
 }
 
 export interface ComponentCardProps {
-  readonly component: ComponentCardInput
+  readonly component: CatalogComponentEntry
   readonly headingLevel?: "h2" | "h3" | "div" | undefined
   readonly eagerVignette?: boolean | undefined
   readonly isBookmarked?: boolean | undefined
@@ -90,7 +45,7 @@ export interface ComponentCardProps {
 }
 
 interface ComponentCardViewProps {
-  readonly item: UnifiedCatalogItem
+  readonly item: CatalogComponentEntry
   readonly headingLevel: "h2" | "h3" | "div"
   readonly eagerVignette: boolean
   readonly bookmarked: boolean
@@ -117,23 +72,16 @@ function ComponentCardView({
   }
 
   const handleCopyCli = () => {
-    void copy(getComponentCliCommand(item))
+    void copy(getComponentCliCommand(item.name))
   }
 
   const HeadingTag = headingLevel
-  const primaryHref =
-    item.source === "extended" ? item.docsHref : item.familyHref
   const links = relatedRecipes(item.name)
-  const subtitle =
-    item.source === "extended"
-      ? `${formatAdaptationLabel(item.entry.adaptation)} · Tier ${item.entry.tier}`
-      : `${FAMILY_META[item.family].label} · Live showcase`
+  const subtitle = `${formatAdaptationLabel(item.adaptation)} · Tier ${item.tier}`
 
   return (
     <article
       data-component-card={item.name}
-      data-source={item.source}
-      data-family={item.family}
       style={{
         contentVisibility: "auto",
         containIntrinsicSize: "auto 290px",
@@ -151,16 +99,13 @@ function ComponentCardView({
       >
         <div className="min-w-0 flex-1">
           <Link
-            to={primaryHref}
+            to={componentHref(item)}
             className="block rounded-sm outline-none after:absolute after:inset-0 after:z-0 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             <div className="flex min-w-0 items-center gap-1.5">
               <HeadingTag className="truncate text-sm leading-5 font-semibold tracking-tight text-foreground">
                 {item.title}
               </HeadingTag>
-              {item.source === "stock" && (
-                <Badge variant="secondary">Stock</Badge>
-              )}
             </div>
           </Link>
           <div className="mt-0.5 flex items-center gap-2 text-xs leading-4 text-muted-foreground">
@@ -173,7 +118,7 @@ function ComponentCardView({
                     ? "Recipe · " + links[0].title
                     : "Recipes for " + item.title
                 }
-                to={links.length === 1 ? recipeHref(links[0]) : item.familyHref}
+                to={links.length === 1 ? recipeHref(links[0]) : "/recipes"}
               >
                 {links.length === 1 ? "Recipe" : "Recipes"}
               </Link>
@@ -182,22 +127,6 @@ function ComponentCardView({
         </div>
 
         <div className="relative z-10 flex shrink-0 items-center gap-1">
-          {item.source === "stock" && (
-            <a
-              href={item.docsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Official shadcn/ui docs for ${item.title}`}
-              title="Open official shadcn/ui docs"
-              data-action="external-docs"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "icon-sm" }),
-              )}
-            >
-              <ExternalLinkIcon aria-hidden="true" />
-            </a>
-          )}
-
           <Button
             type="button"
             variant={isCopied ? "secondary" : "outline"}
@@ -245,7 +174,7 @@ function ComponentCardView({
 }
 
 interface UncontrolledComponentCardProps {
-  readonly item: UnifiedCatalogItem
+  readonly item: CatalogComponentEntry
   readonly headingLevel: "h2" | "h3" | "div"
   readonly eagerVignette: boolean
   readonly isBookmarked?: boolean | undefined
@@ -277,14 +206,13 @@ function UncontrolledComponentCard({
 }
 
 export function ComponentCard({
-  component,
+  component: item,
   headingLevel = "h2",
   eagerVignette = false,
   isBookmarked,
   onToggleBookmark,
   className,
 }: ComponentCardProps) {
-  const item = normalizeCardComponent(component)
   if (isBookmarked !== undefined && onToggleBookmark !== undefined) {
     return (
       <ComponentCardView

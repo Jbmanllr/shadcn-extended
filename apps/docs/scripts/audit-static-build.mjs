@@ -15,7 +15,6 @@ import {
   CORE_PUBLIC_ROUTES,
   deriveDefaultExpectedInventory,
   RECIPE_DETAIL_ROUTES,
-  REQUIRED_FAMILY_ROUTES,
 } from "./lib/expected-routes.mjs"
 import { validatePngBuffer } from "./lib/png-validator.mjs"
 
@@ -47,7 +46,7 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "404",
 ])
 
-const EAGER_ISOLATION_ROUTE_PATHS = ["/", "/components", "/families"]
+const EAGER_ISOLATION_ROUTE_PATHS = ["/", "/components", "/playgrounds"]
 
 const HEAVY_LAZY_LIBRARIES = [
   {
@@ -204,7 +203,7 @@ function auditAntiFoucHeadScript(headHtml, routePath, errors) {
       !hasAsync &&
       !hasDefer &&
       isClassicInline &&
-      body.includes("data-sidebar-variant") &&
+      body.includes("classList.add") &&
       body.includes("colorScheme")
     ) {
       bootScriptIndex = match.index ?? -1
@@ -635,7 +634,7 @@ export function auditStaticBuild(options = {}) {
     ? [...options.expectedRoutes]
     : defaultInventory
       ? defaultInventory.expectedRoutes
-      : [...CORE_PUBLIC_ROUTES, ...REQUIRED_FAMILY_ROUTES]
+      : CORE_PUBLIC_ROUTES
 
   // Only recipe detail pages have a loader. Their HTML is required below.
   const missingRecipeData = new Set(
@@ -663,7 +662,6 @@ export function auditStaticBuild(options = {}) {
     totalOgBytes: 0,
     sitemapUrls: 0,
     publicHtmlRoutes: 0,
-    familyRoutes: 0,
     markdownFiles: 0,
     registryItems: 0,
   }
@@ -1064,19 +1062,6 @@ export function auditStaticBuild(options = {}) {
         errors.push("/components missing CollectionPage/BreadcrumbList JSON-LD")
       }
     } else if (
-      routePath === "/families" ||
-      routePath.startsWith("/families/")
-    ) {
-      stats.familyRoutes += 1
-      if (
-        !jsonLdTypes.has("CollectionPage") ||
-        !jsonLdTypes.has("BreadcrumbList")
-      ) {
-        errors.push(
-          `Family route ${routePath} missing CollectionPage/BreadcrumbList JSON-LD`,
-        )
-      }
-    } else if (
       routePath === "/playgrounds" ||
       routePath.startsWith("/playgrounds/")
     ) {
@@ -1145,7 +1130,7 @@ export function auditStaticBuild(options = {}) {
   // 10. Scoped built assets/*.css Tailwind theme-token declarations
   auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors)
 
-  // 11. Lazy chunk isolation (/, /components, /families never eagerly load recharts/shiki)
+  // 11. Lazy chunk isolation (/, /components, /playgrounds never eagerly load recharts/shiki)
   auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors)
 
   return {
@@ -1168,7 +1153,7 @@ if (isMainModule) {
     process.exitCode = 1
   } else {
     console.log(
-      `[audit:build] PASSED: ${result.stats.totalFiles} files (max ${Math.round(result.stats.maxFileBytes / 1024)} KiB), ${result.stats.publicHtmlRoutes} routes (${result.stats.familyRoutes} family routes), ${result.stats.sitemapUrls} sitemap URLs, ${result.stats.ogCount} OG PNGs (${Math.round(result.stats.totalOgBytes / 1024)} KiB), ${result.stats.markdownFiles} Markdown files, ${result.stats.registryItems} registry items.`,
+      `[audit:build] PASSED: ${result.stats.totalFiles} files (max ${Math.round(result.stats.maxFileBytes / 1024)} KiB), ${result.stats.publicHtmlRoutes} routes, ${result.stats.sitemapUrls} sitemap URLs, ${result.stats.ogCount} OG PNGs (${Math.round(result.stats.totalOgBytes / 1024)} KiB), ${result.stats.markdownFiles} Markdown files, ${result.stats.registryItems} registry items.`,
     )
   }
 }

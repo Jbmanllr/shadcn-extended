@@ -20,7 +20,7 @@ import { formatRegistryAddCommand } from "../../src/lib/cli-command"
 import {
   formatPackageInstallCommand,
   formatShadcnAddCommand,
-} from "../../src/families/package-manager"
+} from "../../src/shared/package-manager"
 import { resolveSiteConfig } from "../../src/lib/site-config"
 
 const tempDirs: string[] = []

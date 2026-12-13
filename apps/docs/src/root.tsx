@@ -40,7 +40,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Meta />
         <Links />
       </head>
-      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+      <body className="min-h-screen bg-fd-background font-sans text-fd-foreground antialiased">
         {children}
         <ScrollRestoration />
         <Scripts />
@@ -113,7 +113,7 @@ export default function App() {
     if (previewRoute) {
       return
     }
-    return initPreferences()
+    initPreferences()
   }, [previewRoute, pathname, search, key])
 
   if (previewRoute) {

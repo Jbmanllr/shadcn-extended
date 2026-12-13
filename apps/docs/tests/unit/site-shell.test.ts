@@ -3,25 +3,24 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { findDuplicateIds } from "./infra/html-helpers"
 import reactRouterConfig from "../../react-router.config"
 import { LandingHeroDemo } from "../../src/components/landing-hero-demo"
 import { NotFoundApp } from "../../src/components/not-found-app"
 import { ShowcaseShell } from "../../src/components/showcase-shell"
 import {
   DEFAULT_SEARCH_DESTINATIONS,
-  FAMILY_SEARCH_DESTINATIONS,
   filterCatalogQuickMatches,
-  filterFamilyQuickMatches,
   flattenStaticSearchResults,
-  getCatalogMatchHref,
   SITE_SEARCH_DESCRIPTION,
   SiteSearchProvider,
   SiteSearchTrigger,
 } from "../../src/components/site-search"
 import {
-  UNIFIED_COMPONENT_MAP,
-  type UnifiedCatalogItem,
-} from "../../src/families/unified-catalog"
+  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
+} from "../../src/.generated/catalog"
+import routeConfig from "../../src/routes"
 import App from "../../src/root"
 import NotFoundRoute from "../../src/routes/404"
 import ComponentsCatalogPage from "../../src/routes/components"
@@ -97,39 +96,32 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 81 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("limits catalog quick matches and counts to the public registry components", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
     ])
-    const byInputMatch = hybridMatches.find(
-      (entry) => entry.name === "by-input",
-    )!
-    expect(getCatalogMatchHref(byInputMatch)).toBe("/docs/components/by-input")
 
     const menuMatches = filterCatalogQuickMatches("menu-list")
     expect(menuMatches.some((entry) => entry.name === "menu-list")).toBe(true)
 
-    const codeBlockMatches = filterCatalogQuickMatches("code-block")
-    expect(codeBlockMatches[0]?.name).toBe("code-block")
-    expect(codeBlockMatches[0]?.source).toBe("stock")
-    expect(getCatalogMatchHref(codeBlockMatches[0]!)).toBe(
-      "/families/ai#code-block",
-    )
-
-    const carouselMatches = filterCatalogQuickMatches("carousel")
-    expect(carouselMatches[0]?.name).toBe("carousel")
-    expect(carouselMatches[0]?.source).toBe("stock")
-    expect(getCatalogMatchHref(carouselMatches[0]!)).toBe(
-      "/families/data-display#carousel",
-    )
+    for (const slug of ["carousel", "dialog", "code-block", "button"]) {
+      expect(
+        filterCatalogQuickMatches(slug).map((item) => item.name),
+      ).not.toContain(slug)
+    }
+    for (const component of CATALOG_COMPONENTS) {
+      expect(filterCatalogQuickMatches(component.name)[0]?.name).toBe(
+        component.name,
+      )
+    }
 
     expect(filterCatalogQuickMatches("")).toEqual([])
     expect(DEFAULT_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
       "/",
       "/components",
       "/recipes",
-      "/families",
+      "/playgrounds/adaptive",
       "/docs",
       "/playgrounds",
     ])
@@ -137,45 +129,18 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("81")
-    expect(componentsDest?.subtitle).toContain("9")
-    expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("81")
-    expect(SITE_SEARCH_DESCRIPTION).toContain("9")
-    expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
-
-    expect(FAMILY_SEARCH_DESTINATIONS.map((d) => d.url)).toEqual([
-      "/families/overlays",
-      "/families/menus",
-      "/families/navigation",
-      "/families/layout",
-      "/families/pickers",
-      "/families/forms",
-      "/families/data-display",
-      "/families/feedback",
-      "/families/ai",
-    ])
-    expect(filterFamilyQuickMatches("AI").map((d) => d.url)).toContain(
-      "/families/ai",
+    expect(componentsDest?.subtitle).toContain(
+      String(CATALOG_COMPONENTS.length),
     )
-    expect(filterFamilyQuickMatches("AI")[0]?.url).toBe("/families/ai")
-    expect(filterFamilyQuickMatches("Forms").map((d) => d.url)).toContain(
-      "/families/forms",
-    )
-    expect(filterFamilyQuickMatches("Feedback").map((d) => d.url)).toContain(
-      "/families/feedback",
-    )
-    expect(filterFamilyQuickMatches("")).toEqual([])
+    expect(SITE_SEARCH_DESCRIPTION).toContain(String(CATALOG_COMPONENTS.length))
+    expect(SITE_SEARCH_DESCRIPTION).not.toMatch(/stock/i)
   })
 
   it("matches space-separated multi-token queries across intervening words and fields in live quick-match site search", () => {
-    const actionBar = UNIFIED_COMPONENT_MAP.get("action-bar")!
-    const stockButton = UNIFIED_COMPONENT_MAP.get("button")!
-    if (actionBar.source !== "extended") {
-      throw new Error("Expected action-bar to be an extended catalog item")
-    }
-
-    const items: readonly UnifiedCatalogItem[] = [actionBar, stockButton]
+    const items = [
+      CATALOG_COMPONENTS_BY_NAME["action-bar"]!,
+      CATALOG_COMPONENTS_BY_NAME["menu-list"]!,
+    ]
 
     // Space-separated tokens match live descriptions with intervening words.
     expect(
@@ -202,14 +167,6 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     // All tokens must match (no partial OR matches) and whitespace-only queries return empty.
     expect(filterCatalogQuickMatches("action nonexistent", items)).toEqual([])
     expect(filterCatalogQuickMatches("   ", items)).toEqual([])
-
-    // Live multi-token family quick matches work cleanly as well.
-    expect(filterFamilyQuickMatches("ai chat").map((d) => d.url)).toContain(
-      "/families/ai",
-    )
-    expect(filterFamilyQuickMatches("data display").map((d) => d.url)).toEqual([
-      "/families/data-display",
-    ])
   })
 
   it.each(["/404", "/404/"])(
@@ -248,14 +205,14 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     expect(notFoundHtml).toContain('data-slot="site-search-trigger"')
     expect(notFoundHtml).toContain('href="/"')
     expect(notFoundHtml).toContain('href="/components"')
-    expect(notFoundHtml).toContain('href="/families"')
+    expect(notFoundHtml).not.toContain('href="/families')
     expect(notFoundHtml).toContain('href="/docs"')
     expect(notFoundHtml).toContain('href="/playgrounds"')
   })
 })
 
 describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
-  it("renders dogfooded contained glass Navbar with Nav Indicator, top-bar parity, and mobile drawer trigger", () => {
+  it("renders dogfooded full-width Navbar with Nav Indicator, top-bar parity, and mobile drawer trigger", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -270,8 +227,8 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
 
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain('data-edge="top"')
-    expect(html).toContain('data-chrome="contained"')
-    expect(html).toContain('data-fill="glass"')
+    expect(html).toContain('data-chrome="full"')
+    expect(html).toContain('data-fill="solid"')
     expect(html).toContain('data-slot="navbar-nav"')
     expect(html).toContain('data-slot="site-search-trigger"')
     expect(html).not.toContain('aria-label="Design style"')
@@ -279,8 +236,8 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">81<")
-    expect(html).toContain('href="/families"')
+    expect(html).toContain(">18<")
+    expect(html).not.toContain('href="/families')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
     expect(html).toContain("https://github.com/Jbmanllr/shadcn-extended")
@@ -293,7 +250,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 81 default cards, source & 9-family filters, and /families link", () => {
+  it("renders exactly the public registry components, their links and their categories", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -308,22 +265,24 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(81)
-    expect(html).toContain('data-component-card="alert-drawer"')
-    expect(html).toContain('data-component-card="code-block"')
-    expect(html).toContain('href="/families"')
-    expect(html).toContain("Extended")
-    expect(html).toContain("Stock")
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(
+      CATALOG_COMPONENTS.length,
+    )
+    expect(findDuplicateIds(html)).toEqual([])
+    for (const item of CATALOG_COMPONENTS) {
+      expect(html).toContain(`href="/docs/components/${item.name}"`)
+      expect(html).toContain(`data-component-card="${item.name}"`)
+    }
+    expect(html).not.toContain('href="/families')
+    expect(html).not.toContain('aria-label="Filter by source"')
+    expect(html).not.toContain('data-source="stock"')
     expect(html).toContain("All")
     expect(html).toContain("Overlays")
     expect(html).toContain("Menus")
     expect(html).toContain("Navigation")
     expect(html).toContain("Layout")
     expect(html).toContain("Pickers")
-    expect(html).toContain("Forms")
-    expect(html).toContain("Data Display")
-    expect(html).toContain("Feedback")
-    expect(html).toContain("AI, Chat &amp; Code")
+    expect(html).not.toContain("AI, Chat &amp; Code")
   })
 })
 
@@ -378,8 +337,8 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 81 Components")
-    expect(html).toContain('href="/families"')
+    expect(html).toContain("Explore 18 Components")
+    expect(html).not.toContain('href="/families')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")
     expect(html).toContain('data-demo="landing-hero"')
@@ -390,5 +349,19 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
       .split('aria-label="Architecture pillars"')[1]
       ?.split("</section>")[0]
     expect(pillars?.match(/<article\b/g)).toHaveLength(3)
+  })
+})
+
+describe("Catalog routes", () => {
+  it("keeps the catalog and removes the family index and all detail routes", () => {
+    const paths = routeConfig.map((entry) => entry.path)
+    expect(paths).toContain("components")
+    expect(paths).not.toContain("families")
+    expect(paths).not.toContain("families/:family")
+    expect(reactRouterConfig.prerender).toContain("/components")
+    expect(reactRouterConfig.prerender).not.toContain("/families")
+    expect(reactRouterConfig.prerender).not.toContainEqual(
+      expect.stringMatching(/^\/families\//),
+    )
   })
 })

@@ -181,24 +181,6 @@ export function routeToCandidateSourcePaths(
       "apps/docs/src/lib/catalog/playgrounds.ts",
     ]
   }
-  if (normalized === "/families") {
-    return [
-      "apps/docs/src/routes/families.index.tsx",
-      "apps/docs/src/families/taxonomy.ts",
-    ]
-  }
-  if (normalized.startsWith("/families/")) {
-    const slug = normalized.slice("/families/".length)
-    const familyPagePath =
-      slug === "ai"
-        ? "apps/docs/src/families/pages/ai"
-        : `apps/docs/src/families/pages/${slug}.tsx`
-    return [
-      familyPagePath,
-      "apps/docs/src/routes/families.$family.tsx",
-      "apps/docs/src/families/taxonomy.ts",
-    ]
-  }
   if (normalized.startsWith("/docs/")) {
     const rest = normalized.slice("/docs/".length)
     return [

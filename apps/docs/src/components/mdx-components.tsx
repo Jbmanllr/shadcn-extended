@@ -35,7 +35,7 @@ import {
   getOwnRecordValue,
   manualCssBlocks,
 } from "../lib/catalog/installation"
-import { useCopyFeedback } from "../families/clipboard"
+import { useCopyFeedback } from "../shared/clipboard"
 import {
   loadDependencySource,
   type DependencySource,
@@ -45,7 +45,7 @@ import {
   formatPackageInstallCommand,
   formatShadcnAddCommand,
   PACKAGE_MANAGERS,
-} from "../families/package-manager"
+} from "../shared/package-manager"
 import { usePackageManager } from "../lib/package-manager-store"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"

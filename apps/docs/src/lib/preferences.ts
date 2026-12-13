@@ -1,42 +1,12 @@
-import { PACKAGE_MANAGERS } from "../families/package-manager.ts"
+import { PACKAGE_MANAGERS } from "../shared/package-manager.ts"
 
-export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
-export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
 export const THEME_PREFERENCES = ["light", "dark", "system"] as const
 export type ThemePreference = (typeof THEME_PREFERENCES)[number]
 
-export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = "sidebar"
 export const DEFAULT_THEME: ThemePreference = "system"
-export const SIDEBAR_VARIANT_STORAGE_KEY = "systheme:sidebar-variant" as const
 export const PM_STORAGE_KEY = "systheme:pm" as const
 export const BOOKMARKS_STORAGE_KEY = "systheme:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
-
-interface SidebarVariantMeta {
-  readonly name: SidebarVariant
-  readonly label: string
-  readonly shortSummary: string
-}
-
-export const SIDEBAR_VARIANT_META: Readonly<
-  Record<SidebarVariant, SidebarVariantMeta>
-> = {
-  sidebar: {
-    name: "sidebar",
-    label: "Sidebar",
-    shortSummary: "Docked edge",
-  },
-  floating: {
-    name: "floating",
-    label: "Floating",
-    shortSummary: "Detached card",
-  },
-  inset: {
-    name: "inset",
-    label: "Inset",
-    shortSummary: "Elevated canvas",
-  },
-}
 
 function preferenceNormalizer<T extends string>(choices: readonly T[]) {
   return (raw: string | null | undefined): T | null => {
@@ -46,7 +16,6 @@ function preferenceNormalizer<T extends string>(choices: readonly T[]) {
   }
 }
 
-export const normalizeSidebarVariant = preferenceNormalizer(SIDEBAR_VARIANTS)
 export const normalizeThemePreference = preferenceNormalizer(THEME_PREFERENCES)
 export const normalizePackageManager = preferenceNormalizer(PACKAGE_MANAGERS)
 
@@ -180,9 +149,7 @@ export function persistPreference(
 
 interface ResolvedPreferences {
   readonly theme: ThemePreference
-  readonly sidebarVariant: SidebarVariant
   readonly themeFromQuery: boolean
-  readonly sidebarVariantFromQuery: boolean
 }
 
 export function resolveInitialPreferences(options: {
@@ -191,10 +158,8 @@ export function resolveInitialPreferences(options: {
 }): ResolvedPreferences {
   const params = new URLSearchParams(options.search ?? "")
   const rawQueryTheme = params.get("theme")
-  const rawQuerySidebarVariant = params.get("sidebar")
 
   const queryTheme = normalizeThemePreference(rawQueryTheme)
-  const querySidebarVariant = normalizeSidebarVariant(rawQuerySidebarVariant)
 
   return {
     theme:
@@ -203,14 +168,7 @@ export function resolveInitialPreferences(options: {
         readPreference(options.storage, THEME_STORAGE_KEY),
       ) ??
       DEFAULT_THEME,
-    sidebarVariant:
-      querySidebarVariant ??
-      normalizeSidebarVariant(
-        readPreference(options.storage, SIDEBAR_VARIANT_STORAGE_KEY),
-      ) ??
-      DEFAULT_SIDEBAR_VARIANT,
     themeFromQuery: queryTheme !== null,
-    sidebarVariantFromQuery: querySidebarVariant !== null,
   }
 }
 
@@ -227,7 +185,6 @@ interface HistoryLike {
 
 export function syncActiveQueryParams(options: {
   readonly theme?: ThemePreference | undefined
-  readonly sidebarVariant?: SidebarVariant | undefined
   readonly location?: LocationLike | undefined
   readonly history?: HistoryLike | undefined
 }): boolean {
@@ -245,129 +202,30 @@ export function syncActiveQueryParams(options: {
   }
 
   const params = new URLSearchParams(loc.search)
-  let changed = false
-
-  if (options.theme !== undefined && params.has("theme")) {
-    if (params.get("theme") !== options.theme) {
-      params.set("theme", options.theme)
-      changed = true
-    }
-  }
-
-  if (options.sidebarVariant !== undefined && params.has("sidebar")) {
-    if (params.get("sidebar") !== options.sidebarVariant) {
-      params.set("sidebar", options.sidebarVariant)
-      changed = true
-    }
-  }
-
-  if (!changed) {
+  if (
+    !options.theme ||
+    !params.has("theme") ||
+    params.get("theme") === options.theme
+  ) {
     return false
   }
-
+  params.set("theme", options.theme)
   const nextSearch = params.toString()
   const nextUrl = `${loc.pathname}${nextSearch ? `?${nextSearch}` : ""}${loc.hash ?? ""}`
   hist.replaceState(hist.state, "", nextUrl)
   return true
 }
 
-type StoreListener = () => void
-
-let activeSidebarVariant: SidebarVariant = DEFAULT_SIDEBAR_VARIANT
-const sidebarVariantListeners = new Set<StoreListener>()
-
-function notifySidebarVariantListeners() {
-  for (const listener of sidebarVariantListeners) {
-    listener()
-  }
-}
-
-export function getActiveSidebarVariantSnapshot(): SidebarVariant {
-  return activeSidebarVariant
-}
-
-export function getServerSidebarVariantSnapshot(): SidebarVariant {
-  return DEFAULT_SIDEBAR_VARIANT
-}
-
-export function subscribeSidebarVariant(listener: StoreListener): () => void {
-  sidebarVariantListeners.add(listener)
-  return () => {
-    sidebarVariantListeners.delete(listener)
-  }
-}
-
-export function setSidebarVariantPreference(
-  nextVariant: SidebarVariant,
-  options: {
-    readonly persist?: boolean | undefined
-  } = {},
-): void {
-  const persist = options.persist ?? true
-
-  if (activeSidebarVariant !== nextVariant) {
-    activeSidebarVariant = nextVariant
-    notifySidebarVariantListeners()
-  }
-
-  if (typeof window !== "undefined" && persist) {
-    if (!isPreviewRoute(window.location.pathname)) {
-      persistPreference(
-        getSafeLocalStorage(),
-        SIDEBAR_VARIANT_STORAGE_KEY,
-        nextVariant,
-      )
-      syncActiveQueryParams({ sidebarVariant: nextVariant })
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    document.documentElement.setAttribute("data-sidebar-variant", nextVariant)
-  }
-}
-
-export function initPreferences(): () => void {
-  if (typeof window === "undefined") {
-    return () => {}
-  }
-
+export function initPreferences(): void {
+  if (typeof window === "undefined" || isPreviewRoute(window.location.pathname))
+    return
   const storage = getSafeLocalStorage()
   const resolved = resolveInitialPreferences({
     search: window.location.search,
     storage,
   })
-
-  setSidebarVariantPreference(resolved.sidebarVariant, { persist: false })
-
-  if (!isPreviewRoute(window.location.pathname)) {
-    if (resolved.themeFromQuery) {
-      persistPreference(storage, THEME_STORAGE_KEY, resolved.theme)
-    }
-    if (resolved.sidebarVariantFromQuery) {
-      persistPreference(
-        storage,
-        SIDEBAR_VARIANT_STORAGE_KEY,
-        resolved.sidebarVariant,
-      )
-    }
-    syncActiveQueryParams({
-      theme: resolved.themeFromQuery ? resolved.theme : undefined,
-      sidebarVariant: resolved.sidebarVariantFromQuery
-        ? resolved.sidebarVariant
-        : undefined,
-    })
-  }
-
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === SIDEBAR_VARIANT_STORAGE_KEY) {
-      const nextVariant =
-        normalizeSidebarVariant(event.newValue) ?? DEFAULT_SIDEBAR_VARIANT
-      setSidebarVariantPreference(nextVariant, { persist: false })
-    }
-  }
-
-  window.addEventListener("storage", handleStorage)
-  return () => {
-    window.removeEventListener("storage", handleStorage)
+  if (resolved.themeFromQuery) {
+    persistPreference(storage, THEME_STORAGE_KEY, resolved.theme)
+    syncActiveQueryParams({ theme: resolved.theme })
   }
 }

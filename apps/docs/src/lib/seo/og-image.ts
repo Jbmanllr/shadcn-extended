@@ -20,15 +20,7 @@ import {
   CATALOG_STATS,
   type CatalogComponentEntry,
 } from "../../.generated/catalog.ts"
-import {
-  EXTENDED_CATEGORY_LABELS,
-  FAMILY_ORDER,
-  isFamilySlug,
-} from "../../families/taxonomy.ts"
-import {
-  getFamilySummary,
-  UNIFIED_COUNTS,
-} from "../../families/unified-catalog.ts"
+import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
 import {
   isPlaygroundSlug,
   PLAYGROUND_CATALOG_BY_SLUG,
@@ -225,7 +217,7 @@ export function buildComponentCapabilityPills(
     pills.push("Input Capability")
   }
 
-  pills.push(EXTENDED_CATEGORY_LABELS[component.primaryCategory])
+  pills.push(CATEGORY_LABELS[component.primaryCategory])
   pills.push(`Tier ${component.tier}`)
   return pills
 }
@@ -266,10 +258,10 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Component Catalog",
       description:
         fallback?.description ??
-        `${UNIFIED_COUNTS.total} components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock) across ${FAMILY_ORDER.length} Base UI families.`,
+        `${CATALOG_STATS.publicComponents} Systheme components across ${CATEGORY_ORDER.length} Base UI categories.`,
       pills: [
-        `${UNIFIED_COUNTS.total} Components`,
-        `${FAMILY_ORDER.length} Families`,
+        `${CATALOG_STATS.publicComponents} Components`,
+        `${CATEGORY_ORDER.length} Categories`,
         "Base Nova",
       ],
     }
@@ -294,44 +286,6 @@ export function resolveOgSpecForPathname(
       pills: [recipe.surface, "Editable TSX"],
     }
 
-  if (normalized === "/families") {
-    return {
-      pathname: "/families",
-      eyebrow: "FAMILIES",
-      title: fallback?.title ?? "Component Families",
-      description:
-        fallback?.description ??
-        `Browse all ${UNIFIED_COUNTS.total} Base UI components (${UNIFIED_COUNTS.extended} extended + ${UNIFIED_COUNTS.stock} stock shadcn/ui) across ${FAMILY_ORDER.length} unified families.`,
-      pills: [
-        `${FAMILY_ORDER.length} Families`,
-        `${UNIFIED_COUNTS.extended} Extended`,
-        `${UNIFIED_COUNTS.stock} Stock`,
-        "Base Nova",
-      ],
-    }
-  }
-
-  if (normalized.startsWith("/families/")) {
-    const slug = normalized.slice("/families/".length)
-    if (isFamilySlug(slug)) {
-      const summary = getFamilySummary(slug)
-      const pills: string[] = []
-      if (summary.extendedCount > 0) {
-        pills.push(`${summary.extendedCount} Extended`)
-      }
-      pills.push(`${summary.stockCount} Stock`)
-      pills.push(`${summary.total} Components`)
-      pills.push("Base UI")
-      return {
-        pathname: normalized,
-        eyebrow: "FAMILY",
-        title: fallback?.title ?? summary.meta.label,
-        description: fallback?.description ?? summary.meta.description,
-        pills,
-      }
-    }
-  }
-
   if (normalized === "/docs") {
     return {
       pathname: "/docs",
@@ -350,8 +304,7 @@ export function resolveOgSpecForPathname(
     if (component) {
       return {
         pathname: normalized,
-        eyebrow:
-          EXTENDED_CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
+        eyebrow: CATEGORY_LABELS[component.primaryCategory].toUpperCase(),
         title: fallback?.title ?? component.title,
         description: fallback?.description ?? component.description,
         pills: buildComponentCapabilityPills(component),

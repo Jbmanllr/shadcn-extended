@@ -1,210 +1,31 @@
 import { createElement, lazy, Suspense, useEffect, useState } from "react"
 
-import type { PrimaryCategory } from "../../.generated/catalog"
-import { FAMILY_ORDER, type FamilySlug } from "../../families/taxonomy"
+import {
+  CATALOG_COMPONENTS_BY_NAME,
+  type PrimaryCategory,
+} from "../../.generated/catalog"
 import type { LayoutVignetteSlug } from "./extended/layout"
 import type { MenuVignetteSlug } from "./extended/menus"
 import type { NavigationVignetteSlug } from "./extended/navigation"
 import type { OverlayVignetteSlug } from "./extended/overlays"
 import type { PickerVignetteSlug } from "./extended/pickers"
-import type { StockAiVignetteSlug } from "./stock/ai"
-import type { StockDataDisplayVignetteSlug } from "./stock/data-display"
-import type { StockFeedbackVignetteSlug } from "./stock/feedback"
-import type { StockFormsVignetteSlug } from "./stock/forms"
-import type { StockLayoutVignetteSlug } from "./stock/layout"
-import type { StockMenusVignetteSlug } from "./stock/menus"
-import type { StockNavigationVignetteSlug } from "./stock/navigation"
-import type { StockOverlaysVignetteSlug } from "./stock/overlays"
-import type { StockPickersVignetteSlug } from "./stock/pickers"
 import { VignetteFrame, VignetteSkeleton } from "./vignette-frame"
 
 export { VignetteFrame } from "./vignette-frame"
 
-export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
-  overlays: ["alert-drawer", "drawer-keyboard-shell", "drilldown"],
-  menus: ["menu-list"],
-  navigation: [
-    "navbar",
-    "action-bar",
-    "breadcrumb-overflow-list",
-    "nav-entries",
-    "navigation-menu-overflow-list",
-    "nav-list",
-    "scroll-progress",
-  ],
-  layout: ["adaptive", "by-input"],
-  pickers: [
-    "command-panel",
-    "date-time-picker",
-    "faceted-filter",
-    "time-picker",
-    "time-range-picker",
-  ],
-} as const satisfies Readonly<Record<PrimaryCategory, readonly string[]>>
-
-export const STOCK_VIGNETTE_SLUGS_BY_FAMILY = {
-  overlays: [
-    "alert-dialog",
-    "dialog",
-    "drawer",
-    "hover-card",
-    "popover",
-    "sheet",
-    "tooltip",
-  ],
-  menus: ["context-menu", "dropdown-menu", "menubar"],
-  navigation: [
-    "breadcrumb",
-    "navigation-menu",
-    "pagination",
-    "sidebar",
-    "tabs",
-  ],
-  layout: [
-    "accordion",
-    "aspect-ratio",
-    "card",
-    "collapsible",
-    "direction",
-    "resizable",
-    "scroll-area",
-    "separator",
-  ],
-  pickers: ["calendar", "combobox", "native-select", "select"],
-  forms: [
-    "button",
-    "button-group",
-    "checkbox",
-    "field",
-    "input",
-    "input-group",
-    "input-otp",
-    "label",
-    "radio-group",
-    "slider",
-    "switch",
-    "textarea",
-    "toggle",
-    "toggle-group",
-  ],
-  "data-display": [
-    "avatar",
-    "badge",
-    "carousel",
-    "chart",
-    "item",
-    "kbd",
-    "table",
-  ],
-  feedback: [
-    "alert",
-    "empty",
-    "progress",
-    "skeleton",
-    "sonner",
-    "spinner",
-    "toast",
-  ],
-  ai: [
-    "attachment",
-    "bubble",
-    "code-block",
-    "marker",
-    "message",
-    "message-scroller",
-    "questionnaire",
-    "trace",
-  ],
-} as const satisfies Readonly<Record<FamilySlug, readonly string[]>>
-
-export type VignetteChunkKey =
-  `extended:${PrimaryCategory}` | `stock:${FamilySlug}`
-
-export const VIGNETTE_SLUGS_BY_FAMILY: Readonly<
-  Record<FamilySlug, readonly string[]>
-> = Object.freeze({
-  overlays: [
-    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.overlays,
-    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.overlays,
-  ],
-  menus: [
-    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.menus,
-    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.menus,
-  ],
-  navigation: [
-    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.navigation,
-    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.navigation,
-  ],
-  layout: [
-    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.layout,
-    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.layout,
-  ],
-  pickers: [
-    ...EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY.pickers,
-    ...STOCK_VIGNETTE_SLUGS_BY_FAMILY.pickers,
-  ],
-  forms: [...STOCK_VIGNETTE_SLUGS_BY_FAMILY.forms],
-  "data-display": [...STOCK_VIGNETTE_SLUGS_BY_FAMILY["data-display"]],
-  feedback: [...STOCK_VIGNETTE_SLUGS_BY_FAMILY.feedback],
-  ai: [...STOCK_VIGNETTE_SLUGS_BY_FAMILY.ai],
-})
-
-const CHUNK_BY_SLUG = new Map<string, VignetteChunkKey>()
-
-for (const category of Object.keys(
-  EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY,
-) as PrimaryCategory[]) {
-  const chunk: VignetteChunkKey = `extended:${category}`
-  for (const slug of EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY[category]) {
-    CHUNK_BY_SLUG.set(slug, chunk)
-  }
-}
-
-for (const family of FAMILY_ORDER) {
-  const chunk: VignetteChunkKey = `stock:${family}`
-  for (const slug of STOCK_VIGNETTE_SLUGS_BY_FAMILY[family]) {
-    CHUNK_BY_SLUG.set(slug, chunk)
-  }
-}
-
-export const EXTENDED_VIGNETTE_SLUGS: readonly string[] = Object.freeze(
-  Object.values(EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY).flat(),
-)
-
-export const STOCK_VIGNETTE_SLUGS: readonly string[] = Object.freeze(
-  FAMILY_ORDER.flatMap((family) => STOCK_VIGNETTE_SLUGS_BY_FAMILY[family]),
-)
-
-export const ALL_VIGNETTE_SLUGS: readonly string[] = Object.freeze([
-  ...CHUNK_BY_SLUG.keys(),
-])
-
-function getVignetteChunkKey(slug: string): VignetteChunkKey | undefined {
-  return CHUNK_BY_SLUG.get(slug)
-}
-
-const chunkLoaders: Readonly<Record<VignetteChunkKey, () => Promise<unknown>>> =
+const chunkLoaders: Readonly<Record<PrimaryCategory, () => Promise<unknown>>> =
   {
-    "extended:overlays": () => import("./extended/overlays"),
-    "extended:menus": () => import("./extended/menus"),
-    "extended:navigation": () => import("./extended/navigation"),
-    "extended:layout": () => import("./extended/layout"),
-    "extended:pickers": () => import("./extended/pickers"),
-    "stock:overlays": () => import("./stock/overlays"),
-    "stock:menus": () => import("./stock/menus"),
-    "stock:navigation": () => import("./stock/navigation"),
-    "stock:layout": () => import("./stock/layout"),
-    "stock:pickers": () => import("./stock/pickers"),
-    "stock:forms": () => import("./stock/forms"),
-    "stock:data-display": () => import("./stock/data-display"),
-    "stock:feedback": () => import("./stock/feedback"),
-    "stock:ai": () => import("./stock/ai"),
+    overlays: () => import("./extended/overlays"),
+    menus: () => import("./extended/menus"),
+    navigation: () => import("./extended/navigation"),
+    layout: () => import("./extended/layout"),
+    pickers: () => import("./extended/pickers"),
   }
 
-const preloadedChunks = new Set<VignetteChunkKey>()
-const preloadPromises = new Map<VignetteChunkKey, Promise<void>>()
+const preloadedChunks = new Set<PrimaryCategory>()
+const preloadPromises = new Map<PrimaryCategory, Promise<void>>()
 
-function preloadVignetteChunk(chunk: VignetteChunkKey): Promise<void> {
+function preloadVignetteChunk(chunk: PrimaryCategory): Promise<void> {
   if (preloadedChunks.has(chunk)) {
     return preloadPromises.get(chunk) ?? Promise.resolve()
   }
@@ -236,48 +57,8 @@ const LazyPickerVignette = lazy(() =>
   import("./extended/pickers").then((mod) => ({ default: mod.PickerVignette })),
 )
 
-const LazyStockOverlaysVignette = lazy(() =>
-  import("./stock/overlays").then((mod) => ({
-    default: mod.StockOverlaysVignette,
-  })),
-)
-const LazyStockMenusVignette = lazy(() =>
-  import("./stock/menus").then((mod) => ({ default: mod.StockMenusVignette })),
-)
-const LazyStockNavigationVignette = lazy(() =>
-  import("./stock/navigation").then((mod) => ({
-    default: mod.StockNavigationVignette,
-  })),
-)
-const LazyStockLayoutVignette = lazy(() =>
-  import("./stock/layout").then((mod) => ({
-    default: mod.StockLayoutVignette,
-  })),
-)
-const LazyStockPickersVignette = lazy(() =>
-  import("./stock/pickers").then((mod) => ({
-    default: mod.StockPickersVignette,
-  })),
-)
-const LazyStockFormsVignette = lazy(() =>
-  import("./stock/forms").then((mod) => ({ default: mod.StockFormsVignette })),
-)
-const LazyStockDataDisplayVignette = lazy(() =>
-  import("./stock/data-display").then((mod) => ({
-    default: mod.StockDataDisplayVignette,
-  })),
-)
-const LazyStockFeedbackVignette = lazy(() =>
-  import("./stock/feedback").then((mod) => ({
-    default: mod.StockFeedbackVignette,
-  })),
-)
-const LazyStockAiVignette = lazy(() =>
-  import("./stock/ai").then((mod) => ({ default: mod.StockAiVignette })),
-)
-
 interface ObservedVignetteEntry {
-  readonly chunk: VignetteChunkKey
+  readonly chunk: PrimaryCategory
   readonly onIntersect?: (() => void) | undefined
 }
 
@@ -316,7 +97,7 @@ function getSharedVignetteObserver(): IntersectionObserver | null {
 
 export function observeVignettePreload(
   element: Element,
-  chunk: VignetteChunkKey,
+  chunk: PrimaryCategory,
   onIntersect?: () => void,
 ): () => void {
   if (!onIntersect && preloadedChunks.has(chunk)) {
@@ -365,64 +146,28 @@ function VignetteChunkSwitch({
   chunk,
 }: {
   readonly name: string
-  readonly chunk: VignetteChunkKey
+  readonly chunk: PrimaryCategory
 }) {
   switch (chunk) {
-    case "extended:overlays":
+    case "overlays":
       return createElement(LazyOverlayVignette, {
         name: name as OverlayVignetteSlug,
       })
-    case "extended:menus":
+    case "menus":
       return createElement(LazyMenuVignette, {
         name: name as MenuVignetteSlug,
       })
-    case "extended:navigation":
+    case "navigation":
       return createElement(LazyNavigationVignette, {
         name: name as NavigationVignetteSlug,
       })
-    case "extended:layout":
+    case "layout":
       return createElement(LazyLayoutVignette, {
         name: name as LayoutVignetteSlug,
       })
-    case "extended:pickers":
+    case "pickers":
       return createElement(LazyPickerVignette, {
         name: name as PickerVignetteSlug,
-      })
-    case "stock:overlays":
-      return createElement(LazyStockOverlaysVignette, {
-        name: name as StockOverlaysVignetteSlug,
-      })
-    case "stock:menus":
-      return createElement(LazyStockMenusVignette, {
-        name: name as StockMenusVignetteSlug,
-      })
-    case "stock:navigation":
-      return createElement(LazyStockNavigationVignette, {
-        name: name as StockNavigationVignetteSlug,
-      })
-    case "stock:layout":
-      return createElement(LazyStockLayoutVignette, {
-        name: name as StockLayoutVignetteSlug,
-      })
-    case "stock:pickers":
-      return createElement(LazyStockPickersVignette, {
-        name: name as StockPickersVignetteSlug,
-      })
-    case "stock:forms":
-      return createElement(LazyStockFormsVignette, {
-        name: name as StockFormsVignetteSlug,
-      })
-    case "stock:data-display":
-      return createElement(LazyStockDataDisplayVignette, {
-        name: name as StockDataDisplayVignetteSlug,
-      })
-    case "stock:feedback":
-      return createElement(LazyStockFeedbackVignette, {
-        name: name as StockFeedbackVignetteSlug,
-      })
-    case "stock:ai":
-      return createElement(LazyStockAiVignette, {
-        name: name as StockAiVignetteSlug,
       })
   }
 }
@@ -440,7 +185,7 @@ export function LiveVignette({
   className,
   stageClassName,
 }: LiveVignetteProps) {
-  const resolvedChunk = getVignetteChunkKey(name)
+  const resolvedChunk = CATALOG_COMPONENTS_BY_NAME[name]?.primaryCategory
   const [frameNode, setFrameNode] = useState<HTMLDivElement | null>(null)
   const [activated, setActivated] = useState<boolean>(
     () =>

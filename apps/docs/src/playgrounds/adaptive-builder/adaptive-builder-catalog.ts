@@ -603,7 +603,7 @@ const SECTION_COMPATIBLE: readonly BuilderContainerId[] = [
 
 const CONTENT_REGISTRY = buildContentCatalog({
   form: {
-    label: "Profile Form",
+    label: "Project Form",
     shortLabel: "Form",
     category: "flows",
     description: "Update the project name and your role.",

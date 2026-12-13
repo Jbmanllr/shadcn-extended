@@ -6,10 +6,14 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     } catch {
-      // Fall back to execCommand when Clipboard API is unavailable or blocked.
+      return copyViaSelection(text)
     }
   }
 
+  return copyViaSelection(text)
+}
+
+function copyViaSelection(text: string): boolean {
   if (typeof document === "undefined") {
     return false
   }

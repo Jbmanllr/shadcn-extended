@@ -7,15 +7,7 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
   type ComponentDocStatus,
-  type PrimaryCategory,
 } from "../.generated/catalog"
-import {
-  EXTENDED_CATEGORY_LABELS,
-  EXTENDED_CATEGORY_ORDER,
-  FAMILY_META,
-  FAMILY_ORDER,
-} from "../families/taxonomy"
-
 import { recipeHref, recipeGroups } from "./catalog/recipes"
 
 export interface DocsFrontmatter extends PageData {
@@ -205,7 +197,9 @@ export function buildOrderedDocsPageTree(
       url === "/docs/getting-started" ||
       url === "/docs/guides/getting-started"
     ) {
-      gettingStartedItems.push(item)
+      gettingStartedItems.push(
+        url === "/docs" ? { ...item, name: "Overview" } : item,
+      )
       continue
     }
     if (url.startsWith("/docs/guides/")) {
@@ -250,21 +244,12 @@ export function buildOrderedDocsPageTree(
   )
   otherPackageItems.sort((a, b) => a.url.localeCompare(b.url, "en"))
 
-  const orderedChildren: PageTree.Node[] = []
-
-  orderedChildren.push({
-    $id: "section-getting-started",
-    type: "folder",
-    name: "Getting Started",
-    defaultOpen: true,
-    children: gettingStartedItems,
-  })
+  const orderedChildren: PageTree.Node[] = [...gettingStartedItems]
 
   orderedChildren.push({
     $id: "section-guides",
     type: "folder",
     name: "Guides",
-    defaultOpen: true,
     children: guideItems,
   })
 
@@ -280,7 +265,6 @@ export function buildOrderedDocsPageTree(
       $id: "package-time",
       type: "folder",
       name: "@systheme/time",
-      defaultOpen: true,
       ...(timeIndex ? { index: timeIndex } : {}),
       children: timeSubpages,
     })
@@ -291,8 +275,14 @@ export function buildOrderedDocsPageTree(
     $id: "section-packages",
     type: "folder",
     name: "Packages",
-    defaultOpen: true,
     children: packageChildren,
+  })
+
+  orderedChildren.push({
+    $id: "adaptive-studio",
+    type: "page",
+    name: "Adaptive",
+    url: "/playgrounds/adaptive",
   })
 
   orderedChildren.push({
@@ -316,51 +306,13 @@ export function buildOrderedDocsPageTree(
   })
 
   orderedChildren.push({
-    $id: "section-families",
+    $id: "section-components",
     type: "folder",
-    name: "Families",
-    defaultOpen: true,
-    index: {
-      $id: "families-overview",
-      type: "page",
-      name: "Families",
-      url: "/families",
-    },
-    children: FAMILY_ORDER.map((slug) => ({
-      $id: `family-${slug}`,
-      type: "page",
-      name: FAMILY_META[slug].label,
-      url: `/families/${slug}`,
-    })),
+    name: "Components",
+    children: [...catalogComponents]
+      .sort((a, b) => a.title.localeCompare(b.title, "en"))
+      .flatMap(({ name }) => componentItemsBySlug.get(name) ?? []),
   })
-
-  const catalogByCategory = new Map<PrimaryCategory, CatalogComponentEntry[]>(
-    EXTENDED_CATEGORY_ORDER.map((category) => [category, []]),
-  )
-  for (const entry of catalogComponents) {
-    catalogByCategory.get(entry.primaryCategory)?.push(entry)
-  }
-
-  for (const category of EXTENDED_CATEGORY_ORDER) {
-    const entries = [...(catalogByCategory.get(category) ?? [])].sort((a, b) =>
-      a.title.localeCompare(b.title, "en"),
-    )
-    const categoryChildren: PageTree.Item[] = []
-    for (const entry of entries) {
-      const existingItem = componentItemsBySlug.get(entry.name)
-      if (existingItem) {
-        categoryChildren.push(existingItem)
-      }
-    }
-
-    orderedChildren.push({
-      $id: `category-${category}`,
-      type: "folder",
-      name: `${EXTENDED_CATEGORY_LABELS[category]} ${entries.length}`,
-      defaultOpen: true,
-      children: categoryChildren,
-    })
-  }
 
   if (extraItems.length > 0) {
     orderedChildren.push(...extraItems)

@@ -6,7 +6,6 @@ import {
   getE2eBaseUrl,
   getModShortcutKey,
   waitForPreviewReady,
-  waitForFamilyPageReady,
 } from "./e2e-helpers"
 
 export function recipeJourneys(getBrowser: () => Browser) {
@@ -133,12 +132,12 @@ export function recipeJourneys(getBrowser: () => Browser) {
         const panel = page.locator("[data-site-search-dialog]")
         const input = panel.getByRole("combobox")
         await input.fill("menu")
-        const dropdown = panel.getByRole("option", {
-          name: /Dropdown Menu.*Stock showcase/i,
+        const menuList = panel.getByRole("option", {
+          name: /Menu List.*Systheme component/i,
         })
-        await dropdown.waitFor({ timeout: 3000 })
+        await menuList.waitFor({ timeout: 3000 })
         const selected = () =>
-          dropdown.evaluate(
+          menuList.evaluate(
             (el) =>
               el.matches("[data-highlighted]") &&
               document.activeElement?.getAttribute("aria-activedescendant") ===
@@ -164,7 +163,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
           await expect.poll(selected).toBe(true)
           await expect
             .poll(() =>
-              dropdown.evaluate((el) => {
+              menuList.evaluate((el) => {
                 const rect = el.getBoundingClientRect()
                 const list = el
                   .closest('[role="listbox"]')
@@ -185,11 +184,11 @@ export function recipeJourneys(getBrowser: () => Browser) {
           .waitFor({ timeout: 5000 })
         expect(await selected()).toBe(true)
         await page.keyboard.press("Enter")
-        await page.waitForURL("**/families/menus#dropdown-menu", {
+        await page.waitForURL("**/docs/components/menu-list", {
           timeout: 4000,
         })
         await panel.waitFor({ state: "hidden" })
-        await waitForFamilyPageReady(page, "menus")
+        await page.locator("#nd-page h1").waitFor()
         await trigger.focus()
         expect(await trigger.evaluate((el) => el.matches(":focus"))).toBe(true)
         await page.keyboard.press(shortcut)
@@ -206,7 +205,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
         await session.close()
       }
     })
-    it("keeps the catalog family and last filter reachable on a short screen", async () => {
+    it("keeps the catalog category and last filter reachable on a short screen", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 390, height: 320 },
       })
@@ -220,8 +219,10 @@ export function recipeJourneys(getBrowser: () => Browser) {
         })
         await search.fill("time")
         await search.evaluate((el) => el.scrollIntoView({ block: "start" }))
-        const family = page.getByRole("combobox", { name: "Filter by family" })
-        await family.selectOption("pickers", { timeout: 3000 })
+        const category = page.getByRole("combobox", {
+          name: "Filter by category",
+        })
+        await category.selectOption("pickers", { timeout: 3000 })
         const last = page.getByRole("combobox", {
           name: "Filter by adaptation",
         })
@@ -229,7 +230,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
         expect(box && box.y + box.height).toBeLessThanOrEqual(320)
         await last.selectOption("standalone")
         await page
-          .locator('[data-family="pickers"]')
+          .locator('[data-component-card="time-picker"]')
           .first()
           .waitFor({ timeout: 3000 })
         await page.setViewportSize({ width: 1280, height: 800 })
@@ -263,9 +264,9 @@ export function recipeJourneys(getBrowser: () => Browser) {
           .getByRole("option", { name: /Adaptive.*Installable demo/ })
           .waitFor()
         await input.fill("dialog")
-        await search
-          .getByRole("option", { name: /^Dialog.*Stock showcase/ })
-          .waitFor()
+        expect(
+          await search.getByRole("option", { name: /Stock component/ }).count(),
+        ).toBe(0)
         await input.fill("responsive dialog")
         const recipe = search.getByRole("option", {
           name: /Edit a profile.*Recipe.*Dialog/i,
@@ -278,15 +279,19 @@ export function recipeJourneys(getBrowser: () => Browser) {
         await page
           .getByRole("heading", { level: 1, name: "Edit a profile" })
           .waitFor()
-        await page.locator('a[href="/families/overlays#dialog"]').click()
-        await waitForFamilyPageReady(page, "overlays")
+        expect(
+          await page
+            .getByRole("link", { name: /^Dialog shadcn/ })
+            .getAttribute("href"),
+        ).toBe("https://ui.shadcn.com/docs/components/base/dialog")
         await page
-          .locator('[data-family-card="dialog"]')
-          .getByRole("link", { name: /Edit a profile/ })
-          .click({ timeout: 3000 })
-        await page.waitForURL("**/recipes/edit-profile")
+          .getByRole("main")
+          .locator('a[href="/docs/components/adaptive"]')
+          .first()
+          .click()
+        await page.waitForURL("**/docs/components/adaptive")
         await page.goBack()
-        await page.waitForURL("**/families/overlays#dialog")
+        await page.waitForURL("**/recipes/edit-profile")
         await page.goto(baseUrl + "/docs/components/adaptive", {
           waitUntil: "networkidle",
         })
