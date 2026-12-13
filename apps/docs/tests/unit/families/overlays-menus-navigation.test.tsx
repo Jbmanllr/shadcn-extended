@@ -134,6 +134,9 @@ describe("Navigation family showcase page", () => {
   const EXTENDED_NAVIGATION = [
     "navbar",
     "action-bar",
+    "breadcrumb-overflow-list",
+    "nav-entries",
+    "navigation-menu-overflow-list",
     "nav-list",
     "scroll-progress",
   ] as const
@@ -147,7 +150,7 @@ describe("Navigation family showcase page", () => {
   ] as const
 
   it(
-    "renders all 4 extended demos and 5 live stock navigation primitives with globally unique <nav> labels, bounded Sidebar, and single <header>/<main>",
+    "renders all 7 extended demos and 5 live stock navigation primitives with globally unique <nav> labels, bounded Sidebar, and single <header>/<main>",
     { timeout: 15_000 },
     async () => {
       const standaloneHtml = await renderStreamToString(

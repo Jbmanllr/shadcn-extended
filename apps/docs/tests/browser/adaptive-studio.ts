@@ -1,6 +1,7 @@
 import type { Browser, FrameLocator, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
+import { checkReadingNavbar } from "./studio-reading"
 import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
 import { createMonitoredPage, waitForPreviewReady } from "./e2e-helpers"
 
@@ -90,9 +91,11 @@ async function openStudio(
   search = "",
   width = 1540,
   hasTouch = false,
+  timezoneId?: string,
 ) {
   const session = await createMonitoredPage(browser, {
     hasTouch,
+    timezoneId,
     grantClipboard: browser.browserType().name() === "chromium",
     viewport: { width, height: 844 },
   })
@@ -358,6 +361,179 @@ async function checkForm(
   await opener.click()
   expect(await name.inputValue()).toBe("Private workspace")
   expect(await role.inputValue()).toBe("Designer")
+}
+
+export function checkStudioFormAction(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    await scope.locator("[data-slot=drawer-trigger]").waitFor()
+    const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
+    await opener.press("Enter")
+    const field = scope.getByLabel("Project name", { exact: true })
+    await field.fill("Unsaved work")
+    await field.press("Tab")
+    await scope.getByLabel("Owner role").press("Tab")
+    const close = scope
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+    const save = scope.getByRole("button", {
+      name: "Save changes",
+      exact: true,
+    })
+    const widths = preset === "drawer-sheet-dialog" ? [710, 1120] : [1120]
+    for (const width of widths) {
+      await resize(width)
+      const surface =
+        width === 710
+          ? "sheet"
+          : preset === "drawer-popover"
+            ? "popover"
+            : "dialog"
+      await scope.locator("[data-slot=" + surface + "-content]").waitFor()
+      await expect.poll(() => close.evaluate(isFocused)).toBe(true)
+    }
+    await close.press("Enter")
+    await field.waitFor({ state: "hidden" })
+    await opener.press("Enter")
+    expect(await field.inputValue()).toBe("Unsaved work")
+    expect(await scope.getByText(/^Saved/).count()).toBe(0)
+    await save.focus()
+    await resize(390)
+    await scope.locator("[data-slot=drawer-popup]").waitFor()
+    await expect.poll(() => save.evaluate(isFocused)).toBe(true)
+    await save.press("Enter")
+    await scope.getByText("Saved (1)", { exact: true }).waitFor()
+  })
+}
+
+export function checkStudioAlert(
+  browser: Browser,
+  baseUrl: string,
+  swap: boolean,
+) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "alert-drawer-dialog",
+    async (scope, resize) => {
+      const opener = scope.getByRole("button", { name: /^Delete project/ })
+      const panel = scope.getByRole("alertdialog")
+      const cancel = panel.getByRole("button", { name: "Cancel" })
+      const confirm = panel.getByRole("button", { name: "Delete", exact: true })
+      await resize(390)
+      await scope.locator("[data-slot=drawer-trigger]").waitFor()
+      await opener.press("Enter")
+      await cancel.press("Enter")
+      await panel.waitFor({ state: "hidden" })
+      expect(await scope.getByText(/^Confirmed/).count()).toBe(0)
+      for (const [index, width] of [390, 1120, 390].entries()) {
+        const surface = width === 390 ? "drawer" : "alert-dialog"
+        if (!swap) {
+          await resize(width)
+          await scope.locator(`[data-slot=${surface}-trigger]`).waitFor()
+        }
+        await opener.press("Enter")
+        await expect.poll(() => cancel.evaluate(isFocused)).toBe(true)
+        await cancel.press("Tab")
+        if (swap && index > 0) {
+          await resize(width)
+          await scope.locator(`[data-slot=${surface}-content]`).waitFor()
+        }
+        await expect.poll(() => confirm.evaluate(isFocused)).toBe(true)
+        await confirm.press("Enter")
+        await panel.waitFor({ state: "hidden" })
+        await scope
+          .getByText("Confirmed (" + (index + 1) + ")", { exact: true })
+          .waitFor()
+      }
+    },
+    swap
+      ? undefined
+      : (page) => page.getByRole("switch", { name: /Sync overlay/ }).click(),
+  )
+}
+
+export function checkStudioDrilldown(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "drilldown-drawer-sheet-dialog",
+    async (scope, resize) => {
+      await resize(390)
+      await scope.locator("[data-slot=drawer-trigger]").waitFor()
+      await scope
+        .getByRole("button", { name: /Workspace settings/ })
+        .press("Enter")
+      const notifications = scope.getByRole("button", {
+        name: "Notifications",
+        exact: true,
+      })
+      const quiet = scope.getByRole("button", {
+        name: "Quiet hours",
+        exact: true,
+      })
+      await notifications.press("Enter")
+      await quiet.press("Enter")
+      for (const [width, slot] of [
+        [710, "sheet-content"],
+        [1120, "dialog-content"],
+        [390, "drawer-popup"],
+      ] as const) {
+        await resize(width)
+        await scope.locator("[data-slot=" + slot + "]").waitFor()
+        await expect.poll(() => notifications.evaluate(isFocused)).toBe(true)
+        if (width !== 710) {
+          await notifications.press("Enter")
+          await expect.poll(() => quiet.evaluate(isFocused)).toBe(true)
+          if (width === 1120) await quiet.press("Enter")
+        }
+      }
+    },
+  )
+}
+
+export function checkStudioScroll(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "navbar-scroll-progress",
+    async (scope, resize) => {
+      for (const width of [390, 1120, 390]) {
+        await resize(width)
+        const bars = scope.getByRole("progressbar")
+        const region = scope.getByRole("region", {
+          name:
+            width === 1120
+              ? "Scrollable studio reading preview"
+              : "Scrollable studio navigation preview",
+        })
+        if (width === 390) await checkReadingNavbar(scope)
+        const progress = await region.evaluate((container) => {
+          container.scrollTop = 150
+          return Math.round(
+            (container.scrollTop /
+              (container.scrollHeight - container.clientHeight)) *
+              100,
+          )
+        })
+        expect(progress).toBeGreaterThan(0)
+        if (width === 1120) {
+          expect(progress).toBeLessThan(100)
+          await expect
+            .poll(() =>
+              bars.evaluateAll((els) =>
+                els.map((el) => Number(el.getAttribute("aria-valuenow"))),
+              ),
+            )
+            .toEqual([progress, progress, progress])
+        }
+      }
+    },
+  )
 }
 
 export async function checkStudioForm(browser: Browser, baseUrl: string) {
@@ -1047,6 +1223,21 @@ async function exerciseRange(
   await slot("13:00").click()
   await scope.getByRole("button", { name: "Cancel" }).click()
   expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+
+  await apply.waitFor({ state: "hidden" })
+  await resize(800)
+  await opener.press("Enter")
+  await scope.locator('[data-slot="popover-content"]').waitFor()
+  await slot("11:00").press("Enter")
+  await resize(390)
+  await scope.locator('[data-slot="drawer-popup"]').waitFor()
+  await expect
+    .poll(() => slot("11:00").evaluate((el) => el.matches(":focus")))
+    .toBe(true)
+  await slot("11:00").press("ArrowRight")
+  await expect
+    .poll(() => slot("11:30").evaluate((el) => el.matches(":focus")))
+    .toBe(true)
 }
 
 type ExercisePair = (
@@ -1065,6 +1256,9 @@ async function checkPair(
     browser,
     baseUrl,
     "?preset=" + preset,
+    undefined,
+    false,
+    preset === "date-time-picker" ? "Europe/Paris" : undefined,
   )
   try {
     await configure?.(page)
@@ -1351,6 +1545,44 @@ function isFocused(el: Element) {
   return el.ownerDocument.activeElement === el
 }
 
+export function checkStudioMenuRoundTrip(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const item = (name: string) =>
+      scope.getByRole("menuitem", { name, exact: true })
+    const drawer = scope.getByRole("dialog")
+    for (const [width, command] of [
+      [390, "Export PDF"],
+      [1120, "Export Markdown"],
+    ] as const) {
+      await resize(width)
+      if (preset === "menu-list-context") {
+        await scope
+          .getByText("Right-click or long-press here")
+          .click({ button: "right" })
+      } else await item("File").press("Enter")
+      await item("Share").press("ArrowRight")
+      await item("Export").press("ArrowRight")
+      const leaf = item(command)
+      await leaf.focus()
+      if (width === 390) {
+        await resize(1120)
+        await drawer.waitFor({ state: "hidden" })
+        await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      }
+      await resize(390)
+      await drawer.waitFor()
+      await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      await leaf.press("Enter")
+      await drawer.waitFor({ state: "hidden" })
+      await scope.getByText(new RegExp("^Last: " + command)).waitFor()
+    }
+  })
+}
+
 export function checkStudioMenu(browser: Browser, baseUrl: string) {
   return studioListVersions(
     browser,
@@ -1358,6 +1590,71 @@ export function checkStudioMenu(browser: Browser, baseUrl: string) {
     "menu-list-dropdown",
     exerciseMenu,
   )
+}
+
+export function checkStudioCalendar(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const meeting = preset === "date-time-picker"
+    const name = meeting ? "Schedule event" : "Pick a date"
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.waitFor()
+    if (meeting) await scope.getByText(/10:30/).first().waitFor()
+    await trigger.press("Enter")
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    if (meeting) {
+      await dialog.locator('button[data-slot-value="11:00"]').click()
+    } else {
+      await dialog.getByRole("button", { name: "Go to the Next Month" }).click()
+      const current = dialog.locator('td[data-day="2026-07-14"] button')
+      await current.press("ArrowRight")
+      await expect
+        .poll(() =>
+          dialog.locator('td[data-day="2026-07-15"] button:focus').count(),
+        )
+        .toBe(1)
+      await dialog.locator("button:focus").press("Enter")
+    }
+    await resize(1120)
+    await scope.locator('[data-slot="popover-content"]').waitFor()
+    expect(await scope.getByRole("dialog", { name }).count()).toBe(1)
+    if (meeting) {
+      expect(
+        await dialog
+          .locator('[data-column="hour"] [aria-selected="true"]')
+          .innerText(),
+      ).toBe("11")
+      if (!("setViewportSize" in scope)) {
+        const summary = dialog.getByTestId("adaptive-builder-staged-banner")
+        expect(await summary.innerText()).toContain("11:00")
+        expect(await summary.innerText()).toContain("10:30")
+      }
+    } else {
+      await expect
+        .poll(() =>
+          dialog
+            .locator('td[data-day="2026-07-15"][data-selected] button:focus')
+            .count(),
+        )
+        .toBe(1)
+    }
+    await resize(390)
+    await scope.locator('[data-slot="drawer-popup"]').waitFor()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    if (meeting) {
+      await expect
+        .poll(() => scope.locator("body").innerText())
+        .toContain("11:00")
+      await resize(1120)
+      await expect.poll(() => trigger.innerText()).toContain("11:00")
+    }
+  })
 }
 
 export function checkStudioSlots(
@@ -1382,6 +1679,55 @@ export function checkStudioSlots(
     await dialog.locator('button[data-slot-value="11:00"]').click()
     await dialog.getByRole("button", { name: "Apply" }).click()
     await dialog.waitFor({ state: "hidden" })
+  })
+}
+
+export function checkStudioSearch(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+  query: string,
+  result: RegExp,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.press("Enter")
+    const input = scope.locator('input[role="combobox"]')
+    await input.fill(query)
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3))
+    const option = scope.getByRole("option", { name: result })
+    await option.waitFor()
+    const drawer = scope.locator("[data-slot=drawer-popup]")
+    for (const width of [1120, 390]) {
+      await resize(width)
+      await drawer.waitFor({ state: width === 390 ? "visible" : "detached" })
+      await expect
+        .poll(() =>
+          input.evaluate((el: HTMLInputElement) => [
+            el.value,
+            el.selectionStart,
+            el.selectionEnd,
+            el.ownerDocument.activeElement === el,
+          ]),
+        )
+        .toEqual([query, 1, 3, true])
+      await option.waitFor()
+      expect(await scope.getByRole("option").count()).toBe(1)
+    }
+    if (preset === "faceted-filter-staged") {
+      // The first Escape clears the filter. Dismiss with a fresh query pending.
+      await input.press("Escape")
+      await expect.poll(() => input.inputValue()).toBe("")
+      await input.fill(query)
+      await drawer.getByRole("button", { name: "Cancel" }).click()
+    } else await input.press("Escape")
+    await drawer.waitFor({ state: "detached" })
+    await trigger.press("Enter")
+    await expect.poll(() => input.inputValue()).toBe("")
+    await expect
+      .poll(() => scope.getByRole("option").count())
+      .toBeGreaterThan(1)
   })
 }
 
@@ -1493,4 +1839,160 @@ export function checkStudioFacets(browser: Browser, baseUrl: string) {
       await option.waitFor({ state: "hidden" })
     },
   )
+}
+
+export async function checkStudioOverflow(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  const { session, page, frame, preview, previewRequests } = await openStudio(
+    browser,
+    baseUrl,
+    "?preset=" + preset,
+  )
+  try {
+    const navigation = preset === "navigation-menu-overflow"
+    const name = navigation ? "More links" : "Show project ancestors"
+    const trigger = frame.getByRole("button", { name })
+    const width = page.getByRole("slider", { name: "List width" })
+    const viewport = preview.getByRole("spinbutton")
+    const resize = async (value: number) => {
+      await viewport.fill(String(value))
+      await expect
+        .poll(() =>
+          preview.locator('[data-slot="preview-telemetry"]').innerText(),
+        )
+        .toContain(value + " px")
+    }
+    await resize(800)
+    await trigger.waitFor()
+    const requests = previewRequests.length
+    await width.press("End")
+    await trigger.waitFor({ state: "hidden" })
+    await frame
+      .getByRole("link", { name: navigation ? "Pricing" : "Atlas" })
+      .waitFor()
+    await width.press("Home")
+    await trigger.waitFor()
+    expect(await frame.getByRole("link", { name: "Home" }).count()).toBe(0)
+    await page.getByRole("button", { name: "Reset", exact: true }).click()
+    await frame.getByRole("link", { name: "Home" }).waitFor()
+    await width.press("ArrowRight")
+    const selected = navigation ? 145 : 209
+    await expect.poll(() => width.inputValue()).toBe(String(selected))
+    const select = page
+      .getByRole("region", { name: "Inspector" })
+      .getByRole("combobox", { name: /Overflow Surface/ })
+    await select.click()
+    await page.getByRole("option", { name: "Inherit", exact: false }).click()
+    await expect
+      .poll(() => trigger.getAttribute("aria-haspopup"))
+      .toBe("dialog")
+    await resize(690)
+    await select.click()
+    await page
+      .getByRole("option", { name: "Dropdown Menu", exact: true })
+      .click()
+    await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
+    expect(await select.innerText()).toContain("Dropdown Menu")
+    await page.getByRole("button", { name: "View code" }).click()
+    const command = await page
+      .getByTestId("adaptive-builder-install-cmd")
+      .innerText()
+    await page.getByRole("button", { name: "Copy command" }).click()
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(command)
+    expect(command).toContain(preset + "-list")
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    const copy = await copyExample(page)
+    await copy.addStyleTag({ content: await previewStyles(frame) })
+    await exerciseOverflow(copy, navigation, selected, (value) =>
+      copy.setViewportSize({ width: value, height: 740 }),
+    )
+    await copy.close()
+    await page.bringToFront()
+    await exerciseOverflow(frame, navigation, selected, resize)
+    await resize(390)
+    await select.click()
+    await page
+      .getByRole("option", { name: "Dropdown Menu", exact: true })
+      .click()
+    await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
+    const standalone = await copyExample(page)
+    await standalone.addStyleTag({ content: await previewStyles(frame) })
+    await standalone.setViewportSize({ width: 390, height: 740 })
+    await standalone.getByRole("button", { name }).press("Enter")
+    await standalone
+      .getByRole("menuitem", { name: navigation ? "Products" : "Atlas" })
+      .waitFor()
+    await standalone.close()
+    expect(previewRequests).toHaveLength(requests)
+    session.assertZeroErrors(preset)
+  } finally {
+    await session.close()
+  }
+}
+
+async function exerciseOverflow(
+  scope: FrameLocator | Page,
+  navigation: boolean,
+  selected: number,
+  resize: (width: number) => Promise<void>,
+) {
+  const trigger = scope.getByRole("button", {
+    name: navigation ? "More links" : "Show project ancestors",
+  })
+  const row = scope.getByRole("navigation", {
+    name: navigation ? "Site" : "Project path",
+  })
+  const destination = navigation ? "SDK" : "Atlas"
+  const item = (name: string) =>
+    scope.getByRole("menuitem", { name, exact: true })
+  const focused = async (target: Locator) => {
+    await target.waitFor()
+    await expect.poll(() => target.evaluate(isFocused)).toBe(true)
+  }
+  await resize(690)
+  await trigger.waitFor()
+  await expect.poll(() => row.evaluate((el) => el.clientWidth)).toBe(selected)
+  await trigger.press("Enter")
+  if (navigation) {
+    await focused(item("Products"))
+    await item("Products").press("ArrowRight")
+    await focused(item("Overview"))
+    await item("Overview").press("ArrowDown")
+    expect(await item("SDK").getAttribute("aria-current")).toBe("page")
+  } else {
+    await focused(item("Projects"))
+    await item("Projects").press("ArrowDown")
+    expect(await row.locator('[aria-current="page"]').textContent()).toBe(
+      "Settings",
+    )
+  }
+  await focused(item(destination))
+  await resize(390)
+  const drawer = scope.getByRole("dialog", {
+    name: navigation ? "More destinations" : "Project folders",
+  })
+  const link = drawer.getByRole("link", { name: destination })
+  await focused(link)
+  expect(await link.getAttribute("href")).toBe("#" + destination.toLowerCase())
+  expect(await drawer.getByRole("link").allTextContents()).toEqual(
+    navigation
+      ? ["Overview", "SDK", "API", "Docs", "Pricing"]
+      : ["Projects", "Atlas", "API"],
+  )
+  await resize(690)
+  await focused(item(destination))
+  if (navigation) await item("SDK").press("ArrowLeft")
+  await item(navigation ? "Products" : "Atlas").press("Escape")
+  await focused(trigger)
+  await trigger.press("Enter")
+  const first = item(navigation ? "Products" : "Projects")
+  await focused(first)
+  await first.press("Escape")
+  await focused(trigger)
 }

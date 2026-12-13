@@ -192,7 +192,7 @@ function CheckboxShowcase() {
         <FieldContent>
           <FieldLabel htmlFor={alertsId}>Release notifications</FieldLabel>
           <FieldDescription>
-            Receive a digest whenever stock Base UI primitives sync.
+            Receive a digest when a new release is available.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -204,9 +204,9 @@ function CheckboxShowcase() {
           onCheckedChange={setAutoSync}
         />
         <FieldContent>
-          <FieldLabel htmlFor={syncId}>Sync across visual styles</FieldLabel>
+          <FieldLabel htmlFor={syncId}>Sync across devices</FieldLabel>
           <FieldDescription>
-            Apply token updates across Nova, Vega, Maia, Lyra, and Mira.
+            Keep your notification settings in sync on all your devices.
           </FieldDescription>
         </FieldContent>
       </Field>
@@ -367,6 +367,7 @@ function InputOtpShowcase() {
         <FieldLabel htmlFor={otpId}>Verification code</FieldLabel>
         <InputOTP
           id={otpId}
+          containerClassName="gap-2 [direction:ltr]"
           maxLength={6}
           pattern={REGEXP_ONLY_DIGITS}
           value={code}
@@ -555,7 +556,7 @@ function SwitchShowcase() {
 function TextareaShowcase() {
   const notesId = useId()
   const [notes, setNotes] = useState(
-    "Verified keyboard roving focus and semantic focus rings across all five Base UI styles.",
+    "Verified keyboard navigation and focus rings in light and dark mode.",
   )
 
   return (
@@ -662,7 +663,7 @@ export default function FormsFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={14}
-        description="Official @shadcn Base UI form, input, and action primitives synced across all 5 visual styles."
+        description="Official @shadcn Base UI form, input, and action primitives in Nova."
       >
         <FamilyShowcaseCard slug="button">
           <ButtonShowcase />

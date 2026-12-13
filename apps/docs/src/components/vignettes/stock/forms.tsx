@@ -24,16 +24,16 @@ const STOCK_FORMS_VIGNETTES: Readonly<
 > = {
   button: () => (
     <div className="flex flex-wrap items-center justify-center gap-1.5 px-2">
-      <span className="cn-button cn-button-variant-default inline-flex h-6 items-center px-2.5 text-[9.5px]">
+      <span className="vignette-button bg-primary text-primary-foreground h-6 px-2.5 text-[9.5px]">
         Primary
       </span>
-      <span className="cn-button cn-button-variant-secondary inline-flex h-6 items-center px-2.5 text-[9.5px]">
+      <span className="vignette-button bg-secondary text-secondary-foreground h-6 px-2.5 text-[9.5px]">
         Secondary
       </span>
-      <span className="cn-button cn-button-variant-outline inline-flex h-6 items-center px-2.5 text-[9.5px]">
+      <span className="vignette-button border border-border bg-background h-6 px-2.5 text-[9.5px]">
         Outline
       </span>
-      <span className="cn-button cn-button-variant-destructive inline-flex h-6 items-center px-2.5 text-[9.5px]">
+      <span className="vignette-button bg-destructive/10 text-destructive h-6 px-2.5 text-[9.5px]">
         Delete
       </span>
     </div>
@@ -64,7 +64,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   checkbox: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
       <div className="flex items-center gap-2 text-[9.5px] text-foreground">
         <span className="inline-flex size-3.5 items-center justify-center rounded-xs bg-primary text-[8px] font-bold text-primary-foreground">
           ✓
@@ -85,7 +85,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   field: () => (
-    <div className="cn-card flex w-[86%] flex-col gap-1 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[86%] flex-col gap-1 p-2.5 shadow-xs">
       <span className="text-[9.5px] font-medium text-foreground">
         Workspace URL
       </span>
@@ -125,7 +125,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
       </div>
       <div className="flex h-6 items-center justify-between rounded-md border border-input bg-background px-2 text-[8.5px] text-muted-foreground">
         <span>Ask AI anything…</span>
-        <span className="cn-button cn-button-variant-default inline-flex h-4 items-center px-1.5 text-[8px]">
+        <span className="vignette-button bg-primary text-primary-foreground h-4 px-1.5 text-[8px]">
           Send
         </span>
       </div>
@@ -161,7 +161,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   label: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-1.5 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[84%] flex-col gap-1.5 p-2.5 shadow-xs">
       <div className="flex items-center justify-between text-[9.5px]">
         <span className="font-semibold text-foreground">Display name</span>
         <span className="font-mono text-[8px] text-muted-foreground">
@@ -175,7 +175,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   "radio-group": () => (
-    <div className="cn-card flex w-[82%] flex-col gap-2 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[82%] flex-col gap-2 p-2.5 shadow-xs">
       <div className="flex items-center gap-2 text-[9.5px] font-medium text-foreground">
         <span className="inline-flex size-3.5 items-center justify-center rounded-full border border-primary">
           <span className="size-2 rounded-full bg-primary" />
@@ -194,7 +194,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   slider: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-2.5 p-3 shadow-xs">
+    <div className="vignette-card flex w-[84%] flex-col gap-2.5 p-3 shadow-xs">
       <div className="flex items-center justify-between text-[9px]">
         <span className="font-medium text-foreground">Temperature</span>
         <span className="font-mono text-muted-foreground">0.70</span>
@@ -209,7 +209,7 @@ const STOCK_FORMS_VIGNETTES: Readonly<
   ),
 
   switch: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[84%] flex-col gap-2 p-2.5 shadow-xs">
       <div className="flex items-center justify-between gap-2 text-[9.5px]">
         <span className="font-medium text-foreground">Airplane mode</span>
         <span className="inline-flex h-4 w-7 items-center justify-end rounded-full bg-primary p-0.5">

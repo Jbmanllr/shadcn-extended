@@ -84,6 +84,10 @@ _Avoid_: Action sheet, mobile menu, drawer menu
 A polymorphic navigation structure of sections and links that renders natively inside desktop navigation menus or as stacked accordion, **Drilldown**, or nested **Drawer** layouts inside overlays and sidebars.
 _Avoid_: Mobile nav, drawer navigation, sidebar list
 
+**Navigation Overflow**:
+The trailing links and sections that no longer fit in a navigation bar and remain accessible in their original order through a single trigger. The available width determines which entries move, while the **Breakpoint** can determine which **Surface** opens.
+_Avoid_: Mobile menu, **Breadcrumb Collapse** (for site navigation)
+
 **Action Bar**:
 A floating contextual toolbar anchored to a viewport **Edge Direction** that surfaces bulk actions for an active selection without owning an overlay or menu runtime.
 _Avoid_: Selection bar, bulk toolbar, floating footer

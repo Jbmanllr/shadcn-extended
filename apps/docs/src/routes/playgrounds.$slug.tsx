@@ -10,7 +10,6 @@ import type { Route } from "./+types/playgrounds.$slug"
 import { ComponentPreview } from "../components/component-preview"
 import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
-import { StyleSwitcher } from "../components/style-switcher"
 import { ThemeToggle } from "../components/theme-toggle"
 import { formatRegistryTarget } from "../lib/cli-command"
 import { defaultStudioPreset, isStudioPresetId } from "../lib/studio-presets"
@@ -150,15 +149,7 @@ export default function PlaygroundSlugPage() {
         <NavbarPlayground
           onBackToShowcase={handleBackToPlaygrounds}
           backLabel="Back to Playgrounds"
-          dockToolbarSlot={
-            <div
-              data-testid="navbar-playground-style-controls"
-              className="flex items-center gap-1.5"
-            >
-              <StyleSwitcher />
-              <ThemeToggle />
-            </div>
-          }
+          dockToolbarSlot={<ThemeToggle />}
         />
       </Suspense>
     )

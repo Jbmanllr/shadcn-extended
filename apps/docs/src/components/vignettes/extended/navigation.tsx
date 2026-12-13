@@ -3,6 +3,9 @@ import type { ReactNode } from "react"
 export const NAVIGATION_VIGNETTE_SLUGS = [
   "navbar",
   "action-bar",
+  "breadcrumb-overflow-list",
+  "nav-entries",
+  "navigation-menu-overflow-list",
   "nav-list",
   "scroll-progress",
 ] as const
@@ -33,7 +36,7 @@ const NAVIGATION_VIGNETTES: Readonly<
         <span className="size-4 rounded-full border border-border bg-muted/60" />
       </div>
       <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-popover px-2.5 py-1 text-[8.5px] text-muted-foreground shadow-xs">
-        <span className="size-1.5 rounded-full bg-emerald-500" />
+        <span className="size-1.5 rounded-full bg-primary" />
         <span>Minimized pill · 2D Nav Indicator</span>
       </div>
     </div>
@@ -42,20 +45,70 @@ const NAVIGATION_VIGNETTES: Readonly<
   "action-bar": () => (
     <div className="flex w-[92%] items-center justify-between gap-2 rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-sm">
       <div className="flex items-center gap-1.5">
-        <span className="cn-badge cn-badge-variant-default text-[8.5px]">
+        <span className="vignette-badge bg-primary text-primary-foreground text-[8.5px]">
           3 selected
         </span>
         <span className="h-3.5 w-px bg-border" />
-        <span className="cn-button cn-button-variant-ghost inline-flex h-5 items-center px-1.5 text-[9px]">
-          Archive
+        <span className="vignette-button h-5 px-1.5 text-[9px]">Archive</span>
+        <span className="vignette-button h-5 px-1.5 text-[9px]">•••</span>
+      </div>
+      <span className="vignette-button border border-border bg-background h-5 px-2 text-[9px]">
+        Clear
+      </span>
+    </div>
+  ),
+
+  "breadcrumb-overflow-list": () => (
+    <div className="flex flex-col items-start gap-1 text-[9px] text-muted-foreground">
+      <div className="flex items-center gap-1.5">
+        <span>Home</span> /
+        <span className="rounded-sm bg-accent px-1.5 py-0.5 text-accent-foreground">
+          •••
+        </span>{" "}
+        /<span>API</span> /
+        <span className="font-medium text-foreground">Settings</span>
+      </div>
+      <div className="vignette-popup ms-8 flex flex-col gap-1 px-2 py-1.5 text-foreground shadow-sm">
+        <span>Projects</span>
+        <span>Atlas</span>
+      </div>
+    </div>
+  ),
+
+  "nav-entries": () => (
+    <div className="flex flex-col items-center gap-1 text-[9px] text-foreground">
+      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1 shadow-2xs">
+        <span>Overview</span>
+        <span className="rounded-sm bg-accent px-1.5 py-0.5 font-medium text-accent-foreground">
+          Products ▾
         </span>
-        <span className="cn-button cn-button-variant-ghost inline-flex h-5 items-center px-1.5 text-[9px]">
+        <span>Pricing</span>
+      </div>
+      <div className="vignette-popup flex w-3/4 flex-col gap-1 px-2 py-1.5 shadow-sm">
+        <span>Analytics</span>
+        <span className="border-t border-border pt-1 font-medium text-muted-foreground">
+          Developer tools
+        </span>
+        <span>SDK</span>
+        <span>Command line</span>
+      </div>
+    </div>
+  ),
+
+  "navigation-menu-overflow-list": () => (
+    <div className="flex flex-col items-end gap-1 text-[9px] text-foreground">
+      <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1 shadow-2xs">
+        <span>Home</span>
+        <span>Products</span>
+        <span className="rounded-sm bg-accent px-1.5 font-medium text-accent-foreground">
           •••
         </span>
       </div>
-      <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
-        Clear
-      </span>
+      <div className="vignette-popup flex w-1/2 flex-col gap-1 px-2 py-1.5 shadow-sm">
+        <span>Docs</span>
+        <span>Pricing</span>
+        <span className="font-medium">Support</span>
+      </div>
     </div>
   ),
 
@@ -74,7 +127,7 @@ const NAVIGATION_VIGNETTES: Readonly<
           3 modes
         </span>
       </div>
-      <div className="cn-popover-content flex w-full flex-col gap-1 p-1.5 shadow-sm">
+      <div className="vignette-popup flex w-full flex-col gap-1 p-1.5 shadow-sm">
         <div className="flex items-center justify-between rounded-sm bg-muted/60 px-2 py-1 text-[9px] font-medium text-foreground">
           <span>Analytics</span>
           <span className="size-1.5 rounded-full bg-primary" />
@@ -88,7 +141,7 @@ const NAVIGATION_VIGNETTES: Readonly<
   ),
 
   "scroll-progress": () => (
-    <div className="cn-card flex w-[86%] flex-col gap-2.5 p-2.5 shadow-sm">
+    <div className="vignette-card flex w-[86%] flex-col gap-2.5 p-2.5 shadow-sm">
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between text-[8.5px]">
           <span className="font-medium text-foreground">Reading progress</span>

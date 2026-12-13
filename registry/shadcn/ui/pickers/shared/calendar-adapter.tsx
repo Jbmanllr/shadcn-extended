@@ -272,6 +272,11 @@ const StableCalendarDayButton = memo(function StableCalendarDayButton({
         variant="ghost"
         size="icon"
         data-day={formattedDay}
+        data-adaptive-focus={
+          day.outside
+            ? `day-${day.isoDate}-in-${day.displayMonthId}`
+            : `day-${day.isoDate}`
+        }
         data-selected-single={
           modifiers.selected &&
           !modifiers.range_start &&

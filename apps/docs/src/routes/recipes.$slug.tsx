@@ -15,16 +15,21 @@ import type { Route } from "./+types/recipes.$slug"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo/seo"
-import { recipeHref, recipes, studioLink } from "../lib/catalog/recipes"
+import {
+  recipeSourcePath,
+  recipeHref,
+  recipes,
+  studioLink,
+} from "../lib/catalog/recipes"
 
 export async function loader({ params }: Route.LoaderArgs) {
   const recipe = recipes.find((entry) => entry.slug === params.slug)
   if (!recipe) throw data("Recipe not found", { status: 404 })
-  const files = import.meta.glob<string>("../recipes/examples/*.tsx", {
+  const files = import.meta.glob<string>("../recipes/*/*.tsx", {
     query: "?raw",
     import: "default",
   })
-  const source = await files[`../recipes/examples/${recipe.slug}.tsx`]()
+  const source = await files[`../${recipeSourcePath(recipe)}`]()
   return { recipe, source }
 }
 

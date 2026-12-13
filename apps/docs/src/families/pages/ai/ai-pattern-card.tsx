@@ -81,7 +81,7 @@ export function AiPatternCard({
 
       <div
         className={cn(
-          "docs-preview-surface flex min-w-0 flex-1 flex-col gap-4 bg-background/60 p-4 sm:p-5",
+          "flex min-w-0 flex-1 flex-col gap-4 bg-background/60 p-4 sm:p-5",
           bodyClassName,
         )}
       >

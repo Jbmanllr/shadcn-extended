@@ -14,13 +14,13 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
-  isNavLinkActivation,
   NavLink,
   NavList,
   NavSection,
   useNavListSession,
   type NavListMode,
 } from "@/components/ui/nav-list"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   NavigationMenu,
   NavigationMenuList,

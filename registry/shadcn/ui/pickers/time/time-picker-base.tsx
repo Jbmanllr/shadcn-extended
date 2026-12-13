@@ -120,6 +120,7 @@ import {
   preventPendingInputBlurOnViewMouseDown,
   readCurrentWallTimeParts,
   shouldIgnorePickerKeyEvent,
+  timeViewOptionRef,
   useTimePickerActions,
   useTimePickerCommitted,
   useTimePickerConfig,
@@ -342,6 +343,7 @@ const TimeListOption = memo(function TimeListOption({
 
   return (
     <div
+      ref={timeViewOptionRef}
       id={id}
       role="option"
       data-slot={`${slotPrefix}-list-item`}

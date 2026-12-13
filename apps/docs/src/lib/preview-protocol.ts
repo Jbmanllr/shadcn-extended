@@ -1,9 +1,3 @@
-import {
-  normalizeStyleName,
-  STYLE_NAMES,
-  type StyleName,
-} from "./style-preference"
-
 export const PREVIEW_SYNC_MESSAGE_TYPE = "systheme:preview-sync" as const
 export const PREVIEW_READY_MESSAGE_TYPE = "systheme:preview-ready" as const
 export const PREVIEW_STATE_MESSAGE_TYPE = "systheme:preview-state" as const
@@ -61,7 +55,6 @@ export const PREVIEW_BREAKPOINT_PRESETS: readonly PreviewBreakpointPreset[] = [
 
 export interface PreviewSyncMessage {
   readonly type: typeof PREVIEW_SYNC_MESSAGE_TYPE
-  readonly style?: StyleName | undefined
   readonly theme?: PreviewTheme | undefined
   readonly dir?: PreviewDirection | undefined
   readonly inputCapability?: PreviewInputOverride | undefined
@@ -99,7 +92,6 @@ export function isDeferredReason(
 export type PreviewHostMessage = PreviewReadyMessage | PreviewStateMessage
 
 export interface PreviewQueryParams {
-  readonly style?: StyleName | undefined
   readonly theme?: PreviewTheme | undefined
   readonly dir?: PreviewDirection | undefined
   readonly input?: PreviewInputOverride | undefined
@@ -122,7 +114,6 @@ export interface PreviewScaleMetrics {
 }
 
 export interface PreviewOverrideState {
-  readonly style: StyleName | null
   readonly theme: PreviewTheme | null
   readonly dir: PreviewDirection
   readonly inputCapability: PreviewInputOverride
@@ -130,7 +121,6 @@ export interface PreviewOverrideState {
 }
 
 export const DEFAULT_PREVIEW_OVERRIDES: PreviewOverrideState = {
-  style: null,
   theme: null,
   dir: "ltr",
   inputCapability: "auto",
@@ -141,7 +131,6 @@ export function resetPreviewOverrides(
   prev: PreviewOverrideState,
 ): PreviewOverrideState {
   return {
-    style: null,
     theme: null,
     dir: "ltr",
     inputCapability: "auto",
@@ -149,44 +138,17 @@ export function resetPreviewOverrides(
   }
 }
 
-export function resolveEffectivePreviewState(
+export function buildPreviewSyncMessage(
   overrides: PreviewOverrideState,
-  globalPrefs: {
-    readonly style: StyleName
-    readonly theme: PreviewTheme
-  },
-): {
-  readonly style: StyleName
-  readonly theme: PreviewTheme
-  readonly dir: PreviewDirection
-  readonly inputCapability: PreviewInputOverride
-  readonly resetNonce: number
-} {
+  globalTheme: PreviewTheme,
+) {
   return {
-    style: overrides.style ?? globalPrefs.style,
-    theme: overrides.theme ?? globalPrefs.theme,
+    type: PREVIEW_SYNC_MESSAGE_TYPE,
+    theme: overrides.theme ?? globalTheme,
     dir: overrides.dir,
     inputCapability: overrides.inputCapability,
     resetNonce: overrides.resetNonce,
-  }
-}
-
-export function buildPreviewSyncMessage(
-  overrides: PreviewOverrideState,
-  globalPrefs: {
-    readonly style: StyleName
-    readonly theme: PreviewTheme
-  },
-): PreviewSyncMessage {
-  const effective = resolveEffectivePreviewState(overrides, globalPrefs)
-  return {
-    type: PREVIEW_SYNC_MESSAGE_TYPE,
-    style: effective.style,
-    theme: effective.theme,
-    dir: effective.dir,
-    inputCapability: effective.inputCapability,
-    resetNonce: effective.resetNonce,
-  }
+  } satisfies PreviewSyncMessage
 }
 
 export interface PreviewHostMessageCallbacks {
@@ -240,7 +202,6 @@ export function hasActivePopoverOverrides(
   inputCapabilityControl: "primary" | "override",
 ): boolean {
   return (
-    overrides.style !== null ||
     overrides.theme !== null ||
     overrides.dir !== "ltr" ||
     (inputCapabilityControl === "override" &&
@@ -248,7 +209,6 @@ export function hasActivePopoverOverrides(
   )
 }
 
-const STYLE_SET = new Set<string>(STYLE_NAMES)
 const THEME_SET = new Set<string>(PREVIEW_THEMES)
 const DIR_SET = new Set<string>(PREVIEW_DIRECTIONS)
 const INPUT_OVERRIDE_SET = new Set<string>(PREVIEW_INPUT_OVERRIDES)
@@ -336,14 +296,6 @@ export function parsePreviewSyncMessage(
     return null
   }
 
-  let style: StyleName | undefined
-  if (data.style !== undefined) {
-    if (typeof data.style !== "string" || !STYLE_SET.has(data.style)) {
-      return null
-    }
-    style = data.style as StyleName
-  }
-
   let theme: PreviewTheme | undefined
   if (data.theme !== undefined) {
     if (typeof data.theme !== "string" || !THEME_SET.has(data.theme)) {
@@ -393,7 +345,6 @@ export function parsePreviewSyncMessage(
 
   return {
     type: PREVIEW_SYNC_MESSAGE_TYPE,
-    ...(style !== undefined ? { style } : {}),
     ...(theme !== undefined ? { theme } : {}),
     ...(dir !== undefined ? { dir } : {}),
     ...(inputCapability !== undefined ? { inputCapability } : {}),
@@ -513,9 +464,6 @@ export function buildPreviewUrl(
   params: PreviewQueryParams = {},
 ): string {
   const searchParams = new URLSearchParams()
-  if (params.style !== undefined) {
-    searchParams.set("style", params.style)
-  }
   if (params.theme !== undefined) {
     searchParams.set("theme", params.theme)
   }
@@ -533,13 +481,11 @@ export function buildPreviewUrl(
 
 export function parsePreviewQueryParams(search: string): PreviewQueryParams {
   const params = new URLSearchParams(search)
-  const style = normalizeStyleName(params.get("style")) ?? undefined
   const theme = normalizePreviewTheme(params.get("theme"))
   const dir = normalizePreviewDirection(params.get("dir"))
   const input = normalizePreviewInputOverride(params.get("input"))
 
   return {
-    ...(style !== undefined ? { style } : {}),
     ...(theme !== undefined ? { theme } : {}),
     ...(dir !== undefined ? { dir } : {}),
     ...(input !== undefined ? { input } : {}),

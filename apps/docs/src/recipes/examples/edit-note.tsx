@@ -33,7 +33,8 @@ export function EditNote({
   )
   const panel = (
     <form
-      className="flex min-h-0 flex-col gap-4 overflow-auto p-4"
+      data-adaptive-scroll="note"
+      className="mx-auto flex min-h-0 w-full max-w-sm flex-col gap-4 overflow-auto p-4"
       onSubmit={(event) => {
         event.preventDefault()
         value.commit()
@@ -44,6 +45,7 @@ export function EditNote({
         <FieldLabel htmlFor={id}>Note</FieldLabel>
         <Textarea
           rows={3}
+          className="md:text-base"
           id={id}
           required
           value={value.draft}
@@ -53,13 +55,14 @@ export function EditNote({
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
+          data-adaptive-focus="cancel"
           variant="outline"
           className="min-h-11"
           onClick={() => overlay.close()}
         >
           Cancel
         </Button>
-        <Button type="submit" className="min-h-11">
+        <Button type="submit" data-adaptive-focus="apply" className="min-h-11">
           Apply
         </Button>
       </div>
@@ -80,7 +83,9 @@ export function EditNote({
               render={trigger}
             />
             <DrawerKeyboardShell {...overlay.content} edge="bottom">
-              <DrawerTitle className="px-4 pt-4">Edit note</DrawerTitle>
+              <DrawerTitle className="mx-auto w-full max-w-sm px-4 pt-4">
+                Edit note
+              </DrawerTitle>
               {panel}
             </DrawerKeyboardShell>
           </Drawer>

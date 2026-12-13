@@ -77,7 +77,7 @@ function MiniTimeColumns() {
 const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
   {
     "date-time-picker": () => (
-      <div className="cn-popover-content w-[88%] gap-1.5 p-2 shadow-sm">
+      <div className="vignette-popup flex flex-col w-[88%] gap-1.5 p-2 shadow-sm">
         <div className="flex items-center justify-between text-[8.5px]">
           <span className="font-semibold text-foreground">Dec 14, 2026</span>
           <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-[8px] text-foreground">
@@ -98,11 +98,11 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
         <div className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border bg-background px-2 py-0.5 text-[9px]">
           <span className="font-medium text-foreground">Status</span>
           <span className="h-3 w-px bg-border" />
-          <span className="cn-badge cn-badge-variant-secondary text-[8px]">
+          <span className="vignette-badge bg-secondary text-secondary-foreground text-[8px]">
             2
           </span>
         </div>
-        <div className="cn-popover-content w-full gap-1 p-1.5 shadow-sm">
+        <div className="vignette-popup flex flex-col w-full gap-1 p-1.5 shadow-sm">
           <div className="flex items-center justify-between text-[9px]">
             <span className="flex items-center gap-1.5 text-foreground">
               <span className="inline-flex size-3 items-center justify-center rounded-xs bg-primary text-[7px] text-primary-foreground">
@@ -133,7 +133,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
     ),
 
     "command-panel": () => (
-      <div className="cn-card w-[86%] p-0 shadow-sm">
+      <div className="vignette-card w-[86%] p-0 shadow-sm">
         <div className="flex items-center justify-between border-b border-border px-2.5 py-1.5 text-[9px] text-muted-foreground">
           <span>Type a command…</span>
           <span className="rounded-xs border border-border bg-muted px-1 font-mono text-[8px]">
@@ -158,7 +158,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
     ),
 
     "time-picker": () => (
-      <div className="cn-card w-[82%] p-2 shadow-sm">
+      <div className="vignette-card w-[82%] p-2 shadow-sm">
         <div className="mb-1.5 flex items-center justify-between text-[8.5px]">
           <span className="font-medium text-foreground">Time Slots</span>
           <span className="font-mono text-muted-foreground">09:30</span>
@@ -187,7 +187,7 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
     ),
 
     "time-range-picker": () => (
-      <div className="cn-card flex w-[84%] flex-col gap-1.5 p-2 shadow-sm">
+      <div className="vignette-card flex w-[84%] flex-col gap-1.5 p-2 shadow-sm">
         <div className="grid grid-cols-2 gap-1.5 font-mono text-[8.5px]">
           <div className="rounded-sm border border-input bg-background px-1.5 py-1 text-foreground">
             <span className="text-muted-foreground">From </span>09:00

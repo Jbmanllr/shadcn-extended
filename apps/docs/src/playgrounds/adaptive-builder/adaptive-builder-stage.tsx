@@ -8,6 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { maxListWidth, minListWidth } from "./menus-nav/overflow/policy"
+import { OverflowStage } from "./menus-nav/overflow/stage"
 import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
@@ -42,6 +44,7 @@ import {
 } from "@/components/ui/context-menu"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -261,7 +264,7 @@ function renderOverlayShell(
   }
   const confirmDelete = () => {
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
-    activeOverlay.close()
+    contentCtx.onCloseOverlay()
   }
   const saveProps =
     content.id === "form"
@@ -310,7 +313,12 @@ function renderOverlayShell(
       return (
         <>
           {closeButton}
-          <Button size={size} variant="destructive" onClick={confirmDelete}>
+          <Button
+            data-adaptive-focus="delete"
+            size={size}
+            variant="destructive"
+            onClick={confirmDelete}
+          >
             Delete
           </Button>
         </>
@@ -320,7 +328,7 @@ function renderOverlayShell(
       return (
         <>
           {showFooterClose ? closeButton : null}
-          <Button size={size} {...saveProps}>
+          <Button data-adaptive-focus="save" size={size} {...saveProps}>
             Save changes
           </Button>
         </>
@@ -341,6 +349,16 @@ function renderOverlayShell(
         <div className="flex w-full flex-col items-center gap-3">
           <StudioSelectableRows ctx={contentCtx} />
           {shell}
+        </div>
+      )
+    }
+    if (isConfirm) {
+      return (
+        <div className="flex flex-col items-center gap-2">
+          {shell}
+          {contentCtx.state.confirmedCount > 0 && (
+            <output>Confirmed ({contentCtx.state.confirmedCount})</output>
+          )}
         </div>
       )
     }
@@ -367,7 +385,10 @@ function renderOverlayShell(
       const edge = container.edge ?? "bottom"
       const isKb = container.id === "drawer-keyboard-shell"
       const footerNodes = buildFooter(
-        <DrawerClose render={<Button variant="outline" />}>
+        <DrawerClose
+          data-adaptive-focus={isConfirm ? "cancel" : "close"}
+          render={<Button variant="outline" />}
+        >
           {isConfirm ? "Cancel" : "Close"}
         </DrawerClose>,
       )
@@ -426,7 +447,10 @@ function renderOverlayShell(
     case "sheet": {
       const side = container.edge ?? "right"
       const footerNodes = buildFooter(
-        <SheetClose render={<Button variant="outline" />}>
+        <SheetClose
+          data-adaptive-focus={isConfirm ? "cancel" : "close"}
+          render={<Button variant="outline" />}
+        >
           {isConfirm ? "Cancel" : "Close"}
         </SheetClose>,
       )
@@ -456,9 +480,14 @@ function renderOverlayShell(
     }
 
     case "dialog": {
-      const hasFooter =
-        !hideFooter &&
-        (pair.staged || isConfirm || isFormLike || showFooterClose)
+      const footerNodes = buildFooter(
+        <DialogClose
+          data-adaptive-focus={isConfirm ? "cancel" : "close"}
+          render={<Button variant="outline" />}
+        >
+          {isConfirm ? "Cancel" : "Close"}
+        </DialogClose>,
+      )
       return wrapHost(
         <Dialog {...rootProps}>
           {overrides.hideTrigger ? null : (
@@ -475,24 +504,8 @@ function renderOverlayShell(
               <DialogDescription>{headerCopy.description}</DialogDescription>
             </DialogHeader>
             {body}
-            {hasFooter ? (
-              <DialogFooter
-                showCloseButton={!pair.staged && (isConfirm || showFooterClose)}
-              >
-                {pair.staged ? (
-                  <StagedActionButtons
-                    size="default"
-                    onCancel={cancelStaged}
-                    onApply={applyStaged}
-                  />
-                ) : isConfirm ? (
-                  <Button variant="destructive" onClick={confirmDelete}>
-                    Delete
-                  </Button>
-                ) : isFormLike ? (
-                  <Button {...saveProps}>Save changes</Button>
-                ) : null}
-              </DialogFooter>
+            {footerNodes !== null ? (
+              <DialogFooter>{footerNodes}</DialogFooter>
             ) : null}
           </DialogContent>
         </Dialog>,
@@ -503,8 +516,13 @@ function renderOverlayShell(
       const side = container.edge ?? "bottom"
       const align = container.align ?? "start"
       const footerNodes = buildFooter(
-        syncOverlay ? (
-          <Button size="sm" variant="outline" onClick={activeOverlay.close}>
+        syncOverlay || isConfirm ? (
+          <Button
+            data-adaptive-focus={isConfirm ? "cancel" : "close"}
+            size="sm"
+            variant="outline"
+            onClick={contentCtx.onCloseOverlay}
+          >
             {isConfirm ? "Cancel" : "Close"}
           </Button>
         ) : null,
@@ -528,14 +546,10 @@ function renderOverlayShell(
                   : "w-80"
             }
           >
-            {!isCalendar ? (
-              <PopoverHeader>
-                <PopoverTitle>{headerCopy.title}</PopoverTitle>
-                <PopoverDescription>
-                  {headerCopy.description}
-                </PopoverDescription>
-              </PopoverHeader>
-            ) : null}
+            <PopoverHeader>
+              <PopoverTitle>{headerCopy.title}</PopoverTitle>
+              <PopoverDescription>{headerCopy.description}</PopoverDescription>
+            </PopoverHeader>
             {body}
             {footerNodes !== null ? (
               <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
@@ -1196,7 +1210,16 @@ function renderPersistentTriggerHostStage({
   )
 }
 
-function AdaptiveBuilderInnerStage({
+function AdaptiveBuilderInnerStage(props: AdaptiveBuilderInnerStageProps) {
+  const { config } = props
+  return config.overflowWidth !== undefined ? (
+    <OverflowStage config={config} />
+  ) : (
+    <CompositionStage {...props} />
+  )
+}
+
+function CompositionStage({
   config,
   activeBreakpoint,
   onSwitchBreakpoint,
@@ -1206,7 +1229,19 @@ function AdaptiveBuilderInnerStage({
   const resolved = useMemo(() => resolveBuilderCascade(config), [config])
   const activePair = resolved[liveBreakpoint].effectivePair
   const nextMode = activePair?.staged ? "staged" : "immediate"
-  const overlay = useAdaptiveOverlay({ commitMode: nextMode })
+  const [commandQuery, setCommandQuery] = useState("")
+  const [facetQuery, setFacetQuery] = useState("")
+  const [frameworkQuery, setFrameworkQuery] = useState<string | null>(null)
+  const overlay = useAdaptiveOverlay({
+    commitMode: nextMode,
+    onOpenChangeComplete(open) {
+      if (!open) {
+        setCommandQuery("")
+        setFacetQuery("")
+        setFrameworkQuery(null)
+      }
+    },
+  })
   const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
   const section = useAdaptiveSelection<string>("overview")
   const staged = useStudioStagedPickers()
@@ -1275,6 +1310,12 @@ function AdaptiveBuilderInnerStage({
   }
 
   const contentCtx: StudioContentContext = {
+    commandQuery,
+    setCommandQuery,
+    facetQuery,
+    setFacetQuery,
+    frameworkQuery,
+    setFrameworkQuery,
     projectFormId: useId(),
     syncOverlay,
     overlayOpen: syncOverlay ? overlay.open : localPicker.open,
@@ -1468,8 +1509,33 @@ function isAdaptiveBuilderConfig(
     !isId(tiers.base.content, BUILDER_CONTENT_BY_ID)
   )
     return false
+  const width = value.overflowWidth
+  if (width !== undefined) {
+    const { content, container } = tiers.base
+    if (
+      !isObj(content) ||
+      (content.id !== "nav-list" && content.id !== "breadcrumb") ||
+      typeof width !== "number" ||
+      !Number.isInteger(width) ||
+      width < minListWidth(content.id) ||
+      width > maxListWidth ||
+      !isObj(container) ||
+      (container.id !== "drawer" && container.id !== "dropdown-menu")
+    )
+      return false
+  }
   return BUILDER_OVERRIDE_BREAKPOINTS.every((bp) => {
     const slot = tiers[bp]
+    if (width !== undefined) {
+      return (
+        isObj(slot) &&
+        slot.content == null &&
+        (slot.container == null ||
+          (isObj(slot.container) &&
+            (slot.container.id === "drawer" ||
+              slot.container.id === "dropdown-menu")))
+      )
+    }
     return (
       isObj(slot) &&
       (slot.container == null ||

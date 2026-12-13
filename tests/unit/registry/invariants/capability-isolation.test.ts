@@ -114,6 +114,132 @@ describe(
       ).toEqual([])
     })
 
+    it("keeps the shared overflow interaction independent of both lists and mobile presentations", () => {
+      const graph = resolveTransitiveRegistryGraph(
+        "overflow-list",
+        getAssembledRegistryMap(),
+        ROOT_DIR,
+      )
+      expect(graph.found).toBe(true)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "bar-retraction-lock-context",
+        "button",
+        "dom-utils",
+        "dropdown-menu",
+        "overflow-measurement",
+        "runtime-primitives",
+      ])
+      for (const dependency of [
+        "breadcrumb",
+        "navigation-menu",
+        "nav-entries",
+        "drawer",
+        "drilldown",
+        "adaptive",
+        "use-adaptive-overlay",
+        "nav-list",
+      ]) {
+        const errors = validateCapabilityIsolation([
+          {
+            name: "overflow-list",
+            type: "registry:ui",
+            files: [],
+            registryDependencies: [dependency],
+          },
+        ])
+        expect(
+          errors.some(
+            (error) =>
+              error.includes("overflow-list") && error.includes(dependency),
+          ),
+        ).toBe(true)
+      }
+    })
+
+    it("keeps the standalone navigation entries independent of mobile presentations", () => {
+      const items = getAssembledRegistryMap()
+      const graph = resolveTransitiveRegistryGraph(
+        "nav-entries",
+        items,
+        ROOT_DIR,
+      )
+      expect(graph.found).toBe(true)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "dom-utils",
+        "navigation-menu",
+      ])
+      for (const dependency of [
+        "drawer",
+        "accordion",
+        "drilldown",
+        "adaptive",
+        "use-adaptive-overlay",
+        "nav-list",
+      ]) {
+        const errors = validateCapabilityIsolation([
+          {
+            name: "nav-entries",
+            type: "registry:ui",
+            files: [],
+            registryDependencies: [dependency],
+          },
+        ])
+        expect(
+          errors.some(
+            (error) =>
+              error.includes("nav-entries") && error.includes(dependency),
+          ),
+        ).toBe(true)
+      }
+    })
+
+    it("keeps the navigation overflow independent of breadcrumb and mobile presentations", () => {
+      const items = getAssembledRegistryMap()
+      const graph = resolveTransitiveRegistryGraph(
+        "navigation-menu-overflow-list",
+        items,
+        ROOT_DIR,
+      )
+      expect(graph.found).toBe(true)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "bar-retraction-lock-context",
+        "button",
+        "dom-utils",
+        "dropdown-menu",
+        "nav-entries",
+        "navigation-menu",
+        "overflow-list",
+        "overflow-measurement",
+        "react-utils",
+        "runtime-primitives",
+      ])
+      for (const dependency of [
+        "breadcrumb",
+        "drawer",
+        "accordion",
+        "drilldown",
+        "adaptive",
+        "use-adaptive-overlay",
+        "nav-list",
+      ]) {
+        const errors = validateCapabilityIsolation([
+          {
+            name: "navigation-menu-overflow-list",
+            type: "registry:ui",
+            files: [],
+            registryDependencies: [dependency],
+          },
+        ])
+        expect(
+          errors.some(
+            (error) =>
+              error.includes("navigation-menu-overflow-list") &&
+              error.includes(dependency),
+          ),
+        ).toBe(true)
+      }
+    })
+
     it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and Tier 1 nav-list", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(itemsByName.size).toBe(assembleRegistryObject().items.length)
@@ -168,6 +294,7 @@ describe(
         "button",
         "drawer",
         "drilldown",
+        "nav-entries",
         "navigation-menu",
         "react-utils",
         "use-drilldown",
@@ -1167,3 +1294,48 @@ describe(
     })
   },
 )
+
+it("isolates Breadcrumb Overflow List from navigation and adaptive presentations", () => {
+  const name = "breadcrumb-overflow-list"
+  const graph = resolveTransitiveRegistryGraph(
+    name,
+    getAssembledRegistryMap(),
+    ROOT_DIR,
+  )
+  expect(graph.found).toBe(true)
+  expect([...graph.registryDependencies].sort()).toEqual([
+    "bar-retraction-lock-context",
+    "breadcrumb",
+    "button",
+    "dom-utils",
+    "dropdown-menu",
+    "overflow-list",
+    "overflow-measurement",
+    "react-utils",
+    "runtime-primitives",
+  ])
+  for (const dependency of [
+    "navigation-menu",
+    "nav-entries",
+    "nav-list",
+    "drawer",
+    "drilldown",
+    "adaptive",
+    "use-adaptive-overlay",
+    "use-breadcrumb-collapse",
+  ]) {
+    const errors = validateCapabilityIsolation([
+      {
+        name,
+        type: "registry:ui",
+        files: [],
+        registryDependencies: [dependency],
+      },
+    ])
+    expect(
+      errors.some(
+        (error) => error.includes(name) && error.includes(dependency),
+      ),
+    ).toBe(true)
+  }
+})

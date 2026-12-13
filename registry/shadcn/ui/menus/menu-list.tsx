@@ -78,6 +78,7 @@ interface MenuOverlay {
 
 type AcceptBack = (details: DrilldownOverlayChangeEventDetails) => boolean
 interface MenuSession {
+  readonly nativeRoot: { readonly current: HTMLDivElement | null }
   readonly registerBack: (handler: AcceptBack) => () => void
   readonly overlay: MenuOverlay
   readonly drilldown: UseDrilldownResult<string>
@@ -112,8 +113,11 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
     overlay.root,
     acceptBack,
   )
+  const nativeRoot = useRef<HTMLDivElement>(null)
   const tree = (
-    <MenuSessionContext value={{ overlay, drilldown, registerBack }}>
+    <MenuSessionContext
+      value={{ overlay, drilldown, registerBack, nativeRoot }}
+    >
       {items}
     </MenuSessionContext>
   )
@@ -124,7 +128,9 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
       subMode === "nested-drawer" && drilldown.canGoBack
         ? { ...parent, initialFocus: false as const }
         : { ...overlay.content, initialFocus: true as const },
-    nativeContent: drilldown.canGoBack ? parent : overlay.content,
+    nativeContent: drilldown.canGoBack
+      ? { ...overlay.content, ref: nativeRoot }
+      : overlay.content,
     nativeItems: tree,
     list: useSessionProps({
       subMode,
@@ -1055,6 +1061,14 @@ export function MenuSub({
   const open =
     openProp ?? (path ? session?.overlay.open && expanded : undefined)
   const change: MenuSubProps["onOpenChange"] = (next, details) => {
+    // Base UI relays a persistent parent's last open reason as it closes.
+    // That popup is withdrawing while its session continues in the Drawer.
+    if (
+      !next &&
+      session?.overlay.open &&
+      session.nativeRoot.current?.hasAttribute("data-closed")
+    )
+      return
     onOpenChange?.(next, details)
     if (!path || details.isCanceled || openProp !== undefined) return
     if (next && !expanded) path.push(subId)
@@ -1368,6 +1382,11 @@ export function MenuSubContent({
         className={className}
         {...props}
         {...content}
+        finalFocus={
+          session?.overlay.swapPhase === "withdrawing"
+            ? false
+            : props.finalFocus
+        }
         ref={mergedRef}
       >
         {children}

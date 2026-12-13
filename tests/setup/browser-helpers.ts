@@ -283,6 +283,37 @@ export async function dispatchTouchTap(
   }
 }
 
+/** CDP tap on Chromium, synthetic touch and compatibility events on WebKit. */
+export async function tapOverflowTrigger(button: Element) {
+  if (supportsCdp()) {
+    try {
+      await dispatchTouchTap(button, { settleFrames: 3 })
+    } finally {
+      await resetEmulation()
+    }
+  } else {
+    for (const type of ["pointerdown", "pointerup"]) {
+      button.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          isPrimary: true,
+          pointerType: "touch",
+          pointerId: 1,
+          buttons: type === "pointerdown" ? 1 : 0,
+        }),
+      )
+    }
+    // A real tap also emits compatibility mouse events. Stock Menu opens
+    // on mousedown and ignores the click after a touch pointerdown.
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      button.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }),
+      )
+    }
+  }
+}
+
 export interface DispatchTouchDragFromPointOptions {
   /** Number of intermediate `touchMove` steps. Defaults to `8`. */
   readonly steps?: number

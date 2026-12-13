@@ -97,7 +97,7 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     ])
   })
 
-  it("filters all 78 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
+  it("filters all 81 unified components and all 9 individual families with accurate hrefs and zero stale 30 copy", () => {
     const hybridMatches = filterCatalogQuickMatches("hybrid")
     expect(hybridMatches.map((entry) => entry.name).sort()).toEqual([
       "by-input",
@@ -137,10 +137,10 @@ describe("site-search static ZBSearch helpers & SSR seams", () => {
     const componentsDest = DEFAULT_SEARCH_DESTINATIONS.find(
       (d) => d.url === "/components",
     )
-    expect(componentsDest?.subtitle).toContain("78")
+    expect(componentsDest?.subtitle).toContain("81")
     expect(componentsDest?.subtitle).toContain("9")
     expect(componentsDest?.subtitle).not.toMatch(/^30\b/)
-    expect(SITE_SEARCH_DESCRIPTION).toContain("78")
+    expect(SITE_SEARCH_DESCRIPTION).toContain("81")
     expect(SITE_SEARCH_DESCRIPTION).toContain("9")
     expect(SITE_SEARCH_DESCRIPTION).not.toContain("all 30")
 
@@ -274,12 +274,12 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html).toContain('data-fill="glass"')
     expect(html).toContain('data-slot="navbar-nav"')
     expect(html).toContain('data-slot="site-search-trigger"')
-    expect(html).toContain('aria-label="Design style"')
+    expect(html).not.toContain('aria-label="Design style"')
     expect(html).toContain('aria-label="Theme"')
     expect(html).toContain('aria-label="Open navigation menu"')
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/components"')
-    expect(html).toContain(">78<")
+    expect(html).toContain(">81<")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain('href="/playgrounds"')
@@ -293,7 +293,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(navMatches).toHaveLength(1)
   })
 
-  it("wraps /components in ShowcaseShell with single banner/main landmarks, 78 default cards, source & 9-family filters, and /families link", () => {
+  it("wraps /components in ShowcaseShell with single banner/main landmarks, 81 default cards, source & 9-family filters, and /families link", () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -308,7 +308,7 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
     expect(html.match(/<main\b/g) ?? []).toHaveLength(1)
     expect(html).toContain("<h1")
     expect(html).toContain("<h2")
-    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(78)
+    expect(html.match(/data-component-card="/g) ?? []).toHaveLength(81)
     expect(html).toContain('data-component-card="alert-drawer"')
     expect(html).toContain('data-component-card="code-block"')
     expect(html).toContain('href="/families"')
@@ -335,18 +335,15 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(reactRouterConfig.prerender).toContain("/preview/landing-hero")
   })
 
-  it("renders LandingHeroDemo with 3-way Adaptive overlay, ByInput Input Capability, telemetry, and 5 styles", () => {
+  it("renders LandingHeroDemo with 3-way Adaptive overlay, ByInput Input Capability, and telemetry without a style selector", () => {
     const html = renderToStaticMarkup(createElement(LandingHeroDemo))
     expect(html).toContain("Adaptive Overlay")
     expect(html).toContain("ByInput")
     expect(html).toContain("Fine Pointer")
     expect(html).toContain("Coarse Touch")
     expect(html).toContain("Resolution Cascade")
-    expect(html).toContain("Nova")
-    expect(html).toContain("Vega")
-    expect(html).toContain("Maia")
-    expect(html).toContain("Lyra")
-    expect(html).toContain("Mira")
+    expect(html).not.toContain("Simulator Base UI style")
+    expect(html).toContain('aria-label="Input Capability"')
     expect(html).toContain("data-surface=")
     expect(html).toContain(
       'aria-label="Hover info: Resolution Cascade details"',
@@ -381,14 +378,17 @@ describe("landing-hero preview registration & flagship Landing (/) showcase", ()
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain("<h1")
     expect(html).toContain('href="/components"')
-    expect(html).toContain("Explore 78 Components")
+    expect(html).toContain("Explore 81 Components")
     expect(html).toContain('href="/families"')
     expect(html).toContain('href="/docs"')
     expect(html).toContain("shadcn@latest add")
     expect(html).toContain('data-demo="landing-hero"')
     expect(html.match(/data-component-card=/g) ?? []).toHaveLength(6)
-    expect(html).toContain("Resolution Cascade")
-    expect(html).toContain("5 Base UI Styles Live")
-    expect(html).toContain("Agent &amp; LLM Ready")
+    expect(html).toContain('aria-label="Package manager"')
+    expect(html).not.toContain('aria-label="Design style"')
+    const pillars = html
+      .split('aria-label="Architecture pillars"')[1]
+      ?.split("</section>")[0]
+    expect(pillars?.match(/<article\b/g)).toHaveLength(3)
   })
 })

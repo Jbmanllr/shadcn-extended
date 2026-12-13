@@ -1,5 +1,7 @@
 import type { ResolvedBuilderTier } from "./adaptive-builder-catalog"
 
+export const STUDIO_TIME_ZONE = "America/New_York"
+
 export type TemporalContentId =
   "time-picker" | "time-range-picker" | "date-time-picker"
 
@@ -77,16 +79,16 @@ export const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
     },
     "date-time-picker": {
       prefix: "DateTimePicker",
-      popupParts: ". Calendar Content Footer Now TimeColumns Trigger Value",
+      popupParts:
+        ". Calendar Content Footer Header Now TimeColumns Title Trigger Value",
       panelParts: ". Calendar Footer Now Panel TimeSlots",
-      popupExtra:
-        ' timeZone="America/New_York" locale="en-US" hourCycle={12} minuteStep={15}',
-      panelExtra:
-        ' timeZone="America/New_York" locale="en-US" hourCycle={24} minTime="09:00" maxTime="12:30" minuteStep={30}',
+      popupExtra: ` timeZone="${STUDIO_TIME_ZONE}" locale="en-US" hourCycle={12} minuteStep={15}`,
+      panelExtra: ` timeZone="${STUDIO_TIME_ZONE}" locale="en-US" hourCycle={24} minTime="09:00" maxTime="12:30" minuteStep={30}`,
       triggerW: "w-60",
       placeholder: "Pick date & time",
       title: "Schedule event",
       popupBody: [
+        "    <DateTimePickerHeader><DateTimePickerTitle>Schedule event</DateTimePickerTitle></DateTimePickerHeader>",
         '    <div className="flex flex-col sm:flex-row">',
         "      <DateTimePickerCalendar />",
         "      <DateTimePickerTimeColumns />",

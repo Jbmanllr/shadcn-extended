@@ -46,5 +46,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "registry", "tests", "vitest.config.ts"]
+  "include": ["src", "registry", "tests", "scripts/quality", "vitest.config.ts"]
 }

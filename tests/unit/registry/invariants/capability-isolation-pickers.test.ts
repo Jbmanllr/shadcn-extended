@@ -86,12 +86,13 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation across all 15 public UI components and zero-Drilldown on action-bar with negative controls", () => {
+    it("enforces zero-Sheet isolation across all 18 public UI components and zero-Drilldown on action-bar with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const allPublicUiComponents = [
         "action-bar",
         "adaptive",
         "alert-drawer",
+        "breadcrumb-overflow-list",
         "by-input",
         "command-panel",
         "date-time-picker",
@@ -99,13 +100,15 @@ describe(
         "drilldown",
         "faceted-filter",
         "menu-list",
+        "nav-entries",
         "nav-list",
         "navbar",
+        "navigation-menu-overflow-list",
         "scroll-progress",
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(15)
+      expect(allPublicUiComponents).toHaveLength(18)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
@@ -132,7 +135,7 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet on ANY of the 15 public UI components
+      // Negative controls: leaking sheet on ANY of the 18 public UI components
       // or drilldown/use-drilldown on ActionBar must fail loudly.
       const poisonedSheetLeak = allPublicUiComponents.map((name) => ({
         name,
@@ -506,12 +509,13 @@ describe(
       }
     })
 
-    it("registers the exact 9 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
+    it("registers the exact 10 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(Array.from(INTERNAL_UI_ITEMS).sort()).toEqual([
         "calendar-adapter",
         "date-time-picker-base",
         "nav-indicator-classes",
+        "overflow-list",
         "picker-form-field",
         "picker-shell",
         "picker-tabs",

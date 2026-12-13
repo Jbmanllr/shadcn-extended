@@ -171,7 +171,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
       })
       try {
         const { page } = session
-        await page.goto(getE2eBaseUrl() + "/components?style=lyra", {
+        await page.goto(getE2eBaseUrl() + "/components", {
           waitUntil: "networkidle",
         })
         const search = page.getByRole("searchbox", {
@@ -334,7 +334,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
       })
       try {
         const { page } = session
-        await page.goto(getE2eBaseUrl() + "/recipes/edit-profile?style=vega", {
+        await page.goto(getE2eBaseUrl() + "/recipes/edit-profile", {
           waitUntil: "networkidle",
         })
         const frame = page.frameLocator("iframe")

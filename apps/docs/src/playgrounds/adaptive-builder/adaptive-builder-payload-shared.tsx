@@ -1,8 +1,8 @@
 "use client"
 
-import { Fragment, useRef, useState, type ReactNode } from "react"
+import { Fragment, useRef, type ReactNode } from "react"
 import { cn } from "cn"
-import { LayersIcon } from "lucide-react"
+import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -20,21 +20,12 @@ import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MenuList, MenuItem } from "@/components/ui/menu-list"
-import { documentItems } from "./adaptive-builder-menu-items"
-import { navigationItems } from "./adaptive-builder-nav-items"
 import {
-  Navbar,
-  NavbarBrand,
-  NavbarContent,
-  NavbarInset,
-  NavbarItem,
-  NavbarLabel,
-  NavbarLayout,
-  NavbarLink,
-  NavbarList,
-  NavbarNav,
-  NavbarProvider,
-} from "@/components/ui/navbar"
+  PREVIEW_CHAPTERS,
+  PreviewChapterCards,
+} from "./menus-nav/reading-chapters"
+import { documentItems } from "./menus-nav/adaptive-builder-menu-items"
+import { navigationItems } from "./menus-nav/adaptive-builder-nav-items"
 import {
   ScrollProgress,
   ScrollProgressBar,
@@ -114,7 +105,6 @@ export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
   },
 ] as const
 
-export const STUDIO_TIME_ZONE = "America/New_York"
 export const INITIAL_STUDIO_DATE = new Date("2026-06-15T12:00:00.000Z")
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
   from: new Date("2026-06-15T12:00:00.000Z"),
@@ -152,6 +142,7 @@ export interface StudioStagedControllers {
 }
 
 export interface StudioDomainState {
+  readonly calendarMonth: Date
   readonly projectName: string
   readonly projectRole: string
   readonly savedCount: number
@@ -173,6 +164,7 @@ export interface StudioDomainState {
 
 export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
   ...INITIAL_PROJECT,
+  calendarMonth: INITIAL_STUDIO_DATE,
   savedCount: 0,
   confirmedCount: 0,
   pushEnabled: true,
@@ -195,6 +187,12 @@ export type StudioDomainPatch =
   | ((prev: StudioDomainState) => Partial<StudioDomainState>)
 
 export interface StudioContentContext {
+  readonly commandQuery: string
+  readonly setCommandQuery: (query: string) => void
+  readonly facetQuery: string
+  readonly setFacetQuery: (query: string) => void
+  readonly frameworkQuery: string | null
+  readonly setFrameworkQuery: (query: string) => void
   readonly projectFormId: string
   readonly syncOverlay: boolean
   readonly overlayOpen: boolean
@@ -216,6 +214,7 @@ const MONTH_DAY_FMT = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
 })
 const DATE_TIME_SHORT_FMT = new Intl.DateTimeFormat("en-US", {
+  timeZone: STUDIO_TIME_ZONE,
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -293,11 +292,14 @@ const CONTENT_TITLES: Readonly<
   "faceted-filter": ["Filter status", "Filter by status"],
   combobox: ["Choose framework", "Target framework"],
   select: ["Choose framework", "Target framework"],
-  calendar: ["Pick date", "Select launch date"],
-  "calendar-range": ["Pick date range", "Select sprint window"],
+  calendar: ["Pick date", "Pick a date"],
+  "calendar-range": ["Pick date range", "Pick date range"],
   "time-picker": ["Pick time", "Meeting time"],
   "time-range-picker": ["Pick time range", "Book focus block"],
-  "date-time-picker": ["Pick date & time", "Schedule kickoff"],
+  "date-time-picker": [
+    "Pick date & time",
+    TEMPORAL_SPECS["date-time-picker"].title,
+  ],
   "menu-list": ["Document actions", "Document actions"],
   "nav-list": ["Navigation menu", "Workspace navigation"],
   breadcrumb: ["Show collapsed breadcrumbs", "Navigate to"],
@@ -633,130 +635,6 @@ export function StudioBreadcrumbTrailHost({
             ? `${collapsed.length} segment${collapsed.length === 1 ? "" : "s"} collapsed in …`
             : `All ${STUDIO_BREADCRUMB_ITEMS.length} segments visible — resize or lower Max items to collapse into …`}
         </span>
-      </div>
-    </div>
-  )
-}
-
-const PREVIEW_CHAPTERS = [
-  {
-    id: "overview",
-    title: "1. Responsive Adaptation",
-    body: "Scroll this preview container to test sticky, floating pill, or hide-on-scroll Navbar and ScrollProgress tracking.",
-  },
-  {
-    id: "overlays",
-    title: "2. Unified Overlay Runtime",
-    body: "Drawer, Sheet, Dialog, Popover, and HoverCard share open state and focus restoration via useAdaptiveOverlay().",
-  },
-  {
-    id: "pickers",
-    title: "3. Staged Draft Commits",
-    body: "Use useStagedValue() to buffer mobile edits with Apply/Cancel and discard drafts on dismiss.",
-  },
-  {
-    id: "menus",
-    title: "4. Polymorphic Menus & Nav",
-    body: "One MenuItem or NavSection subtree renders inside Drawer lists on phones and native menus on desktop.",
-  },
-] as const
-
-function PreviewChapterCards({ muted = false }: { readonly muted?: boolean }) {
-  return (
-    <div className={cn("flex flex-col gap-3 p-4", muted ? "pb-28" : "pb-40")}>
-      {PREVIEW_CHAPTERS.map((ch) => (
-        <div
-          key={ch.id}
-          className={cn(
-            "rounded-lg border p-3",
-            muted
-              ? "border-border/70 bg-muted/30"
-              : "border-border bg-background",
-          )}
-        >
-          <p className="text-xs font-semibold text-foreground">{ch.title}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{ch.body}</p>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-export function NavbarMiniPreview() {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const [mode, setMode] = useState<"sticky" | "floating" | "hide-on-scroll">(
-    "hide-on-scroll",
-  )
-  const [activeChapter, setActiveChapter] = useState("overview")
-
-  return (
-    <div className="flex w-full max-w-xl flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
-          Scroll inside preview ({mode})
-        </span>
-        <div
-          role="group"
-          aria-label="Navbar preview mode"
-          className="flex items-center gap-1"
-        >
-          {(["sticky", "floating", "hide-on-scroll"] as const).map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="xs"
-              variant={mode === item ? "default" : "outline"}
-              onClick={() => setMode(item)}
-            >
-              {item}
-            </Button>
-          ))}
-        </div>
-      </div>
-      <div
-        ref={scrollRef}
-        className="relative h-56 w-full overflow-y-auto rounded-xl border border-border bg-card"
-      >
-        <NavbarProvider
-          container={scrollRef}
-          edge="top"
-          behavior={mode === "hide-on-scroll" ? "retractable" : "pinned"}
-          chrome={mode === "floating" ? "pill" : "full"}
-          preset="glass"
-          landmark="none"
-        >
-          <NavbarLayout>
-            <Navbar aria-label="Adaptive studio preview navbar">
-              <NavbarContent>
-                <NavbarBrand>
-                  <LayersIcon aria-hidden="true" className="size-4" />
-                  <NavbarLabel>Systheme</NavbarLabel>
-                </NavbarBrand>
-                <NavbarNav aria-label="Studio navbar sections">
-                  <NavbarList>
-                    {PREVIEW_CHAPTERS.slice(0, 3).map((ch) => (
-                      <NavbarItem key={ch.id}>
-                        <NavbarLink
-                          active={activeChapter === ch.id}
-                          href={`#studio-${ch.id}`}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            setActiveChapter(ch.id)
-                          }}
-                        >
-                          <NavbarLabel>{ch.id}</NavbarLabel>
-                        </NavbarLink>
-                      </NavbarItem>
-                    ))}
-                  </NavbarList>
-                </NavbarNav>
-              </NavbarContent>
-            </Navbar>
-            <NavbarInset>
-              <PreviewChapterCards />
-            </NavbarInset>
-          </NavbarLayout>
-        </NavbarProvider>
       </div>
     </div>
   )

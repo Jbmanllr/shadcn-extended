@@ -54,7 +54,10 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
+  "nav-entries",
+  "navigation-menu-overflow-list",
   "nav-list",
+  "breadcrumb-overflow-list",
   "faceted-filter",
   "navbar",
   "scroll-progress",
@@ -416,6 +419,68 @@ export function buildMenuListSmokeSource(componentsJson) {
     "}",
     "",
   ].join("\n")
+}
+
+function buildBreadcrumbOverflowSmokeSource({ aliases }) {
+  return `import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "${aliases.ui}/breadcrumb"
+import { BreadcrumbOverflowList } from "${aliases.ui}/breadcrumb-overflow-list"
+
+export function BreadcrumbOverflowSmoke() {
+  return (
+    <Breadcrumb aria-label="Project path">
+      <BreadcrumbOverflowList separator="/" triggerLabel="Parents">
+        <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
+        <BreadcrumbItem><BreadcrumbLink render={<a href="/api"/>}>API</BreadcrumbLink></BreadcrumbItem>
+        <BreadcrumbItem><BreadcrumbPage>Settings</BreadcrumbPage></BreadcrumbItem>
+      </BreadcrumbOverflowList>
+    </Breadcrumb>
+  )
+}
+`
+}
+
+const NESTED_NAV_SECTION = `<NavSection value="products" title="Products">
+          <NavSection value="tools" title="Tools">
+            <NavLink render={<a href="/sdk" />}>SDK</NavLink>
+          </NavSection>
+        </NavSection>`
+
+function buildNavEntriesSmokeSource({ aliases }) {
+  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
+import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
+import { isNavLinkActivation } from "${aliases.lib}/dom-utils"
+
+export function NavEntriesSmoke() {
+  return (
+    <NavigationMenu aria-label="Resources">
+      <NavigationMenuList>
+        <NavLink href="/docs" active onClick={isNavLinkActivation}>Docs</NavLink>
+        ${NESTED_NAV_SECTION}
+      </NavigationMenuList>
+    </NavigationMenu>
+  )
+}
+`
+}
+
+function buildNavigationOverflowSmokeSource({ aliases }) {
+  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
+import { NavigationMenu } from "${aliases.ui}/navigation-menu"
+import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/navigation-menu-overflow-list"
+
+export function Resources() {
+  const navigation = useNavigationMenuOverflow()
+  return (
+    <NavigationMenu {...navigation.root} className="min-w-0 max-w-none">
+      <NavigationMenuOverflowList {...navigation.list} triggerLabel="More links" triggerWidth={40}>
+        <NavLink href="/home" active>Home</NavLink>
+        ${NESTED_NAV_SECTION}
+        <NavLink render={<a href="/docs" />}>Docs</NavLink>
+      </NavigationMenuOverflowList>
+    </NavigationMenu>
+  )
+}
+`
 }
 
 export function buildNavListSmokeSource(componentsJson) {
@@ -1105,28 +1170,31 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (hasTargetOverlay("nav-list")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["nav-list"],
-        itemsByName,
-      )
+    for (const [itemName, smokeSourceFactory] of [
+      ["nav-entries", buildNavEntriesSmokeSource],
+      ["navigation-menu-overflow-list", buildNavigationOverflowSmokeSource],
+      ["nav-list", buildNavListSmokeSource],
+      ["breadcrumb-overflow-list", buildBreadcrumbOverflowSmokeSource],
+    ]) {
+      if (!hasTargetOverlay(itemName)) continue
+      const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
       const forbiddenBasenames = deriveForbiddenBasenames(
-        ["nav-list"],
+        [itemName],
         itemsByName,
       )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `nav-list-${aliasMode}`,
-          itemName: "nav-list",
+          name: `${itemName}-${aliasMode}`,
+          itemName,
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
           requiredBasenames,
           forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: ["nav-list.tsx"],
+          forbidIconImportsInBasenames: [`${itemName}.tsx`],
           installHostIconLibraryForTypecheck: true,
-          smokeSourceFactory: buildNavListSmokeSource,
+          smokeSourceFactory,
         })
       }
     }

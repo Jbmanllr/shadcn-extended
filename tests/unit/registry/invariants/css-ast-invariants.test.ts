@@ -360,7 +360,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     },
   )
 
-  it("enforces distributed overlay manifest CSS sync across all 5 base-* styles with fail-fast negative controls", () => {
+  it("keeps overlay manifest CSS in sync with both stylesheets", () => {
     const readJson = (relPath: string) =>
       JSON.parse(
         fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
@@ -413,15 +413,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         indexCssPath: "apps/docs/src/app.css",
       }),
     ).toEqual([])
-
-    // Verify all 5 base-* style files exist and carry stock overlay slots paired with our functional CSS
-    for (const styleName of ["nova", "vega", "maia", "lyra", "mira"]) {
-      const styleCss = readText(`apps/docs/src/styles/style-${styleName}.css`)
-      expect(styleCss).toContain(".cn-drawer-popup")
-      expect(styleCss).toContain(".cn-sheet-overlay")
-      expect(styleCss).toContain(".cn-dialog-overlay")
-      expect(styleCss).toContain(".cn-alert-dialog-overlay")
-    }
 
     // Negative control 1: drawer-keyboard-shell missing Chromium #12665 and adaptive-overlay-css missing shared overlay rules
     const keyboardShellErrors = validateSplitSurfaceCssGovernance({

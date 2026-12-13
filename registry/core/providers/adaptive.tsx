@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
 
 import {
   useBreakpointValue,
@@ -76,6 +76,23 @@ export function Adaptive<TBreakpoint extends string = Breakpoint>(
     )
   }
   return resolvedTier !== null ? (branchRecord[resolvedTier] ?? null) : null
+}
+
+/**
+ * Choose a live panel from the Surface the controller already committed.
+ * The controller handles withdrawal before changing surface. No new
+ * Breakpoint resolution or branch registration is needed as items move.
+ */
+Adaptive.Surface = function Surface({
+  overlay,
+  drawer,
+  fallback,
+}: {
+  readonly overlay: AdaptiveOverlaySwapState & { readonly surface: string }
+  readonly drawer: ReactElement
+  readonly fallback: ReactElement
+}) {
+  return overlay.surface === "drawer" ? drawer : fallback
 }
 
 function HeldBranch({

@@ -22,6 +22,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "calendar-adapter",
   "date-time-picker-base",
   "nav-indicator-classes",
+  "overflow-list",
   "picker-form-field",
   "picker-shell",
   "picker-tabs",

@@ -5,6 +5,8 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { cn } from "cn"
+import { buttonVariants } from "@/components/ui/button"
 import { formatRegistryTarget } from "../../src/lib/cli-command"
 import reactRouterConfig from "../../react-router.config"
 import {
@@ -14,6 +16,8 @@ import {
   BUILDER_EMPTY_OVERRIDE_TIERS,
   buildSimulatedBreakpoints,
   configUsesOverlay,
+  configUsesBreadcrumbCollapse,
+  configUsesDrilldown,
   containerHasSettings,
   containerSupportsFooterClose,
   contentHasSettings,
@@ -331,7 +335,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
   })
 
   it(
-    "renders chromeless /playgrounds/navbar with dock style/theme controls and ShowcaseShell-wrapped /playgrounds/{time-pickers,faceted-filter,resolution-cascade}",
+    "renders chromeless /playgrounds/navbar with dock theme controls and ShowcaseShell-wrapped /playgrounds/{time-pickers,faceted-filter,resolution-cascade}",
     { timeout: 15_000 },
     async () => {
       const renderSlug = (slug: string) =>
@@ -354,11 +358,8 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(navbarHtml.match(/<header\b/g) ?? []).toHaveLength(0)
       expect(navbarHtml.match(/<main\b/g) ?? []).toHaveLength(1)
       expect(navbarHtml).toContain('data-testid="playground-control-dock"')
-      expect(navbarHtml).toContain(
-        'data-testid="navbar-playground-style-controls"',
-      )
       expect(navbarHtml).toContain("Back to Playgrounds")
-      expect(navbarHtml).toContain('aria-label="Design style"')
+      expect(navbarHtml).not.toContain('aria-label="Design style"')
       expect(navbarHtml).toContain('aria-label="Theme"')
 
       const timeHtml = await renderSlug("time-pickers")
@@ -393,8 +394,15 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
         playgroundBody,
       )?.[0]
       expect(backLinkTag).toBeDefined()
-      expect(backLinkTag).toContain("cn-button-variant-outline")
-      expect(backLinkTag).toContain("cn-button-size-sm")
+      const smallOutline = renderToStaticMarkup(
+        createElement("a", {
+          className: cn(buttonVariants({ variant: "outline", size: "sm" })),
+        }),
+      )
+      const className = /class="([^"]+)"/
+      expect(backLinkTag?.match(className)?.[1]).toBe(
+        smallOutline.match(className)?.[1],
+      )
       expect(backLinkTag).not.toContain('role="button"')
       expect(backLinkTag).not.toContain('type="button"')
       expect(facetHtml).toContain("<h1")
@@ -433,10 +441,10 @@ const recipeCode = (config: AdaptiveBuilderConfig) =>
   generateStudioRecipe(config, formatRegistryTarget).code
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
-  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 22 presets) and contextual container grouping", () => {
+  it("exposes exact 2-axis catalog counts (15 containers, 24 contents, 24 presets) and contextual container grouping", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(22)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(24)
     expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
       Object.keys(studioPresetNames).sort(),
     )
@@ -724,6 +732,47 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         namespacePrefix: "@systheme",
       }),
     ).installCommand
+
+  it.each([
+    ["navigation-menu-overflow", "navigation-menu-overflow-list", "Pricing"],
+    ["breadcrumb-overflow", "breadcrumb-overflow-list", "Settings"],
+  ] as const)(
+    "renders %s and installs adaptive panels only when selected",
+    (id, host, destination) => {
+      const { config } = ADAPTIVE_BUILDER_PRESETS.find(
+        (preset) => preset.id === id,
+      )!
+      const standalone: AdaptiveBuilderConfig = {
+        ...config,
+        tiers: {
+          ...config.tiers,
+          base: { ...config.tiers.base, container: { id: "dropdown-menu" } },
+        },
+      }
+      const targets = (value: AdaptiveBuilderConfig) =>
+        namespaceCommand(value).split(" ").slice(4).sort()
+      expect(targets(config)).toEqual(
+        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+          .map((item) => "@systheme/" + item)
+          .sort(),
+      )
+      expect(targets(standalone)).toEqual(["@systheme/" + host])
+      expect(configUsesOverlay(config)).toBe(true)
+      expect(configUsesOverlay(standalone)).toBe(false)
+      expect(configUsesDrilldown(config)).toBe(false)
+      expect(configUsesBreadcrumbCollapse(config)).toBe(false)
+      for (const value of [config, standalone]) {
+        const html = renderToStaticMarkup(
+          createElement(AdaptiveBuilderStage, {
+            config: value,
+            simulationMode: "simulated",
+            simulatedBreakpoint: "md",
+          }),
+        )
+        expect(html).toContain(destination)
+      }
+    },
+  )
 
   it("flags the local time package only for exports with a time dependency", () => {
     const required = ADAPTIVE_BUILDER_PRESETS.filter(
@@ -1332,7 +1381,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all 22 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders all 24 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
@@ -1428,11 +1477,14 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     ).toBe("May 14 – May 18")
 
     expect(formatDateTimeShort(undefined)).toBe("None")
-    expect(formatDateTimeShort(new Date(2026, 4, 14, 9, 5))).toBe(
+    expect(formatDateTimeShort(new Date("2026-05-14T13:05:00Z"))).toBe(
       "May 14, 09:05",
     )
-    expect(formatDateTimeShort(new Date(2026, 4, 14, 0, 15))).toBe(
+    expect(formatDateTimeShort(new Date("2026-05-14T04:15:00Z"))).toBe(
       "May 14, 00:15",
+    )
+    expect(formatDateTimeShort(new Date("2026-01-14T04:15:00Z"))).toBe(
+      "Jan 13, 23:15",
     )
   })
 

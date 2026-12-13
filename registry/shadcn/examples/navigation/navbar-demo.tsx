@@ -37,12 +37,12 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
-  isNavLinkActivation,
   NavLink,
   NavList,
   NavSection,
   useNavListSession,
 } from "@/components/ui/nav-list"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   createNavbarHandle,
   Navbar,

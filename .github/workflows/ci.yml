@@ -136,7 +136,7 @@ jobs:
               registry_tests_needed="true"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/ui/foundation/selection-commit|registry/shadcn/ui/overlays/(drawer-keyboard-shell|alert-drawer)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/core/lib/pickers/|registry/shadcn/examples/pickers/(time|datetime)/|registry/core/lib/selection-commit-core|src/index\.css$|tests/components/(foundation|overlays)/.*-webkit\.test\.|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(packages/time/|registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/ui/foundation/selection-commit|registry/shadcn/ui/overlays/(drawer-keyboard-shell|alert-drawer)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/core/lib/pickers/|registry/shadcn/examples/pickers/(time|datetime)/|registry/core/lib/selection-commit-core|src/index\.css$|tests/components/(foundation|overlays)/.*-webkit\.test\.|tests/components/navigation/|tests/unit/.*overflow-measurement|scripts/quality/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               webkit_parity="true"
             fi
           done
@@ -159,11 +159,17 @@ jobs:
 
   t1:
     name: T1 (quick gate)
+    outputs:
+      quality: ${{ steps.quick.outputs.quality }}
+      promotion: ${{ steps.quick.outputs.promotion }}
+      cases: ${{ steps.quick.outputs.unit }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -202,20 +208,30 @@ jobs:
           "${HOME}/.local/deslop-please/bin/deslop-please" --version
 
       - name: Run T1 checks
+        id: quick
+        env:
+          QUALITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before || (github.ref == 'refs/heads/main' && 'HEAD^' || 'origin/main') }}
         run: pnpm check:t1
 
   t2-browser:
+    outputs:
+      cases: ${{ steps.browser.outputs.chromium }}
     name: T2 browser (Chromium)
     needs: [changes, t1]
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true' &&
       (
-        github.event_name == 'push' ||
-        github.event_name == 'workflow_dispatch' ||
-        needs.changes.outputs.registry_tests_needed == 'true' ||
-        needs.changes.outputs.shared_playgrounds == 'true'
+        needs.t1.outputs.promotion == 'true' ||
+        (
+          needs.changes.outputs.docs_only != 'true' &&
+          (
+            github.event_name == 'push' ||
+            github.event_name == 'workflow_dispatch' ||
+            needs.changes.outputs.registry_tests_needed == 'true' ||
+            needs.changes.outputs.shared_playgrounds == 'true'
+          )
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -256,6 +272,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run browser tests
+        id: browser
         run: pnpm test:browser
 
   t2-build-cli:
@@ -300,16 +317,23 @@ jobs:
         run: pnpm verify:cli
 
   browser-webkit:
+    outputs:
+      cases: ${{ steps.browser.outputs.webkit }}
     name: Browser WebKit (Overlays, Navbar & Time/DateTime parity)
     needs: [changes, t1]
     if: >-
       needs.changes.result == 'success' &&
       needs.t1.result == 'success' &&
-      needs.changes.outputs.docs_only != 'true' &&
       (
-        github.event_name == 'push' ||
-        github.event_name == 'workflow_dispatch' ||
-        needs.changes.outputs.webkit_parity == 'true'
+        needs.t1.outputs.promotion == 'true' ||
+        (
+          needs.changes.outputs.docs_only != 'true' &&
+          (
+            github.event_name == 'push' ||
+            github.event_name == 'workflow_dispatch' ||
+            needs.changes.outputs.webkit_parity == 'true'
+          )
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -350,6 +374,7 @@ jobs:
         run: pnpm exec playwright install --with-deps webkit
 
       - name: Run targeted WebKit browser tests
+        id: browser
         run: pnpm test:browser:webkit
 
   t3:
@@ -602,6 +627,11 @@ jobs:
           WEBKIT_PARITY: ${{ needs.changes.outputs.webkit_parity }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
+          QUALITY: ${{ needs.t1.outputs.quality }}
+          PROMOTION: ${{ needs.t1.outputs.promotion }}
+          UNIT_CASES: ${{ needs.t1.outputs.cases }}
+          CHROMIUM_CASES: ${{ needs.t2-browser.outputs.cases }}
+          WEBKIT_CASES: ${{ needs.browser-webkit.outputs.cases }}
           T2_BROWSER_RESULT: ${{ needs.t2-browser.result }}
           T2_BUILD_CLI_RESULT: ${{ needs.t2-build-cli.result }}
           WEBKIT_RESULT: ${{ needs.browser-webkit.result }}
@@ -656,6 +686,12 @@ jobs:
             fi
           fi
 
+          if [ "$PROMOTION" = "true" ]; then
+            expect_t2_browser="true"
+          elif [ "$PROMOTION" != "false" ]; then
+            echo "::error::Missing register promotion verdict"
+            failed=1
+          fi
           check_job "t2-browser" "$expect_t2_browser" "$T2_BROWSER_RESULT"
           check_job "t2-build-cli" "$expect_t2_build" "$T2_BUILD_CLI_RESULT"
 
@@ -666,7 +702,23 @@ jobs:
             fi
           fi
 
+          if [ "$PROMOTION" = "true" ]; then
+            expect_webkit="true"
+          fi
           check_job "browser-webkit" "$expect_webkit" "$WEBKIT_RESULT"
+
+          if [ "$QUALITY" != "passed" ] || [ -z "$UNIT_CASES" ]; then
+            echo "::error::Missing floor, register or unit overflow verdict"
+            failed=1
+          fi
+          if [ "$expect_t2_browser" = "true" ] && [ -z "$CHROMIUM_CASES" ]; then
+            echo "::error::Missing Chromium overflow cases"
+            failed=1
+          fi
+          if [ "$expect_webkit" = "true" ] && { [ -z "$WEBKIT_CASES" ] || [ "$WEBKIT_CASES" != "$CHROMIUM_CASES" ]; }; then
+            echo "::error::Missing WebKit overflow cases or different browser inventories"
+            failed=1
+          fi
 
           expect_t3="false"
           if [ "$not_docs_only" = "true" ]; then

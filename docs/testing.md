@@ -10,7 +10,7 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 - **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants (including Core Purity Rules C1–C3), typecheck, registry validation/invariants, and unit tests (including both Vite/Rolldown tree-shaking gates: `menu-treeshaking.test.ts` and `surface-treeshaking.test.ts`). Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
 - **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, and CLI install verification.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
-- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@systheme/docs` covering formatting, ESLint, `deslop`, typecheck, offline `sync:styles --check`, root `registry:check`, registry/doc parity tests, and docs unit tests. Root `pnpm docs:check:t1` builds `@systheme/time` automatically (`pnpm time:build`); run `pnpm time:build` first only before direct workspace commands (`pnpm --filter @systheme/docs <script>`) on a fresh checkout or after `pnpm dev:clean`.
+- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@systheme/docs` covering formatting, ESLint, `deslop`, typecheck, root `registry:check`, registry/doc parity tests, and docs unit tests including resolution of the root Nova primitives. Root `pnpm docs:check:t1` builds `@systheme/time` automatically (`pnpm time:build`); run `pnpm time:build` first only before direct workspace commands (`pnpm --filter @systheme/docs <script>`) on a fresh checkout or after `pnpm dev:clean`.
 - **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`). Root `pnpm docs:check:t2` builds `@systheme/time` automatically; direct `pnpm --filter @systheme/docs check:t2` needs `pnpm time:build` first on a fresh checkout or after `pnpm dev:clean`.
 
 ## Role gates
@@ -18,6 +18,54 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 - **Implementer done:** run `pnpm registry:sync` (when `registry/core/` or `registry/shadcn/` changed), `pnpm check:t1`, and `pnpm docs:check:t1` whenever docs-affecting paths (`apps/docs/`, `docs/**/*.mdx`, `registry/`, `scripts/`, `packages/time/`, `src/components/ui/`, `src/lib/`, `src/hooks/`, `src/index.css`, `.github/workflows/`, or root workspace/tsconfig/prettier manifests) changed. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, `pnpm verify:cli:multi-style`, and `@systheme/docs` E2E scripts automatically across worktrees; `CI=true` skips lock acquisition only while Playwright's Chromium/WebKit binary preflight still runs). Leave full `check:t2`, `check:t3`, and `docs:check:t2` to the ready gate.
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally and also runs `pnpm docs:check:t1` on pushes to `main` or diffs touching docs-affecting paths. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
+
+## Quality register
+
+[ADR-0022](adr/0022-shared-path-cost-contracts.md) identifies the shared paths, their owners and their cost contracts. This register supplies the values for checks. The **Enforced** table lists established limits. Each overflow row includes the observed maximum for each public host.
+
+### Floor
+
+Apply these rules to the complete diff, including staged changes and new files. Run `pnpm quality:check` in T1. It checks the register and compares the candidate against the merge base with `origin/main`, including the index, working tree and non-ignored untracked files. Use `pnpm quality:check <base>` or set `QUALITY_BASE` for another target. Exit 0 passes. Exit 1 reports a violation and exit 2 an inspection failure. The merge gate requires the T1 verdict.
+
+- Add no suppression comments. Two forms are permitted for specific purposes. A negative type test may use `@ts-expect-error` with the contract it proves. A single-line `eslint-disable-next-line shadcn/require-static-classes` may preserve or test Base UI's function-valued `className` when the comment explains why the stock primitive needs it. Keep every other rule active.
+- Leave no unimplemented stub or empty catch in place of required behavior. Keep secrets out of source.
+- Record any skipped, removed or weakened test, including a removed assertion. Name the replacement when moving coverage to a different interface.
+- Record edits to the checks themselves, including command definitions, the diff guard and the register check. Follow the limit rules below for any weakening.
+
+For an allowed change that the floor would flag, use a `Quality-change: <file or row>: <reason>` commit trailer. Use the repository-relative file path, or the row ID for a numerical increase. When moving coverage, include `replacement: <path>` in the reason and add assertions at that path. Reviewers check the reason against the spec and ADR. A trailer cannot authorize a higher ceiling, an exception or a floor violation.
+
+### Enforced
+
+| Dimension                                                          | Rule                                                                                          | Checked by                                                                                   | Runs at                                   |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Root TypeScript diagnostics                                        | 0 errors                                                                                      | `pnpm typecheck`                                                                             | Implementer done, T1                      |
+| Docs TypeScript diagnostics                                        | 0 errors                                                                                      | `pnpm --filter @systheme/docs typecheck`                                                     | Implementer done, Docs T1 when applicable |
+| OV1 · Width observers per list lifetime                            | ADR ceiling 1, 0 remaining after teardown (NavigationMenu 1, Breadcrumb 1)                    | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV2 · Inline-size reads per affected box per batch                 | ADR ceiling 1, 0 per unaffected box (NavigationMenu 1, Breadcrumb 1)                          | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV3 · Computed-style reads per affected source per batch           | ADR ceiling 1, 0 per unaffected source (NavigationMenu 1, Breadcrumb 1)                       | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV4 · Geometry and style reads per width-only update               | ADR ceiling 0 including row, entries, trigger and separators (NavigationMenu 0, Breadcrumb 0) | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2                            |
+| OV5 · Configuration parses or compilations per width-only update   | ADR ceiling 0 (NavigationMenu 0, Breadcrumb 0)                                                | `pnpm test:unit overflow-measurement`                                                        | T1                                        |
+| OV6 · Breakpoint subscriptions and media listeners added per entry | ADR ceiling 0 of each (NavigationMenu 0, Breadcrumb 0)                                        | `pnpm test:unit overflow-measurement`                                                        | T1                                        |
+
+For [#434](https://github.com/Jbmanllr/shadcn-extended/issues/434), Chromium and WebKit observed the same OV1–OV4 maxima. OV2 counts each entry, trigger, separator and gap sensor individually. The row’s delivered allocation supplies the available width. OV3 counts each style source individually. The reporter compares each engine’s observed maxima with these public counts. Controlled and prototype results do not establish public baselines.
+
+Use T1 for deterministic configuration and subscription checks. At the merge gate, run the public compositions in Chromium and WebKit through at least three consecutive width-only changes per list. Verify actual collection and execution for both hosts in each engine. Count each update separately. Check initial measurement, local and global invalidation, recovery and teardown separately from width-only changes. Exercise each list with and without adaptive presentation and both lists together.
+
+The Vitest reporter checks the complete measurement file inventory at collection and each case result at execution. It requires separate evidence from Core and each installed list. Add `navigation-menu-overflow-measurement.test.tsx` or `breadcrumb-overflow-measurement.test.tsx` under both navigation test directories (unit tests can use `.ts`). Start a suite or case name with `NavigationMenu overflow measurement` or `Breadcrumb overflow measurement` and use `checkOverflow` for the operations above. Both browser projects must also collect the shared header in `header-overflow-measurement.test.tsx`. CI compares the case identities from Chromium and WebKit when both jobs run.
+
+### Exceptions
+
+| ID  | Rule | Path | Reason | Owner | Expires |
+| --- | ---- | ---- | ------ | ----- | ------- |
+
+There are no active exceptions.
+
+### Changing and checking limits
+
+- Compare each count with its recorded value, with zero tolerance. Keep elapsed time and memory as observations tied to a specific setup. Each enforced row needs a number, a command that fails above it and a tier. A project-defined counter must detect a deliberately added operation in its own tests.
+- Tighten a limit in the change that improves it. Adding a row, promoting it or expanding its coverage needs no approval. During parallel work only the merger updates the recorded baseline. A spec may name added work within the ADR ceiling. Record the higher value in the same change with a `Quality-change` trailer.
+- Get owner approval in a separate change before exceeding a ceiling, removing or demoting a row, changing its command or tier, narrowing its inputs or counters, weakening these rules, or adding or extending an exception. Update the ADR for a higher ceiling. Keep exceptions scoped to an owner and expiry date, normally 90 days. An expired exception fails the gate.
+- The merge check rejects a missing command, an expired exception, any shared path or contractual count without a row, or any limit above its ADR ceiling. Commands must read this register or prove their values match it. Treat unmeasured rows as pending until their checks exist.
 
 ## Single-location heavy verification & active CI watch
 
@@ -33,7 +81,7 @@ With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pn
      - **Playground-only PRs** (`apps/docs/src/playgrounds/` without registry/code changes): run `pnpm check:t1`, `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm docs:check:t1`, and `pnpm docs:check:t2` (skip T2 build/CLI and T3).
      - **All other PRs:** run `pnpm check:t2`, plus:
        - `pnpm verify:cli:multi-style` when changes touch `packages/time/`, `registry/`, `scripts/`, `registry.json`, `components.json`, `pnpm-workspace.yaml`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or `src/index.css`;
-       - `pnpm test:browser:webkit` when changes touch `packages/time/`, `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/navigation/`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/setup/`, `vitest.config.ts`, or `scripts/with-heavy-lock*`;
+       - `pnpm test:browser:webkit` when changes touch `packages/time/`, `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/navigation/`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/setup/`, `vitest.config.ts`, `tests/unit/**/*overflow-measurement*`, `scripts/quality/`, or `scripts/with-heavy-lock*`;
        - `pnpm docs:check:t1 && pnpm docs:check:t2` when docs-affecting paths changed.
    - Report the fallback clearly in the PR/handoff and continue delivery without stalling.
 

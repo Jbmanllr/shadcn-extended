@@ -65,8 +65,7 @@ export default function PlaygroundsIndexPage() {
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
             Dedicated stress-test labs for Adaptive Composer Studio, Breakpoint
             Resolution Cascades, 4-edge navigation bars, temporal/DST pickers,
-            and virtualized faceted filters with live Base UI style and theme
-            switching.
+            and virtualized faceted filters.
           </p>
         </div>
 

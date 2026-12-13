@@ -19,7 +19,6 @@
     "paths": {
       "~/*": ["./src/*"],
       "@/components/ui/*": [
-        "./src/styled-ui/*",
         "../../src/components/ui/*",
         "../../registry/core/providers/*",
         "../../registry/shadcn/ui/foundation/*",

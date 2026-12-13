@@ -47,7 +47,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Navigation",
     shortLabel: "Navigation",
     description:
-      "Multi-edge navbars, navigation rails, polymorphic NavList, action bars, breadcrumbs, sidebars, tabs, pagination, and scroll progress indicators.",
+      "Navigation bars, width-based menu and breadcrumb overflow, Nav List, action bars, sidebars, tabs, pagination and scroll progress.",
     extendedCategory: "navigation",
     order: 2,
   },
@@ -82,7 +82,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Data Display",
     shortLabel: "Data Display",
     description:
-      "Avatars, badges, keyboard shortcuts, tables, carousels, list items, and Recharts-powered charts styled across all 5 Base UI themes.",
+      "Avatars, badges, keyboard shortcuts, tables, carousels, list items, and Recharts-powered charts.",
     order: 6,
   },
   feedback: {

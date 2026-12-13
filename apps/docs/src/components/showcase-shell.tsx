@@ -34,7 +34,6 @@ import { FAMILY_ORDER } from "../families/taxonomy"
 import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { recipes } from "../lib/catalog/recipes"
 import { SiteSearchTrigger } from "./site-search"
-import { StyleSwitcher } from "./style-switcher"
 import { ThemeToggle } from "./theme-toggle"
 
 export type ShowcaseNavRoute =
@@ -128,7 +127,7 @@ export function ShowcaseShell({
           <Navbar className="px-3 pt-2 sm:px-6">
             <NavbarContent
               data-docs-host-chrome="true"
-              className="docs-preview-surface px-3 sm:px-4"
+              className="px-3 sm:px-4"
             >
               <NavbarBrand>
                 <Link
@@ -179,7 +178,6 @@ export function ShowcaseShell({
 
               <NavbarActions className="gap-1.5 sm:gap-2">
                 <SiteSearchTrigger compact />
-                <StyleSwitcher className="hidden sm:inline-flex" />
                 <ThemeToggle />
                 <a
                   href={SHOWCASE_GITHUB_URL}
@@ -233,56 +231,50 @@ export function ShowcaseShell({
                       </DrawerClose>
                     </DrawerHeader>
 
-                    <div className="flex min-h-0 flex-col gap-4 overflow-auto overscroll-contain p-4">
-                      <nav aria-label="Mobile" className="flex flex-col gap-1">
-                        {SHOWCASE_NAV_ITEMS.map((item) => {
-                          const isActive = activeNav === item.id
-                          return (
-                            <Link
-                              key={item.id}
-                              to={item.to}
-                              aria-current={isActive ? "page" : undefined}
-                              onClick={() => setMobileDrawerOpen(false)}
-                              className={cn(
-                                "flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                                isActive
-                                  ? "bg-accent text-accent-foreground"
-                                  : "text-foreground hover:bg-muted",
-                              )}
-                            >
-                              <span>{item.label}</span>
-                              {item.badgeCount !== undefined && (
-                                <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/80">
-                                  {item.badgeCount}
-                                </span>
-                              )}
-                            </Link>
-                          )
-                        })}
-                        <a
-                          href={SHOWCASE_GITHUB_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <GitHubIcon className="size-4" />
-                            <span>GitHub</span>
-                          </span>
-                          <ExternalLinkIcon
-                            aria-hidden="true"
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        </a>
-                      </nav>
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          Base UI Style
+                    <nav
+                      aria-label="Mobile"
+                      className="flex min-h-0 flex-col gap-1 overflow-auto overscroll-contain p-4"
+                    >
+                      {SHOWCASE_NAV_ITEMS.map((item) => {
+                        const isActive = activeNav === item.id
+                        return (
+                          <Link
+                            key={item.id}
+                            to={item.to}
+                            aria-current={isActive ? "page" : undefined}
+                            onClick={() => setMobileDrawerOpen(false)}
+                            className={cn(
+                              "flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                              isActive
+                                ? "bg-accent text-accent-foreground"
+                                : "text-foreground hover:bg-muted",
+                            )}
+                          >
+                            <span>{item.label}</span>
+                            {item.badgeCount !== undefined && (
+                              <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/80">
+                                {item.badgeCount}
+                              </span>
+                            )}
+                          </Link>
+                        )
+                      })}
+                      <a
+                        href={SHOWCASE_GITHUB_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <GitHubIcon className="size-4" />
+                          <span>GitHub</span>
                         </span>
-                        <StyleSwitcher />
-                      </div>
-                    </div>
+                        <ExternalLinkIcon
+                          aria-hidden="true"
+                          className="size-3.5 text-muted-foreground"
+                        />
+                      </a>
+                    </nav>
                   </DrawerContent>
                 </Drawer>
               </NavbarActions>

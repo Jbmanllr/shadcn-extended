@@ -175,7 +175,7 @@ function StockBreadcrumbDemo() {
 const NAV_MENU_OVERVIEW_LINKS = [
   {
     title: "Introduction",
-    summary: "Base UI primitives synced across 5 visual styles.",
+    summary: "Stock Base UI primitives in Nova.",
   },
   {
     title: "Theming",
@@ -437,8 +437,8 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
       "Production services, edge routing latency, and design-system builds are operating within nominal bounds.",
     Icon: LayoutDashboardIcon,
     metrics: [
-      { label: "Active primitives", value: "63 stock · 15 extended" },
-      { label: "Visual styles", value: "Nova · Vega · Maia · Lyra · Mira" },
+      { label: "Active primitives", value: "63 stock · 18 extended" },
+      { label: "Catalog style", value: "Nova" },
     ],
   },
   {
@@ -459,10 +459,10 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
     label: "Analytics",
     status: "99.98%",
     summary:
-      "Zero cumulative layout shift across style transitions and responsive viewport breakpoints.",
+      "Track layout stability and horizontal overflow on mobile devices.",
     Icon: ActivityIcon,
     metrics: [
-      { label: "Style switch CLS", value: "0.000" },
+      { label: "Mobile CLS", value: "0.000" },
       { label: "Mobile overflow", value: "0px @ 390px" },
     ],
   },
@@ -470,12 +470,11 @@ const SIDEBAR_DEMO_SECTIONS: readonly [
     id: "settings",
     label: "Settings",
     status: "Synced",
-    summary:
-      "Workspace presets, package manager defaults, and read-only stock primitives stay synchronized.",
+    summary: "Workspace defaults for installing Base UI components.",
     Icon: SettingsIcon,
     metrics: [
-      { label: "Base runtime", value: "@base-ui/react 1.9.0" },
-      { label: "CLI pin", value: "shadcn 4.23.1" },
+      { label: "Base runtime", value: "@base-ui/react" },
+      { label: "UI alias", value: "@/components/ui" },
     ],
   },
 ]
@@ -730,14 +729,14 @@ export default function NavigationFamilyPage() {
       <FamilySection
         id="extended"
         title="Extended Components"
-        count={4}
+        count={7}
         layout="stack"
-        description="Adaptive Systheme navigation bars, rails, mega-menus, action bars, and scroll progress indicators."
+        description="Resize navigation bars and breadcrumb trails to move links into overflow. Explore standalone entries, whole-site navigation, action bars and scroll progress."
       >
         <FamilyShowcaseCard slug="navbar" fullWidth>
           <div
             data-extended-demo="navbar-demo"
-            className="docs-preview-surface flex w-full min-w-0 flex-col items-stretch"
+            className="flex w-full min-w-0 flex-col items-stretch"
           >
             <Suspense fallback={<NavbarExtendedDemoFallback />}>
               <LazyNavbarDemo defaultScenario={5} />
@@ -750,6 +749,18 @@ export default function NavigationFamilyPage() {
             name="action-bar"
             className="flex-col items-stretch"
           />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="breadcrumb-overflow-list" fullWidth>
+          <ExtendedDemoCanvas name="breadcrumb-overflow-list" />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="nav-entries" fullWidth>
+          <ExtendedDemoCanvas name="nav-entries" />
+        </FamilyShowcaseCard>
+
+        <FamilyShowcaseCard slug="navigation-menu-overflow-list" fullWidth>
+          <ExtendedDemoCanvas name="navigation-menu-overflow-list" />
         </FamilyShowcaseCard>
 
         <FamilyShowcaseCard slug="nav-list" fullWidth>

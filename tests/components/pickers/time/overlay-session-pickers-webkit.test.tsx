@@ -479,3 +479,43 @@ it.each(["range", "date"] as const)(
     expect(form.checkValidity()).toBe(false)
   },
 )
+
+it.each(["July", "June"])(
+  "restores July 1 in the %s grid through both Surface Swaps",
+  async (grid) => {
+    await page.viewport(1140, 800)
+    const month = new Date("2026-06-01T12:00:00Z")
+    function Schedule() {
+      const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
+      return (
+        <DateTimePicker
+          open={overlay.open}
+          closeOnSelect={false}
+          defaultMonth={month}
+          timeZone="UTC"
+        >
+          <Hosts overlay={overlay}>
+            <DateTimePickerPanel>
+              <DateTimePickerCalendar numberOfMonths={2} month={month} />
+            </DateTimePickerPanel>
+          </Hosts>
+        </DateTimePicker>
+      )
+    }
+    await render(<Schedule />)
+    await edit().click()
+    const first = (name: string) =>
+      page
+        .getByRole("grid", { name: `${name} 2026` })
+        .getByRole("button", { name: /July 1, 2026/ })
+    await expect.element(first("June")).toBeInTheDocument()
+    await expect.element(first("July")).toBeInTheDocument()
+    const day = first(grid)
+    day.element().focus()
+    await expect.element(day).toHaveFocus()
+    await resize(710)
+    await expect.element(day).toHaveFocus()
+    await resize(1140)
+    await expect.element(day).toHaveFocus()
+  },
+)

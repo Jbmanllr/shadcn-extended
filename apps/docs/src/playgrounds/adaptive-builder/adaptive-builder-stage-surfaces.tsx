@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   CalendarClockIcon,
@@ -55,6 +56,8 @@ import {
   DateTimePickerCancel,
   DateTimePickerContent,
   DateTimePickerFooter,
+  DateTimePickerHeader,
+  DateTimePickerTitle,
   DateTimePickerNow,
   DateTimePickerTimeColumns,
   DateTimePickerTrigger,
@@ -136,7 +139,6 @@ import {
   getStagedSummaryForContent,
   renderPayloadContentBody,
   StagedDraftBanner,
-  STUDIO_TIME_ZONE,
   type StudioContentContext,
   type StudioStagedControllers,
 } from "./adaptive-builder-payloads"
@@ -502,6 +504,7 @@ export function resolveDrilldownRootProps(
   if (!ctx.syncOverlay)
     return id === "nav-list" ||
       id === "menu-list" ||
+      id === "alert-confirm" ||
       getStagedActions(id, ctx.contentCtx.staged)
       ? ctx.localPicker
       : {}
@@ -569,8 +572,14 @@ export function StudioAlertSurface({
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={handleConfirm}>
+              <AlertDialogCancel data-adaptive-focus="cancel">
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction
+                data-adaptive-focus="delete"
+                variant="destructive"
+                onClick={handleConfirm}
+              >
                 Delete
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -595,8 +604,14 @@ export function StudioAlertSurface({
               </AlertDrawerDescription>
             </AlertDrawerHeader>
             <AlertDrawerFooter>
-              <AlertDrawerCancel>Cancel</AlertDrawerCancel>
-              <AlertDrawerAction variant="destructive" onClick={handleConfirm}>
+              <AlertDrawerCancel data-adaptive-focus="cancel">
+                Cancel
+              </AlertDrawerCancel>
+              <AlertDrawerAction
+                data-adaptive-focus="delete"
+                variant="destructive"
+                onClick={handleConfirm}
+              >
                 Delete
               </AlertDrawerAction>
             </AlertDrawerFooter>
@@ -652,6 +667,10 @@ export function renderNativePopoverFastPath(
           value={ctrl.committed.join(", ") || "None"}
         >
           <FacetedFilter
+            inputValue={syncOverlay ? contentCtx.facetQuery : undefined}
+            onInputValueChange={
+              syncOverlay ? contentCtx.setFacetQuery : undefined
+            }
             {...rootProps}
             title="Status"
             items={FACET_ITEMS}
@@ -680,7 +699,10 @@ export function renderNativePopoverFastPath(
                   selected · {ctrl.committed.length} saved
                 </p>
               )}
-              <FacetedFilterInput placeholder="Filter status…" />
+              <FacetedFilterInput
+                data-adaptive-focus="status-search"
+                placeholder="Filter status…"
+              />
               <FacetedFilterSelectAll />
               <FacetedFilterList>
                 {(item) => (
@@ -720,6 +742,15 @@ export function renderNativePopoverFastPath(
           value={ctrl.committed ?? "None"}
         >
           <Combobox
+            inputValue={
+              syncOverlay
+                ? (contentCtx.frameworkQuery ?? ctrl.committed ?? "")
+                : undefined
+            }
+            onInputValueChange={(next, details) => {
+              if (syncOverlay && details.reason !== "none")
+                contentCtx.setFrameworkQuery(next)
+            }}
             {...(syncOverlay
               ? toBooleanModalRootProps(activeOverlay.root, false, pair.staged)
               : { ...ctx.localPicker, modal: false as const })}
@@ -949,6 +980,11 @@ export function renderNativePopoverFastPath(
               <DateTimePickerValue placeholder="Pick date & time" />
             </DateTimePickerTrigger>
             <DateTimePickerContent {...contentProps} side={side} align={align}>
+              <DateTimePickerHeader>
+                <DateTimePickerTitle>
+                  {TEMPORAL_SPECS["date-time-picker"].title}
+                </DateTimePickerTitle>
+              </DateTimePickerHeader>
               {externalBanner}
               <div className="flex flex-col sm:flex-row">
                 <DateTimePickerCalendar className="mx-auto sm:mx-0" />

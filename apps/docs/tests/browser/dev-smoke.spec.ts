@@ -11,12 +11,14 @@ import {
   assertFamilyAnchorsPresent,
   assertFaviconServed,
   assertNavbarGeometry,
+  assertNovaPage,
   assertRootCssTokens,
   createMonitoredPage,
   getE2eBaseUrl,
   runAxeAudit,
   setColorTheme,
   waitForFamilyPageReady,
+  waitForPreviewReady,
 } from "./e2e-helpers"
 
 let browser: Browser
@@ -116,24 +118,7 @@ async function verifyDevFamilyRoutes(
     await runAxeAudit(page, { label: `dev desktop /families/${slug} dark` })
     await setColorTheme(page, "light")
 
-    if (slug === "ai") {
-      await page.locator('[data-style-option="maia"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.getAttribute("data-style"),
-          ),
-        )
-        .toBe("maia")
-      await page.locator('[data-style-option="nova"]').click()
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            document.documentElement.getAttribute("data-style"),
-          ),
-        )
-        .toBe("nova")
-    }
+    await assertNovaPage(page)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await assertNavbarGeometry(page, {
@@ -144,6 +129,100 @@ async function verifyDevFamilyRoutes(
 }
 
 describe("Live react-router dev regression suite", () => {
+  it("keeps the home heading readable and the simulator in view across the desktop breakpoint", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.goto(baseUrl, { waitUntil: "networkidle" })
+      const heading = page.getByRole("heading", { level: 1 })
+      const preview = page.locator('[data-demo="landing-hero"]')
+      await waitForPreviewReady(preview)
+      await page.evaluate(() => document.fonts.ready)
+
+      const height = 768
+      for (const width of [390, 1023, 1024, 1440]) {
+        await page.setViewportSize({ width, height })
+        const lines = await heading.evaluate((el) =>
+          Math.round(
+            el.getBoundingClientRect().height /
+              Number.parseFloat(getComputedStyle(el).lineHeight),
+          ),
+        )
+        expect(lines, `heading lines at ${width}px`).toBeLessThanOrEqual(2)
+        expect(
+          await preview.evaluate((el) => el.getBoundingClientRect().top),
+          `simulator top at ${width}px`,
+        ).toBeLessThan(height / 2)
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(width)
+      }
+      session.assertZeroErrors("Home layout")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("keeps a modal draft through theme changes without offering a style switcher", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1440, height: 900 },
+    })
+    try {
+      const { page } = session
+      await page.goto(`${baseUrl}/?theme=light`, { waitUntil: "networkidle" })
+      await assertNovaPage(page)
+      const preview = page.locator('[data-demo="landing-hero"]')
+      await waitForPreviewReady(preview)
+      const frame = preview.frameLocator("iframe")
+      const initialUrl = await preview.locator("iframe").getAttribute("src")
+      expect(initialUrl).toContain("/preview/landing-hero")
+      expect(initialUrl).not.toContain("style=")
+      expect(
+        await frame
+          .getByRole("radiogroup", { name: "Simulator Base UI style" })
+          .count(),
+      ).toBe(0)
+
+      await preview.locator('[data-breakpoint-preset="lg"]').click()
+      await frame.locator('[data-surface="dialog"]').click()
+      const draft = frame.getByLabel("Display name")
+      await draft.fill("A new name")
+      await setColorTheme(page, "dark")
+      expect(await draft.inputValue()).toBe("A new name")
+
+      await preview.getByRole("button", { name: "Preview overrides" }).click()
+      const overrides = page.locator('[data-slot="preview-overrides-popover"]')
+      await overrides.waitFor()
+      expect(await overrides.locator("[data-override-style]").count()).toBe(0)
+      await overrides.locator('[data-override-theme="light"]').click()
+      await overrides.locator('[data-override-dir="rtl"]').click()
+      await page.keyboard.press("Escape")
+      await frame.locator('html.light[dir="rtl"]').waitFor()
+      expect(await draft.inputValue()).toBe("A new name")
+      expect(await preview.locator("iframe").getAttribute("src")).toBe(
+        initialUrl,
+      )
+      expect(
+        await preview
+          .getByRole("link", { name: "Open preview in new tab" })
+          .getAttribute("href"),
+      ).toContain("?theme=light&dir=rtl")
+      expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe(
+        "dark",
+      )
+      await frame.getByRole("button", { name: "Cancel" }).click()
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.getByRole("button", { name: "Open navigation menu" }).click()
+      await page.getByRole("navigation", { name: "Mobile" }).waitFor()
+      await assertNovaPage(page)
+      session.assertZeroErrors("Nova preview")
+      assertNoForbiddenConsoleMessages(session.consoleWarnings, "Nova preview")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("serves /, /components, /docs, /docs/guides/getting-started, /docs/components/menu-list, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
@@ -165,6 +244,7 @@ describe("Live react-router dev regression suite", () => {
           waitUntil: "networkidle",
         })
         expect(res?.status(), `GET ${routePath}`).toBe(200)
+        await assertNovaPage(page)
         await assertRootCssTokens(page, `dev desktop ${routePath}`)
         await assertFaviconServed(page, baseUrl)
 
@@ -190,14 +270,13 @@ describe("Live react-router dev regression suite", () => {
 
         if (routePath === "/playgrounds/faceted-filter") {
           const smRadius = await page
-            .locator('[data-slot="button"].cn-button-size-sm')
-            .first()
+            .getByRole("button", { name: "Clear Cache", exact: true })
             .evaluate((el) =>
               Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
             )
           expect(
             smRadius,
-            "dev desktop /playgrounds/faceted-filter small button border-radius must stay > 0 under default style",
+            "dev desktop /playgrounds/faceted-filter small button border-radius must stay > 0 under Nova",
           ).toBeGreaterThan(0)
         }
       }
@@ -360,14 +439,14 @@ describe("Live react-router dev regression suite", () => {
     }
   })
 
-  it("serves /families/{forms,data-display,feedback,ai} and /components family banner client nav in react-router dev with zero console/axe errors and live style switching", async () => {
+  it("serves /families/{forms,data-display,feedback,ai} and /components family banner client nav in react-router dev with zero console/axe errors", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
     })
     try {
       const { page } = session
 
-      // 1. Remaining 4 /families/<slug> routes on desktop + mobile + light/dark axe + AI style switching
+      // 1. Remaining 4 /families/<slug> routes on desktop + mobile + light/dark axe
       await verifyDevFamilyRoutes(page, [
         "forms",
         "data-display",

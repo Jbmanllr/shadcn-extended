@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { describe, it, expect } from "vitest"
 
+import { recipeSourcePath } from "../../../src/lib/catalog/recipes"
 import config from "../../../react-router.config"
 import { CATALOG_ITEMS } from "../../../src/.generated/catalog"
 import { UNIFIED_COUNTS } from "../../../src/families/unified-catalog"
@@ -19,7 +20,7 @@ describe("public recipe exports", () => {
     expect(CATALOG_ITEMS.some((item) => item.name === "edit-profile")).toBe(
       false,
     )
-    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 15, total: 78 })
+    expect(UNIFIED_COUNTS).toEqual({ stock: 63, extended: 18, total: 81 })
     const { loader } = await import("../../../src/routes/recipes.$slug")
     const result = await loader({ params: { slug: "edit-profile" } } as never)
     expect(result.source).toBe(
@@ -76,7 +77,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
     await import("../../../src/lib/seo/sitemap-robots")
-  expect(CATALOG_ITEMS).toHaveLength(70)
+  expect(CATALOG_ITEMS).toHaveLength(78)
   for (const recipe of recipes) {
     const href = recipeHref(recipe)
     expect(resolveOgSpecForPathname(href)).toMatchObject({
@@ -84,7 +85,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
       description: recipe.description,
     })
     expect(routeToCandidateSourcePaths(href)).toContain(
-      "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
+      `apps/docs/src/recipes/${recipe.directory ?? "examples"}/${recipe.slug}.tsx`,
     )
     expect(CATALOG_ITEMS.some((item) => item.name === recipe.slug)).toBe(false)
   }
@@ -95,10 +96,7 @@ it("lists every local import of each standalone recipe and resolves it to a real
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { recipeParts } = await import("../../../src/recipes/dependencies")
   for (const recipe of recipes) {
-    const code = await readFile(
-      "src/recipes/examples/" + recipe.slug + ".tsx",
-      "utf8",
-    )
+    const code = await readFile("src/" + recipeSourcePath(recipe), "utf8")
     const parts = recipeParts(recipe)
     const required = preProcessFile(code, true, true).importedFiles.flatMap(
       ({ fileName }) =>
@@ -156,6 +154,8 @@ it("links each supported composition to the same named Studio starting recipe in
     "schedule-window": "time-range-picker",
     "organize-table": "menu-list-menubar",
     "browse-site": "nav-list-navigation",
+    "browse-overflow": "navigation-menu-overflow",
+    "browse-ancestors": "breadcrumb-overflow",
   } as const
   for (const [slug, id] of Object.entries(examples)) {
     const markdown = await renderRecipeMarkdown(
@@ -172,3 +172,42 @@ it("links each supported composition to the same named Studio starting recipe in
     expect(markdown).toContain("```tsx")
   }
 })
+
+it.each([
+  ["browse-ancestors", "breadcrumb-overflow-list"],
+  ["browse-overflow", "navigation-menu-overflow-list"],
+])(
+  "publishes %s as a copyable, installable recipe with its own preview",
+  async (slug, host) => {
+    const { loader } = await import("../../../src/routes/recipes.$slug")
+    const { recipeCommand } = await import("../../../src/recipes/dependencies")
+    const { renderRecipeMarkdown } =
+      await import("../../../src/build/recipe-markdown")
+    const { resolveSiteConfig } = await import("../../../src/lib/site-config")
+    expect(hasPreviewDemo(slug)).toBe(true)
+    expect(config.prerender).toEqual(
+      expect.arrayContaining(["/recipes/" + slug, "/preview/" + slug]),
+    )
+    const { recipe, source } = await loader({ params: { slug } } as never)
+    expect(source).toBe(
+      await readFile(`src/recipes/navigation/${slug}.tsx`, "utf8"),
+    )
+    expect(await renderRecipeMarkdown(recipe)).toContain(source)
+    for (const mode of ["url", "namespace"]) {
+      const config = resolveSiteConfig({
+        REGISTRY_CLI_ADDRESSING: mode,
+        REGISTRY_ORIGIN: "https://registry.example",
+      })
+      const targets = recipeCommand(recipe, "pnpm", config).split(" ").slice(4)
+      expect(targets.sort()).toEqual(
+        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+          .sort()
+          .map((name) =>
+            mode === "url"
+              ? "https://registry.example/r/" + name + ".json"
+              : "@systheme/" + name,
+          ),
+      )
+    }
+  },
+)

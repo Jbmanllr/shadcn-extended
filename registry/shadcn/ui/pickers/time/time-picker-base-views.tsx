@@ -43,6 +43,7 @@ import {
   isEditableEventTarget,
   preventPendingInputBlurOnViewMouseDown,
   shouldIgnorePickerKeyEvent,
+  timeViewOptionRef,
   useTimePickerActions,
   useTimePickerCommitted,
   useTimePickerConfig,
@@ -337,6 +338,7 @@ const TimeColumnOption = memo(function TimeColumnOption({
 
   return (
     <div
+      ref={timeViewOptionRef}
       id={id}
       role="option"
       data-slot={`${slotPrefix}-option`}

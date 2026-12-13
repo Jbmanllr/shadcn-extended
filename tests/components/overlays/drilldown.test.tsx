@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/sheet"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
+import { DrilldownDemo } from "../../../registry/shadcn/examples/overlays/drilldown-demo"
 import { runAxe } from "../../setup/axe"
 
 type DemoView = "root" | "notifications" | "quiet-hours" | "security"
@@ -446,6 +447,23 @@ describe("Drilldown browser contracts", () => {
         ?.getAttribute("data-depth"),
     ).toBe("1")
 
+    const quiet = page.getByRole("button", { name: "Quiet Hours" })
+    await quiet.click()
+    const back = page.getByRole("button", { name: "Notifications" })
+    await expect.element(back).toHaveFocus()
+    await page.viewport(390, 844)
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Drawer Settings" }))
+      .toBeVisible()
+    await expect.element(back).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(quiet).toHaveFocus()
+    await page.viewport(1280, 900)
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Dialog Settings" }))
+      .toBeVisible()
+    await expect.element(quiet).toHaveFocus()
+
     // Escape on incoming Dialog pops depth 1 -> depth 0 and restores focus via fallback selector
     await userEvent.keyboard("{Escape}")
     const notificationsTrigger = page.getByRole("button", {
@@ -565,4 +583,27 @@ describe("Drilldown browser contracts", () => {
 
     await view.unmount()
   })
+})
+
+it("keeps the active settings switch focused through Drawer, Sheet and Dialog", async () => {
+  await page.viewport(390, 844)
+  await render(<DrilldownDemo />)
+  for (const name of ["Open settings", "Notifications", "Quiet Hours"]) {
+    await page.getByRole("button", { name }).click()
+  }
+  const urgent = page.getByRole("switch", { name: "Allow urgent mentions" })
+  urgent.element().focus()
+  for (const [width, surface, checked] of [
+    [820, "sheet", "true"],
+    [1200, "dialog", "false"],
+    [390, "drawer", "true"],
+  ] as const) {
+    await userEvent.keyboard(" ")
+    await page.viewport(width, 844)
+    await expect
+      .element(page.getByText(surface + " · quiet-hours"))
+      .toBeVisible()
+    await expect.element(urgent).toHaveFocus()
+    await expect.element(urgent).toHaveAttribute("aria-checked", checked)
+  }
 })

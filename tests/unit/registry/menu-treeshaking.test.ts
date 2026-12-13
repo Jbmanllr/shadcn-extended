@@ -303,6 +303,66 @@ const CVA_RE = /class-variance-authority\//
 const BASE_UI_INPUT_RE = /@base-ui\/react\/input\//
 
 describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate (T1)", () => {
+  it.each(["direct", "nested"])(
+    "bundles the standalone %s navigation overflow dropdown without Breadcrumb or mobile presentations",
+    async (variant) => {
+      const nested = variant === "nested"
+      const bundle = await bundleFixture(
+        `
+      import { NavigationMenu } from "@/components/ui/navigation-menu"
+      import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "@/components/ui/navigation-menu-overflow-list"
+      import { NavLink, NavSection } from "@/components/ui/nav-entries"
+      export function App() {
+        ${nested ? "const navigation = useNavigationMenuOverflow()" : ""}
+        return <NavigationMenu ${nested ? "{...navigation.root}" : ""} className="min-w-0 max-w-none"><NavigationMenuOverflowList ${nested ? "{...navigation.list}" : ""}>
+          ${nested ? '<NavSection value="products" title="Products"><NavSection value="tools" title="Tools"><NavLink href="/sdk">SDK</NavLink></NavSection></NavSection>' : ""}
+          <NavLink href="/home">Home</NavLink>
+          <NavLink href="/docs">Docs</NavLink>
+        </NavigationMenuOverflowList></NavigationMenu>
+      }
+    `,
+        { multiChunk: true },
+      )
+      if (nested) expect(bundle.code).toContain("dropdown-menu-sub-trigger")
+      expect(bundle.exports).toContain("App")
+      expect(bundle.code).toContain("navigation-menu-link")
+      expect(bundle.code).toContain("dropdown-menu-item")
+      expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+      expect(
+        retainedPaths(
+          bundle,
+          /\/(?:breadcrumb|accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
+        ),
+      ).toEqual([])
+    },
+  )
+
+  it.each(["direct", "nested"])(
+    "installs no mobile runtime in the standalone %s navigation bundle",
+    async (variant) => {
+      const bundle = await bundleFixture(`
+      import { NavigationMenu, NavigationMenuList } from "@/components/ui/navigation-menu"
+      import { NavLink, NavSection } from "@/components/ui/nav-entries"
+      export function App() {
+        return <NavigationMenu><NavigationMenuList>
+          <NavLink href="/home">Home</NavLink>
+          ${variant === "nested" ? '<NavSection value="products" title="Products"><NavSection value="tools" title="Tools"><NavLink href="/sdk">SDK</NavLink></NavSection></NavSection>' : ""}
+        </NavigationMenuList></NavigationMenu>
+      }
+    `)
+      expect(bundle.exports).toContain("App")
+      expect(bundle.code).toContain("navigation-menu-link")
+      if (variant === "nested") expect(bundle.code).toContain("nav-section")
+      expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+      expect(
+        retainedPaths(
+          bundle,
+          /\/(?:accordion|drawer|nav-list|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle)\.tsx?$/,
+        ),
+      ).toEqual([])
+    },
+  )
+
   it(
     "proves MenuList, NavList, and Drilldown stay literal 0 B Sheet, adaptive-handle, use-input-capability, and lucide-react on flat paths",
     { timeout: 25_000 },
@@ -695,4 +755,85 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
     expect(multiChunk.code).toContain("drilldown")
     expect(multiChunk.rawBytes).toBeGreaterThan(500)
   })
+})
+
+it("retains the standalone breadcrumb dropdown without navigation, Drawer or adaptive runtimes", async () => {
+  const bundle = await bundleFixture(`
+    import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "@/components/ui/breadcrumb"
+    import { BreadcrumbOverflowList } from "@/components/ui/breadcrumb-overflow-list"
+    export function App(){return <Breadcrumb><BreadcrumbOverflowList>
+      <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
+      <BreadcrumbItem><BreadcrumbPage>Projects</BreadcrumbPage></BreadcrumbItem>
+    </BreadcrumbOverflowList></Breadcrumb>}
+  `)
+  expect(bundle.exports).toContain("App")
+  expect(
+    retainedPaths(bundle, /\/breadcrumb-overflow-list\.tsx$/),
+  ).toHaveLength(1)
+  expect(retainedPaths(bundle, BASE_UI_MENU_RE).length).toBeGreaterThan(0)
+  expect(retainedPaths(bundle, BASE_UI_DRAWER_RE)).toEqual([])
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:navigation-menu|drawer|nav-list|nav-entries|drilldown|use-drilldown|adaptive|use-adaptive-overlay|adaptive-handle|use-breadcrumb-collapse)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
+})
+
+it("retains both panels in the opt-in breadcrumb recipe without Base UI NavigationMenu or count-based collapse", async () => {
+  const bundle = await bundleFixture(`
+    export { BrowseAncestors } from "/apps/docs/src/recipes/navigation/browse-ancestors"
+  `)
+  expect(bundle.exports).toContain("BrowseAncestors")
+  expect(retainedPaths(bundle, BASE_UI_MENU_RE).length).toBeGreaterThan(0)
+  expect(retainedPaths(bundle, BASE_UI_DRAWER_RE).length).toBeGreaterThan(0)
+  for (const name of [
+    "breadcrumb-overflow-list",
+    "adaptive",
+    "use-adaptive-overlay",
+    "nav-list",
+  ]) {
+    expect(
+      retainedPaths(bundle, new RegExp("/" + name + "\\.tsx?$")),
+    ).toHaveLength(1)
+  }
+  // NavList imports the stock trigger's top-level cva call. Its Base UI navigation runtime stays out.
+  expect(retainedPaths(bundle, /@base-ui\/react\/navigation-menu\//)).toEqual(
+    [],
+  )
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
+})
+
+it("retains the opt-in Navigation Overflow recipe without Breadcrumb, Sheet or the adaptive handle", async () => {
+  const bundle = await bundleFixture(`
+    export { BrowseOverflow } from "/apps/docs/src/recipes/navigation/browse-overflow"
+  `)
+  expect(bundle.exports).toContain("BrowseOverflow")
+  for (const runtime of [
+    BASE_UI_MENU_RE,
+    BASE_UI_DRAWER_RE,
+    /@base-ui\/react\/navigation-menu\//,
+  ])
+    expect(retainedPaths(bundle, runtime).length).toBeGreaterThan(0)
+  for (const name of [
+    "navigation-menu-overflow-list",
+    "nav-list",
+    "adaptive",
+    "use-adaptive-overlay",
+    "drilldown",
+  ])
+    expect(
+      retainedPaths(bundle, new RegExp("/" + name + "\\.tsx?$")),
+    ).toHaveLength(1)
+  expect(
+    retainedPaths(
+      bundle,
+      /\/(?:breadcrumb|breadcrumb-overflow-list|use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+    ),
+  ).toEqual([])
 })

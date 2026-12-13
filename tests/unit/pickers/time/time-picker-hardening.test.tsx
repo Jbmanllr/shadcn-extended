@@ -393,6 +393,58 @@ describe("TimePicker hardening regressions", () => {
     }
   })
 
+  it.each([
+    [
+      "custom slot",
+      <TimePickerSlots>
+        <TimePickerSlot value="10:00" />
+      </TimePickerSlots>,
+      '[data-slot-value="10:00"]',
+    ],
+    ["slot", <TimePickerSlots />, '[data-slot-value="10:00"]'],
+    ["list", <TimePickerList />, '[data-list-value="10:00"]'],
+    ["column", <TimePickerColumns />, '[data-option-key="10"]'],
+  ] as const)(
+    "releases the interrupted %s press when the view unmounts",
+    async (_, view, selector) => {
+      const picker = (content: ReactNode) => (
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="11:00"
+          minuteStep={30}
+          hourCycle={24}
+        >
+          <TimePickerPanel>
+            <TimePickerInput aria-label="Meeting time" />
+            {content}
+          </TimePickerPanel>
+        </TimePicker>
+      )
+      const env = await mountInFakeDom(picker(view))
+      const captures = () =>
+        ["mouseup", "pointerup", "pointercancel"].map(
+          (type) =>
+            Array.from(env.document.listeners.get(type) ?? []).filter(
+              (entry) => entry.capture,
+            ).length,
+        )
+      try {
+        const input = env.container.querySelector(
+          '[aria-label="Meeting time"]',
+        )!
+        const option = env.container.querySelector(selector)!
+        await env.typeInput(input, "10:")
+        const baseline = captures()
+        expect((await env.mouseDown(option)).defaultPrevented).toBe(true)
+        await env.render(picker(null))
+        expect(captures()).toEqual(baseline)
+      } finally {
+        await env.unmount()
+      }
+    },
+  )
+
   it("astra:F22 — suppresses live-region announcements and overlay Enter close when onValueChange vetoes", async () => {
     const announcements: string[] = []
     let capturedActions: ReturnType<typeof useTimePicker>["actions"] | null =

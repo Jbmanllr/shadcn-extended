@@ -17,16 +17,12 @@ import "./app.css"
 import { SiteSearchDialog } from "./components/site-search"
 import { buildAntiFoucBootScript } from "./lib/boot-script"
 import {
-  applyDocsScopeToDocument,
-  initStylePreference,
+  initPreferences,
   isPreviewRoute,
   resolveThemeQueryPreference,
-} from "./lib/style-preference"
-import { LAZY_STYLE_STYLESHEET_URLS } from "./lib/style-stylesheets"
+} from "./lib/preferences"
 
-const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript(
-  LAZY_STYLE_STYLESHEET_URLS,
-)
+const ANTI_FOUC_BOOT_SCRIPT = buildAntiFoucBootScript()
 
 // Disable Fumadocs' built-in window hotkey listener so SiteSearchDialog's
 // IME- and editable-aware keyboard-shortcut-store is the single mod+k handler.
@@ -80,14 +76,10 @@ export default function App() {
   const previewRoute = isPreviewRoute(pathname)
 
   useEffect(() => {
-    applyDocsScopeToDocument(pathname)
-  }, [pathname])
-
-  useEffect(() => {
     if (previewRoute) {
       return
     }
-    return initStylePreference({ stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS })
+    return initPreferences()
   }, [previewRoute, pathname, search, key])
 
   if (previewRoute) {

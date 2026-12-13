@@ -190,7 +190,7 @@ function buildSimulatedReplyChunks(
     return [
       `[${modelLabel} · ${effort} effort] `,
       "CodeBlock overrides light and dark Shiki comment tokens on [data-slot=code-block-content] ",
-      "so every syntax span holds WCAG AA contrast (>= 4.5:1) across all 5 styles.",
+      "to meet WCAG AA contrast (>= 4.5:1) in both themes.",
     ]
   }
   if (lower.includes("trace") || lower.includes("approval")) {

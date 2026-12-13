@@ -41,12 +41,15 @@ import {
   useDrilldownContext,
 } from "@/components/ui/drilldown"
 import {
-  type NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuTrigger,
-} from "@/components/ui/navigation-menu"
+  NavLink as NativeNavLink,
+  NavSection as NativeNavSection,
+  NavPathContext,
+  NativeNavSessionContext,
+  type NavSectionProps,
+  type NavLinkProps,
+} from "@/components/ui/nav-entries"
+import type { NavigationMenu } from "@/components/ui/navigation-menu"
+import { isNavLinkActivation } from "@/lib/dom-utils"
 import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
 import {
   useMergedRefs,
@@ -91,6 +94,8 @@ interface NavSession {
   readonly region: (node: HTMLDivElement | null) => void
   readonly layer: (depth: number) => Ref<HTMLDivElement>
   readonly focus: (node: HTMLElement, path: readonly string[]) => void
+  readonly directFocus?: (key: string | null) => void
+  readonly restoreDirect?: Ref<HTMLAnchorElement>
   readonly accordion: (
     path: readonly string[],
   ) => Pick<AccordionRootProps, "value" | "onValueChange">
@@ -145,16 +150,61 @@ function expandPath(
 export function useNavListSession<TOverlay extends NavOverlay>(
   overlay: TOverlay,
   items: ReactNode,
+  options: NavListSessionOptions = {},
+) {
+  return useNavSession(overlay, items, options)
+}
+
+interface OverflowVisit {
+  readonly focus: NavSession["focus"]
+  readonly path: readonly string[]
+  readonly visit: (path: readonly string[]) => void
+  readonly region: (node: HTMLDivElement | null) => void
+}
+
+/** Bind only the destinations supplied by the overflow callback to the Drawer. */
+export function useNavListOverflow<TOverlay extends NavOverlay>(
+  overlay: TOverlay,
+  overflow: OverflowVisit,
+  mode: NavListMode = "accordion",
+) {
+  const { root, content, list } = useNavSession(
+    overlay,
+    null,
+    { entry: "menu", mode },
+    overflow,
+  )
+  return { root, content, list }
+}
+
+function useNavSession<TOverlay extends NavOverlay>(
+  overlay: TOverlay,
+  items: ReactNode,
   {
     entry = "sections",
     multiple = false,
     mode = "accordion",
-  }: NavListSessionOptions = {},
+  }: NavListSessionOptions,
+  overflow?: OverflowVisit,
 ) {
   const { transitionGeneration: generation, activeTriggerId: trigger } = overlay
   const focused = useRef<{ node: HTMLElement; path: readonly string[] } | null>(
     null,
   )
+  // While a direct link has focus, request closure instead of reopening
+  // an expanded section. Keep its accordion history intact through a veto.
+  const directKey = useRef<string | null>(null)
+  const [leavingSection, setLeavingSection] = useState(false)
+  const restoreDirect = useCallback((node: HTMLAnchorElement | null) => {
+    if (
+      node &&
+      directKey.current !== null &&
+      linkKey(node) === directKey.current
+    ) {
+      directKey.current = null
+      node.focus()
+    }
+  }, [])
   function start(previous?: Expanded) {
     const path = trigger === null ? [] : [trigger]
     return {
@@ -164,18 +214,27 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       expanded: expandPath(path, previous ?? new Map(), multiple),
     }
   }
-  const [history, setHistory] = useState(() => start())
+  const [local, setHistory] = useState(() => start())
   if (
+    !overflow &&
     overlay.open &&
-    (history.generation !== generation || trigger !== history.trigger)
+    (local.generation !== generation || trigger !== local.trigger)
   ) {
     setHistory(
-      start(history.generation === generation ? history.expanded : undefined),
+      start(local.generation === generation ? local.expanded : undefined),
     )
   }
+  // An overflow visit has one path shared with the stock submenu. Project
+  // that path onto accordion values without keeping a second open history.
+  const path = overflow?.path
+  const history = useMemo(
+    () =>
+      path ? { path, expanded: expandPath(path, new Map(), false) } : local,
+    [local, path],
+  )
   const section = history.path[0] ?? null
   const direct = entry === "sections" && section !== null
-  const visit = useCallback(
+  const updateHistory = useCallback(
     (path: readonly string[]) => {
       setHistory((previous) => ({
         ...previous,
@@ -185,6 +244,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     },
     [multiple],
   )
+  const visit = overflow?.visit ?? updateHistory
   const rootId = useId()
   const drilldown = useDrilldown<string>({
     defaultView: rootId,
@@ -194,18 +254,27 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       visit(direct ? next : next.slice(1))
     },
   })
+  function directFocus(key: string | null) {
+    directKey.current = key
+    setLeavingSection(key !== null && section !== null)
+  }
   const focus: NavSession["focus"] = (node, path) => {
     focused.current = { node, path }
+    overflow?.focus(node, path)
   }
   useIsomorphicLayoutEffect(() => {
     const target = focused.current
     if (!overlay.open) focused.current = null
+    if (!overlay.isSwapActive) {
+      directKey.current = null
+      setLeavingSection(false)
+    }
     if (!target || overlay.swapPhase !== "withdrawing" || !overlay.open) return
     const { node, path } = target
     if (node !== node.ownerDocument.activeElement || !path.length) return
     visit(path)
-  }, [overlay.swapPhase, overlay.open, visit])
-  const region = useCallback((node: HTMLDivElement | null) => {
+  }, [overlay.swapPhase, overlay.open, overlay.isSwapActive, visit])
+  const restoreParent = useCallback((node: HTMLDivElement | null) => {
     const target = focused.current
     if (!node || !target || target.node.isConnected) return
     const key = target.node.dataset.adaptiveFocus
@@ -225,6 +294,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       }
     }
   }, [])
+  const region = overflow?.region ?? restoreParent
   const accordion: NavSession["accordion"] = (path) => {
     const parent = path.at(-1) ?? null
     const value = history.expanded.get(parent) ?? []
@@ -233,9 +303,11 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       onValueChange(next: string[]) {
         const current =
           next.find((item) => !value.includes(item)) ?? next.at(-1)
+        const nextPath = current === undefined ? path : [...path, current]
+        if (overflow) return overflow.visit(nextPath)
         setHistory({
-          ...history,
-          path: current === undefined ? path : [...path, current],
+          ...local,
+          path: nextPath,
           expanded: new Map(history.expanded).set(parent, next),
         })
       },
@@ -284,6 +356,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     path: history.path,
     visit,
     focus,
+    ...(!overflow && entry === "menu" ? { directFocus, restoreDirect } : {}),
     accordion,
     region,
   }
@@ -304,14 +377,22 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     content: nested
       ? { ...overlay.content, ref: undefined, initialFocus: false as const }
       : overlay.content,
-    native: overlay.open && section === null ? null : native,
-    nativeItems: tree("native"),
+    native:
+      overlay.open && (section === null || leavingSection) ? null : native,
+    nativeItems: (
+      <NativeNavSessionContext value={{ section, overlay, region }}>
+        {tree("native")}
+      </NativeNavSessionContext>
+    ),
     triggers: entry === "sections" ? tree("triggers") : null,
     list: useSessionProps({
       mode,
       drilldown,
       ref: nested ? layer(direct ? 1 : 0) : region,
-      children: tree(direct ? "section" : "menu"),
+      children: overflow ? undefined : tree(direct ? "section" : "menu"),
+      overflowSession: overflow
+        ? { ...binding, part: "menu" as const }
+        : undefined,
       onNavigate: overlay.close,
       multiple,
       ...accordion(entry === "sections" && section !== null ? [section] : []),
@@ -333,8 +414,6 @@ interface NavDrilldownScope {
 const NavListContext = /*#__PURE__*/ createContext<NavListContextValue | null>(
   null,
 )
-
-const NavPathContext = /*#__PURE__*/ createContext<readonly string[]>([])
 
 const NavDrilldownScopeContext =
   /*#__PURE__*/ createContext<NavDrilldownScope | null>(null)
@@ -426,6 +505,7 @@ function NavDrilldownRoot({ children }: { readonly children?: ReactNode }) {
  */
 export function NavList<TView extends string = string>({
   sessionSource,
+  overflowSession,
   mode = "accordion",
   drilldown: initialDrilldown,
   onNavigate,
@@ -439,10 +519,17 @@ export function NavList<TView extends string = string>({
   ...props
 }: NavListProps<TView> & {
   readonly sessionSource?: SessionSource<NavListProps<TView>>
+  readonly overflowSession?: NavSession
 }) {
   const retained = useRetainedSession(sessionSource)
   const drilldown = retained?.drilldown ?? initialDrilldown
-  const children = retained?.children ?? initialChildren
+  const children = overflowSession ? (
+    <NavSessionContext value={overflowSession}>
+      {initialChildren}
+    </NavSessionContext>
+  ) : (
+    (retained?.children ?? initialChildren)
+  )
   const value = retained?.value ?? initialValue
   const onValueChange = retained?.onValueChange ?? initialOnValueChange
   const ref = retained?.ref ?? initialRef
@@ -509,18 +596,6 @@ export function NavList<TView extends string = string>({
       </div>
     </NavListContext>
   )
-}
-
-export interface NavSectionProps {
-  /** Unique identifier for this section across NavigationMenu, Accordion, and Drilldown. */
-  readonly value: string
-  /** Section trigger/header label. */
-  readonly title: ReactNode
-  /** Optional supporting description shown inside the section panel/header. */
-  readonly description?: ReactNode | undefined
-  readonly className?: string | undefined
-  readonly contentClassName?: string | undefined
-  readonly children?: ReactNode | undefined
 }
 
 function DrilldownNavSection({
@@ -665,7 +740,7 @@ function NestedDrawerNavSection({
  * `<NavigationMenuItem>` (outside `<NavList>`), `<AccordionItem>`,
  * `<DrilldownTrigger>`/`<DrilldownView>`, and nested Base UI `<Drawer>`.
  */
-export function NavSection({
+function PolymorphicNavSection({
   value,
   title,
   description,
@@ -674,13 +749,12 @@ export function NavSection({
   children,
 }: NavSectionProps) {
   const navList = use(NavListContext)
-  const parent = use(NavPathContext)
-  const path = useMemo(() => [...parent, value], [parent, value])
-  const insideSection = parent.length > 0
   const session = use(NavSessionContext)
+  const parent = use(NavPathContext)
+  const insideSection = parent.length > 0
   const overlay = session?.overlay
   const selected = session?.section === value
-  const previewedSibling = useRef(false)
+  const path = useMemo(() => [...parent, value], [parent, value])
   const content = <NavPathContext value={path}>{children}</NavPathContext>
   if (session?.part === "triggers") {
     return (
@@ -705,81 +779,18 @@ export function NavSection({
     return selected ? content : null
   }
 
-  if (navList === null) {
-    if (insideSection) {
-      return (
-        <div
-          data-slot="nav-section"
-          data-section={value}
-          className={cn(
-            "mt-1 flex flex-col gap-1 border-t border-border pt-2",
-            className,
-          )}
-        >
-          <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-            {title}
-          </div>
-          {description !== undefined ? (
-            <p className="px-2 text-xs text-muted-foreground">{description}</p>
-          ) : null}
-          <div className={cn("flex flex-col gap-0.5", contentClassName)}>
-            {content}
-          </div>
-        </div>
-      )
-    }
-
+  if (!navList)
     return (
-      <NavigationMenuItem value={value} className={className}>
-        <NavigationMenuTrigger
-          ref={selected ? overlay?.trigger.ref : undefined}
-          onMouseEnter={() => {
-            // Moving from one open section to a sibling previews its panel
-            // without turning the whole session back into a hover opening.
-            if (!selected) previewedSibling.current = Boolean(overlay?.open)
-          }}
-          onClick={(event) => {
-            if (
-              selected &&
-              overlay &&
-              (overlay.isHoverPreview || previewedSibling.current)
-            ) {
-              previewedSibling.current = false
-              // Base UI may ignore a quick click or close after a longer hover.
-              event.preventBaseUIHandler()
-              overlay.confirmIntent()
-            }
-          }}
-          onKeyDown={(event) => {
-            if (selected && event.key === "ArrowDown") {
-              previewedSibling.current = false
-              overlay?.confirmIntent()
-            }
-          }}
-        >
-          {title}
-        </NavigationMenuTrigger>
-        <NavigationMenuContent
-          {...(selected ? overlay?.hoverCardContent : undefined)}
-          className={contentClassName}
-        >
-          <div
-            ref={session?.region}
-            data-section={value}
-            className="flex min-w-48 flex-col gap-1 p-1"
-          >
-            {description !== undefined ? (
-              <p className="px-2 pb-1 text-xs text-muted-foreground">
-                {description}
-              </p>
-            ) : null}
-            {content}
-          </div>
-        </NavigationMenuContent>
-      </NavigationMenuItem>
+      <NavSection.native
+        value={value}
+        title={title}
+        description={description}
+        className={className}
+        contentClassName={contentClassName}
+      >
+        {children}
+      </NavSection.native>
     )
-  }
-
   switch (navList.mode) {
     case "accordion":
       return (
@@ -790,7 +801,7 @@ export function NavSection({
           >
             {title}
           </AccordionTrigger>
-          <AccordionContent className={contentClassName}>
+          <AccordionContent data-section={value} className={contentClassName}>
             {description !== undefined ? (
               <p className="px-3 pb-1 text-xs text-muted-foreground">
                 {description}
@@ -837,43 +848,18 @@ export function NavSection({
   }
 }
 
-type StockNavigationMenuLinkProps = ComponentProps<typeof NavigationMenuLink>
-
-export interface NavLinkProps extends Omit<
-  ComponentProps<"a">,
-  "className" | "ref"
-> {
-  readonly "data-adaptive-focus"?: string
-  /** Whether this link represents the active destination. */
-  readonly active?: boolean | undefined
-  /** Whether clicking invokes `onNavigate` (inside `<NavList>`) or closes the desktop popup. Defaults to `true`. */
-  readonly closeOnClick?: boolean | undefined
-  /** Optional Base UI element-form or function-form custom renderer (e.g. router `<Link>`). */
-  readonly render?: StockNavigationMenuLinkProps["render"]
-  readonly className?: string | undefined
-  readonly ref?: Ref<HTMLAnchorElement> | undefined
-}
+export const NavSection = /*#__PURE__*/ Object.assign(PolymorphicNavSection, {
+  native: NativeNavSection,
+})
 
 interface CustomRenderElementProps {
   readonly className?: string | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
   readonly onFocus?: NavLinkProps["onFocus"]
+  readonly onBlur?: NavLinkProps["onBlur"]
   readonly ref?: Ref<HTMLElement> | undefined
   readonly children?: ReactNode | undefined
   readonly [key: string]: unknown
-}
-
-/** Whether this activation navigates the current browsing context. */
-export function isNavLinkActivation(event: MouseEvent<HTMLElement>) {
-  return (
-    !event.defaultPrevented &&
-    event.button === 0 &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    event.currentTarget.getAttribute("target") !== "_blank"
-  )
 }
 
 function AdaptedNavLink({
@@ -966,6 +952,10 @@ function AdaptedNavLink({
         elementProps.onFocus?.(event)
         props.onFocus?.(event)
       },
+      onBlur(event: React.FocusEvent<HTMLAnchorElement>) {
+        elementProps.onBlur?.(event)
+        props.onBlur?.(event)
+      },
       ref: mergedRenderRef,
       children: elementProps.children ?? children,
     })
@@ -1026,34 +1016,45 @@ function DrilldownNavLink(
   return <AdaptedNavLink {...props} />
 }
 
+function linkKey(node: HTMLAnchorElement) {
+  return node.dataset.adaptiveFocus ?? node.getAttribute("href")
+}
+
 /**
  * Polymorphic navigation link/action row that renders stock `<NavigationMenuLink>`
  * (auto-wrapped in `<NavigationMenuItem>` at top level) outside `<NavList>` and
  * a touch-safe link/button calling `onNavigate` inside `<NavList>`.
  */
-export function NavLink({
-  href,
-  active = false,
-  closeOnClick = true,
-  render,
-  className,
-  onClick,
-  "aria-current": ariaCurrent,
-  ref,
-  children,
-  ...props
-}: NavLinkProps) {
+function PolymorphicNavLink({ className, ...props }: NavLinkProps) {
   const navList = use(NavListContext)
   const path = use(NavPathContext)
   const insideSection = path.length > 0
   const session = use(NavSessionContext)
-  const linkProps =
-    session && insideSection
+  const directFocus =
+    !insideSection && session?.part === "menu" ? session.directFocus : undefined
+  const restore =
+    !insideSection && session?.part === "native"
+      ? session.restoreDirect
+      : undefined
+  const directRef = useMergedRefs(props.ref, restore)
+  const linkProps = directFocus
+    ? {
+        ...props,
+        onFocus(event: React.FocusEvent<HTMLAnchorElement>) {
+          directFocus(linkKey(event.currentTarget))
+          props.onFocus?.(event)
+        },
+        onBlur(event: React.FocusEvent<HTMLAnchorElement>) {
+          if (event.relatedTarget) directFocus(null)
+          props.onBlur?.(event)
+        },
+      }
+    : session && insideSection
       ? {
           ...props,
           "data-adaptive-focus":
             props["data-adaptive-focus"] ??
-            (href && JSON.stringify([...path, href])),
+            (props.href && JSON.stringify([...path, props.href])),
           onFocus(event: React.FocusEvent<HTMLAnchorElement>) {
             session.focus(event.currentTarget, path)
             props.onFocus?.(event)
@@ -1065,82 +1066,31 @@ export function NavLink({
     return (
       <AdaptedNavLink
         {...linkProps}
-        href={href}
-        active={active}
-        closeOnClick={closeOnClick}
-        render={render}
         className={cn("w-auto", className)}
-        onClick={onClick}
-        aria-current={ariaCurrent}
-        ref={ref}
         onNavigate={undefined}
         insideSection={false}
-      >
-        {children}
-      </AdaptedNavLink>
+      />
     )
   }
-  if (navList === null) {
-    const linkNode = (
-      <NavigationMenuLink
-        ref={ref}
-        {...(href === undefined ? {} : { href })}
-        active={active}
-        closeOnClick={closeOnClick}
-        render={render}
-        aria-current={ariaCurrent ?? (active ? "page" : undefined)}
-        className={className}
-        onClick={(event) => {
-          onClick?.(event)
-          if (!isNavLinkActivation(event)) event.preventBaseUIHandler()
-        }}
-        {...linkProps}
-      >
-        {children}
-      </NavigationMenuLink>
-    )
-    return insideSection ? (
-      linkNode
-    ) : (
-      <NavigationMenuItem>{linkNode}</NavigationMenuItem>
-    )
-  }
-
-  if (navList.mode === "drilldown") {
+  if (!navList)
     return (
-      <DrilldownNavLink
-        href={href}
-        active={active}
-        closeOnClick={closeOnClick}
-        render={render}
-        className={className}
-        onClick={onClick}
-        aria-current={ariaCurrent}
-        ref={ref}
-        onNavigate={navList.onNavigate}
-        insideSection={insideSection}
+      <NavLink.native
         {...linkProps}
-      >
-        {children}
-      </DrilldownNavLink>
+        ref={restore ? directRef : props.ref}
+        className={className}
+      />
     )
-  }
-
+  const Link = navList.mode === "drilldown" ? DrilldownNavLink : AdaptedNavLink
   return (
-    <AdaptedNavLink
-      href={href}
-      active={active}
-      closeOnClick={closeOnClick}
-      render={render}
+    <Link
+      {...linkProps}
       className={className}
-      onClick={onClick}
-      aria-current={ariaCurrent}
-      ref={ref}
       onNavigate={navList.onNavigate}
       insideSection={insideSection}
-      {...linkProps}
-    >
-      {children}
-    </AdaptedNavLink>
+    />
   )
 }
+
+export const NavLink = /*#__PURE__*/ Object.assign(PolymorphicNavLink, {
+  native: NativeNavLink,
+})

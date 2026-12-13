@@ -14,17 +14,17 @@ const OVERLAY_VIGNETTES: Readonly<
   "alert-drawer": () => (
     <div className="flex h-[88%] w-[88%] flex-col justify-end overflow-hidden rounded-lg border border-dashed border-border bg-foreground/5 p-1.5">
       <div className="rounded-t-lg border border-border bg-popover p-2.5 shadow-sm">
-        <div className="cn-font-heading text-[10.5px] font-semibold text-foreground">
+        <div className="text-[10.5px] font-semibold text-foreground">
           Revoke signing key?
         </div>
         <div className="mt-0.5 text-[9px] leading-snug text-muted-foreground">
           4-edge swipe &amp; backdrop lock · role=alertdialog
         </div>
         <div className="mt-2 flex justify-end gap-1.5">
-          <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px] ring-2 ring-ring/50">
+          <span className="vignette-button border border-border bg-background h-5 px-2 text-[9px] ring-2 ring-ring/50">
             Cancel
           </span>
-          <span className="inline-flex h-5 items-center rounded-md bg-destructive px-2 text-[9px] font-medium text-white">
+          <span className="vignette-button bg-destructive/10 text-destructive h-5 px-2 text-[9px]">
             Revoke
           </span>
         </div>
@@ -36,7 +36,7 @@ const OVERLAY_VIGNETTES: Readonly<
     <div className="flex h-[88%] w-[88%] flex-col justify-end overflow-hidden rounded-lg border border-dashed border-border bg-foreground/5 p-1.5">
       <div className="rounded-t-lg border border-border bg-popover p-2 shadow-sm">
         <div className="mx-auto mb-1.5 h-1 w-8 rounded-full bg-muted" />
-        <div className="cn-font-heading text-[10px] font-semibold text-foreground">
+        <div className="text-[10px] font-semibold text-foreground">
           Quick note
         </div>
         <div className="mt-1.5 flex h-5 items-center rounded-sm border border-input bg-background px-1.5 text-[9px] text-foreground">
@@ -57,7 +57,7 @@ const OVERLAY_VIGNETTES: Readonly<
           <span className="inline-flex h-4 items-center rounded-sm bg-muted/70 px-1.5 text-[8.5px] font-medium text-foreground">
             ‹ Settings
           </span>
-          <span className="cn-font-heading truncate text-[9.5px] font-semibold text-foreground">
+          <span className="truncate text-[9.5px] font-semibold text-foreground">
             Notifications
           </span>
         </div>

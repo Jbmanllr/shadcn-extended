@@ -553,7 +553,9 @@ export function DrilldownView({
         <DrilldownHeader>
           {controller.depth > 0 ? (
             <>
-              <DrilldownBack>{backLabel}</DrilldownBack>
+              <DrilldownBack data-adaptive-focus={`drilldown-back:${id}`}>
+                {backLabel}
+              </DrilldownBack>
               <span
                 aria-hidden="true"
                 className="h-4 w-px shrink-0 bg-border/70"
@@ -702,6 +704,9 @@ export function DrilldownTrigger({
       size={size}
       data-slot="drilldown-trigger"
       data-drilldown-trigger-to={to}
+      data-adaptive-focus={
+        props.id || props.name ? undefined : `drilldown-trigger:${to}`
+      }
       className={cn(
         "group/drilldown-trigger h-auto min-h-11 w-full justify-between gap-2.5 rounded-md px-3 py-2 text-start text-sm font-normal active:scale-98 focus-visible:border-ring/80 focus-visible:ring-2 focus-visible:ring-ring/50 data-[drilldown-pointer-focus]:border-transparent data-[drilldown-pointer-focus]:ring-0",
         className,

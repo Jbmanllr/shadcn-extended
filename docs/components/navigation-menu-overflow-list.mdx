@@ -1,0 +1,151 @@
+---
+title: Navigation Menu Overflow List
+description: Keep the leading links and sections that fit in a NavigationMenu and put the rest in one dropdown as the header changes width.
+component: navigation-menu-overflow-list
+related:
+  - nav-entries
+  - nav-list
+  - navbar
+status: new
+---
+
+<ComponentPreview name="navigation-menu-overflow-list-demo" />
+
+## When to use
+
+Use Navigation Overflow when a search field, sidebar or account control can take space from your links at the same viewport width. A row of Home, Products, Docs and Pricing can shrink to Home, Products and a button. The dropdown then lists Docs and Pricing in that order. A shorter link never jumps ahead of a wider one.
+
+For a sidebar or a Drawer containing the entire navigation tree, use [Nav List](/docs/components/nav-list).
+
+## Installation
+
+<InstallTabs name="navigation-menu-overflow-list" />
+
+Start with a shadcn/ui Base UI project using a `base-*` style. The list includes [Nav Entries](/docs/components/nav-entries), the stock NavigationMenu and dropdown, and the shared measurement and focus helpers. It works independently of Breadcrumb, Drawer, Drilldown, Adaptive and the adaptive overlay controller.
+
+<InstallTabs name="navigation-menu-overflow-list-demo" />
+
+## Usage
+
+Keep the stock `NavigationMenu` root. Replace `NavigationMenuList` with `NavigationMenuOverflowList` and each `NavigationMenuItem` and its link with one `NavLink`. Arrays, fragments and mapped links work directly.
+
+```tsx
+import { NavLink } from "@/components/ui/nav-entries"
+import { NavigationMenu } from "@/components/ui/navigation-menu"
+import { NavigationMenuOverflowList } from "@/components/ui/navigation-menu-overflow-list"
+
+export function Resources() {
+  return (
+    <div className="flex min-w-0">
+      <NavigationMenu aria-label="Resources" className="min-w-0 max-w-none">
+        <NavigationMenuOverflowList triggerLabel="More resources">
+          <NavLink href="/">Home</NavLink>
+          <NavLink href="/products">Products</NavLink>
+          <NavLink href="/docs" active>
+            Docs
+          </NavLink>
+          <NavLink href="/pricing">Pricing</NavLink>
+        </NavigationMenuOverflowList>
+      </NavigationMenu>
+    </div>
+  )
+}
+```
+
+The stock root uses `max-w-max`. Set `max-w-none` so it grows again after links move. In flex layouts, let the root use its default `flex-1` and set `min-w-0` on it and any parent flex items that need to shrink. In a grid, use a `minmax(0, 1fr)` track for the menu and the same root classes.
+
+Use plain text and optional SVG icons for labels. Mark decorative icon components with `aria-hidden` and size them with the same class in both presentations. Put sizing styles on `NavLink` and forward the provided props and ref through a router `render`. Supply `data-adaptive-focus` when two destinations share a URL or the renderer supplies no identifiable URL.
+
+Before hydration the whole row scrolls horizontally. The same fallback keeps all links reachable if the button cannot fit or a wrapper, custom label or arbitrary panel has no supported dropdown representation. Unsupported content warns once in development. Grouping resumes when the list can fit again.
+
+## Nested sections
+
+Replace a section's stock item, trigger and panel with one `NavSection`. Give each section a unique `value`. A section takes one place in the row, whatever its depth. In the dropdown, Products opens a submenu and Tools labels a group within it. Keep forms, custom grids and other mega-menu content in stock panels. The whole row stays scrollable if a section contains an unsupported entry.
+
+Use `useNavigationMenuOverflow` above both panels to keep an open section and focused destination when the row changes width. A row of direct links needs only the list.
+
+```tsx
+"use client"
+
+import { NavLink, NavSection } from "@/components/ui/nav-entries"
+import { NavigationMenu } from "@/components/ui/navigation-menu"
+import {
+  NavigationMenuOverflowList,
+  useNavigationMenuOverflow,
+} from "@/components/ui/navigation-menu-overflow-list"
+
+export function ProductsMenu() {
+  const navigation = useNavigationMenuOverflow()
+  return (
+    <NavigationMenu
+      {...navigation.root}
+      className="min-w-0 max-w-none"
+      aria-label="Products and services"
+    >
+      <NavigationMenuOverflowList {...navigation.list}>
+        <NavLink href="/">Home</NavLink>
+        <NavSection value="products" title="Products">
+          <NavLink href="/products">Overview</NavLink>
+          <NavSection value="tools" title="Tools">
+            <NavLink href="/sdk" active>
+              SDK
+            </NavLink>
+            <NavLink href="/api">API</NavLink>
+          </NavSection>
+        </NavSection>
+        <NavLink href="/pricing">Pricing</NavLink>
+      </NavigationMenuOverflowList>
+    </NavigationMenu>
+  )
+}
+```
+
+Open Products and focus SDK. When Products moves, focus follows SDK in either direction. A hover preview closes on a move unless you click, activate the trigger with the keyboard or interact inside the panel. If the destination disappears, the list looks for a link in its nearest surviving section.
+
+## Show just the overflow in a Drawer
+
+In the [Navigation Overflow recipe](/recipes/browse-overflow), open More links, enter Products and focus SDK. Narrow the preview below `md`. Home stays in the bar while the Drawer opens Products and Tools with SDK still focused. Set `maxWidth="100%"` in your copy to use the space available in your own header.
+
+Install `adaptive`, `use-adaptive-overlay` and `nav-list` alongside the standalone list. Import both `NavLink` and `NavSection` from `nav-list` so they also render inside the Drawer. Pass the same controller to `useNavigationMenuOverflow({ overlay })` and `useNavListOverflow(overlay, navigation.drawer, mode)`. Inside the `overflow` callback, give `Adaptive.Surface` the bound `dropdown` as its fallback. Use the supplied `trigger` and pass `items` straight to the named Nav List.
+
+[Resize the bar in Studio](/playgrounds/adaptive?preset=navigation-menu-overflow). Change **List width** until Products moves into the bar, then change the preview viewport. Only the overflow panel follows **Overflow Surface**. Choose Dropdown Menu at `base` and inherit it at wider Breakpoints to copy a standalone example. The install command then includes just `navigation-menu-overflow-list`.
+
+For a single Menu button that opens every link, see [Browse a product site](/recipes/browse-site).
+
+## API Reference
+
+### `NavigationMenuOverflowList`
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
+  name="NavigationMenuOverflowListProps"
+/>
+
+Set `triggerLabel` for the accessible name, `triggerIcon` for the contents and `triggerWidth` for a CSS width or a number of pixels. For a text button, set `triggerLabel="More links"`, `triggerIcon="More"` and `triggerWidth={64}` on the list. The button uses 2.25rem by default. It takes space only when at least one link moves. The optional `overflow` callback receives the bound `dropdown`, the `trigger` and the hidden `items`.
+
+Use `triggerWidth="max-content"` to fit text, including text wrapped in a `span`. For a custom React component, supply an explicit width. If the list cannot measure the button without mounting a second copy, it keeps all links in a scrollable row.
+
+The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
+
+### `useNavigationMenuOverflow(options)`
+
+Pass `value` and `onValueChange` to control the stock root, or `defaultValue` for the initial section. The hook returns `root` and `list` bindings and an optional `drawer` binding for Nav List. Each uses the current section until its owner accepts a close request. Pass an existing `useAdaptiveOverlay` controller as `overlay` when you supply an adaptive overflow panel.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
+  name="NavigationMenuOverflowOptions"
+/>
+
+## Accessibility & Keyboard Interactions
+
+Give each navigation landmark and button a distinct name. Use the horizontal arrows in the reading direction to reach the button. Enter opens the dropdown, Up and Down move between links and Escape returns to the button. Use the forward arrow to open a submenu. The back arrow or Escape returns to its parent item. A hidden active route highlights the button while only the link carries `aria-current="page"`.
+
+When a focused link moves into a closed dropdown, focus goes to the button. If the link fits again while the button still has focus, focus returns to that link. Modified clicks, new tabs and cancelled clicks leave the dropdown open.
+
+## Source
+
+<ComponentSource name="navigation-menu-overflow-list" />
+
+## Related
+
+<RelatedComponents />

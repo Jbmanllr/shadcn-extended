@@ -4,8 +4,8 @@
 
 ## Requirements & Zero-Config Install
 
-- **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Installed components use your existing Base UI style. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -24,11 +24,14 @@
 - [Action Bar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/action-bar.mdx): Overlay-free floating selection action bar wrapping @base-ui/react/toolbar with roving keyboard navigation, Escape dismissal, live-region announcements, coarse-pointer hit-target clearance, and passive virtual-keyboard inset tracking. (`action-bar`)
 - [Adaptive](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/adaptive.mdx): Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements. (`adaptive`)
 - [Alert Drawer](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/alert-drawer.mdx): Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity. (`alert-drawer`)
+- [Breadcrumb Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/breadcrumb-overflow-list.mdx): Keep the current page visible in a stock Breadcrumb and move ancestors into a DropdownMenu as the trail narrows. (`breadcrumb-overflow-list`)
 - [ByInput](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
 - [Drawer Keyboard Shell](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
 - [Drilldown](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drilldown.mdx): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
 - [Menu List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/menu-list.mdx): Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers. (`menu-list`)
+- [Nav Entries](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-entries.mdx): Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation. (`nav-entries`)
 - [Nav List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-list.mdx): Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>. (`nav-list`)
+- [Navigation Menu Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navigation-menu-overflow-list.mdx): Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes. (`navigation-menu-overflow-list`)
 
 ## Tier 2 Component Documentation
 
@@ -43,18 +46,21 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (35 Items)
+## Tier 1 Registry Catalog (43 Items)
 
 ### Public UI Components (`registry:ui`)
 
 - `action-bar`: Overlay-free floating selection action bar wrapping @base-ui/react/toolbar with roving keyboard navigation, Escape dismissal, live-region announcements, coarse-pointer hit-target clearance, and passive virtual-keyboard inset tracking.
 - `adaptive`: Responsive adaptive stateless Breakpoint layout switcher following mobile-first Resolution Cascade with deterministic SSR and zero wrapper DOM elements.
 - `alert-drawer`: Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.
+- `breadcrumb-overflow-list`: Keep the current page visible in a stock Breadcrumb and move ancestors into a DropdownMenu as the trail narrows.
 - `by-input`: Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
 - `drawer-keyboard-shell`: Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity.
 - `drilldown`: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.
 - `menu-list`: Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.
+- `nav-entries`: Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.
 - `nav-list`: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.
+- `navigation-menu-overflow-list`: Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.
 
 ### Public Hooks (`registry:hook`)
 
@@ -76,18 +82,23 @@
 - `action-bar-demo`: Runnable ActionBar demo composing a floating desktop selection toolbar (with a composable DropdownMenu/Drawer + MenuList overflow inside ActionBarGroup) alongside a compact mobile Drawer via Adaptive.
 - `adaptive-demo`: Runnable demo showcasing Adaptive Breakpoint switching between a compact card stack and a wide data table, explicit null hiding, and useBreakpointValue.
 - `alert-drawer-demo`: Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role="alertdialog", Cancel-first focus, and keyboard-safe typed confirmation.
+- `breadcrumb-overflow-list-demo`: Runnable project trail with a named dropdown for hidden ancestors and a visible Settings page.
 - `by-input-demo`: Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.
 - `drawer-keyboard-shell-demo`: Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.
 - `drilldown-demo`: Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.
 - `menu-list-demo`: Runnable MenuList demo rendering one shared polymorphic Menu* subtree across stock DropdownMenu on desktop, MenuList in Drawer (with live drilldown vs nested-drawer toggle), and MenuList in stock Dialog.
+- `nav-entries-demo`: Runnable navigation example with direct links and nested sections under a stock NavigationMenu.
 - `nav-list-demo`: Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.
+- `navigation-menu-overflow-list-demo`: A compact navigation bar with a labelled dropdown for links beyond the available width.
 
 ### Internal Tier 1 Foundation
 
 - `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.
-- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), and SSR-safe isRtlElement.
+- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isNavLinkActivation and SSR-safe isRtlElement.
 - `input-capability-context` (`registry:lib`): Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
+- `overflow-list` (`registry:ui`): Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.
+- `overflow-measurement` (`registry:lib`): Shared width measurement and contiguous range fitting for navigation and breadcrumb rows.
 - `overlay-surface-contract` (`registry:lib`): Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.
 - `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry store, slot-registration store, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistryStore, useTitleRegistrySelector, useSlotRegistrationStore, useSlotPresence, useRequiredContext).
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
@@ -135,7 +146,7 @@
 - `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
 - `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
 
-## Tier 3 Registry Catalog (9 Items — 70 Registry Items · 15 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 15 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 78 Registry Items · 18 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 18 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
@@ -160,7 +171,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Overlay Session**, **Surface Swap**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Selection Reconciliation**, **Staged Draft**, **Clear**, **Reset**, **Drilldown**, **Menu List**, **Nav List**, **Action Bar**, **Breadcrumb Collapse**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **Wall Time**, **Time View**, **Time Granularity**, **Hour Cycle**, **Time Slot**, **Time Range**, **Sticky Duration**, **Overnight Window**, **Partial Selection**, **DST Disambiguation**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Overlay Session**, **Surface Swap**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Selection Reconciliation**, **Staged Draft**, **Clear**, **Reset**, **Drilldown**, **Menu List**, **Nav List**, **Navigation Overflow**, **Action Bar**, **Breadcrumb Collapse**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **Wall Time**, **Time View**, **Time Granularity**, **Hour Cycle**, **Time Slot**, **Time Range**, **Sticky Duration**, **Overnight Window**, **Partial Selection**, **DST Disambiguation**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive Resolution Engine and Public API Contract
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared Overlay Runtime, Host Primitive Wrapping, and Mobile Drawer Hygiene
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability Hook Contract and Breakpoint × Input Capability Arbitration
@@ -181,3 +192,6 @@
 - [ADR-0018](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): Systheme v2 Three-Brick Adaptive Architecture, Surface-Split Zero-Sheet Foundations, Hardened S1 Overlay Controller, and Behavioral `Adaptive*` Taxonomy
 - [ADR-0019](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md): Composable Adaptive Unification, Polymorphic Bricks, and Legacy Wrapper Retirement
 - [ADR-0020](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0020-overlay-session-continuity.md): Preserve an overlay session across surface changes
+- [ADR-0021](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0021-navigation-overflow.md): Keep Navigation Overflow independent of its Surface
+- [ADR-0022](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0022-shared-path-cost-contracts.md): Cost contracts for shared paths
+- [ADR-0023](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0023-single-nova-docs.md): Use the same Nova primitives in the docs and tests

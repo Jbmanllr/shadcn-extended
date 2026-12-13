@@ -33,10 +33,12 @@ export async function createMonitoredPage(
     readonly viewport?: { readonly width: number; readonly height: number }
     readonly grantClipboard?: boolean
     readonly hasTouch?: boolean
+    readonly timezoneId?: string
   } = {},
 ): Promise<MonitoredPageSession> {
   const context = await browser.newContext({
     hasTouch: options.hasTouch ?? false,
+    ...(options.timezoneId ? { timezoneId: options.timezoneId } : {}),
     viewport: options.viewport ?? { width: 1440, height: 900 },
     ...(options.grantClipboard
       ? { permissions: ["clipboard-read", "clipboard-write"] }
@@ -266,62 +268,26 @@ export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
 export async function measureClsDuringAction(
   page: Page,
   action: () => Promise<void>,
-  options: {
-    readonly includeRecentInput?: boolean
-    readonly ignoreSourcesInside?: string
-  } = {},
 ): Promise<number> {
-  const includeRecentInput = Boolean(options.includeRecentInput)
-  const ignoreSourcesInside = options.ignoreSourcesInside ?? null
-  await page.evaluate(
-    ({ countRecentInput, ignoredContainerSelector }) => {
-      const w = window as unknown as {
-        __e2eClsTotal?: number
-        __e2eClsObserver?: PerformanceObserver
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __e2eClsTotal?: number
+      __e2eClsObserver?: PerformanceObserver
+    }
+    w.__e2eClsTotal = 0
+    w.__e2eClsObserver?.disconnect()
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value?: number }
+        // Include shifts following user input and shifts inside vignettes.
+        if (typeof shift.value === "number") {
+          w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
+        }
       }
-      w.__e2eClsTotal = 0
-      w.__e2eClsObserver?.disconnect()
-      const isStrictlyInsideIgnored = (node: Node | null): boolean => {
-        if (!ignoredContainerSelector || !node) {
-          return false
-        }
-        const el = node instanceof Element ? node : node.parentElement
-        if (!el) {
-          return false
-        }
-        return Boolean(el.closest(ignoredContainerSelector))
-      }
-      const observer = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const shift = entry as PerformanceEntry & {
-            value?: number
-            hadRecentInput?: boolean
-            sources?: ReadonlyArray<{ readonly node: Node | null }>
-          }
-          if (
-            (countRecentInput || !shift.hadRecentInput) &&
-            typeof shift.value === "number"
-          ) {
-            const sources = Array.isArray(shift.sources) ? shift.sources : []
-            if (
-              ignoredContainerSelector &&
-              sources.length > 0 &&
-              sources.every((source) => isStrictlyInsideIgnored(source.node))
-            ) {
-              continue
-            }
-            w.__e2eClsTotal = (w.__e2eClsTotal ?? 0) + shift.value
-          }
-        }
-      })
-      observer.observe({ type: "layout-shift", buffered: false })
-      w.__e2eClsObserver = observer
-    },
-    {
-      countRecentInput: includeRecentInput,
-      ignoredContainerSelector: ignoreSourcesInside,
-    },
-  )
+    })
+    observer.observe({ type: "layout-shift", buffered: false })
+    w.__e2eClsObserver = observer
+  })
 
   await action()
 
@@ -340,6 +306,24 @@ export async function measureClsDuringAction(
         })
       }),
   )
+}
+
+export const NOVA_RADIUS = /^0?\.625rem$/
+
+export async function assertNovaPage(page: Page) {
+  expect(
+    await page
+      .locator(
+        '[aria-label="Design style"], [data-style-option], link[data-docs-style-sheet], link[data-docs-style-prefetch], html[data-style], html[data-docs-scope]',
+      )
+      .count(),
+  ).toBe(0)
+  const radius = await page
+    .locator("html")
+    .evaluate((root) =>
+      getComputedStyle(root).getPropertyValue("--radius").trim(),
+    )
+  expect(radius).toMatch(NOVA_RADIUS)
 }
 
 export async function assertRootCssTokens(
@@ -420,7 +404,7 @@ export async function assertNavbarGeometry(
 
     const controls = Array.from(
       content?.querySelectorAll<HTMLElement>(
-        '[data-slot="site-search-trigger"], [role="radiogroup"][aria-label="Theme"], [aria-label="Design style"], [data-slot="navbar-link"], [data-slot="mobile-nav-trigger"]',
+        '[data-slot="site-search-trigger"], [role="radiogroup"][aria-label="Theme"], [data-slot="navbar-link"], [data-slot="mobile-nav-trigger"]',
       ) ?? [],
     )
       .map((el) => {

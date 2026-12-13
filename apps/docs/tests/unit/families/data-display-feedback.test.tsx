@@ -85,10 +85,12 @@ describe("DataDisplayFamilyPage (/families/data-display)", () => {
   })
 
   it("renders Badge semantic variants (default, secondary, destructive, outline) with icons", () => {
-    expect(html).toContain("cn-badge-variant-default")
-    expect(html).toContain("cn-badge-variant-secondary")
-    expect(html).toContain("cn-badge-variant-destructive")
-    expect(html).toContain("cn-badge-variant-outline")
+    const badges = html.match(/<span\b[^>]*data-slot="badge"[^>]*>/g) ?? []
+    for (const variant of ["default", "secondary", "destructive", "outline"]) {
+      expect(
+        badges.some((tag) => tag.includes(`data-variant="${variant}"`)),
+      ).toBe(true)
+    }
     expect(html).toContain('data-icon="inline-start"')
   })
 
@@ -189,8 +191,13 @@ describe("FeedbackFamilyPage (/families/feedback)", () => {
   })
 
   it("renders Alert default and destructive variants plus full Empty state composition", () => {
-    expect(html).toContain("cn-alert-variant-default")
-    expect(html).toContain("cn-alert-variant-destructive")
+    const alerts = html.match(/<div\b[^>]*data-slot="alert"[^>]*>/g) ?? []
+    expect(alerts).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("text-card-foreground"),
+        expect.stringContaining("text-destructive"),
+      ]),
+    )
     expect(html).toContain('data-slot="alert-title"')
     expect(html).toContain('data-slot="alert-description"')
 

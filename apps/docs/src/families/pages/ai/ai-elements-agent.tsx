@@ -54,6 +54,8 @@ import {
 import { AiPatternCard } from "./ai-pattern-card"
 import { HighlightedCodeLines } from "./primitives-section"
 
+const CONFIRMATION_COMMAND = "pnpm registry:check"
+
 export type ConfirmationDecision = "pending" | "approved" | "denied"
 
 export interface ResolvedConfirmation {
@@ -69,13 +71,13 @@ export function resolveToolConfirmation(
     return {
       decision: "approved",
       traceStatus: undefined,
-      summary: "Approved shell command: sync:styles --check",
+      summary: `Approved shell command: ${CONFIRMATION_COMMAND}`,
     }
   }
   return {
     decision: "denied",
     traceStatus: "error",
-    summary: "Denied shell command: sync:styles --check",
+    summary: `Denied shell command: ${CONFIRMATION_COMMAND}`,
   }
 }
 
@@ -175,7 +177,7 @@ const CHAIN_JSON_SNIPPET = [
 ].join("\n")
 
 const TOOL_CHECK_OUTPUT = [
-  "registry:check passed (15 extended, 63 stock Base UI primitives).",
+  "registry:check passed (18 extended, 63 stock Base UI primitives).",
   "Zero forbidden dependencies detected in package manifests or source.",
 ].join("\n")
 
@@ -360,7 +362,7 @@ function ToolAndConfirmationCard() {
             <TraceIcon>
               <TerminalIcon aria-hidden="true" />
             </TraceIcon>
-            <TraceTitle>Running style-sync verification</TraceTitle>
+            <TraceTitle>Running TypeScript checks</TraceTitle>
             <TraceDescription>live</TraceDescription>
           </TraceLine>
         </Trace>
@@ -380,7 +382,7 @@ function ToolAndConfirmationCard() {
             <ItemContent>
               <ItemTitle>Approve command execution</ItemTitle>
               <ItemDescription>
-                <code>pnpm --filter @systheme/docs sync:styles --check</code>
+                <code>{CONFIRMATION_COMMAND}</code>
               </ItemDescription>
             </ItemContent>
             <ItemActions>

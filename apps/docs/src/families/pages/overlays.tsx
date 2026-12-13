@@ -518,7 +518,7 @@ function StockTooltipDemo() {
               <InfoIcon aria-hidden="true" />
             </TooltipTrigger>
             <TooltipContent>
-              Synced Base UI tokens stay consistent across all 5 visual styles.
+              Base UI components inherit your project’s theme tokens.
             </TooltipContent>
           </Tooltip>
         </div>
@@ -559,7 +559,7 @@ export default function OverlaysFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={7}
-        description="Official @shadcn Base UI overlay primitives rendered live across all 5 visual styles."
+        description="Official @shadcn Base UI overlay primitives in Nova."
       >
         <FamilyShowcaseCard slug="alert-dialog">
           <StockAlertDialogDemo />

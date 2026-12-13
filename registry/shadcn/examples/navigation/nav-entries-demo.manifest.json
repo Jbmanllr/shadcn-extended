@@ -1,0 +1,23 @@
+{
+  "name": "nav-entries-demo",
+  "type": "registry:component",
+  "title": "Nav Entries Demo",
+  "description": "Runnable navigation example with direct links and nested sections under a stock NavigationMenu.",
+  "dependencies": [],
+  "registryDependencies": [
+    "navigation-menu",
+    "Jbmanllr/shadcn-extended/nav-entries"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/navigation/nav-entries-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["navigation", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavLink` and `NavSection` under `NavigationMenuList`. For accordion, Drilldown or nested Drawer presentations install `nav-list` instead.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

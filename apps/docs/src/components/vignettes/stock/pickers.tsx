@@ -17,7 +17,7 @@ const STOCK_PICKERS_VIGNETTES: Readonly<
   Record<StockPickersVignetteSlug, () => ReactNode>
 > = {
   calendar: () => (
-    <div className="cn-card flex w-[84%] flex-col gap-1 p-2 shadow-sm">
+    <div className="vignette-card flex w-[84%] flex-col gap-1 p-2 shadow-sm">
       <div className="flex items-center justify-between text-[9px] font-semibold text-foreground">
         <span>‹</span>
         <span>December 2026</span>
@@ -49,14 +49,14 @@ const STOCK_PICKERS_VIGNETTES: Readonly<
     <div className="flex w-[84%] flex-col gap-1">
       <div className="flex h-6 items-center justify-between rounded-md border border-input bg-background px-2 text-[9px] text-foreground shadow-2xs">
         <div className="flex items-center gap-1">
-          <span className="cn-badge cn-badge-variant-secondary text-[7.5px]">
+          <span className="vignette-badge bg-secondary text-secondary-foreground text-[7.5px]">
             React ×
           </span>
           <span className="text-muted-foreground">Search…</span>
         </div>
         <span className="text-[8px] text-muted-foreground">⌄</span>
       </div>
-      <div className="cn-popover-content flex flex-col gap-0.5 p-1 shadow-sm">
+      <div className="vignette-popup flex flex-col gap-0.5 p-1 shadow-sm">
         <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
           <span>React 19</span>
           <span>✓</span>
@@ -89,7 +89,7 @@ const STOCK_PICKERS_VIGNETTES: Readonly<
         <span>Apple</span>
         <span className="text-[8px] text-muted-foreground">⌄</span>
       </div>
-      <div className="cn-popover-content flex flex-col gap-0.5 p-1 shadow-sm">
+      <div className="vignette-popup flex flex-col gap-0.5 p-1 shadow-sm">
         <div className="px-2 text-[7.5px] font-semibold text-muted-foreground">
           Fruits
         </div>

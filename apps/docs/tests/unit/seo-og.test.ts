@@ -90,7 +90,7 @@ describe("seo helpers", () => {
   it("normalizes canonical URLs identically by stripping queries, hashes, and non-root trailing slashes", () => {
     const origin = "https://systheme.dev/"
     expect(canonicalUrl("/", origin)).toBe("https://systheme.dev/")
-    expect(canonicalUrl("/?style=lyra#hero", origin)).toBe(
+    expect(canonicalUrl("/?theme=dark#hero", origin)).toBe(
       "https://systheme.dev/",
     )
     expect(canonicalUrl("/components/", origin)).toBe(
@@ -126,7 +126,7 @@ describe("seo helpers", () => {
     expect(ogImagePath("/components/adaptive-dialog")).toBe(
       "/og/components/adaptive-dialog.png",
     )
-    expect(ogImagePath("/docs/components/navbar?style=nova#top")).toBe(
+    expect(ogImagePath("/docs/components/navbar?theme=light#top")).toBe(
       "/og/docs/components/navbar.png",
     )
     expect(ogImagePath("/playgrounds/navbar")).toBe(
@@ -142,21 +142,21 @@ describe("seo helpers", () => {
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "78 components (15 extended + 63 stock) across 9 Base UI families.",
+      "81 components (18 extended + 63 stock) across 9 Base UI families.",
     )
     expect(componentsSpec.pills).toEqual([
-      "78 Components",
+      "81 Components",
       "9 Families",
-      "5 Base UI Styles",
+      "Base Nova",
     ])
 
     const indexSpec = resolveOgSpecForPathname("/families")
     expect(indexSpec.pathname).toBe("/families")
     expect(indexSpec.eyebrow).toBe("FAMILIES")
     expect(indexSpec.title).toContain("Families")
-    expect(indexSpec.description).toContain("78")
+    expect(indexSpec.description).toContain("81")
     expect(indexSpec.pills).toContain("9 Families")
-    expect(indexSpec.pills).toContain("15 Extended")
+    expect(indexSpec.pills).toContain("18 Extended")
     expect(indexSpec.pills).toContain("63 Stock")
 
     for (const slug of FAMILY_ORDER) {
@@ -715,7 +715,7 @@ describe("sitemap.xml and robots.txt generation", () => {
         "/r/registry.json",
         "/og/index.png",
         "/docs/components/navbar.md",
-        "/components?style=lyra",
+        "/components?theme=dark",
         "/docs",
       ],
       {

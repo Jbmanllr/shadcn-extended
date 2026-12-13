@@ -121,7 +121,7 @@ export function EditProfileOverlay() {
 }
 ```
 
-Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`. A local `onOpenChangeComplete` receives only its own root’s transitions. Pass it to `useAdaptiveOverlay` to follow the whole session.
 
 Key patterns for Case 2 stock overlays:
 
@@ -130,10 +130,80 @@ Key patterns for Case 2 stock overlays:
 - **`AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` after handling the confirmation.
 - **Forms & state placement:** render `<form>` inside `*Content` (inside the portal) and keep form state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard user input.
 - **Focus and scroll:** give equivalent controls the same unique `name` or `id`. Set `data-adaptive-focus="owner"` on both controls when names differ or a radio group shares a name. Give matching scroll containers the same `data-adaptive-scroll="profile"`. On a Surface Swap, the controller restores the selection and direction on supported fields, clamps the scroll position and reveals the focused control. Hidden, disabled or absent controls leave focus to the arriving primitive.
-- **Opt-in overlay CSS (`adaptive-overlay-css`):** Because `Adaptive` and `useAdaptiveOverlay` live in the style-agnostic core layer (`0 B` CSS), composing stock `Dialog` or `Sheet` across **Breakpoints** (or non-modal `Dialog`/`Sheet` overlays) **without** `DrawerKeyboardShell` requires installing `adaptive-overlay-css` (`0 B` JS, `0 B` `Drawer`) for `[data-adaptive-swapped]` anti-flash suppression, non-modal backdrop hiding, coarse `44×44 px` close targets, and reduced-motion `Dialog` overlay parity. Projects that install `DrawerKeyboardShell` (or `AlertDrawer`) receive `adaptive-overlay-css` transitively. See [Base UI Styling & 5-Style Presets](/docs/guides/styling).
+- **Opt-in overlay CSS (`adaptive-overlay-css`):** Because `Adaptive` and `useAdaptiveOverlay` live in the style-agnostic core layer (`0 B` CSS), composing stock `Dialog` or `Sheet` across **Breakpoints** (or non-modal `Dialog`/`Sheet` overlays) **without** `DrawerKeyboardShell` requires installing `adaptive-overlay-css` (`0 B` JS, `0 B` `Drawer`) for `[data-adaptive-swapped]` anti-flash suppression, non-modal backdrop hiding, coarse `44×44 px` close targets, and reduced-motion `Dialog` overlay parity. Projects that install `DrawerKeyboardShell` (or `AlertDrawer`) receive `adaptive-overlay-css` transitively. See [Base UI Styling](/docs/guides/styling).
 - **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
 
 <InstallTabs name="adaptive-overlay-css" />
+
+### Keep a controlled field live after a refused close
+
+When switching Breakpoints, keep supplying the departing JSX until the overlay closes. If you replace its prop with `null`, the retained element still has its last props. An input bound directly to that element's old `value` can lose keystrokes.
+
+If the branch itself must disappear, keep the field in a component with local state or provide the current field through React context above `Adaptive`. In this example the parent owns the text and can refuse a `destination-missing` request while the editor is dirty. The mounted field reads each update through context, even when `base` is `null`.
+
+```tsx
+"use client"
+
+import { createContext, use, useState, type ReactNode } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const FieldContext = createContext<ReactNode>(null)
+
+function EditorField() {
+  return use(FieldContext)
+}
+
+export function ProfileEditor({ available }: { available: boolean }) {
+  const [name, setName] = useState("")
+  const overlay = useAdaptiveOverlay({
+    defaultOpen: true,
+    onOpenChange(next, details) {
+      if (!next && details.reason === "destination-missing" && name) {
+        details.cancel()
+      }
+    },
+  })
+  const field = (
+    <input
+      aria-label="Name"
+      value={name}
+      onChange={(event) => setName(event.target.value)}
+    />
+  )
+
+  return (
+    <FieldContext value={field}>
+      <Adaptive
+        overlay={overlay}
+        base={
+          available ? (
+            <Dialog {...overlay.root}>
+              <DialogContent {...overlay.content}>
+                <DialogTitle>Edit profile</DialogTitle>
+                <EditorField />
+              </DialogContent>
+            </Dialog>
+          ) : null
+        }
+      />
+    </FieldContext>
+  )
+}
+```
+
+### Use the controller’s Surface for an overflow panel
+
+When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `Adaptive.Surface` in the list’s `overflow` callback. Set the policy once on the controller, for example `responsive: { base: "drawer", md: "dropdown" }`. Pass the same controller as `overlay` to both the list and `Adaptive.Surface`.
+
+```tsx
+<Adaptive.Surface overlay={overlay} drawer={drawer} fallback={dropdown} />
+```
+
+Both panels must be React elements. `Adaptive.Surface` renders `drawer` when `overlay.surface` is `"drawer"` and `fallback` otherwise. The controller handles focus transfer before the old panel leaves. Moving links in or out of overflow adds no Breakpoint subscriptions. See the [complete Breadcrumb example](/recipes/browse-ancestors) for the trigger, panel and link bindings.
+
+In Studio, try [Navigation Overflow](/playgrounds/adaptive?preset=navigation-menu-overflow) or [Breadcrumb overflow](/playgrounds/adaptive?preset=breadcrumb-overflow). Change **List width** to decide how much room the row gets. Change the preview viewport to select the overflow Surface by Breakpoint. To switch the entire navigation tree together, use [Browse a product site](/recipes/browse-site).
 
 ### Stock Selection (`useAdaptiveSelection`)
 

@@ -24,7 +24,7 @@ import {
 } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
 import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
-import { normalizePackageManager } from "../lib/style-preference"
+import { normalizePackageManager } from "../lib/preferences"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
   "adaptive",
@@ -45,9 +45,9 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
       "Configure per-Breakpoint maps once. Ascending tiers inherit upward while switching Surface resets cleanly to its own default Edge Direction.",
   },
   {
-    title: "5 Base UI Styles Live",
+    title: "Your shadcn/ui components",
     description:
-      "Wraps your unmodified host primitives—automatically inheriting Nova, Vega, Maia, Lyra, or Mira geometry, density, and RTL close controls.",
+      "These examples use Base Nova. In your app, Systheme uses the shadcn/ui components and theme you already have.",
   },
   {
     title: "Agent & LLM Ready",
@@ -94,8 +94,8 @@ export default function HomePage() {
       mainClassName="mx-auto w-full max-w-[1280px] px-4 pt-8 pb-16 sm:px-6 sm:pt-10"
     >
       {/* Asymmetric typographic hero */}
-      <section className="grid grid-cols-1 items-end gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="max-w-2xl">
+      <section className="grid grid-cols-1 items-center gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_34rem]">
+        <div className="max-w-2xl text-balance">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.06]">
             One form across every width.
           </h1>
@@ -214,8 +214,8 @@ export default function HomePage() {
               Built for real adaptive interfaces
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Switch Base UI styles above—every card renders real styled
-              primitives live.
+              Choose a component to try it at different widths and input
+              settings.
             </p>
           </div>
           <Link

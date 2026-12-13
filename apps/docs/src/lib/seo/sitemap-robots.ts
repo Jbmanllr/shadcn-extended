@@ -1,4 +1,4 @@
-import { recipeHref, recipes } from "../catalog/recipes.ts"
+import { recipeSourcePath, recipeHref, recipes } from "../catalog/recipes.ts"
 import { execFileSync } from "node:child_process"
 
 import {
@@ -170,7 +170,7 @@ export function routeToCandidateSourcePaths(
   const recipe = recipes.find((entry) => recipeHref(entry) === normalized)
   if (recipe)
     return [
-      "apps/docs/src/recipes/examples/" + recipe.slug + ".tsx",
+      "apps/docs/src/" + recipeSourcePath(recipe),
       "apps/docs/src/lib/catalog/recipes.ts",
       "apps/docs/src/routes/recipes.$slug.tsx",
     ]

@@ -89,6 +89,10 @@ import {
   ContainerSettingsPopover,
   ContentSettingsPopover,
 } from "./adaptive-builder/adaptive-builder-settings-popover"
+import {
+  maxListWidth,
+  minListWidth,
+} from "./adaptive-builder/menus-nav/overflow/policy"
 import { AdaptiveBuilderStage } from "./adaptive-builder/adaptive-builder-stage"
 
 export interface AdaptiveBuilderPreviewSlotProps {
@@ -128,9 +132,10 @@ function isBuilderContentId(value: string): value is BuilderContentId {
 function updateTierContainer(
   prev: AdaptiveBuilderConfig,
   bp: Breakpoint,
-  nextContainer: BuilderContainerAssignment,
+  nextContainer: BuilderContainerAssignment | null,
 ): AdaptiveBuilderConfig {
   if (bp === "base") {
+    if (!nextContainer) return prev
     return {
       ...prev,
       tiers: {
@@ -579,6 +584,9 @@ export function AdaptiveBuilderPlayground({
   const useStagedFlow = configUsesStagedValue(config)
   const hasSelection = configUsesSelection(config)
   const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
+  const navigationOverflow =
+    config.overflowWidth !== undefined &&
+    config.tiers.base.content.id === "nav-list"
 
   const handleContainerSelect = (bp: Breakpoint, nextValue: string | null) => {
     if (nextValue === null) {
@@ -715,6 +723,47 @@ export function AdaptiveBuilderPlayground({
     const tier = cascade[bp]
     const lowerTier =
       index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
+    if (config.overflowWidth !== undefined) {
+      const current = config.tiers[bp].container?.id ?? INHERIT_VALUE
+      const inherit =
+        lowerTier?.container.value.id === "drawer" ? "Drawer" : "Dropdown Menu"
+      const options = {
+        ...(bp === "base" ? {} : { [INHERIT_VALUE]: `Inherit · ${inherit}` }),
+        "dropdown-menu": "Dropdown Menu",
+        drawer: "Drawer",
+      }
+      return (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Overflow Surface</span>
+          <Select
+            value={current}
+            items={options}
+            onValueChange={(id) => {
+              if (id === "drawer" || id === "dropdown-menu")
+                setConfig((prev) => updateTierContainer(prev, bp, { id }))
+              else if (id === INHERIT_VALUE)
+                setConfig((prev) => updateTierContainer(prev, bp, null))
+            }}
+          >
+            <SelectTrigger
+              aria-label={`Overflow Surface at ${bp}`}
+              className="w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {Object.entries(options).map(([id, label]) => (
+                  <SelectItem key={id} value={id}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      )
+    }
     return (
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1">
@@ -830,9 +879,41 @@ export function AdaptiveBuilderPlayground({
           </p>
         )}
       </div>
+      {config.overflowWidth !== undefined && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="studio-list-width" className="justify-between">
+            List width{" "}
+            <span className="tabular-nums">{config.overflowWidth} px</span>
+          </Label>
+          <input
+            type="range"
+            id="studio-list-width"
+            aria-label="List width"
+            className="h-6 w-full cursor-pointer accent-primary"
+            min={minListWidth(config.tiers.base.content.id)}
+            max={maxListWidth}
+            value={config.overflowWidth}
+            onChange={(event) => {
+              const overflowWidth = event.currentTarget.valueAsNumber
+              setConfig((prev) => ({ ...prev, overflowWidth }))
+            }}
+          />
+          <p className="text-sm text-foreground/75">
+            Limit the row width at every Breakpoint. Use the preview toolbar to
+            resize the viewport.
+          </p>
+        </div>
+      )}
       {renderTier(editedBreakpoint)}
       {notice}
-      {hasOverlay && (
+      {config.overflowWidth !== undefined && (
+        <p className="text-sm text-foreground/75">
+          {hasOverlay
+            ? "Choose Dropdown Menu at base and inherit it everywhere for a standalone install."
+            : "Standalone dropdown. Choose Drawer at any Breakpoint to include the adaptive panel."}
+        </p>
+      )}
+      {config.overflowWidth === undefined && hasOverlay && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
@@ -855,7 +936,14 @@ export function AdaptiveBuilderPlayground({
           Hook diagnostics
         </summary>
         <div className="flex flex-wrap gap-2 py-2">
+          {navigationOverflow && (
+            <Badge variant="secondary">useNavigationMenuOverflow()</Badge>
+          )}
+          {navigationOverflow && syncOverlay && (
+            <Badge variant="secondary">useNavListOverflow()</Badge>
+          )}
           {!syncOverlay &&
+            !navigationOverflow &&
             !useDrilldownFlow &&
             !useStagedFlow &&
             !hasSelection &&
@@ -1018,7 +1106,8 @@ export function AdaptiveBuilderPlayground({
             </Drawer>
           )}
           <p className="col-span-full max-w-prose text-sm text-foreground/75">
-            {config.tiers === preset.config.tiers &&
+            {config.overflowWidth === preset.config.overflowWidth &&
+            config.tiers === preset.config.tiers &&
             config.includeOverlaySync === preset.config.includeOverlaySync
               ? preset.summary
               : "Custom settings. Reset restores this starting recipe."}
@@ -1058,8 +1147,9 @@ export function AdaptiveBuilderPlayground({
             Compare all Breakpoints
           </summary>
           <p className="py-2 text-sm text-foreground/75">
-            {BUILDER_CONTAINER_CATALOG.length} containers ·{" "}
-            {BUILDER_CONTENT_CATALOG.length} contents
+            {config.overflowWidth !== undefined
+              ? "Each Surface applies until the next override."
+              : `${BUILDER_CONTAINER_CATALOG.length} containers · ${BUILDER_CONTENT_CATALOG.length} contents`}
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {BUILDER_BREAKPOINTS.map((bp) => (

@@ -1027,8 +1027,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 70-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 70-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 78-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 78-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1043,8 +1043,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 70-
 
     expect(assembled.name).toBe("systheme")
     expect(checkedIn.name).toBe("systheme")
-    expect(assembled.items).toHaveLength(70)
-    expect(checkedIn.items).toHaveLength(70)
+    expect(assembled.items).toHaveLength(78)
+    expect(checkedIn.items).toHaveLength(78)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1052,11 +1052,11 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 70-
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(17)
+    expect(countsByType.get("registry:lib")).toBe(18)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(1)
-    expect(countsByType.get("registry:ui")).toBe(24)
-    expect(countsByType.get("registry:component")).toBe(15)
+    expect(countsByType.get("registry:ui")).toBe(28)
+    expect(countsByType.get("registry:component")).toBe(18)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1064,8 +1064,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 70-
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(15)
-    expect(INTERNAL_UI_ITEMS.size).toBe(9)
+    expect(publicUiCount).toBe(18)
+    expect(INTERNAL_UI_ITEMS.size).toBe(10)
 
     const prunedSlugs = new Set<string>([
       ...RETIRED_COMPONENT_SLUGS,

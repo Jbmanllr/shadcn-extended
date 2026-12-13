@@ -20,10 +20,6 @@ const GLOBAL_SELECTOR_PATTERNS = [
   /^\*(?:\b|[:.[#]|$)/,
   /^::(?:before|after|backdrop)\b/,
   /^\.(?:dark|light)(?:\b|[:.[#]|$)/,
-  /^\.style-[a-z0-9-]+(?:\b|[:.[#]|$)/,
-  /^\.docs-preview-surface(?:\b|[:.[#]|$)/,
-  /^\[data-(?:docs-scope|style|sonner-toaster)\b/,
-  /^\[data-slot=["']?toast-viewport["']?\]/,
 ]
 
 function stripCssComments(css) {
@@ -296,7 +292,7 @@ export function auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors) {
   }
 
   // Only stylesheets actually linked by built HTML routes contribute shared
-  // global tokens across stylesheets (e.g. root app.css feeding lazy style-*.css).
+  // global tokens across stylesheets.
   const sharedLinkedGlobalVars = new Set()
   for (const linkedRel of linkedCssRelPaths) {
     const parsed = parsedByRel.get(linkedRel)

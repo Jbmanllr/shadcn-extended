@@ -557,6 +557,28 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
           md={<span>B</span>}
         />
       )
+      const validSurface = (
+        <Adaptive.Surface
+          overlay={{ swapPhase: "idle", surface: "dropdown" }}
+          drawer={<span>Drawer</span>}
+          fallback={<span>Menu</span>}
+        />
+      )
+      const unresolved = (
+        <Adaptive.Surface
+          // @ts-expect-error Surface requires the controller's committed Surface
+          overlay={{ swapPhase: "idle" }}
+          drawer={<span />}
+          fallback={<span />}
+        />
+      )
+      const missingFallback = (
+        // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
+        <Adaptive.Surface
+          overlay={{ swapPhase: "idle", surface: "drawer" }}
+          drawer={<span />}
+        />
+      )
       const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
 
       const badOverlayPhase = (
@@ -583,6 +605,9 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       return [
         validAdaptive,
         validAdaptiveWithOverlay,
+        validSurface,
+        unresolved,
+        missingFallback,
         validByInput,
         badOverlayPhase,
         badChildren,

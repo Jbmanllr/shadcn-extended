@@ -989,6 +989,77 @@ describe("verify-cli-install helpers", () => {
       mode: "t2",
       registryObj,
     })
+    for (const alias of ["standard", "tilde"]) {
+      const crumb = fullT2.find(
+        (item) => item.name === `breadcrumb-overflow-list-${alias}`,
+      )
+      expect(crumb?.requiredBasenames).toEqual([
+        "bar-retraction-lock-context.ts",
+        "breadcrumb-overflow-list.tsx",
+        "breadcrumb.tsx",
+        "button.tsx",
+        "dom-utils.ts",
+        "dropdown-menu.tsx",
+        "overflow-list.tsx",
+        "overflow-measurement.ts",
+        "react-utils.ts",
+        "runtime-primitives.ts",
+      ])
+      expect(crumb?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "navigation-menu.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+          "use-breadcrumb-collapse.ts",
+        ]),
+      )
+      const overflow = fullT2.find(
+        (item) => item.name === `navigation-menu-overflow-list-${alias}`,
+      )
+      expect(overflow?.requiredBasenames).toEqual([
+        "bar-retraction-lock-context.ts",
+        "button.tsx",
+        "dom-utils.ts",
+        "dropdown-menu.tsx",
+        "nav-entries.tsx",
+        "navigation-menu-overflow-list.tsx",
+        "navigation-menu.tsx",
+        "overflow-list.tsx",
+        "overflow-measurement.ts",
+        "react-utils.ts",
+        "runtime-primitives.ts",
+      ])
+      expect(overflow?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "breadcrumb.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "nav-list.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+        ]),
+      )
+      const fixture = fullT2.find(
+        (item) => item.name === `nav-entries-${alias}`,
+      )
+      expect(fixture?.requiredBasenames).toEqual([
+        "dom-utils.ts",
+        "nav-entries.tsx",
+        "navigation-menu.tsx",
+      ])
+      expect(fixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "accordion.tsx",
+          "drawer.tsx",
+          "drilldown.tsx",
+          "nav-list.tsx",
+          "adaptive.tsx",
+          "use-adaptive-overlay.ts",
+        ]),
+      )
+    }
     expect(fullT2.length).toBeGreaterThan(0)
 
     const fullMultiStyle = buildIsolatedCapabilityFixtures({
@@ -1060,8 +1131,14 @@ describe("verify-cli-install helpers", () => {
       "use-staged-value-tilde",
       "menu-list-standard",
       "menu-list-tilde",
+      "nav-entries-standard",
+      "nav-entries-tilde",
+      "navigation-menu-overflow-list-standard",
+      "navigation-menu-overflow-list-tilde",
       "nav-list-standard",
       "nav-list-tilde",
+      "breadcrumb-overflow-list-standard",
+      "breadcrumb-overflow-list-tilde",
     ])
     expect(tier1T2FromFiltered.map((f) => f.name)).toEqual(
       tier1T2FromAll.map((f) => f.name),

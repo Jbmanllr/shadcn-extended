@@ -1,0 +1,27 @@
+{
+  "name": "navigation-menu-overflow-list",
+  "type": "registry:ui",
+  "title": "Navigation Menu Overflow List",
+  "description": "Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "navigation-menu",
+    "dropdown-menu",
+    "Jbmanllr/shadcn-extended/nav-entries",
+    "Jbmanllr/shadcn-extended/overflow-list",
+    "Jbmanllr/shadcn-extended/react-utils"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navigation-menu-overflow-list.tsx"
+    }
+  ],
+  "categories": ["navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `NavigationMenuOverflowList` under `NavigationMenu` with `min-w-0 max-w-none` on the root.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

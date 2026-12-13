@@ -23,7 +23,15 @@ export { VignetteFrame } from "./vignette-frame"
 export const EXTENDED_VIGNETTE_SLUGS_BY_CATEGORY = {
   overlays: ["alert-drawer", "drawer-keyboard-shell", "drilldown"],
   menus: ["menu-list"],
-  navigation: ["navbar", "action-bar", "nav-list", "scroll-progress"],
+  navigation: [
+    "navbar",
+    "action-bar",
+    "breadcrumb-overflow-list",
+    "nav-entries",
+    "navigation-menu-overflow-list",
+    "nav-list",
+    "scroll-progress",
+  ],
   layout: ["adaptive", "by-input"],
   pickers: [
     "command-panel",

@@ -78,12 +78,11 @@ interface CarouselSlide {
 
 const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
   {
-    id: "styles",
-    badge: "Visual Styles",
-    title: "5 Base UI Styles Live",
-    description:
-      "Switch Nova, Vega, Maia, Lyra, and Mira tokens without reloading the page.",
-    metric: "63 synced stock primitives",
+    id: "nova",
+    badge: "Nova",
+    title: "Base UI catalog",
+    description: "Try the same stock primitives in light and dark mode.",
+    metric: "63 stock primitives",
   },
   {
     id: "surfaces",
@@ -91,7 +90,7 @@ const CAROUSEL_SLIDES: readonly CarouselSlide[] = [
     title: "Native, Drawer, and Sheet",
     description:
       "Composable <Adaptive> branches and additive Systheme bricks preserve Base UI semantics across every Breakpoint.",
-    metric: "15 extended components",
+    metric: "18 extended components",
   },
   {
     id: "a11y",
@@ -158,7 +157,7 @@ const WORKSPACE_ITEMS: readonly WorkspaceItemEntry[] = [
   {
     id: "registry-sync",
     title: "Registry Manifest Sync",
-    description: "Validates Base UI primitive parity across all 5 styles.",
+    description: "Builds the registry from individual item manifests.",
     icon: FolderGit2Icon,
   },
   {
@@ -181,8 +180,8 @@ interface ShortcutEntry {
 }
 
 const KEYBOARD_SHORTCUTS: readonly ShortcutEntry[] = [
-  { label: "Open command search", keys: ["⌘", "K"] },
-  { label: "Switch style preset", keys: ["⇧", "⌘", "P"] },
+  { label: "Search docs", keys: ["⌘", "K"] },
+  { label: "Open command palette", keys: ["⇧", "⌘", "P"] },
   { label: "Toggle color theme", keys: ["D"] },
   { label: "Dismiss active overlay", keys: ["Esc"] },
 ] as const
@@ -311,7 +310,7 @@ function BadgeShowcase() {
           Deprecated
         </Badge>
         <Badge variant="outline">
-          <LayersIcon aria-hidden="true" data-icon="inline-start" />5 Styles
+          <LayersIcon aria-hidden="true" data-icon="inline-start" />9 Families
         </Badge>
       </div>
     </div>
@@ -566,7 +565,7 @@ export default function DataDisplayFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={summary.stockCount}
-        description="Official @shadcn Base UI data-display primitives rendered live across all 5 visual styles."
+        description="Official @shadcn Base UI data-display primitives in Nova."
       >
         <FamilyShowcaseCard slug="avatar">
           <AvatarShowcase />

@@ -20,12 +20,12 @@ const BUTTON_NATIVE_BUTTON_RESTRICTIONS = [
   },
 ]
 
-const STYLE_DOM_ATTR_RESTRICTIONS = [
+const SIDEBAR_DOM_ATTR_RESTRICTIONS = [
   {
     selector:
-      "CallExpression[callee.property.name=/^(setAttribute|removeAttribute)$/][arguments.0.value=/^(data-docs-scope|data-style|data-sidebar-variant)$/]",
+      "CallExpression[callee.property.name=/^(setAttribute|removeAttribute)$/][arguments.0.value=/^data-sidebar-variant$/]",
     message:
-      "Mutate data-docs-scope, data-style, and data-sidebar-variant only through src/lib/style-preference.ts helpers (single owner).",
+      "Mutate data-sidebar-variant only through src/lib/preferences.ts helpers (single owner).",
   },
 ]
 
@@ -37,7 +37,6 @@ export default defineConfig(
       ".source/**",
       ".cache/**",
       "src/.generated/**",
-      "src/styled-ui/**",
       "public/r/**",
       "node_modules/**",
     ],
@@ -72,13 +71,13 @@ export default defineConfig(
       "no-restricted-syntax": [
         "error",
         ...BUTTON_NATIVE_BUTTON_RESTRICTIONS,
-        ...STYLE_DOM_ATTR_RESTRICTIONS,
+        ...SIDEBAR_DOM_ATTR_RESTRICTIONS,
       ],
     },
   },
   {
-    // Canonical owner of documentElement style/scope/sidebar attributes.
-    files: ["src/lib/style-preference.ts"],
+    // Canonical owner of the documentElement sidebar attribute.
+    files: ["src/lib/preferences.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],
     },
