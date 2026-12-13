@@ -26,24 +26,21 @@ import { Kbd } from "@/components/ui/kbd"
 
 import {
   CATALOG_COMPONENTS_BY_NAME,
-  CATALOG_ITEMS,
+  CATALOG_ITEMS_BY_NAME,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import type {
-  HighlightedSourceFilePayload,
-  ManualCssBlockPayload,
-} from "../build/remark-expand-mdx"
+import {
+  type HighlightedSourceFilePayload,
+  type ManualCssBlockPayload,
+  getOwnRecordValue,
+  manualCssBlocks,
+} from "../lib/catalog/installation"
 import { useCopyFeedback } from "../families/clipboard"
 import {
   loadDependencySource,
   type DependencySource,
 } from "../lib/catalog/dependency-source"
-import {
-  formatRegistryAddCommand,
-  formatRegistryCssTree,
-  type RegistryGraphItemLike,
-  resolveRegistryItemDependencies,
-} from "../lib/cli-command"
+import { formatRegistryAddCommand } from "../lib/cli-command"
 import {
   formatPackageInstallCommand,
   formatShadcnAddCommand,
@@ -365,25 +362,12 @@ export function InstallTabs(props: InstallTabsProps) {
     throw new Error('<InstallTabs /> accepts "name" XOR "package", not both.')
   }
 
-  const resolvedDeps = useMemo(
-    () =>
-      itemName
-        ? resolveRegistryItemDependencies(
-            itemName,
-            CATALOG_ITEMS as readonly RegistryGraphItemLike[],
-            CATALOG_COMPONENTS_BY_NAME,
-          )
-        : {
-            internalDependencies: [],
-            hostDependencies: [],
-            npmDependencies: [],
-          },
-    [itemName],
-  )
-
-  const npmDeps = resolvedDeps.npmDependencies
-  const hostDeps = resolvedDeps.hostDependencies
-  const internalDeps = resolvedDeps.internalDependencies
+  const item = itemName
+    ? getOwnRecordValue(CATALOG_ITEMS_BY_NAME, itemName)
+    : undefined
+  const npmDeps = item?.npmDependencies ?? []
+  const hostDeps = item?.hostDependencies ?? []
+  const internalDeps = item?.internalDependencies ?? []
 
   const resolvedCssBlocks = useMemo<readonly ManualCssBlockPayload[]>(() => {
     if (props.cssBlocks && props.cssBlocks.length > 0) {
@@ -393,25 +377,14 @@ export function InstallTabs(props: InstallTabsProps) {
     if (fromJson.length > 0) {
       return fromJson
     }
-    if (!itemName) {
-      return []
-    }
-    const itemsByName = new Map(
-      (CATALOG_ITEMS as readonly RegistryGraphItemLike[]).map((entry) => [
-        entry.name,
-        entry,
-      ]),
-    )
-    const blocks: ManualCssBlockPayload[] = []
-    for (const candidateName of [...internalDeps, itemName]) {
-      const candidate = itemsByName.get(candidateName)
-      const cssText = formatRegistryCssTree(candidate?.css)
-      if (cssText.length > 0) {
-        blocks.push({ name: candidateName, css: cssText })
-      }
-    }
-    return blocks
-  }, [internalDeps, itemName, props.cssBlocks, props.cssBlocksJson])
+    return item
+      ? manualCssBlocks(
+          item.name,
+          item.internalDependencies,
+          CATALOG_ITEMS_BY_NAME,
+        )
+      : []
+  }, [item, props.cssBlocks, props.cssBlocksJson])
 
   const resolvedSourceFiles = useMemo(
     () => props.sourceFiles ?? parseSourceFilesJson(props.sourceFilesJson),

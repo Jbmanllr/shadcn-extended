@@ -13,11 +13,11 @@ import {
 import {
   INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
-  normalizeRegistryDependencyName,
   parseSourceFile,
   ROOT_DIR,
   toPosixPath,
 } from "../../../scripts/lib/registry-scan.mjs"
+import { collectTransitiveDependencies } from "../src/build/registry-dependencies.ts"
 import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -158,57 +158,6 @@ function deriveEntryFileAndCategory(item) {
   }
 
   return { entryFilePath, primaryCategory: category }
-}
-
-function collectTransitiveDependencies(
-  startName,
-  itemsByName,
-  { excludeNames = new Set() } = {},
-) {
-  const visited = new Set()
-  const postOrder = []
-  const hostDeps = new Set()
-  const npmDeps = new Set()
-
-  function visit(name, isRoot) {
-    if (excludeNames.has(name) || visited.has(name)) {
-      return
-    }
-    visited.add(name)
-    const item = itemsByName.get(name)
-    if (!item) {
-      return
-    }
-
-    for (const npmDep of item.dependencies ?? []) {
-      if (typeof npmDep === "string" && npmDep.length > 0) {
-        npmDeps.add(npmDep)
-      }
-    }
-
-    for (const regDep of item.registryDependencies ?? []) {
-      if (typeof regDep !== "string" || regDep.length === 0) {
-        continue
-      }
-      const normalized = normalizeRegistryDependencyName(regDep)
-      if (itemsByName.has(normalized)) {
-        visit(normalized, false)
-      } else {
-        hostDeps.add(regDep)
-      }
-    }
-
-    if (!isRoot) {
-      postOrder.push(name)
-    }
-  }
-
-  visit(startName, true)
-  return {
-    internalDependencies: postOrder,
-    hostDependencies: [...hostDeps].sort((a, b) => a.localeCompare(b, "en")),
-    npmDependencies: [...npmDeps].sort((a, b) => a.localeCompare(b, "en")),
-  }
 }
 
 function hasExportModifier(node) {

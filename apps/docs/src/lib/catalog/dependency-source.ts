@@ -1,5 +1,5 @@
 import type { RegistrySourceFile } from "../../.generated/sources"
-import { formatRegistryCssTree } from "../cli-command"
+import { formatRegistryCssTree } from "./installation"
 
 type DependencyFile = Pick<RegistrySourceFile, "path" | "target" | "content">
 

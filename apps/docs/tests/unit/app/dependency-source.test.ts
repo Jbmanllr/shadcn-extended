@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { REGISTRY_SOURCES } from "../../../src/.generated/sources"
 import { loadDependencySource } from "../../../src/lib/catalog/dependency-source"
-import { formatRegistryCssTree } from "../../../src/lib/cli-command"
+import { formatRegistryCssTree } from "../../../src/lib/catalog/installation"
 
 afterEach(() => {
   vi.unstubAllGlobals()

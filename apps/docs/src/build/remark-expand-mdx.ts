@@ -3,7 +3,7 @@ import type { remarkAutoTypeTable } from "fumadocs-typescript"
 
 import {
   CATALOG_COMPONENTS_BY_NAME,
-  CATALOG_ITEMS,
+  CATALOG_ITEMS_BY_NAME,
   type CatalogComponentEntry,
   type CatalogItemSummary,
 } from "../.generated/catalog.ts"
@@ -11,13 +11,13 @@ import {
   REGISTRY_SOURCES,
   type RegistryItemSource,
 } from "../.generated/sources.ts"
+import { formatRegistryAddCommand } from "../lib/cli-command.ts"
 import {
-  formatRegistryAddCommand,
-  formatRegistryCssTree,
-  type RegistryCssTree,
-  type RegistryGraphItemLike,
-  resolveRegistryItemDependencies,
-} from "../lib/cli-command.ts"
+  getOwnRecordValue,
+  manualCssBlocks,
+  type HighlightedSourceFilePayload,
+} from "../lib/catalog/installation.ts"
+import { collectTransitiveDependencies } from "./registry-dependencies.ts"
 import {
   formatPackageInstallCommand,
   PACKAGE_MANAGERS,
@@ -80,25 +80,8 @@ interface WalkableContainer {
   children?: MdastNode[] | undefined
 }
 
-export interface HighlightedSourceFilePayload {
-  readonly path: string
-  readonly target?: string | undefined
-  readonly code: string
-  readonly highlightedHtml: string
-}
-
-export interface ManualCssBlockPayload {
-  readonly name: string
-  readonly css: string
-}
-
-export type RegistryItemSourceWithCss = RegistryItemSource & {
-  readonly css?: RegistryCssTree | undefined
-}
-
 export interface RemarkExpandMdxOptions {
-  readonly sources?:
-    Readonly<Record<string, RegistryItemSourceWithCss>> | undefined
+  readonly sources?: Readonly<Record<string, RegistryItemSource>> | undefined
   readonly catalogComponentsByName?:
     Readonly<Record<string, CatalogComponentEntry>> | undefined
   readonly catalogItems?: readonly CatalogItemSummary[] | undefined
@@ -270,13 +253,6 @@ function renderFilesMarkdown(item: RegistryItemSource): string {
     .join("\n\n")
 }
 
-function getOwnRecordValue<T>(
-  record: Readonly<Record<string, T>>,
-  key: string,
-): T | undefined {
-  return Object.hasOwn(record, key) ? record[key] : undefined
-}
-
 function resolvePreviewDemoSource(
   sources: Readonly<Record<string, RegistryItemSource>>,
   rawName: string,
@@ -311,11 +287,24 @@ export function remarkExpandMdx(
   const sources = options.sources ?? REGISTRY_SOURCES
   const componentsByName =
     options.catalogComponentsByName ?? CATALOG_COMPONENTS_BY_NAME
-  const catalogItems = options.catalogItems ?? CATALOG_ITEMS
+  const itemsByName = options.catalogItems
+    ? Object.fromEntries(options.catalogItems.map((item) => [item.name, item]))
+    : CATALOG_ITEMS_BY_NAME
   const siteConfig = options.siteConfig ?? SITE_CONFIG
   const highlightCode = options.highlightCode ?? highlightCodeToHtml
 
-  const itemsByName = new Map(catalogItems.map((item) => [item.name, item]))
+  // Only callers supplying incomplete catalogs need to traverse raw sources.
+  let sourceGraph:
+    Map<string, CatalogItemSummary | RegistryItemSource> | undefined
+  function sourceDependencies(itemName: string) {
+    sourceGraph ??= new Map<string, CatalogItemSummary | RegistryItemSource>([
+      ...Object.entries(sources),
+      ...Object.entries(itemsByName),
+    ])
+    return collectTransitiveDependencies(itemName, sourceGraph, {
+      published: true,
+    })
+  }
 
   return async (tree, file) => {
     const fileLabel = getFileLabel(file)
@@ -428,7 +417,7 @@ export function remarkExpandMdx(
               )
             }
             const item = getOwnRecordValue(sources, itemName)
-            const catalogSummary = itemsByName.get(itemName)
+            const catalogSummary = getOwnRecordValue(itemsByName, itemName)
 
             if (!item && !catalogSummary) {
               throw new Error(
@@ -455,12 +444,10 @@ export function remarkExpandMdx(
               ),
             ]
 
-            const resolvedDeps = resolveRegistryItemDependencies(
-              itemName,
-              catalogItems as readonly RegistryGraphItemLike[],
-              componentsByName,
-              sources as Readonly<Record<string, RegistryGraphItemLike>>,
-            )
+            const resolvedDeps =
+              getOwnRecordValue(componentsByName, itemName) ??
+              catalogSummary ??
+              sourceDependencies(itemName)
             const npmDeps = resolvedDeps.npmDependencies
             const hostDeps = resolvedDeps.hostDependencies
             const internalDeps = resolvedDeps.internalDependencies
@@ -489,22 +476,12 @@ export function remarkExpandMdx(
               sections.push(prereqLines.join("\n"))
             }
 
-            const cssBlocks: ManualCssBlockPayload[] = []
-            for (const depOrSelf of [...internalDeps, itemName]) {
-              const depSource = getOwnRecordValue(sources, depOrSelf) as
-                | (RegistryItemSource & {
-                    readonly css?: Readonly<Record<string, unknown>> | undefined
-                  })
-                | undefined
-              const depSummary = itemsByName.get(depOrSelf) as
-                RegistryGraphItemLike | undefined
-              const cssText = formatRegistryCssTree(
-                depSource?.css ?? depSummary?.css,
-              )
-              if (cssText.length > 0) {
-                cssBlocks.push({ name: depOrSelf, css: cssText })
-              }
-            }
+            const cssBlocks = manualCssBlocks(
+              itemName,
+              internalDeps,
+              itemsByName,
+              sources,
+            )
 
             if (
               cssBlocks.length > 0 &&

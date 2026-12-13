@@ -8,10 +8,7 @@ import { SearchProvider } from "fumadocs-ui/contexts/search"
 import { rawConfigSchema } from "shadcn/schema"
 import { describe, expect, it } from "vitest"
 
-import {
-  CATALOG_COMPONENTS_BY_NAME,
-  CATALOG_ITEMS,
-} from "../../../src/.generated/catalog"
+import { CATALOG_ITEMS_BY_NAME } from "../../../src/.generated/catalog"
 import { REGISTRY_SOURCES } from "../../../src/.generated/sources"
 import { remarkExpandMdx } from "../../../src/build/remark-expand-mdx"
 import { AIHandoffMenu } from "../../../src/components/ai-handoff-menu"
@@ -32,8 +29,8 @@ import {
 } from "../../../src/lib/ai-handoff"
 import {
   formatRegistryCssTree,
-  resolveRegistryItemDependencies,
-} from "../../../src/lib/cli-command"
+  getOwnRecordValue,
+} from "../../../src/lib/catalog/installation"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
@@ -60,22 +57,20 @@ describe("ComponentSource", () => {
 
 describe("astra:F8 — transitive dependencies for non-component items & manifest CSS", () => {
   it("resolves transitive internal, host, and npm dependencies for hooks, demos, and foundations", () => {
-    const hookDeps = resolveRegistryItemDependencies(
+    const hookDeps = getOwnRecordValue(
+      CATALOG_ITEMS_BY_NAME,
       "use-responsive-surface",
-      CATALOG_ITEMS,
-      CATALOG_COMPONENTS_BY_NAME,
-    )
+    )!
     expect(hookDeps.internalDependencies).toContain("responsive-config")
     expect(hookDeps.internalDependencies).toContain("responsive-engine")
     expect(hookDeps.internalDependencies).toContain("media-query-store")
     expect(hookDeps.internalDependencies).toContain("input-capability-context")
     expect(hookDeps.internalDependencies).toContain("runtime-primitives")
 
-    const keyboardShellDeps = resolveRegistryItemDependencies(
+    const keyboardShellDeps = getOwnRecordValue(
+      CATALOG_ITEMS_BY_NAME,
       "drawer-keyboard-shell",
-      CATALOG_ITEMS,
-      CATALOG_COMPONENTS_BY_NAME,
-    )
+    )!
     expect(keyboardShellDeps.hostDependencies).toEqual(
       expect.arrayContaining(["drawer"]),
     )
@@ -85,11 +80,10 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     )
     expect(keyboardShellDeps.npmDependencies).toContain("@base-ui/react")
 
-    const demoDeps = resolveRegistryItemDependencies(
+    const demoDeps = getOwnRecordValue(
+      CATALOG_ITEMS_BY_NAME,
       "action-bar-demo",
-      CATALOG_ITEMS,
-      CATALOG_COMPONENTS_BY_NAME,
-    )
+    )!
     expect(demoDeps.internalDependencies).toContain("action-bar")
     expect(demoDeps.internalDependencies).toContain("adaptive")
     expect(demoDeps.internalDependencies).toContain("menu-list")
@@ -115,78 +109,88 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(cssText).toContain("animation: none;")
   })
 
-  it("emits internal prerequisites and manifest CSS in remark-expand-mdx for hooks and overlay components", async () => {
-    const keyboardShellManifest = JSON.parse(
-      fs.readFileSync(
-        path.resolve(
-          docsRoot,
-          "../../registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as { readonly css?: Readonly<Record<string, unknown>> }
-
-    const sourcesWithCss = {
-      ...REGISTRY_SOURCES,
-      "drawer-keyboard-shell": {
-        ...REGISTRY_SOURCES["drawer-keyboard-shell"]!,
-        css: keyboardShellManifest.css,
-      },
-    }
-
-    const transformer = remarkExpandMdx({
-      sources: sourcesWithCss,
-      highlightCode: async (code) => `<pre>${code}</pre>`,
-    })
-
-    const runInstallTabs = async (name: string) => {
-      const sourceText = `<InstallTabs name="${name}" />`
-      const node = {
-        type: "mdxJsxFlowElement",
-        name: "InstallTabs",
-        attributes: [{ type: "mdxJsxAttribute", name: "name", value: name }],
-        children: [],
-        position: {
-          start: { offset: 0 },
-          end: { offset: sourceText.length },
+  it.each(["catalog", "sources"])(
+    "emits hook and overlay prerequisites and CSS from %s",
+    async (input) => {
+      const shell = REGISTRY_SOURCES["drawer-keyboard-shell"]!
+      const sourcesWithCss = {
+        ...REGISTRY_SOURCES,
+        "drawer-keyboard-shell": {
+          ...shell,
+          dependencies: [...shell.dependencies, "source-only-package"],
+          css: { ...shell.css, ".custom-shell": { display: "flex" } },
         },
       }
-      const tree = { type: "root", children: [node] }
-      const file = {
-        path: "test.mdx",
-        value: sourceText,
-        data: {},
-        toString: () => sourceText,
+
+      const transformer = remarkExpandMdx({
+        ...(input === "sources"
+          ? { catalogItems: [], catalogComponentsByName: {} }
+          : {}),
+        sources: sourcesWithCss,
+        highlightCode: async (code) => `<pre>${code}</pre>`,
+      })
+
+      const runInstallTabs = async (name: string) => {
+        const sourceText = `<InstallTabs name="${name}" />`
+        const node = {
+          type: "mdxJsxFlowElement",
+          name: "InstallTabs",
+          attributes: [{ type: "mdxJsxAttribute", name: "name", value: name }],
+          children: [],
+          position: {
+            start: { offset: 0 },
+            end: { offset: sourceText.length },
+          },
+        }
+        const tree = { type: "root", children: [node] }
+        const file = {
+          path: "test.mdx",
+          value: sourceText,
+          data: {},
+          toString: () => sourceText,
+        }
+        const result = transformer(tree as never, file as never, () => {})
+        if (result && typeof (result as Promise<unknown>).then === "function") {
+          await result
+        }
+        const markdown = createStringifier(file as never, "markdown").stringify(
+          node as never,
+        )
+        return { node, markdown }
       }
-      const result = transformer(tree as never, file as never, () => {})
-      if (result && typeof (result as Promise<unknown>).then === "function") {
-        await result
-      }
-      const markdown = createStringifier(file as never, "markdown").stringify(
-        node as never,
+
+      const hookResult = await runInstallTabs("use-responsive-surface")
+      expect(hookResult.markdown).toContain("### Manual Prerequisites")
+      expect(hookResult.markdown).toContain("internal registry items")
+      expect(hookResult.markdown).toContain("`responsive-config`")
+      expect(hookResult.markdown).toContain("`responsive-engine`")
+      expect(hookResult.markdown).toContain("`media-query-store`")
+      expect(hookResult.markdown).toContain("`input-capability-context`")
+
+      const alertDrawerResult = await runInstallTabs("alert-drawer")
+      expect(alertDrawerResult.markdown).toContain("internal registry items")
+      expect(alertDrawerResult.markdown).toContain("`drawer-keyboard-shell`")
+      expect(alertDrawerResult.markdown).not.toContain("`sheet`")
+      expect(alertDrawerResult.markdown).toContain("### Manual CSS")
+      expect(alertDrawerResult.markdown).toContain("data-non-modal")
+      expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
+      expect(alertDrawerResult.markdown.includes("`source-only-package`")).toBe(
+        input === "sources",
       )
-      return { node, markdown }
-    }
-
-    const hookResult = await runInstallTabs("use-responsive-surface")
-    expect(hookResult.markdown).toContain("### Manual Prerequisites")
-    expect(hookResult.markdown).toContain("internal registry items")
-    expect(hookResult.markdown).toContain("`responsive-config`")
-    expect(hookResult.markdown).toContain("`responsive-engine`")
-    expect(hookResult.markdown).toContain("`media-query-store`")
-    expect(hookResult.markdown).toContain("`input-capability-context`")
-
-    const alertDrawerResult = await runInstallTabs("alert-drawer")
-    expect(alertDrawerResult.markdown).toContain("internal registry items")
-    expect(alertDrawerResult.markdown).toContain("`drawer-keyboard-shell`")
-    expect(alertDrawerResult.markdown).not.toContain("`sheet`")
-    expect(alertDrawerResult.markdown).toContain("### Manual CSS")
-    expect(alertDrawerResult.markdown).toContain("data-non-modal")
-    expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
-    expect(
-      alertDrawerResult.node.attributes.some((a) => a.name === "cssBlocksJson"),
-    ).toBe(true)
-  })
+      const blocks = alertDrawerResult.node.attributes.find(
+        (a) => a.name === "cssBlocksJson",
+      )
+      expect(blocks).toBeDefined()
+      expect(JSON.parse(blocks!.value)).toEqual([
+        expect.objectContaining({ name: "adaptive-overlay-css" }),
+        expect.objectContaining({
+          name: "drawer-keyboard-shell",
+          css: expect.stringContaining(".custom-shell"),
+        }),
+        expect.objectContaining({ name: "alert-drawer" }),
+      ])
+    },
+  )
 
   it("renders installation tabs for a hook", () => {
     const hookHtml = renderToStaticMarkup(

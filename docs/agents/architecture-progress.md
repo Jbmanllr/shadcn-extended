@@ -8,10 +8,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                                                | Decision and evidence needed                                                                  |
-| -------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 2        | Development SEO and Markdown handlers repeat method and path parsing                   | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
-| 1        | Installation metadata and CSS ordering are duplicated in the MDX compiler and live app | Reuse generated dependencies, preserve source-only inputs and verify all catalog items.       |
+| Priority | Finding                                                              | Decision and evidence needed                                                                  |
+| -------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 2        | Development SEO and Markdown handlers repeat method and path parsing | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
 
 ## Deliberate differences and open decisions
 
@@ -77,3 +76,9 @@ Both reviews confirmed the distinction. The new denied-read and failed-write tes
 Chromium reproduced a failing disclosure on Drawer Keyboard Shell. The published `adaptive-overlay-css` response succeeds with no `files` field. The UI had assumed a file array and the test for source strings missed the failure. A new browser case opens the published dependency, compares and copies its CSS and reopens it without a second request. That case now passes.
 
 The loader in `lib/catalog/dependency-source.ts` validates name and file fields, handles CSS-only items and shares pending and successful reads. It evicts rejected requests for explicit retry. The panel owns only interaction state and uses one layout for dependency files, dependency CSS and manual global CSS. Review found that an empty success with neither CSS nor files could block retry. Reproduced that case and added it to the recovery test. All 78 published sources match the generated catalog. The 29 affected tests passed. After narrowing the optional target and handling empty responses, loader tests, docs type checking and focused lint passed.
+
+### Installation metadata
+
+The catalog generator owns the precomputed dependency lists. InstallTabs reads its name index directly. Moved traversal out of the browser and CLI formatting and into the docs build. Both registry preparation and source-only MDX inputs share the postorder walk. Manifest preparation uses the repository normalizer, host names and English sorting. Published inputs recognize registry URLs and skip unknown external references. The compiler and UI share dependency-first CSS formatting and payload types.
+
+Compared 312 Markdown and source-attribute results over full, catalog-only, source-only and mixed inputs. All matched. All three generated module hashes matched after preparation. Passed 51 tests, docs type checking and both Chromium source journeys. Both reviews called for a distinct source fixture and exact CSS order. Added a source-only prerequisite, a CSS override and the ordered style, shell and root assertions. Reran all 12 affected tests and type checking.
