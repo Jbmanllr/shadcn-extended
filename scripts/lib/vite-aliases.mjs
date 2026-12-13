@@ -73,26 +73,12 @@ function resolveInDirectories(subpath, directories) {
   return null
 }
 
-export function registryAliasPlugin(options = {}) {
-  const prependDirectories = options?.prependDirectories ?? {}
-  const roots = ALIAS_ROOTS.map((mapping) => {
-    const prepended = prependDirectories[mapping.prefix]
-    const directories =
-      Array.isArray(prepended) && prepended.length > 0
-        ? [...prepended.map((dir) => path.resolve(dir)), ...mapping.directories]
-        : [...mapping.directories]
-
-    return {
-      prefix: mapping.prefix,
-      directories,
-    }
-  })
-
+export function registryAliasPlugin() {
   return {
     name: "systheme-registry-alias",
     enforce: "pre",
     resolveId(source) {
-      for (const mapping of roots) {
+      for (const mapping of ALIAS_ROOTS) {
         if (source.startsWith(mapping.prefix)) {
           const subpath = source.slice(mapping.prefix.length)
           const resolved = resolveInDirectories(subpath, mapping.directories)
