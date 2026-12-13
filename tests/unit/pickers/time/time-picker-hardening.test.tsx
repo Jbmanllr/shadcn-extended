@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { mountPicker } from "../shared/picker-client"
+import { mountPicker, observeListeners } from "../shared/picker-client"
 
 import {
   TimePicker,
@@ -299,8 +299,7 @@ describe("TimePicker hardening regressions", () => {
         </TimePicker>
       )
       const env = await mountPicker(picker(view))
-      const added = vi.spyOn(document, "addEventListener")
-      const removed = vi.spyOn(document, "removeEventListener")
+      const listeners = observeListeners(document)
       try {
         const input = env.container.querySelector<HTMLInputElement>(
           '[aria-label="Meeting time"]',
@@ -310,11 +309,9 @@ describe("TimePicker hardening regressions", () => {
         expect((await env.mouseDown(option)).defaultPrevented).toBe(true)
         await env.render(picker(null))
         for (const type of ["mouseup", "pointerup", "pointercancel"]) {
-          const captures = added.mock.calls.filter(
-            ([name, , capture]) => name === type && capture === true,
-          )
+          const captures = listeners(type).filter((entry) => entry.capture)
           expect(captures).toHaveLength(1)
-          expect(removed).toHaveBeenCalledWith(...captures[0]!)
+          expect(captures[0]?.released).toBe(true)
         }
       } finally {
         env.unmount()

@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/time-picker-base"
 import { getWallDateTimeParts } from "@systheme/time/dst"
 
-import { mountPicker } from "../shared/picker-client"
+import { mountPicker, observeListeners } from "../shared/picker-client"
 import { createTestRoot } from "../../../setup/react-client"
 
 function toUtcIso(date: Date | undefined): string | undefined {
@@ -372,8 +372,7 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-06-15T23:59:00Z"))
     const env = createTestRoot()
-    const added = vi.spyOn(window, "addEventListener")
-    const removed = vi.spyOn(window, "removeEventListener")
+    const listeners = observeListeners(window)
     let instant = new Date()
     const getNow = vi.fn(() => instant)
     let config: DateTimePickerConfigContextValue | null = null
@@ -437,10 +436,10 @@ describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent
       env.unmount()
     }
     expect(vi.getTimerCount()).toBe(0)
-    const focusListeners = added.mock.calls.filter(([type]) => type === "focus")
+    const focusListeners = listeners("focus")
     expect(focusListeners).toHaveLength(2)
-    for (const [type, listener] of focusListeners) {
-      expect(removed).toHaveBeenCalledWith(type, listener)
+    for (const registration of focusListeners) {
+      expect(registration.released).toBe(true)
     }
     window.dispatchEvent(new Event("focus"))
     document.dispatchEvent(new Event("visibilitychange"))
@@ -874,10 +873,7 @@ describe("DateTimePicker hardening — transitions, DST, matchers, and grid", ()
     )
 
     // 1. Closed picker with zero mounted Now buttons installs zero timers/listeners and never invokes getNow
-    const added = vi.spyOn(document, "addEventListener")
-    const removed = vi.spyOn(document, "removeEventListener")
-    const visibilityListeners = () =>
-      added.mock.calls.filter(([name]) => name === "visibilitychange")
+    const listeners = observeListeners(document)
     const idleEnv = await mountPicker(
       <DateTimePickerRootBase
         timeZone="UTC"
@@ -894,7 +890,7 @@ describe("DateTimePicker hardening — transitions, DST, matchers, and grid", ()
     try {
       expect(getNow).toHaveBeenCalledTimes(0)
       expect(vi.getTimerCount()).toBe(0)
-      expect(visibilityListeners()).toHaveLength(0)
+      expect(listeners("visibilitychange")).toHaveLength(0)
     } finally {
       idleEnv.unmount()
     }
@@ -921,7 +917,7 @@ describe("DateTimePicker hardening — transitions, DST, matchers, and grid", ()
       expect(nowButton.disabled).toBe(true)
       expect(getNow).toHaveBeenCalledTimes(1)
       expect(vi.getTimerCount()).toBe(1)
-      expect(visibilityListeners()).toHaveLength(1)
+      expect(listeners("visibilitychange")).toHaveLength(1)
 
       // Tick 1: 10:01 — still disabled, getNow invoked ONCE (total 2, not 3)
       await act(async () => {
@@ -950,8 +946,8 @@ describe("DateTimePicker hardening — transitions, DST, matchers, and grid", ()
         </DateTimePickerRootBase>,
       )
       expect(vi.getTimerCount()).toBe(0)
-      expect(removed).toHaveBeenCalledWith(...visibilityListeners()[0]!)
-      expect(visibilityListeners()).toHaveLength(1)
+      expect(listeners("visibilitychange")[0]?.released).toBe(true)
+      expect(listeners("visibilitychange")).toHaveLength(1)
     } finally {
       inlineEnv.unmount()
     }
