@@ -8,8 +8,6 @@ import {
   ChevronRightIcon,
   CopyIcon,
   FileCode2Icon,
-  Maximize2Icon,
-  Minimize2Icon,
 } from "lucide-react"
 import {
   Children,
@@ -49,6 +47,7 @@ import {
 } from "../lib/cli-command"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
+import { CopyButtonContent, SourceCode, SourceCodeActions } from "./source-code"
 
 function parseSourceFilesJson(
   rawJson: string | undefined,
@@ -103,18 +102,12 @@ function parseCssBlocksJson(
   }
 }
 
-interface HighlightedSourceBlockProps {
-  readonly file: HighlightedSourceFilePayload
-  readonly collapsible?: boolean | undefined
-  readonly defaultExpanded?: boolean | undefined
-}
-
 function HighlightedSourceBlock({
   file,
-  collapsible = true,
-  defaultExpanded = false,
-}: HighlightedSourceBlockProps) {
-  const [expanded, setExpanded] = useState(defaultExpanded)
+}: {
+  readonly file: HighlightedSourceFilePayload
+}) {
+  const [expanded, setExpanded] = useState(false)
   const { copied, copy } = useCopyFeedback()
   const label = file.target ?? file.path
 
@@ -129,69 +122,22 @@ function HighlightedSourceBlock({
           <span className="truncate">{label}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {collapsible && (
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              aria-expanded={expanded}
-              className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-            >
-              {expanded ? (
-                <>
-                  <Minimize2Icon aria-hidden="true" className="size-3" />
-                  <span>Collapse</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2Icon aria-hidden="true" className="size-3" />
-                  <span>Expand</span>
-                </>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => copy(file.code)}
-            aria-label={`Copy ${label}`}
-            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            {copied ? (
-              <>
-                <CheckIcon
-                  aria-hidden="true"
-                  className="size-3 text-emerald-600 dark:text-emerald-400"
-                />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <CopyIcon aria-hidden="true" className="size-3" />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
+          <SourceCodeActions
+            expansion={{ expanded, toggle: () => setExpanded((prev) => !prev) }}
+            copied={copied}
+            onCopy={() => copy(file.code)}
+            copyLabel={`Copy ${label}`}
+          />
         </div>
       </div>
 
       <div
         className={cn(
           "overflow-auto text-xs",
-          collapsible && !expanded ? "max-h-72" : "max-h-[44rem]",
+          !expanded ? "max-h-72" : "max-h-[44rem]",
         )}
       >
-        {file.highlightedHtml ? (
-          <div
-            className="[&_pre]:m-0 [&_pre]:overflow-x-auto [&_pre]:bg-transparent [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: file.highlightedHtml }}
-          />
-        ) : (
-          <pre
-            tabIndex={0}
-            className="m-0 overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            <code>{file.code}</code>
-          </pre>
-        )}
+        <SourceCode code={file.code} highlightedHtml={file.highlightedHtml} />
       </div>
     </div>
   )
@@ -624,20 +570,7 @@ export function InstallTabs(props: InstallTabsProps) {
               aria-label={`Copy command: ${cliCommand}`}
               className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
             >
-              {copiedCmd ? (
-                <>
-                  <CheckIcon
-                    aria-hidden="true"
-                    className="size-3 text-emerald-600 dark:text-emerald-400"
-                  />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <CopyIcon aria-hidden="true" className="size-3" />
-                  <span>Copy</span>
-                </>
-              )}
+              <CopyButtonContent copied={copiedCmd} />
             </button>
           </div>
 

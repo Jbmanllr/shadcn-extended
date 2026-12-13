@@ -15,7 +15,10 @@ import {
 import { REGISTRY_SOURCES } from "../../../src/.generated/sources"
 import { remarkExpandMdx } from "../../../src/build/remark-expand-mdx"
 import { AIHandoffMenu } from "../../../src/components/ai-handoff-menu"
-import { InstallTabs } from "../../../src/components/mdx-components"
+import {
+  ComponentSource,
+  InstallTabs,
+} from "../../../src/components/mdx-components"
 import { NotFoundApp } from "../../../src/components/not-found-app"
 import {
   formatModShortcutLabel,
@@ -34,6 +37,26 @@ import {
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
+
+describe("ComponentSource", () => {
+  it("uses the install target for the copy label and renders unhighlighted code as text", () => {
+    const html = renderToStaticMarkup(
+      createElement(ComponentSource, {
+        name: "sample",
+        files: [
+          {
+            path: "registry/sample.tsx",
+            target: "ui/sample.tsx",
+            code: "<Sample />",
+            highlightedHtml: "",
+          },
+        ],
+      }),
+    )
+    expect(html).toContain('aria-label="Copy ui/sample.tsx"')
+    expect(html).toContain("<code>&lt;Sample /&gt;</code>")
+  })
+})
 
 describe("astra:F8 — transitive dependencies for non-component items & manifest CSS", () => {
   it("resolves transitive internal, host, and npm dependencies for hooks, demos, and foundations", () => {

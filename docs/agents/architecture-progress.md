@@ -8,11 +8,11 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                                          | Decision and evidence needed                                                                  |
-| -------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 1        | Docs demos and source files repeat the same code controls and highlighted markup | Verify expansion, separate state, copied text, accessible labels and fallback rendering.      |
-| 2        | Development SEO and Markdown handlers repeat method and path parsing             | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
-| 2        | Command construction, browser storage and build scripts                          | Inspect shared decisions and distinguish independent audit or install boundaries.             |
+| Priority | Finding                                                                                                    | Decision and evidence needed                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 2        | Development SEO and Markdown handlers repeat method and path parsing                                       | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
+| 2        | Command construction, browser storage and build scripts                                                    | Inspect shared decisions and distinguish independent audit or install boundaries.             |
+| 2        | Dependency disclosure in InstallTabs owns the fetch, cache, error state and duplicated file and CSS panels | Exercise retries, cache reuse, source identity and CSS copying in the running docs app.       |
 
 ## Deliberate differences and open decisions
 
@@ -54,3 +54,9 @@ The initial shared branch signature matched 882 cases. Independent review identi
 Kept the picker to roving core dependency and the two public matcher factories. A shared buffer alone would still require each caller to coordinate clock reads, expiry and query updates. The core matcher now handles those and index bounds. The text, numeric and localized period policies decide what to consume. A failed text space clears the query. An ignored digit or period key leaves the expiry unchanged. Numeric fallback saves the query it actually matched.
 
 Before migration, 38 unit cases established the baseline, including new ignored-key and boundary cases. Compared 43,776 keyboard results, clock reads, expiry probes and buffers. All matched. Both reviews found a second copy of horizontal grid movement. Routed the public and event paths through the geometry-free resolver. All 1,600 grid comparisons matched. Passed 102 unit tests including isolation and menu tree shaking, registry sync and checks, root type checking and 16 Chromium time-picker tests. After the grid change, reran the 29 picker cases and the affected Chromium grid journey. No install or manifest change.
+
+### Demo and file source controls
+
+The preview, MDX component source and manual install panels now share one highlighted or escaped source renderer and one pair of copy and expansion controls. Command copy uses the same feedback content. A full panel merger would couple layout, labels and lifetimes. Kept expansion and feedback with the demo across view switches and with each file independently. Removed unused expansion options and the compact preview's no-op toggle.
+
+The baseline and migrated Chromium journey passed. The reviews identified a weak oracle for a wrong file copied verbatim. Tightened the test to compare the displayed and copied text for both files to their own registry payloads including final newlines. The stronger browser journey, 34 unit cases including the unhighlighted fallback, and docs type checking passed.
