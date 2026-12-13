@@ -44,7 +44,12 @@ export default defineConfig({
   environments: {
     client: {
       // Scan lazy route and preview imports before the first navigation.
-      optimizeDeps: { entries: ["src/root.tsx", "src/routes/*.tsx"] },
+      optimizeDeps: {
+        entries: ["src/root.tsx", "src/routes/*.tsx"],
+        // Vite omits entries from its cache key. Include the sidebar and MDX
+        // imports explicitly so a restart replaces partial dependency caches.
+        include: ["@base-ui/react/select", "@base-ui/react/tabs"],
+      },
       build: {
         rolldownOptions: {
           output: {
