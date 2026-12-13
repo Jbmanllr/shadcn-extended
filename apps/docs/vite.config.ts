@@ -43,6 +43,8 @@ export default defineConfig({
   },
   environments: {
     client: {
+      // Scan lazy route and preview imports before the first navigation.
+      optimizeDeps: { entries: ["src/root.tsx", "src/routes/*.tsx"] },
       build: {
         rolldownOptions: {
           output: {
