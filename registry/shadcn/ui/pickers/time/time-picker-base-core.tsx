@@ -32,7 +32,7 @@ import {
   type PickerShellFamilyConfig,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
-} from "@/components/ui/picker-shell"
+} from "@/components/ui/systheme/picker-shell"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   type PendingInputController,
@@ -42,7 +42,7 @@ import {
   type SelectionCommitSelectOptions,
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"

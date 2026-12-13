@@ -29,7 +29,7 @@ import {
   NavSection,
   type NavSectionProps,
   type NavLinkProps,
-} from "@/components/ui/nav-entries"
+} from "@/components/ui/systheme/nav-entries"
 import {
   type NavigationMenu,
   NavigationMenuItem,
@@ -45,7 +45,7 @@ import {
   type OverflowHandoff,
   type OverflowEntry,
   type OverflowListProps,
-} from "@/components/ui/overflow-list"
+} from "@/components/ui/systheme/overflow-list"
 import { useMergedRefs } from "@/lib/react-utils"
 
 function* suffix(count: number) {

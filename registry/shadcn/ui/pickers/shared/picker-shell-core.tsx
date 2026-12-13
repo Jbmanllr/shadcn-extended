@@ -30,7 +30,7 @@ import {
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
   type UseSelectionCommitResult,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import {
   createCancelableChangeDetails,
   useIsomorphicLayoutEffect,

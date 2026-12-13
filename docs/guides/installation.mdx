@@ -29,6 +29,17 @@ body {
 }
 ```
 
+## UI import paths
+
+Systheme installs components, providers and internal UI files in the `systheme/` subdirectory of the UI directory configured in `components.json`. Stock shadcn/ui files stay in the parent directory. For example, installing [Checkbox](/docs/components/extended-checkbox) with the default UI alias gives you both imports.
+
+```tsx
+import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
+import { Checkbox } from "@/components/ui/systheme/checkbox"
+```
+
+When updating an earlier pre-release, reinstall the Systheme items you use and add `systheme/` to their UI imports, including `Adaptive`, `ByInput` and `ResponsiveProvider`. Keep your existing stock UI, hook and library imports.
+
 ## Option 1: Hosted Registry URL (Zero Config)
 
 Install any component or hook directly from the hosted registry without editing `components.json`. For example, to install `action-bar`:
@@ -90,7 +101,7 @@ Pass Server Component content as `children` to a client shell, for example `<MyC
 Create one element and pass it to both branches. React can reuse that element in the server payload. Creating separate elements or cloning one gives React two different identities.
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 
 function ServerOrderDetails({ orderId }: { orderId: string }) {
   return <p>Order {orderId}</p>

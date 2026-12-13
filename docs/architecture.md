@@ -64,8 +64,10 @@ JS
 ```
 
 - [Workspace scan](../scripts/dependency-graph.mjs) follows imports, re-exports, type references and literal lazy recipe globs. Query `imports[file]` for dependencies and filter values containing that file for direct callers. Run `pnpm time:build` then `pnpm --filter @systheme/docs prepare-registry` to include generated demos. Raw source text, stylesheets, virtual modules, arbitrary computed loads and router-generated types are outside the executable source census.
-- [Item manifests](../registry/) own paths, targets, dependencies, CSS and install metadata. [Assembly](../scripts/build-registry.mjs) writes [registry.json](../registry.json). An install edge to a name outside the item set requests a stock primitive. The separate `dependencies` field identifies npm requirements. The 18 public UI items consist of 16 Style Target components and two headless entries, `Adaptive` and `ByInput`. One item can install multiple files. For example, `use-responsive-surface` installs `ResponsiveProvider`.
+- [Item manifests](../registry/) own paths, targets, dependencies, CSS and install metadata. [Assembly](../scripts/build-registry.mjs) writes [registry.json](../registry.json). An install edge to a name outside the item set requests a stock primitive. The separate `dependencies` field identifies npm requirements. The 19 public UI items consist of 17 Style Target components and two headless entries, `Adaptive` and `ByInput`. One item can install multiple files. For example, `use-responsive-surface` installs `ResponsiveProvider`.
 - [Registry checks](../scripts/check-registry-invariants.mjs) match imports to declared dependencies. [Capability isolation](../scripts/lib/capability-isolation.mjs) checks the installation closure. [Bundle tests](../tests/unit/registry/) measure what the bundler retains. An acyclic import graph alone proves neither of the latter two properties.
+
+[ADR-0031](adr/0031-systheme-ui-namespace.md) places all Systheme UI under `@ui/systheme/`. The `extended-checkbox` registry item installs `systheme/checkbox.tsx` next to the stock dependency at `checkbox.tsx` in the consumer's UI directory. Both export `Checkbox`.
 
 ## Build and runtime boundaries
 

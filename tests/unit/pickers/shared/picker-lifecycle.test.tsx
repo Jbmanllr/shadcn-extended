@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   usePickerFormField,
   type PickerFormFieldController,
-} from "@/components/ui/picker-form-field"
-import { useTabAutoAdvanceFocus } from "@/components/ui/picker-tabs"
+} from "@/components/ui/systheme/picker-form-field"
+import { useTabAutoAdvanceFocus } from "@/components/ui/systheme/picker-tabs"
 import { observeListeners } from "./picker-client"
 import { createTestRoot } from "../../../setup/react-client"
 
@@ -242,7 +242,7 @@ describe("CalendarAdapter", () => {
     const root = createTestRoot()
     try {
       const { CalendarAdapter: IsolatedCalendarAdapter } =
-        await import("@/components/ui/calendar-adapter")
+        await import("@/components/ui/systheme/calendar-adapter")
 
       const displayMonth = new TZDate(2026, 6, 1, "UTC")
       const selection = {

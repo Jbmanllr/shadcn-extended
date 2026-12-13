@@ -25,7 +25,7 @@ import {
   DateTimePickerTrigger,
   DateTimePickerValue,
   type DateTimePickerPresetResolveContext,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import { resolveWallDateTime, type WallDateParts } from "@systheme/time/dst"
 
 const DEMO_TIME_ZONE = "America/New_York"

@@ -717,7 +717,7 @@
         {
           "path": "registry/core/providers/responsive-provider.tsx",
           "type": "registry:ui",
-          "target": "@ui/responsive-provider.tsx"
+          "target": "@ui/systheme/responsive-provider.tsx"
         }
       ],
       "categories": [
@@ -860,7 +860,7 @@
         {
           "path": "registry/core/providers/adaptive.tsx",
           "type": "registry:ui",
-          "target": "@ui/adaptive.tsx"
+          "target": "@ui/systheme/adaptive.tsx"
         }
       ],
       "categories": [
@@ -887,7 +887,7 @@
         {
           "path": "registry/core/providers/by-input.tsx",
           "type": "registry:ui",
-          "target": "@ui/by-input.tsx"
+          "target": "@ui/systheme/by-input.tsx"
         }
       ],
       "categories": [
@@ -988,7 +988,7 @@
         {
           "path": "registry/shadcn/ui/navigation/action-bar.tsx",
           "type": "registry:ui",
-          "target": "@ui/action-bar.tsx"
+          "target": "@ui/systheme/action-bar.tsx"
         }
       ],
       "categories": [
@@ -1037,7 +1037,7 @@
         {
           "path": "registry/shadcn/ui/overlays/alert-drawer.tsx",
           "type": "registry:ui",
-          "target": "@ui/alert-drawer.tsx"
+          "target": "@ui/systheme/alert-drawer.tsx"
         }
       ],
       "categories": [
@@ -1069,7 +1069,7 @@
         {
           "path": "registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/breadcrumb-overflow-list.tsx"
+          "target": "@ui/systheme/breadcrumb-overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1102,7 +1102,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
           "type": "registry:ui",
-          "target": "@ui/calendar-adapter.tsx"
+          "target": "@ui/systheme/calendar-adapter.tsx"
         }
       ],
       "categories": [
@@ -1139,12 +1139,12 @@
         {
           "path": "registry/shadcn/ui/pickers/command-panel-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/command-panel-core.tsx"
+          "target": "@ui/systheme/command-panel-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/command-panel.tsx",
           "type": "registry:ui",
-          "target": "@ui/command-panel.tsx"
+          "target": "@ui/systheme/command-panel.tsx"
         }
       ],
       "categories": [
@@ -1181,37 +1181,37 @@
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-core.tsx"
+          "target": "@ui/systheme/date-time-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-transitions.tsx"
+          "target": "@ui/systheme/date-time-picker-base-transitions.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-content.tsx"
+          "target": "@ui/systheme/date-time-picker-base-content.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-controls.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-controls.tsx"
+          "target": "@ui/systheme/date-time-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-root.tsx"
+          "target": "@ui/systheme/date-time-picker-base-root.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base-parts.tsx"
+          "target": "@ui/systheme/date-time-picker-base-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker-base.tsx"
+          "target": "@ui/systheme/date-time-picker-base.tsx"
         }
       ],
       "categories": [
@@ -1239,7 +1239,7 @@
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/date-time-picker.tsx"
+          "target": "@ui/systheme/date-time-picker.tsx"
         }
       ],
       "categories": [
@@ -1276,7 +1276,7 @@
         {
           "path": "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
           "type": "registry:ui",
-          "target": "@ui/drawer-keyboard-shell.tsx"
+          "target": "@ui/systheme/drawer-keyboard-shell.tsx"
         }
       ],
       "categories": [
@@ -1307,7 +1307,7 @@
         {
           "path": "registry/shadcn/ui/overlays/drilldown.tsx",
           "type": "registry:ui",
-          "target": "@ui/drilldown.tsx"
+          "target": "@ui/systheme/drilldown.tsx"
         }
       ],
       "categories": [
@@ -1316,6 +1316,35 @@
         "drilldown"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `Drilldown`, `DrilldownView`, `DrilldownHeader`, `DrilldownBack`, `DrilldownTitle`, `DrilldownDescription`, `DrilldownTrigger`, and `useDrilldownContext` with zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies. Compose directly inside stock `Dialog`, `Sheet`, `Drawer`, `<Adaptive overlay={overlay} />`, or inline inside a `Card`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "extended-checkbox",
+      "type": "registry:ui",
+      "title": "Checkbox",
+      "description": "A stock shadcn/ui Checkbox with a minus for partial selection. Preserves the host checkmark and form behavior.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "checkbox"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/controls/checkbox.tsx",
+          "type": "registry:ui",
+          "target": "@ui/systheme/checkbox.tsx"
+        }
+      ],
+      "categories": [
+        "controls"
+      ],
+      "docs": "Use checked for full selection and indeterminate for partial selection. Install in a shadcn/ui Base UI project with a base-* style.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -1341,6 +1370,7 @@
         "separator",
         "spinner",
         "Jbmanllr/shadcn-extended/dom-utils",
+        "Jbmanllr/shadcn-extended/extended-checkbox",
         "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/runtime-primitives"
@@ -1353,27 +1383,27 @@
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
           "type": "registry:ui",
-          "target": "@ui/faceted-filter-context.tsx"
+          "target": "@ui/systheme/faceted-filter-context.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/faceted-filter-core.tsx"
+          "target": "@ui/systheme/faceted-filter-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-load-more.tsx",
           "type": "registry:ui",
-          "target": "@ui/faceted-filter-load-more.tsx"
+          "target": "@ui/systheme/faceted-filter-load-more.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/faceted-filter-parts.tsx"
+          "target": "@ui/systheme/faceted-filter-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
           "type": "registry:ui",
-          "target": "@ui/faceted-filter.tsx"
+          "target": "@ui/systheme/faceted-filter.tsx"
         }
       ],
       "categories": [
@@ -1410,7 +1440,7 @@
         {
           "path": "registry/shadcn/ui/menus/menu-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/menu-list.tsx"
+          "target": "@ui/systheme/menu-list.tsx"
         }
       ],
       "categories": [
@@ -1441,7 +1471,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-entries.tsx",
           "type": "registry:ui",
-          "target": "@ui/nav-entries.tsx"
+          "target": "@ui/systheme/nav-entries.tsx"
         }
       ],
       "categories": [
@@ -1464,7 +1494,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
           "type": "registry:ui",
-          "target": "@ui/nav-indicator-classes.ts"
+          "target": "@ui/systheme/nav-indicator-classes.ts"
         }
       ],
       "categories": [
@@ -1500,7 +1530,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/nav-list.tsx"
+          "target": "@ui/systheme/nav-list.tsx"
         }
       ],
       "categories": [
@@ -1597,27 +1627,27 @@
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
           "type": "registry:ui",
-          "target": "@ui/navbar-backdrop.ts"
+          "target": "@ui/systheme/navbar-backdrop.ts"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/navbar-core.tsx"
+          "target": "@ui/systheme/navbar-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
           "type": "registry:ui",
-          "target": "@ui/navbar-content.tsx"
+          "target": "@ui/systheme/navbar-content.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/navbar-parts.tsx"
+          "target": "@ui/systheme/navbar-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
           "type": "registry:ui",
-          "target": "@ui/navbar.tsx"
+          "target": "@ui/systheme/navbar.tsx"
         }
       ],
       "categories": [
@@ -1651,7 +1681,7 @@
         {
           "path": "registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/navigation-menu-overflow-list.tsx"
+          "target": "@ui/systheme/navigation-menu-overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1684,7 +1714,7 @@
         {
           "path": "registry/shadcn/ui/navigation/overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/overflow-list.tsx"
+          "target": "@ui/systheme/overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1712,7 +1742,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",
           "type": "registry:ui",
-          "target": "@ui/picker-form-field.tsx"
+          "target": "@ui/systheme/picker-form-field.tsx"
         }
       ],
       "categories": [
@@ -1746,12 +1776,12 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-shell-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/picker-shell-core.tsx"
+          "target": "@ui/systheme/picker-shell-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
           "type": "registry:ui",
-          "target": "@ui/picker-shell.tsx"
+          "target": "@ui/systheme/picker-shell.tsx"
         }
       ],
       "categories": [
@@ -1780,7 +1810,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
           "type": "registry:ui",
-          "target": "@ui/picker-tabs.tsx"
+          "target": "@ui/systheme/picker-tabs.tsx"
         }
       ],
       "categories": [
@@ -1809,7 +1839,7 @@
         {
           "path": "registry/shadcn/ui/navigation/scroll-progress.tsx",
           "type": "registry:ui",
-          "target": "@ui/scroll-progress.tsx"
+          "target": "@ui/systheme/scroll-progress.tsx"
         }
       ],
       "categories": [
@@ -1841,7 +1871,7 @@
         {
           "path": "registry/shadcn/ui/foundation/selection-commit.tsx",
           "type": "registry:ui",
-          "target": "@ui/selection-commit.tsx"
+          "target": "@ui/systheme/selection-commit.tsx"
         }
       ],
       "categories": [
@@ -1881,22 +1911,22 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-picker-base-core.tsx"
+          "target": "@ui/systheme/time-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-views.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-picker-base-views.tsx"
+          "target": "@ui/systheme/time-picker-base-views.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-items.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-picker-base-items.tsx"
+          "target": "@ui/systheme/time-picker-base-items.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-picker-base.tsx"
+          "target": "@ui/systheme/time-picker-base.tsx"
         }
       ],
       "categories": [
@@ -1924,7 +1954,7 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-picker.tsx"
+          "target": "@ui/systheme/time-picker.tsx"
         }
       ],
       "categories": [
@@ -1960,17 +1990,17 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-range-picker-base-core.tsx"
+          "target": "@ui/systheme/time-range-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-range-picker-base-controls.tsx"
+          "target": "@ui/systheme/time-range-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-range-picker-base.tsx"
+          "target": "@ui/systheme/time-range-picker-base.tsx"
         }
       ],
       "categories": [
@@ -1998,7 +2028,7 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/time-range-picker.tsx"
+          "target": "@ui/systheme/time-range-picker.tsx"
         }
       ],
       "categories": [
@@ -2301,6 +2331,32 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating multi-level Drilldown navigation inside `<Adaptive overlay={overlay} />` across Drawer, Sheet, and Dialog.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "extended-checkbox-demo",
+      "type": "registry:component",
+      "title": "Checkbox Demo",
+      "description": "Choose individual email reports or toggle the entire set with a mixed-state Checkbox.",
+      "dependencies": [],
+      "registryDependencies": [
+        "field",
+        "Jbmanllr/shadcn-extended/extended-checkbox"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/controls/extended-checkbox-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "controls",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use the parent Checkbox to select or clear all reports. Toggle a single report to see the partial selection indicator.",
       "meta": {
         "base": "base",
         "tier": 1

@@ -13,7 +13,7 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import { PREVIEW_CHAPTERS, PreviewChapterCards } from "./reading-chapters"
 
 export function NavbarMiniPreview() {

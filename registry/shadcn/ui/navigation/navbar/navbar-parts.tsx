@@ -30,7 +30,7 @@ import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
-} from "@/components/ui/nav-indicator-classes"
+} from "@/components/ui/systheme/nav-indicator-classes"
 import {
   getNavbarOffsetTokenStyle,
   MINIMIZED_SLOT_HIDE_CLASSES,
@@ -45,7 +45,7 @@ import {
   useOptionalNavbarRuntime,
   warnRedundantNavigationLabel,
   type NavbarMinimizeBehavior,
-} from "@/components/ui/navbar-core"
+} from "@/components/ui/systheme/navbar-core"
 import { Separator } from "@/components/ui/separator"
 import type {
   BarBehavior,

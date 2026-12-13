@@ -16,8 +16,8 @@ import {
   NavbarNav,
   NavbarProvider,
   NavbarSeparator,
-} from "@/components/ui/navbar"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+} from "@/components/ui/systheme/navbar"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { getBarEdgeOffsetToken } from "@/lib/bar-axis-engine"
 import {
   syncElementScrollPadding,

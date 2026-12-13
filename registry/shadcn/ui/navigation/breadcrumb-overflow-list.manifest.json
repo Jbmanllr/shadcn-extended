@@ -14,7 +14,7 @@
     {
       "path": "registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx",
       "type": "registry:ui",
-      "target": "@ui/breadcrumb-overflow-list.tsx"
+      "target": "@ui/systheme/breadcrumb-overflow-list.tsx"
     }
   ],
   "categories": ["navigation"],

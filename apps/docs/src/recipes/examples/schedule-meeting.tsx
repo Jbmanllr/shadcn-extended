@@ -10,7 +10,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/drawer-keyboard-shell"
+} from "@/components/ui/systheme/drawer-keyboard-shell"
 import {
   Popover,
   PopoverHeader,
@@ -27,7 +27,7 @@ import {
   DateTimePickerCancel,
   DateTimePickerCalendar,
   DateTimePickerTimeSlots,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function ScheduleMeeting({

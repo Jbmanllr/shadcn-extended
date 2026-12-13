@@ -8,9 +8,9 @@ import {
   PickerContainerScopeProvider,
   PickerShell,
   type PickerShellProps,
-} from "@/components/ui/picker-shell"
-import type { SelectionCommitOpenChangeDetails } from "@/components/ui/selection-commit"
-import { TimePickerContainerContext } from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/picker-shell"
+import type { SelectionCommitOpenChangeDetails } from "@/components/ui/systheme/selection-commit"
+import { TimePickerContainerContext } from "@/components/ui/systheme/time-picker-base"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -25,8 +25,8 @@ import {
   TimeRangePickerTabsList,
   TimeRangePickerTrigger,
   useTimeRangePicker,
-} from "@/components/ui/time-range-picker"
-import { TimeRangePickerRootBase } from "@/components/ui/time-range-picker-base"
+} from "@/components/ui/systheme/time-range-picker"
+import { TimeRangePickerRootBase } from "@/components/ui/systheme/time-range-picker-base"
 import {
   type CompleteTimeRange,
   type TimeRangeValue,

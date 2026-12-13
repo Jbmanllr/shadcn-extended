@@ -25,14 +25,14 @@ import {
   useNavbarScroll,
   type NavbarCloseState,
   type NavbarTriggerState,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { useBarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 
 afterEach(() => {

@@ -32,7 +32,7 @@ status: new
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- `ByInput` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` `responsive-engine`, `0 B` **Breakpoint** hooks) and installs flat to `@/components/ui/by-input.tsx`.
+- `ByInput` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` `responsive-engine`, `0 B` **Breakpoint** hooks) and installs flat to `@/components/ui/systheme/by-input.tsx`.
 
 Runnable demo:
 
@@ -42,7 +42,7 @@ Runnable demo:
 
 ```tsx
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/by-input"
+import { ByInput } from "@/components/ui/systheme/by-input"
 
 export function ToolbarActions() {
   return (
@@ -69,7 +69,7 @@ export function ToolbarActions() {
 Omit either prop (or pass `null`) to render empty on the other pointer modality without wrapper DOM elements.
 
 ```tsx
-import { ByInput } from "@/components/ui/by-input"
+import { ByInput } from "@/components/ui/systheme/by-input"
 
 export function ShortcutLegend() {
   return (
@@ -95,8 +95,8 @@ For both inputs, place `ByInput` directly in the wide tier of `<Adaptive overlay
 Nest `ByInput` inside `Adaptive` to show file details on wide screens and give touch users a larger download target.
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
-import { ByInput } from "@/components/ui/by-input"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { ByInput } from "@/components/ui/systheme/by-input"
 
 export function FileBrowser() {
   return (

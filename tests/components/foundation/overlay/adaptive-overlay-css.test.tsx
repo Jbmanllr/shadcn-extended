@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Dialog,
   DialogContent,

@@ -12,11 +12,11 @@ import {
   AlertDrawer,
   AlertDrawerContent,
   AlertDrawerTitle,
-} from "@/components/ui/alert-drawer"
+} from "@/components/ui/systheme/alert-drawer"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
-} from "@/components/ui/responsive-provider"
+} from "@/components/ui/systheme/responsive-provider"
 import {
   useSlotPresence,
   useSlotRegistrationStore,

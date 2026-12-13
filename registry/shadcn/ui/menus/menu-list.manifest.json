@@ -19,7 +19,7 @@
     {
       "path": "registry/shadcn/ui/menus/menu-list.tsx",
       "type": "registry:ui",
-      "target": "@ui/menu-list.tsx"
+      "target": "@ui/systheme/menu-list.tsx"
     }
   ],
   "categories": ["menu", "overlay", "responsive"],

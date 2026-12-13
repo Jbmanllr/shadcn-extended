@@ -12,21 +12,15 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
-import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { Combobox } from "@base-ui/react/combobox"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import {
-  CheckIcon,
-  MinusIcon,
-  RotateCcwIcon,
-  SearchIcon,
-  XIcon,
-} from "lucide-react"
+import { CheckIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Checkbox, type CheckboxProps } from "@/components/ui/systheme/checkbox"
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
@@ -39,12 +33,12 @@ import {
   useFacetedFilterSelection,
   useFacetedFilterSelectionFlag,
   useFacetedFilterState,
-} from "@/components/ui/faceted-filter-core"
+} from "@/components/ui/systheme/faceted-filter-core"
 import {
   FacetedFilterLoadMore,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterLoadMoreProps,
-} from "@/components/ui/faceted-filter-load-more"
+} from "@/components/ui/systheme/faceted-filter-load-more"
 import {
   InputGroup,
   InputGroupAddon,
@@ -73,7 +67,6 @@ const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />
 const FACETED_FILTER_INPUT_ELEMENT = <InputGroupInput />
 const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
-const MULTIPLE_MINUS_ICON = <MinusIcon aria-hidden="true" className="size-3" />
 const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
 
@@ -960,7 +953,7 @@ export function FacetedFilterRetry({
 }
 
 export interface FacetedFilterSelectAllProps extends Omit<
-  CheckboxPrimitive.Root.Props,
+  CheckboxProps,
   | "className"
   | "checked"
   | "defaultChecked"
@@ -979,9 +972,7 @@ export interface FacetedFilterSelectAllProps extends Omit<
 
 /**
  * Tri-state checkbox bulk-selection control rendered OUTSIDE `role="listbox"`
- * using stock `<Label>` wrapping `@base-ui/react/checkbox` (`Checkbox.Root` +
- * `Checkbox.Indicator`) for true Space-only WAI-ARIA checkbox semantics and
- * tri-state indeterminate indicator support. Operates strictly on filtered
+ * using the extended Checkbox inside a stock Label. Operates strictly on filtered
  * non-disabled items while preserving out-of-filter selections, disables when
  * bounds would be violated, returns `null` in `single` mode or incomplete
  * paginated lists, and never intercepts `Cmd/Ctrl+A`.
@@ -1073,7 +1064,7 @@ export function FacetedFilterSelectAll({
           className,
         )}
       >
-        <CheckboxPrimitive.Root
+        <Checkbox
           {...props}
           aria-labelledby={
             props["aria-labelledby"] ??
@@ -1087,12 +1078,7 @@ export function FacetedFilterSelectAll({
           required={false}
           onCheckedChange={handleCheckedChange}
           data-slot="faceted-filter-select-all"
-          className="peer relative flex size-4 shrink-0 items-center justify-center rounded-sm border border-input transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground"
-        >
-          <CheckboxPrimitive.Indicator className="grid place-content-center text-current transition-none">
-            {someSelected ? MULTIPLE_MINUS_ICON : MULTIPLE_CHECK_ICON}
-          </CheckboxPrimitive.Indicator>
-        </CheckboxPrimitive.Root>
+        />
         <span id={labelId} className="min-w-0 flex-1 truncate">
           {children ?? (allSelected ? deselectAllLabel : selectAllLabel)}
         </span>

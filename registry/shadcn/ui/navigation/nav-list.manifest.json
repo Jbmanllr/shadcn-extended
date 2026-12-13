@@ -19,7 +19,7 @@
     {
       "path": "registry/shadcn/ui/navigation/nav-list.tsx",
       "type": "registry:ui",
-      "target": "@ui/nav-list.tsx"
+      "target": "@ui/systheme/nav-list.tsx"
     }
   ],
   "categories": ["navigation", "overlay", "responsive"],

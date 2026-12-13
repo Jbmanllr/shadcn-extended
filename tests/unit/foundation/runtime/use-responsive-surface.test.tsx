@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
-} from "@/components/ui/responsive-provider"
+} from "@/components/ui/systheme/responsive-provider"
 import {
   useHasAnyHover,
   useHasCoarsePointer,

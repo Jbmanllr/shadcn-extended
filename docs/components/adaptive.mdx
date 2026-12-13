@@ -35,7 +35,7 @@ In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its nat
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- `Adaptive` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` styling helpers, `0 B` Input Capability hooks) and installs flat to `@/components/ui/adaptive.tsx`.
+- `Adaptive` lives in Systheme's style-agnostic core layer (`0 B` UI primitives, `0 B` styling helpers, `0 B` Input Capability hooks) and installs flat to `@/components/ui/systheme/adaptive.tsx`.
 
 Runnable demo:
 
@@ -46,7 +46,7 @@ Runnable demo:
 ### Layout Switch
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 
 function CardList() {
   return <div className="grid gap-3">Mobile cards</div>
@@ -68,7 +68,7 @@ Pair `<Adaptive overlay={overlay} ...>` with `useAdaptiveOverlay()` to swap unmo
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -145,7 +145,7 @@ If the branch itself must disappear, keep the field in a component with local st
 "use client"
 
 import { createContext, use, useState, type ReactNode } from "react"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
@@ -201,7 +201,7 @@ When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `
 "use client"
 
 import type { ReactElement } from "react"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
 
 export function overflowPanel(
@@ -232,7 +232,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 
@@ -279,7 +279,7 @@ export function AccountSections() {
 - **Zero wrapper DOM elements:** `Adaptive` returns the resolved `ReactNode` directly and forbids `children` and `ssr="css"` at compile time.
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 
 export function OrderHelp() {
   return (
@@ -335,8 +335,8 @@ Pass your custom **Breakpoint** union as a generic parameter on `Adaptive` or `u
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 
 const CUSTOM_BREAKPOINTS = { xs: "30rem", wide: "80rem" } as const
@@ -386,8 +386,8 @@ export function CustomBreakpointsExample() {
 Compose `ByInput` inside any `Adaptive` branch to adapt layout by **Breakpoint** and interaction controls by **Input Capability** independently (for example, a wide tablet with a coarse touch pointer).
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
-import { ByInput } from "@/components/ui/by-input"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { ByInput } from "@/components/ui/systheme/by-input"
 
 export function TwoAxisWorkspace() {
   return (

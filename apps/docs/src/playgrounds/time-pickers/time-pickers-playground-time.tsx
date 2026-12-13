@@ -37,7 +37,7 @@ import {
   useTimePicker,
   type TimePickerProps,
   type TimeSlotDisabledBehavior,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -67,7 +67,7 @@ import {
   TimeRangePickerValue,
   useTimeRangePicker,
   type TimeRangeDurationPolicy,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import {
   formatDisplayTime,
   type TimeGranularity,

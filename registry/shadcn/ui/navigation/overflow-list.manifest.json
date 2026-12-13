@@ -16,7 +16,7 @@
     {
       "path": "registry/shadcn/ui/navigation/overflow-list.tsx",
       "type": "registry:ui",
-      "target": "@ui/overflow-list.tsx"
+      "target": "@ui/systheme/overflow-list.tsx"
     }
   ],
   "categories": ["navigation"],

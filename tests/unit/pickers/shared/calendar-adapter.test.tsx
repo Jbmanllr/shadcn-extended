@@ -14,7 +14,7 @@ import {
   CalendarAdapter,
   STABLE_CALENDAR_COMPONENTS,
   type DatePickerCalendarBaseProps,
-} from "@/components/ui/calendar-adapter"
+} from "@/components/ui/systheme/calendar-adapter"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 afterEach(() => {
@@ -229,7 +229,7 @@ describe("CalendarAdapter", () => {
 
     try {
       const { CalendarAdapter: IsolatedCalendarAdapter } =
-        await import("@/components/ui/calendar-adapter")
+        await import("@/components/ui/systheme/calendar-adapter")
 
       // 1. Omitted classNames.dropdown_root -> key omitted so stock Calendar preserves preset dropdown_root styling
       capturedCalendarClassNames.length = 0

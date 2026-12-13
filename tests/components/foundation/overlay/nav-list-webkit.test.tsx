@@ -10,9 +10,9 @@ import { NavListDemo } from "../../../../registry/shadcn/examples/navigation/nav
 import {
   NavLink as EntryLink,
   NavSection as EntrySection,
-} from "@/components/ui/nav-entries"
-import { ByInput } from "@/components/ui/by-input"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+} from "@/components/ui/systheme/nav-entries"
+import { ByInput } from "@/components/ui/systheme/by-input"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import {
   Sheet,
   SheetTrigger,
@@ -26,7 +26,7 @@ import {
   NavList,
   NavSection,
   useNavListSession,
-} from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,

@@ -5,14 +5,14 @@ import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
-import { ByInput } from "@/components/ui/by-input"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { ByInput } from "@/components/ui/systheme/by-input"
 import {
   FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterList,
   FacetedFilterItem,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import {
   Combobox,
   ComboboxInput,
@@ -25,7 +25,7 @@ import {
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-} from "@/components/ui/command-panel"
+} from "@/components/ui/systheme/command-panel"
 import {
   Dialog,
   DialogContent,
@@ -47,7 +47,7 @@ import {
   PopoverTitle,
   PopoverDescription,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"

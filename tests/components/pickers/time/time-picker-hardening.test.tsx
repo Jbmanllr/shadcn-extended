@@ -18,14 +18,14 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimePickerListBase,
   TimePickerRootBase,
   TimePickerSlotsBase,
   useTimePickerConfig,
   type TimePickerConfigContextValue,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

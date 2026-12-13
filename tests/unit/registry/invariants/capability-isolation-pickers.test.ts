@@ -86,7 +86,7 @@ describe(
       }
     })
 
-    it("enforces zero-Sheet isolation across all 18 public UI components and zero-Drilldown on action-bar with negative controls", () => {
+    it("enforces zero-Sheet isolation across all 19 public UI components and zero-Drilldown on action-bar with negative controls", () => {
       const itemsByName = getAssembledRegistryMap()
       const allPublicUiComponents = [
         "action-bar",
@@ -98,6 +98,7 @@ describe(
         "date-time-picker",
         "drawer-keyboard-shell",
         "drilldown",
+        "extended-checkbox",
         "faceted-filter",
         "menu-list",
         "nav-entries",
@@ -108,7 +109,7 @@ describe(
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(18)
+      expect(allPublicUiComponents).toHaveLength(19)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
@@ -135,7 +136,7 @@ describe(
         ).toBe(false)
       }
 
-      // Negative controls: leaking sheet on ANY of the 18 public UI components
+      // Negative controls: leaking sheet on ANY of the 19 public UI components
       // or drilldown/use-drilldown on ActionBar must fail loudly.
       const poisonedSheetLeak = allPublicUiComponents.map((name) => ({
         name,
@@ -564,7 +565,7 @@ describe(
             {
               path: "registry/shadcn/ui/pickers/consumer-ui.tsx",
               content:
-                'import { coreHelper } from "@/components/ui/faceted-filter-core"\nexport { coreHelper }\n',
+                'import { coreHelper } from "@/components/ui/systheme/faceted-filter-core"\nexport { coreHelper }\n',
             },
           ],
           dependencies: [],
@@ -574,7 +575,7 @@ describe(
       expect(
         nonEntryErrors.some((e) =>
           e.includes(
-            'imports non-entry internal UI module "@/components/ui/faceted-filter-core"',
+            'imports non-entry internal UI module "@/components/ui/systheme/faceted-filter-core"',
           ),
         ),
         `Expected unconditional non-entry internal UI rejection, got: ${nonEntryErrors.join("; ")}`,

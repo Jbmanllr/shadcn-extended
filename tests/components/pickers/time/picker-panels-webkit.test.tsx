@@ -9,7 +9,7 @@ import {
   DateTimePickerNow,
   DateTimePickerPanel,
   DateTimePickerTimeSlots,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import {
   Popover,
@@ -24,13 +24,13 @@ import {
   TimePickerList,
   TimePickerPanel,
   TimePickerSlots,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerFooter,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 
 it("keeps the standalone frame and the intrinsic Popover's compact density", async () => {
   const picker = (

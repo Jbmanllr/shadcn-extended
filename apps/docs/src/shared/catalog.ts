@@ -9,6 +9,7 @@ export const CATEGORY_ORDER: readonly PrimaryCategory[] = [
   "navigation",
   "layout",
   "pickers",
+  "controls",
 ] as const
 
 export const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
@@ -17,6 +18,7 @@ export const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
   navigation: "Navigation",
   layout: "Layout",
   pickers: "Pickers",
+  controls: "Controls",
 }
 
 export function buildCatalogSearchText(

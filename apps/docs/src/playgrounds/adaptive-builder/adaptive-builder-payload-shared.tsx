@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { createFacetItems } from "@/components/ui/faceted-filter"
+import { createFacetItems } from "@/components/ui/systheme/faceted-filter"
 import { Input } from "@/components/ui/input"
 import {
   Field,
@@ -24,7 +24,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import { MenuList, MenuItem } from "@/components/ui/menu-list"
+import { MenuList, MenuItem } from "@/components/ui/systheme/menu-list"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
 import { surfaceClasses } from "../../recipes/surface-classes"
 import {
@@ -39,7 +39,7 @@ import {
   ScrollProgressRing,
   ScrollProgressSegments,
   ScrollProgressValue,
-} from "@/components/ui/scroll-progress"
+} from "@/components/ui/systheme/scroll-progress"
 import type { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
 import type { UseDrilldownResult } from "@/hooks/use-drilldown"

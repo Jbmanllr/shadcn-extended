@@ -35,7 +35,7 @@ status: new
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown).
 
-For stock `NavigationMenu` alone, install [Nav Entries](/docs/components/nav-entries). To share a tree with an accordion, Drilldown or nested Drawer, install `nav-list` and import both `NavLink` and `NavSection` from `@/components/ui/nav-list`. This includes the stock presentation and switches to mobile rows inside `NavList`. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons.
+For stock `NavigationMenu` alone, install [Nav Entries](/docs/components/nav-entries). To share a tree with an accordion, Drilldown or nested Drawer, install `nav-list` and import both `NavLink` and `NavSection` from `@/components/ui/systheme/nav-list`. This includes the stock presentation and switches to mobile rows inside `NavList`. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons.
 
 Runnable demo:
 
@@ -50,7 +50,7 @@ The optional `useNavListSession` hook connects the stock Navigation Menu to one 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -63,7 +63,7 @@ import {
   NavList,
   NavSection,
   useNavListSession,
-} from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,
@@ -129,7 +129,7 @@ A hover preview closes on a Surface Swap. Clicking the same trigger, activating 
 ```tsx
 "use client"
 
-import { NavLink, NavList, NavSection } from "@/components/ui/nav-list"
+import { NavLink, NavList, NavSection } from "@/components/ui/systheme/nav-list"
 
 export function SidebarNav() {
   return (

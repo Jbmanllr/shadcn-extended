@@ -19,7 +19,7 @@
     {
       "path": "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
       "type": "registry:ui",
-      "target": "@ui/calendar-adapter.tsx"
+      "target": "@ui/systheme/calendar-adapter.tsx"
     }
   ],
   "categories": ["responsive", "picker", "date"],

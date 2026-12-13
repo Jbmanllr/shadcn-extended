@@ -452,7 +452,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
             {
               path: "registry/core/providers/responsive-provider.tsx",
               type: "registry:ui",
-              target: "@ui/responsive-provider.tsx",
+              target: "@ui/systheme/responsive-provider.tsx",
             },
           ],
         },
@@ -530,7 +530,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
             {
               path: "registry/shadcn/ui/overlays/shadcn-comp.tsx",
               content:
-                'import { TwComp } from "@/components/ui/tw-comp"\nexport { TwComp }\n',
+                'import { TwComp } from "@/components/ui/systheme/tw-comp"\nexport { TwComp }\n',
             },
           ],
         },
@@ -550,7 +550,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         },
       },
     ])
-    // Expect: core->host ("dialog"), core->shadcn ("shadcn-comp"), shadcn->tailwind regDep ("tw-comp"), shadcn->tailwind source import ("@/components/ui/tw-comp")
+    // Expect: core->host ("dialog"), core->shadcn ("shadcn-comp"), shadcn->tailwind regDep ("tw-comp"), shadcn->tailwind source import ("@/components/ui/systheme/tw-comp")
     expect(isolationErrors).toHaveLength(4)
     expect(isolationErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(
       true,
@@ -594,7 +594,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
             {
               path: "registry/shadcn/ui/overlays/shadcn-dialog.tsx",
               content:
-                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+                'import { SharedOverlay } from "@/components/ui/systheme/shared-overlay"\nexport { SharedOverlay }\n',
             },
           ],
         },
@@ -608,7 +608,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
             {
               path: "registry/tailwind/ui/overlays/tw-dialog.tsx",
               content:
-                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+                'import { SharedOverlay } from "@/components/ui/systheme/shared-overlay"\nexport { SharedOverlay }\n',
             },
           ],
         },
@@ -627,7 +627,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
             {
               path: "registry/css/ui/overlays/css-dialog.tsx",
               content:
-                'import { SharedOverlay } from "@/components/ui/shared-overlay"\nexport { SharedOverlay }\n',
+                'import { SharedOverlay } from "@/components/ui/systheme/shared-overlay"\nexport { SharedOverlay }\n',
             },
           ],
         },
@@ -637,7 +637,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     expect(thirdTargetCrossErrors[0]).toContain("[core-purity-c3]")
     expect(thirdTargetCrossErrors[0]).toContain('"css"')
     expect(thirdTargetCrossErrors[0]).toContain(
-      '"@/components/ui/shared-overlay"',
+      '"@/components/ui/systheme/shared-overlay"',
     )
     expect(thirdTargetCrossErrors[0]).toContain('"shadcn", "tailwind"')
 
@@ -675,7 +675,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       registryPathToConsumerAlias(
         "registry/core/providers/responsive-provider.tsx",
       ),
-    ).toBe("@/components/ui/responsive-provider")
+    ).toBe("@/components/ui/systheme/responsive-provider")
     expect(
       registryPathToConsumerAlias("registry/core/lib/responsive-engine.ts"),
     ).toBe("@/lib/responsive-engine")
@@ -688,7 +688,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       registryPathToConsumerAlias(
         "registry/shadcn/ui/overlays/alert-drawer.tsx",
       ),
-    ).toBe("@/components/ui/alert-drawer")
+    ).toBe("@/components/ui/systheme/alert-drawer")
     expect(
       registryPathToConsumerAlias(
         "registry/shadcn/examples/overlays/alert-drawer-demo.tsx",
@@ -720,7 +720,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     expect(
       validateLayerImport(
         "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-        "@/components/ui/responsive-provider",
+        "@/components/ui/systheme/responsive-provider",
         {
           foundationUiNames: new Set(["responsive-overlay"]),
           coreProviderNames: new Set(["responsive-provider"]),
@@ -729,7 +729,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       ),
     ).toBeNull()
 
-    // Manifest files coverage requires @ui/<basename> target for registry/core/providers/*
+    // Manifest files coverage requires @ui/systheme/<basename> target for registry/core/providers/*
     const providerFile = path.join(
       ROOT_DIR,
       "registry/core/providers/responsive-provider.tsx",
@@ -759,7 +759,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     )
     expect(
       missingTargetErrors.some((e) =>
-        e.includes("@ui/responsive-provider.tsx"),
+        e.includes("@ui/systheme/responsive-provider.tsx"),
       ),
     ).toBe(true)
 
@@ -774,7 +774,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
               {
                 path: "registry/core/providers/responsive-provider.tsx",
                 type: "registry:ui",
-                target: "@ui/responsive-provider.tsx",
+                target: "@ui/systheme/responsive-provider.tsx",
               },
             ],
           },

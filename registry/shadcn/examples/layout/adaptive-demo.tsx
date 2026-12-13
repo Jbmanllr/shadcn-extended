@@ -1,6 +1,6 @@
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,

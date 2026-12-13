@@ -22,8 +22,8 @@ import {
 import {
   ResponsiveProvider,
   type ResponsiveProviderProps,
-} from "@/components/ui/responsive-provider"
-import { ScrollProgressBar } from "@/components/ui/scroll-progress"
+} from "@/components/ui/systheme/responsive-provider"
+import { ScrollProgressBar } from "@/components/ui/systheme/scroll-progress"
 import {
   Select,
   SelectContent,
@@ -43,6 +43,7 @@ import type {
   CompiledBreakpointTable,
 } from "@/lib/responsive-engine"
 
+import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls/extended-checkbox-demo"
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
@@ -164,6 +165,14 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Fine · Coarse",
         fullWidth: true,
         Demo: ByInputDemo,
+      },
+      {
+        id: "demo-extended-checkbox",
+        title: "Checkbox",
+        description:
+          "Toggle all reports or choose a subset to see the partial selection indicator.",
+        surfaces: "Checkbox",
+        Demo: ExtendedCheckboxDemo,
       },
       {
         id: "demo-drawer-keyboard-shell",
@@ -443,7 +452,7 @@ function ShowcaseSmokeApp() {
             Systheme
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 18 registry demos.
+            Stock base-nova root smoke fixture across all 19 registry demos.
           </p>
         </header>
 
@@ -508,8 +517,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 18-demo showcase smoke fixture", () => {
-  it("mounts all 18 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 19-demo showcase smoke fixture", () => {
+  it("mounts all 19 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -529,7 +538,7 @@ describe("Root 18-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(18)
+    ).toHaveLength(19)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -625,7 +634,7 @@ describe("Root 18-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 18 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 19 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

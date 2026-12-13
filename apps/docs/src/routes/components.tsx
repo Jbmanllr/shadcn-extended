@@ -10,7 +10,7 @@ import {
 } from "react"
 import { useLocation } from "react-router"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Empty,

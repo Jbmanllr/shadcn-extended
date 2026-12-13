@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   AlertDrawer,
   AlertDrawerAction,
@@ -12,7 +12,7 @@ import {
   AlertDrawerFooter,
   AlertDrawerHeader,
   AlertDrawerTitle,
-} from "@/components/ui/alert-drawer"
+} from "@/components/ui/systheme/alert-drawer"
 import {
   Dialog,
   DialogContent,

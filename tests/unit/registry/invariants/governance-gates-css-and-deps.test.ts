@@ -924,7 +924,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect(
         validateLayerImport(
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/overlay-shell",
+          "@/components/ui/systheme/overlay-shell",
           { foundationUiNames: names },
         ),
       ).toBeNull()
@@ -995,7 +995,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
 
   it("gives inline registry files precedence over cached imports in all three validators", () => {
     const file = "registry/shadcn/ui/trigger.tsx"
-    const sibling = "@/components/ui/foreign"
+    const sibling = "@/components/ui/systheme/foreign"
     const content = `import "${sibling}"; import "lucide-react"`
     for (const inline of ["", content]) {
       const imports = inline ? [] : [sibling, "lucide-react"]
@@ -1026,7 +1026,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
   it("treats an empty checkout root as cwd while a built graph stays offline", () => {
     withTempDir("registry-root-", (dir) => {
       const file = path.relative(process.cwd(), path.join(dir, "source.ts"))
-      fs.writeFileSync(file, 'import "@/components/ui/foreign"')
+      fs.writeFileSync(file, 'import "@/components/ui/systheme/foreign"')
       const item = {
         name: "trigger",
         type: "registry:ui",
@@ -1088,7 +1088,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
           {
             path: syntheticPath,
             type: "registry:ui",
-            target: "@ui/virtual-cached-module.ts",
+            target: "@ui/systheme/virtual-cached-module.ts",
           },
         ],
       },

@@ -31,6 +31,7 @@ export declare function isRegistryPath(filePath: string): boolean
 export declare function isRegistryUiPath(filePath: string): boolean
 export declare function isRegistryExamplePath(filePath: string): boolean
 
+export declare function registryUiEntryName(itemName: string): string
 export declare function registryPathToConsumerAlias(
   fileRelPath: string,
 ): string | null

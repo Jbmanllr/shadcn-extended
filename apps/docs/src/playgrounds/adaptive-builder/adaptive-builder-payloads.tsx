@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/by-input"
+import { ByInput } from "@/components/ui/systheme/by-input"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
@@ -51,7 +51,7 @@ import {
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-} from "@/components/ui/command-panel"
+} from "@/components/ui/systheme/command-panel"
 import {
   DateTimePicker,
   DateTimePickerCalendar,
@@ -59,12 +59,12 @@ import {
   DateTimePickerNow,
   DateTimePickerPanel,
   DateTimePickerTimeSlots,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import {
   Drilldown,
   DrilldownTrigger,
   DrilldownView,
-} from "@/components/ui/drilldown"
+} from "@/components/ui/systheme/drilldown"
 import {
   FacetedFilterClear,
   FacetedFilterEmpty,
@@ -74,10 +74,10 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterSelectAll,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { MenuList } from "@/components/ui/menu-list"
-import { NavList } from "@/components/ui/nav-list"
+import { MenuList } from "@/components/ui/systheme/menu-list"
+import { NavList } from "@/components/ui/systheme/nav-list"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -87,14 +87,14 @@ import {
   TimePickerNow,
   TimePickerPanel,
   TimePickerSlots,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerDuration,
   TimeRangePickerFooter,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import { calendarProps } from "../../recipes/examples/choose-date"
 import { surfaceClasses } from "../../recipes/surface-classes"

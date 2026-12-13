@@ -6,7 +6,7 @@ import {
   BreadcrumbLink,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
-import { BreadcrumbOverflowList } from "@/components/ui/breadcrumb-overflow-list"
+import { BreadcrumbOverflowList } from "@/components/ui/systheme/breadcrumb-overflow-list"
 
 export function BreadcrumbOverflowListDemo() {
   return (

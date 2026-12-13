@@ -5,6 +5,7 @@ component: faceted-filter
 playground: /playgrounds/faceted-filter
 related:
   - adaptive
+  - extended-checkbox
   - drilldown
   - command-panel
   - drawer-keyboard-shell
@@ -13,6 +14,8 @@ related:
 Standalone, 100% state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
 
 <ComponentPreview name="faceted-filter-demo" />
+
+`FacetedFilterSelectAll` uses the [Systheme Checkbox](/docs/components/extended-checkbox) to show a minus when only some selectable results are selected. Installing the filter includes the control. Individual options keep a single interactive target with a visual selection indicator.
 
 > Interactive workbench: test async search, pagination, large-list virtualization, and selection bounds in the [Faceted Filter Playground](/playgrounds/faceted-filter).
 
@@ -60,7 +63,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 const ITEMS = createFacetItems([
   { value: "todo", label: "Todo", count: 8 },
@@ -115,7 +118,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import {
   Popover,
   PopoverContent,
@@ -220,13 +223,13 @@ import {
   Drilldown,
   DrilldownTrigger,
   DrilldownView,
-} from "@/components/ui/drilldown"
+} from "@/components/ui/systheme/drilldown"
 import {
   FacetedFilterInline,
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import { useStagedValue } from "@/hooks/use-staged-value"
@@ -357,7 +360,7 @@ import {
   FacetedFilterSelectAll,
   FacetedFilterTitle,
   createFacetItems,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 const ENVIRONMENT_ITEMS = createFacetItems([
   { value: "production", label: "Production", count: 16 },
@@ -431,7 +434,7 @@ import {
   groupFacetOptions,
   type FacetGroup,
   type FacetOption,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 const GROUPED_ITEMS = createFacetItems(
   groupFacetOptions([
@@ -506,7 +509,7 @@ import {
   FacetedFilterReset,
   FacetedFilterTrigger,
   createFacetItems,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 const REGION_ITEMS = createFacetItems([
   { value: "us-east", label: "US East" },
@@ -579,7 +582,7 @@ import {
   FacetedFilterTrigger,
   FacetedFilterViewport,
   type FacetOption,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import {
   useAsyncFacetItems,
   type AsyncFacetFetchParams,
@@ -701,7 +704,7 @@ import {
   createFacetItems,
   mergeFacetPages,
   type FacetOption,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 interface ApiPage {
   items: FacetOption<string>[]
@@ -825,7 +828,7 @@ import {
   useFacetedFilter,
   useFacetedFilterFilteredItems,
   useFacetedFilterVirtualSync,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 const LARGE_ITEMS = createFacetItems(
@@ -927,7 +930,7 @@ import {
   useFacetedFilter,
   useFacetedFilterFilteredItems,
   useFacetedFilterVirtualSync,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 
 export function TanStackVirtualBody({
   itemHeight = 32,

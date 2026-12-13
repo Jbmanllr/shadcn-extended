@@ -210,11 +210,11 @@ interface CodegenContext {
 }
 
 const ui = (ctx: CodegenContext, pkg: string, names: string) =>
-  ctx.imports.add(`@/components/ui/${pkg}`, ...names.split(" "))
+  ctx.imports.addUi(pkg, ...names.split(" "))
 
 const uiP = (ctx: CodegenContext, pkg: string, prefix: string, parts: string) =>
-  ctx.imports.add(
-    `@/components/ui/${pkg}`,
+  ctx.imports.addUi(
+    pkg,
     ...parts.split(" ").map((p) => (p === "." ? prefix : `${prefix}${p}`)),
   )
 
@@ -1766,7 +1766,7 @@ export function generateStudioRecipe(
 
   const imports = new ImportCollector()
   if (transitionTiers.length > 1)
-    imports.add("@/components/ui/adaptive", "Adaptive")
+    imports.add("@/components/ui/systheme/adaptive", "Adaptive")
 
   const ctx: CodegenContext = {
     props: surfaceProps(groups, imports),

@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, server, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -43,14 +43,14 @@ import {
   NavbarTrigger,
   type BarItemDisplay,
   type BarPopupSide,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import {
   NavLink,
   NavList,
   NavSection,
   useNavListSession,
   type NavListMode,
-} from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/nav-list"
 import {
   NavigationMenu,
   NavigationMenuContent,

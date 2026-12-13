@@ -22,11 +22,11 @@ import {
   TimeRangePickerTrigger,
   TimeRangePickerValue,
   useTimeRangePicker,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import {
   useTimeRangeActions,
   type TimeRangePickerActionsContextValue,
-} from "@/components/ui/time-range-picker-base"
+} from "@/components/ui/systheme/time-range-picker-base"
 import type { TimeRangeValue } from "@systheme/time/range"
 import { runAxe } from "../../../setup/axe"
 import {

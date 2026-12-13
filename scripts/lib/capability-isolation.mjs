@@ -332,6 +332,9 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "extended-checkbox": {
+    allowedTransitiveRegistryDeps: ["checkbox"],
+  },
   "action-bar": {
     allowedTransitiveRegistryDeps: [
       "badge",

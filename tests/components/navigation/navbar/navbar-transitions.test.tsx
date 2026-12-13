@@ -16,7 +16,7 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import {
   emulateFineDesktop,
   nextFrames,

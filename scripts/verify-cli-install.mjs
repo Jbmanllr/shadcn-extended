@@ -23,6 +23,7 @@ import {
   INTERNAL_UI_ITEMS,
   isPackageMatch,
   normalizeRegistryDependencyName,
+  registryUiEntryName,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
@@ -850,7 +851,7 @@ function writeConsumerSmokeFile({
   for (const overlay of targets.overlays) {
     const sym = `Overlay${idx}`
     lines.push(
-      `import * as ${sym} from "${componentsJson.aliases.ui}/${overlay}"`,
+      `import * as ${sym} from "${componentsJson.aliases.ui}/systheme/${registryUiEntryName(overlay)}"`,
     )
     refs.push(sym)
     idx += 1

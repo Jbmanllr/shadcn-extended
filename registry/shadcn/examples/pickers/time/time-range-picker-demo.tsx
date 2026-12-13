@@ -26,7 +26,7 @@ import {
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import type { CompleteTimeRange } from "@systheme/time/range"
 
 const INITIAL_SHIFT_RANGE: CompleteTimeRange = { from: "09:00", to: "10:00" }

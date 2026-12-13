@@ -12,7 +12,7 @@
     {
       "path": "registry/shadcn/ui/navigation/scroll-progress.tsx",
       "type": "registry:ui",
-      "target": "@ui/scroll-progress.tsx"
+      "target": "@ui/systheme/scroll-progress.tsx"
     }
   ],
   "categories": ["responsive", "navigation", "scroll-progress"],

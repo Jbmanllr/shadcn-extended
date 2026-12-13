@@ -14,13 +14,13 @@ import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type {
   PickerShellActionsHandle,
   PickerShellProps,
-} from "@/components/ui/picker-shell"
+} from "@/components/ui/systheme/picker-shell"
 import type {
   SelectionCommitMode,
   SelectionCommitOpenChangeDetails,
   SelectionCommitSelectOptions,
   StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import type {
   TimePickerActionsContextValue,
   TimePickerConfigContextValue,
@@ -29,7 +29,7 @@ import type {
   TimePickerSelectOptions,
   TimePickerStore,
   TimeSlotDescriptor,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import { NOOP, warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,

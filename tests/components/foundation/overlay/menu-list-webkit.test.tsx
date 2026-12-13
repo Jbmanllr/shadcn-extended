@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser"
 
 import { MenuListDemo } from "../../../../registry/shadcn/examples/menus/menu-list-demo"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Dialog,
   DialogContent,
@@ -36,7 +36,7 @@ import {
   MenuSub,
   MenuSubTrigger,
   MenuSubContent,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 
 afterEach(async () => {
   await page.viewport(1280, 900)

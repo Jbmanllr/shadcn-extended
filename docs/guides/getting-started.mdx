@@ -21,7 +21,7 @@ description: Three simple ways to build adaptive UIs on unmodified shadcn/ui Bas
 Mount only the active branch per **Breakpoint** (no duplicate form field names, IDs, or effects):
 
 ```tsx
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 
 function CardList() {
   return <div className="grid gap-3">Mobile cards</div>
@@ -49,7 +49,7 @@ Keep writing 100% unmodified stock `shadcn/ui` markup while keeping open state, 
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -115,7 +115,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 

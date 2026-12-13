@@ -12,7 +12,7 @@ import {
   ScrollProgressValue,
   type ScrollProgressEdge,
   type ScrollProgressProps,
-} from "@/components/ui/scroll-progress"
+} from "@/components/ui/systheme/scroll-progress"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const EDGES: readonly ScrollProgressEdge[] = ["top", "bottom", "left", "right"]

@@ -18,7 +18,7 @@ import {
   type DateTimePickerDisplayContextValue,
   type DateTimePickerSelectOptions,
   type IntentMemory,
-} from "@/components/ui/date-time-picker-base-content"
+} from "@/components/ui/systheme/date-time-picker-base-content"
 import {
   EMPTY_DATETIME_DRAFT,
   areDateTimeDraftsEqual,
@@ -31,7 +31,7 @@ import {
   toPublicSelectionDraft,
   type AmbiguousOccurrence,
   type DateTimeDraft,
-} from "@/components/ui/date-time-picker-base-core"
+} from "@/components/ui/systheme/date-time-picker-base-core"
 import {
   applyDateTimeAmbiguousOccurrence,
   applyDateTimeDaySelect,
@@ -41,7 +41,7 @@ import {
   computeNextNowBoundaryMs,
   isDateTimeAllowedForConfig,
   resolveDateTimeNowCandidate,
-} from "@/components/ui/date-time-picker-base-transitions"
+} from "@/components/ui/systheme/date-time-picker-base-transitions"
 import {
   PickerFormField,
   PickerShellFamilyProvider,
@@ -50,14 +50,14 @@ import {
   usePickerShell,
   type PickerContainerKind,
   type PickerShellFamilyConfig,
-} from "@/components/ui/picker-shell"
-import { areDatesEqual } from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/picker-shell"
+import { areDatesEqual } from "@/components/ui/systheme/selection-commit"
 import {
   useTimeInputLifecycle,
   useTimePickerStore,
   type TimePickerResolveTypedWallTimeFn,
   type TimePickerSelectOptions,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
 import {
   isValidDate,

@@ -24,7 +24,7 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   type TimeSlotDescriptor,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import type { TimeParts, TimeValue } from "@systheme/time/format"
 
 function isNoonDisabled(parts: TimeParts): boolean {

@@ -9,7 +9,7 @@
     {
       "path": "registry/core/providers/adaptive.tsx",
       "type": "registry:ui",
-      "target": "@ui/adaptive.tsx"
+      "target": "@ui/systheme/adaptive.tsx"
     }
   ],
   "categories": ["responsive", "layout", "core"],

@@ -22,7 +22,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   useMenuListContext,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 
 const MANIFEST_PATH = path.resolve(
@@ -69,7 +69,7 @@ describe("menu-list unit contracts", () => {
       {
         path: "registry/shadcn/ui/menus/menu-list.tsx",
         type: "registry:ui",
-        target: "@ui/menu-list.tsx",
+        target: "@ui/systheme/menu-list.tsx",
       },
     ])
     expect(manifest.registryDependencies).toEqual(

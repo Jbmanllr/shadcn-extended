@@ -13,7 +13,7 @@ import {
   AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
-} from "@/components/ui/alert-drawer"
+} from "@/components/ui/systheme/alert-drawer"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -27,7 +27,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/drawer-keyboard-shell"
+} from "@/components/ui/systheme/drawer-keyboard-shell"
 import { Input } from "@/components/ui/input"
 import {
   edgeToDrawerSwipeDirection,

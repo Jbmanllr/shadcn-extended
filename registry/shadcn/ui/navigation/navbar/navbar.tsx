@@ -1,6 +1,6 @@
 "use client"
 
-import type { NavbarProps } from "@/components/ui/navbar-core"
+import type { NavbarProps } from "@/components/ui/systheme/navbar-core"
 import type {
   BarBehavior,
   BarBreakpointValue,
@@ -27,7 +27,7 @@ export {
   type NavbarScrollContextValue,
   type NavbarScrollCssVarsOption,
   type NavbarState,
-} from "@/components/ui/navbar-core"
+} from "@/components/ui/systheme/navbar-core"
 
 export {
   NavbarAccessory,
@@ -37,7 +37,7 @@ export {
   type NavbarAccessoryState,
   type NavbarContentProps,
   type NavbarContentState,
-} from "@/components/ui/navbar-content"
+} from "@/components/ui/systheme/navbar-content"
 
 export {
   NavbarActions,
@@ -82,7 +82,7 @@ export {
   type NavbarSeparatorState,
   type NavbarTriggerProps,
   type NavbarTriggerState,
-} from "@/components/ui/navbar-parts"
+} from "@/components/ui/systheme/navbar-parts"
 
 export {
   createNavbarHandle,

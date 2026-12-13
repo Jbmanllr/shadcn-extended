@@ -76,7 +76,7 @@ Replacing those wrappers with stock-first composition required solving seven con
 
 ## Enforceable Invariants
 
-The [flat registry](../../registry.json) now contains 78 items. Its 28 UI items comprise 18 public components and 10 internal foundations. The remaining items are 18 demos, 13 hooks, 18 libraries and one opt-in style. Each public component has a demo and an MDX page. The docs catalog lists only those public components.
+The [flat registry](../../registry.json) contains 80 items after [ADR-0031](0031-systheme-ui-namespace.md). Its 29 UI items comprise 19 public components and 10 internal foundations. The remaining items are 19 demos, 13 hooks, 18 libraries and one opt-in style. Each public component has a demo and an MDX page. The docs catalog lists only those public components.
 
 | T1 check                                                                                                                                                                                 | What it verifies                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,23 @@
+{
+  "name": "extended-checkbox-demo",
+  "type": "registry:component",
+  "title": "Checkbox Demo",
+  "description": "Choose individual email reports or toggle the entire set with a mixed-state Checkbox.",
+  "dependencies": [],
+  "registryDependencies": [
+    "field",
+    "Jbmanllr/shadcn-extended/extended-checkbox"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/controls/extended-checkbox-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["controls", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use the parent Checkbox to select or clear all reports. Toggle a single report to see the partial selection indicator.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

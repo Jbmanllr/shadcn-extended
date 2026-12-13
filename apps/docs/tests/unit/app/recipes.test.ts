@@ -71,6 +71,21 @@ it("publishes copyable profile TSX and only installable dependencies in both add
   }
 })
 
+it("keeps the stock Checkbox import distinct from the Studio extension and installs both through one item", async () => {
+  const { ImportCollector } =
+    await import("../../../src/playgrounds/adaptive-builder/adaptive-builder-imports")
+  const imports = new ImportCollector()
+  imports.addUi("checkbox", "Checkbox as StockCheckbox")
+  imports.addUi("extended-checkbox", "Checkbox")
+  expect(imports.format()).toEqual([
+    'import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"',
+    'import { Checkbox } from "@/components/ui/systheme/checkbox"',
+  ])
+  expect(
+    imports.installation((slug) => "@local/" + slug, 1).installCommand,
+  ).toBe("pnpm dlx shadcn@latest add @local/extended-checkbox")
+})
+
 it("recognizes direct, transitive and absent overlay styles from catalog dependencies", async () => {
   const { planInstallation } =
     await import("../../../src/lib/catalog/installation")
@@ -113,7 +128,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
     await import("../../../src/lib/seo/sitemap-robots")
-  expect(CATALOG_ITEMS).toHaveLength(78)
+  expect(CATALOG_ITEMS).toHaveLength(80)
   for (const recipe of recipes) {
     const href = recipeHref(recipe)
     expect(resolveOgSpecForPathname(href)).toMatchObject({

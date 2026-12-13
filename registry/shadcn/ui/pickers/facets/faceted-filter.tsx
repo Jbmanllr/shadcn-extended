@@ -37,7 +37,7 @@ import {
   type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterSharedProps,
-} from "@/components/ui/faceted-filter-core"
+} from "@/components/ui/systheme/faceted-filter-core"
 import {
   FacetedFilterClear,
   FacetedFilterCollection,
@@ -77,7 +77,7 @@ import {
   type FacetedFilterSeparatorProps,
   type FacetedFilterStatusProps,
   type FacetedFilterViewportProps,
-} from "@/components/ui/faceted-filter-parts"
+} from "@/components/ui/systheme/faceted-filter-parts"
 import {
   Popover,
   PopoverContent,

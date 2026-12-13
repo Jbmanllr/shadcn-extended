@@ -50,7 +50,7 @@ import {
   type CommandPanelState,
   type CommandPanelSurface,
   type UseCommandSearchOptions,
-} from "@/components/ui/command-panel-core"
+} from "@/components/ui/systheme/command-panel-core"
 import { Separator } from "@/components/ui/separator"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"

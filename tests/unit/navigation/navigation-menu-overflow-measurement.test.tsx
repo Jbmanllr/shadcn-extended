@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { expect, it, vi } from "vitest"
-import { NavLink, NavSection } from "@/components/ui/nav-entries"
+import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
-} from "@/components/ui/navigation-menu-overflow-list"
+} from "@/components/ui/systheme/navigation-menu-overflow-list"
 import { mountOverflow } from "../../setup/overflow-mount"
 
 const names = ["Home", "Projects", "Docs", "Pricing"]

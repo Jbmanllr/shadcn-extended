@@ -15,7 +15,7 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/by-input"
+import { ByInput } from "@/components/ui/systheme/by-input"
 import {
   Card,
   CardContent,
@@ -51,7 +51,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import {
   Select,
   SelectContent,

@@ -1,11 +1,11 @@
 "use client"
 
-import { NavLink, NavSection } from "@/components/ui/nav-entries"
+import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
-} from "@/components/ui/navigation-menu-overflow-list"
+} from "@/components/ui/systheme/navigation-menu-overflow-list"
 
 export function NavigationMenuOverflowListDemo() {
   const navigation = useNavigationMenuOverflow()

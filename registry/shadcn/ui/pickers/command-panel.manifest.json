@@ -17,12 +17,12 @@
     {
       "path": "registry/shadcn/ui/pickers/command-panel-core.tsx",
       "type": "registry:ui",
-      "target": "@ui/command-panel-core.tsx"
+      "target": "@ui/systheme/command-panel-core.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/command-panel.tsx",
       "type": "registry:ui",
-      "target": "@ui/command-panel.tsx"
+      "target": "@ui/systheme/command-panel.tsx"
     }
   ],
   "categories": ["command", "picker"],

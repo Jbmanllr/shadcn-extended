@@ -59,7 +59,7 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/action-bar"
+} from "@/components/ui/systheme/action-bar"
 
 export function BulkSelectionToolbar() {
   const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
@@ -104,8 +104,11 @@ Compose secondary actions inside `<ActionBarGroup>` using `<Adaptive overlay={ov
 ```tsx
 "use client"
 
-import { ActionBarAction, ActionBarGroup } from "@/components/ui/action-bar"
-import { Adaptive } from "@/components/ui/adaptive"
+import {
+  ActionBarAction,
+  ActionBarGroup,
+} from "@/components/ui/systheme/action-bar"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -118,7 +121,11 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { MenuItem, MenuList, MenuSeparator } from "@/components/ui/menu-list"
+import {
+  MenuItem,
+  MenuList,
+  MenuSeparator,
+} from "@/components/ui/systheme/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function ActionBarOverflowMenu({
@@ -202,8 +209,8 @@ import {
   ActionBarClear,
   ActionBarContent,
   ActionBarCount,
-} from "@/components/ui/action-bar"
-import { Adaptive } from "@/components/ui/adaptive"
+} from "@/components/ui/systheme/action-bar"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,

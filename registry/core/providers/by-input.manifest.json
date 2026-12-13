@@ -9,7 +9,7 @@
     {
       "path": "registry/core/providers/by-input.tsx",
       "type": "registry:ui",
-      "target": "@ui/by-input.tsx"
+      "target": "@ui/systheme/by-input.tsx"
     }
   ],
   "categories": ["responsive", "layout", "hybrid", "core"],

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
-import * as DateTimePickerModule from "@/components/ui/date-time-picker"
+import * as DateTimePickerModule from "@/components/ui/systheme/date-time-picker"
 import {
   DateTimePicker,
   DateTimePickerApply,
@@ -32,8 +32,8 @@ import {
   DateTimePickerValue,
   useDateTimePicker,
   type DateTimePickerProps,
-} from "@/components/ui/date-time-picker"
-import { DateTimePickerRootBase } from "@/components/ui/date-time-picker-base"
+} from "@/components/ui/systheme/date-time-picker"
+import { DateTimePickerRootBase } from "@/components/ui/systheme/date-time-picker-base"
 import { resolveWallDateTime } from "@systheme/time/dst"
 import dateTimePickerBaseManifest from "../../../../registry/shadcn/ui/pickers/datetime/date-time-picker-base.manifest.json"
 import { DateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
@@ -350,7 +350,7 @@ describe("DateTimePicker Node SSR & public contract", () => {
       const {
         DateTimePicker: IsolatedDtPicker,
         DateTimePickerContent: IsolatedDtContent,
-      } = await import("@/components/ui/date-time-picker")
+      } = await import("@/components/ui/systheme/date-time-picker")
       renderToString(
         <IsolatedDtPicker defaultOpen>
           <IsolatedDtContent

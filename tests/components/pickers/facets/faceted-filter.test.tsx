@@ -34,7 +34,7 @@ import {
   type FacetGroup,
   type FacetOption,
   type FacetedFilterSelectionLimitEvent,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import { runAxe, runPortalAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -704,7 +704,11 @@ describe("FacetedFilter & FacetedFilterInline", () => {
           onValueChange={onValueChange}
         >
           <FacetedFilterInput placeholder="Filter fruits..." />
-          <FacetedFilterSelectAll />
+          <FacetedFilterSelectAll
+            render={(props, state) => (
+              <span {...props} data-partial={state.indeterminate} />
+            )}
+          />
           <FacetedFilterList>
             {(item: FacetOption) => (
               <FacetedFilterItem
@@ -730,6 +734,8 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(listbox.contains(selectAll)).toBe(false)
     expect(selectAll.getAttribute("role")).toBe("checkbox")
     expect(selectAll.getAttribute("aria-checked")).toBe("mixed")
+    expect(selectAll.getAttribute("data-partial")).toBe("true")
+    expect(selectAll.querySelector("svg.lucide-minus")).toBeVisible()
 
     // Filter to "a" -> matches Alpha, Apricot, Avocado (disabled), Banana (contains 'a'). Filter to "ap" -> only Apricot!
     const input = screen.container.querySelector<HTMLInputElement>(

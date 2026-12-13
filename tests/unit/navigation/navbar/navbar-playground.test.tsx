@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 
 import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
 import { SCENARIO_CATALOG } from "../../../../apps/docs/src/playgrounds/navbar-playground-scenarios"

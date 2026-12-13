@@ -3,7 +3,7 @@
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   type SelectionCommitMode,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import {
   TimeRangePickerApplyBase,
   TimeRangePickerCancelBase,
@@ -71,7 +71,7 @@ import {
   type TimeRangeSlotDescriptor,
   type TimeSlotDisabledBehavior,
   type UseTimeRangePickerResult,
-} from "@/components/ui/time-range-picker-base"
+} from "@/components/ui/systheme/time-range-picker-base"
 
 export { useTimeRangePicker }
 export type {

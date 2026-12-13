@@ -2,7 +2,7 @@
 
 import { TZDate, type Matcher } from "react-day-picker"
 
-import { areDatesEqual } from "@/components/ui/selection-commit"
+import { areDatesEqual } from "@/components/ui/systheme/selection-commit"
 import {
   getWallDateTimeParts,
   isValidDate,

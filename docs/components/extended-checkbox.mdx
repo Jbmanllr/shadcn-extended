@@ -1,0 +1,72 @@
+---
+title: Checkbox
+description: Show a minus when some items are selected and your shadcn/ui checkmark when all are selected.
+component: extended-checkbox
+related:
+  - faceted-filter
+  - action-bar
+status: new
+---
+
+<ComponentPreview name="extended-checkbox-demo" />
+
+Select one report, then select **All reports**. The parent checkbox changes from a minus to a checkmark. Clear one report to see the minus again.
+
+## Installation
+
+<InstallTabs name="extended-checkbox" />
+
+The `extended-checkbox` registry item installs the [shadcn/ui Base UI Checkbox](https://ui.shadcn.com/docs/components/base/checkbox) as a dependency. Both components export `Checkbox`. Import the extension from `@/components/ui/systheme/checkbox` and the stock component from `@/components/ui/checkbox` when using the default UI alias.
+
+To install the interactive example, use the demo item.
+
+<InstallTabs name="extended-checkbox-demo" />
+
+## Usage
+
+Derive both props from the same set of selectable items. Keep `checked` and `indeterminate` false when the set is empty.
+
+```tsx
+"use client"
+
+import { Checkbox } from "@/components/ui/systheme/checkbox"
+
+export function SelectAllReports({
+  selectedCount,
+  total,
+  onSelectAll,
+}: {
+  selectedCount: number
+  total: number
+  onSelectAll: (checked: boolean) => void
+}) {
+  return (
+    <Checkbox
+      aria-label="Select all reports"
+      disabled={total === 0}
+      checked={total > 0 && selectedCount === total}
+      indeterminate={selectedCount > 0 && selectedCount < total}
+      onCheckedChange={onSelectAll}
+    />
+  )
+}
+```
+
+Press `Space` on a focused checkbox to toggle it. The parent controls the mixed state through `indeterminate`. A partial selection exposes `aria-checked="mixed"` and displays a minus. With a custom `render` function, spread the supplied props onto the root element and keep `props.children` so the indicator remains visible.
+
+For a searchable list, [FacetedFilterSelectAll](/docs/components/faceted-filter) already computes these states over the filtered, enabled options and preserves selections outside the filter.
+
+## API Reference
+
+<auto-type-table
+  path="registry/shadcn/ui/controls/checkbox.tsx"
+  name="CheckboxProps"
+/>
+
+## Source
+
+<ComponentSource name="extended-checkbox" />
+
+## Related
+
+<RelatedComponents />

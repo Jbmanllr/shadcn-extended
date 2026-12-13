@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser"
 
 import { NavListDemo } from "../../../registry/shadcn/examples/navigation/nav-list-demo"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -28,7 +28,7 @@ import {
   NavList,
   NavSection,
   useNavListSession,
-} from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,

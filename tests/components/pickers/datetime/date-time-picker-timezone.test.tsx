@@ -25,7 +25,7 @@ import {
   DateTimePickerValue,
   useDateTimePicker,
   type UseDateTimePickerResult,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import { resolveWallDateTime } from "@systheme/time/dst"
 import {
   emulateFineDesktop,

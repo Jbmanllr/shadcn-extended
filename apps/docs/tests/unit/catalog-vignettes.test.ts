@@ -24,6 +24,10 @@ import {
   VignetteFrame,
 } from "../../src/components/vignettes"
 import {
+  CONTROL_VIGNETTE_SLUGS,
+  ControlVignette,
+} from "../../src/components/vignettes/extended/controls"
+import {
   LAYOUT_VIGNETTE_SLUGS,
   LayoutVignette,
 } from "../../src/components/vignettes/extended/layout"
@@ -524,14 +528,15 @@ afterEach(() => {
 
 describe("Registry component catalog", () => {
   it("matches public registry counts and CollectionPage metadata", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(18)
-    expect(CATALOG_COMPONENTS).toHaveLength(18)
+    expect(CATALOG_STATS.publicComponents).toBe(19)
+    expect(CATALOG_COMPONENTS).toHaveLength(19)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 7,
       layout: 2,
       pickers: 5,
+      controls: 1,
     })
 
     const metaTags = componentsCatalogMeta({
@@ -556,7 +561,7 @@ describe("Registry component catalog", () => {
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 18 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 19 }),
     })
   })
 
@@ -567,6 +572,7 @@ describe("Registry component catalog", () => {
       navigation: [],
       layout: [],
       pickers: [],
+      controls: [],
     }
     for (const component of CATALOG_COMPONENTS) {
       manifestByCategory[component.primaryCategory].push(component.name)
@@ -587,6 +593,9 @@ describe("Registry component catalog", () => {
     expect([...PICKER_VIGNETTE_SLUGS].sort()).toEqual(
       manifestByCategory.pickers.sort(),
     )
+    expect([...CONTROL_VIGNETTE_SLUGS].sort()).toEqual(
+      manifestByCategory.controls.sort(),
+    )
   })
 })
 
@@ -600,7 +609,7 @@ describe("catalog filters", () => {
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(18)
+    expect(defaultResults).toHaveLength(19)
     // alert-drawer stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
@@ -618,7 +627,7 @@ describe("catalog filters", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 1 },
       new Set(),
     )
-    expect(tier1).toHaveLength(11)
+    expect(tier1).toHaveLength(12)
     expect(tier1.every((c) => c.tier === 1)).toBe(true)
 
     const tier2 = filterCatalogComponents(
@@ -647,7 +656,7 @@ describe("catalog filters", () => {
       { ...DEFAULT_CATALOG_FILTER, adaptation: "standalone" },
       new Set(),
     )
-    expect(standalone).toHaveLength(15)
+    expect(standalone).toHaveLength(16)
 
     const saved = new Set(["menu-list", "navbar", "time-picker", "code-block"])
     const bookmarkedPickers = filterCatalogComponents(
@@ -919,6 +928,11 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     const renderVignette = (item: CatalogComponentEntry): string => {
       let node: React.ReactElement
       switch (item.primaryCategory) {
+        case "controls":
+          node = createElement(ControlVignette, {
+            name: item.name as (typeof CONTROL_VIGNETTE_SLUGS)[number],
+          })
+          break
         case "overlays":
           node = createElement(OverlayVignette, {
             name: item.name as (typeof OVERLAY_VIGNETTE_SLUGS)[number],
@@ -1093,6 +1107,7 @@ describe("static AST vignette isolation guard", () => {
     const files = collectFilesRecursive(VIGNETTES_DIR)
 
     expect(files).toEqual([
+      "extended/controls.tsx",
       "extended/layout.tsx",
       "extended/menus.tsx",
       "extended/navigation.tsx",

@@ -3,25 +3,25 @@ import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   DateTimePicker,
   DateTimePickerPanel,
   DateTimePickerCalendar,
   DateTimePickerTimeSlots,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import {
   Drawer,
   DrawerTrigger,
   DrawerTitle,
   DrawerDescription,
 } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import { DrawerKeyboardShell } from "@/components/ui/systheme/drawer-keyboard-shell"
 import {
   Popover,
   PopoverTrigger,
@@ -37,7 +37,7 @@ import {
   TimePickerInput,
   TimePickerPanel,
   TimePickerSlots,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"

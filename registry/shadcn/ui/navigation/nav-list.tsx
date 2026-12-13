@@ -39,7 +39,7 @@ import {
   DrilldownTrigger,
   DrilldownView,
   useDrilldownContext,
-} from "@/components/ui/drilldown"
+} from "@/components/ui/systheme/drilldown"
 import {
   NavLink as NativeNavLink,
   NavSection as NativeNavSection,
@@ -47,7 +47,7 @@ import {
   NativeNavSessionContext,
   type NavSectionProps,
   type NavLinkProps,
-} from "@/components/ui/nav-entries"
+} from "@/components/ui/systheme/nav-entries"
 import type { NavigationMenu } from "@/components/ui/navigation-menu"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"

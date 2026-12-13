@@ -16,7 +16,7 @@
     {
       "path": "registry/shadcn/ui/navigation/action-bar.tsx",
       "type": "registry:ui",
-      "target": "@ui/action-bar.tsx"
+      "target": "@ui/systheme/action-bar.tsx"
     }
   ],
   "categories": ["navigation", "toolbar", "action-bar"],

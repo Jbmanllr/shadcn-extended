@@ -9,7 +9,7 @@
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",
       "type": "registry:ui",
-      "target": "@ui/picker-form-field.tsx"
+      "target": "@ui/systheme/picker-form-field.tsx"
     }
   ],
   "categories": ["picker", "form"],

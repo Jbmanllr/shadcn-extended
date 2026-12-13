@@ -18,7 +18,7 @@
     {
       "path": "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
       "type": "registry:ui",
-      "target": "@ui/drawer-keyboard-shell.tsx"
+      "target": "@ui/systheme/drawer-keyboard-shell.tsx"
     }
   ],
   "categories": ["overlay", "drawer", "keyboard"],

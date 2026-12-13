@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +23,7 @@ import {
   AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
-} from "@/components/ui/alert-drawer"
+} from "@/components/ui/systheme/alert-drawer"
 import { Button } from "@/components/ui/button"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 

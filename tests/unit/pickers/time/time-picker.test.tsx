@@ -29,7 +29,7 @@ import {
   TimePickerValue,
   useTimePicker,
   type TimeSlotDescriptor,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimePickerActionsContext,
   TimePickerColumnsBase,
@@ -39,11 +39,11 @@ import {
   type TimePickerActionsContextValue,
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import {
   TimeRangePicker,
   TimeRangePickerInput,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import { DEFAULT_TIME_PICKER_LABELS } from "@systheme/time/format"
 import { createTimeGrid } from "@systheme/time/grid"
 
@@ -934,7 +934,7 @@ describe("TimePicker Node SSR & contract", () => {
       const {
         TimePicker: IsolatedTimePicker,
         TimePickerContent: IsolatedTimePickerContent,
-      } = await import("@/components/ui/time-picker")
+      } = await import("@/components/ui/systheme/time-picker")
       renderToString(
         <IsolatedTimePicker defaultValue="09:00" defaultOpen>
           <IsolatedTimePickerContent

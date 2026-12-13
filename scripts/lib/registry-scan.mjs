@@ -117,6 +117,11 @@ export function isRegistryExamplePath(filePath) {
   return REGISTRY_TARGET_EXAMPLE_PATH_RE.test(toPosixPath(filePath))
 }
 
+// Keep the installer slug distinct from the host checkbox dependency.
+export function registryUiEntryName(itemName) {
+  return itemName === "extended-checkbox" ? "checkbox" : itemName
+}
+
 export function registryPathToConsumerAlias(fileRelPath) {
   const relPosix = toPosixPath(fileRelPath)
   const baseNoExt = stripSourceExtension(path.posix.basename(relPosix))
@@ -126,11 +131,11 @@ export function registryPathToConsumerAlias(fileRelPath) {
   if (relPosix.startsWith("registry/core/hooks/")) {
     return `@/hooks/${baseNoExt}`
   }
-  if (relPosix.startsWith("registry/core/providers/")) {
-    return `@/components/ui/${baseNoExt}`
-  }
-  if (REGISTRY_TARGET_UI_PATH_RE.test(relPosix)) {
-    return `@/components/ui/${baseNoExt}`
+  if (
+    relPosix.startsWith("registry/core/providers/") ||
+    isRegistryUiPath(relPosix)
+  ) {
+    return `@/components/ui/systheme/${baseNoExt}`
   }
   if (REGISTRY_TARGET_EXAMPLE_PATH_RE.test(relPosix)) {
     return `@/components/${baseNoExt}`

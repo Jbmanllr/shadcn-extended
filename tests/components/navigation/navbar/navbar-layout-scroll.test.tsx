@@ -21,7 +21,7 @@ import {
   NavbarProvider,
   NavbarSeparator,
   type NavIndicatorState,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTapAt,

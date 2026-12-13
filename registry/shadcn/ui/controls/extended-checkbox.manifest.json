@@ -1,0 +1,21 @@
+{
+  "name": "extended-checkbox",
+  "type": "registry:ui",
+  "title": "Checkbox",
+  "description": "A stock shadcn/ui Checkbox with a minus for partial selection. Preserves the host checkmark and form behavior.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": ["checkbox"],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/controls/checkbox.tsx",
+      "type": "registry:ui",
+      "target": "@ui/systheme/checkbox.tsx"
+    }
+  ],
+  "categories": ["controls"],
+  "docs": "Use checked for full selection and indeterminate for partial selection. Install in a shadcn/ui Base UI project with a base-* style.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

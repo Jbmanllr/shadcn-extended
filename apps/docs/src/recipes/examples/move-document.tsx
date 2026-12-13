@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -23,7 +23,7 @@ import {
   MenuSubContent,
   MenuShortcut,
   useMenuListSession,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function MoveDocument({

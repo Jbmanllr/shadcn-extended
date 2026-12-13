@@ -19,8 +19,8 @@ import {
   useCommandFilteredItems,
   useCommandMeta,
   useCommandPanel,
-} from "@/components/ui/command-panel"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+} from "@/components/ui/systheme/command-panel"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
 import { runAxe } from "../../setup/axe"

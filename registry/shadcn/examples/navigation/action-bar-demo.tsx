@@ -17,8 +17,8 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/action-bar"
-import { Adaptive } from "@/components/ui/adaptive"
+} from "@/components/ui/systheme/action-bar"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -42,7 +42,7 @@ import {
   MenuLabel,
   MenuList,
   MenuSeparator,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 interface DemoItem {

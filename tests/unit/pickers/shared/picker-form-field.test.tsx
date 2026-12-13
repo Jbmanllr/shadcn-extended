@@ -9,7 +9,7 @@ import {
   PickerFormField,
   attachPickerFormResetListener,
   resolvePickerFormTarget,
-} from "@/components/ui/picker-form-field"
+} from "@/components/ui/systheme/picker-form-field"
 
 describe("PickerFieldIsolation", () => {
   it("isolates inner stock Input from outer Field.Root name and disabled without adding a wrapper DOM node", () => {

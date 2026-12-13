@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,7 +19,7 @@ import {
   NavSection,
   useNavListSession,
   type NavListMode,
-} from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/nav-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   NavigationMenu,

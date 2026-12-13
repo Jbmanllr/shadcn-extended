@@ -668,8 +668,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(78)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(18)
+    expect(CATALOG_ITEMS).toHaveLength(80)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(19)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -817,7 +817,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 78 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 80 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -858,7 +858,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 18 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 19 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -1229,7 +1229,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(fixturePage).toBeDefined()
       const fixtureMarkdown = await renderDocPageMarkdown(fixturePage!)
       expect(findUnexpandedCustomTags(fixtureMarkdown)).toEqual([])
-      expect(fixtureMarkdown).toContain("@ui/navbar.tsx")
+      expect(fixtureMarkdown).toContain("@ui/systheme/navbar.tsx")
       expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
       expect(fixtureMarkdown).toContain(
         "[Menu List](/docs/components/menu-list)",

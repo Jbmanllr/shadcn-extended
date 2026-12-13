@@ -42,8 +42,8 @@ import {
   type BarRailMode,
   type NavbarHandle,
   type NavbarProviderProps,
-} from "@/components/ui/navbar"
-import { NavLink, NavSection } from "@/components/ui/nav-list"
+} from "@/components/ui/systheme/navbar"
+import { NavLink, NavSection } from "@/components/ui/systheme/nav-list"
 import {
   Sidebar,
   SidebarContent,

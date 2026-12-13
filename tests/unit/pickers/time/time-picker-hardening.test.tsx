@@ -15,11 +15,11 @@ import {
   TimePickerSlots,
   useTimePicker,
   type TimeSlotDescriptor,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimePickerContainerContext,
   TimePickerRootBase,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import type { TimeParts } from "@systheme/time/format"
 
 describe("TimePicker hardening regressions", () => {

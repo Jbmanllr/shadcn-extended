@@ -24,7 +24,7 @@ import {
 } from "react"
 import { useInRouterContext, useNavigate } from "react-router"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   CommandPanel,
   CommandPanelEmpty,
@@ -34,7 +34,7 @@ import {
   CommandPanelItem,
   CommandPanelList,
   CommandPanelSeparator,
-} from "@/components/ui/command-panel"
+} from "@/components/ui/systheme/command-panel"
 import {
   Dialog,
   DialogContent,
@@ -48,7 +48,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import { DrawerKeyboardShell } from "@/components/ui/systheme/drawer-keyboard-shell"
 import { Kbd } from "@/components/ui/kbd"
 import {
   Sheet,

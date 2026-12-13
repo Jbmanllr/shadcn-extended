@@ -32,7 +32,7 @@ import {
   DrilldownHeader,
   DrilldownTitle,
   DrilldownTrigger,
-} from "@/components/ui/drilldown"
+} from "@/components/ui/systheme/drilldown"
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,

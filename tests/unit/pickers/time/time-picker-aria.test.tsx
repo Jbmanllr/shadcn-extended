@@ -5,17 +5,17 @@ import {
   DateTimePicker,
   DateTimePickerPanel,
   DateTimePickerTrigger,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import {
   TimePicker,
   TimePickerPanel,
   TimePickerTrigger,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
   TimeRangePickerTrigger,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import { createTestRoot } from "../../../setup/react-client"
 
 describe.each([

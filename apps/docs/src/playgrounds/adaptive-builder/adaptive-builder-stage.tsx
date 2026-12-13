@@ -22,7 +22,7 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/action-bar"
+} from "@/components/ui/systheme/action-bar"
 import {
   sharesTimeRangePicker,
   STUDIO_TIMES,
@@ -36,8 +36,8 @@ import {
   TimeRangePickerCancel,
   TimeRangePickerApply,
   TimeRangePickerValue,
-} from "@/components/ui/time-range-picker"
-import { Adaptive } from "@/components/ui/adaptive"
+} from "@/components/ui/systheme/time-range-picker"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
@@ -69,7 +69,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/drawer-keyboard-shell"
+} from "@/components/ui/systheme/drawer-keyboard-shell"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -80,12 +80,12 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { NavList, useNavListSession } from "@/components/ui/nav-list"
+import { NavList, useNavListSession } from "@/components/ui/systheme/nav-list"
 import {
   MenuItem,
   MenuList,
   useMenuListSession,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -104,7 +104,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import {
   Select,
   SelectContent,

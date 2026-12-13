@@ -43,7 +43,7 @@ import {
   useNavbarScroll,
   type BarLandmark,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -52,7 +52,7 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { NavLink, NavSection } from "@/components/ui/nav-list"
+import { NavLink, NavSection } from "@/components/ui/systheme/nav-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"

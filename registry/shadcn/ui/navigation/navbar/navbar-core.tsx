@@ -22,7 +22,7 @@ import { cn } from "cn"
 import {
   getNavbarSafeAreaTokenClasses,
   getNavbarTrackLayoutClasses,
-} from "@/components/ui/navbar-backdrop"
+} from "@/components/ui/systheme/navbar-backdrop"
 import {
   compileBarTable,
   getBarEdgeOffsetToken,

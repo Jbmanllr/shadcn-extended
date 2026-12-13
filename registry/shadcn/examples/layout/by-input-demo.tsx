@@ -5,7 +5,7 @@ import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/by-input"
+import { ByInput } from "@/components/ui/systheme/by-input"
 import { Kbd } from "@/components/ui/kbd"
 
 export function ByInputDemo() {

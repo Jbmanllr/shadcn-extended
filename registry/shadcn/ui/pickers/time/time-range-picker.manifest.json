@@ -12,7 +12,7 @@
     {
       "path": "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
       "type": "registry:ui",
-      "target": "@ui/time-range-picker.tsx"
+      "target": "@ui/systheme/time-range-picker.tsx"
     }
   ],
   "categories": ["overlay", "picker", "time"],

@@ -7,8 +7,8 @@ import { withMockedPopoverContent } from "../../../setup/popover-content-mock"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { PickerFieldIsolation as FormFieldPickerFieldIsolation } from "@/components/ui/picker-form-field"
-import * as pickerShellModule from "@/components/ui/picker-shell"
+import { PickerFieldIsolation as FormFieldPickerFieldIsolation } from "@/components/ui/systheme/picker-form-field"
+import * as pickerShellModule from "@/components/ui/systheme/picker-shell"
 import {
   PickerApply,
   PickerCancel,
@@ -48,8 +48,8 @@ import {
   type PickerShellContextValue,
   type PickerShellOverlayRenderProps,
   type PickerShellState,
-} from "@/components/ui/picker-shell"
-import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/picker-shell"
+import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/systheme/selection-commit"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -710,7 +710,7 @@ describe("PickerShell & PickerFormField", () => {
       const {
         PickerShell: IsolatedPickerShell,
         PickerShellContent: IsolatedPickerShellContent,
-      } = await import("@/components/ui/picker-shell")
+      } = await import("@/components/ui/systheme/picker-shell")
       renderToString(
         <IsolatedPickerShell<string | null>
           surface="popover"
@@ -858,7 +858,7 @@ describe("PickerShell & PickerFormField", () => {
       const {
         PickerShell: IsolatedShell,
         PickerShellContent: IsolatedContent,
-      } = await import("@/components/ui/picker-shell")
+      } = await import("@/components/ui/systheme/picker-shell")
       const contentRef = createRef<HTMLDivElement>()
       const elRef = createRef<HTMLElement>()
       renderToString(

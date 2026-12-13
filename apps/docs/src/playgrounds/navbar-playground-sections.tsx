@@ -51,7 +51,7 @@ import {
   type BarVisibility,
   type BarVisualAxisValue,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import { Separator } from "@/components/ui/separator"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
 

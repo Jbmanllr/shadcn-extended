@@ -5,15 +5,15 @@ import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
-import * as ActionBarPublicExports from "@/components/ui/action-bar"
-import * as AdaptivePublicExports from "@/components/ui/adaptive"
-import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
-import * as DrawerKeyboardShellPublicExports from "@/components/ui/drawer-keyboard-shell"
-import * as MenuListPublicExports from "@/components/ui/menu-list"
-import * as NavListPublicExports from "@/components/ui/nav-list"
-import * as NavbarPublicExports from "@/components/ui/navbar"
-import * as TimePickerPublicExports from "@/components/ui/time-picker"
-import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
+import * as ActionBarPublicExports from "@/components/ui/systheme/action-bar"
+import * as AdaptivePublicExports from "@/components/ui/systheme/adaptive"
+import * as DateTimePickerPublicExports from "@/components/ui/systheme/date-time-picker"
+import * as DrawerKeyboardShellPublicExports from "@/components/ui/systheme/drawer-keyboard-shell"
+import * as MenuListPublicExports from "@/components/ui/systheme/menu-list"
+import * as NavListPublicExports from "@/components/ui/systheme/nav-list"
+import * as NavbarPublicExports from "@/components/ui/systheme/navbar"
+import * as TimePickerPublicExports from "@/components/ui/systheme/time-picker"
+import * as TimeRangePickerPublicExports from "@/components/ui/systheme/time-range-picker"
 import * as UseAdaptiveOverlayPublicExports from "@/hooks/use-adaptive-overlay"
 import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
 
@@ -25,6 +25,7 @@ import {
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
   ROOT_DIR,
+  extractImportSpecifiers,
   getNpmPackageName,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import {
@@ -597,7 +598,9 @@ describe("verify-cli-install helpers", () => {
       aliasMode: "tilde",
     }).componentsJson
     const navbarSmoke = buildNavbarSmokeSource(tildeConfig)
-    expect(navbarSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
+    expect(navbarSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/systheme/navbar"`,
+    )
     for (const requiredSymbol of [
       "NavbarProvider",
       "NavbarLayout",
@@ -618,7 +621,7 @@ describe("verify-cli-install helpers", () => {
 
     const menuListSmoke = buildMenuListSmokeSource(tildeConfig)
     expect(menuListSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/menu-list"`,
+      `from "${tildeConfig.aliases.ui}/systheme/menu-list"`,
     )
     expect(menuListSmoke).not.toContain("@/")
     for (const requiredSymbol of [
@@ -640,7 +643,9 @@ describe("verify-cli-install helpers", () => {
     }
 
     const navListSmoke = buildNavListSmokeSource(tildeConfig)
-    expect(navListSmoke).toContain(`from "${tildeConfig.aliases.ui}/nav-list"`)
+    expect(navListSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/systheme/nav-list"`,
+    )
     expect(navListSmoke).not.toContain("@/")
     for (const requiredSymbol of ["NavList", "NavSection", "NavLink"]) {
       expect(navListSmoke).toContain(requiredSymbol)
@@ -648,8 +653,12 @@ describe("verify-cli-install helpers", () => {
     }
 
     const combinedSmoke = buildNavbarNavListSmokeSource(tildeConfig)
-    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
-    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/nav-list"`)
+    expect(combinedSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/systheme/navbar"`,
+    )
+    expect(combinedSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/systheme/nav-list"`,
+    )
     expect(combinedSmoke).not.toContain("@/")
 
     for (const source of [
@@ -829,7 +838,9 @@ describe("verify-cli-install helpers", () => {
     }).componentsJson
 
     const tpSmoke = buildTimePickerSmokeSource(tildeConfig)
-    expect(tpSmoke).toContain(`from "${tildeConfig.aliases.ui}/time-picker"`)
+    expect(tpSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/systheme/time-picker"`,
+    )
     expect(tpSmoke).not.toContain("@/")
     for (const sym of [
       "TimePicker",
@@ -846,7 +857,7 @@ describe("verify-cli-install helpers", () => {
 
     const trpSmoke = buildTimeRangePickerSmokeSource(tildeConfig)
     expect(trpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/time-range-picker"`,
+      `from "${tildeConfig.aliases.ui}/systheme/time-range-picker"`,
     )
     expect(trpSmoke).not.toContain("@/")
     for (const sym of [
@@ -862,7 +873,7 @@ describe("verify-cli-install helpers", () => {
 
     const actionBarSmoke = buildActionBarSmokeSource(tildeConfig)
     expect(actionBarSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/action-bar"`,
+      `from "${tildeConfig.aliases.ui}/systheme/action-bar"`,
     )
     expect(actionBarSmoke).not.toContain("@/")
     for (const sym of [
@@ -882,7 +893,7 @@ describe("verify-cli-install helpers", () => {
 
     const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
     expect(dtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/date-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/systheme/date-time-picker"`,
     )
     expect(dtpSmoke).toContain(`from "@systheme/time/dst"`)
     expect(dtpSmoke).not.toContain("@/")
@@ -980,6 +991,34 @@ describe("verify-cli-install helpers", () => {
     expect(navbarFixture?.forbidPackageJsonDeps).toEqual(
       expect.arrayContaining(["lucide-react", "vaul"]),
     )
+  })
+
+  it("checks both Checkbox entry points when installing FacetedFilter alone", () => {
+    const registryObj = assembleRegistryObject()
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets: collectTargetRegistryItems(registryObj, { tier: 2 }),
+      mode: "t2",
+      tier: 2,
+      registryObj,
+    })
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const { componentsJson } = createFixtureConfig({
+        style: "base-nova",
+        aliasMode,
+      })
+      const fixture = fixtures.find(
+        (item) => item.name === `faceted-filter-base-nova-${aliasMode}`,
+      )
+      const smoke = fixture?.smokeSourceFactory?.(componentsJson) ?? ""
+      const ui = componentsJson.aliases.ui
+      expect(extractImportSpecifiers(smoke, "consumer.tsx")).toEqual(
+        expect.arrayContaining([
+          `${ui}/checkbox`,
+          `${ui}/systheme/checkbox`,
+          `${ui}/systheme/faceted-filter`,
+        ]),
+      )
+    }
   })
 
   it("enforces non-tiered isolated target completeness and filters fixtures by tier when tier is specified", () => {
@@ -1630,7 +1669,7 @@ describe("verify-cli-install helpers", () => {
     }).componentsJson
     const zeroDrawerSmoke = buildAdaptiveDialogSheetCssSmokeSource(tildeConfig)
     expect(zeroDrawerSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/adaptive"`,
+      `from "${tildeConfig.aliases.ui}/systheme/adaptive"`,
     )
     expect(zeroDrawerSmoke).toContain(
       `from "${tildeConfig.aliases.hooks}/use-adaptive-overlay"`,
@@ -1642,7 +1681,7 @@ describe("verify-cli-install helpers", () => {
 
     const drawerShellSmoke = buildDrawerKeyboardShellSmokeSource(tildeConfig)
     expect(drawerShellSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/drawer-keyboard-shell"`,
+      `from "${tildeConfig.aliases.ui}/systheme/drawer-keyboard-shell"`,
     )
     expect(drawerShellSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/drawer"`,

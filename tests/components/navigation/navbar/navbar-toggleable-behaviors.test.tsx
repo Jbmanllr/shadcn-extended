@@ -22,13 +22,13 @@ import {
   NavbarProvider,
   NavbarTrigger,
   type NavbarOpenChangeEventDetails,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import {
   ActionBar,
   ActionBarClear,
   ActionBarContent,
   ActionBarCount,
-} from "@/components/ui/action-bar"
+} from "@/components/ui/systheme/action-bar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {

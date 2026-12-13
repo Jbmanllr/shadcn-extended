@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -26,7 +26,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import { runPortalAxe } from "../../setup/axe"

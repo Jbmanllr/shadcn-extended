@@ -22,11 +22,11 @@ import {
   usePickerFormField,
   usePickerShell,
   type PickerShellFamilyConfig,
-} from "@/components/ui/picker-shell"
+} from "@/components/ui/systheme/picker-shell"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type SelectionCommitOpenChangeDetails,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import {
   DefaultScrollBodyAdapter,
   TimePickerContainerContext,
@@ -38,7 +38,7 @@ import {
   useTimePickerStore,
   type RegisterTimeOverlayLifecycle,
   type TimePickerSetOpenOptions,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 import {
   TimeRangePickerActionsContext,
   TimeRangePickerCommittedContext,
@@ -58,7 +58,7 @@ import {
   type TimeRangePickerDisplayContextValue,
   type TimeRangePickerRootBaseProps,
   type TimeRangeStaticConfig,
-} from "@/components/ui/time-range-picker-base-core"
+} from "@/components/ui/systheme/time-range-picker-base-core"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP, isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
 import { formatTimeValue, truncateTimeParts } from "@systheme/time/format"

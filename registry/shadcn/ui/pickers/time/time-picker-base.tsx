@@ -40,7 +40,7 @@ export {
   type TimePickerSetOpenOptions,
   type TimePickerShellRenderProps,
   type TimePickerStore,
-} from "@/components/ui/time-picker-base-core"
+} from "@/components/ui/systheme/time-picker-base-core"
 
 export {
   TimePickerColumnBase,
@@ -49,7 +49,7 @@ export {
   type TimePickerColumnBaseProps,
   type TimePickerColumnsBaseProps,
   type TimePickerInputBaseProps,
-} from "@/components/ui/time-picker-base-views"
+} from "@/components/ui/systheme/time-picker-base-views"
 
 export {
   DEFAULT_TIME_VIEW_MAX_ITEMS,
@@ -62,7 +62,7 @@ export {
   type TimeSlotDescriptor,
   type TimeSlotDisabledBehavior,
   type TimeSlotRangeDecoration,
-} from "@/components/ui/time-picker-base-items"
+} from "@/components/ui/systheme/time-picker-base-items"
 
 import {
   memo,
@@ -114,11 +114,11 @@ import {
   type PickerShellTitleProps,
   type PickerShellTriggerProps,
   type PickerValueProps,
-} from "@/components/ui/picker-shell"
+} from "@/components/ui/systheme/picker-shell"
 import type {
   SelectionCommitMode,
   SelectionCommitSelectOptions,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import {
   TimePickerContainerContext,
   isEditableEventTarget,
@@ -134,7 +134,7 @@ import {
   type TimePickerConfigContextValue,
   type TimePickerFormatFn,
   type TimePickerStore,
-} from "@/components/ui/time-picker-base-core"
+} from "@/components/ui/systheme/time-picker-base-core"
 import {
   OVERFLOW_FADE_MASK_CLASS,
   SlotNextDayBadge,
@@ -151,7 +151,7 @@ import {
   type TimeListDisabledBehavior,
   type TimeSlotDescriptor,
   type TimeSlotRangeDecoration,
-} from "@/components/ui/time-picker-base-items"
+} from "@/components/ui/systheme/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
   createActiveOptionStore,

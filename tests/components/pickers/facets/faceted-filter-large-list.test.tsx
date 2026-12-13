@@ -24,7 +24,7 @@ import {
   type FacetGroup,
   type FacetHighlightDetails,
   type FacetOption,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 import { runAxe, runPortalAxe } from "../../../setup/axe"
 import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"

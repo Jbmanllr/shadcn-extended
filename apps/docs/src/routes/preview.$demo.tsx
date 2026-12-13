@@ -14,7 +14,7 @@ import {
 } from "react"
 import { useParams } from "react-router"
 
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,

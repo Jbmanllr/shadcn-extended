@@ -3,7 +3,7 @@
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   type SelectionCommitMode,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import {
   TimePickerApplyBase,
   TimePickerCancelBase,
@@ -55,7 +55,7 @@ import {
   type TimeSlotDescriptor,
   type TimeSlotDisabledBehavior,
   type UseTimePickerResult,
-} from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker-base"
 
 export { useTimePicker }
 export type {

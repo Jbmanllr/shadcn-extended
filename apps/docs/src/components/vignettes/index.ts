@@ -4,6 +4,7 @@ import {
   CATALOG_COMPONENTS_BY_NAME,
   type PrimaryCategory,
 } from "../../.generated/catalog"
+import type { ControlVignetteSlug } from "./extended/controls"
 import type { LayoutVignetteSlug } from "./extended/layout"
 import type { MenuVignetteSlug } from "./extended/menus"
 import type { NavigationVignetteSlug } from "./extended/navigation"
@@ -20,6 +21,7 @@ const chunkLoaders: Readonly<Record<PrimaryCategory, () => Promise<unknown>>> =
     navigation: () => import("./extended/navigation"),
     layout: () => import("./extended/layout"),
     pickers: () => import("./extended/pickers"),
+    controls: () => import("./extended/controls"),
   }
 
 const preloadedChunks = new Set<PrimaryCategory>()
@@ -55,6 +57,11 @@ const LazyLayoutVignette = lazy(() =>
 )
 const LazyPickerVignette = lazy(() =>
   import("./extended/pickers").then((mod) => ({ default: mod.PickerVignette })),
+)
+const LazyControlVignette = lazy(() =>
+  import("./extended/controls").then((mod) => ({
+    default: mod.ControlVignette,
+  })),
 )
 
 interface ObservedVignetteEntry {
@@ -168,6 +175,10 @@ function VignetteChunkSwitch({
     case "pickers":
       return createElement(LazyPickerVignette, {
         name: name as PickerVignetteSlug,
+      })
+    case "controls":
+      return createElement(LazyControlVignette, {
+        name: name as ControlVignetteSlug,
       })
   }
 }

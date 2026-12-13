@@ -36,11 +36,11 @@ import {
   TimeRangePickerValue,
   useTimeRangePicker,
   type TimeRangeSlotDescriptor,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import {
   TimeRangePickerRootBase,
   type UseTimeRangePickerResult,
-} from "@/components/ui/time-range-picker-base"
+} from "@/components/ui/systheme/time-range-picker-base"
 import { enumerateGridTimes } from "@systheme/time/grid"
 import {
   DEFAULT_TIME_RANGE_PICKER_LABELS,
@@ -1131,7 +1131,7 @@ describe("TimeGrid pure range engine", () => {
       const {
         TimeRangePicker: IsolatedRangePicker,
         TimeRangePickerContent: IsolatedRangeContent,
-      } = await import("@/components/ui/time-range-picker")
+      } = await import("@/components/ui/systheme/time-range-picker")
       renderToString(
         <IsolatedRangePicker defaultOpen>
           <IsolatedRangeContent

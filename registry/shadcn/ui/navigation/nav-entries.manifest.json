@@ -12,7 +12,7 @@
     {
       "path": "registry/shadcn/ui/navigation/nav-entries.tsx",
       "type": "registry:ui",
-      "target": "@ui/nav-entries.tsx"
+      "target": "@ui/systheme/nav-entries.tsx"
     }
   ],
   "categories": ["navigation"],

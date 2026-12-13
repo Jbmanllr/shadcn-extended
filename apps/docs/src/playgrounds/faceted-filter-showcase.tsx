@@ -3,7 +3,7 @@
 import { memo, useCallback, useState, type CSSProperties } from "react"
 import { RefreshCwIcon, SparklesIcon } from "lucide-react"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -47,7 +47,7 @@ import {
   type FacetOption,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterSelectionLimitEvent,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import {
   Popover,
   PopoverContent,

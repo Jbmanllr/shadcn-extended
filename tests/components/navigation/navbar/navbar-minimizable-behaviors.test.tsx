@@ -26,7 +26,7 @@ import {
   useNavbarScroll,
   type BarKeyboardBehavior,
   type NavIndicatorState,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import { runAxe } from "../../../setup/axe"
 import {
   getTransformTranslate,

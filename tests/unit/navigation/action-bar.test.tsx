@@ -17,7 +17,7 @@ import {
   ActionBarSeparator,
   useActionBarActions,
   useActionBarOpen,
-} from "@/components/ui/action-bar"
+} from "@/components/ui/systheme/action-bar"
 
 interface RegistryManifest {
   readonly name: string
@@ -58,7 +58,7 @@ describe("ActionBar unit contracts", () => {
       {
         path: "registry/shadcn/ui/navigation/action-bar.tsx",
         type: "registry:ui",
-        target: "@ui/action-bar.tsx",
+        target: "@ui/systheme/action-bar.tsx",
       },
     ])
     expect(manifest.registryDependencies).toEqual([

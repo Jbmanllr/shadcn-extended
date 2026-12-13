@@ -16,9 +16,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/components/ui/*": [
-        "./src/components/ui/*",
+      "@/components/ui/*": ["./src/components/ui/*"],
+      "@/components/ui/systheme/*": [
         "./registry/core/providers/*",
+        "./registry/shadcn/ui/controls/*",
         "./registry/shadcn/ui/foundation/*",
         "./registry/shadcn/ui/overlays/*",
         "./registry/shadcn/ui/menus/*",

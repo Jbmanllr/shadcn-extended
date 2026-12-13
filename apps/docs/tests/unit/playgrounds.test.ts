@@ -833,7 +833,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     const layoutCode = recipeCode(layoutPreset.config)
     expect(layoutCode).toContain(
-      'import { Adaptive } from "@/components/ui/adaptive"',
+      'import { Adaptive } from "@/components/ui/systheme/adaptive"',
     )
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
@@ -917,7 +917,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuDropdownCode).toContain("<MenuList")
     expect(menuDropdownCode).toContain("<DropdownMenu")
     expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
-    expect(menuDropdownCode).toContain('from "@/components/ui/menu-list"')
+    expect(menuDropdownCode).toContain(
+      'from "@/components/ui/systheme/menu-list"',
+    )
     expect(menuDropdownCode).toContain("useMenuListSession(")
     expect(namespaceCommand(menuDropdownPreset.config)).toContain(
       "@systheme/menu-list",

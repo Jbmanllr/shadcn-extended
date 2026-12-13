@@ -19,7 +19,7 @@ import {
   NavbarNav,
   NavbarProvider,
   useNavbarActions,
-} from "@/components/ui/navbar"
+} from "@/components/ui/systheme/navbar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {

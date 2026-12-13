@@ -2,6 +2,7 @@ import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
 import {
   FacetedFilter,
   FacetedFilterClear,
@@ -39,7 +40,7 @@ import {
   type FacetedFilterInlineProps,
   type FacetedFilterModeProps,
   type FacetedFilterProps,
-} from "@/components/ui/faceted-filter"
+} from "@/components/ui/systheme/faceted-filter"
 import {
   areFacetStringArraysEqual,
   buildOrderedFacetData,
@@ -996,7 +997,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     )
   })
 
-  it("omits manual dark:bg-input/30 overrides on checkbox indicators and renders FacetedFilterError at full text-destructive contrast", () => {
+  it("inherits the host Checkbox styles on SelectAll, keeps item indicators neutral and renders FacetedFilterError at full contrast", () => {
     const html = renderToString(
       <FacetedFilterInline
         title="Status"
@@ -1023,7 +1024,11 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       /<span[^>]*data-slot="faceted-filter-select-all"[^>]*>/,
     )?.[0]
     expect(selectAllTag).toBeDefined()
-    expect(selectAllTag).not.toContain("dark:bg-input/30")
+    const hostClass = renderToString(<StockCheckbox />).match(
+      /class="([^"]+)"/,
+    )?.[1]
+    expect(hostClass).toBeTruthy()
+    expect(selectAllTag).toContain(`class="${hostClass}"`)
     const itemCheckboxMatches =
       html.match(/<span aria-hidden="true" class="[^"]*border-input[^"]*">/g) ??
       []

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -50,7 +50,7 @@ import {
   type SelectionCommitOpenChangeDetails,
   type SelectionDateRange,
   type StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
+} from "@/components/ui/systheme/selection-commit"
 import type {
   Breakpoint,
   EdgeDirection,

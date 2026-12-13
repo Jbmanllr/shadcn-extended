@@ -9,7 +9,7 @@ import {
   LayersIcon,
 } from "lucide-react"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +32,7 @@ import {
   DateTimePickerTimeInput,
   DateTimePickerTimeList,
   DateTimePickerTimeSlots,
-} from "@/components/ui/date-time-picker"
+} from "@/components/ui/systheme/date-time-picker"
 import {
   Drawer,
   DrawerDescription,
@@ -44,7 +44,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/drawer-keyboard-shell"
+} from "@/components/ui/systheme/drawer-keyboard-shell"
 import {
   Popover,
   PopoverContent,
@@ -53,7 +53,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
 import {
   TimePicker,
   TimePickerApply,
@@ -66,7 +66,7 @@ import {
   TimePickerPreset,
   TimePickerPresets,
   TimePickerSlots,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -85,7 +85,7 @@ import {
   TimeRangePickerTabPanel,
   TimeRangePickerTabs,
   TimeRangePickerTabsList,
-} from "@/components/ui/time-range-picker"
+} from "@/components/ui/systheme/time-range-picker"
 import {
   useAdaptiveOverlay,
   type UseAdaptiveOverlayResult,

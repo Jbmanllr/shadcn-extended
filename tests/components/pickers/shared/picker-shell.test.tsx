@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -17,7 +17,7 @@ import {
 import {
   PickerFormField,
   usePickerFormField,
-} from "@/components/ui/picker-form-field"
+} from "@/components/ui/systheme/picker-form-field"
 import {
   PickerApply,
   PickerCancel,
@@ -36,7 +36,7 @@ import {
   usePickerShell,
   usePickerShellChrome,
   usePickerShellOpen,
-} from "@/components/ui/picker-shell"
+} from "@/components/ui/systheme/picker-shell"
 import {
   Popover,
   PopoverContent,
@@ -45,7 +45,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { useSelectionCommitContext } from "@/components/ui/selection-commit"
+import { useSelectionCommitContext } from "@/components/ui/systheme/selection-commit"
 import {
   Sheet,
   SheetContent,
@@ -63,7 +63,7 @@ import {
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
-} from "@/components/ui/time-picker"
+} from "@/components/ui/systheme/time-picker"
 import {
   useAdaptiveOverlay,
   type AdaptiveOverlayChangeEventDetails,

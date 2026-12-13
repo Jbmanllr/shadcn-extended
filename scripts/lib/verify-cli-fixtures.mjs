@@ -158,7 +158,7 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
 
 export function buildAdaptiveDialogSheetCssSmokeSource(componentsJson) {
   return [
-    `import { Adaptive } from "${componentsJson.aliases.ui}/adaptive"`,
+    `import { Adaptive } from "${componentsJson.aliases.ui}/systheme/adaptive"`,
     `import { useAdaptiveOverlay } from "${componentsJson.aliases.hooks}/use-adaptive-overlay"`,
     "",
     "export function AdaptiveDialogSheetCssSmoke() {",
@@ -187,7 +187,7 @@ export function buildDrawerKeyboardShellSmokeSource(componentsJson) {
     "import {",
     "  DrawerKeyboardShell,",
     "  DrawerKeyboardShellBody,",
-    `} from "${componentsJson.aliases.ui}/drawer-keyboard-shell"`,
+    `} from "${componentsJson.aliases.ui}/systheme/drawer-keyboard-shell"`,
     "",
     "export function DrawerKeyboardShellSmoke() {",
     "  return (",
@@ -301,7 +301,7 @@ export function buildNavbarSmokeSource(componentsJson) {
     "  NavbarProvider,",
     "  NavbarSeparator,",
     "  NavbarTrigger,",
-    `} from "${componentsJson.aliases.ui}/navbar"`,
+    `} from "${componentsJson.aliases.ui}/systheme/navbar"`,
     "",
     "const mobileNavbarHandle = createNavbarHandle()",
     "",
@@ -374,7 +374,7 @@ export function buildMenuListSmokeSource(componentsJson) {
     "  MenuSub,",
     "  MenuSubContent,",
     "  MenuSubTrigger,",
-    `} from "${componentsJson.aliases.ui}/menu-list"`,
+    `} from "${componentsJson.aliases.ui}/systheme/menu-list"`,
     "",
     "export function MenuListSmoke() {",
     "  const items = (",
@@ -423,7 +423,7 @@ export function buildMenuListSmokeSource(componentsJson) {
 
 function buildBreadcrumbOverflowSmokeSource({ aliases }) {
   return `import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "${aliases.ui}/breadcrumb"
-import { BreadcrumbOverflowList } from "${aliases.ui}/breadcrumb-overflow-list"
+import { BreadcrumbOverflowList } from "${aliases.ui}/systheme/breadcrumb-overflow-list"
 
 export function BreadcrumbOverflowSmoke() {
   return (
@@ -446,7 +446,7 @@ const NESTED_NAV_SECTION = `<NavSection value="products" title="Products">
         </NavSection>`
 
 function buildNavEntriesSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
+  return `import { NavLink, NavSection } from "${aliases.ui}/systheme/nav-entries"
 import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
 import { isNavLinkActivation } from "${aliases.lib}/dom-utils"
 
@@ -464,9 +464,9 @@ export function NavEntriesSmoke() {
 }
 
 function buildNavigationOverflowSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/nav-entries"
+  return `import { NavLink, NavSection } from "${aliases.ui}/systheme/nav-entries"
 import { NavigationMenu } from "${aliases.ui}/navigation-menu"
-import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/navigation-menu-overflow-list"
+import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/systheme/navigation-menu-overflow-list"
 
 export function Resources() {
   const navigation = useNavigationMenuOverflow()
@@ -500,7 +500,7 @@ export function buildNavListSmokeSource(componentsJson) {
     "  NavLink,",
     "  NavList,",
     "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/nav-list"`,
+    `} from "${componentsJson.aliases.ui}/systheme/nav-list"`,
     "",
     "export function NavListSmoke() {",
     "  const items = (",
@@ -553,7 +553,7 @@ export function buildNavbarNavListSmokeSource(componentsJson) {
     "  NavbarLabel,",
     "  NavbarLayout,",
     "  NavbarProvider,",
-    `} from "${componentsJson.aliases.ui}/navbar"`,
+    `} from "${componentsJson.aliases.ui}/systheme/navbar"`,
     "import {",
     "  NavigationMenu,",
     "  NavigationMenuList,",
@@ -562,7 +562,7 @@ export function buildNavbarNavListSmokeSource(componentsJson) {
     "  NavLink,",
     "  NavList,",
     "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/nav-list"`,
+    `} from "${componentsJson.aliases.ui}/systheme/nav-list"`,
     "",
     "export function NavbarNavListSmoke() {",
     "  const navItems = (",
@@ -626,7 +626,7 @@ export function buildTimePickerSmokeSource(componentsJson) {
     "  TimePickerTitle,",
     "  TimePickerTrigger,",
     "  TimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/time-picker"`,
+    `} from "${componentsJson.aliases.ui}/systheme/time-picker"`,
     "",
     "export function TimePickerSmoke() {",
     "  return (",
@@ -682,7 +682,7 @@ export function buildTimeRangePickerSmokeSource(componentsJson) {
     "  TimeRangePickerTitle,",
     "  TimeRangePickerTrigger,",
     "  TimeRangePickerValue,",
-    `} from "${componentsJson.aliases.ui}/time-range-picker"`,
+    `} from "${componentsJson.aliases.ui}/systheme/time-range-picker"`,
     "",
     "export function TimeRangePickerSmoke() {",
     "  return (",
@@ -742,7 +742,7 @@ export function buildActionBarSmokeSource(componentsJson) {
     "  ActionBarInput,",
     "  ActionBarLink,",
     "  ActionBarSeparator,",
-    `} from "${componentsJson.aliases.ui}/action-bar"`,
+    `} from "${componentsJson.aliases.ui}/systheme/action-bar"`,
     "",
     "export function ActionBarSmoke() {",
     "  return (",
@@ -781,7 +781,7 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
     "  DateTimePickerTitle,",
     "  DateTimePickerTrigger,",
     "  DateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/date-time-picker"`,
+    `} from "${componentsJson.aliases.ui}/systheme/date-time-picker"`,
     'import { resolveWallDateTime } from "@systheme/time/dst"',
     "",
     "const INITIAL_SCHEDULE = new Date(",
@@ -831,6 +831,16 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
     "}",
     "",
   ].join("\n")
+}
+
+function buildFacetedFilterSmokeSource({ aliases }) {
+  return `import { Checkbox as HostCheckbox } from "${aliases.ui}/checkbox"
+import { Checkbox } from "${aliases.ui}/systheme/checkbox"
+import { FacetedFilterSelectAll } from "${aliases.ui}/systheme/faceted-filter"
+
+export const host = <HostCheckbox />
+export const mixed = <Checkbox indeterminate />
+export const selectAll = <FacetedFilterSelectAll />`
 }
 
 function buildRegistryItemsMap(registryObj) {
@@ -1200,38 +1210,27 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("faceted-filter")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["faceted-filter"],
-        itemsByName,
-      )
+      const itemName = "faceted-filter"
+      const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
       const forbiddenBasenames = deriveForbiddenBasenames(
-        ["faceted-filter"],
+        [itemName],
         itemsByName,
       )
-      for (const variant of [
-        {
-          name: "faceted-filter-base-nova-standard",
-          style: "base-nova",
-          aliasMode: "standard",
-        },
-        {
-          name: "faceted-filter-base-nova-tilde",
-          style: "base-nova",
-          aliasMode: "tilde",
-        },
-        {
-          name: "faceted-filter-base-vega-standard",
-          style: "base-vega",
-          aliasMode: "standard",
-        },
+      for (const [style, aliasMode] of [
+        ["base-nova", "standard"],
+        ["base-nova", "tilde"],
+        ["base-vega", "standard"],
       ]) {
         fixtures.push({
-          ...variant,
-          itemName: "faceted-filter",
+          name: `${itemName}-${style}-${aliasMode}`,
+          style,
+          aliasMode,
+          itemName,
           itemKind: "ui",
           requiredBasenames,
           forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          smokeSourceFactory: buildFacetedFilterSmokeSource,
         })
       }
     }

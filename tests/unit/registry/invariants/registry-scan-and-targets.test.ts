@@ -178,7 +178,7 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
       expect(mismatchErrors).toHaveLength(3)
       expect(mismatchErrors[0]).toContain("@hooks/use-sample.ts")
       expect(mismatchErrors[1]).toContain("@lib/sample-lib.ts")
-      expect(mismatchErrors[2]).toContain("@ui/flat-ui.tsx")
+      expect(mismatchErrors[2]).toContain("@ui/systheme/flat-ui.tsx")
 
       // Omitted target and exact matching target both pass for flat entries
       const validErrors = validateManifestFilesCoverage(
@@ -219,7 +219,7 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
                 {
                   path: "registry/shadcn/ui/flat-ui.tsx",
                   type: "registry:ui",
-                  target: "@ui/flat-ui.tsx",
+                  target: "@ui/systheme/flat-ui.tsx",
                 },
               ],
             },

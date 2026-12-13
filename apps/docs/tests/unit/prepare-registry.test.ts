@@ -406,7 +406,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
-              target: "@ui/navbar.tsx",
+              target: "@ui/systheme/navbar.tsx",
               content: "export function Navbar() { return null }\n",
             },
           ],
@@ -428,7 +428,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/overlays/hybrid-tooltip.tsx",
               type: "registry:ui",
-              target: "@ui/hybrid-tooltip.tsx",
+              target: "@ui/systheme/hybrid-tooltip.tsx",
               content: "export function HybridTooltip() { return null }\n",
             },
           ],
@@ -450,13 +450,13 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/pickers/custom/custom-picker-core.tsx",
               type: "registry:ui",
-              target: "@ui/custom-picker-core.tsx",
+              target: "@ui/systheme/custom-picker-core.tsx",
               content: "export const core = 1\n",
             },
             {
               path: "registry/shadcn/ui/pickers/custom/custom-picker.tsx",
               type: "registry:ui",
-              target: "@ui/custom-picker.tsx",
+              target: "@ui/systheme/custom-picker.tsx",
               content: "export function CustomPicker() { return null }\n",
             },
           ],
@@ -677,21 +677,41 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
   })
 
-  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 18 extended across 5 categories, 13 hooks, 1 style, 78 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(18)
+  it("keeps the Checkbox extension installable alongside its stock primitive", () => {
+    const checkbox = CATALOG_COMPONENTS.find(
+      (item) => item.name === "extended-checkbox",
+    )
+    expect(checkbox).toMatchObject({
+      primaryCategory: "controls",
+      entryFilePath: "registry/shadcn/ui/controls/checkbox.tsx",
+      importPath: "@/components/ui/systheme/checkbox",
+      demoName: "extended-checkbox-demo",
+      hostDependencies: ["checkbox"],
+    })
+    expect(REGISTRY_SOURCES["extended-checkbox"]?.files).toContainEqual(
+      expect.objectContaining({ target: "@ui/systheme/checkbox.tsx" }),
+    )
+    expect(
+      CATALOG_ITEMS_BY_NAME["faceted-filter"]?.internalDependencies,
+    ).toContain("extended-checkbox")
+  })
+
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 19 extended across 6 categories, 13 hooks, 1 style, 80 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(19)
     expect(CATALOG_STATS.hooks).toBe(13)
     expect(CATALOG_STATS.styles).toBe(1)
-    expect(CATALOG_STATS.totalItems).toBe(78)
+    expect(CATALOG_STATS.totalItems).toBe(80)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 7,
       layout: 2,
       pickers: 5,
+      controls: 1,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(18)
+    expect(CATALOG_COMPONENTS).toHaveLength(19)
     expect(CATALOG_HOOKS).toHaveLength(13)
-    expect(CATALOG_ITEMS).toHaveLength(78)
+    expect(CATALOG_ITEMS).toHaveLength(80)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(2)

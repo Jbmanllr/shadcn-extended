@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,7 +41,7 @@ import {
   MenuSubTrigger,
   type MenuListSubMode,
   useMenuListSession,
-} from "@/components/ui/menu-list"
+} from "@/components/ui/systheme/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 

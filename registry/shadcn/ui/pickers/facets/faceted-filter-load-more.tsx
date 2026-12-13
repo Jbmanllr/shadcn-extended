@@ -22,7 +22,7 @@ import {
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
   useFacetedFilterState,
-} from "@/components/ui/faceted-filter-context"
+} from "@/components/ui/systheme/faceted-filter-context"
 import { Spinner } from "@/components/ui/spinner"
 import {
   extractFacetErrorAnnouncement,

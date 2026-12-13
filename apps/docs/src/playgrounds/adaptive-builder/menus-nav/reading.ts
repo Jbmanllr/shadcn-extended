@@ -13,7 +13,7 @@ export function readingLines(
     imports.add("lucide-react", "LayersIcon")
     imports.add("@/components/ui/button", "Button")
     imports.add(
-      "@/components/ui/navbar",
+      "@/components/ui/systheme/navbar",
       "Navbar",
       "NavbarBrand",
       "NavbarContent",
@@ -30,7 +30,7 @@ export function readingLines(
   }
 
   imports.add(
-    "@/components/ui/scroll-progress",
+    "@/components/ui/systheme/scroll-progress",
     "ScrollProgress",
     "ScrollProgressBar",
     "ScrollProgressRing",

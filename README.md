@@ -1,6 +1,6 @@
 # Systheme
 
-Systheme adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-systheme`, ships 78 registry items. These include 18 public UI components, 13 public hooks, 18 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
+Systheme adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-systheme`, ships 80 registry items. These include 19 public UI components, 13 public hooks, 19 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -23,14 +23,17 @@ pnpm dev
 
 Open [Adaptive Composer Studio](http://localhost:5173/playgrounds/adaptive) on the default dev server. Edit the project form and resize the preview. The bottom Drawer moves to the right at `md` and becomes a Dialog at `lg`.
 
-## Components (18 Public UI Components · 78 Registry Items)
+Systheme installs UI files in the `systheme/` subdirectory of your configured UI directory. With the default alias, import the extended Checkbox from `@/components/ui/systheme/checkbox`. The stock Checkbox stays at `@/components/ui/checkbox`.
 
-### Tier 1 — Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
+## Components (19 Public UI Components · 80 Registry Items)
+
+### Tier 1 — Controls, Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 
 - [ActionBar](./docs/components/action-bar.mdx) (`action-bar`)
 - [Adaptive](./docs/components/adaptive.mdx) (`adaptive`)
 - [BreadcrumbOverflowList](./docs/components/breadcrumb-overflow-list.mdx) (`breadcrumb-overflow-list`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
+- [Checkbox](./docs/components/extended-checkbox.mdx) (`extended-checkbox`)
 - [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
 - [AlertDrawer](./docs/components/alert-drawer.mdx) (`alert-drawer`)
 - [Drilldown](./docs/components/drilldown.mdx) (`drilldown`)
@@ -81,7 +84,7 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
-- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0030](./docs/adr/0030-workspace-verification.md)
+- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0031](./docs/adr/0031-systheme-ui-namespace.md)
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification

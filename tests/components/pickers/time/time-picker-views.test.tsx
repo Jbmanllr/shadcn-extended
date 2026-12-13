@@ -27,8 +27,8 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
-} from "@/components/ui/time-picker"
-import { TimePickerRootBase } from "@/components/ui/time-picker-base"
+} from "@/components/ui/systheme/time-picker"
+import { TimePickerRootBase } from "@/components/ui/systheme/time-picker-base"
 import type { TimeValue } from "@systheme/time/format"
 import { runAxe } from "../../../setup/axe"
 import {

@@ -7,17 +7,17 @@ import { checkOverflow } from "../../setup/overflow-budget"
 import { trackOverflowReads } from "../../setup/overflow-reads"
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
-import { NavLink } from "@/components/ui/nav-entries"
-import { NavLink as AdaptiveLink } from "@/components/ui/nav-list"
+import { NavLink } from "@/components/ui/systheme/nav-entries"
+import { NavLink as AdaptiveLink } from "@/components/ui/systheme/nav-list"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
-import { NavigationMenuOverflowList } from "@/components/ui/navigation-menu-overflow-list"
+import { NavigationMenuOverflowList } from "@/components/ui/systheme/navigation-menu-overflow-list"
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
-import { BreadcrumbOverflowList } from "@/components/ui/breadcrumb-overflow-list"
+import { BreadcrumbOverflowList } from "@/components/ui/systheme/breadcrumb-overflow-list"
 
 const site = ["Site", "Catalog", "Docs", "Pricing"]
 const path = ["Home", "Projects", "Atlas", "API"]

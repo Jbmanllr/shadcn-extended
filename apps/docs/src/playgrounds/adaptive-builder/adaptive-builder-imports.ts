@@ -1,7 +1,21 @@
+import {
+  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
+} from "../../.generated/catalog"
 import { planInstallation } from "../../lib/catalog/installation"
+
+const uiItemsByImport = new Map(
+  CATALOG_COMPONENTS.map(({ importPath, name }) => [importPath, name]),
+)
 
 export class ImportCollector {
   private readonly mods = new Map<string, Set<string>>()
+
+  addUi(name: string, ...syms: readonly string[]): void {
+    const spec =
+      CATALOG_COMPONENTS_BY_NAME[name]?.importPath ?? `@/components/ui/${name}`
+    this.add(spec, ...syms)
+  }
 
   add(spec: string, ...syms: readonly string[]): void {
     let set = this.mods.get(spec)
@@ -19,7 +33,10 @@ export class ImportCollector {
     const names = new Set<string>()
     for (const specifier of this.mods.keys()) {
       if (specifier.startsWith("@/"))
-        names.add(specifier.slice(specifier.lastIndexOf("/") + 1))
+        names.add(
+          uiItemsByImport.get(specifier) ??
+            specifier.slice(specifier.lastIndexOf("/") + 1),
+        )
     }
     if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
       names.add("adaptive-overlay-css")

@@ -1,6 +1,6 @@
 "use client"
 
-import { Adaptive } from "@/components/ui/adaptive"
+import { Adaptive } from "@/components/ui/systheme/adaptive"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -10,7 +10,7 @@ import {
 import {
   BreadcrumbOverflowList,
   type BreadcrumbOverflowListProps,
-} from "@/components/ui/breadcrumb-overflow-list"
+} from "@/components/ui/systheme/breadcrumb-overflow-list"
 import {
   Drawer,
   DrawerContent,
@@ -18,7 +18,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { NavList } from "@/components/ui/nav-list"
+import { NavList } from "@/components/ui/systheme/nav-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 const defaults = {

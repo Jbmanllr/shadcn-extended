@@ -65,6 +65,7 @@ import {
   REGISTRY_DIR,
   REGISTRY_SHADCN_DIR,
   registryPathToConsumerAlias,
+  registryUiEntryName,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
@@ -103,6 +104,7 @@ const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
+const SYSTHEME_UI_PREFIX = "@/components/ui/systheme/"
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
@@ -544,15 +546,15 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
         path.posix.join(path.posix.dirname(relPath), target),
       )
     : target
-  if (!alias?.startsWith("@/components/ui/")) return null
+  if (!alias?.startsWith(SYSTHEME_UI_PREFIX)) return null
 
   const name = stripSourceExtension(path.posix.basename(alias))
-  const split = nonEntryUiAliases?.get(`@/components/ui/${name}`)
+  const split = nonEntryUiAliases?.get(SYSTHEME_UI_PREFIX + name)
   if (INTERNAL_UI_ITEMS.has(split?.owner ?? name)) {
     return `Layer violation: ${relPath} must not import internal UI item "${specifier}" (use a public component instead)`
   }
   if (split) {
-    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "@/components/ui/${split.owner}" instead)`
+    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${SYSTHEME_UI_PREFIX}${registryUiEntryName(split.owner)}" instead)`
   }
   if (
     isRegistryExamplePath(relPath) &&
@@ -621,13 +623,17 @@ export function validateLayerImport(
 
   if (subPath.startsWith("ui/foundation/")) {
     if (specifier.startsWith("@/components/ui/")) {
+      const extended = specifier.startsWith(SYSTHEME_UI_PREFIX)
       const targetName = stripSourceExtension(
-        specifier.slice("@/components/ui/".length),
+        specifier.slice(
+          extended ? SYSTHEME_UI_PREFIX.length : "@/components/ui/".length,
+        ),
       )
       if (
-        !foundationUiNames.has(targetName) &&
-        !coreProviderNames.has(targetName) &&
-        !stockUiNames.has(targetName)
+        extended
+          ? !foundationUiNames.has(targetName) &&
+            !coreProviderNames.has(targetName)
+          : !stockUiNames.has(targetName)
       ) {
         return `Layer violation: foundation UI ${relPosix} must not depend on higher-layer UI "${specifier}"`
       }
@@ -878,35 +884,14 @@ export function validateManifestFilesCoverage(
         }
       }
 
-      const uiMatch =
-        /^registry\/(?!core\/|base\/)[^/]+\/ui\/(?:(.+)\/)?([^/]+)$/.exec(
-          filePosix,
-        )
-      if (uiMatch) {
-        const expectedTarget = `@ui/${uiMatch[2]}`
-        if (uiMatch[1] !== undefined) {
-          if (file.target !== expectedTarget) {
-            errors.push(
-              `Manifest ${relManifest} nested UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-            )
-          }
-        } else if (
-          file.target !== undefined &&
-          file.target !== expectedTarget
-        ) {
-          errors.push(
-            `Manifest ${relManifest} UI file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-          )
-        }
-      }
-
-      const providerMatch =
-        /^registry\/core\/providers\/(?:.+\/)?([^/]+)$/.exec(filePosix)
-      if (providerMatch) {
-        const expectedTarget = `@ui/${providerMatch[1]}`
+      if (
+        isRegistryUiPath(filePosix) ||
+        filePosix.startsWith("registry/core/providers/")
+      ) {
+        const expectedTarget = `@ui/systheme/${path.posix.basename(filePosix)}`
         if (file.target !== expectedTarget) {
           errors.push(
-            `Manifest ${relManifest} core provider file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+            `Manifest ${relManifest} UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
           )
         }
       }
@@ -1018,8 +1003,11 @@ function collectNonEntryUiAliases(items) {
         file.type === "registry:ui"
       ) {
         const baseName = stripSourceExtension(path.posix.basename(filePosix))
-        if (baseName !== item.name && baseName !== "responsive-provider") {
-          nonEntryUiAliases.set(`@/components/ui/${baseName}`, {
+        if (
+          baseName !== registryUiEntryName(item.name) &&
+          baseName !== "responsive-provider"
+        ) {
+          nonEntryUiAliases.set(SYSTHEME_UI_PREFIX + baseName, {
             owner: item.name,
             baseName,
           })
@@ -1244,7 +1232,7 @@ export function validateManifestDependencySync(
               const nonEntry = nonEntryUiAliases.get(normalized)
               if (nonEntry) {
                 errors.push(
-                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "@/components/ui/${owner}" instead`,
+                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${SYSTHEME_UI_PREFIX}${registryUiEntryName(owner)}" instead`,
                 )
               }
             }
@@ -1401,7 +1389,7 @@ export function runRegistryInvariants() {
     }
 
     if (SOURCE_EXTENSIONS_RE.test(baseName)) {
-      if (stockBasenames.has(baseName)) {
+      if (stockBasenames.has(baseName) && !isRegistryUiPath(relPath)) {
         errors.push(
           `Authored file collides with stock shadcn/ui filename "${baseName}": ${relPath}`,
         )
@@ -1566,7 +1554,13 @@ export function runRegistryInvariants() {
           `Manifest ${relManifest} emits forbidden barrel file: ${file.path}`,
         )
       }
-      if (stockBasenames.has(fileBase)) {
+      if (
+        stockBasenames.has(fileBase) &&
+        !(
+          isRegistryUiPath(file.path) &&
+          file.target === `@ui/systheme/${fileBase}`
+        )
+      ) {
         errors.push(
           `Manifest ${relManifest} collides with stock primitive filename "${fileBase}": ${file.path}`,
         )

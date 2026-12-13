@@ -9,7 +9,7 @@
     {
       "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
       "type": "registry:ui",
-      "target": "@ui/nav-indicator-classes.ts"
+      "target": "@ui/systheme/nav-indicator-classes.ts"
     }
   ],
   "categories": ["responsive", "navigation"],
