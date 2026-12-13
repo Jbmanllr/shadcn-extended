@@ -1142,5 +1142,3 @@ export function getStudioPreset(id: StudioPresetId) {
 
 export const INITIAL_ADAPTIVE_BUILDER_CONFIG =
   getStudioPreset(defaultStudioPreset).config
-
-export { generateStudioRecipe } from "./adaptive-builder-codegen"

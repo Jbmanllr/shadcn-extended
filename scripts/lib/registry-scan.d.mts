@@ -47,3 +47,8 @@ export declare function extractImportSpecifiers(
   sourceOrFile: string | ts.SourceFile,
   fileName?: string,
 ): string[]
+
+export declare function detectDependencyCycles(
+  graph: ReadonlyMap<string, Iterable<string>>,
+  label: string,
+): string[]

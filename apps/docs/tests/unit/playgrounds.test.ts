@@ -23,7 +23,6 @@ import {
   contentHasSettings,
   createDefaultContainer,
   createDefaultContent,
-  generateStudioRecipe,
   getGroupedContainersForContent,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   isContainerCustomized,
@@ -34,6 +33,7 @@ import {
   resolveBuilderCascade,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import { generateStudioRecipe } from "../../src/playgrounds/adaptive-builder/adaptive-builder-codegen"
 import {
   formatDateRangeShort,
   formatDateShort,

@@ -4,6 +4,8 @@ Start with the [domain vocabulary](../GLOSSARY.md), [layer rules](agents/domain.
 
 ## Dependency direction
 
+Run `node scripts/dependency-graph.mjs` at the repository root for the file-level graph. The JSON `imports` object maps each Git-visible TypeScript or JavaScript file outside root dot directories to its direct dependencies. Resolved workspace modules use repository paths. Package imports, raw text, CSS and unresolved generated inputs retain their specifiers. The command reports cycles on stderr and exits nonzero. The graph covers literal imports, type references, re-exports and the preview route’s single-pattern lazy recipe glob. Run `pnpm --filter @systheme/docs prepare-registry` first to include generated catalog and demo modules. It cannot infer runtime-computed imports, framework routing or filesystem reads.
+
 Read arrows as “uses”. A module can skip layers while respecting the same direction. The diagram groups modules by responsibility. The installer uses a different graph. Each item in [registry.json](../registry.json) lists the files it owns, external packages and other registry items it installs.
 
 ```mermaid
