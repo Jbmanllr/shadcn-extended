@@ -92,6 +92,7 @@ export function MoveDocument({
       aria-label={label}
       data-surface={overlay.surface}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return
         if (event.altKey && event.code === "KeyP" && !event.repeat) {
           event.preventDefault()
           setPinned((current) => !current)

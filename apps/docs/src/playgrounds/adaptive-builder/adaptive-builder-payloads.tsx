@@ -1,6 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { STUDIO_TIME_ZONE } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   ArchiveIcon,
@@ -20,6 +21,8 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
+import { Root } from "react-day-picker"
+import { FocusableDay } from "../../recipes/examples/choose-date"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
@@ -101,7 +104,6 @@ import {
   COMMAND_ITEMS,
   FACET_ITEMS,
   STUDIO_BREADCRUMB_ITEMS,
-  STUDIO_TIME_ZONE,
   formatDateShort,
   formatDateRangeShort,
   formatTimeRangeShort,
@@ -491,16 +493,22 @@ export function renderPayloadContentBody({
             )}
           >
             <CommandPanel
+              value={ctx.syncOverlay ? ctx.commandQuery : undefined}
+              onValueChange={ctx.syncOverlay ? ctx.setCommandQuery : undefined}
               items={COMMAND_ITEMS}
               itemToStringValue={(i) => i.label}
             >
-              <CommandPanelInput placeholder="Search workspace commands..." />
+              <CommandPanelInput
+                data-adaptive-focus="command-search"
+                placeholder="Search workspace commands..."
+              />
               <CommandPanelList className="max-h-44">
                 <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
                 <CommandPanelCollection>
                   {(item: CommandActionItem) => (
                     <CommandPanelItem
                       key={item.value}
+                      className="[content-visibility:visible]"
                       value={item}
                       onClick={() => ctx.patch({ lastCommand: item.label })}
                     >
@@ -589,12 +597,17 @@ export function renderPayloadContentBody({
         "Active",
         ctx.staged.facets.committed.join(", ") || "None",
         <FacetedFilterInline
+          inputValue={ctx.syncOverlay ? ctx.facetQuery : undefined}
+          onInputValueChange={ctx.syncOverlay ? ctx.setFacetQuery : undefined}
           title="Status"
           items={FACET_ITEMS}
           value={value}
           onValueChange={onChange}
         >
-          <FacetedFilterInput placeholder="Filter status…" />
+          <FacetedFilterInput
+            data-adaptive-focus="status-search"
+            placeholder="Filter status…"
+          />
           <FacetedFilterSelectAll />
           <FacetedFilterList>
             {(item) => (
@@ -623,6 +636,12 @@ export function renderPayloadContentBody({
         ctx.staged.framework.committed ?? "None",
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
           <Combobox
+            inputValue={
+              ctx.syncOverlay ? (ctx.frameworkQuery ?? "") : undefined
+            }
+            onInputValueChange={
+              ctx.syncOverlay ? ctx.setFrameworkQuery : undefined
+            }
             inline
             open
             items={FRAMEWORK_OPTIONS}
@@ -697,6 +716,12 @@ export function renderPayloadContentBody({
         ctx.staged.dateRange,
         pair.staged,
       )
+      const calendar = {
+        "data-slot": "calendar",
+        components: { Root, DayButton: FocusableDay },
+        month: ctx.state.calendarMonth,
+        onMonthChange: (calendarMonth: Date) => ctx.patch({ calendarMonth }),
+      }
       return frame(
         "items-center",
         "Selected",
@@ -712,6 +737,7 @@ export function renderPayloadContentBody({
         >
           {isRange ? (
             <Calendar
+              {...calendar}
               mode="range"
               selected={rangeDate}
               onSelect={setRangeDate}
@@ -719,6 +745,7 @@ export function renderPayloadContentBody({
             />
           ) : (
             <Calendar
+              {...calendar}
               mode="single"
               selected={singleDate}
               onSelect={(next) => {

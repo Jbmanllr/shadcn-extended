@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type Ref } from "react"
+import { useCallback, useRef, useState, type Ref } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -26,6 +26,26 @@ export function FindCity({
   ref?: Ref<HTMLInputElement>
 }) {
   const [query, setQuery] = useState("")
+  const cancel = useRef<HTMLButtonElement>(null)
+  const highlighted = useRef<string | undefined>(undefined)
+  const restoreHighlight = useCallback((list: HTMLDivElement | null) => {
+    if (!list) return
+    const city = highlighted.current
+    if (city) {
+      // Base UI owns the active descendant. Restore it after the new options register.
+      queueMicrotask(() => {
+        if (!list.isConnected) return
+        const option = list.querySelector(`[data-city="${CSS.escape(city)}"]`)
+        option?.dispatchEvent(
+          new MouseEvent("mousemove", { bubbles: true, movementX: 1 }),
+        )
+      })
+    }
+    return () => {
+      highlighted.current =
+        list.querySelector<HTMLElement>("[data-highlighted]")?.dataset.city
+    }
+  }, [])
   const city = useStagedValue({ defaultValue: "Paris" })
   const overlay = city.bindOverlay(
     useAdaptiveOverlay({
@@ -33,6 +53,7 @@ export function FindCity({
       responsive: { base: "drawer", md: "combobox" },
       commitMode: { drawer: "staged", combobox: "immediate" },
       onOpenChange(next, details) {
+        if (next) highlighted.current = undefined
         if (
           !next &&
           details.reason === "item-press" &&
@@ -54,15 +75,39 @@ export function FindCity({
       placeholder="Search cities"
       showTrigger={!inline}
       data-adaptive-focus="city"
+      onKeyDown={(event) => {
+        if (
+          !inline &&
+          overlay.open &&
+          staged &&
+          event.key === "Tab" &&
+          !event.shiftKey &&
+          cancel.current
+        ) {
+          event.preventDefault()
+          cancel.current.focus()
+        }
+      }}
       render={<InputGroupInput ref={ref} />}
     />
   )
   const choices = (
     <>
-      <ComboboxEmpty>No matching cities</ComboboxEmpty>
-      <ComboboxList data-adaptive-scroll="cities" className="min-h-0">
+      <ComboboxEmpty className="flex empty:py-0">
+        No matching cities
+      </ComboboxEmpty>
+      <ComboboxList
+        ref={restoreHighlight}
+        data-adaptive-scroll="cities"
+        className="min-h-0"
+      >
         {(item: string) => (
-          <ComboboxItem className="min-h-11" key={item} value={item}>
+          <ComboboxItem
+            data-city={item}
+            className="min-h-11"
+            key={item}
+            value={item}
+          >
             {item}
           </ComboboxItem>
         )}
@@ -72,6 +117,8 @@ export function FindCity({
           <Button
             type="button"
             className="min-h-11"
+            ref={cancel}
+            data-adaptive-focus="cancel"
             variant="outline"
             onClick={() => overlay.close()}
           >
@@ -80,6 +127,11 @@ export function FindCity({
           <Button
             type="button"
             className="min-h-11"
+            data-adaptive-focus="apply"
+            onKeyDown={(event) => {
+              if (!inline && event.key === "Tab" && !event.shiftKey)
+                overlay.close()
+            }}
             onClick={() => {
               city.commit()
               overlay.close()
@@ -94,7 +146,10 @@ export function FindCity({
   const control = {
     items: cities,
     inputValue: query,
-    onInputValueChange: setQuery,
+    onInputValueChange(next: string, details: { reason: string }) {
+      // Ignore the outgoing draft label that Base UI syncs after close.
+      if (details.reason !== "none") setQuery(next)
+    },
     value: city.draft,
     onValueChange(next: string | null) {
       if (!next) return

@@ -1471,11 +1471,14 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     ).toBe("May 14 – May 18")
 
     expect(formatDateTimeShort(undefined)).toBe("None")
-    expect(formatDateTimeShort(new Date(2026, 4, 14, 9, 5))).toBe(
+    expect(formatDateTimeShort(new Date("2026-05-14T13:05:00Z"))).toBe(
       "May 14, 09:05",
     )
-    expect(formatDateTimeShort(new Date(2026, 4, 14, 0, 15))).toBe(
+    expect(formatDateTimeShort(new Date("2026-05-14T04:15:00Z"))).toBe(
       "May 14, 00:15",
+    )
+    expect(formatDateTimeShort(new Date("2026-01-14T04:15:00Z"))).toBe(
+      "Jan 13, 23:15",
     )
   })
 

@@ -108,6 +108,48 @@ export function overlayRecipes(getBrowser: () => Browser) {
         }
       },
     )
+    it.each([
+      ["choose-date", "Choose date"],
+      ["schedule-meeting", "Schedule meeting"],
+    ])("%s keeps keyboard focus on the active day", async (slug, label) => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 390, height: 390 },
+      })
+      try {
+        const { page } = session
+        page.setDefaultTimeout(5000)
+        await page.goto(getE2eBaseUrl() + "/preview/" + slug, {
+          waitUntil: "networkidle",
+        })
+        await page.getByRole("button", { name: label }).press("Enter")
+        const day = (n: number) =>
+          page.locator(`td[data-day="2027-06-${n}"] button`)
+        await day(14).focus()
+        const focused = () =>
+          page.evaluate(() => document.activeElement?.textContent)
+        await page.keyboard.press("ArrowRight")
+        await expect.poll(focused).toBe("15")
+        const button = await day(15).elementHandle()
+        await page.keyboard.press("Enter")
+        await page.locator('td[data-day="2027-06-15"][data-selected]').waitFor()
+        expect(
+          await button.evaluate((el) => el === document.activeElement),
+        ).toBe(true)
+        for (const [width, surface, next] of [
+          [1120, "popover-content", 16],
+          [390, "drawer-popup", 17],
+        ] as const) {
+          await page.setViewportSize({ width, height: 600 })
+          await page.locator(`[data-slot="${surface}"]`).waitFor()
+          await expect.poll(focused).toBe(String(next - 1))
+          await page.keyboard.press("ArrowRight")
+          await expect.poll(focused).toBe(String(next))
+        }
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
     it("finds the mobile date picker under Popover and stages the selected day", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 390, height: 700 },

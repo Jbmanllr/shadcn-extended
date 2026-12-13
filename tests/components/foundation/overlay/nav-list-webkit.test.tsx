@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import { SiteNav } from "../../../../apps/docs/src/recipes/examples/browse-site"
 import { NavListDemo } from "../../../../registry/shadcn/examples/navigation/nav-list-demo"
 
 import {
@@ -739,3 +740,56 @@ it.each(["drilldown", "accordion"] as const)(
     expect(close).toHaveBeenCalledOnce()
   },
 )
+
+it.each([false, true])(
+  "returns focus to the direct link in Browse Site when the Drawer closes (Products expanded %s)",
+  async (expanded) => {
+    await page.viewport(390, 844)
+    await render(<SiteNav />)
+    button("Menu").element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByRole("dialog")).toHaveFocus()
+    await userEvent.keyboard(tab)
+    await expect.element(button("Products")).toHaveFocus()
+    if (expanded) {
+      await userEvent.keyboard("{Enter}")
+      await expect.element(link("Reports")).toBeVisible()
+    }
+    const pricing = link("Pricing")
+    await userEvent.keyboard(tab.repeat(expanded ? 3 : 1))
+    await expect.element(pricing).toHaveFocus()
+    await page.viewport(1024, 844)
+    await expect
+      .element(page.getByRole("navigation", { name: "Site" }))
+      .toBeVisible()
+    await expect.element(pricing, { timeout: 1500 }).toHaveFocus()
+    expect(location.hash).toBe("")
+  },
+)
+
+it("keeps a focused direct link through a refused close and follows the next focus change", async () => {
+  const change = vi.fn()
+  const app = (pointer: HeaderProps["pointer"]) => (
+    <Header
+      pointer={pointer}
+      menu
+      options={{ open: true, onOpenChange: change }}
+    />
+  )
+  const view = await render(app("coarse"))
+  await button("Products").click()
+  await expect.element(link("Analytics")).toBeVisible()
+  link("Pricing").element().focus()
+  await view.rerender(app("fine"))
+  await expect.element(link("Pricing")).toHaveFocus()
+  await expect
+    .element(button("Products"))
+    .toHaveAttribute("aria-expanded", "true")
+  expect(change).toHaveBeenCalledOnce()
+  link("Analytics").element().focus()
+  await expect
+    .element(page.getByRole("navigation", { name: "Site" }))
+    .toBeVisible()
+  await expect.element(link("Analytics")).toHaveFocus()
+  expect(location.hash).toBe("")
+})

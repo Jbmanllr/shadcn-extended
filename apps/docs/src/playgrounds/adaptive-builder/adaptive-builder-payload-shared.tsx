@@ -3,6 +3,7 @@
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { LayersIcon } from "lucide-react"
+import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -115,7 +116,6 @@ export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
   },
 ] as const
 
-export const STUDIO_TIME_ZONE = "America/New_York"
 export const INITIAL_STUDIO_DATE = new Date("2026-06-15T12:00:00.000Z")
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
   from: new Date("2026-06-15T12:00:00.000Z"),
@@ -153,6 +153,7 @@ export interface StudioStagedControllers {
 }
 
 export interface StudioDomainState {
+  readonly calendarMonth: Date
   readonly projectName: string
   readonly projectRole: string
   readonly savedCount: number
@@ -174,6 +175,7 @@ export interface StudioDomainState {
 
 export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
   ...INITIAL_PROJECT,
+  calendarMonth: INITIAL_STUDIO_DATE,
   savedCount: 0,
   confirmedCount: 0,
   pushEnabled: true,
@@ -196,6 +198,12 @@ export type StudioDomainPatch =
   | ((prev: StudioDomainState) => Partial<StudioDomainState>)
 
 export interface StudioContentContext {
+  readonly commandQuery: string
+  readonly setCommandQuery: (query: string) => void
+  readonly facetQuery: string
+  readonly setFacetQuery: (query: string) => void
+  readonly frameworkQuery: string | null
+  readonly setFrameworkQuery: (query: string) => void
   readonly projectFormId: string
   readonly syncOverlay: boolean
   readonly overlayOpen: boolean
@@ -217,6 +225,7 @@ const MONTH_DAY_FMT = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
 })
 const DATE_TIME_SHORT_FMT = new Intl.DateTimeFormat("en-US", {
+  timeZone: STUDIO_TIME_ZONE,
   month: "short",
   day: "numeric",
   hour: "2-digit",
@@ -294,11 +303,14 @@ const CONTENT_TITLES: Readonly<
   "faceted-filter": ["Filter status", "Filter by status"],
   combobox: ["Choose framework", "Target framework"],
   select: ["Choose framework", "Target framework"],
-  calendar: ["Pick date", "Select launch date"],
-  "calendar-range": ["Pick date range", "Select sprint window"],
+  calendar: ["Pick date", "Pick a date"],
+  "calendar-range": ["Pick date range", "Pick date range"],
   "time-picker": ["Pick time", "Meeting time"],
   "time-range-picker": ["Pick time range", "Book focus block"],
-  "date-time-picker": ["Pick date & time", "Schedule kickoff"],
+  "date-time-picker": [
+    "Pick date & time",
+    TEMPORAL_SPECS["date-time-picker"].title,
+  ],
   "menu-list": ["Document actions", "Document actions"],
   "nav-list": ["Navigation menu", "Workspace navigation"],
   breadcrumb: ["Show collapsed breadcrumbs", "Navigate to"],
