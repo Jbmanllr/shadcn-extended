@@ -1910,15 +1910,18 @@ export async function checkStudioOverflow(
     await width.press("ArrowRight")
     const selected = navigation ? 145 : 209
     await expect.poll(() => width.inputValue()).toBe(String(selected))
-    const select = page
-      .getByRole("region", { name: "Inspector" })
-      .getByRole("combobox", { name: /^Overflow Surface at md/ })
-    await select.click()
+    const surface = (bp: "base" | "sm" | "md") =>
+      page.getByRole("region", { name: "Inspector" }).getByRole("combobox", {
+        name: "Overflow Surface at " + bp,
+        exact: true,
+      })
+    await surface("md").click()
     await page.getByRole("option", { name: "Inherit", exact: false }).click()
     await expect
       .poll(() => trigger.getAttribute("aria-haspopup"))
       .toBe("dialog")
     await resize(690)
+    const select = surface("sm")
     await select.click()
     await page
       .getByRole("option", { name: "Dropdown Menu", exact: true })
@@ -1945,9 +1948,7 @@ export async function checkStudioOverflow(
     await page.bringToFront()
     await exerciseOverflow(frame, navigation, selected, resize)
     await resize(390)
-    await page
-      .getByRole("combobox", { name: /^Overflow Surface at base/ })
-      .click()
+    await surface("base").click()
     await page
       .getByRole("option", { name: "Dropdown Menu", exact: true })
       .click()

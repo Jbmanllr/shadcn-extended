@@ -918,37 +918,6 @@ function addCalendar(ctx: CodegenContext) {
   ctx.helpers.add("calendar-props")
 }
 
-function renderPopoverCalendar(
-  pair: EffectiveBuilderPair,
-  ctx: CodegenContext,
-): string[] {
-  const { content } = pair
-  const b = resolveBinding(pair, ctx)
-  const isRange = content.id === "calendar-range"
-  ctx.helpers.add(isRange ? "date-range-format" : "date-format")
-  ui(ctx, "button", "Button")
-  addCalendar(ctx)
-  uiP(ctx, "popover", "Popover", ". Content Trigger")
-
-  const label = isRange
-    ? dateRangeLabel(b.triggerReadExpr)
-    : `{${b.triggerReadExpr} ? DATE_FORMATTER.format(${b.triggerReadExpr}) : "Pick a date"}`
-  const onSel =
-    !isRange && ctx.syncOverlay
-      ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
-      : b.onChangeExpr
-
-  return [
-    `<Popover${ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"}>`,
-    `  <PopoverTrigger${ctx.syncOverlay ? " {...overlay.trigger}" : ""} render={<Button variant="outline" />}>${label}</PopoverTrigger>`,
-    `  <PopoverContent${ctx.syncOverlay ? " {...overlay.content}" : ""}${ctx.props.popup(pair)} className="w-auto p-0">`,
-    `    <Calendar {...calendar} {...calendarProps(${isPanel(pair.container)})} mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
-    ...popupStagedFooter(b, ctx),
-    "  </PopoverContent>",
-    "</Popover>",
-  ]
-}
-
 const SHELL_PKG: Readonly<
   Record<Exclude<GenericOverlayId, "hover-card">, readonly [string, string]>
 > = Object.freeze({
@@ -1064,13 +1033,9 @@ function renderOverlayShellLines(
   },
 ): string[] {
   const { content } = pair
-  if (
+  const calendarPopup =
     cid === "popover" &&
     (content.id === "calendar" || content.id === "calendar-range")
-  ) {
-    return renderPopoverCalendar(pair, ctx)
-  }
-
   const baseDesc = describeOverlay(pair, ctx)
   const desc: OverlayDesc =
     options?.titleOverride !== undefined ||
@@ -1129,7 +1094,10 @@ function renderOverlayShellLines(
       "</HoverCard>",
     ]
   } else {
-    const footer = buildOverlayFooter(pair, cid, desc, ctx)
+    const footer =
+      calendarPopup && !desc.binding.useHookStaging
+        ? []
+        : buildOverlayFooter(pair, cid, desc, ctx)
     const [pkg, P] = SHELL_PKG[cid]
     const isDrawer = pkg === "drawer"
     const isKb = cid === "drawer-keyboard-shell"
@@ -1179,13 +1147,15 @@ function renderOverlayShellLines(
         : cid === "popover"
           ? ctx.props.popup(pair)
           : closeButton
-    const sizing = isDrawer
-      ? ' className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"'
-      : cid === "sheet"
-        ? ' className="max-h-dvh"'
-        : cid === "dialog"
-          ? ' className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"'
-          : ""
+    const sizing = calendarPopup
+      ? ' className="max-h-[var(--available-height)] w-auto"'
+      : isDrawer
+        ? ' className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"'
+        : cid === "sheet"
+          ? ' className="max-h-dvh"'
+          : cid === "dialog"
+            ? ' className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"'
+            : ""
     const pad =
       cid === "dialog"
         ? "-m-1 min-w-0 p-1"
@@ -1207,13 +1177,19 @@ function renderOverlayShellLines(
         ]
       : desc.bodyLines.length === 0
         ? []
-        : cid === "popover"
-          ? indent(desc.bodyLines, "    ")
-          : [
-              `    <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain ${pad}">`,
+        : calendarPopup
+          ? [
+              '    <div className="overflow-auto" data-adaptive-scroll="calendar">',
               ...indent(desc.bodyLines, "      "),
               "    </div>",
             ]
+          : cid === "popover"
+            ? indent(desc.bodyLines, "    ")
+            : [
+                `    <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain ${pad}">`,
+                ...indent(desc.bodyLines, "      "),
+                "    </div>",
+              ]
 
     shell = [
       `<${P}${rootS}${rootExtra}>`,

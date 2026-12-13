@@ -629,7 +629,7 @@ function renderOverlayShell(
               content.id !== "time-range-picker"
                 ? "w-64"
                 : isCalendar
-                  ? "w-auto"
+                  ? "max-h-[var(--available-height)] w-auto"
                   : "w-80"
             }
           >
@@ -637,7 +637,13 @@ function renderOverlayShell(
               <PopoverTitle>{headerCopy.title}</PopoverTitle>
               <PopoverDescription>{headerCopy.description}</PopoverDescription>
             </PopoverHeader>
-            {body}
+            {isCalendar ? (
+              <div className="overflow-auto" data-adaptive-scroll="calendar">
+                {body}
+              </div>
+            ) : (
+              body
+            )}
             {footerNodes !== null ? (
               <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
                 {footerNodes}
