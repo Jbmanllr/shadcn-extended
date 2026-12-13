@@ -188,18 +188,11 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     ).toBe(true)
   })
 
-  it("renders transitive internal dependencies and CSS in InstallTabs for hooks and CSS-bearing items", () => {
+  it("renders installation tabs for a hook", () => {
     const hookHtml = renderToStaticMarkup(
       createElement(InstallTabs, { name: "use-responsive-surface" }),
     )
     expect(hookHtml).toContain("install-tabs")
-    // Verify TransitiveDependencyDisclosure handles payload.css in mdx-components.tsx
-    const mdxSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/mdx-components.tsx"),
-      "utf8",
-    )
-    expect(mdxSrc).toContain("formatRegistryCssTree")
-    expect(mdxSrc).toContain("payload.css")
   })
 })
 

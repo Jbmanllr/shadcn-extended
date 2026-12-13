@@ -35,9 +35,12 @@ import type {
 } from "../build/remark-expand-mdx"
 import { useCopyFeedback } from "../families/clipboard"
 import {
+  loadDependencySource,
+  type DependencySource,
+} from "../lib/catalog/dependency-source"
+import {
   formatRegistryAddCommand,
   formatRegistryCssTree,
-  type RegistryCssTree,
   type RegistryGraphItemLike,
   resolveRegistryItemDependencies,
 } from "../lib/cli-command"
@@ -182,17 +185,37 @@ export function ComponentSource({
   )
 }
 
-interface FetchedDependencyItem {
-  readonly name: string
-  readonly css?: RegistryCssTree | undefined
-  readonly files: ReadonlyArray<{
-    readonly path: string
-    readonly target?: string | undefined
-    readonly content: string
-  }>
+function InstallCodeBlock({
+  label,
+  content,
+  action,
+  slot,
+}: {
+  readonly label: string
+  readonly content: string
+  readonly action: ReactNode
+  readonly slot?: string | undefined
+}) {
+  return (
+    <div
+      data-slot={slot}
+      className="overflow-hidden rounded-lg border border-border bg-muted/20"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
+        <code className="truncate font-mono text-[11px] text-muted-foreground">
+          {label}
+        </code>
+        {action}
+      </div>
+      <pre
+        tabIndex={0}
+        className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+      >
+        <code>{content}</code>
+      </pre>
+    </div>
+  )
 }
-
-const fetchedDependencyCache = new Map<string, FetchedDependencyItem>()
 
 function TransitiveDependencyDisclosure({
   depName,
@@ -200,35 +223,45 @@ function TransitiveDependencyDisclosure({
   readonly depName: string
 }) {
   const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [payload, setPayload] = useState<FetchedDependencyItem | null>(
-    () => fetchedDependencyCache.get(depName) ?? null,
-  )
-  const { copiedValue: copiedPath, copy: copyFileContent } =
-    useCopyFeedback(1600)
+  const [source, setSource] = useState<
+    "idle" | "loading" | "error" | DependencySource
+  >("idle")
+  const { copiedValue, copy } = useCopyFeedback(1600)
 
   const handleToggle = async () => {
-    const nextOpen = !open
-    setOpen(nextOpen)
-    if (!nextOpen || payload !== null || loading) {
-      return
-    }
-    setLoading(true)
-    setError(null)
+    setOpen(!open)
+    if (open || (source !== "idle" && source !== "error")) return
+
+    setSource("loading")
     try {
-      const response = await fetch(`/r/${depName}.json`)
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-      }
-      const data = (await response.json()) as FetchedDependencyItem
-      fetchedDependencyCache.set(depName, data)
-      setPayload(data)
+      setSource(await loadDependencySource(depName))
     } catch {
-      setError(`Could not load /r/${depName}.json`)
-    } finally {
-      setLoading(false)
+      setSource("error")
     }
+  }
+
+  function copyButton(content: string, key: string, label: string) {
+    const copied = copiedValue === key
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={() => void copy(content, key)}
+        className="text-[11px]"
+      >
+        {copied ? (
+          <CheckIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            className="text-emerald-600 dark:text-emerald-400"
+          />
+        ) : (
+          <CopyIcon aria-hidden="true" data-icon="inline-start" />
+        )}
+        <span>{copied ? "Copied" : label}</span>
+      </Button>
+    )
   }
 
   return (
@@ -255,118 +288,37 @@ function TransitiveDependencyDisclosure({
 
       {open && (
         <div className="border-t border-border p-3">
-          {loading && (
+          {source === "loading" && (
             <p className="text-xs text-muted-foreground">
               Fetching <code>/r/{depName}.json</code>…
             </p>
           )}
-          {error && <p className="text-xs text-destructive">{error}</p>}
-          {payload && (
+          {source === "error" && (
+            <p className="text-xs text-destructive">
+              Could not load /r/{depName}.json
+            </p>
+          )}
+          {typeof source === "object" && (
             <div className="flex flex-col gap-3">
-              {payload.files.map((file) => {
+              {source.files.map((file) => {
                 const label = file.target ?? file.path
-                const isCopied = copiedPath === label
                 return (
-                  <div
+                  <InstallCodeBlock
                     key={file.path}
-                    className="overflow-hidden rounded-lg border border-border bg-muted/20"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-muted-foreground">
-                        {label}
-                      </code>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => {
-                          void copyFileContent(file.content, label)
-                        }}
-                        className="text-[11px]"
-                      >
-                        {isCopied ? (
-                          <>
-                            <CheckIcon
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                              className="text-emerald-600 dark:text-emerald-400"
-                            />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <CopyIcon
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                            />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    <pre
-                      tabIndex={0}
-                      className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-                    >
-                      <code>{file.content}</code>
-                    </pre>
-                  </div>
+                    label={label}
+                    content={file.content}
+                    action={copyButton(file.content, label, "Copy")}
+                  />
                 )
               })}
-              {(() => {
-                const cssText = formatRegistryCssTree(payload.css)
-                if (cssText.length === 0) {
-                  return null
-                }
-                const cssKey = `${depName}:css`
-                const isCssCopied = copiedPath === cssKey
-                return (
-                  <div
-                    data-slot="dependency-required-css"
-                    className="overflow-hidden rounded-lg border border-border bg-muted/20"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
-                      <code className="truncate font-mono text-[11px] text-muted-foreground">
-                        {depName} (required global CSS)
-                      </code>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => {
-                          void copyFileContent(cssText, cssKey)
-                        }}
-                        className="text-[11px]"
-                      >
-                        {isCssCopied ? (
-                          <>
-                            <CheckIcon
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                              className="text-emerald-600 dark:text-emerald-400"
-                            />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <CopyIcon
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                            />
-                            <span>Copy CSS</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    <pre
-                      tabIndex={0}
-                      className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-                    >
-                      <code>{cssText}</code>
-                    </pre>
-                  </div>
-                )
-              })()}
+              {source.css && (
+                <InstallCodeBlock
+                  slot="dependency-required-css"
+                  label={`${depName} (required global CSS)`}
+                  content={source.css}
+                  action={copyButton(source.css, `${depName}:css`, "Copy CSS")}
+                />
+              )}
             </div>
           )}
         </div>
@@ -685,36 +637,24 @@ export function InstallTabs(props: InstallTabsProps) {
                     manually (the CLI installs them automatically).
                   </p>
                   <div className="mt-2 flex flex-col gap-2">
-                    {resolvedCssBlocks.map((block) => {
-                      const isCopied = copiedCssName === block.name
-                      return (
-                        <div
-                          key={block.name}
-                          className="overflow-hidden rounded-lg border border-border bg-muted/20"
-                        >
-                          <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
-                            <code className="truncate font-mono text-[11px] text-muted-foreground">
-                              {block.name} (globals.css)
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void copyCss(block.css, block.name)
-                              }
-                              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-                            >
-                              {isCopied ? "Copied" : "Copy CSS"}
-                            </button>
-                          </div>
-                          <pre
-                            tabIndex={0}
-                            className="m-0 max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                    {resolvedCssBlocks.map((block) => (
+                      <InstallCodeBlock
+                        key={block.name}
+                        label={`${block.name} (globals.css)`}
+                        content={block.css}
+                        action={
+                          <button
+                            type="button"
+                            onClick={() => void copyCss(block.css, block.name)}
+                            className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
-                            <code>{block.css}</code>
-                          </pre>
-                        </div>
-                      )
-                    })}
+                            {copiedCssName === block.name
+                              ? "Copied"
+                              : "Copy CSS"}
+                          </button>
+                        }
+                      />
+                    ))}
                   </div>
                 </div>
               )}

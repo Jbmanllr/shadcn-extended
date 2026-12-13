@@ -192,6 +192,57 @@ describe("Live react-router dev regression suite", () => {
     }
   })
 
+  it("loads and copies a CSS-only installation dependency and reuses it on reopen", async () => {
+    const session = await createMonitoredPage(browser, { grantClipboard: true })
+    try {
+      const { page } = session
+      const path = "/r/adaptive-overlay-css.json"
+      let requests = 0
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === path) requests += 1
+      })
+      await page.goto(`${baseUrl}/docs/components/drawer-keyboard-shell`, {
+        waitUntil: "networkidle",
+      })
+      const install = page.locator('[data-slot="install-tabs"]').first()
+      const manual = install.getByRole("tab", { name: "Manual" })
+      await manual.click()
+      const disclosure = install.locator(
+        '[data-dep-disclosure="adaptive-overlay-css"]',
+      )
+      expect(requests).toBe(0)
+      const fetching = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === path,
+      )
+      await disclosure.click()
+      expect((await fetching).status()).toBe(200)
+      const css = install.locator('[data-slot="dependency-required-css"]')
+      await css.waitFor()
+      const content = await css.locator("pre code").textContent()
+      const manualCss = install.locator(
+        '[data-slot="install-required-css"] pre code',
+      )
+      expect(content).toBeTruthy()
+      expect(await manualCss.allTextContents()).toContain(content)
+      await css.getByRole("button", { name: "Copy CSS" }).click()
+      await expect
+        .poll(async () =>
+          (
+            await page.evaluate(() => navigator.clipboard.readText())
+          ).replaceAll("\r\n", "\n"),
+        )
+        .toBe(content)
+      await install.getByRole("tab", { name: "CLI" }).click()
+      await manual.click()
+      await disclosure.click()
+      await css.waitFor()
+      expect(requests).toBe(1)
+      session.assertZeroErrors("CSS-only dependency")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("fetches route data alongside MDX and signals a slow page change", async () => {
     const session = await createMonitoredPage(browser)
     const { page } = session

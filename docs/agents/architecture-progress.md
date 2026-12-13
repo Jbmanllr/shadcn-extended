@@ -8,10 +8,10 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                                                                    | Decision and evidence needed                                                                  |
-| -------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 2        | Development SEO and Markdown handlers repeat method and path parsing                                       | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
-| 2        | Dependency disclosure in InstallTabs owns the fetch, cache, error state and duplicated file and CSS panels | Exercise retries, cache reuse, source identity and CSS copying in the running docs app.       |
+| Priority | Finding                                                                                | Decision and evidence needed                                                                  |
+| -------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 2        | Development SEO and Markdown handlers repeat method and path parsing                   | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
+| 1        | Installation metadata and CSS ordering are duplicated in the MDX compiler and live app | Reuse generated dependencies, preserve source-only inputs and verify all catalog items.       |
 
 ## Deliberate differences and open decisions
 
@@ -71,3 +71,9 @@ The graph test initially failed on the formatter's React dependency. Review also
 The cumulative quality check flagged an empty catch copied into the extracted store. Reused the existing preference reader and writer instead of adding another adapter. Bookmark writes now use that same writer. Bookmark reads distinguish inaccessible storage from a missing key to preserve in-memory edits. The synchronous boot script runs before the app and cannot call its modules.
 
 Both reviews confirmed the distinction. The new denied-read and failed-write test preserves local notifications. Passed 45 docs cases, docs type checking and the cumulative quality check after staging the replacement. No storage keys, serialized formats or failure defaults changed.
+
+### Manual installation sources
+
+Chromium reproduced a failing disclosure on Drawer Keyboard Shell. The published `adaptive-overlay-css` response succeeds with no `files` field. The UI had assumed a file array and the test for source strings missed the failure. A new browser case opens the published dependency, compares and copies its CSS and reopens it without a second request. That case now passes.
+
+The loader in `lib/catalog/dependency-source.ts` validates name and file fields, handles CSS-only items and shares pending and successful reads. It evicts rejected requests for explicit retry. The panel owns only interaction state and uses one layout for dependency files, dependency CSS and manual global CSS. Review found that an empty success with neither CSS nor files could block retry. Reproduced that case and added it to the recovery test. All 78 published sources match the generated catalog. The 29 affected tests passed. After narrowing the optional target and handling empty responses, loader tests, docs type checking and focused lint passed.

@@ -119,10 +119,7 @@ function isPlainRecord(
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export function formatRegistryCssTree(
-  css: RegistryCssTree | null | undefined,
-  indent = "",
-): string {
+export function formatRegistryCssTree(css: unknown, indent = ""): string {
   if (!isPlainRecord(css)) {
     return ""
   }
