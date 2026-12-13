@@ -234,6 +234,12 @@ export function DateTimePickerPanelBase({
       data-incomplete={isPartial ? "" : undefined}
       className={cn(
         "has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+        "gap-(--picker-gap,0px) has-[>[data-slot=calendar]]:has-[>[data-slot=date-time-picker-time-slots]]:[--picker-flow:row_wrap]",
+        "has-[>[data-slot=calendar]]:[--picker-grid:repeat(2,minmax(0,1fr))] has-[>[data-slot=calendar]]:[--picker-grid-flex:1_1_auto]",
+        // The panel is the query container, so set the layout tokens on its
+        // direct children. Custom wrappers keep control of their own layout.
+        "@min-[0rem]/picker:*:[--picker-grid:repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] @min-[0rem]/picker:*:[--picker-grid-flex:1_0_100%]",
+        "@min-[32rem]/picker:*:[--picker-grid:repeat(2,minmax(0,1fr))] @min-[32rem]/picker:*:[--picker-grid-flex:1_1_0%]",
         className,
       )}
       {...panelProps}
@@ -281,6 +287,7 @@ export const DateTimePickerCloseBase = PickerShellClose
 export type DateTimePickerCalendarBaseProps = DatePickerCalendarBaseProps
 
 export function DateTimePickerCalendarBase({
+  className,
   disabled: disabledProp,
   locale: localeProp,
   timeZone: timeZoneProp,
@@ -528,6 +535,13 @@ export function DateTimePickerCalendarBase({
   return (
     <CalendarAdapter
       {...props}
+      className={cn(
+        "flex-[var(--picker-calendar-flex,0_1_auto)] p-(--picker-inset,--spacing(2))",
+        "@min-[0rem]/picker:[--picker-calendar-flex:1_0_100%] @min-[32rem]/picker:[--picker-calendar-flex:0_0_min(57%,23rem)]",
+        "@min-[0rem]/picker:[--cell-size:min(var(--picker-target),14cqi)] @min-[0rem]/picker:[&_tbody_tr]:mt-1",
+        "@min-[0rem]/picker:[&_:is(td,button[data-day])]:aspect-auto @min-[0rem]/picker:[&_:is(td,button[data-day])]:h-(--picker-target) @min-[0rem]/picker:[&_:is(td,button[data-day])]:min-w-0",
+        className,
+      )}
       adapted={isAdapted}
       numberOfMonths={numberOfMonths}
       month={effectiveMonth}

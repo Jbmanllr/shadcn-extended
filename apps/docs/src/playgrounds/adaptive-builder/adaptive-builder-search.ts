@@ -7,18 +7,6 @@ export const FACET_INNER = [
   "<FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>",
 ]
 
-export function commandPalette(sync: boolean) {
-  return `  const commandPalette = (
-    <CommandPanel${sync ? " value={commandQuery} onValueChange={setCommandQuery}" : ""} items={[{ value: "profile", label: "Edit profile" }, { value: "billing", label: "Billing" }]}>
-      <CommandPanelInput data-adaptive-focus="command-search" placeholder="Jump to..." />
-      <CommandPanelList>
-        <CommandPanelEmpty>No matches.</CommandPanelEmpty>
-        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} className="[content-visibility:visible]" value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>
-      </CommandPanelList>
-    </CommandPanel>
-  )`
-}
-
 export function facetSearch(sync: boolean) {
   return sync
     ? " inputValue={facetQuery} onInputValueChange={setFacetQuery}"

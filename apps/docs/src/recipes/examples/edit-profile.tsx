@@ -6,17 +6,33 @@ import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
+  SheetClose,
   SheetContent,
+  SheetFooter,
+  SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
@@ -29,6 +45,7 @@ export function EditProfile({
   defaultName?: string
 }) {
   const id = useId()
+  const formId = useId()
   const profile = useStagedValue({
     defaultValue: { name: defaultName, email: "ada@example.org" },
   })
@@ -36,8 +53,7 @@ export function EditProfile({
   const trigger = <Button className="min-h-11">Edit profile</Button>
   const form = (
     <form
-      data-adaptive-scroll="profile"
-      className="flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain p-4"
+      id={formId}
       onSubmit={(event) => {
         event.preventDefault()
         profile.commit()
@@ -74,21 +90,27 @@ export function EditProfile({
           />
         </Field>
       </FieldGroup>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          data-adaptive-focus="cancel"
-          className="min-h-11"
-          variant="outline"
-          onClick={() => overlay.close()}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" data-adaptive-focus="save" className="min-h-11">
-          Save changes
-        </Button>
-      </div>
     </form>
+  )
+  const save = (
+    <Button
+      form={formId}
+      data-adaptive-focus="save"
+      type="submit"
+      className="min-h-11"
+    >
+      Save changes
+    </Button>
+  )
+  const cancel = (
+    <Button
+      data-adaptive-focus="cancel"
+      type="button"
+      className="min-h-11"
+      variant="outline"
+    >
+      Cancel
+    </Button>
   )
 
   return (
@@ -107,9 +129,24 @@ export function EditProfile({
               data-edge="bottom"
               render={trigger}
             />
-            <DrawerKeyboardShell {...overlay.content} edge="bottom">
-              <DrawerTitle className="px-4 pt-4">Edit profile</DrawerTitle>
-              {form}
+            <DrawerKeyboardShell
+              {...overlay.content}
+              edge="bottom"
+              className="max-h-[calc(100dvh-1rem)]"
+            >
+              <DrawerHeader>
+                <DrawerTitle>Edit profile</DrawerTitle>
+              </DrawerHeader>
+              <DrawerKeyboardShellBody
+                data-adaptive-scroll="profile"
+                className="scroll-py-4"
+              >
+                {form}
+              </DrawerKeyboardShellBody>
+              <DrawerFooter>
+                {save}
+                <DrawerClose render={cancel} />
+              </DrawerFooter>
             </DrawerKeyboardShell>
           </Drawer>
         }
@@ -121,9 +158,20 @@ export function EditProfile({
               data-edge="right"
               render={trigger}
             />
-            <SheetContent {...overlay.content} side="right">
-              <SheetTitle className="px-4 pt-4">Edit profile</SheetTitle>
-              {form}
+            <SheetContent {...overlay.content} side="right" className="gap-0">
+              <SheetHeader>
+                <SheetTitle>Edit profile</SheetTitle>
+              </SheetHeader>
+              <div
+                data-adaptive-scroll="profile"
+                className="scroll-py-4 overflow-y-auto overscroll-contain px-4 py-1"
+              >
+                {form}
+              </div>
+              <SheetFooter>
+                {save}
+                <SheetClose render={cancel} />
+              </SheetFooter>
             </SheetContent>
           </Sheet>
         }
@@ -136,10 +184,21 @@ export function EditProfile({
             />
             <DialogContent
               {...overlay.content}
-              className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0"
+              className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] [@media(max-height:24rem)]:gap-3"
             >
-              <DialogTitle className="px-4 pt-4">Edit profile</DialogTitle>
-              {form}
+              <DialogHeader>
+                <DialogTitle>Edit profile</DialogTitle>
+              </DialogHeader>
+              <div
+                data-adaptive-scroll="profile"
+                className="-m-1 scroll-py-4 overflow-y-auto overscroll-contain p-1"
+              >
+                {form}
+              </div>
+              <DialogFooter>
+                <DialogClose render={cancel} />
+                {save}
+              </DialogFooter>
             </DialogContent>
           </Dialog>
         }

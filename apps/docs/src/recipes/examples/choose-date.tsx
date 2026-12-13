@@ -1,31 +1,58 @@
 "use client"
 
-import { useCallback, useState } from "react"
-import { Root, type DayButtonProps } from "react-day-picker"
+import { useState, type ComponentProps } from "react"
+import { Root } from "react-day-picker"
 import { Button } from "@/components/ui/button"
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar"
-import { Drawer, DrawerTrigger, DrawerTitle } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
 import {
   Popover,
   PopoverContent,
+  PopoverHeader,
   PopoverTrigger,
   PopoverTitle,
 } from "@/components/ui/popover"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
-export function FocusableDay(props: DayButtonProps) {
-  const ref = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (props.modifiers.focused) button?.focus()
-    },
-    [props.modifiers.focused],
-  )
-  const buttonProps = { ...props, ref }
+export function calendarProps(inPanel: boolean) {
+  return {
+    "data-slot": "calendar",
+    components: { Root, DayButton: FocusableDay },
+    className: inPanel
+      ? [
+          "mx-auto w-full max-w-md min-w-0 bg-transparent px-0 [--cell-size:2.75rem]",
+          "[&_[data-day]]:aspect-auto [&_[data-day]]:h-(--cell-size) [&_[data-day]]:min-w-0",
+          "[&_.rdp-week]:mt-1 [@media(max-height:38rem)]:py-1",
+          "[@media(max-height:38rem)]:[&_.rdp-month]:gap-1 [@media(max-height:38rem)]:[&_.rdp-week]:mt-0.5",
+        ].join(" ")
+      : "mx-auto w-fit bg-transparent",
+  }
+}
+
+function focusDay(button: HTMLButtonElement | null) {
+  button?.focus()
+}
+
+// The stock day button forwards props but leaves its own focus ref unattached.
+function FocusableDay(props: ComponentProps<typeof CalendarDayButton>) {
+  const dayProps = {
+    ...props,
+    ref: props.modifiers.focused ? focusDay : undefined,
+  }
   return (
     <CalendarDayButton
-      {...buttonProps}
+      {...dayProps}
       data-adaptive-focus={`day-${props.day.isoDate}`}
     />
   )
@@ -55,49 +82,44 @@ export function ChooseDate({
       Choose date
     </Button>
   )
-  const panel = (
-    <div className="flex min-h-0 flex-col items-center gap-2 overflow-hidden px-2 pb-3">
-      <div className="min-h-0 overflow-auto" data-adaptive-scroll="calendar">
-        <Calendar
-          data-slot="calendar"
-          components={{ Root, DayButton: FocusableDay }}
-          mode="single"
-          required
-          month={month}
-          onMonthChange={setMonth}
-          selected={day.draft}
-          onSelect={(next) => {
-            if (staged) day.setDraft(next)
-            else {
-              day.commit(next)
-              overlay.close()
-            }
-          }}
-        />
-      </div>
-      {staged && (
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button
-            className="min-h-11"
-            type="button"
-            variant="outline"
-            onClick={() => overlay.close()}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="min-h-11"
-            type="button"
-            onClick={() => {
-              day.commit()
-              overlay.close()
-            }}
-          >
-            Apply
-          </Button>
-        </div>
-      )}
-    </div>
+  const calendar = (
+    <Calendar
+      {...calendarProps(overlay.surface === "drawer")}
+      mode="single"
+      required
+      month={month}
+      onMonthChange={setMonth}
+      selected={day.draft}
+      onSelect={(next) => {
+        if (staged) day.setDraft(next)
+        else {
+          day.commit(next)
+          overlay.close()
+        }
+      }}
+    />
+  )
+  const actions = (
+    <>
+      <Button
+        className="min-h-11"
+        type="button"
+        variant="outline"
+        onClick={() => overlay.close()}
+      >
+        Cancel
+      </Button>
+      <Button
+        className="min-h-11"
+        type="button"
+        onClick={() => {
+          day.commit()
+          overlay.close()
+        }}
+      >
+        Apply
+      </Button>
+    </>
   )
   return (
     <form className="flex flex-wrap items-center justify-between gap-4">
@@ -115,9 +137,25 @@ export function ChooseDate({
             data-edge="bottom"
             render={trigger}
           />
-          <DrawerKeyboardShell {...overlay.content} edge="bottom">
-            <DrawerTitle className="px-4 pt-4">Choose date</DrawerTitle>
-            {panel}
+          <DrawerKeyboardShell
+            {...overlay.content}
+            edge="bottom"
+            className="max-h-[calc(100dvh-1rem)]"
+          >
+            <DrawerHeader>
+              <DrawerTitle>Choose date</DrawerTitle>
+            </DrawerHeader>
+            <DrawerKeyboardShellBody
+              data-adaptive-scroll="calendar"
+              className="p-2"
+            >
+              {calendar}
+            </DrawerKeyboardShellBody>
+            {staged && (
+              <DrawerFooter className="flex-col-reverse">
+                {actions}
+              </DrawerFooter>
+            )}
           </DrawerKeyboardShell>
         </Drawer>
       ) : (
@@ -131,11 +169,22 @@ export function ChooseDate({
             {...overlay.content}
             className="max-h-[var(--available-height)] w-fit p-0"
           >
-            <PopoverTitle className="px-4 pt-4">Choose date</PopoverTitle>
-            {panel}
+            <PopoverHeader className="px-4 pt-4">
+              <PopoverTitle>Choose date</PopoverTitle>
+            </PopoverHeader>
+            <div className="overflow-auto px-2" data-adaptive-scroll="calendar">
+              {calendar}
+            </div>
+            {staged && (
+              <div className="flex shrink-0 flex-wrap justify-end gap-2 px-4 pb-4">
+                {actions}
+              </div>
+            )}
           </PopoverContent>
         </Popover>
       )}
     </form>
   )
 }
+
+export { FocusableDay }

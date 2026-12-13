@@ -91,7 +91,7 @@ export function InlineDateTimePicker() {
 
 ### Responsive composition with a stable picker root
 
-Keep `<DateTimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. The picker footer shows Apply and Cancel for staged edits on either Surface.
+Keep `<DateTimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. Place the calendar and time slots directly inside the panel. In a Drawer or Sheet, the slots sit below the calendar until the panel has 32 rem of usable width. A narrow Sheet on a wide screen still gets the stacked layout.
 
 ```tsx
 "use client"
@@ -101,6 +101,7 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
+  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -108,6 +109,7 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
@@ -118,7 +120,7 @@ import {
   DateTimePickerCancel,
   DateTimePickerFooter,
   DateTimePickerCalendar,
-  DateTimePickerTimeColumns,
+  DateTimePickerTimeSlots,
 } from "@/components/ui/date-time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
@@ -134,20 +136,25 @@ export function AdaptiveDateTimePickerExample() {
       {value?.toLocaleString() ?? "Pick a date and time"}
     </Button>
   )
+  const actions = (
+    <>
+      <DateTimePickerCancel>Cancel</DateTimePickerCancel>
+      <DateTimePickerApply>Apply</DateTimePickerApply>
+    </>
+  )
   const panel = (
-    <DateTimePickerPanel className="border-0 shadow-none">
+    <DateTimePickerPanel>
       <DateTimePickerCalendar />
-      <DateTimePickerTimeColumns />
-      <DateTimePickerFooter>
-        <DateTimePickerCancel>Cancel</DateTimePickerCancel>
-        <DateTimePickerApply>Apply</DateTimePickerApply>
-      </DateTimePickerFooter>
+      <DateTimePickerTimeSlots />
     </DateTimePickerPanel>
   )
 
   return (
     <DateTimePicker
       name="appointment"
+      minTime="09:00"
+      maxTime="12:30"
+      minuteStep={30}
       timeZone="America/New_York"
       open={overlay.open}
       onOpenChange={(next) => {
@@ -164,15 +171,21 @@ export function AdaptiveDateTimePickerExample() {
             <DrawerHeader>
               <DrawerTitle>Pick a date and time</DrawerTitle>
             </DrawerHeader>
-            {panel}
+            <div className="min-h-0 overflow-y-auto px-4">{panel}</div>
+            {overlay.commitMode === "staged" && (
+              <DrawerFooter>{actions}</DrawerFooter>
+            )}
           </DrawerContent>
         </Drawer>
       ) : (
         <Popover {...overlay.root}>
           <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto">
-            <PopoverTitle>Pick a date and time</PopoverTitle>
+          <PopoverContent {...overlay.content} className="w-auto max-w-[90vw]">
+            <PopoverHeader>
+              <PopoverTitle>Pick a date and time</PopoverTitle>
+            </PopoverHeader>
             {panel}
+            <DateTimePickerFooter>{actions}</DateTimePickerFooter>
           </PopoverContent>
         </Popover>
       )}

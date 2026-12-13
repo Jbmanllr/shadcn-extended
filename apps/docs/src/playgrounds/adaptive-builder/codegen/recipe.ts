@@ -1,34 +1,42 @@
+import { surfaceClasses } from "../../../recipes/surface-classes"
+import { projectLayout, sectionLayout } from "./layouts"
 import {
   FACET_INNER,
-  commandPalette,
   searchState,
   facetSearch,
   frameworkSearch,
-} from "./adaptive-builder-search"
-import { generateOverflowRecipe } from "./menus-nav/overflow/codegen"
-import { readingLines } from "./menus-nav/reading"
-import { PREVIEW_CHAPTERS } from "./menus-nav/reading-chapters"
-import chaptersSource from "./menus-nav/reading-chapters.tsx?raw"
-import navbarSource from "./menus-nav/reading-navbar.tsx?raw"
-import calendarSource from "../../recipes/examples/choose-date.tsx?raw"
-import menuSource from "./menus-nav/adaptive-builder-menu-items.tsx?raw"
-import navigationSource from "./menus-nav/adaptive-builder-nav-items.tsx?raw"
+} from "../adaptive-builder-search"
+import { generateOverflowRecipe } from "../menus-nav/overflow/codegen"
+import { readingLines } from "../menus-nav/reading"
+import { PREVIEW_CHAPTERS } from "../menus-nav/reading-chapters"
+import chaptersSource from "../menus-nav/reading-chapters.tsx?raw"
+import navbarSource from "../menus-nav/reading-navbar.tsx?raw"
+import calendarSource from "../../../recipes/examples/choose-date.tsx?raw"
+import menuSource from "../menus-nav/adaptive-builder-menu-items.tsx?raw"
+import navigationSource from "../menus-nav/adaptive-builder-nav-items.tsx?raw"
 import {
-  STUDIO_TIME_ZONE,
   sharesTimeRangePicker,
   TEMPORAL_SPECS,
+  STUDIO_TIMES,
+  temporalAttributes,
   type TemporalContentId,
-} from "./adaptive-builder-temporal"
-import { ImportCollector } from "./adaptive-builder-imports"
-import type { Breakpoint } from "@/lib/responsive-config"
+} from "../adaptive-builder-temporal"
+import { bulkRows, commandPalette, drilldownStack } from "./examples"
+import { ImportCollector } from "../adaptive-builder-imports"
+import { surfaceProps, whenVisible } from "./surface-props"
+import {
+  indent,
+  splitBlock,
+  formatBranchProp,
+  formatCollapseRule,
+} from "./format"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 
 import {
   persistentHostDeclarations,
   renderPersistentHostReturnLines,
-} from "./adaptive-builder-codegen-persistent"
+} from "./persistent"
 import {
-  BUILDER_BREAKPOINTS,
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
   STATUS_OPTIONS,
@@ -38,17 +46,18 @@ import {
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
   isLayoutContainer,
+  isPanel,
   getEffectiveBreadcrumbCollapseMap,
+  groupSurfaceTiers,
   pairUsesNativeStaging,
   pairUsesStagedValueHook,
   resolveBuilderCascade,
   resolvePersistentTriggerHost,
   type AdaptiveBuilderConfig,
-  type BuilderContainerAssignment,
   type BuilderContentId,
   type EffectiveBuilderPair,
   type ResolvedBuilderTier,
-} from "./adaptive-builder-model"
+} from "../adaptive-builder-model"
 
 type StagedStateKey =
   | "faceted-filter"
@@ -72,6 +81,7 @@ type HelperId =
   | "confirm-delete"
   | "save-count"
   | "local-picker"
+  | "range-panel"
   | "frameworks"
   | "framework-search"
   | "project-form"
@@ -90,7 +100,7 @@ type HelperId =
   | "reading-chapters"
   | "reading-navbar"
   | "scroll-ref"
-  | "calendar-day"
+  | "calendar-props"
   | "date-format"
   | "date-range-format"
   | "date-time-format"
@@ -185,6 +195,7 @@ interface ValueBinding {
 }
 
 interface CodegenContext {
+  readonly props: ReturnType<typeof surfaceProps>
   readonly sharedRange: boolean
   readonly tiers: readonly ResolvedBuilderTier[]
   readonly localTiers: string
@@ -206,11 +217,6 @@ const uiP = (ctx: CodegenContext, pkg: string, prefix: string, parts: string) =>
     `@/components/ui/${pkg}`,
     ...parts.split(" ").map((p) => (p === "." ? prefix : `${prefix}${p}`)),
   )
-
-const indent = (lines: readonly string[], pad: string) =>
-  lines.map((l) => (l.length === 0 ? "" : `${pad}${l}`))
-
-const splitBlock = (raw: string) => raw.split("\n")
 
 const EMPTY_BINDING: ValueBinding = Object.freeze({
   valueExpr: "",
@@ -261,16 +267,6 @@ function resolveBinding(
   }
 }
 
-function formatCollapseRule(map: Partial<Record<Breakpoint, number>>): string {
-  const entries = BUILDER_BREAKPOINTS.flatMap((bp) => {
-    const v = map[bp]
-    if (v === undefined) return []
-    const k = bp === "2xl" ? '"2xl"' : bp
-    return [`${k}: ${Number.isFinite(v) ? String(v) : "Infinity"}`]
-  })
-  return entries.length === 0 ? "{ base: 2 }" : `{ ${entries.join(", ")} }`
-}
-
 function stagedButtons(sv: string, sync: boolean, sizeAttr: string): string[] {
   const c = sync ? "; overlay.close()" : "; setOpenedAt(null)"
   return [
@@ -316,6 +312,7 @@ function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
 function comboboxInlineLines(
   b: ValueBinding,
   closeOnSelect: boolean,
+  panel: boolean,
   ctx: CodegenContext,
 ): string[] {
   ctx.helpers.add("frameworks")
@@ -326,9 +323,11 @@ function comboboxInlineLines(
     : b.onChangeExpr
   return [
     `<Combobox inline open items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${onChange}}>`,
-    '  <ComboboxInput aria-label="Target framework" data-adaptive-focus="framework" data-adaptive-inline="" showTrigger={false} placeholder="Search frameworks…" />',
-    '  <ComboboxEmpty className="flex">No framework found.</ComboboxEmpty>',
-    "  <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
+    `  <ComboboxInput aria-label="Target framework" data-adaptive-focus="framework" data-adaptive-inline="" showTrigger={false} placeholder="Search frameworks…" className="${panel ? surfaceClasses.comboboxInput : "w-full"}" />`,
+    '  <ComboboxEmpty className="flex empty:hidden">No frameworks found.</ComboboxEmpty>',
+    `  <ComboboxList className="${panel ? surfaceClasses.comboboxList : "max-h-40"}">`,
+    `    {(item: string) => <ComboboxItem key={item} value={item}${panel ? ' className="min-h-11"' : ""}>{item}</ComboboxItem>}`,
+    "  </ComboboxList>",
     "</Combobox>",
   ]
 }
@@ -336,10 +335,12 @@ function comboboxInlineLines(
 function selectListLines(
   b: ValueBinding,
   closeOnSelect: boolean,
+  panel: boolean,
   ctx: CodegenContext,
 ): string[] {
   ctx.helpers.add("frameworks")
   ui(ctx, "radio-group", "RadioGroup RadioGroupItem")
+  ui(ctx, "field", "FieldLabel")
   const c = closeOnSelect
     ? !ctx.syncOverlay
       ? "; setOpenedAt(null)"
@@ -350,7 +351,7 @@ function selectListLines(
   return [
     `<RadioGroup aria-label="Target framework" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
     "  {FRAMEWORK_OPTIONS.map((option) => (",
-    '    <label key={option} className="flex items-center gap-2"><RadioGroupItem aria-label={option} value={option} />{option}</label>',
+    `    <FieldLabel key={option} className="${panel ? "min-h-11 w-full cursor-pointer" : "cursor-pointer"}"><RadioGroupItem aria-label={option} value={option} />{option}</FieldLabel>`,
     "  ))}",
     "</RadioGroup>",
   ]
@@ -358,46 +359,36 @@ function selectListLines(
 
 function bulkButtonLines(closeOverlay: boolean, ctx: CodegenContext): string[] {
   ui(ctx, "button", "Button")
-  const c = closeOverlay ? "; overlay.close()" : ""
+  const c = !closeOverlay
+    ? ""
+    : ctx.syncOverlay
+      ? "; overlay.close()"
+      : "; setOpenedAt(null)"
   return [
-    '<div className="flex flex-wrap gap-2">',
+    closeOverlay
+      ? '<div className="@container"><div className="grid grid-cols-2 gap-2 *:min-h-11 @max-[15rem]:grid-cols-1 @min-[31rem]:grid-cols-4">'
+      : '<div className="flex flex-wrap gap-2">',
     `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Archived")${c} }}>Archive ({selectedCount})</Button>`,
     `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Exported")${c} }}>Export</Button>`,
     `  <Button size="sm" variant="destructive" onClick={() => { runBulkAction("Deleted")${c} }}>Delete</Button>`,
     `  <Button size="sm" variant="ghost" onClick={() => { clearSelection()${c} }}>Clear</Button>`,
-    "</div>",
+    closeOverlay ? "</div></div>" : "</div>",
   ]
 }
 
 function temporalPanelLines(
   kind: TemporalContentId,
   b: ValueBinding,
-  inOverlay: boolean,
   ctx: CodegenContext,
+  inline = false,
 ): string[] {
   const s = TEMPORAL_SPECS[kind]
   const P = s.prefix
   uiP(ctx, kind, P, s.panelParts)
-  let session = ""
-  let body = s.panelBody
-  if (b.useNativeStaging) {
-    uiP(ctx, kind, P, "Apply Cancel")
-    session = ctx.syncOverlay
-      ? ' open={overlay.open} onOpenChange={(open) => { if (!open) overlay.close() }} commitMode="staged"'
-      : ' {...localPicker} commitMode="staged"'
-    body = [
-      '    <TimeRangePickerSlots aria-label="Time range slots" className="grid-cols-3" />',
-      '    <TimeRangePickerFooter visibility="always">',
-      '      <TimeRangePickerDuration className="me-auto" />',
-      "      <TimeRangePickerCancel />",
-      "      <TimeRangePickerApply />",
-      "    </TimeRangePickerFooter>",
-    ]
-  }
   return [
-    `<${P}${session} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.panelExtra}>`,
-    `  <${P}Panel${inOverlay ? ' className="border-0 shadow-none"' : ""}>`,
-    ...body,
+    `<${P} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${temporalAttributes(kind)}>`,
+    `  <${P}Panel${inline ? ' className="w-full"' : ""}>`,
+    ...s.panelBody(inline),
     `  </${P}Panel>`,
     `</${P}>`,
   ]
@@ -456,7 +447,9 @@ function renderInlineContentLines(
 
     case "command-panel":
       ctx.helpers.add("command")
-      return ["commandPalette"]
+      return [
+        '<div className="rounded-xl border bg-card">{commandPalette}</div>',
+      ]
 
     case "alert-confirm":
       uiP(ctx, "card", "Card", ". Description Footer Header Title")
@@ -475,28 +468,28 @@ function renderInlineContentLines(
     case "combobox":
       return [
         '<div className="rounded-lg border p-3">',
-        ...indent(comboboxInlineLines(b, false, ctx), "  "),
+        ...indent(comboboxInlineLines(b, false, false, ctx), "  "),
         "</div>",
       ]
 
     case "select":
       return [
         '<div className="rounded-lg border p-2">',
-        ...indent(selectListLines(b, false, ctx), "  "),
+        ...indent(selectListLines(b, false, false, ctx), "  "),
         "</div>",
       ]
 
     case "calendar":
     case "calendar-range":
-      ctx.helpers.add("calendar-day")
+      addCalendar(ctx)
       return [
-        `<Calendar {...calendar} mode="${content.id === "calendar-range" ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${b.onChangeExpr}} className="rounded-lg border" />`,
+        `<Calendar {...calendar} {...calendarProps(false)} mode="${content.id === "calendar-range" ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${b.onChangeExpr}} className="rounded-lg border" />`,
       ]
 
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker":
-      return temporalPanelLines(content.id, b, false, ctx)
+      return temporalPanelLines(content.id, b, ctx, true)
 
     case "menu-list":
       return [menuOrNavLine(pair, true, false, ctx)]
@@ -521,34 +514,18 @@ function renderInlineContentLines(
       ]
 
     case "accordion":
-      ctx.helpers.add("selection")
-      uiP(ctx, "accordion", "Accordion", ". Content Item Trigger")
-      return splitBlock(`<div>
-  <Accordion {...section.accordion}>
-    {sections.map(([value, label, body]) => (
-      <AccordionItem key={value} value={value}>
-        <AccordionTrigger>{label}</AccordionTrigger>
-        <AccordionContent>{body}</AccordionContent>
-      </AccordionItem>
-    ))}
-  </Accordion>
-  <Button size="xs" variant="outline" onClick={advance}>Next section</Button>
-</div>`)
-
     case "tabs": {
-      const o =
-        content.orientation === "vertical" ? ' orientation="vertical"' : ""
       ctx.helpers.add("selection")
-      uiP(ctx, "tabs", "Tabs", ". Content List Trigger")
-      return splitBlock(`<div>
-  <Tabs {...section.tabs}${o}>
-    <TabsList>
-      {sections.map(([value, label]) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
-    </TabsList>
-    {sections.map(([value, , body]) => <TabsContent key={value} value={value}>{body}</TabsContent>)}
-  </Tabs>
-  <Button size="xs" variant="outline" onClick={advance}>Next tab</Button>
-</div>`)
+      const vertical = content.orientation === "vertical"
+      if (content.id === "tabs") {
+        ctx.imports.add("@base-ui/react/tabs", "Tabs as TabsPrimitive")
+        uiP(ctx, "tabs", "Tabs", "Content List Trigger")
+      } else {
+        uiP(ctx, "accordion", "Accordion", ". Content Item Trigger")
+      }
+      return splitBlock(
+        sectionLayout(content.id, vertical, isPanel(pair.container)),
+      )
     }
 
     case "card-list":
@@ -559,72 +536,13 @@ function renderInlineContentLines(
       ui(ctx, "badge", "Badge")
       if (content.id === "data-table") {
         uiP(ctx, "table", "Table", ". Header Body Row Head Cell")
-        return splitBlock(`<Table>
-  <TableHeader>
-    <TableRow>{["Project","Owner","Status","Updated"].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow>
-  </TableHeader>
-  <TableBody>
-    {projects.map(project => (
-      <TableRow key={project.id} data-state={selectedProject === project.id ? "selected" : undefined}>
-        <TableCell>
-          <Button size="xs" variant="ghost" aria-pressed={selectedProject === project.id} onClick={() => selectProject(project.id)}>
-            {project.name}
-          </Button>
-        </TableCell>
-        <TableCell>{project.owner}</TableCell>
-        <TableCell><Badge variant="secondary">{project.status}</Badge></TableCell>
-        <TableCell>{project.updated}</TableCell>
-      </TableRow>
-    ))}
-  </TableBody>
-</Table>`)
+      } else {
+        uiP(ctx, "card", "Card", ". Description Footer Header Title")
+        if (content.id === "split-workbench") ctx.helpers.add("split")
       }
-      uiP(ctx, "card", "Card", ". Description Footer Header Title")
-      if (content.id === "card-list") {
-        return splitBlock(`<div className="grid gap-3">
-  {projects.map(project => {
-    const selected = project.id === selectedProject
-    const action = selected ? "Selected" : "Select"
-    return (
-      <Card size="sm" key={project.id}>
-        <CardHeader>
-          <CardTitle>{project.name}</CardTitle>
-          <Badge variant={selected ? "default" : "secondary"}>{project.status}</Badge>
-          <CardDescription>{project.owner}</CardDescription>
-        </CardHeader>
-        <CardFooter className="justify-between">
-          Updated {project.updated}
-          <Button size="xs" variant={selected ? "secondary" : "ghost"} aria-label={action + " " + project.name}
-            aria-pressed={selected} onClick={() => selectProject(project.id)}>{action}</Button>
-        </CardFooter>
-      </Card>
-    )
-  })}
-</div>`)
-      }
-      ctx.helpers.add("split")
-      return splitBlock(`<div className="grid gap-4 sm:grid-cols-2">
-  <div className="flex flex-col gap-1">
-    {projects.map(project => (
-      <Button key={project.id} aria-pressed={selectedProject === project.id}
-        variant={selectedProject === project.id ? "secondary" : "ghost"} onClick={() => selectProject(project.id)}>
-        {project.name} <Badge>{project.status}</Badge>
-      </Button>
-    ))}
-  </div>
-  <Card size="sm">
-    <CardHeader>
-      <CardTitle>{activeProject.name}</CardTitle>
-      <CardDescription>Owned by {activeProject.owner} · Updated {activeProject.updated}</CardDescription>
-      <Badge variant="outline">{activeProject.status}</Badge>
-    </CardHeader>
-    <CardFooter>
-      <Button size="xs" variant="outline" onClick={() => setProjectSaves(n => n + 1)}>
-        {projectSaves ? "Saved (" + projectSaves + ")" : "Save changes"}
-      </Button>
-    </CardFooter>
-  </Card>
-</div>`)
+      return splitBlock(
+        projectLayout(content.id, pair.container.id === "inline"),
+      )
 
     case "navbar":
     case "scroll-progress":
@@ -655,9 +573,8 @@ function renderNativePopupLines(
   pair: EffectiveBuilderPair,
   ctx: CodegenContext,
 ): string[] {
-  const { container, content } = pair
-  const side = container.edge ?? "bottom"
-  const align = container.align ?? "start"
+  const { content } = pair
+  const placement = ctx.props.popup(pair)
   const b = resolveBinding(pair, ctx)
   const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
   const choiceRoot =
@@ -687,7 +604,7 @@ function renderNativePopupLines(
     return [
       `<FacetedFilter${rootS} title="Status" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <FacetedFilterTrigger${trigS} />`,
-      `  <FacetedFilterContent${contS} side="${side}" align="${align}" className="w-64">`,
+      `  <FacetedFilterContent${contS}${placement} className="w-64">`,
       ...indent(FACET_INNER, "    "),
       ...(acts.length > 0
         ? [
@@ -711,7 +628,7 @@ function renderNativePopupLines(
     return [
       `<Combobox${choiceRoot} modal={false} items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay, b.triggerReadExpr)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <ComboboxInput${trigS} aria-label="Target framework" data-adaptive-focus="framework" placeholder="Search frameworks…" className="w-64" />`,
-      `  <ComboboxContent${contS} side="${side}" align="${align}">`,
+      `  <ComboboxContent${contS}${placement}>`,
       "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
       "    <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
       ...popupStagedFooter(b, ctx),
@@ -727,7 +644,7 @@ function renderNativePopupLines(
     return [
       `<Select${choiceRoot}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <SelectTrigger${trigS} aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
-      `  <SelectContent alignItemWithTrigger={false}${contS} side="${side}" align="${align}">`,
+      `  <SelectContent alignItemWithTrigger={false}${contS}${placement}>`,
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       ...popupStagedFooter(b, ctx),
       "  </SelectContent>",
@@ -755,9 +672,9 @@ function renderNativePopupLines(
       acts = stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"')
     }
     return [
-      `<${P}${rootS}${commitAttr} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${s.popupExtra}>`,
+      `<${P}${rootS}${commitAttr} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${temporalAttributes(content.id)}>`,
       `  <${P}Trigger${trigS} className="${s.triggerW}"><${P}Value placeholder="${s.placeholder}" /></${P}Trigger>`,
-      `  <${P}Content${contS} side="${side}" align="${align}">`,
+      `  <${P}Content${contS}${placement}>`,
       ...s.popupBody,
       ...(acts.length > 0
         ? [
@@ -868,7 +785,7 @@ function describeOverlay(
         `{${b.triggerReadExpr} ?? "Select framework"}`,
         "Select framework",
         "Search and select a framework.",
-        comboboxInlineLines(b, closeImm, ctx),
+        comboboxInlineLines(b, closeImm, isPanel(pair.container), ctx),
       )
 
     case "select":
@@ -876,14 +793,14 @@ function describeOverlay(
         `{${b.triggerReadExpr} ?? "Choose framework"}`,
         "Choose framework",
         "Pick one framework.",
-        selectListLines(b, closeImm, ctx),
+        selectListLines(b, closeImm, isPanel(pair.container), ctx),
       )
 
     case "calendar":
     case "calendar-range": {
       const isRange = content.id === "calendar-range"
       ctx.helpers.add(isRange ? "date-range-format" : "date-format")
-      ctx.helpers.add("calendar-day")
+      addCalendar(ctx)
       const onSel =
         !isRange && closeImm
           ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
@@ -896,7 +813,7 @@ function describeOverlay(
         isRange ? "Choose start and end dates." : "Choose a calendar date.",
         [
           '<div className="flex justify-center">',
-          `  <Calendar {...calendar} mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
+          `  <Calendar {...calendar} {...calendarProps(${isPanel(pair.container)})} mode="${isRange ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${onSel}} />`,
           "</div>",
         ],
       )
@@ -906,7 +823,8 @@ function describeOverlay(
     case "time-range-picker":
     case "date-time-picker": {
       const r = b.triggerReadExpr
-      if (ctx.sharedRange) {
+      if (ctx.sharedRange || b.useNativeStaging) {
+        ctx.helpers.add("range-panel")
         uiP(
           ctx,
           "time-range-picker",
@@ -917,8 +835,7 @@ function describeOverlay(
           '<TimeRangePickerValue placeholder="Pick range" />',
           "Focus block",
           "Select a start and end time.",
-          ["{panel}"],
-          { omitFooter: true },
+          ["{rangePanel}"],
         )
       }
       if (content.id === "date-time-picker") {
@@ -934,7 +851,7 @@ function describeOverlay(
         label,
         TEMPORAL_SPECS[content.id].title,
         "Select a value.",
-        temporalPanelLines(content.id, b, true, ctx),
+        temporalPanelLines(content.id, b, ctx),
       )
     }
 
@@ -974,11 +891,12 @@ function describeOverlay(
 
     case "bulk-actions":
       ctx.helpers.add("bulk-rows")
+      if (!ctx.syncOverlay) ctx.helpers.add("local-picker")
       return mk(
         "Actions ({selectedCount})",
         "Bulk actions",
         "{selectedCount} documents selected.",
-        bulkButtonLines(ctx.syncOverlay, ctx),
+        bulkButtonLines(true, ctx),
         {
           triggerRender:
             'render={<Button variant="outline" disabled={selectedCount === 0} />}',
@@ -995,6 +913,12 @@ function describeOverlay(
   }
 }
 
+function addCalendar(ctx: CodegenContext) {
+  ui(ctx, "calendar", "Calendar CalendarDayButton")
+  ctx.imports.add("react", "type ComponentProps")
+  ctx.helpers.add("calendar-props")
+}
+
 const SHELL_PKG: Readonly<
   Record<Exclude<GenericOverlayId, "hover-card">, readonly [string, string]>
 > = Object.freeze({
@@ -1006,15 +930,30 @@ const SHELL_PKG: Readonly<
 })
 
 function buildOverlayFooter(
-  container: BuilderContainerAssignment,
+  pair: EffectiveBuilderPair,
   cid: Exclude<GenericOverlayId, "hover-card">,
   desc: OverlayDesc,
   ctx: CodegenContext,
 ): string[] {
-  if (desc.omitFooter || desc.binding.useNativeStaging) return []
+  if (desc.omitFooter) return []
   const { binding: b, primaryAction } = desc
   const [pkg, P] = SHELL_PKG[cid]
   const isPop = cid === "popover"
+  // Keep the focused field in view when a short Drawer has two actions.
+  const footerClass =
+    P === "Drawer" && primaryAction === "save"
+      ? ' className="shrink-0 *:min-h-11 [@media(max-height:24rem)]:flex-row [@media(max-height:24rem)]:flex-wrap [@media(max-height:24rem)]:*:flex-auto"'
+      : isPanel(pair.container)
+        ? ' className="shrink-0 *:min-h-11"'
+        : ""
+
+  if (ctx.sharedRange || b.useNativeStaging) {
+    if (isPop)
+      return ["<TimeRangePickerFooter>{rangeActions}</TimeRangePickerFooter>"]
+    uiP(ctx, pkg, P, "Footer")
+    const footer = `<${P}Footer${footerClass}>{rangeActions}</${P}Footer>`
+    return [ctx.sharedRange ? `{isStaged && ${footer}}` : footer]
+  }
 
   if (b.useHookStaging && b.stagedVar !== null) {
     ui(ctx, "button", "Button")
@@ -1030,21 +969,26 @@ function buildOverlayFooter(
         "</div>",
       ]
     }
-    if (ctx.syncOverlay && (container.showFooterClose ?? true)) {
+    const close =
+      ctx.syncOverlay && ctx.props.visibility(pair, "showFooterClose")
+    if (close) {
       uiP(ctx, pkg, P, "Close")
       btns.push(
-        `{!isStaged && <${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>}`,
+        `{!isStaged && ${close === true ? "" : close + " && "}<${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>}`,
       )
     }
     uiP(ctx, pkg, P, "Footer")
-    return [`<${P}Footer>`, ...indent(btns, "  "), `</${P}Footer>`]
+    return [
+      `<${P}Footer${footerClass}>`,
+      ...indent(btns, "  "),
+      `</${P}Footer>`,
+    ]
   }
 
   const wantsClose =
     primaryAction === "delete" ||
-    (isPop
-      ? ctx.syncOverlay && (container.showFooterClose ?? true)
-      : (container.showFooterClose ?? true))
+    ((!isPop || ctx.syncOverlay) &&
+      ctx.props.visibility(pair, "showFooterClose"))
   if (!wantsClose && !primaryAction) return []
 
   const size = isPop ? ' size="sm"' : ""
@@ -1056,34 +1000,27 @@ function buildOverlayFooter(
         : null
   const closeLabel = primaryAction === "delete" ? "Cancel" : "Close"
 
-  if (isPop) {
-    ui(ctx, "button", "Button")
-    const items = [
-      ...(wantsClose
-        ? [
-            `<Button data-adaptive-focus="${closeLabel.toLowerCase()}" variant="outline" size="sm" onClick={${ctx.syncOverlay ? "overlay.close" : "() => setOpenedAt(null)"}}>${closeLabel}</Button>`,
-          ]
-        : []),
-      ...(primary ? [primary] : []),
-    ]
-    return [
-      '<div className="mt-2 flex justify-end gap-2 border-t pt-2">',
-      ...indent(items, "  "),
-      "</div>",
-    ]
-  }
-
-  uiP(ctx, pkg, P, "Footer")
+  if (!isPop) uiP(ctx, pkg, P, "Footer")
   const items: string[] = []
   if (wantsClose) {
-    uiP(ctx, pkg, P, "Close")
+    if (!isPop) uiP(ctx, pkg, P, "Close")
     ui(ctx, "button", "Button")
-    items.push(
-      `<${P}Close data-adaptive-focus="${closeLabel.toLowerCase()}" render={<Button variant="outline" />}>${closeLabel}</${P}Close>`,
-    )
+    const close = isPop
+      ? `<Button data-adaptive-focus="${closeLabel.toLowerCase()}" variant="outline" size="sm" onClick={${ctx.syncOverlay ? "overlay.close" : "() => setOpenedAt(null)"}}>${closeLabel}</Button>`
+      : `<${P}Close data-adaptive-focus="${closeLabel.toLowerCase()}" render={<Button variant="outline" />}>${closeLabel}</${P}Close>`
+    items.push(primary ? whenVisible(wantsClose, close) : close)
   }
   if (primary) items.push(primary)
-  return [`<${P}Footer>`, ...indent(items, "  "), `</${P}Footer>`]
+  const footer = [
+    isPop
+      ? '<div className="mt-2 flex justify-end gap-2 border-t pt-2">'
+      : `<${P}Footer${footerClass}>`,
+    ...indent(items, "  "),
+    isPop ? "</div>" : `</${P}Footer>`,
+  ]
+  return !primary && typeof wantsClose === "string"
+    ? [`{${wantsClose} && (`, ...indent(footer, "  "), ")}"]
+    : footer
 }
 
 function renderOverlayShellLines(
@@ -1096,7 +1033,10 @@ function renderOverlayShellLines(
     readonly bodyLinesOverride?: readonly string[] | undefined
   },
 ): string[] {
-  const { container, content } = pair
+  const { content } = pair
+  const calendarPopup =
+    cid === "popover" &&
+    (content.id === "calendar" || content.id === "calendar-range")
   const baseDesc = describeOverlay(pair, ctx)
   const desc: OverlayDesc =
     options?.titleOverride !== undefined ||
@@ -1127,12 +1067,19 @@ function renderOverlayShellLines(
     : ctx.syncOverlay
       ? ` {...${session}.root}`
       : session !== "overlay" ||
-          content.id === "alert-confirm" ||
-          CONTENT_STATE_KEY[content.id]
+          CONTENT_STATE_KEY[content.id] ||
+          content.id === "bulk-actions"
         ? " {...localPicker}"
         : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
-  const contS = ctx.syncOverlay ? ` {...${session}.content}` : ""
+  const contS =
+    content.id === "bulk-actions" && cid !== "hover-card"
+      ? ctx.syncOverlay
+        ? " {...(selectedCount ? overlay.content : overlay.getContentProps({ finalFocus: selectAllRef }))}"
+        : " finalFocus={selectedCount ? undefined : selectAllRef}"
+      : ctx.syncOverlay
+        ? ` {...${session}.content}`
+        : ""
 
   let shell: string[]
 
@@ -1142,13 +1089,16 @@ function renderOverlayShellLines(
     shell = [
       `<HoverCard${rootS}>`,
       `  <HoverCardTrigger${trigS} ${desc.triggerRender}>${desc.triggerLabel}</HoverCardTrigger>`,
-      `  <HoverCardContent${hcS} side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}">`,
+      `  <HoverCardContent${hcS}${ctx.props.popup(pair)}>`,
       ...indent(desc.bodyLines, "    "),
       "  </HoverCardContent>",
       "</HoverCard>",
     ]
   } else {
-    const footer = buildOverlayFooter(container, cid, desc, ctx)
+    const footer =
+      calendarPopup && !desc.binding.useHookStaging
+        ? []
+        : buildOverlayFooter(pair, cid, desc, ctx)
     const [pkg, P] = SHELL_PKG[cid]
     const isDrawer = pkg === "drawer"
     const isKb = cid === "drawer-keyboard-shell"
@@ -1161,10 +1111,18 @@ function renderOverlayShellLines(
     )
 
     const rootExtra = isDrawer
-      ? ` swipeDirection="${edgeToDrawerSwipeDirection(container.edge)}"${(container.showSwipeHandle ?? true) ? " showSwipeHandle" : ""}`
+      ? ctx.props.attribute(pair, "swipeDirection", (c) =>
+          edgeToDrawerSwipeDirection(c.edge),
+        ) +
+        ctx.props.attribute(
+          pair,
+          "showSwipeHandle",
+          (c) => c.showSwipeHandle ?? true,
+          false,
+        )
       : ""
     const cornerClose =
-      isDrawer && !desc.omitFooter && container.showCloseButton === true
+      isDrawer && ctx.props.visibility(pair, "showCloseButton")
     if (cornerClose) {
       ui(ctx, "drawer", "DrawerClose")
       ui(ctx, "button", "Button")
@@ -1173,22 +1131,41 @@ function renderOverlayShellLines(
     if (isKb) uiP(ctx, "drawer-keyboard-shell", "DrawerKeyboardShell", ". Body")
 
     const cTag = isKb ? "DrawerKeyboardShell" : `${P}Content`
-    const noClose =
-      container.showCloseButton === false ? " showCloseButton={false}" : ""
+    const closeButton =
+      cid === "sheet" || cid === "dialog"
+        ? ctx.props.attribute(
+            pair,
+            "showCloseButton",
+            (c) => c.showCloseButton ?? true,
+            true,
+          )
+        : ""
     const cExtra = isKb
-      ? ` edge="${container.edge ?? "bottom"}"`
+      ? ctx.props.attribute(pair, "edge", (c) => c.edge ?? "bottom")
       : cid === "sheet"
-        ? ` side="${container.edge ?? "right"}"${noClose}`
-        : cid === "dialog"
-          ? noClose
-          : cid === "popover"
-            ? ` side="${container.edge ?? "bottom"}" align="${container.align ?? "start"}"${content.id === "calendar" || content.id === "calendar-range" ? ' className="w-auto"' : ""}`
+        ? ctx.props.attribute(pair, "side", (c) => c.edge ?? "right") +
+          closeButton
+        : cid === "popover"
+          ? ctx.props.popup(pair)
+          : closeButton
+    const sizing = calendarPopup
+      ? ' className="max-h-[var(--available-height)] w-auto"'
+      : isDrawer
+        ? ' className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"'
+        : cid === "sheet"
+          ? ' className="max-h-dvh"'
+          : cid === "dialog"
+            ? ' className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"'
             : ""
-
-    const pad = footer.length === 0 ? "px-4 pb-4" : "px-4"
+    const pad =
+      cid === "dialog"
+        ? "-m-1 min-w-0 p-1"
+        : cid === "sheet"
+          ? "px-4 py-1"
+          : "px-4 pt-2 pb-4"
     const body = isKb
       ? [
-          "    <DrawerKeyboardShellBody>",
+          '    <DrawerKeyboardShellBody className="flex flex-col scroll-py-4">',
           ...indent(
             desc.bodyLines.length > 0
               ? desc.bodyLines
@@ -1201,13 +1178,19 @@ function renderOverlayShellLines(
         ]
       : desc.bodyLines.length === 0
         ? []
-        : cid === "drawer" || cid === "sheet"
+        : calendarPopup
           ? [
-              `    <div className="${content.id === "form" ? "overflow-y-auto " : ""}${pad}">`,
+              '    <div className="overflow-auto" data-adaptive-scroll="calendar">',
               ...indent(desc.bodyLines, "      "),
               "    </div>",
             ]
-          : indent(desc.bodyLines, "    ")
+          : cid === "popover"
+            ? indent(desc.bodyLines, "    ")
+            : [
+                `    <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain ${pad}">`,
+                ...indent(desc.bodyLines, "      "),
+                "    </div>",
+              ]
 
     shell = [
       `<${P}${rootS}${rootExtra}>`,
@@ -1218,10 +1201,14 @@ function renderOverlayShellLines(
             `    ${desc.triggerLabel}`,
             `  </${P}Trigger>`,
           ]),
-      `  <${cTag}${contS}${cExtra}>`,
+      `  <${cTag}${contS}${cExtra}${sizing}>`,
       ...(cornerClose
         ? [
-            '    <DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
+            "    " +
+              whenVisible(
+                cornerClose,
+                '<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
+              ),
           ]
         : []),
       `    <${P}Header>`,
@@ -1235,6 +1222,20 @@ function renderOverlayShellLines(
     ]
   }
 
+  if (
+    content.id === "time-range-picker" &&
+    !ctx.sharedRange &&
+    desc.binding.useNativeStaging
+  ) {
+    const session = ctx.syncOverlay
+      ? "open={overlay.open} onOpenChange={(open) => { if (!open) overlay.close() }}"
+      : "{...localPicker}"
+    return [
+      `<TimeRangePicker value={timeRange} onValueChange={setTimeRange}${temporalAttributes("time-range-picker")} ${session} commitMode="staged">`,
+      ...indent(shell, "  "),
+      "</TimeRangePicker>",
+    ]
+  }
   if (content.id === "breadcrumb") {
     return ["renderBreadcrumbTrail(", ...indent(shell, "  "), ")"]
   }
@@ -1250,12 +1251,14 @@ function renderOverlayShellLines(
 }
 
 function renderAlertLines(
-  container: BuilderContainerAssignment,
+  pair: EffectiveBuilderPair,
   isDrawer: boolean,
   ctx: CodegenContext,
 ): string[] {
   const P = isDrawer ? "AlertDrawer" : "AlertDialog"
-  const edge = isDrawer ? ` edge="${container.edge ?? "bottom"}"` : ""
+  const edge = isDrawer
+    ? ctx.props.attribute(pair, "edge", (c) => c.edge ?? "bottom")
+    : ""
   const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
@@ -1269,11 +1272,11 @@ function renderAlertLines(
   return splitBlock(`<${P}${rootS}${edge}>
   <${P}Trigger${trigS} render={<Button variant="destructive" />}>Delete project</${P}Trigger>
   <${P}Content${contS}${edge}>
-    <${P}Header>
+    <${P}Header${isDrawer ? ' className="mb-4"' : ""}>
       <${P}Title>Delete project?</${P}Title>
       <${P}Description>This action cannot be undone.</${P}Description>
     </${P}Header>
-    <${P}Footer>
+    <${P}Footer${isDrawer ? ' className="*:min-h-11"' : ""}>
       <${P}Cancel data-adaptive-focus="cancel">Cancel</${P}Cancel>
       <${P}Action data-adaptive-focus="delete" variant="destructive" onClick={confirmDelete}>Delete</${P}Action>
     </${P}Footer>
@@ -1310,7 +1313,7 @@ function renderPairLines(
 
     case "alert-drawer":
     case "alert-dialog":
-      return renderAlertLines(container, container.id === "alert-drawer", ctx)
+      return renderAlertLines(pair, container.id === "alert-drawer", ctx)
 
     case "dropdown-menu": {
       const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
@@ -1369,8 +1372,16 @@ function renderPairLines(
 </NavigationMenu>`)
 
     case "action-bar": {
-      const pos = container.actionBarPosition ?? "bottom"
-      const anchor = container.actionBarAnchor ?? "center"
+      const pos = ctx.props.attribute(
+        pair,
+        "position",
+        (c) => c.actionBarPosition ?? "bottom",
+      )
+      const anchor = ctx.props.attribute(
+        pair,
+        "anchor",
+        (c) => c.actionBarAnchor ?? "center",
+      )
       ctx.helpers.add("bulk-rows")
       uiP(
         ctx,
@@ -1380,7 +1391,7 @@ function renderPairLines(
       )
       return splitBlock(`<div className="space-y-3">
   {selectableRows}
-  <ActionBar open={selectedCount > 0} onOpenChange={(open) => { if (!open) clearSelection() }} position="${pos}" anchor="${anchor}">
+  <ActionBar open={selectedCount > 0} onOpenChange={(open) => { if (!open) clearSelection() }}${pos}${anchor}>
     <ActionBarContent aria-label="Selection actions">
       <ActionBarCount count={selectedCount}>{selectedCount} selected</ActionBarCount>
       <ActionBarSeparator />
@@ -1429,30 +1440,32 @@ function buildDeclarations(ctx: CodegenContext): string[] {
       `  const FACET_ITEMS = createFacetItems(${JSON.stringify(STATUS_OPTIONS)})`,
     )
   }
-  if (has("project-form")) {
+  if (has("project-form") || has("drilldown-body")) {
     ctx.imports.add("react", "useId", "useState")
     ui(ctx, "input", "Input")
-    ui(ctx, "label", "Label")
+    ui(ctx, "field", "Field FieldDescription FieldGroup FieldLabel")
     out.push(`  const formId = useId()
   const [projectName, setProjectName] = useState(${JSON.stringify(INITIAL_PROJECT.projectName)})
   const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
   const [savedCount, setSavedCount] = useState(0)
   const projectForm = (
-    <form id={formId} data-adaptive-scroll="project" className="-mx-1 flex max-h-[50dvh] flex-col gap-3 overflow-y-auto px-1 py-2" onSubmit={(event) => {
+    <form id={formId} data-adaptive-scroll="project" className="${surfaceClasses.projectForm}" onSubmit={(event) => {
       event.preventDefault()
       setSavedCount(count => count + 1)
     }}>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={formId + "-name"}>Project name</Label>
-        <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={formId + "-role"}>Owner role</Label>
-        <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
-      </div>
-      <p role="status" className="text-sm text-muted-foreground">
-        {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
-      </p>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={formId + "-name"}>Project name</FieldLabel>
+          <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={formId + "-role"}>Owner role</FieldLabel>
+          <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
+        </Field>
+        <FieldDescription role="status">
+          {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
+        </FieldDescription>
+      </FieldGroup>
     </form>
   )`)
   }
@@ -1572,29 +1585,11 @@ ${discard}
   }
 
   if (has("bulk-rows")) {
-    ctx.imports.add("react", "useState")
+    ctx.imports.add("react", "useState", "useRef")
+    ui(ctx, "button", "Button")
     ui(ctx, "checkbox", "Checkbox")
-    ui(ctx, "label", "Label")
-    out.push(`  const SELECTABLE_DOCS = [
-    { id: "doc-1", name: "Q4 Launch Plan" },
-    { id: "doc-2", name: "Design Tokens Spec" },
-    { id: "doc-3", name: "Accessibility Audit" },
-  ] as const
-  const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
-  const selectedCount = selectedIds.length
-  const toggleDoc = (id: string) => setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])
-  const clearSelection = () => setSelectedIds([])
-  const runBulkAction = (_action: string) => clearSelection()
-  const selectableRows = (
-    <ul className="divide-y rounded-lg border">
-      {SELECTABLE_DOCS.map((doc) => (
-        <li key={doc.id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
-          <Checkbox id={doc.id} checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleDoc(doc.id)} />
-          <Label htmlFor={doc.id}>{doc.name}</Label>
-        </li>
-      ))}
-    </ul>
-  )`)
+    ui(ctx, "field", "Field FieldLabel")
+    out.push(bulkRows)
   }
 
   if (has("menu-items")) {
@@ -1644,26 +1639,8 @@ ${discard}
 
   if (has("drilldown-body")) {
     uiP(ctx, "drilldown", "Drilldown", ". Trigger View")
-    out.push(`  const drilldownContent = (
-    <Drilldown controller={drilldown}>
-      <DrilldownView id="root">
-        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
-        <DrilldownTrigger to="security">Security</DrilldownTrigger>
-      </DrilldownView>
-      <DrilldownView id="notifications" title="Notifications" backLabel="Edit project">
-        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
-      </DrilldownView>
-      <DrilldownView id="quiet-hours" title="Quiet hours" backLabel="Notifications">
-        <p className="px-3 text-sm text-muted-foreground">Silence non-urgent alerts overnight.</p>
-      </DrilldownView>
-      <DrilldownView id="security" title="Security" backLabel="Edit project">
-        <DrilldownTrigger to="two-factor">Two-factor auth</DrilldownTrigger>
-      </DrilldownView>
-      <DrilldownView id="two-factor" title="Two-factor auth" backLabel="Security">
-        <p className="px-3 text-sm text-muted-foreground">Authenticator app enabled.</p>
-      </DrilldownView>
-    </Drilldown>
-  )`)
+    ui(ctx, "switch", "Switch")
+    out.push(drilldownStack)
   }
 
   if (has("command")) {
@@ -1673,6 +1650,7 @@ ${discard}
       "CommandPanel",
       ". Collection Empty Input Item List",
     )
+    ctx.imports.add("react", "useState")
     out.push(commandPalette(ctx.syncOverlay))
   }
 
@@ -1755,16 +1733,6 @@ function collectStagedPlan(tiers: readonly ResolvedBuilderTier[]) {
   return { stagedHookOrder: order, stagedHookVars: vars }
 }
 
-function formatBranchProp(bp: Breakpoint, lines: readonly string[]): string {
-  if (lines.length === 1 && lines[0] === "null") {
-    return bp === "2xl" ? '      {...{ "2xl": null }}' : `      ${bp}={null}`
-  }
-  if (bp === "2xl") {
-    return `      {...{\n        "2xl": (\n${indent(lines, "          ").join("\n")}\n        ),\n      }}`
-  }
-  return `      ${bp}={\n${indent(lines, "        ").join("\n")}\n      }`
-}
-
 const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
   [
     "date-format",
@@ -1776,7 +1744,7 @@ const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
   ],
   [
     "date-time-format",
-    `const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", { timeZone: "${STUDIO_TIME_ZONE}", dateStyle: "medium", timeStyle: "short" })`,
+    `const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", hourCycle: "h23", timeZone: "${STUDIO_TIMES["date-time-picker"].timeZone}" })`,
   ],
 ]
 
@@ -1787,9 +1755,8 @@ export function generateStudioRecipe(
   if (config.overflowWidth !== undefined)
     return generateOverflowRecipe(config, formatRegistryTarget)
   const resolved = resolveBuilderCascade(config)
-  const transitionTiers = BUILDER_BREAKPOINTS.map((bp) => resolved[bp]).filter(
-    (tier) => tier.isTransition,
-  )
+  const groups = groupSurfaceTiers(resolved)
+  const transitionTiers = groups.map(([first]) => first)
   const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
   const persistentHost = resolvePersistentTriggerHost(config, resolved)
   const sharedRange = syncOverlay && sharesTimeRangePicker(transitionTiers)
@@ -1798,9 +1765,11 @@ export function generateStudioRecipe(
   )
 
   const imports = new ImportCollector()
-  imports.add("@/components/ui/adaptive", "Adaptive")
+  if (transitionTiers.length > 1)
+    imports.add("@/components/ui/adaptive", "Adaptive")
 
   const ctx: CodegenContext = {
+    props: surfaceProps(groups, imports),
     sharedRange,
     tiers: transitionTiers,
     localTiers: JSON.stringify(
@@ -1843,7 +1812,7 @@ export function generateStudioRecipe(
         addUiImport: (file, spec) => ui(ctx, file, spec),
         addUiPrefixedImport: (file, prefix, suffixes) =>
           uiP(ctx, file, prefix, suffixes),
-        formatBranchProp,
+        popupProps: ctx.props.popup,
         renderOverlayShell: (pair, overrides) =>
           renderOverlayShellLines(
             pair,
@@ -1863,8 +1832,7 @@ export function generateStudioRecipe(
       },
     )
   } else {
-    const propLines: string[] = syncOverlay ? ["      overlay={overlay}"] : []
-    for (const tier of transitionTiers) {
+    const branches = transitionTiers.map((tier) => {
       const lines =
         tier.effectivePair === null
           ? ["null"]
@@ -1887,35 +1855,37 @@ export function generateStudioRecipe(
         syncOverlay &&
         tier.effectivePair &&
         isLayoutContainer(tier.effectivePair.container.id)
-      propLines.push(
-        formatBranchProp(
-          tier.breakpoint,
-          layout
-            ? ["overlay.isSwapActive ? null : (", ...indent(branch, "  "), ")"]
-            : branch,
-        ),
+      return layout
+        ? ["overlay.isSwapActive ? null : (", ...indent(branch, "  "), ")"]
+        : branch
+    })
+    if (branches.length === 1) {
+      bodyLines = indent(branches[0]!, "    ")
+    } else {
+      const propLines = transitionTiers.map((tier, i) =>
+        formatBranchProp(tier.breakpoint, branches[i]!),
       )
+      if (syncOverlay) propLines.unshift("      overlay={overlay}")
+      bodyLines = [`    <Adaptive\n${propLines.join("\n")}\n    />`]
     }
-    bodyLines =
-      propLines.length === 0
-        ? ["    <Adaptive />"]
-        : [`    <Adaptive\n${propLines.join("\n")}\n    />`]
   }
 
-  const decls = buildDeclarations(ctx)
-  if (sharedRange) {
-    decls.push(`  const panel = (
-    <TimeRangePickerPanel className="w-full">
-      <TimeRangePickerSlots className="grid-cols-4" />
+  const decls = [...buildDeclarations(ctx), ...ctx.props.declarations.values()]
+  if (ctx.helpers.has("range-panel")) {
+    decls.push(`  const rangeActions = <><TimeRangePickerCancel /><TimeRangePickerApply /></>
+  const rangePanel = (
+    <TimeRangePickerPanel>
+      <TimeRangePickerSlots aria-label="Time range slots" />
       <TimeRangePickerFooter visibility="always">
         <TimeRangePickerDuration />
-        {isStaged && <><TimeRangePickerCancel /><TimeRangePickerApply /></>}
       </TimeRangePickerFooter>
     </TimeRangePickerPanel>
   )`)
+  }
+  if (sharedRange) {
     bodyLines = [
       "    <form onSubmit={event => event.preventDefault()}>",
-      '      <TimeRangePicker value={timeRange} onValueChange={setTimeRange} startName="start" endName="end" min="08:00" max="18:00" minuteStep={30}',
+      `      <TimeRangePicker value={timeRange} onValueChange={setTimeRange} startName="start" endName="end"${temporalAttributes("time-range-picker")}`,
       "        open={overlay.open} onOpenChange={next => { if (!next) overlay.close() }} commitMode={overlay.commitMode}>",
       ...indent(bodyLines.flatMap(splitBlock), "    "),
       "      </TimeRangePicker>",
@@ -1930,16 +1900,15 @@ export function generateStudioRecipe(
     ctx.helpers.has(id) ? [line] : [],
   )
 
-  if (ctx.helpers.has("calendar-day")) {
-    imports.add("react", "useCallback")
-    imports.add("react-day-picker", "Root", "type DayButtonProps")
+  if (ctx.helpers.has("calendar-props")) {
+    imports.add("react-day-picker", "Root")
     ui(ctx, "calendar", "Calendar CalendarDayButton")
     const initial = ctx.usedStateKeys.has("calendar")
       ? "date"
       : "dateRange?.from"
     decls.push(
       `  const [month, setMonth] = useState(${initial})`,
-      '  const calendar = { "data-slot": "calendar", components: { Root, DayButton: FocusableDay }, month, onMonthChange: setMonth }',
+      "  const calendar = { month, onMonthChange: setMonth }",
     )
   }
 
@@ -1951,11 +1920,11 @@ export function generateStudioRecipe(
 
   // Copy the same standalone JSX functions that the preview calls.
   for (const [helper, source] of [
-    ["calendar-day", calendarSource],
-    ["menu-items", menuSource],
-    ["nav-items", navigationSource],
     ["reading-chapters", chaptersSource],
     ["reading-navbar", navbarSource],
+    ["menu-items", menuSource],
+    ["nav-items", navigationSource],
+    ["calendar-props", calendarSource],
   ] as const) {
     if (!ctx.helpers.has(helper)) continue
     const declaration = source.split(/^export function /m)[1]

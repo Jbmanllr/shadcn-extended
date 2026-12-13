@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState, type Ref } from "react"
+import { useCallback, useId, useRef, useState, type Ref } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -10,9 +10,16 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
 import { InputGroupInput } from "@/components/ui/input-group"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
@@ -25,6 +32,7 @@ export function FindCity({
   label?: string
   ref?: Ref<HTMLInputElement>
 }) {
+  const id = useId()
   const [query, setQuery] = useState("")
   const cancel = useRef<HTMLButtonElement>(null)
   const highlighted = useRef<string | undefined>(undefined)
@@ -69,31 +77,39 @@ export function FindCity({
   const staged = overlay.commitMode === "staged"
   const inline = overlay.surface === "drawer"
   const input = (
-    <ComboboxInput
-      {...(inline ? { "data-adaptive-inline": "" } : overlay.trigger)}
-      aria-label={label}
-      placeholder="Search cities"
-      showTrigger={!inline}
-      data-adaptive-focus="city"
-      onKeyDown={(event) => {
-        if (
-          !inline &&
-          overlay.open &&
-          staged &&
-          event.key === "Tab" &&
-          !event.shiftKey &&
-          cancel.current
-        ) {
-          event.preventDefault()
-          cancel.current.focus()
-        }
-      }}
-      render={<InputGroupInput ref={ref} />}
-    />
+    <Field className="w-auto">
+      <FieldLabel htmlFor={id} className="sr-only">
+        {label}
+      </FieldLabel>
+      <ComboboxInput
+        id={id}
+        {...(inline ? { "data-adaptive-inline": "" } : overlay.trigger)}
+        className={inline ? "min-h-11 w-full [&_input]:min-h-11" : undefined}
+        placeholder="Search cities"
+        showTrigger={!inline}
+        data-adaptive-focus="city"
+        onKeyDown={(event) => {
+          if (
+            !inline &&
+            overlay.open &&
+            staged &&
+            event.key === "Tab" &&
+            !event.shiftKey &&
+            cancel.current
+          ) {
+            event.preventDefault()
+            cancel.current.focus()
+          }
+        }}
+        render={<InputGroupInput ref={ref} />}
+      />
+    </Field>
   )
   const choices = (
     <>
-      <ComboboxEmpty className="flex empty:py-0">
+      <ComboboxEmpty
+        className={inline ? "flex empty:hidden" : "flex empty:py-0"}
+      >
         No matching cities
       </ComboboxEmpty>
       <ComboboxList
@@ -112,35 +128,34 @@ export function FindCity({
           </ComboboxItem>
         )}
       </ComboboxList>
-      {staged && (
-        <div className="flex shrink-0 justify-end gap-2 border-t p-3">
-          <Button
-            type="button"
-            className="min-h-11"
-            ref={cancel}
-            data-adaptive-focus="cancel"
-            variant="outline"
-            onClick={() => overlay.close()}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            className="min-h-11"
-            data-adaptive-focus="apply"
-            onKeyDown={(event) => {
-              if (!inline && event.key === "Tab" && !event.shiftKey)
-                overlay.close()
-            }}
-            onClick={() => {
-              city.commit()
-              overlay.close()
-            }}
-          >
-            Apply
-          </Button>
-        </div>
-      )}
+    </>
+  )
+  const actions = (
+    <>
+      <Button
+        ref={cancel}
+        data-adaptive-focus="cancel"
+        type="button"
+        className="min-h-11"
+        variant="outline"
+        onClick={() => overlay.close()}
+      >
+        Cancel
+      </Button>
+      <Button
+        data-adaptive-focus="apply"
+        onKeyDown={(event) => {
+          if (!inline && event.key === "Tab" && !event.shiftKey) overlay.close()
+        }}
+        type="button"
+        className="min-h-11"
+        onClick={() => {
+          city.commit()
+          overlay.close()
+        }}
+      >
+        Apply
+      </Button>
     </>
   )
   const control = {
@@ -181,12 +196,23 @@ export function FindCity({
               </Button>
             }
           />
-          <DrawerKeyboardShell {...overlay.content} edge="bottom">
-            <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
+          <DrawerKeyboardShell
+            {...overlay.content}
+            edge="bottom"
+            className="max-h-[calc(100dvh-1rem)]"
+          >
+            <DrawerHeader>
+              <DrawerTitle>{label}</DrawerTitle>
+            </DrawerHeader>
             <Combobox inline open {...control}>
               <div className="p-3">{input}</div>
               {choices}
             </Combobox>
+            {staged && (
+              <DrawerFooter className="flex-col-reverse pt-3">
+                {actions}
+              </DrawerFooter>
+            )}
           </DrawerKeyboardShell>
         </Drawer>
       ) : (
@@ -194,6 +220,11 @@ export function FindCity({
           {input}
           <ComboboxContent {...overlay.content} className="flex flex-col">
             {choices}
+            {staged && (
+              <div className="flex shrink-0 justify-end gap-2 border-t p-3">
+                {actions}
+              </div>
+            )}
           </ComboboxContent>
         </Combobox>
       )}

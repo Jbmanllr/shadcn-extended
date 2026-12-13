@@ -1,8 +1,14 @@
 "use client"
 
+import {
+  COMMAND_ITEMS,
+  type CommandActionItem,
+} from "./adaptive-builder-catalog"
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+
 import type { ReactNode } from "react"
+import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { NavbarMiniPreview } from "./menus-nav/reading-navbar"
-import { STUDIO_TIME_ZONE } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   ArchiveIcon,
@@ -22,8 +28,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
-import { Root } from "react-day-picker"
-import { FocusableDay } from "../../recipes/examples/choose-date"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
@@ -71,12 +75,12 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/faceted-filter"
-import { Label } from "@/components/ui/label"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { MenuList } from "@/components/ui/menu-list"
 import { NavList } from "@/components/ui/nav-list"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   TimePicker,
   TimePickerFooter,
@@ -86,23 +90,23 @@ import {
 } from "@/components/ui/time-picker"
 import {
   TimeRangePicker,
-  TimeRangePickerApply,
-  TimeRangePickerCancel,
   TimeRangePickerDuration,
   TimeRangePickerFooter,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
 } from "@/components/ui/time-range-picker"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
+import { calendarProps } from "../../recipes/examples/choose-date"
+import { surfaceClasses } from "../../recipes/surface-classes"
 import {
   FRAMEWORK_OPTIONS,
+  isPanel,
   pairUsesStagedValueHook,
   WORKSPACE_SECTIONS,
   type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
 
 import {
-  COMMAND_ITEMS,
   FACET_ITEMS,
   STUDIO_BREADCRUMB_ITEMS,
   formatDateShort,
@@ -119,7 +123,6 @@ import {
   StudioFormBody,
   StudioCollapsedBreadcrumbMenuList,
   StudioBreadcrumbTrailHost,
-  type CommandActionItem,
   type PayloadContentId,
   type StudioContentContext,
 } from "./adaptive-builder-payload-shared"
@@ -131,12 +134,14 @@ function StudioSectionsView({
   orientation,
   ctx,
   isInline,
+  inPanel,
   swapper,
 }: {
   readonly mode: "accordion" | "tabs"
   readonly orientation: "horizontal" | "vertical"
   readonly ctx: StudioContentContext
   readonly isInline: boolean
+  readonly inPanel: boolean
   readonly swapper: ReactNode
 }) {
   const { section } = ctx
@@ -155,35 +160,69 @@ function StudioSectionsView({
         <Accordion {...section.accordion}>
           {items.map(([value, label, body]) => (
             <AccordionItem key={value} value={value}>
-              <AccordionTrigger>{label}</AccordionTrigger>
+              <AccordionTrigger className={inPanel ? "min-h-11" : undefined}>
+                {label}
+              </AccordionTrigger>
               <AccordionContent>{body}</AccordionContent>
             </AccordionItem>
           ))}
         </Accordion>
       ) : (
-        <Tabs {...section.tabs} orientation={orientation}>
-          <TabsList>
+        <TabsPrimitive.Root
+          {...section.tabs}
+          data-slot="tabs"
+          orientation={orientation}
+          className={surfaceClasses.tabsRoot}
+        >
+          <TabsList
+            className={
+              inPanel
+                ? orientation === "vertical"
+                  ? "min-w-24"
+                  : "w-full group-data-horizontal/tabs:h-auto"
+                : undefined
+            }
+          >
             {items.map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
+              <TabsTrigger
+                key={value}
+                value={value}
+                className={
+                  inPanel
+                    ? "min-h-11 min-w-0 wrap-anywhere whitespace-normal"
+                    : undefined
+                }
+              >
                 {label}
               </TabsTrigger>
             ))}
           </TabsList>
           {items.map(([value, , body]) => (
             <TabsContent key={value} value={value}>
-              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
+              <div
+                className={cn(
+                  "text-sm text-muted-foreground",
+                  isInline &&
+                    "rounded-lg border border-border/60 bg-muted/30 p-3",
+                )}
+              >
                 {body}
               </div>
             </TabsContent>
           ))}
-        </Tabs>
+        </TabsPrimitive.Root>
       )}
       <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2.5 text-xs text-muted-foreground">
         <span>
           Active:{" "}
           <strong className="text-foreground">{String(section.value)}</strong>
         </span>
-        <Button size="xs" variant="outline" onClick={advance}>
+        <Button
+          size="xs"
+          variant="outline"
+          className={inPanel ? "min-h-11" : undefined}
+          onClick={advance}
+        >
           {mode === "accordion" ? "Next section" : "Next tab"}
         </Button>
       </div>
@@ -222,14 +261,14 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
     label: string,
     key: "pushEnabled" | "quietEnabled" | "twoFactorEnabled",
   ) => (
-    <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Field orientation="horizontal" className="min-h-11">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Switch
         id={id}
         checked={ctx.state[key]}
         onCheckedChange={(checked) => ctx.patch({ [key]: checked })}
       />
-    </div>
+    </Field>
   )
   return (
     <Drilldown controller={ctx.drilldown}>
@@ -316,9 +355,11 @@ function StudioBulkActionButtons({
   readonly closeAfterAction: boolean
 }) {
   const disabled = ctx.state.selectedDocIds.length === 0
-  const run = (label: string) => {
+  const run = (label?: string) => {
     ctx.patch((prev) => ({
-      lastBulkAction: `${label} (${prev.selectedDocIds.length})`,
+      lastBulkAction: label
+        ? `${label} (${prev.selectedDocIds.length})`
+        : prev.lastBulkAction,
       selectedDocIds: [],
     }))
     if (closeAfterAction) ctx.onCloseOverlay()
@@ -329,7 +370,13 @@ function StudioBulkActionButtons({
     ["Delete", "Deleted", "destructive", Trash2Icon],
   ] as const
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className={
+        closeAfterAction
+          ? "grid grid-cols-2 gap-2 *:min-h-11 @max-[15rem]:grid-cols-1 @min-[31rem]:grid-cols-4"
+          : "flex flex-wrap items-center gap-2"
+      }
+    >
       {actions.map(([label, result, variant, Icon]) => (
         <Button
           key={label}
@@ -348,7 +395,7 @@ function StudioBulkActionButtons({
         size="sm"
         variant="ghost"
         disabled={disabled}
-        onClick={() => ctx.patch({ selectedDocIds: [] })}
+        onClick={() => run()}
       >
         Clear
       </Button>
@@ -393,6 +440,7 @@ export function renderPayloadContentBody({
   readonly presentation: "overlay" | "inline"
 }): ReactNode {
   const isInline = presentation === "inline"
+  const inPanel = isPanel(pair.container)
   const stagedSummary = pairUsesStagedValueHook(pair)
     ? getStagedSummaryForContent(contentId, ctx.staged)
     : null
@@ -411,6 +459,7 @@ export function renderPayloadContentBody({
     <div
       className={cn(
         "flex flex-col gap-2.5",
+        contentId === "faceted-filter" && "min-h-0",
         isInline ? inlineClassName : "py-1",
       )}
     >
@@ -487,10 +536,11 @@ export function renderPayloadContentBody({
           )}
         >
           <div
-            className={cn(
-              "overflow-hidden border border-border bg-card",
-              isInline ? "rounded-xl shadow-2xs" : "rounded-lg",
-            )}
+            className={
+              isInline
+                ? "overflow-hidden rounded-xl border border-border bg-card shadow-2xs"
+                : undefined
+            }
           >
             <CommandPanel
               value={ctx.syncOverlay ? ctx.commandQuery : undefined}
@@ -500,6 +550,7 @@ export function renderPayloadContentBody({
             >
               <CommandPanelInput
                 data-adaptive-focus="command-search"
+                aria-label="Search workspace commands"
                 placeholder="Search workspace commands..."
               />
               <CommandPanelList className="max-h-44">
@@ -600,6 +651,7 @@ export function renderPayloadContentBody({
           inputValue={ctx.syncOverlay ? ctx.facetQuery : undefined}
           onInputValueChange={ctx.syncOverlay ? ctx.setFacetQuery : undefined}
           title="Status"
+          className={inPanel ? "min-h-60" : undefined}
           items={FACET_ITEMS}
           value={value}
           onValueChange={onChange}
@@ -634,7 +686,12 @@ export function renderPayloadContentBody({
         "w-full max-w-xs",
         "Selected",
         ctx.staged.framework.committed ?? "None",
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
+        <div
+          className={cn(
+            "flex min-h-0 flex-col gap-2",
+            isInline && "rounded-lg border border-border bg-card p-2",
+          )}
+        >
           <Combobox
             inputValue={
               ctx.syncOverlay ? (ctx.frameworkQuery ?? "") : undefined
@@ -657,12 +714,24 @@ export function renderPayloadContentBody({
               data-adaptive-inline=""
               placeholder="Search frameworks…"
               showTrigger={false}
-              className="w-full"
+              className={
+                inPanel ? "min-h-11 w-full [&_input]:min-h-11" : "w-full"
+              }
             />
-            <ComboboxEmpty className="flex">No frameworks found.</ComboboxEmpty>
-            <ComboboxList className="max-h-40">
+            <ComboboxEmpty className="flex empty:hidden">
+              No frameworks found.
+            </ComboboxEmpty>
+            <ComboboxList
+              className={
+                inPanel ? "min-h-0 max-h-[min(14.25rem,45dvh)]" : "max-h-40"
+              }
+            >
               {(item: string) => (
-                <ComboboxItem key={item} value={item}>
+                <ComboboxItem
+                  key={item}
+                  value={item}
+                  className={inPanel ? "min-h-11" : undefined}
+                >
                   {item}
                 </ComboboxItem>
               )}
@@ -681,7 +750,13 @@ export function renderPayloadContentBody({
         "w-full max-w-xs",
         "Selected",
         ctx.staged.framework.committed ?? "None",
-        <div className="rounded-lg border border-border bg-card p-2.5">
+        <div
+          className={
+            isInline
+              ? "rounded-lg border border-border bg-card p-2.5"
+              : undefined
+          }
+        >
           <RadioGroup
             aria-label="Target framework"
             value={activeValue ?? FRAMEWORK_OPTIONS[0]!}
@@ -691,15 +766,17 @@ export function renderPayloadContentBody({
               if (!pair.staged && !isInline) ctx.onCloseOverlay()
             }}
           >
-            {FRAMEWORK_OPTIONS.map((option) => {
-              const itemId = `adaptive-studio-framework-${option.toLowerCase().replace(/\W+/g, "-")}`
-              return (
-                <div key={option} className="flex items-center gap-2.5 py-0.5">
-                  <RadioGroupItem id={itemId} value={option} />
-                  <Label htmlFor={itemId}>{option}</Label>
-                </div>
-              )
-            })}
+            {FRAMEWORK_OPTIONS.map((option) => (
+              <FieldLabel
+                key={option}
+                className={
+                  inPanel ? "min-h-11 w-full cursor-pointer" : "cursor-pointer"
+                }
+              >
+                <RadioGroupItem aria-label={option} value={option} />
+                {option}
+              </FieldLabel>
+            ))}
           </RadioGroup>
         </div>,
       )
@@ -716,12 +793,6 @@ export function renderPayloadContentBody({
         ctx.staged.dateRange,
         pair.staged,
       )
-      const calendar = {
-        "data-slot": "calendar",
-        components: { Root, DayButton: FocusableDay },
-        month: ctx.state.calendarMonth,
-        onMonthChange: (calendarMonth: Date) => ctx.patch({ calendarMonth }),
-      }
       return frame(
         "items-center",
         "Selected",
@@ -737,22 +808,24 @@ export function renderPayloadContentBody({
         >
           {isRange ? (
             <Calendar
-              {...calendar}
+              {...calendarProps(inPanel)}
+              month={ctx.state.calendarMonth}
+              onMonthChange={(calendarMonth) => ctx.patch({ calendarMonth })}
               mode="range"
               selected={rangeDate}
               onSelect={setRangeDate}
-              className="mx-auto w-fit"
             />
           ) : (
             <Calendar
-              {...calendar}
+              {...calendarProps(inPanel)}
+              month={ctx.state.calendarMonth}
+              onMonthChange={(calendarMonth) => ctx.patch({ calendarMonth })}
               mode="single"
               selected={singleDate}
               onSelect={(next) => {
                 setSingleDate(next)
                 if (!pair.staged && !isInline) ctx.onCloseOverlay()
               }}
-              className="mx-auto w-fit"
             />
           )}
         </div>,
@@ -768,14 +841,12 @@ export function renderPayloadContentBody({
         <TimePicker
           value={value}
           onValueChange={onChange}
-          min="09:00"
-          max="14:30"
-          minuteStep={30}
+          {...STUDIO_TIMES["time-picker"]}
         >
-          <TimePickerPanel className="w-full">
+          <TimePickerPanel className={isInline ? "w-full" : undefined}>
             <TimePickerSlots
               aria-label="Available times"
-              className="grid-cols-3"
+              className={isInline ? "grid-cols-3" : undefined}
             />
             <TimePickerFooter visibility="always">
               <TimePickerNow className="me-auto" />
@@ -798,39 +869,18 @@ export function renderPayloadContentBody({
         <TimeRangePicker
           value={range.committed}
           onValueChange={(next) => range.commit(next)}
-          {...(pair.staged
-            ? {
-                open: ctx.overlayOpen,
-                onOpenChange: (next) => {
-                  if (!next) ctx.onCloseOverlay()
-                },
-                commitMode: "staged",
-              }
-            : {})}
-          min="09:00"
-          max="14:30"
-          minuteStep={30}
+          {...STUDIO_TIMES["time-range-picker"]}
         >
-          <TimeRangePickerPanel className="w-full">
+          <TimeRangePickerPanel className={isInline ? "w-full" : undefined}>
             <TimeRangePickerSlots
               aria-label="Time range slots"
-              className="grid-cols-3"
+              className={isInline ? "grid-cols-3" : undefined}
             />
             <TimeRangePickerFooter visibility="always">
-              {pair.staged ? (
-                <>
-                  <TimeRangePickerDuration className="me-auto" />
-                  <TimeRangePickerCancel />
-                  <TimeRangePickerApply />
-                </>
-              ) : (
-                <>
-                  <span className="me-auto text-xs text-muted-foreground tabular-nums">
-                    {formatTimeRangeShort(range.committed)}
-                  </span>
-                  <TimeRangePickerDuration />
-                </>
-              )}
+              <span className="me-auto text-xs text-muted-foreground tabular-nums">
+                {formatTimeRangeShort(range.committed)}
+              </span>
+              <TimeRangePickerDuration />
             </TimeRangePickerFooter>
           </TimeRangePickerPanel>
         </TimeRangePicker>,
@@ -847,23 +897,11 @@ export function renderPayloadContentBody({
         <DateTimePicker
           value={value}
           onValueChange={onChange}
-          timeZone={STUDIO_TIME_ZONE}
-          locale="en-US"
-          hourCycle={24}
-          minTime="09:00"
-          maxTime="12:30"
-          minuteStep={30}
+          {...STUDIO_TIMES["date-time-picker"]}
         >
-          <DateTimePickerPanel className="w-full overflow-hidden">
-            <div className="flex flex-col sm:flex-row">
-              <DateTimePickerCalendar className="mx-auto sm:mx-0" />
-              <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-2 sm:border-t-0 sm:border-s">
-                <DateTimePickerTimeSlots
-                  aria-label="Available times"
-                  className="grid-cols-2"
-                />
-              </div>
-            </div>
+          <DateTimePickerPanel className={isInline ? "w-full" : undefined}>
+            <DateTimePickerCalendar />
+            <DateTimePickerTimeSlots aria-label="Available times" />
             <DateTimePickerFooter visibility="always">
               <DateTimePickerNow className="me-auto" />
             </DateTimePickerFooter>
@@ -933,7 +971,7 @@ export function renderPayloadContentBody({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-3 py-1">
+        <div className="@container flex flex-col gap-3 py-1">
           <p className="text-xs text-muted-foreground">
             {ctx.state.selectedDocIds.length} document
             {ctx.state.selectedDocIds.length === 1 ? "" : "s"} selected. Actions
@@ -956,6 +994,7 @@ export function renderPayloadContentBody({
           }
           ctx={ctx}
           isInline={isInline}
+          inPanel={inPanel}
           swapper={swapper}
         />
       )

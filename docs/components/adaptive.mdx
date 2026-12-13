@@ -12,7 +12,7 @@ status: new
 
 <ComponentPreview name="adaptive-demo" />
 
-Try assigning any component and position to any breakpoint with live code generation in the [Adaptive Composer Studio](/playgrounds/adaptive).
+In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its native surface. Under **Dialog**, try **Edit a project**. Change the content once, set the surface at each breakpoint and copy the generated TSX.
 
 ## When to use
 
@@ -203,7 +203,7 @@ When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `
 
 Both panels must be React elements. `Adaptive.Surface` renders `drawer` when `overlay.surface` is `"drawer"` and `fallback` otherwise. The controller handles focus transfer before the old panel leaves. Moving links in or out of overflow adds no Breakpoint subscriptions. See the [complete Breadcrumb example](/recipes/browse-ancestors) for the trigger, panel and link bindings.
 
-In Studio, try [Navigation Overflow](/playgrounds/adaptive?preset=navigation-menu-overflow) or [Breadcrumb overflow](/playgrounds/adaptive?preset=breadcrumb-overflow). Change **List width** to decide how much room the row gets. Change the preview viewport to select the overflow Surface by Breakpoint. To switch the entire navigation tree together, use [Browse a product site](/recipes/browse-site).
+In Studio, try [Browse overflow links](/playgrounds/adaptive?preset=navigation-menu-overflow) or [Reveal parent folders](/playgrounds/adaptive?preset=breadcrumb-overflow). Change **List width** to decide how much room the row gets. Change the preview viewport to select the overflow Surface by Breakpoint. To switch the entire navigation tree together, use [Browse a product site](/recipes/browse-site).
 
 ### Stock Selection (`useAdaptiveSelection`)
 
@@ -275,6 +275,15 @@ export function AccountSections() {
 ## Examples
 
 ### Non-JSX Values with `useBreakpointValue`
+
+When a Drawer moves from the bottom to the right, keep one Drawer and pass the resolved direction to `swipeDirection`. Studio generates this pattern for consecutive breakpoints that only change presentation props. Use `Adaptive` when switching from the Drawer to a Dialog.
+
+```tsx
+const swipeDirection = useBreakpointValue<"down" | "right">({
+  base: "down",
+  sm: "right",
+})
+```
 
 Use the companion `useBreakpointValue(map)` hook (exported by `@/hooks/use-responsive-surface`) when you need typed non-JSX values such as grid columns, page sizes, or chart ticks backed by the same shared cascade cache.
 

@@ -794,7 +794,13 @@ function PolymorphicNavSection({
   switch (navList.mode) {
     case "accordion":
       return (
-        <AccordionItem value={value} className={className}>
+        <AccordionItem
+          value={value}
+          className={cn(
+            "[&>[data-slot=accordion-content]]:-mx-1 [&>[data-slot=accordion-content]]:px-1",
+            className,
+          )}
+        >
           <AccordionTrigger
             data-section={value}
             className="min-h-11 items-center px-3 py-2.5 no-underline hover:no-underline"

@@ -171,9 +171,12 @@ export function FacetedFilterInput({
   return (
     <div
       data-slot="faceted-filter-input-wrapper"
-      className="shrink-0 border-b border-border p-2 any-pointer-coarse:[&_input]:text-base"
+      className="shrink-0 border-b border-border p-2 any-pointer-coarse:[&_input]:text-base in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:px-1"
     >
-      <InputGroup data-base-ui-swipe-ignore="">
+      <InputGroup
+        data-base-ui-swipe-ignore=""
+        className="min-h-(--facet-target)"
+      >
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Combobox.Input
           {...props}
@@ -183,7 +186,7 @@ export function FacetedFilterInput({
           onKeyDown={handleKeyDown}
           data-faceted-filter-part="input"
           data-adaptive-inline=""
-          className={className}
+          className={cn("min-h-(--facet-target)", className)}
           render={render ?? FACETED_FILTER_INPUT_ELEMENT}
         />
         {queryState.inputValue.length > 0 ? (
@@ -512,7 +515,7 @@ function FacetedFilterItemBase({
         selectionLock === undefined && "data-disabled:pointer-events-none",
         selectionLock !== undefined && "cursor-not-allowed",
         "data-disabled:opacity-50 data-disabled:data-highlighted:opacity-80",
-        "any-pointer-coarse:min-h-11",
+        "min-h-(--facet-target) any-pointer-coarse:min-h-11",
         !state.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_1lh]",
         className,
@@ -941,7 +944,7 @@ export function FacetedFilterRetry({
       data-slot="faceted-filter-retry"
       onClick={handleClick}
       className={cn(
-        "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
+        "min-h-(--facet-target) any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
         className,
       )}
       {...props}
@@ -1065,7 +1068,7 @@ export function FacetedFilterSelectAll({
         data-slot="faceted-filter-select-all-label"
         data-disabled={resolvedDisabled ? "" : undefined}
         className={cn(
-          "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent any-pointer-coarse:min-h-11",
+          "flex min-h-(--facet-target) w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent any-pointer-coarse:min-h-11",
           resolvedDisabled && "pointer-events-none opacity-50",
           className,
         )}
@@ -1146,7 +1149,7 @@ function FacetedFilterFooterActionButton({
       data-surface={state.surface}
       onClick={handleClick}
       className={cn(
-        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4",
+        "min-h-(--facet-target) flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4",
         className,
       )}
       {...props}

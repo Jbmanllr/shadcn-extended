@@ -1,9 +1,19 @@
 "use client"
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/drawer-keyboard-shell"
 import {
   Popover,
+  PopoverHeader,
   PopoverTrigger,
   PopoverTitle,
   PopoverContent,
@@ -36,18 +46,16 @@ export function ScheduleMeeting({
     </Button>
   )
   const panel = (
-    <DateTimePickerPanel className="flex min-h-0 flex-col overflow-hidden">
-      <div data-adaptive-scroll="slots" className="min-h-0 overflow-auto p-3">
-        <div className="flex flex-col items-center gap-3 md:flex-row">
-          <DateTimePickerCalendar />
-          <DateTimePickerTimeSlots />
-        </div>
-      </div>
-      <DateTimePickerFooter>
-        <DateTimePickerCancel className="min-h-11">Cancel</DateTimePickerCancel>
-        <DateTimePickerApply className="min-h-11">Apply</DateTimePickerApply>
-      </DateTimePickerFooter>
+    <DateTimePickerPanel>
+      <DateTimePickerCalendar />
+      <DateTimePickerTimeSlots aria-label="Available times" />
     </DateTimePickerPanel>
+  )
+  const actions = (
+    <>
+      <DateTimePickerCancel className="min-h-11">Cancel</DateTimePickerCancel>
+      <DateTimePickerApply className="min-h-11">Apply</DateTimePickerApply>
+    </>
   )
 
   return (
@@ -79,9 +87,22 @@ export function ScheduleMeeting({
               data-edge="bottom"
               render={trigger}
             />
-            <DrawerKeyboardShell {...overlay.content} edge="bottom">
-              <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
-              {panel}
+            <DrawerKeyboardShell
+              {...overlay.content}
+              edge="bottom"
+              className="max-h-[calc(100dvh-1rem)]"
+            >
+              <DrawerHeader>
+                <DrawerTitle>{label}</DrawerTitle>
+              </DrawerHeader>
+              <DrawerKeyboardShellBody data-adaptive-scroll="slots">
+                {panel}
+              </DrawerKeyboardShellBody>
+              {overlay.commitMode === "staged" && (
+                <DrawerFooter className="flex-col-reverse">
+                  {actions}
+                </DrawerFooter>
+              )}
             </DrawerKeyboardShell>
           </Drawer>
         ) : (
@@ -95,8 +116,16 @@ export function ScheduleMeeting({
               {...overlay.content}
               className="max-h-[var(--available-height)] w-fit max-w-[90vw] gap-0 p-0"
             >
-              <PopoverTitle className="px-4 pt-3">{label}</PopoverTitle>
-              {panel}
+              <PopoverHeader className="px-4 pt-3">
+                <PopoverTitle>{label}</PopoverTitle>
+              </PopoverHeader>
+              <div
+                data-adaptive-scroll="slots"
+                className="min-h-0 overflow-auto p-3"
+              >
+                {panel}
+              </div>
+              <DateTimePickerFooter>{actions}</DateTimePickerFooter>
             </PopoverContent>
           </Popover>
         )}

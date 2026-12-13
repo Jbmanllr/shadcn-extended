@@ -1,6 +1,7 @@
 import type { Browser, FrameLocator, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
+import { exerciseOverflow } from "./studio-overflow"
 import { checkReadingNavbar } from "./studio-reading"
 import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
 import { createMonitoredPage, waitForPreviewReady } from "./e2e-helpers"
@@ -20,15 +21,12 @@ async function copyExample(page: Page) {
   return example
 }
 
-async function pick(page: Page, group: string, name: string) {
-  await page.getByText("Compare all Breakpoints").click()
+async function pick(page: Page, control: RegExp, name: string) {
   await page
-    .getByRole("region", { name: /^Compare / })
-    .getByRole("group", { name: group, exact: true })
-    .getByRole("combobox")
+    .getByRole("region", { name: "Inspector" })
+    .getByRole("combobox", { name: control })
     .click()
   await page.getByRole("option", { name, exact: true }).click()
-  await page.getByText("Compare all Breakpoints").click()
 }
 
 async function checkSelection(scope: FrameLocator | Page, staged: boolean) {
@@ -85,7 +83,7 @@ async function checkRadio(scope: FrameLocator | Page) {
     .press("Escape")
 }
 
-async function openStudio(
+export async function openStudio(
   browser: Browser,
   baseUrl: string,
   search = "",
@@ -142,9 +140,9 @@ export async function checkStudioSelect(browser: Browser, baseUrl: string) {
   try {
     await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
-      .getByRole("option", { name: "Drawer → Popover", exact: true })
+      .getByRole("option", { name: "Quick-edit a project", exact: true })
       .click()
-    await pick(page, "Content controls at base", "Select")
+    await pick(page, /^Content,/, "Select")
     await preview.locator('[data-breakpoint-preset="md"]').click()
     for (const staged of [false, true]) {
       if (staged) {
@@ -247,14 +245,10 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
   try {
     await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
-      .getByRole("option", { name: "Menu List → Menubar", exact: true })
+      .getByRole("option", { name: "Adjust the document view", exact: true })
       .click()
     for (const hidden of [false, true]) {
-      await pick(
-        page,
-        "Container controls at lg",
-        hidden ? "Hidden (null)" : "Dialog",
-      )
+      await pick(page, /^Surface at lg/, hidden ? "Hidden (null)" : "Dialog")
       const example = await copyExample(page)
       await example.addStyleTag({ content: await previewStyles(frame) })
       await checkMenuTarget(example, hidden, (wide) =>
@@ -264,7 +258,9 @@ export async function checkStudioMenubar(browser: Browser, baseUrl: string) {
       await page.bringToFront()
       await checkMenuTarget(frame, hidden, async (wide) => {
         const width = wide ? 1100 : 800
-        await preview.getByRole("spinbutton").fill(String(width))
+        const input = preview.getByRole("spinbutton")
+        await input.click()
+        await input.fill(String(width))
         await expect
           .poll(() =>
             preview.locator('[data-slot="preview-telemetry"]').innerText(),
@@ -315,8 +311,12 @@ async function checkForm(
   })
   const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
   await opener.click()
-  const name = scope.getByLabel("Project name", { exact: true })
-  const role = scope.getByLabel("Owner role", { exact: true })
+  const fields = scope.locator('form [data-slot="field-group"]')
+  const name = fields.getByLabel("Project name", { exact: true })
+  const role = fields.getByLabel("Owner role", { exact: true })
+  await name.waitFor()
+  expect(await fields.getByRole("group").count()).toBe(2)
+  expect(await fields.getByRole("status").innerText()).toContain("Enter")
   expect(await name.inputValue()).toBe("Systheme Studio")
   expect(await role.inputValue()).toBe("Design Systems Lead")
   const save = scope.getByRole("button", { name: /^Save/ })
@@ -591,54 +591,6 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
   }
 }
 
-export async function checkStudioEntry(browser: Browser, baseUrl: string) {
-  for (const width of [1440, 390]) {
-    const { session, page, frame, previewRequests } = await openStudio(
-      browser,
-      baseUrl,
-      "?preset=accordion-tabs",
-      width,
-    )
-    try {
-      const recipes = page.getByRole("combobox", { name: /Starting recipe/ })
-      await recipes.waitFor()
-      expect(await recipes.innerText()).toContain("Accordion → Tabs")
-      const section = frame.getByRole(width === 390 ? "button" : "tab", {
-        name: "Overview",
-      })
-      await section.waitFor()
-      await recipes.click()
-      await page
-        .getByRole("option", { name: "Drawer → Sheet → Dialog", exact: true })
-        .click()
-      const edit = frame.getByRole("button", { name: /Edit (project|profile)/ })
-      await edit.waitFor()
-      const bounds = await edit.boundingBox()
-      expect(bounds!.y + bounds!.height).toBeLessThan(844)
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBe(width)
-      await edit.click()
-      const field = frame.getByLabel("Project name")
-      await field.fill("Discard this")
-      await page.getByRole("button", { name: "Reset", exact: true }).click()
-      await field.waitFor({ state: "hidden" })
-      await edit.click()
-      expect(await field.inputValue()).toBe("Systheme Studio")
-      expect(previewRequests).toHaveLength(1)
-      await page.goto(baseUrl + "/playgrounds/adaptive?preset=constructor")
-      await page
-        .getByRole("alert")
-        .filter({ hasText: /unavailable/ })
-        .waitFor()
-      await edit.waitFor()
-      session.assertZeroErrors("Studio entry")
-    } finally {
-      await session.close()
-    }
-  }
-}
-
 export async function checkStudioCascade(browser: Browser, baseUrl: string) {
   const { session, page, frame, preview } = await openStudio(
     browser,
@@ -648,26 +600,38 @@ export async function checkStudioCascade(browser: Browser, baseUrl: string) {
   try {
     await preview.locator('[data-breakpoint-preset="sm"]').click()
     const inspector = page.getByRole("region", { name: "Inspector" })
-    const target = inspector.getByRole("combobox", { name: /Edit Breakpoint/ })
-    await target.click()
-    await page.getByRole("option", { name: /^md / }).click()
-    await inspector.getByText("Previewing sm").waitFor()
-    await inspector.getByText("Inherited from base").waitFor()
-    await inspector.getByText("Override at md").waitFor()
-    const setContainer = async (name: RegExp) => {
-      await inspector.getByRole("combobox", { name: /Container at md/ }).click()
-      await page.getByRole("option", { name }).click()
-    }
-    await setContainer(/^DropdownMenu/)
+    expect(
+      await inspector.getByRole("combobox", { name: /^Content,/ }).count(),
+    ).toBe(1)
+    expect(
+      await inspector.getByRole("combobox", { name: /^Surface at / }).count(),
+    ).toBe(6)
+    const md = inspector.getByRole("combobox", { name: /^Surface at md/ })
+    await md.click()
+    await page.getByRole("option", { name: "Dialog", exact: true }).waitFor()
+    expect(
+      await page.getByRole("option", { name: /DropdownMenu/ }).count(),
+    ).toBe(0)
+    await page.getByRole("option", { name: "Dialog", exact: true }).click()
+    await inspector
+      .getByRole("combobox", { name: /^Content, Accordion → Tabs/ })
+      .waitFor()
+    await inspector
+      .getByRole("combobox", { name: /^Surface at md: Dialog/ })
+      .waitFor()
+    await pick(page, /^Content,/, "Navbar")
     await inspector
       .getByRole("alert")
-      .filter({ hasText: /cannot display Tabs/ })
+      .filter({ hasText: /md → Inline/ })
       .waitFor()
     await inspector.getByRole("button", { name: "Undo" }).click()
     await inspector
-      .getByRole("combobox", { name: /Content at md: Tabs/ })
+      .getByRole("combobox", { name: /^Content, Accordion → Tabs/ })
       .waitFor()
-    await setContainer(/^Hidden/)
+    await inspector
+      .getByRole("combobox", { name: /^Surface at md: Dialog/ })
+      .waitFor()
+    await pick(page, /^Surface at md/, "Hidden (null)")
     await frame.getByRole("button", { name: "Overview" }).waitFor()
     await preview.locator('[data-breakpoint-preset="md"]').click()
     await frame.getByText(/Hidden at md/).waitFor()
@@ -684,9 +648,11 @@ export async function checkStudioCascade(browser: Browser, baseUrl: string) {
     await hidden.close()
     await page.bringToFront()
     await inspector
-      .getByRole("button", { name: /Clear Container override/ })
+      .getByRole("button", { name: /Clear surface override at md/ })
       .click()
-    await inspector.getByText("Inherited from base").waitFor()
+    await inspector
+      .getByRole("combobox", { name: /^Surface at md: inherited from base/ })
+      .waitFor()
     await frame.getByRole("tab", { name: "Overview" }).waitFor()
     session.assertZeroErrors("Studio editing")
   } finally {
@@ -704,9 +670,7 @@ export async function checkStudioLayouts(browser: Browser, baseUrl: string) {
     for (const recipe of ["sections", "projects"]) {
       if (recipe === "projects") {
         await page.getByRole("combobox", { name: /Starting recipe/ }).click()
-        await page
-          .getByRole("option", { name: "Cards → Table → Split" })
-          .click()
+        await page.getByRole("option", { name: "Compare projects" }).click()
       }
       const example = await copyExample(page)
       for (const scope of [frame, example]) {
@@ -820,7 +784,13 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
         )
     }
     await resize(375)
-    const role = frame.getByLabel("Owner role")
+    // The iframe resizes before React replaces the wide Dialog with the Drawer.
+    await expect
+      .poll(() => readout.innerText())
+      .toContain("375 px · base · Drawer (bottom)")
+    const role = frame
+      .locator('[data-slot="drawer-content"]')
+      .getByLabel("Owner role")
     await role.focus()
     await role.dispatchEvent("compositionstart")
     await resize(1150)
@@ -828,7 +798,10 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     await preview.getByText(/Finish composing/).waitFor()
     await role.dispatchEvent("compositionend")
     await expect.poll(() => readout.innerText()).toContain("Dialog")
-    await role.press("Escape")
+    await frame
+      .locator('[data-slot="dialog-content"]')
+      .getByLabel("Owner role")
+      .press("Escape")
     const handle = preview.getByRole("separator", {
       name: "Resize preview width",
     })
@@ -852,8 +825,12 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     await expect.poll(() => input.inputValue()).toBe("768")
     await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
-      .getByRole("option", { name: "Drawer → Popover", exact: true })
+      .getByRole("option", { name: "Quick-edit a project", exact: true })
       .click()
+    // Let the new recipe reach the frame before the burst of resizes.
+    await expect
+      .poll(() => readout.innerText())
+      .toContain("768 px · md · Popover")
     for (const width of ["375", "1150", "390", "800"]) await input.fill(width)
     await expect
       .poll(() => readout.innerText())
@@ -874,7 +851,10 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
   )
   try {
     await page.emulateMedia({ reducedMotion: "reduce" })
-    const edit = page.getByRole("button", { name: "Edit base", exact: true })
+    const edit = page.getByRole("button", {
+      name: "Edit composition",
+      exact: true,
+    })
     await edit.waitFor()
     const telemetry = preview.locator('[data-slot="preview-telemetry"]')
     const open = frame.getByRole("button", { name: /Edit (project|profile)/ })
@@ -895,7 +875,7 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
       })
       .toBeLessThan(844)
     await edit.tap()
-    const settings = page.getByRole("dialog", { name: "Editing base" })
+    const settings = page.getByRole("dialog", { name: "Edit composition" })
     await settings.waitFor()
     expect(
       await page.getByRole("region", { name: "Live adaptive preview" }).count(),
@@ -926,19 +906,23 @@ export async function checkStudioPhone(browser: Browser, baseUrl: string) {
     await name.press("Escape")
     await name.waitFor({ state: "hidden" })
     await edit.tap()
-    await settings.getByRole("combobox", { name: /Edit Breakpoint/ }).tap()
-    await page.getByRole("option", { name: /^md / }).tap()
-    const dialog = page.getByRole("dialog", { name: "Editing md" })
-    await dialog.getByRole("combobox", { name: /Container at md/ }).tap()
-    await page.getByRole("option", { name: /^DropdownMenu/ }).tap()
-    await dialog.getByRole("button", { name: "Undo" }).tap()
-    await dialog
-      .getByRole("combobox", { name: /Content at md: inherited/ })
+    expect(
+      await settings.getByRole("combobox", { name: /^Surface at / }).count(),
+    ).toBe(6)
+    await settings.getByRole("combobox", { name: /^Content,/ }).tap()
+    await page.getByRole("option", { name: "Navbar", exact: true }).tap()
+    await settings.getByRole("button", { name: "Undo" }).tap()
+    await settings
+      .getByRole("combobox", { name: /^Content, Profile Form/ })
       .waitFor()
     await page.setViewportSize({ width: 390, height: 320 })
-    await dialog.getByRole("button", { name: "Done" }).tap()
-    await page.getByRole("button", { name: "Edit md" }).waitFor()
-    await page.getByText("Compare all Breakpoints").tap()
+    await settings.getByRole("combobox", { name: /^Surface at 2xl/ }).tap()
+    await page.getByRole("option", { name: "Popover", exact: true }).tap()
+    await settings
+      .getByRole("combobox", { name: /^Surface at 2xl: Popover/ })
+      .waitFor()
+    await settings.getByRole("button", { name: "Done" }).tap()
+    await edit.waitFor()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390)
@@ -1092,7 +1076,7 @@ export async function checkStudioOpening(browser: Browser, baseUrl: string) {
     "?preset=drawer-popover",
   )
   try {
-    await pick(page, "Content controls at base", "Select")
+    await pick(page, /^Content,/, "Select")
     const resize = async (width: number) => {
       const input = preview.getByRole("spinbutton")
       await input.click()
@@ -1191,6 +1175,18 @@ async function exerciseRange(
   await opener.click()
   const slot = (value: string) =>
     scope.locator(`button[data-slot-value="${value}"]`)
+  const footer = scope.locator('[data-slot="drawer-footer"]')
+  await footer.getByRole("button", { name: "Apply" }).waitFor()
+  // The footer is mounted before the Drawer finishes sliding into view.
+  await expect
+    .poll(() =>
+      footer.evaluate(
+        (el) =>
+          el.getBoundingClientRect().bottom -
+          el.ownerDocument.documentElement.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(1)
   await slot("11:00").click()
   const apply = scope.getByRole("button", { name: "Apply" })
   await expect.poll(() => apply.isDisabled()).toBe(true)
@@ -1245,7 +1241,7 @@ type ExercisePair = (
   resize: (width: number) => Promise<void>,
 ) => Promise<void>
 
-async function checkPair(
+export async function checkPair(
   browser: Browser,
   baseUrl: string,
   preset: string,
@@ -1293,7 +1289,7 @@ export function checkStudioRange(
     "time-range-picker",
     exerciseRange,
     hidden
-      ? (page) => pick(page, "Container controls at lg", "Hidden (null)")
+      ? (page) => pick(page, /^Surface at lg/, "Hidden (null)")
       : undefined,
   )
 }
@@ -1302,7 +1298,7 @@ export function checkStudioLocalRange(
   browser: Browser,
   baseUrl: string,
   width: number,
-  mode: "independent" | "hidden" | "mixed",
+  mode: "independent" | "hidden" | "inline",
 ) {
   return checkPair(
     browser,
@@ -1331,7 +1327,7 @@ export function checkStudioLocalRange(
       await dialog.waitFor({ state: "hidden" })
       await trigger.click()
       expect(await slot("11:00").getAttribute("aria-pressed")).toBe("true")
-      if (mode === "mixed") return
+      if (mode === "inline") return
       await slot("13:00").click()
       await resize(width === 390 ? 800 : 390)
       await dialog.waitFor({ state: "hidden" })
@@ -1342,16 +1338,12 @@ export function checkStudioLocalRange(
     },
     async (page) => {
       if (mode === "hidden")
-        return pick(page, "Container controls at md", "Hidden (null)")
-      if (mode === "mixed")
-        return pick(page, "Content controls at md", "Select")
+        return pick(page, /^Surface at md/, "Hidden (null)")
+      if (mode === "inline") return pick(page, /^Surface at md/, "Inline")
       const sync = page.getByRole("switch", { name: /Sync overlay/ })
       await sync.click()
       await expect.poll(() => sync.isChecked()).toBe(false)
       if (width === 800) {
-        // Configure the tier directly. The exercise resizes both previews.
-        await page.getByRole("combobox", { name: /Edit Breakpoint/ }).click()
-        await page.getByRole("option", { name: /^md / }).click()
         await page
           .getByRole("button", { name: /Popover settings at md/ })
           .click()
@@ -1668,6 +1660,19 @@ export function checkStudioSlots(
     const dialog = scope.getByRole("dialog")
     await dialog.waitFor()
     const slots = dialog.locator("button[data-slot-value]")
+    await expect
+      .poll(() =>
+        slots.first().evaluate((el) => el.getBoundingClientRect().height),
+      )
+      .toBeGreaterThanOrEqual(44)
+    if (preset === "date-time-picker") {
+      const month = dialog.locator('[data-slot="calendar"]')
+      expect(
+        await slots.first().evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeGreaterThanOrEqual(
+        await month.evaluate((el) => el.getBoundingClientRect().bottom - 1),
+      )
+    }
     const times = await slots.evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("data-slot-value")),
     )
@@ -1679,6 +1684,9 @@ export function checkStudioSlots(
     await dialog.locator('button[data-slot-value="11:00"]').click()
     await dialog.getByRole("button", { name: "Apply" }).click()
     await dialog.waitFor({ state: "hidden" })
+    if (preset === "date-time-picker") {
+      await scope.getByText(/11:00/).first().waitFor()
+    }
   })
 }
 
@@ -1769,34 +1777,52 @@ export function checkStudioWithdrawal(
   baseUrl: string,
   preset: "breadcrumb-collapse" | "action-bar-drawer",
 ) {
-  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
-    const breadcrumb = preset === "breadcrumb-collapse"
-    const opener = scope
-      .getByRole("button", {
-        name: breadcrumb ? /^Show .*collapsed breadcrumb/i : /actions/i,
-      })
-      .first()
-    const drawer = scope.getByRole("dialog")
-    await resize(390)
-    await opener.click()
-    await drawer.waitFor()
-    await resize(breadcrumb ? 1150 : 800)
-    await drawer.waitFor({ state: "detached" })
-    if (!breadcrumb) {
-      await scope.locator('[data-slot="action-bar-clear"]').click()
-      await expect
-        .poll(() => scope.getByRole("checkbox", { checked: true }).count())
-        .toBe(0)
-    }
-    await resize(390)
-    await opener.waitFor()
-    expect(await drawer.count()).toBe(0)
-    if (!breadcrumb) {
-      expect(await opener.isDisabled()).toBe(true)
-      await scope.getByRole("checkbox").first().click()
-      await expect.poll(() => opener.isEnabled()).toBe(true)
-    }
-  })
+  const breadcrumb = preset === "breadcrumb-collapse"
+  const configure = async (page: Page) => {
+    if (!breadcrumb) return
+    await page.getByRole("button", { name: /^Drawer settings at sm/ }).click()
+    await page.getByRole("switch", { name: "Corner close" }).click()
+    await page.keyboard.press("Escape")
+  }
+  return checkPair(
+    browser,
+    baseUrl,
+    preset,
+    async (scope, resize) => {
+      const opener = scope
+        .getByRole("button", {
+          name: breadcrumb ? /^Show .*collapsed breadcrumb/i : /actions/i,
+        })
+        .first()
+      const drawer = scope.getByRole("dialog")
+      await resize(390)
+      await opener.click()
+      await drawer.waitFor()
+      if (breadcrumb) {
+        const close = drawer.getByRole("button", { name: "Close", exact: true })
+        expect(await close.count()).toBe(0)
+        await resize(660)
+        await close.waitFor()
+      }
+      await resize(breadcrumb ? 1150 : 800)
+      await drawer.waitFor({ state: "detached" })
+      if (!breadcrumb) {
+        await scope.locator('[data-slot="action-bar-clear"]').click()
+        await expect
+          .poll(() => scope.getByRole("checkbox", { checked: true }).count())
+          .toBe(0)
+      }
+      await resize(390)
+      await opener.waitFor()
+      expect(await drawer.count()).toBe(0)
+      if (!breadcrumb) {
+        expect(await opener.isDisabled()).toBe(true)
+        await scope.getByRole("checkbox").first().click()
+        await expect.poll(() => opener.isEnabled()).toBe(true)
+      }
+    },
+    configure,
+  )
 }
 
 export function checkStudioFacets(browser: Browser, baseUrl: string) {
@@ -1811,6 +1837,13 @@ export function checkStudioFacets(browser: Browser, baseUrl: string) {
       await resize(390)
       await trigger.click()
       await drawer.waitFor()
+      const panel = drawer.locator('[data-slot="faceted-filter-inline"]')
+      expect(
+        await panel.evaluate((el) => getComputedStyle(el).borderLeftWidth),
+      ).toBe("0px")
+      expect(
+        await inProgress.evaluate((el) => el.getBoundingClientRect().height),
+      ).toBeGreaterThanOrEqual(44)
       await resize(800)
       await drawer.waitFor({ state: "detached" })
       await inProgress.click()
@@ -1881,21 +1914,26 @@ export async function checkStudioOverflow(
     await width.press("ArrowRight")
     const selected = navigation ? 145 : 209
     await expect.poll(() => width.inputValue()).toBe(String(selected))
-    const select = page
-      .getByRole("region", { name: "Inspector" })
-      .getByRole("combobox", { name: /Overflow Surface/ })
-    await select.click()
-    await page.getByRole("option", { name: "Inherit", exact: false }).click()
+    const surface = (bp: "base" | "sm" | "md") =>
+      page.getByRole("region", { name: "Inspector" }).getByRole("combobox", {
+        name: "Overflow Surface at " + bp,
+        exact: true,
+      })
+    async function chooseSurface(bp: "base" | "sm" | "md", name: string) {
+      await surface(bp).click()
+      const popup = page.getByRole("listbox")
+      await popup.getByRole("option", { name, exact: true }).click()
+      // The closing list still contains the same options as the next control.
+      await popup.waitFor({ state: "hidden" })
+    }
+    await chooseSurface("md", "Inherit · Drawer")
     await expect
       .poll(() => trigger.getAttribute("aria-haspopup"))
       .toBe("dialog")
     await resize(690)
-    await select.click()
-    await page
-      .getByRole("option", { name: "Dropdown Menu", exact: true })
-      .click()
+    await chooseSurface("sm", "Dropdown Menu")
     await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
-    expect(await select.innerText()).toContain("Dropdown Menu")
+    expect(await surface("sm").innerText()).toContain("Dropdown Menu")
     await page.getByRole("button", { name: "View code" }).click()
     const command = await page
       .getByTestId("adaptive-builder-install-cmd")
@@ -1916,10 +1954,7 @@ export async function checkStudioOverflow(
     await page.bringToFront()
     await exerciseOverflow(frame, navigation, selected, resize)
     await resize(390)
-    await select.click()
-    await page
-      .getByRole("option", { name: "Dropdown Menu", exact: true })
-      .click()
+    await chooseSurface("base", "Dropdown Menu")
     await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
     const standalone = await copyExample(page)
     await standalone.addStyleTag({ content: await previewStyles(frame) })
@@ -1934,65 +1969,4 @@ export async function checkStudioOverflow(
   } finally {
     await session.close()
   }
-}
-
-async function exerciseOverflow(
-  scope: FrameLocator | Page,
-  navigation: boolean,
-  selected: number,
-  resize: (width: number) => Promise<void>,
-) {
-  const trigger = scope.getByRole("button", {
-    name: navigation ? "More links" : "Show project ancestors",
-  })
-  const row = scope.getByRole("navigation", {
-    name: navigation ? "Site" : "Project path",
-  })
-  const destination = navigation ? "SDK" : "Atlas"
-  const item = (name: string) =>
-    scope.getByRole("menuitem", { name, exact: true })
-  const focused = async (target: Locator) => {
-    await target.waitFor()
-    await expect.poll(() => target.evaluate(isFocused)).toBe(true)
-  }
-  await resize(690)
-  await trigger.waitFor()
-  await expect.poll(() => row.evaluate((el) => el.clientWidth)).toBe(selected)
-  await trigger.press("Enter")
-  if (navigation) {
-    await focused(item("Products"))
-    await item("Products").press("ArrowRight")
-    await focused(item("Overview"))
-    await item("Overview").press("ArrowDown")
-    expect(await item("SDK").getAttribute("aria-current")).toBe("page")
-  } else {
-    await focused(item("Projects"))
-    await item("Projects").press("ArrowDown")
-    expect(await row.locator('[aria-current="page"]').textContent()).toBe(
-      "Settings",
-    )
-  }
-  await focused(item(destination))
-  await resize(390)
-  const drawer = scope.getByRole("dialog", {
-    name: navigation ? "More destinations" : "Project folders",
-  })
-  const link = drawer.getByRole("link", { name: destination })
-  await focused(link)
-  expect(await link.getAttribute("href")).toBe("#" + destination.toLowerCase())
-  expect(await drawer.getByRole("link").allTextContents()).toEqual(
-    navigation
-      ? ["Overview", "SDK", "API", "Docs", "Pricing"]
-      : ["Projects", "Atlas", "API"],
-  )
-  await resize(690)
-  await focused(item(destination))
-  if (navigation) await item("SDK").press("ArrowLeft")
-  await item(navigation ? "Products" : "Atlas").press("Escape")
-  await focused(trigger)
-  await trigger.press("Enter")
-  const first = item(navigation ? "Products" : "Projects")
-  await focused(first)
-  await first.press("Escape")
-  await focused(trigger)
 }

@@ -2,6 +2,19 @@ import type { StudioPresetId } from "../../lib/studio-presets"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
+export interface CommandActionItem {
+  readonly value: string
+  readonly label: string
+  readonly hint: string
+}
+
+export const COMMAND_ITEMS: readonly CommandActionItem[] = [
+  { value: "edit-profile", label: "Edit workspace profile", hint: "Overlay" },
+  { value: "invite-member", label: "Invite team member", hint: "Team" },
+  { value: "switch-theme", label: "Toggle color theme", hint: "UI" },
+  { value: "export-tokens", label: "Export design tokens", hint: "Build" },
+] as const
+
 export const INITIAL_PROJECT = {
   projectName: "Systheme Studio",
   projectRole: "Design Systems Lead",
@@ -75,14 +88,6 @@ export const BUILDER_BREAKPOINTS = [
 
 export type BuilderOverrideBreakpoint = Exclude<Breakpoint, "base">
 
-export const BUILDER_OVERRIDE_BREAKPOINTS = [
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-] as const satisfies readonly BuilderOverrideBreakpoint[]
-
 export const BREAKPOINT_MIN_WIDTH_PX: Readonly<Record<Breakpoint, number>> =
   Object.freeze({ base: 0, sm: 640, md: 768, lg: 1024, xl: 1280, "2xl": 1536 })
 
@@ -151,10 +156,6 @@ export type BuilderMenuSubMode = "drilldown" | "nested-drawer"
 export type BuilderNavMode = "accordion" | "drilldown" | "nested-drawer"
 export type BuilderActionBarPosition = "bottom" | "top"
 export type BuilderActionBarAnchor = "center" | "start" | "end"
-export type BuilderPresetCategory =
-  "overlays" | "menus-nav" | "pickers" | "layout"
-export type BuilderContainerCompatibility =
-  "recommended" | "compatible" | "switches-content"
 
 export interface BuilderContainerAssignment {
   readonly id: BuilderContainerId
@@ -169,8 +170,33 @@ export interface BuilderContainerAssignment {
   readonly staged?: boolean | undefined
 }
 
-export interface BuilderContentAssignment {
-  readonly id: BuilderContentId
+export function isPanel({ id }: BuilderContainerAssignment) {
+  return id === "drawer" || id === "drawer-keyboard-shell" || id === "sheet"
+}
+
+// A layout is a single choice. Its presentations are part of the recipe.
+export const STUDIO_LAYOUTS = {
+  "accordion-tabs": { base: "accordion", md: "tabs" },
+  "cards-table-split": {
+    base: "card-list",
+    md: "data-table",
+    xl: "split-workbench",
+  },
+  "navbar-scroll-progress": { base: "navbar", lg: "scroll-progress" },
+} as const satisfies Partial<
+  Record<
+    StudioPresetId,
+    { base: BuilderContentId } & Partial<Record<Breakpoint, BuilderContentId>>
+  >
+>
+
+export type StudioLayoutId = keyof typeof STUDIO_LAYOUTS
+export type StudioContentId = BuilderContentId | StudioLayoutId
+
+export interface BuilderContentAssignment<
+  T extends StudioContentId = BuilderContentId,
+> {
+  readonly id: T
   readonly orientation?: BuilderTabsOrientation | undefined
   readonly menuSubMode?: BuilderMenuSubMode | undefined
   readonly navMode?: BuilderNavMode | undefined
@@ -178,20 +204,11 @@ export interface BuilderContentAssignment {
   readonly breadcrumbMaxItems?: number | undefined
 }
 
-export interface BuilderBaseTierSlot {
-  readonly container: BuilderContainerAssignment
-  readonly content: BuilderContentAssignment
-}
-
-export interface BuilderOverrideTierSlot {
-  readonly container?: BuilderContainerAssignment | null | undefined
-  readonly content?: BuilderContentAssignment | null | undefined
-}
-
 export interface AdaptiveBuilderConfig {
   readonly overflowWidth?: number
-  readonly tiers: { readonly base: BuilderBaseTierSlot } & Readonly<
-    Record<BuilderOverrideBreakpoint, BuilderOverrideTierSlot>
+  readonly content: BuilderContentAssignment<StudioContentId>
+  readonly surfaces: { readonly base: BuilderContainerAssignment } & Partial<
+    Readonly<Record<BuilderOverrideBreakpoint, BuilderContainerAssignment>>
   >
   readonly includeOverlaySync: boolean
   /** Incremented ONLY on preset selection / Reset so live stage remounts cleanly. */
@@ -242,7 +259,7 @@ export interface BuilderContentMeta {
 export interface AdaptiveBuilderPreset {
   readonly id: StudioPresetId
   readonly label: string
-  readonly category: BuilderPresetCategory
+  readonly surface: string
   readonly summary: string
   readonly config: AdaptiveBuilderConfig
 }
@@ -265,9 +282,7 @@ export interface EffectiveBuilderPair {
 export interface ResolvedBuilderTier {
   readonly breakpoint: Breakpoint
   readonly container: ResolvedBuilderAxis<BuilderContainerAssignment>
-  readonly content: ResolvedBuilderAxis<BuilderContentAssignment>
-  readonly hasExplicitChange: boolean
-  /** True iff `<Adaptive>` must emit this tier (`base` or effective pair/settings changed vs previous tier). */
+  /** The surface, content or one of its settings changes here. */
   readonly isTransition: boolean
   /** `null` when `container.value.id === "none"`. */
   readonly effectivePair: EffectiveBuilderPair | null
@@ -281,7 +296,6 @@ export interface BuilderReconcileResult {
 export interface GroupedBuilderContainers {
   readonly recommended: readonly BuilderContainerMeta[]
   readonly compatible: readonly BuilderContainerMeta[]
-  readonly switchesContent: readonly BuilderContainerMeta[]
 }
 
 export const BUILDER_CONTENT_CATEGORY_LABELS: Readonly<
@@ -308,16 +322,6 @@ export const BUILDER_CONTENT_CATEGORIES: readonly {
     ] as const satisfies readonly BuilderContentCategory[]
   ).map((id) => ({ id, label: BUILDER_CONTENT_CATEGORY_LABELS[id] })),
 )
-
-export const ADAPTIVE_BUILDER_PRESET_CATEGORIES: readonly {
-  readonly id: BuilderPresetCategory
-  readonly label: string
-}[] = Object.freeze([
-  { id: "overlays", label: "Edit and confirm" },
-  { id: "menus-nav", label: "Run actions and navigate" },
-  { id: "pickers", label: "Choose a value" },
-  { id: "layout", label: "Compare layouts" },
-])
 
 type ContainerOptionalKey =
   | "shortLabel"
@@ -821,13 +825,3 @@ const CONTENT_REGISTRY = buildContentCatalog({
 
 export const BUILDER_CONTENT_BY_ID = CONTENT_REGISTRY.byId
 export const BUILDER_CONTENT_CATALOG = CONTENT_REGISTRY.catalog
-
-export const BUILDER_EMPTY_OVERRIDE_TIERS: Readonly<
-  Record<BuilderOverrideBreakpoint, BuilderOverrideTierSlot>
-> = Object.freeze({
-  sm: Object.freeze({}),
-  md: Object.freeze({}),
-  lg: Object.freeze({}),
-  xl: Object.freeze({}),
-  "2xl": Object.freeze({}),
-})

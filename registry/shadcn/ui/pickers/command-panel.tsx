@@ -231,7 +231,7 @@ export function CommandPanelInput({
         wrapperClassName,
       )}
     >
-      <InputGroup>
+      <InputGroup className="min-h-(--command-target)">
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Autocomplete.Input
           data-adaptive-inline=""
@@ -267,7 +267,10 @@ export function CommandPanelInput({
               return
             }
           }}
-          className={cn("any-pointer-coarse:text-base", className)}
+          className={cn(
+            "min-h-(--command-target) any-pointer-coarse:text-base",
+            className,
+          )}
         />
       </InputGroup>
     </div>
@@ -708,7 +711,7 @@ function CommandPanelItemInner<ItemValue = string>({
         }
       }}
       className={cn(
-        "group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/command-item relative flex min-h-(--command-target) cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         !filter.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_44px]",
         className,

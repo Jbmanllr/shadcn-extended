@@ -4,7 +4,14 @@ import { useId } from "react"
 import { RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field"
 import {
   Popover,
   PopoverContent,
@@ -25,14 +32,12 @@ import {
   containerSupportsFooterClose,
   isContainerCustomized,
   isContentCustomized,
-  isNativeMenuContainer,
   pairSupportsStaged,
   summarizeContainerSettings,
   summarizeContentSettings,
   type BuilderActionBarAnchor,
   type BuilderActionBarPosition,
   type BuilderContainerAssignment,
-  type BuilderContainerId,
   type BuilderContentAssignment,
   type BuilderContentId,
   type BuilderMenuSubMode,
@@ -96,10 +101,11 @@ const NAV_MODE_OPTIONS: readonly ToggleOption<BuilderNavMode>[] = [
   { value: "nested-drawer", label: "Nested Drawer" },
 ]
 
-type BreadcrumbMaxOptionValue = "2" | "3" | "4" | "all"
+type BreadcrumbMaxOptionValue = "auto" | "2" | "3" | "4" | "all"
 
 const BREADCRUMB_MAX_OPTIONS: readonly ToggleOption<BreadcrumbMaxOptionValue>[] =
   [
+    { value: "auto", label: "Auto" },
     { value: "2", label: "2" },
     { value: "3", label: "3" },
     { value: "4", label: "4" },
@@ -107,16 +113,21 @@ const BREADCRUMB_MAX_OPTIONS: readonly ToggleOption<BreadcrumbMaxOptionValue>[] 
   ]
 
 function toBreadcrumbMaxOptionValue(
-  maxItems: number,
+  maxItems: number | undefined,
 ): BreadcrumbMaxOptionValue {
+  if (maxItems === undefined) return "auto"
   if (maxItems === 2) return "2"
   if (maxItems === 3) return "3"
   if (maxItems === 4) return "4"
   return "all"
 }
 
-function fromBreadcrumbMaxOptionValue(value: BreadcrumbMaxOptionValue): number {
+function fromBreadcrumbMaxOptionValue(
+  value: BreadcrumbMaxOptionValue,
+): number | undefined {
   switch (value) {
+    case "auto":
+      return undefined
     case "2":
       return 2
     case "3":
@@ -148,8 +159,8 @@ function SegmentedSetting<TValue extends string>({
   onValueChange,
 }: SegmentedSettingProps<TValue>) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-foreground">{label}</span>
+    <Field>
+      <FieldTitle>{label}</FieldTitle>
       <ToggleGroup
         variant="outline"
         size="sm"
@@ -178,7 +189,7 @@ function SegmentedSetting<TValue extends string>({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-    </div>
+    </Field>
   )
 }
 
@@ -198,22 +209,23 @@ function SwitchSettingRow({
   onCheckedChange,
 }: SwitchSettingRowProps) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Label htmlFor={id} className="cursor-pointer">
+    <Field orientation="horizontal">
+      <FieldContent className="min-w-0">
+        <FieldLabel htmlFor={id} className="cursor-pointer">
           {label}
-        </Label>
+        </FieldLabel>
         {description !== undefined ? (
-          <p className="text-xs text-muted-foreground">{description}</p>
+          <FieldDescription id={id + "-help"}>{description}</FieldDescription>
         ) : null}
-      </div>
+      </FieldContent>
       <Switch
         id={id}
+        aria-describedby={description === undefined ? undefined : id + "-help"}
         size="sm"
         checked={checked}
         onCheckedChange={onCheckedChange}
       />
-    </div>
+    </Field>
   )
 }
 
@@ -240,7 +252,7 @@ function SettingsTriggerButton({
           aria-label={ariaLabel}
           title={title}
           data-inherited={isExplicit ? undefined : ""}
-          className="relative shrink-0"
+          className="relative min-h-10 shrink-0 lg:min-h-8"
         />
       }
     >
@@ -256,11 +268,10 @@ function SettingsTriggerButton({
 }
 
 interface SettingsPopoverChromeProps {
-  readonly breakpoint: Breakpoint
+  readonly breakpoint?: Breakpoint
   readonly title: string
-  readonly axisLabel: "Container" | "Content"
   readonly isExplicit: boolean
-  readonly sourceBreakpoint: Breakpoint
+  readonly sourceBreakpoint?: Breakpoint
   readonly showResetDefaults: boolean
   readonly onResetDefaults: () => void
   readonly onResetToInherit?: (() => void) | undefined
@@ -269,7 +280,6 @@ interface SettingsPopoverChromeProps {
 function SettingsPopoverHeader({
   breakpoint,
   title,
-  axisLabel,
   isExplicit,
   sourceBreakpoint,
   showResetDefaults,
@@ -281,13 +291,17 @@ function SettingsPopoverHeader({
         <PopoverHeader className="min-w-0">
           <PopoverTitle>
             <span className="block truncate text-xs font-semibold">
-              <span className="font-mono text-muted-foreground">
-                {breakpoint}
-              </span>{" "}
-              · {title}
+              {breakpoint && (
+                <span className="font-mono text-muted-foreground">
+                  {breakpoint} ·{" "}
+                </span>
+              )}
+              {title}
             </span>
           </PopoverTitle>
-          <span className="text-xs text-muted-foreground">{axisLabel}</span>
+          <span className="text-xs text-muted-foreground">
+            {breakpoint ? "Surface" : "Content · all breakpoints"}
+          </span>
         </PopoverHeader>
 
         {showResetDefaults ? (
@@ -416,7 +430,6 @@ export function ContainerSettingsPopover({
         <SettingsPopoverHeader
           breakpoint={breakpoint}
           title={meta.label}
-          axisLabel="Container"
           isExplicit={isExplicit}
           sourceBreakpoint={sourceBreakpoint}
           showResetDefaults={isExplicit && customized}
@@ -425,7 +438,7 @@ export function ContainerSettingsPopover({
 
         <Separator />
 
-        <div className="flex flex-col gap-3">
+        <FieldGroup>
           {meta.supportsEdge ? (
             <SegmentedSetting
               label={
@@ -542,7 +555,7 @@ export function ContainerSettingsPopover({
               Renders native {contentMeta.shortLabel} popup.
             </p>
           ) : null}
-        </div>
+        </FieldGroup>
 
         <SettingsPopoverFooter
           breakpoint={breakpoint}
@@ -555,32 +568,18 @@ export function ContainerSettingsPopover({
 }
 
 export interface ContentSettingsPopoverProps {
-  readonly breakpoint: Breakpoint
   readonly content: BuilderContentAssignment
-  readonly containerId: BuilderContainerId
-  readonly effectiveBreadcrumbMaxItems: number
-  readonly isExplicit: boolean
-  readonly sourceBreakpoint: Breakpoint
-  readonly onPatch: (patch: Partial<BuilderContentAssignment>) => void
+  readonly onPatch: (
+    patch: Partial<Omit<BuilderContentAssignment, "id">>,
+  ) => void
   readonly onResetDefaults: () => void
-  readonly onResetToInherit?: (() => void) | undefined
 }
 
 export function ContentSettingsPopover({
-  breakpoint,
   content,
-  containerId,
-  effectiveBreadcrumbMaxItems,
-  isExplicit,
-  sourceBreakpoint,
   onPatch,
   onResetDefaults,
-  onResetToInherit,
 }: ContentSettingsPopoverProps) {
-  if (containerId === "none") {
-    return null
-  }
-
   const meta = BUILDER_CONTENT_BY_ID[content.id]
   const hasAnyContentControl =
     meta.supportsTabsOrientation ||
@@ -593,46 +592,33 @@ export function ContentSettingsPopover({
     return null
   }
 
-  const customized = isContentCustomized(content, breakpoint, containerId)
+  const customized = isContentCustomized(content)
   const summary = summarizeContentSettings(content)
-  const isNativeMenu =
-    meta.supportsMenuSubMode && isNativeMenuContainer(containerId)
-  const isNativeNav = meta.supportsNavMode && containerId === "navigation-menu"
-
-  const ariaLabel = isExplicit
-    ? `${meta.label} settings at ${breakpoint}${customized ? " (customized)" : ""}${summary ? `: ${summary}` : ""}`
-    : `${meta.label} settings at ${breakpoint}, inherited from ${sourceBreakpoint}${summary ? `: ${summary}` : ""}`
-
-  const title = isExplicit
-    ? `${meta.label} settings${customized ? " (customized)" : ""}${summary ? ` · ${summary}` : ""}`
-    : `${meta.label} settings (inherited from ${sourceBreakpoint})${summary ? ` · ${summary}` : ""}`
+  const title = `${meta.label} settings${customized ? " (customized)" : ""} · ${summary}`
 
   return (
     <Popover>
       <SettingsTriggerButton
-        ariaLabel={ariaLabel}
+        ariaLabel={title}
         title={title}
-        showDot={isExplicit && customized}
-        isExplicit={isExplicit}
+        showDot={customized}
+        isExplicit
       />
       <PopoverContent align="end" side="bottom" sideOffset={6} className="w-72">
         <SettingsPopoverHeader
-          breakpoint={breakpoint}
           title={meta.label}
-          axisLabel="Content"
-          isExplicit={isExplicit}
-          sourceBreakpoint={sourceBreakpoint}
-          showResetDefaults={isExplicit && customized}
+          isExplicit
+          showResetDefaults={customized}
           onResetDefaults={onResetDefaults}
         />
 
         <Separator />
 
-        <div className="flex flex-col gap-3">
+        <FieldGroup>
           {meta.supportsTabsOrientation ? (
             <SegmentedSetting
               label="Tabs orientation"
-              ariaLabel={`Tabs orientation at ${breakpoint}`}
+              ariaLabel="Tabs orientation"
               value={content.orientation ?? "horizontal"}
               options={TABS_ORIENTATION_OPTIONS}
               onValueChange={(orientation) => {
@@ -642,46 +628,34 @@ export function ContentSettingsPopover({
           ) : null}
 
           {meta.supportsMenuSubMode ? (
-            isNativeMenu ? (
-              <p className="text-xs text-muted-foreground">
-                Native desktop menu active.
-              </p>
-            ) : (
-              <SegmentedSetting
-                label="Submenu navigation"
-                ariaLabel={`MenuList submenu navigation at ${breakpoint}`}
-                value={content.menuSubMode ?? "drilldown"}
-                options={MENU_SUB_MODE_OPTIONS}
-                onValueChange={(menuSubMode) => {
-                  onPatch({ menuSubMode })
-                }}
-              />
-            )
+            <SegmentedSetting
+              label="Submenu navigation"
+              ariaLabel="MenuList submenu navigation"
+              value={content.menuSubMode ?? "drilldown"}
+              options={MENU_SUB_MODE_OPTIONS}
+              onValueChange={(menuSubMode) => {
+                onPatch({ menuSubMode })
+              }}
+            />
           ) : null}
 
           {meta.supportsNavMode ? (
-            isNativeNav ? (
-              <p className="text-xs text-muted-foreground">
-                Native NavigationMenu active.
-              </p>
-            ) : (
-              <SegmentedSetting
-                label="Navigation mode"
-                ariaLabel={`NavList navigation mode at ${breakpoint}`}
-                value={content.navMode ?? "drilldown"}
-                options={NAV_MODE_OPTIONS}
-                onValueChange={(navMode) => {
-                  onPatch({ navMode })
-                }}
-              />
-            )
+            <SegmentedSetting
+              label="Navigation mode"
+              ariaLabel="NavList navigation mode"
+              value={content.navMode ?? "drilldown"}
+              options={NAV_MODE_OPTIONS}
+              onValueChange={(navMode) => {
+                onPatch({ navMode })
+              }}
+            />
           ) : null}
 
           {meta.supportsBreadcrumbMaxItems ? (
             <SegmentedSetting
               label="Max visible items"
-              ariaLabel={`Breadcrumb max visible items at ${breakpoint}`}
-              value={toBreadcrumbMaxOptionValue(effectiveBreadcrumbMaxItems)}
+              ariaLabel="Breadcrumb max visible items"
+              value={toBreadcrumbMaxOptionValue(content.breadcrumbMaxItems)}
               options={BREADCRUMB_MAX_OPTIONS}
               onValueChange={(nextValue) => {
                 onPatch({
@@ -694,7 +668,7 @@ export function ContentSettingsPopover({
           {meta.supportsScrollProgressEdge ? (
             <SegmentedSetting
               label="Track edge"
-              ariaLabel={`ScrollProgress track edge at ${breakpoint}`}
+              ariaLabel="ScrollProgress track edge"
               value={content.scrollProgressEdge ?? "top"}
               options={SCROLL_EDGE_OPTIONS}
               onValueChange={(scrollProgressEdge) => {
@@ -702,13 +676,7 @@ export function ContentSettingsPopover({
               }}
             />
           ) : null}
-        </div>
-
-        <SettingsPopoverFooter
-          breakpoint={breakpoint}
-          isExplicit={isExplicit}
-          onResetToInherit={onResetToInherit}
-        />
+        </FieldGroup>
       </PopoverContent>
     </Popover>
   )

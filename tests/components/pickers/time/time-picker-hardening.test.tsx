@@ -1,4 +1,4 @@
-import { memo, Profiler, useState } from "react"
+import { memo, Profiler, StrictMode, useState } from "react"
 import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -497,7 +497,7 @@ describe("TimePicker Hardening (#242)", () => {
 
   it("clears top faded option below column headings and auto-centers columns on programmatic changes without jumping on direct clicks", async () => {
     const view = await render(
-      <main>
+      <StrictMode>
         <TimePicker
           defaultValue="09:00"
           minuteStep={5}
@@ -515,7 +515,7 @@ describe("TimePicker Hardening (#242)", () => {
             <TimePickerNow />
           </TimePickerPanel>
         </TimePicker>
-      </main>,
+      </StrictMode>,
     )
 
     try {
@@ -554,6 +554,8 @@ describe("TimePicker Hardening (#242)", () => {
         const oRect = opt.getBoundingClientRect()
         return oRect.top >= sRect.top && oRect.bottom <= sRect.bottom
       }
+
+      expect(isOptionVisibleInside(hourList, "9")).toBe(true)
 
       // 2. Clicking Preset 22:45 auto-centers hour=22 and minute=45 into view
       const scrollBeforePreset = hourList.scrollTop

@@ -533,7 +533,10 @@ function FacetedFilterInlinePanel({
       data-slot="faceted-filter-inline"
       {...panelAriaProps}
       className={cn(
-        "flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-popover text-sm text-popover-foreground",
+        "flex min-h-0 flex-col overflow-hidden rounded-(--facet-frame,var(--radius-lg)) border-(length:--facet-frame,1px) border-border bg-(color:--facet-background,var(--popover)) text-sm text-popover-foreground",
+        "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--facet-frame:0px]",
+        "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--facet-background:transparent]",
+        "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--facet-target:2.75rem]",
         className,
       )}
     >

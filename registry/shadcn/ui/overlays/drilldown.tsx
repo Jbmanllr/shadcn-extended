@@ -582,7 +582,7 @@ export function DrilldownHeader({ className, ...props }: DrilldownHeaderProps) {
     <div
       data-slot="drilldown-header"
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-border/60 pt-0.5 pb-2",
+        "@container/drilldown flex shrink-0 items-center gap-2 border-b border-border/60 pt-0.5 pb-2",
         className,
       )}
       {...props}
@@ -654,7 +654,7 @@ export function DrilldownTitle({ className, ...props }: DrilldownTitleProps) {
     <div
       data-slot="drilldown-title"
       className={cn(
-        "min-w-0 truncate font-heading text-sm font-medium tracking-tight text-foreground",
+        "min-w-0 truncate @max-[24rem]/drilldown:wrap-anywhere @max-[24rem]/drilldown:whitespace-normal font-heading text-sm font-medium tracking-tight text-foreground",
         className,
       )}
       {...props}
@@ -671,7 +671,10 @@ export function DrilldownDescription({
   return (
     <p
       data-slot="drilldown-description"
-      className={cn("truncate text-xs text-muted-foreground", className)}
+      className={cn(
+        "truncate @max-[24rem]/drilldown:wrap-anywhere @max-[24rem]/drilldown:whitespace-normal text-xs text-muted-foreground",
+        className,
+      )}
       {...props}
     />
   )

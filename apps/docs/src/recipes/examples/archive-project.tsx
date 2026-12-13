@@ -4,17 +4,25 @@ import { useRef, useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
 import {
   AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-  AlertDialogDescription,
 } from "@/components/ui/alert-dialog"
 import {
   AlertDrawer,
+  AlertDrawerAction,
+  AlertDrawerCancel,
   AlertDrawerContent,
+  AlertDrawerDescription,
+  AlertDrawerFooter,
+  AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
-  AlertDrawerDescription,
 } from "@/components/ui/alert-drawer"
 import { Button } from "@/components/ui/button"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
@@ -31,30 +39,20 @@ export function ArchiveProject({ project = "Atlas" }: { project?: string }) {
   const question = "Archive " + project + "?"
   const description =
     "This removes the project from the active list. You can restore it later."
-  const actions = (
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button
-        ref={cancel}
-        data-adaptive-focus="cancel"
-        className="min-h-11"
-        variant="outline"
-        onClick={() => overlay.close()}
-      >
-        Cancel
-      </Button>
-      <Button
-        className="min-h-11"
-        data-adaptive-focus="archive"
-        variant="destructive"
-        onClick={() => {
-          setArchived(true)
-          overlay.close()
-        }}
-      >
-        Archive
-      </Button>
-    </div>
-  )
+  const cancelProps = {
+    ref: cancel,
+    "data-adaptive-focus": "cancel",
+    className: "min-h-11",
+  }
+  const archiveProps = {
+    "data-adaptive-focus": "archive",
+    variant: "destructive",
+    className: "min-h-11",
+    onClick() {
+      setArchived(true)
+      overlay.close()
+    },
+  } as const
   const content = { ...overlay.content, initialFocus: cancel }
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -71,12 +69,18 @@ export function ArchiveProject({ project = "Atlas" }: { project?: string }) {
               data-edge="bottom"
               render={trigger}
             />
-            <AlertDrawerContent {...content}>
-              <div className="flex min-h-0 flex-col gap-4 overflow-auto p-5">
+            <AlertDrawerContent
+              {...content}
+              className="max-h-[calc(100dvh-1rem)]"
+            >
+              <AlertDrawerHeader className="shrink overflow-y-auto pb-4">
                 <AlertDrawerTitle>{question}</AlertDrawerTitle>
                 <AlertDrawerDescription>{description}</AlertDrawerDescription>
-                {actions}
-              </div>
+              </AlertDrawerHeader>
+              <AlertDrawerFooter>
+                <AlertDrawerCancel {...cancelProps}>Cancel</AlertDrawerCancel>
+                <AlertDrawerAction {...archiveProps}>Archive</AlertDrawerAction>
+              </AlertDrawerFooter>
             </AlertDrawerContent>
           </AlertDrawer>
         }
@@ -89,11 +93,16 @@ export function ArchiveProject({ project = "Atlas" }: { project?: string }) {
             />
             <AlertDialogContent
               {...content}
-              className="max-h-[90dvh] overflow-auto"
+              className="max-h-[90dvh] grid-rows-[minmax(0,1fr)_auto]"
             >
-              <AlertDialogTitle>{question}</AlertDialogTitle>
-              <AlertDialogDescription>{description}</AlertDialogDescription>
-              {actions}
+              <AlertDialogHeader className="overflow-y-auto">
+                <AlertDialogTitle>{question}</AlertDialogTitle>
+                <AlertDialogDescription>{description}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel {...cancelProps}>Cancel</AlertDialogCancel>
+                <AlertDialogAction {...archiveProps}>Archive</AlertDialogAction>
+              </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         }

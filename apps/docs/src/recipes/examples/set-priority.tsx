@@ -1,8 +1,13 @@
 "use client"
 
-import { useState, type Ref } from "react"
+import { useId, useState, type Ref } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
@@ -11,6 +16,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 const priorities = ["Low", "Normal", "High"].map((value) => ({
@@ -25,6 +31,7 @@ export function SetPriority({
   label?: string
   ref?: Ref<HTMLButtonElement>
 }) {
+  const id = useId()
   const [priority, setPriority] = useState("Normal")
   const overlay = useAdaptiveOverlay({
     nativeSurface: "select",
@@ -37,44 +44,47 @@ export function SetPriority({
       className="flex flex-wrap items-center gap-3"
       data-surface={overlay.surface}
     >
-      <span className="text-sm font-medium">{label}</span>
-      <Select
-        {...overlay.getNativeRootProps()}
-        name="priority"
-        items={priorities}
-        value={priority}
-        onValueChange={(next) => {
-          if (next) setPriority(next)
-        }}
-      >
-        <SelectTrigger
-          aria-label={label}
-          className="min-h-11 w-40"
-          ref={ref}
-          render={(props, state) => (
-            <button {...props} data-open={state.open || undefined} />
-          )}
+      <Field orientation="horizontal" className="w-fit flex-wrap">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <Select
+          {...overlay.getNativeRootProps()}
+          name="priority"
+          items={priorities}
+          value={priority}
+          onValueChange={(next) => {
+            if (next) setPriority(next)
+          }}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <Adaptive
-          overlay={overlay}
-          base={null}
-          md={
-            <SelectContent {...overlay.content} alignItemWithTrigger={false}>
-              {priorities.map(({ value: option }) => (
-                <SelectItem
-                  key={option}
-                  value={option}
-                  data-adaptive-focus={option}
-                >
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          }
-        />
-      </Select>
+          <SelectTrigger
+            id={id}
+            aria-label={label}
+            className="min-h-11 w-40"
+            ref={ref}
+            render={(props, state) => (
+              <button {...props} data-open={state.open || undefined} />
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <Adaptive
+            overlay={overlay}
+            base={null}
+            md={
+              <SelectContent {...overlay.content} alignItemWithTrigger={false}>
+                {priorities.map(({ value: option }) => (
+                  <SelectItem
+                    key={option}
+                    value={option}
+                    data-adaptive-focus={option}
+                  >
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            }
+          />
+        </Select>
+      </Field>
       <Adaptive
         overlay={overlay}
         base={
@@ -84,7 +94,9 @@ export function SetPriority({
             showSwipeHandle
           >
             <DrawerContent {...overlay.content}>
-              <DrawerTitle className="px-4 pt-3">{label}</DrawerTitle>
+              <DrawerHeader>
+                <DrawerTitle>{label}</DrawerTitle>
+              </DrawerHeader>
               <RadioGroup
                 aria-label={label}
                 className="min-h-0 overflow-auto p-4"
@@ -95,9 +107,9 @@ export function SetPriority({
                 }}
               >
                 {priorities.map(({ value: option }) => (
-                  <label
+                  <FieldLabel
                     key={option}
-                    className="flex min-h-11 items-center gap-3 text-sm"
+                    className="min-h-11 w-full cursor-pointer"
                   >
                     <RadioGroupItem
                       aria-label={option}
@@ -105,7 +117,7 @@ export function SetPriority({
                       data-adaptive-focus={option}
                     />
                     {option}
-                  </label>
+                  </FieldLabel>
                 ))}
               </RadioGroup>
             </DrawerContent>

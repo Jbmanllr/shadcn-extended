@@ -80,6 +80,8 @@ export function Example() {
 
 ### Responsive composition with `<Adaptive>`, `<DrawerKeyboardShell>`, & `useStagedValue`
 
+A Drawer or Sheet gives the embedded search field and results a minimum height of 44 px each. Mount the panel directly inside the body to share the surface frame.
+
 Compose `<CommandPanel>` inside stock `Drawer` (`<DrawerKeyboardShell>`) and `Dialog` via `<Adaptive overlay={overlay}>`, and optionally buffer selection in `useStagedValue()` when users should confirm a choice with **Apply** / **Cancel** (or pair with [`<Drilldown>`](/docs/components/drilldown) for nested sub-pages):
 
 ```tsx

@@ -8,7 +8,6 @@ import {
   checkStudioPhone,
   checkStudioLayouts,
   checkStudioViewport,
-  checkStudioEntry,
   checkStudioFormAction,
   checkStudioAlert,
   checkStudioDrilldown,
@@ -30,6 +29,9 @@ import {
   checkStudioMenuRoundTrip,
   checkStudioMenubar,
 } from "./adaptive-studio"
+import { checkStudioEntry, studioDrawerJourney } from "./studio-recipes"
+import { checkStudioControls } from "./studio-controls"
+import { checkStudioSurfaces } from "./studio-surfaces"
 import { overlayRecipes } from "./recipe-overlays"
 import { actionRecipes } from "./recipe-actions"
 import { choiceRecipes } from "./recipe-choices"
@@ -92,7 +94,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioClipboard(browser, baseUrl)
   })
 
-  it("Adaptive Studio distinguishes Hidden, inheritance and automatic adjustments", async () => {
+  it("Adaptive Studio shares content across six surfaces and supports inheritance, Hidden and Undo", async () => {
     await checkStudioCascade(browser, baseUrl)
   })
 
@@ -127,7 +129,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     [390, "independent"],
     [800, "independent"],
     [390, "hidden"],
-    [390, "mixed"],
+    [390, "inline"],
   ] as const)(
     "Adaptive Studio requires both time bounds at %i px (%s)",
     async (width, mode) => {
@@ -155,6 +157,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await checkStudioWithdrawal(browser, baseUrl, preset)
     },
   )
+
+  it("Adaptive Studio sizes choices and keeps keyboard navigation in narrow panels", async () => {
+    await checkStudioControls(browser, baseUrl)
+  })
+
+  it("Adaptive Studio keeps actions reachable across surfaces", async () => {
+    await checkStudioSurfaces(browser, baseUrl)
+  })
 
   it.each([
     ["command-palette", "prof", /profile/i],
@@ -204,6 +214,8 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
     await checkStudioMenubar(browser, baseUrl)
   })
+
+  studioDrawerJourney(() => browser)
 
   it.each(["drawer-dialog", "drawer-sheet-dialog", "drawer-popover"])(
     "Adaptive Studio preserves Close and Save through %s in preview and copy",
@@ -914,6 +926,15 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         }
 
         if (routePath === "/playgrounds/time-pickers") {
+          // Both examples start on the same ambiguous New York wall time.
+          const adaptiveTime = await page
+            .getByTestId("adaptive-datetime-picker-trigger")
+            .innerText()
+          expect(
+            await page
+              .locator('[data-slot="date-time-picker-value"]')
+              .innerText(),
+          ).toBe(adaptiveTime)
           await page.getByTestId("adaptive-time-picker-trigger").click()
           const drawerPopup = page.locator(
             '[data-testid="adaptive-time-picker-drawer"]',

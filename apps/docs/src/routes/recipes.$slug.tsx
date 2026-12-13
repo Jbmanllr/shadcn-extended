@@ -15,6 +15,7 @@ import type { Route } from "./+types/recipes.$slug"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo/seo"
+import { highlightCodeToHtml } from "../lib/filtered-type-table"
 import {
   recipeSourcePath,
   recipeHref,
@@ -30,7 +31,8 @@ export async function loader({ params }: Route.LoaderArgs) {
     import: "default",
   })
   const source = await files[`../${recipeSourcePath(recipe)}`]()
-  return { recipe, source }
+  const highlightedHtml = await highlightCodeToHtml(source, "tsx")
+  return { recipe, source, highlightedHtml }
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -68,6 +70,9 @@ function CopyAction({
 }) {
   const { copy, copied } = useCopyFeedback()
   const [failed, setFailed] = useState(false)
+  const manualCopy = primary
+    ? "Open Code and copy the recipe."
+    : "Select and copy the text below."
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -79,14 +84,14 @@ function CopyAction({
         {label}
       </Button>
       <span role="status" className="text-sm">
-        {failed ? "Select and copy the text below." : copied ? "Copied" : null}
+        {failed ? manualCopy : copied ? "Copied" : null}
       </span>
     </div>
   )
 }
 
 export default function RecipePage({ loaderData }: Route.ComponentProps) {
-  const { recipe, source } = loaderData
+  const { recipe, source, highlightedHtml } = loaderData
   const [pm] = usePackageManager()
   const studio = studioLink(recipe)
   const setup = recipeSetup(recipe)
@@ -112,7 +117,13 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
         <p className="mt-2 max-w-prose text-muted-foreground">
           {recipe.description}
         </p>
-        <ComponentPreview name={recipe.slug} title={recipe.title} eager />
+        <ComponentPreview
+          name={recipe.slug}
+          title={recipe.title}
+          code={source}
+          highlightedHtml={highlightedHtml}
+          eager
+        />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <article className="flex min-w-0 flex-col gap-4">
             <h2 className="text-xl font-semibold">Try it</h2>
@@ -147,12 +158,6 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
               <code>{`<${recipe.component} />`}</code>.
             </p>
             <p className="max-w-prose">{directComposition}</p>
-            <pre
-              tabIndex={0}
-              className="max-h-[36rem] overflow-auto rounded-lg bg-muted p-4 text-sm leading-6"
-            >
-              <code>{source}</code>
-            </pre>
           </article>
           <aside>
             <h2 className="text-xl font-semibold">Building blocks</h2>

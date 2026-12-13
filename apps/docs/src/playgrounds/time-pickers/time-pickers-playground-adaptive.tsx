@@ -95,7 +95,6 @@ import {
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
 import {
-  getWallDateTimeParts,
   resolveWallDateTime,
   type DstDisambiguation,
   type WallDateParts,
@@ -108,7 +107,10 @@ import {
 import type { CompleteTimeRange, TimeRangeValue } from "@systheme/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
-import { DateTimeDstInspector } from "./time-pickers-playground-datetime"
+import {
+  DateTimeDstInspector,
+  formatDateTimeSummary,
+} from "./time-pickers-playground-datetime"
 
 export type VirtualKeyboardInsetChoice = "0" | "280" | "320"
 
@@ -322,26 +324,6 @@ function formatRangeSummary(
   })
   const suffix = value.to < value.from ? " (+1d)" : ""
   return `${fromText} – ${toText}${suffix}`
-}
-
-function formatDateTimeSummary(
-  value: Date | undefined,
-  timeZone: string,
-  hourCycle: TimeHourCycle,
-  locale: string | undefined,
-): string {
-  if (value === undefined) {
-    return "empty"
-  }
-  const parts = getWallDateTimeParts(value, timeZone)
-  if (parts === undefined) {
-    return Date.prototype.toISOString.call(value)
-  }
-  const timeText = formatDisplayTime(
-    `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`,
-    { granularity: "minute", hourCycle, locale },
-  )
-  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")} ${timeText}`
 }
 
 interface OverlayToolbarProps {

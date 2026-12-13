@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
+  DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
@@ -122,7 +123,9 @@ export function SiteNav({ label = "Menu" }: { label?: string }) {
                 />
               )}
               <DrawerContent {...nav.content}>
-                <DrawerTitle className="px-4 pt-3">Navigation</DrawerTitle>
+                <DrawerHeader>
+                  <DrawerTitle>Navigation</DrawerTitle>
+                </DrawerHeader>
                 <div
                   data-adaptive-scroll="links"
                   className="min-h-0 overflow-auto p-4"
