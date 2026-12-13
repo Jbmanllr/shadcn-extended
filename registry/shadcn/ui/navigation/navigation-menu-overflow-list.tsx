@@ -499,7 +499,8 @@ export function useNavigationMenuOverflow({
           // this section, or after the outgoing submenu lost its pointer.
           if (
             details.reason === "trigger-hover" &&
-            (overlay?.swapPhase === "withdrawing" || (open && path[0] === value))
+            (overlay?.swapPhase === "withdrawing" ||
+              (open && path[0] === value))
           ) {
             details.cancel()
             return
