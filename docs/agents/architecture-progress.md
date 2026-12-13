@@ -65,3 +65,9 @@ The baseline and migrated Chromium journey passed. The reviews identified a weak
 Moved the package manager list, inferred type, default and install syntax out of the stock catalog into a pure family module. Studio, recipe commands, manual host installation, cards and MDX now share command construction. The sample Bash document remains literal content. The registry formatter chooses targets and the React store owns cross-tab listeners and persistence. Bookmarks need in-memory fallback and reattachment reconciliation, so they keep their separate lifecycle.
 
 The graph test initially failed on the formatter's React dependency. Review also caught a proposed reverse import from families into lib. Kept the shared command grammar below both consumers and the default namespace in registry addressing. Removed the client snapshot forwarding function. The expanded graph check follows indirect React and store edges. Compared 804 command and diagnostic outputs for four managers with hosted, namespace and stock targets. All matched. Four tests initially referenced old imports. After migration, 111 docs cases, nine workspace cases, both type checks and focused docs lint passed. Storage tests cover SSR, subscription cleanup and denied access.
+
+### Guarded preference storage
+
+The cumulative quality check flagged an empty catch copied into the extracted store. Reused the existing preference reader and writer instead of adding another adapter. Bookmark writes now use that same writer. Bookmark reads distinguish inaccessible storage from a missing key to preserve in-memory edits. The synchronous boot script runs before the app and cannot call its modules.
+
+Both reviews confirmed the distinction. The new denied-read and failed-write test preserves local notifications. Passed 45 docs cases, docs type checking and the cumulative quality check after staging the replacement. No storage keys, serialized formats or failure defaults changed.

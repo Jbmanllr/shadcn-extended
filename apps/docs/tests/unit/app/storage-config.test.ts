@@ -186,6 +186,26 @@ describe("package manager preference", () => {
     expect(readStoredPackageManager()).toBe("yarn")
   })
 
+  it("falls back on denied reads and notifies the current tab even if a write fails", () => {
+    const storage = {
+      getItem() {
+        throw new Error("blocked read")
+      },
+      setItem() {
+        throw new Error("blocked write")
+      },
+    }
+    const listener = vi.fn()
+    const unsubscribe = subscribePackageManager(listener)
+    try {
+      setPackageManagerPreference("bun", storage)
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(readStoredPackageManager(storage)).toBe("pnpm")
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it("observes only package manager changes and clear events until unsubscribe", () => {
     const { listeners } = installFakeWindow({})
     const listener = vi.fn()

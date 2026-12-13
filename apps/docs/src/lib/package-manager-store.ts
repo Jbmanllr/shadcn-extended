@@ -7,7 +7,9 @@ import {
 import {
   getSafeLocalStorage,
   normalizePackageManager,
+  persistPreference,
   PM_STORAGE_KEY,
+  readPreference,
   type StorageLike,
 } from "./preferences.ts"
 
@@ -23,17 +25,10 @@ function notifyPackageManagerListeners(): void {
 export function readStoredPackageManager(
   storage: StorageLike | null = getSafeLocalStorage(),
 ): PackageManager {
-  if (!storage) {
-    return DEFAULT_PACKAGE_MANAGER
-  }
-  try {
-    return (
-      normalizePackageManager(storage.getItem(PM_STORAGE_KEY)) ??
-      DEFAULT_PACKAGE_MANAGER
-    )
-  } catch {
-    return DEFAULT_PACKAGE_MANAGER
-  }
+  return (
+    normalizePackageManager(readPreference(storage, PM_STORAGE_KEY)) ??
+    DEFAULT_PACKAGE_MANAGER
+  )
 }
 
 function getServerPackageManagerSnapshot(): PackageManager {
@@ -66,13 +61,7 @@ export function setPackageManagerPreference(
   nextPm: PackageManager,
   storage: StorageLike | null = getSafeLocalStorage(),
 ): void {
-  if (storage?.setItem) {
-    try {
-      storage.setItem(PM_STORAGE_KEY, nextPm)
-    } catch {
-      // Ignore storage write errors in restricted environments.
-    }
-  }
+  persistPreference(storage, PM_STORAGE_KEY, nextPm)
   notifyPackageManagerListeners()
 }
 
