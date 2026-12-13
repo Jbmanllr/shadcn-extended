@@ -42,10 +42,13 @@ function observations(
 const requiredMeasurements = new Map<string, string[]>([
   [
     "tests/components/navigation/header-overflow-measurement",
-    ["standalone", "adaptive"].map(
-      (kind) =>
-        `Header overflow measurement keeps ${kind} allocations, focus and sessions independent`,
-    ),
+    [
+      "Header overflow measurement recovers when column gaps change between zero and a percentage",
+      ...["standalone", "adaptive"].map(
+        (kind) =>
+          `Header overflow measurement keeps ${kind} allocations, focus and sessions independent`,
+      ),
+    ],
   ],
   [
     "tests/unit/navigation/breadcrumb-overflow-measurement",
@@ -65,6 +68,7 @@ const requiredMeasurements = new Map<string, string[]>([
   [
     "tests/components/navigation/breadcrumb-overflow-measurement",
     [
+      "Breadcrumb overflow measurement includes live separator padding when the content stays fixed",
       "Breadcrumb overflow measurement > counts both gaps per separator, fits fractional allocations and recovers from a scrollable minimum",
       "Breadcrumb overflow measurement > remeasures only the changed label or live separator and refreshes all text after a font change",
       "Breadcrumb overflow measurement with Adaptive > keeps the recipe's trail, named destinations and focus across a Surface Swap in each direction",
@@ -75,6 +79,21 @@ const requiredMeasurements = new Map<string, string[]>([
   [
     "tests/components/navigation/navigation-menu-overflow-measurement",
     [
+      "NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger",
+      ...[
+        ["Home", false],
+        ["Plans", false],
+        ["Home", true],
+        ["Plans", true],
+        [null, true],
+      ].map(
+        ([link, outside]) =>
+          `NavigationMenu overflow measurement transfers ${link} with outside focus ${outside} without reads`,
+      ),
+      ...[false, true].map(
+        (outside) =>
+          `NavigationMenu overflow measurement transfers a section without reads (outside ${outside})`,
+      ),
       "NavigationMenu overflow measurement > measures the exact leading fit once and keeps the remaining destinations in order",
       "NavigationMenu overflow measurement refreshes visible, hidden and font sizing independently",
       "NavigationMenu overflow measurement measures only the section title and keeps the submenu in source order",

@@ -213,18 +213,18 @@ it("requires both header presentations even when both browsers omit the same cas
   const file =
     "tests/components/navigation/header-overflow-measurement.test.tsx"
   const header = new Map([[file, "Header overflow measurement"]])
-  const presentations = ["standalone", "adaptive"].map((kind) => ({
-    file,
-    name: `Header overflow measurement keeps ${kind} allocations, focus and sessions independent`,
-    state: "passed",
-  }))
+  const measurements = [
+    "Header overflow measurement keeps standalone allocations, focus and sessions independent",
+    "Header overflow measurement keeps adaptive allocations, focus and sessions independent",
+    "Header overflow measurement recovers when column gaps change between zero and a percentage",
+  ].map((name) => ({ file, name, state: "passed" }))
   for (const engine of ["chromium", "webkit"]) {
     const run = { engine, register: "" }
     expect(
-      verifyOverflowCases(header, presentations, presentations, undefined, run),
-    ).toHaveLength(2)
-    for (const missing of presentations) {
-      const remaining = presentations.filter((item) => item !== missing)
+      verifyOverflowCases(header, measurements, measurements, undefined, run),
+    ).toEqual(measurements.map(({ name }) => `${file} > ${name}`).sort())
+    for (const missing of measurements) {
+      const remaining = measurements.filter((item) => item !== missing)
       const wrong = [
         ...remaining,
         { ...missing, name: missing.name + " unrelated" },
@@ -233,7 +233,7 @@ it("requires both header presentations even when both browsers omit the same cas
         verifyOverflowCases(header, wrong, wrong, undefined, run),
       ).toThrow(missing.name)
       expect(() =>
-        verifyOverflowCases(header, presentations, remaining, undefined, run),
+        verifyOverflowCases(header, measurements, remaining, undefined, run),
       ).toThrow(missing.name)
     }
   }
