@@ -205,7 +205,12 @@ export function ComponentPreviewToolbar({
           </div>
         )}
 
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            !studio && "flex-wrap",
+          )}
+        >
           {studio ? (
             <div
               data-slot="preview-telemetry"
@@ -230,21 +235,24 @@ export function ComponentPreviewToolbar({
             </div>
           ) : (
             <>
+              {/* Reserve the longest initial label (base · Drawer (bottom)) and a four-digit width before the iframe connects. */}
               <span
                 data-slot="preview-telemetry"
                 aria-live="polite"
-                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
               >
                 <span
                   aria-hidden="true"
                   className="size-1.5 shrink-0 rounded-full bg-emerald-500"
                 />
-                <span className="truncate">{telemetryText}</span>
+                <span className="w-[22ch] min-w-0 wrap-anywhere">
+                  {telemetryText}
+                </span>
               </span>
 
               <span
                 data-slot="preview-width-badge"
-                className="hidden items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
+                className="hidden box-content w-[6ch] items-center justify-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
               >
                 {widthReadout}
               </span>

@@ -1190,6 +1190,41 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
+  it("keeps the mobile Navbar preview in place when telemetry arrives", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    })
+    try {
+      const { page } = session
+      await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+      const preview = page.locator('[data-demo="navbar-demo"]')
+      const toolbarHeight = () =>
+        preview
+          .locator('[data-slot="component-preview-toolbar"]')
+          .evaluate((toolbar) => toolbar.getBoundingClientRect().height)
+      let connectingHeight: number | undefined
+      await page.route(
+        "**/preview/navbar-demo*",
+        async (route) => {
+          connectingHeight = await toolbarHeight()
+          await route.continue()
+        },
+        { times: 1 },
+      )
+
+      await page.locator('a[href="/docs/components/navbar"]').first().tap()
+      await preview
+        .locator('[data-slot="preview-telemetry"]')
+        .filter({ hasText: "Drawer" })
+        .waitFor()
+      expect(await toolbarHeight()).toBe(connectingHeight)
+      session.assertZeroErrors("Navbar preview")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("Journey 7 (/families index): all 9 family overview cards, lazy chunk isolation, desktop/mobile zero overflow, and light/dark axe audit", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
@@ -1235,6 +1270,46 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
 
       session.assertZeroErrors("Families index (/families)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("keeps mobile site search steady when filtering immediately after opening", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    })
+    try {
+      const { page } = session
+      await page.emulateMedia({ colorScheme: "dark" })
+      await page.goto(baseUrl + "/families/overlays#dialog", {
+        waitUntil: "networkidle",
+      })
+      await page
+        .locator("[data-slot=site-search-trigger]:visible")
+        .first()
+        .tap()
+      const drawer = page.locator("[data-site-search-dialog]")
+      const height = () =>
+        drawer.evaluate((panel) => panel.getBoundingClientRect().height)
+      const initialHeight = await height()
+      await drawer.getByRole("combobox").fill("Navbar")
+      const result = drawer.getByRole("option", { name: /^Navbar/ }).first()
+      await result.waitFor()
+      expect(await height()).toBe(initialHeight)
+
+      // In landscape the software keyboard can cover half the viewport.
+      await page.setViewportSize({ width: 568, height: 320 })
+      await page.addStyleTag({
+        content:
+          "[data-site-search-dialog] { --drawer-keyboard-inset: 160px !important; }",
+      })
+      const box = await result.boundingBox()
+      expect(box && box.y + box.height).toBeLessThanOrEqual(160)
+      await result.tap()
+      await page.waitForURL(baseUrl + "/docs/components/navbar")
+      session.assertZeroErrors("Immediate mobile site search")
     } finally {
       await session.close()
     }
