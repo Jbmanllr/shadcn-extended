@@ -506,6 +506,7 @@ export function renderPayloadContentBody({
                   {(item: CommandActionItem) => (
                     <CommandPanelItem
                       key={item.value}
+                      className="[content-visibility:visible]"
                       value={item}
                       onClick={() => ctx.patch({ lastCommand: item.label })}
                     >

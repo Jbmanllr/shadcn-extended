@@ -13,7 +13,7 @@ export function commandPalette(sync: boolean) {
       <CommandPanelInput data-adaptive-focus="command-search" placeholder="Jump to..." />
       <CommandPanelList>
         <CommandPanelEmpty>No matches.</CommandPanelEmpty>
-        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>
+        <CommandPanelCollection>{(item) => <CommandPanelItem key={item.value} className="[content-visibility:visible]" value={item}>{item.label}</CommandPanelItem>}</CommandPanelCollection>
       </CommandPanelList>
     </CommandPanel>
   )`
