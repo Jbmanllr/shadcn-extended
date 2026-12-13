@@ -1919,19 +1919,21 @@ export async function checkStudioOverflow(
         name: "Overflow Surface at " + bp,
         exact: true,
       })
-    await surface("md").click()
-    await page.getByRole("option", { name: "Inherit", exact: false }).click()
+    async function chooseSurface(bp: "base" | "sm" | "md", name: string) {
+      await surface(bp).click()
+      const popup = page.getByRole("listbox")
+      await popup.getByRole("option", { name, exact: true }).click()
+      // The closing list still contains the same options as the next control.
+      await popup.waitFor({ state: "hidden" })
+    }
+    await chooseSurface("md", "Inherit · Drawer")
     await expect
       .poll(() => trigger.getAttribute("aria-haspopup"))
       .toBe("dialog")
     await resize(690)
-    const select = surface("sm")
-    await select.click()
-    await page
-      .getByRole("option", { name: "Dropdown Menu", exact: true })
-      .click()
+    await chooseSurface("sm", "Dropdown Menu")
     await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
-    expect(await select.innerText()).toContain("Dropdown Menu")
+    expect(await surface("sm").innerText()).toContain("Dropdown Menu")
     await page.getByRole("button", { name: "View code" }).click()
     const command = await page
       .getByTestId("adaptive-builder-install-cmd")
@@ -1952,10 +1954,7 @@ export async function checkStudioOverflow(
     await page.bringToFront()
     await exerciseOverflow(frame, navigation, selected, resize)
     await resize(390)
-    await surface("base").click()
-    await page
-      .getByRole("option", { name: "Dropdown Menu", exact: true })
-      .click()
+    await chooseSurface("base", "Dropdown Menu")
     await expect.poll(() => trigger.getAttribute("aria-haspopup")).toBe("menu")
     const standalone = await copyExample(page)
     await standalone.addStyleTag({ content: await previewStyles(frame) })
