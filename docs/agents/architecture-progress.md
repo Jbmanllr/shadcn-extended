@@ -8,16 +8,13 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                                                           | Decision and evidence needed                                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 1        | Studio model re-exports its consumer, pulling the generator and raw examples into the model graph | Import the generator only at its two callers. Check actual dependencies and generated recipes.                                 |
-| 1        | Docs import guard enumerates directories, missing recipes and root files                          | Discover authored sources. Exercise new directories and generated exclusions through registry validation.                      |
-| 1        | Root and docs repeat TypeScript resolution paths and compiler settings                            | Inherit the root settings if all stock, registry and generated imports still resolve.                                          |
-| 1        | Build, site config and preparation each validate dependency prefixes                              | Use one grammar, preserve hosted defaults and build paths. Check custom namespaces, diagnostics, staging and published output. |
-| 1        | Two CSS clearance rules walk the same syntax independently                                        | Share lexical traversal. Preserve axis-specific padding, reasons, source locations and diagnostics.                            |
-| 2        | Text and picker typeahead repeat buffer, expiry and index state                                   | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods.                    |
-| 2        | Registry validators repeat import and string handling                                             | Share only semantically identical checks. Check type-only imports and lexical scope.                                           |
-| 2        | Docs and build scripts repeat conventions                                                         | Check real callers before removing path discovery, command formatting or storage logic.                                        |
+| Priority | Finding                                                              | Decision and evidence needed                                                                                                   |
+| -------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1        | Build, site config and preparation each validate dependency prefixes | Use one grammar, preserve hosted defaults and build paths. Check custom namespaces, diagnostics, staging and published output. |
+| 1        | Two CSS clearance rules walk the same syntax independently           | Share lexical traversal. Preserve axis-specific padding, reasons, source locations and diagnostics.                            |
+| 2        | Text and picker typeahead repeat buffer, expiry and index state      | Keep matching policies distinct. Exercise timeouts, resets, repeated characters, numeric input and periods.                    |
+| 2        | Registry validators repeat import and string handling                | Share only semantically identical checks. Check type-only imports and lexical scope.                                           |
+| 2        | Docs and build scripts repeat conventions                            | Check real callers before removing path discovery, command formatting or storage logic.                                        |
 
 ## Deliberate differences and open decisions
 
@@ -35,3 +32,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 Standards and spec reviews identified nested aliases, relative imports, generated demos and recipe globs. Negative fixtures reproduced those gaps. The guard now catches all ten invalid imports and ignores unrelated local names. A cycle through a configured alias, lazy recipe and generated module fails the command. Git-visible source outside root dot directories is scanned. Generated inputs are included when present.
 
 Passed the two registry invariant suites, 23 Studio tests, 19 docs parity and link tests, root and docs type checks. The expanded workspace suite passed all nine cases. No browser interaction, public component export or installed file changed.
+
+### Compiler resolution and lint policy
+
+Docs now inherit the root TypeScript configuration and keep their own router types, roots and includes. Removed the private docs `~/*` alias after checking authored and generated callers. Consumer alias fixtures own their independent configuration. A separate generated config would have added a synchronization step. The two ESLint configs keep their own file scopes, exceptions and plugins. The shared policy owns the Button selectors, semantic style rules, unused variable rules and cleanup restriction.
+
+Compared the effective ESLint rules, plugins, settings and globals for 599 files and resolved all 160 stock and registry modules in each TypeScript project. The before and after results matched byte for byte. The 21 root invariant and four docs stock tests passed, including Vite client and SSR resolution. The docs type check passed.
