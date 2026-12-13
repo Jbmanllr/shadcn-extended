@@ -1,4 +1,4 @@
-import { StrictMode, useState, type ReactNode } from "react"
+import { StrictMode, createContext, use, useState, type ReactNode } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
@@ -972,3 +972,71 @@ it("keeps a content ref attached across parent renders and cleans it up on repla
   await screen.unmount()
   expect(replacement.current).toBeNull()
 })
+
+const EditorFieldContext = createContext<ReactNode>(null)
+
+function EditorField() {
+  return use(EditorFieldContext)
+}
+
+it.each(["veto", "ignore"])(
+  "keeps parent-owned text live through a refused branch removal (%s)",
+  async (decision) => {
+    const requested = vi.fn()
+    function Host({ available }: { available: boolean }) {
+      const [text, setText] = useState("")
+      const o = useAdaptiveOverlay({
+        defaultOpen: true,
+        open: decision === "ignore" ? true : undefined,
+        onOpenChange(next, details) {
+          requested(next, details.reason)
+          if (decision === "veto") details.cancel()
+        },
+      })
+      const field = (
+        <input
+          aria-label="Owner"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      )
+      return (
+        <EditorFieldContext value={field}>
+          <output data-testid="parent">{text}</output>
+          <Adaptive
+            overlay={o}
+            base={
+              available ? (
+                <Dialog {...o.root}>
+                  <DialogContent {...o.content}>
+                    <DialogTitle>Editor</DialogTitle>
+                    <DialogDescription>Settings</DialogDescription>
+                    <EditorField />
+                  </DialogContent>
+                </Dialog>
+              ) : null
+            }
+          />
+        </EditorFieldContext>
+      )
+    }
+    await page.viewport(980, 800)
+    const screen = await render(<Host available />)
+    const owner = page.getByRole("textbox", { name: "Owner" })
+    await owner.fill("Ada")
+    const node = owner.element() as HTMLInputElement
+    await screen.rerender(<Host available={false} />)
+    await expect
+      .poll(() => requested.mock.calls)
+      .toEqual([[false, "destination-missing"]])
+    expect(owner.element()).toBe(node)
+    node.setSelectionRange(3, 3)
+    await userEvent.keyboard("xy")
+    expect(node.value).toBe("Adaxy")
+    await expect.element(page.getByTestId("parent")).toHaveTextContent("Adaxy")
+    await screen.rerender(<Host available />)
+    expect(owner.element()).toBe(node)
+    expect(node.value).toBe("Adaxy")
+    expect(requested).toHaveBeenCalledOnce()
+  },
+)

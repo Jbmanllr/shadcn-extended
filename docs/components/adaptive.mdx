@@ -121,7 +121,7 @@ export function EditProfileOverlay() {
 }
 ```
 
-Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`.
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`. A local `onOpenChangeComplete` receives only its own root’s transitions. Pass it to `useAdaptiveOverlay` to follow the whole session.
 
 Key patterns for Case 2 stock overlays:
 
@@ -134,6 +134,64 @@ Key patterns for Case 2 stock overlays:
 - **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
 
 <InstallTabs name="adaptive-overlay-css" />
+
+### Keep a controlled field live after a refused close
+
+When switching Breakpoints, keep supplying the departing JSX until the overlay closes. If you replace its prop with `null`, the retained element still has its last props. An input bound directly to that element's old `value` can lose keystrokes.
+
+If the branch itself must disappear, keep the field in a component with local state or provide the current field through React context above `Adaptive`. In this example the parent owns the text and can refuse a `destination-missing` request while the editor is dirty. The mounted field reads each update through context, even when `base` is `null`.
+
+```tsx
+"use client"
+
+import { createContext, use, useState, type ReactNode } from "react"
+import { Adaptive } from "@/components/ui/adaptive"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+const FieldContext = createContext<ReactNode>(null)
+
+function EditorField() {
+  return use(FieldContext)
+}
+
+export function ProfileEditor({ available }: { available: boolean }) {
+  const [name, setName] = useState("")
+  const overlay = useAdaptiveOverlay({
+    defaultOpen: true,
+    onOpenChange(next, details) {
+      if (!next && details.reason === "destination-missing" && name) {
+        details.cancel()
+      }
+    },
+  })
+  const field = (
+    <input
+      aria-label="Name"
+      value={name}
+      onChange={(event) => setName(event.target.value)}
+    />
+  )
+
+  return (
+    <FieldContext value={field}>
+      <Adaptive
+        overlay={overlay}
+        base={
+          available ? (
+            <Dialog {...overlay.root}>
+              <DialogContent {...overlay.content}>
+                <DialogTitle>Edit profile</DialogTitle>
+                <EditorField />
+              </DialogContent>
+            </Dialog>
+          ) : null
+        }
+      />
+    </FieldContext>
+  )
+}
+```
 
 ### Use the controller’s Surface for an overflow panel
 
