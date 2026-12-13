@@ -1,7 +1,3 @@
-import { execFile } from "node:child_process"
-import path from "node:path"
-import { pathToFileURL } from "node:url"
-import { promisify } from "node:util"
 import vm from "node:vm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -12,34 +8,7 @@ import {
   resolveWallDateTime,
   wallPartsToUtcMs,
 } from "@systheme/time/dst"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
-
-const execFileAsync = promisify(execFile)
-
-async function runIsolatedDstProbe<T>(body: string): Promise<T> {
-  const dstModuleUrl = pathToFileURL(
-    path.join(ROOT_DIR, "packages", "time", "dist", "dst.js"),
-  ).href
-  const script = `
-import {
-  getDstFoldsForDay,
-  getDstGapsForDay,
-  getWallDateTimeParts,
-  resolveWallDateTime,
-} from ${JSON.stringify(dstModuleUrl)};
-
-const result = (() => {
-${body}
-})();
-process.stdout.write(JSON.stringify(result));
-`
-  const { stdout } = await execFileAsync(process.execPath, [
-    "--input-type=module",
-    "-e",
-    script,
-  ])
-  return JSON.parse(stdout) as T
-}
+import { runIsolatedHostTzProbe } from "../shared/host-time-zone"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -142,7 +111,7 @@ describe("@systheme/time/dst hardening", () => {
   })
 
   it("invalidates cached host timezone state on OS offset changes (including pre-2019 historical offsets) and process.env.TZ mutations with zero steady-state allocations", async () => {
-    const result = await runIsolatedDstProbe<{
+    const result = await runIsolatedHostTzProbe<{
       nyHour: number | undefined
       nyGapsCount: number
       tokyoHour: number | undefined

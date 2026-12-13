@@ -197,3 +197,6 @@
 - [ADR-0023](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0023-single-nova-docs.md): Use the same Nova primitives in the docs and tests
 - [ADR-0024](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0024-workspace-dependencies.md): Check source imports separately from registry installation
 - [ADR-0025](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0025-unit-test-mounts.md): Share React mounts in client unit tests
+- [ADR-0026](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0026-module-references.md): Use one classifier for source dependencies
+- [ADR-0027](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0027-installation-planning.md): Derive installation instructions from catalog dependencies
+- [ADR-0028](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0028-time-rules.md): Keep range validation and wall clock formatting in the time package

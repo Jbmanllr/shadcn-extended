@@ -1,4 +1,4 @@
-# ADR-0026 Use one classifier for source dependencies
+# ADR-0026: Use one classifier for source dependencies
 
 Accepted on 2026-12-13. Extends [ADR-0024](0024-workspace-dependencies.md).
 

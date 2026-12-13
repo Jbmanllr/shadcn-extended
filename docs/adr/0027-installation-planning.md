@@ -1,4 +1,4 @@
-# ADR-0027 Derive installation instructions from catalog dependencies
+# ADR-0027: Derive installation instructions from catalog dependencies
 
 Accepted on 2026-12-13. Applies to recipe pages, exported Markdown and Adaptive Composer Studio.
 

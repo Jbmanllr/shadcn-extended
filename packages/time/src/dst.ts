@@ -235,6 +235,22 @@ function warnDevOnce(key: string, message: string): void {
   console.warn(message)
 }
 
+function createWallPartsFormatter(timeZone?: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    calendar: "gregory",
+    numberingSystem: "latn",
+    era: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+}
+
 function getOrCreateTimeZoneFormatter(
   timeZone: string,
 ): Intl.DateTimeFormat | null {
@@ -244,19 +260,7 @@ function getOrCreateTimeZoneFormatter(
   }
 
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      calendar: "gregory",
-      numberingSystem: "latn",
-      era: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    })
+    const formatter = createWallPartsFormatter(timeZone)
     setBoundedMapEntry(
       wallPartsFormatterCache,
       timeZone,
@@ -359,18 +363,7 @@ function getHostWallPartsState(): CachedHostWallPartsState {
     cachedHostWallPartsState.tzEnv !== currentTzEnv ||
     cachedHostWallPartsState.offsetSignature !== currentOffsetSignature
   ) {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      calendar: "gregory",
-      numberingSystem: "latn",
-      era: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    })
+    const formatter = createWallPartsFormatter()
     cachedHostWallPartsState = {
       tzEnv: currentTzEnv,
       offsetSignature: currentOffsetSignature,
@@ -381,19 +374,15 @@ function getHostWallPartsState(): CachedHostWallPartsState {
   return cachedHostWallPartsState
 }
 
-function getHostWallPartsFormatter(): Intl.DateTimeFormat {
-  return getHostWallPartsState().formatter
-}
-
 function getWallPartsFormatterForResolvedZone(
   resolvedTimeZone: string | undefined,
 ): Intl.DateTimeFormat {
   if (resolvedTimeZone === undefined) {
-    return getHostWallPartsFormatter()
+    return getHostWallPartsState().formatter
   }
   return (
     getOrCreateTimeZoneFormatter(resolvedTimeZone) ??
-    getHostWallPartsFormatter()
+    getHostWallPartsState().formatter
   )
 }
 

@@ -41,6 +41,12 @@ Both reviewers identified a prefilter that skipped relative imports in tests. A 
 
 The new recipe seam failed on the old source. The migrated docs selection passed 68 tests and docs TypeScript passed. A before/after comparison found byte-identical commands and setup for 16 recipes, four package managers and both address forms (128 combinations). Independent review identified missing coverage of style dependencies. The extended recipe file passed 11 tests including direct, transitive, absent and redundant targets.
 
+#### 4. Time engines and calendar · closed
+
+[ADR-0028](../adr/0028-time-rules.md) places ordering in the duration validator. Removed parallel completion and restart branches, a second wall formatter constructor and the local calendar cache limit. Both DST test suites use one child runner against the actual package export. Registry sync refreshed the public ADR index for rounds 1–4.
+
+The range baseline passed 34 cases including a new overnight restart, rejection and completion test. All 62,424 generated before/after transitions and disabled callback traces matched. Six focused files passed 97 tests. Package build, root TypeScript, lint and registry checks passed. Independent standards and spec review found no issues. The second comparison covered 198,288 transitions and 125 host and named zone cases. Pending confirmation covers only a shared host probe across separately installed versions.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

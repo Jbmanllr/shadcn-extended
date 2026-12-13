@@ -3,6 +3,7 @@ import { TZDate, type Locale } from "react-day-picker"
 import {
   getWallDateTimeParts,
   isValidDate,
+  MAX_FORMATTER_CACHE_SIZE,
   normalizeTimeZone,
   resolveWallDateTime,
 } from "@systheme/time/dst"
@@ -13,7 +14,7 @@ export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
     dateStyle: "full",
   })
 
-export const MAX_FORMATTER_CACHE_SIZE = 64
+export { MAX_FORMATTER_CACHE_SIZE }
 
 /**
  * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
