@@ -52,6 +52,34 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import {
+  DatePicker,
+  DatePickerApply,
+  DatePickerCalendar,
+  DatePickerCancel,
+  DatePickerClear,
+  DatePickerContent,
+  DatePickerField,
+  DatePickerFooter,
+  DatePickerHeader,
+  DatePickerTitle,
+  DatePickerTrigger,
+  DatePickerValue,
+} from "@/components/ui/shadcn-extended/date-picker"
+import {
+  DateRangePicker,
+  DateRangePickerApply,
+  DateRangePickerCalendar,
+  DateRangePickerCancel,
+  DateRangePickerClear,
+  DateRangePickerContent,
+  DateRangePickerField,
+  DateRangePickerFooter,
+  DateRangePickerHeader,
+  DateRangePickerTitle,
+  DateRangePickerTrigger,
+  DateRangePickerValue,
+} from "@/components/ui/shadcn-extended/date-range-picker"
+import {
   DateTimePicker,
   DateTimePickerApply,
   DateTimePickerCalendar,
@@ -60,8 +88,10 @@ import {
   DateTimePickerFooter,
   DateTimePickerHeader,
   DateTimePickerTitle,
-  DateTimePickerNow,
-  DateTimePickerTimeColumns,
+  DateTimePickerClear,
+  DateTimePickerOccurrence,
+  DateTimePickerTimeField,
+  DateTimePickerTimeSlots,
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
@@ -97,11 +127,12 @@ import {
   TimePicker,
   TimePickerApply,
   TimePickerCancel,
-  TimePickerColumns,
+  TimePickerField,
+  TimePickerSlots,
   TimePickerContent,
   TimePickerFooter,
   TimePickerHeader,
-  TimePickerNow,
+  TimePickerClear,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
@@ -111,9 +142,10 @@ import {
   TimeRangePickerApply,
   TimeRangePickerCancel,
   TimeRangePickerContent,
-  TimeRangePickerDuration,
+  TimeRangePickerClear,
   TimeRangePickerFooter,
   TimeRangePickerHeader,
+  TimeRangePickerField,
   TimeRangePickerSlots,
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
@@ -136,6 +168,8 @@ import {
   BreakpointSwapper,
   FACET_ITEMS,
   formatDateTimeShort,
+  formatPickerDates,
+  formatTimeShort,
   formatTimeRangeShort,
   FRAMEWORK_SELECT_ITEMS,
   getStagedSummaryForContent,
@@ -526,6 +560,10 @@ export function getStagedActions(
   > = {
     calendar: staged.date,
     "calendar-range": staged.dateRange,
+    "date-picker": staged.pickerDate,
+    "date-field": staged.pickerDate,
+    "date-range-picker": staged.pickerDates,
+    "time-field": staged.time,
     "time-picker": staged.time,
     "time-range-picker": staged.timeRange,
     "date-time-picker": staged.dateTime,
@@ -893,6 +931,8 @@ export function renderNativePopoverFastPath(
       )
     }
 
+    case "date-picker":
+    case "date-range-picker":
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
@@ -921,13 +961,86 @@ export function renderNativePopoverFastPath(
         ) : null
       const externalBanner = useExternal ? stagedBanner : null
 
+      if (pair.content.id === "date-picker") {
+        const ctrl = contentCtx.staged.pickerDate
+        return (
+          <PickerReadoutFrame
+            mono
+            label="Committed"
+            value={ctrl.committed?.toString() ?? "None"}
+          >
+            <DatePicker {...temporalProps(ctrl)}>
+              <DatePickerTrigger {...triggerProps} className="w-48">
+                <DatePickerValue placeholder="Pick a date" />
+              </DatePickerTrigger>
+              <DatePickerContent {...contentProps} side={side} align={align}>
+                <DatePickerHeader>
+                  <DatePickerTitle>Choose a date</DatePickerTitle>
+                </DatePickerHeader>
+                {externalBanner}
+                <DatePickerField aria-label="Date" />
+                <DatePickerCalendar />
+                <DatePickerFooter visibility="always">
+                  <DatePickerClear className="me-auto" />
+                  {footerActions(
+                    <>
+                      <DatePickerCancel />
+                      <DatePickerApply />
+                    </>,
+                  )}
+                </DatePickerFooter>
+              </DatePickerContent>
+            </DatePicker>
+          </PickerReadoutFrame>
+        )
+      }
+
+      if (pair.content.id === "date-range-picker") {
+        const ctrl = contentCtx.staged.pickerDates
+        return (
+          <PickerReadoutFrame
+            mono
+            label="Committed"
+            value={formatPickerDates(ctrl.committed)}
+          >
+            <DateRangePicker {...temporalProps(ctrl)}>
+              <DateRangePickerTrigger {...triggerProps} className="w-64">
+                <DateRangePickerValue placeholder="Pick a date range" />
+              </DateRangePickerTrigger>
+              <DateRangePickerContent
+                {...contentProps}
+                side={side}
+                align={align}
+              >
+                <DateRangePickerHeader>
+                  <DateRangePickerTitle>Choose a stay</DateRangePickerTitle>
+                </DateRangePickerHeader>
+                {externalBanner}
+                <DateRangePickerField bound="start" aria-label="Check-in" />
+                <DateRangePickerField bound="end" aria-label="Check-out" />
+                <DateRangePickerCalendar />
+                <DateRangePickerFooter visibility="always">
+                  <DateRangePickerClear className="me-auto" />
+                  {footerActions(
+                    <>
+                      <DateRangePickerCancel />
+                      <DateRangePickerApply />
+                    </>,
+                  )}
+                </DateRangePickerFooter>
+              </DateRangePickerContent>
+            </DateRangePicker>
+          </PickerReadoutFrame>
+        )
+      }
+
       if (pair.content.id === "time-picker") {
         const ctrl = contentCtx.staged.time
         return (
           <PickerReadoutFrame
             mono
             label="Committed"
-            value={ctrl.committed ?? "None"}
+            value={formatTimeShort(ctrl.committed)}
           >
             <TimePicker
               {...temporalProps(ctrl)}
@@ -942,9 +1055,13 @@ export function renderNativePopoverFastPath(
                   <TimePickerTitle>Meeting time</TimePickerTitle>
                 </TimePickerHeader>
                 {externalBanner}
-                <TimePickerColumns />
+                <TimePickerField aria-label="Meeting time" />
+                <TimePickerSlots
+                  aria-label="Available times"
+                  className="grid-cols-3"
+                />
                 <TimePickerFooter visibility="always">
-                  <TimePickerNow className="me-auto" />
+                  <TimePickerClear className="me-auto" />
                   {footerActions(
                     <>
                       <TimePickerCancel />
@@ -983,12 +1100,20 @@ export function renderNativePopoverFastPath(
                   <TimeRangePickerTitle>Focus block</TimeRangePickerTitle>
                 </TimeRangePickerHeader>
                 {externalBanner}
+                <TimeRangePickerField bound="start" aria-label="Start time" />
                 <TimeRangePickerSlots
-                  aria-label="Time range slots"
-                  className="grid-cols-3"
+                  bound="start"
+                  aria-label="Start options"
+                  className="max-h-36 grid-cols-3"
+                />
+                <TimeRangePickerField bound="end" aria-label="End time" />
+                <TimeRangePickerSlots
+                  bound="end"
+                  aria-label="End options"
+                  className="max-h-36 grid-cols-3"
                 />
                 <TimeRangePickerFooter visibility="always">
-                  <TimeRangePickerDuration className="me-auto" />
+                  <TimeRangePickerClear className="me-auto" />
                   {footerActions(
                     <>
                       <TimeRangePickerCancel />
@@ -1024,14 +1149,12 @@ export function renderNativePopoverFastPath(
                 </DateTimePickerTitle>
               </DateTimePickerHeader>
               {externalBanner}
-              <div className="flex flex-col sm:flex-row">
-                <DateTimePickerCalendar className="mx-auto sm:mx-0" />
-                <div className="border-t border-border p-2 sm:border-t-0 sm:border-s">
-                  <DateTimePickerTimeColumns />
-                </div>
-              </div>
+              <DateTimePickerCalendar />
+              <DateTimePickerTimeField aria-label="Meeting time" />
+              <DateTimePickerOccurrence />
+              <DateTimePickerTimeSlots aria-label="Available times" />
               <DateTimePickerFooter visibility="always">
-                <DateTimePickerNow className="me-auto" />
+                <DateTimePickerClear className="me-auto" />
                 {footerActions(
                   <>
                     <DateTimePickerCancel />

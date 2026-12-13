@@ -16,7 +16,7 @@ import {
   validateNoTestId,
   validateRscBoundaryPurity,
   validateStockFirstZeroRestyle,
-  validateTimePackagePurity,
+  validateDateTimePurity,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import { unwrapTypeExpressions } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -640,22 +640,7 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     expect(errors.some((e) => e.includes("bad-stock-importer.ts"))).toBe(true)
   })
 
-  it("keeps relative time imports inside the independently built source tree", () => {
-    const source = [
-      'import { cache } from "../_internal/cache.js"',
-      'export type { Zone } from "../dst.js"',
-      'import type Host = require("../../../../registry/core/lib/runtime/dom-utils")',
-      'export const load = () => import(("../../src-other/adapter.js" as const))',
-    ].join("\n")
-    expect(
-      validateTimePackagePurity(source, "packages/time/src/_internal/probe.ts"),
-    ).toEqual([
-      expect.stringContaining("probe.ts:3"),
-      expect.stringContaining("probe.ts:4"),
-    ])
-  })
-
-  it("forbids 'use client', React, Base UI, and date-fns imports in packages/time/src/**/*.ts", () => {
+  it("forbids 'use client', React, Base UI, and date-fns imports in the date-time resolver", () => {
     const bad = `
       "use client"
       import type { ReactNode } from "react"
@@ -665,14 +650,17 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
       export type X = ReactNode
       export const refs = [createPortal, Dialog, addDays]
     `
-    const errors = validateTimePackagePurity(bad, "packages/time/src/dst.ts")
+    const errors = validateDateTimePurity(
+      bad,
+      "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+    )
     expect(errors).toHaveLength(5)
     expect(errors.every((e) => e.includes("[rsc-boundary-purity]"))).toBe(true)
 
     expect(
-      validateTimePackagePurity(
-        `// "use client" in comment\nimport { lru } from "./_internal/cache.js"\nexport { lru }`,
-        "packages/time/src/dst.ts",
+      validateDateTimePurity(
+        `// "use client" in comment\nimport { toZoned } from "@internationalized/date"\nexport { toZoned }`,
+        "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
       ),
     ).toEqual([])
   })

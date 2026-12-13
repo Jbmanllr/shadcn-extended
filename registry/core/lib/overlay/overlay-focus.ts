@@ -95,9 +95,29 @@ export function restoreOverlayFocus(
   if (!control) return
   const { attribute, key, selection } = control
   const selector = `[${attribute}="${CSS.escape(key)}"]`
-  const target =
+  const findTarget = () =>
     content.querySelector<HTMLElement>(selector) ??
     (trigger?.matches(selector) && isEditableTrigger(trigger) ? trigger : null)
+  const target = findTarget()
+  if (target) {
+    focusControl(target, selection)
+    return
+  }
+  // Collection items can mount in a layout update after the host ref attaches.
+  // Let the host schedule its initial focus, then restore before paint unless
+  // the user has already moved focus or closed the surface.
+  const doc = content.ownerDocument
+  const active = doc.activeElement
+  doc.defaultView?.requestAnimationFrame(() => {
+    if (content.isConnected && doc.activeElement === active)
+      focusControl(findTarget(), selection)
+  })
+}
+
+function focusControl(
+  target: HTMLElement | null,
+  selection: ReturnType<typeof captureSelection>,
+) {
   if (!target || !canReceiveFocus(target)) return
   target.focus({ preventScroll: true })
   target.scrollIntoView({

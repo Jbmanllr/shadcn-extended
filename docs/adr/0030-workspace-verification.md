@@ -30,4 +30,4 @@ The root registry harness still supports cleanup at the end of a callback, inclu
 
 ## Browser fixtures
 
-Four picker suites share [current-month day lookup](../../tests/components/pickers/datetime/calendar-day.ts). A caller with multiple mounted calendars supplies its own panel. Tests that distinguish the same date across grids still use the full accessible name. Both large-list suites use [the same numbered option generator](../../tests/components/pickers/facets/faceted-filter-test-helpers.ts) for flat data. Grouped and typeahead cases have their own labels and structure.
+Four picker suites share current-month day lookup. A caller with multiple mounted calendars supplies its own panel. Tests that distinguish the same date across grids still use the full accessible name. Both large-list suites use [the same numbered option generator](../../tests/components/pickers/facets/faceted-filter-test-helpers.ts) for flat data. Grouped and typeahead cases have their own labels and structure.

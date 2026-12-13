@@ -152,13 +152,12 @@ export function TimePickersPlayground({
 
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Time Pickers &amp; DateTime/DST Playground
+          Date &amp; Time Playground
         </h1>
         <p className="text-sm text-muted-foreground">
-          Interactive harness for Pass 1 and Pass 2 real-iPhone Safari
-          verification and desktop testing across Wall Time, Time Range,
-          DateTime, DST Disambiguation, and VirtualKeyboardProvider Drawer
-          clearance.
+          Edit a date or time by segment, select from a calendar or a list of
+          times, and see what the form submits. Try a clock change or switch
+          between a Drawer and a Popover while editing.
         </p>
       </div>
     </>
@@ -166,8 +165,16 @@ export function TimePickersPlayground({
 
   const bodyContent = (
     <>
+      <TimeWorkbenchSection />
+
+      <Separator />
+
+      <DateTimeWorkbenchSection />
+
+      <Separator />
+
       <section
-        aria-label="Time Pickers Playground — VirtualKeyboardProvider simulator"
+        aria-label="Date & Time Playground — VirtualKeyboardProvider simulator"
         className="flex flex-col gap-3"
       >
         <Card>
@@ -189,7 +196,7 @@ export function TimePickersPlayground({
           <CardContent>
             <div className="flex flex-wrap items-center gap-4">
               <OptionGroup
-                ariaLabel="Time Pickers Playground virtual keyboard simulator"
+                ariaLabel="Date & Time Playground virtual keyboard simulator"
                 value={oskChoice}
                 options={OSK_OPTIONS}
                 wrap
@@ -197,7 +204,7 @@ export function TimePickersPlayground({
               />
               <Input
                 type="text"
-                aria-label="Time Pickers Playground Safari OSK probe input"
+                aria-label="Date & Time Playground Safari OSK probe input"
                 placeholder="Tap to test native Safari OSK (>= 16 px coarse)"
                 className="w-72 max-w-full"
               />
@@ -213,14 +220,6 @@ export function TimePickersPlayground({
         oskInsetPx={oskInsetPx}
         onOskChoiceChange={setOskChoice}
       />
-
-      <Separator />
-
-      <TimeWorkbenchSection />
-
-      <Separator />
-
-      <DateTimeWorkbenchSection />
     </>
   )
 
@@ -238,7 +237,7 @@ export function TimePickersPlayground({
 
         {asMain ? (
           <main
-            aria-label="Time Pickers Playground"
+            aria-label="Date and time playground"
             className="flex flex-col gap-6"
           >
             {bodyContent}

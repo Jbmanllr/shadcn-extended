@@ -2,7 +2,7 @@
   "name": "picker-shell",
   "type": "registry:ui",
   "title": "Picker Shell Foundation",
-  "description": "Internal containerless picker shell owning SelectionCommit, open-change bridging, opt-in aria-live announcements, unmodified host Popover and inline Panel with four inline guards, PickerValue, PickerPresets/PickerPreset, PickerFooter, and opt-in PickerFormField.",
+  "description": "Connects Selection Commit to the shadcn popover or an inline panel, with accessible labels, trigger focus and picker actions.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "button",

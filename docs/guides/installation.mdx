@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install shadcn-extended via hosted registry URLs, @shadcn-extended namespace, Next.js App Router RSC patterns, or @shadcn-extended/time.
+description: Install shadcn-extended via hosted registry URLs, @shadcn-extended namespace, Next.js App Router RSC patterns, and date and time controls.
 ---
 
 `shadcn-extended` requires a `shadcn/ui` project configured with a `base-*` style such as `base-nova` targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
@@ -90,7 +90,7 @@ If your project already installs `drawer-keyboard-shell` (or `alert-drawer`, whi
 
 ## Next.js App Router & React Server Components
 
-Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import the pure `@shadcn-extended/time` subpaths and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.
+Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import `@internationalized/date` and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.
 
 ### 1. Slot Server Components as `children`
 
@@ -139,37 +139,13 @@ Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a t
 
 For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). CSS media queries apply without a client boundary or a branch change after hydration. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Case 2 stock compositions).
 
-## Standalone `@shadcn-extended/time` Package
+## Date and time controls
 
-The three time pickers request `@shadcn-extended/time@^0.2.0` through `shadcn add`. During the preview this package is available from the shadcn-extended repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
+Choose the [control that matches your value](/docs/guides/date-and-time). The CLI installs React Aria Components and `@internationalized/date` with that control. Each picker uses the same input frame and the same value types.
 
-If your team already serves this package, point the `@shadcn-extended` npm scope at your registry. For a local pnpm workspace you can use the matching source release.
+<InstallTabs name="date-picker" />
 
-1. In a checkout of [shadcn-extended](https://github.com/Jbmanllr/shadcn-extended), run `pnpm install --frozen-lockfile` and then `pnpm --filter @shadcn-extended/time pack --pack-destination /path/to/workspace`. The pack step compiles the package.
-2. In your workspace root, unpack the archive into an empty package directory.
-
-```bash
-mkdir -p packages/time
-tar -xzf shadcn-extended-time-0.2.0.tgz -C packages/time --strip-components=1
-```
-
-3. Include the package alongside your app in `pnpm-workspace.yaml`. Merge these settings with any existing entries and replace `app` with your app directory.
-
-```yaml
-packages:
-  - app
-  - packages/time
-linkWorkspacePackages: true
-preferWorkspacePackages: true
-```
-
-4. Run the picker or recipe installation command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @shadcn-extended/time`.
-
-With the package configured, you can also install the **Wall Time**, **Time Range**, **Hour Cycle**, and **DST Disambiguation** helpers directly.
-
-<InstallTabs package="@shadcn-extended/time" />
-
-> **Important:** `@shadcn-extended/time` intentionally provides **no root barrel export**. Always import from an explicit subpath (`@shadcn-extended/time/grid`, `@shadcn-extended/time/range`, `@shadcn-extended/time/format`, or `@shadcn-extended/time/dst`). See the full [5-page `@shadcn-extended/time` reference](/docs/packages/time).
+You can keep the stock shadcn Calendar and Popover alongside it. The extended control installs under `@/components/ui/shadcn-extended/date-picker`.
 
 ## Next Steps
 

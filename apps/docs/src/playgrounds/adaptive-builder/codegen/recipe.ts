@@ -59,14 +59,7 @@ import {
   type ResolvedBuilderTier,
 } from "../adaptive-builder-model"
 
-type StagedStateKey =
-  | "faceted-filter"
-  | "framework"
-  | "calendar"
-  | "calendar-range"
-  | "time-picker"
-  | "time-range-picker"
-  | "date-time-picker"
+import { CONTENT_STATE_KEY, STATE_SPECS, type StagedStateKey } from "./state"
 
 type GenericOverlayId =
   | "drawer"
@@ -105,85 +98,8 @@ type HelperId =
   | "date-range-format"
   | "date-time-format"
 
-interface StateSpec {
-  readonly stateVar: string
-  readonly setVar: string
-  readonly multiVar: string
-  readonly tsType: string
-  readonly init: string
-  readonly extType?: readonly [string, string]
-}
-
-const STATE_SPECS: Readonly<Record<StagedStateKey, StateSpec>> = Object.freeze({
-  "faceted-filter": {
-    stateVar: "selectedFacets",
-    setVar: "setSelectedFacets",
-    multiVar: "stagedFacets",
-    tsType: "string[]",
-    init: '["todo"]',
-  },
-  framework: {
-    stateVar: "framework",
-    setVar: "setFramework",
-    multiVar: "stagedFramework",
-    tsType: "string | null",
-    init: '"React Router"',
-  },
-  calendar: {
-    stateVar: "date",
-    setVar: "setDate",
-    multiVar: "stagedDate",
-    tsType: "Date | undefined",
-    init: '() => new Date("2026-06-15T12:00:00.000Z")',
-  },
-  "calendar-range": {
-    stateVar: "dateRange",
-    setVar: "setDateRange",
-    multiVar: "stagedDateRange",
-    tsType: "DateRange | undefined",
-    init: '() => ({ from: new Date("2026-06-15T12:00:00.000Z"), to: new Date("2026-06-18T12:00:00.000Z") })',
-    extType: ["react-day-picker", "type DateRange"],
-  },
-  "time-picker": {
-    stateVar: "time",
-    setVar: "setTime",
-    multiVar: "stagedTime",
-    tsType: "string | null",
-    init: '"09:30"',
-  },
-  "time-range-picker": {
-    stateVar: "timeRange",
-    setVar: "setTimeRange",
-    multiVar: "stagedTimeRange",
-    tsType: "{ readonly from: string; readonly to: string } | null",
-    init: '{ from: "09:00", to: "10:30" }',
-  },
-  "date-time-picker": {
-    stateVar: "dateTime",
-    setVar: "setDateTime",
-    multiVar: "stagedDateTime",
-    tsType: "Date | undefined",
-    init: '() => new Date("2026-06-15T14:30:00.000Z")',
-  },
-})
-
-const CONTENT_STATE_KEY: Readonly<
-  Partial<Record<BuilderContentId, StagedStateKey>>
-> = Object.freeze({
-  "faceted-filter": "faceted-filter",
-  combobox: "framework",
-  select: "framework",
-  calendar: "calendar",
-  "calendar-range": "calendar-range",
-  "time-picker": "time-picker",
-  "time-range-picker": "time-range-picker",
-  "date-time-picker": "date-time-picker",
-})
-
 const isTemporal = (id: BuilderContentId): id is TemporalContentId =>
-  id === "time-picker" ||
-  id === "time-range-picker" ||
-  id === "date-time-picker"
+  Object.hasOwn(TEMPORAL_SPECS, id)
 
 interface ValueBinding {
   readonly valueExpr: string
@@ -376,6 +292,18 @@ function bulkButtonLines(closeOverlay: boolean, ctx: CodegenContext): string[] {
   ]
 }
 
+function fieldLines(
+  id: "date-field" | "time-field",
+  b: ValueBinding,
+  ctx: CodegenContext,
+) {
+  const name = id === "date-field" ? "DateField" : "TimeField"
+  ui(ctx, id, name)
+  return [
+    `<${name} aria-label="${id === "date-field" ? "Date" : "Time"}" value={${b.valueExpr}} onChange={${b.onChangeExpr}} />`,
+  ]
+}
+
 function temporalPanelLines(
   kind: TemporalContentId,
   b: ValueBinding,
@@ -388,7 +316,7 @@ function temporalPanelLines(
   return [
     `<${P} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${temporalAttributes(kind)}>`,
     `  <${P}Panel${inline ? ' className="w-full"' : ""}>`,
-    ...s.panelBody(inline),
+    ...s.panelBody,
     `  </${P}Panel>`,
     `</${P}>`,
   ]
@@ -479,6 +407,10 @@ function renderInlineContentLines(
         "</div>",
       ]
 
+    case "date-field":
+    case "time-field":
+      return fieldLines(content.id, b, ctx)
+
     case "calendar":
     case "calendar-range":
       addCalendar(ctx)
@@ -486,6 +418,8 @@ function renderInlineContentLines(
         `<Calendar {...calendar} {...calendarProps(false)} mode="${content.id === "calendar-range" ? "range" : "single"}" selected={${b.valueExpr}} onSelect={${b.onChangeExpr}} className="rounded-lg border" />`,
       ]
 
+    case "date-picker":
+    case "date-range-picker":
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker":
@@ -676,14 +610,10 @@ function renderNativePopupLines(
       `  <${P}Trigger${trigS} className="${s.triggerW}"><${P}Value placeholder="${s.placeholder}" /></${P}Trigger>`,
       `  <${P}Content${contS}${placement}>`,
       ...s.popupBody,
-      ...(acts.length > 0
-        ? [
-            `    <${P}Footer visibility="always">`,
-            `      ${s.lead}`,
-            ...indent(acts, "      "),
-            `    </${P}Footer>`,
-          ]
-        : [`    <${P}Footer visibility="always">${s.leadSingle}</${P}Footer>`]),
+      `    <${P}Footer visibility="always">`,
+      `      <${P}Clear className="me-auto" />`,
+      ...indent(acts, "      "),
+      `    </${P}Footer>`,
       `  </${P}Content>`,
       `</${P}>`,
     ]
@@ -796,6 +726,17 @@ function describeOverlay(
         selectListLines(b, closeImm, isPanel(pair.container), ctx),
       )
 
+    case "date-field":
+    case "time-field": {
+      const isDate = content.id === "date-field"
+      return mk(
+        `{${b.triggerReadExpr}?.toString()${isDate ? "" : ".slice(0, 5)"} ?? "Enter a ${isDate ? "date" : "time"}"}`,
+        isDate ? "Enter a date" : "Enter a time",
+        "Use the arrow keys to edit each segment.",
+        fieldLines(content.id, b, ctx),
+      )
+    }
+
     case "calendar":
     case "calendar-range": {
       const isRange = content.id === "calendar-range"
@@ -819,6 +760,8 @@ function describeOverlay(
       )
     }
 
+    case "date-picker":
+    case "date-range-picker":
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
@@ -829,7 +772,7 @@ function describeOverlay(
           ctx,
           "time-range-picker",
           "TimeRangePicker",
-          ". Apply Cancel Duration Footer Panel Slots Value",
+          ". Apply Cancel Field Footer Panel Slots Value",
         )
         return mk(
           '<TimeRangePickerValue placeholder="Pick range" />',
@@ -841,12 +784,13 @@ function describeOverlay(
       if (content.id === "date-time-picker") {
         ctx.helpers.add("date-time-format")
       }
-      const label =
-        content.id === "time-picker"
-          ? `{${r} ?? "Pick time"}`
-          : content.id === "time-range-picker"
-            ? `{${r} ? \`\${${r}.from} – \${${r}.to}\` : "Pick time range"}`
-            : `{${r} ? DATE_TIME_FORMATTER.format(${r}) : "Pick date & time"}`
+      const label = {
+        "date-picker": `{${r}?.toString() ?? "Pick a date"}`,
+        "date-range-picker": `{${r} ? ${r}.start.toString() + " – " + ${r}.end.toString() : "Pick a date range"}`,
+        "time-picker": `{${r}?.toString().slice(0, 5) ?? "Pick time"}`,
+        "time-range-picker": `{${r} ? ${r}.start.toString().slice(0, 5) + " – " + ${r}.end.toString().slice(0, 5) : "Pick time range"}`,
+        "date-time-picker": `{${r} ? DATE_TIME_FORMATTER.format(${r}.toDate()) : "Pick date & time"}`,
+      }[content.id]
       return mk(
         label,
         TEMPORAL_SPECS[content.id].title,
@@ -1478,7 +1422,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
 
   for (const key of ctx.usedStateKeys) {
     const s = STATE_SPECS[key]
-    if (s.extType) ctx.imports.add(s.extType[0], s.extType[1])
+    if (s.extType) ctx.imports.add(s.extType[0], ...s.extType.slice(1))
     ctx.imports.add("react", "useState")
     out.push(
       `  const [${s.stateVar}, ${s.setVar}] = useState<${s.tsType}>(${s.init})`,
@@ -1875,10 +1819,10 @@ export function generateStudioRecipe(
     decls.push(`  const rangeActions = <><TimeRangePickerCancel /><TimeRangePickerApply /></>
   const rangePanel = (
     <TimeRangePickerPanel>
-      <TimeRangePickerSlots aria-label="Time range slots" />
-      <TimeRangePickerFooter visibility="always">
-        <TimeRangePickerDuration />
-      </TimeRangePickerFooter>
+      <TimeRangePickerField bound="start" aria-label="Start time" />
+      <TimeRangePickerSlots bound="start" aria-label="Start options" className="max-h-36 grid-cols-3" />
+      <TimeRangePickerField bound="end" aria-label="End time" />
+      <TimeRangePickerSlots bound="end" aria-label="End options" className="max-h-36 grid-cols-3" />
     </TimeRangePickerPanel>
   )`)
   }

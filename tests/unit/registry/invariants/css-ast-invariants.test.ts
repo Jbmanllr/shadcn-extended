@@ -23,7 +23,6 @@ import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
-  validateTimePackageSubpathIsolation,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -752,51 +751,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         e.includes("[picker-zone-no-inset-override]"),
       ),
     ).toBe(true)
-
-    // Time-range subpath matcher permits time-range-picker* & its demo, and rejects non-range + retired adaptive-*/systheme-* paths
-    const rangeImport = `import { normalizeTimeRange } from "@shadcn-extended/time/range"\nexport const x = normalizeTimeRange\n`
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
-      ),
-    ).toEqual([])
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-      ),
-    ).toEqual([])
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/ui/pickers/time/time-picker.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/ui/pickers/time/adaptive-time-range-picker.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/examples/pickers/time/adaptive-time-range-picker-demo.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/ui/pickers/time/systheme-time-range-picker.tsx",
-      ),
-    ).toHaveLength(1)
-    expect(
-      validateTimePackageSubpathIsolation(
-        rangeImport,
-        "registry/shadcn/examples/pickers/time/systheme-time-range-picker-demo.tsx",
-      ),
-    ).toHaveLength(1)
   })
 
   it(

@@ -43,7 +43,6 @@ export function commandPalette(sync: boolean) {
       <CommandPanel${sync ? " value={commandQuery} onValueChange={setCommandQuery}" : ""} items={workspaceCommands} itemToStringValue={(item) => item.label}>
         <CommandPanelInput data-adaptive-focus="command-search" aria-label="Search workspace commands" placeholder="Search workspace commands..." />
         <CommandPanelList className="max-h-44">
-          <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
           <CommandPanelCollection>
             {(item: (typeof workspaceCommands)[number]) => (
               <CommandPanelItem key={item.value} value={item} onClick={() => setLastCommand(item.label)}>
@@ -52,6 +51,7 @@ export function commandPalette(sync: boolean) {
             )}
           </CommandPanelCollection>
         </CommandPanelList>
+        <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
       </CommandPanel>
       {lastCommand && <p role="status">Last command · {lastCommand}</p>}
     </>

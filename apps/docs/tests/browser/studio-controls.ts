@@ -1,6 +1,7 @@
 import type { Browser, Locator } from "playwright"
 import { expect } from "vitest"
 
+import { checkPair } from "./adaptive-studio"
 import { createMonitoredPage } from "./e2e-helpers"
 import { expectReachable, studioPreview } from "./studio-surfaces"
 
@@ -99,4 +100,136 @@ export async function checkStudioControls(browser: Browser, baseUrl: string) {
   } finally {
     await session.close()
   }
+}
+
+export function checkStudioSegments(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const time = preset === "time-field"
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.press("Enter")
+    const dialog = scope.getByRole("dialog")
+    const part = dialog
+      .getByRole("spinbutton", { name: time ? /minute/i : /day/i })
+      .first()
+    await part.press("ArrowUp")
+    const next = time ? "31" : "16"
+    await expect.poll(() => part.getAttribute("aria-valuenow")).toBe(next)
+    await resize(1120)
+    await scope.locator('[data-slot="popover-content"]').waitFor()
+    await expect.poll(() => part.getAttribute("aria-valuenow")).toBe(next)
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    await trigger.press("Enter")
+    await expect.poll(() => part.getAttribute("aria-valuenow")).toBe(next)
+  })
+}
+
+export function checkStudioCalendar(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const meeting = preset === "date-time-picker"
+    const name = meeting ? "Schedule event" : "Pick a date"
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    // The copied example may still have the desktop Popover trigger immediately after resize.
+    await scope.locator("[data-slot=drawer-trigger]").waitFor()
+    if (meeting) await scope.getByText(/10:30/).first().waitFor()
+    await trigger.press("Enter")
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    if (meeting) {
+      await dialog.getByRole("option", { name: "11:00" }).click()
+    } else {
+      await dialog.getByRole("button", { name: "Go to the Next Month" }).click()
+      const current = dialog.locator('td[data-day="2026-07-14"] button')
+      await current.press("ArrowRight")
+      await expect
+        .poll(() =>
+          dialog.locator('td[data-day="2026-07-15"] button:focus').count(),
+        )
+        .toBe(1)
+      await dialog.locator("button:focus").press("Enter")
+    }
+    await resize(1120)
+    await scope.locator('[data-slot="popover-content"]').waitFor()
+    expect(await scope.getByRole("dialog", { name }).count()).toBe(1)
+    if (meeting) {
+      await dialog
+        .getByRole("option", { name: "11:00", selected: true })
+        .waitFor()
+      if (!("setViewportSize" in scope)) {
+        const summary = dialog.getByTestId("adaptive-builder-staged-banner")
+        expect(await summary.innerText()).toContain("11:00")
+        expect(await summary.innerText()).toContain("10:30")
+      }
+    } else {
+      await expect
+        .poll(() =>
+          dialog
+            .locator('td[data-day="2026-07-15"][data-selected] button:focus')
+            .count(),
+        )
+        .toBe(1)
+    }
+    await resize(390)
+    await scope.locator('[data-slot="drawer-popup"]').waitFor()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    if (meeting) {
+      await expect
+        .poll(() => scope.locator("body").innerText())
+        .toContain("11:00")
+      await resize(1120)
+      await expect.poll(() => trigger.innerText()).toContain("11:00")
+    }
+  })
+}
+
+export function checkStudioSlots(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    await scope.getByRole("button").first().click()
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    const slots = dialog.getByRole("option")
+    await expect
+      .poll(() =>
+        slots.first().evaluate((el) => el.getBoundingClientRect().height),
+      )
+      .toBeGreaterThanOrEqual(44)
+    if (preset === "date-time-picker") {
+      const month = dialog.locator('[data-slot="calendar"]')
+      expect(
+        await slots.first().evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeGreaterThanOrEqual(
+        await month.evaluate((el) => el.getBoundingClientRect().bottom - 1),
+      )
+    }
+    const times = await slots.evaluateAll((nodes) =>
+      nodes.map((node) => node.textContent?.padStart(5, "0")),
+    )
+    expect([times.length, times[0], times[1], times.at(-1)]).toEqual(
+      preset === "time-picker"
+        ? [12, "09:00", "09:30", "14:30"]
+        : [8, "09:00", "09:30", "12:30"],
+    )
+    await dialog.getByRole("option", { name: "11:00" }).click()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    if (preset === "date-time-picker") {
+      await scope.getByText(/11:00/).first().waitFor()
+    }
+  })
 }

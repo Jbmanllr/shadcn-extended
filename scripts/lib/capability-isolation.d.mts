@@ -22,6 +22,7 @@ export interface CapabilityIsolationRule {
   readonly forbiddenTransitivePackages?: readonly string[] | undefined
   readonly forbiddenDirectPackages?: readonly string[] | undefined
   readonly forbidAllRegistryDeps?: boolean | undefined
+  readonly allowedNonReactPackages?: readonly string[] | undefined
   readonly forbidAllNonReactPackages?: boolean | undefined
 }
 

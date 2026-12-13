@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactNode,
   type RefObject,
 } from "react"
 import {
@@ -117,35 +118,6 @@ export function extractCommandItemKeywords(
     return (item as { readonly keywords: readonly string[] }).keywords
   }
   return undefined
-}
-
-function filterCommandItems<ItemValue>(
-  items: CommandPanelItems<ItemValue>,
-  matchesItem: (value: string, keywords?: readonly string[]) => boolean,
-  itemToStringValue?: ((item: ItemValue) => string) | undefined,
-): CommandPanelItems<ItemValue> {
-  if (isGroupedCommandItems(items)) {
-    const groups: CommandPanelItemGroup<ItemValue>[] = []
-    for (const group of items) {
-      const matched = group.items.filter((item) =>
-        matchesItem(
-          stringifyCommandItem(item, itemToStringValue),
-          extractCommandItemKeywords(item),
-        ),
-      )
-      if (matched.length > 0) {
-        groups.push({ ...group, items: matched })
-      }
-    }
-    return groups
-  }
-
-  return items.filter((item) =>
-    matchesItem(
-      stringifyCommandItem(item, itemToStringValue),
-      extractCommandItemKeywords(item),
-    ),
-  )
 }
 
 interface VisibilityItemRecord {
@@ -620,6 +592,39 @@ export interface CommandPanelBodyProps<ItemValue = string> extends Omit<
   readonly closeDialog: (() => void) | undefined
 }
 
+// Read the same results as Autocomplete.Collection, including external groups.
+// Only JSX items register their visibility with the local store.
+function CommandPanelResults({
+  children,
+  ensureHighlight,
+}: {
+  readonly children: ReactNode
+  readonly ensureHighlight: (visibleCount: number) => void
+}) {
+  const { hasItemsProp, visibilityStore } = useCommandMeta()
+  const results = Autocomplete.useFilteredItems()
+  const count = hasItemsProp ? countCommandLeafItems(results) : undefined
+
+  useIsomorphicLayoutEffect(() => {
+    visibilityStore.markCommitted()
+    if (count !== undefined) {
+      ensureHighlight(count)
+      return
+    }
+    const sync = () => ensureHighlight(visibilityStore.getVisibleItemCount())
+    sync()
+    return visibilityStore.subscribe(sync)
+  }, [count, ensureHighlight, visibilityStore])
+
+  return (
+    <CommandPanelItemsEmptyContext
+      value={count === undefined ? undefined : count === 0}
+    >
+      {children}
+    </CommandPanelItemsEmptyContext>
+  )
+}
+
 export function CommandPanelBody<ItemValue = string>({
   nav,
   surface,
@@ -692,12 +697,17 @@ export function CommandPanelBody<ItemValue = string>({
     }
   }, [])
 
-  const resyncActiveIndexToFirstOption = useCallback(() => {
-    const firstOption = listRef.current?.querySelector<HTMLElement>(
-      '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
-    )
-    if (firstOption?.isConnected) syncHighlight(firstOption)
-  }, [listRef, syncHighlight])
+  const ensureHighlight = useCallback(
+    (visibleCount: number) => {
+      if (visibleCount === 0 || lastHighlightedIndexRef.current < visibleCount)
+        return
+      const firstOption = listRef.current?.querySelector<HTMLElement>(
+        '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+      )
+      if (firstOption?.isConnected) syncHighlight(firstOption)
+    },
+    [listRef, syncHighlight],
+  )
 
   const onListUnmount = useCallback(
     (list: HTMLElement) => {
@@ -783,78 +793,14 @@ export function CommandPanelBody<ItemValue = string>({
     trimmedSearch,
   ])
 
-  const effectiveItems = hasItemsProp ? (items ?? filteredItems) : undefined
-  const effectiveFilteredItems = useMemo<
-    CommandPanelItems<ItemValue> | undefined
-  >(() => {
-    if (!hasItemsProp) {
-      return undefined
-    }
-    if (filteredItems !== undefined) {
-      return filteredItems
-    }
-    if (items === undefined) {
-      return undefined
-    }
-    if (!shouldFilter || trimmedSearch.length === 0) {
-      return items
-    }
-    return filterCommandItems(items, matchesItem, itemToStringValue)
-  }, [
-    filteredItems,
-    hasItemsProp,
-    itemToStringValue,
-    items,
-    matchesItem,
-    shouldFilter,
-    trimmedSearch,
-  ])
-
-  const filteredLeafCount = hasItemsProp
-    ? countCommandLeafItems(effectiveFilteredItems)
-    : undefined
-  const itemsEmptyState =
-    filteredLeafCount !== undefined ? filteredLeafCount === 0 : undefined
-
-  useIsomorphicLayoutEffect(() => {
-    visibilityStore.markCommitted()
-
-    const visibleCount =
-      filteredLeafCount !== undefined
-        ? filteredLeafCount
-        : visibilityStore.getVisibleItemCount()
-
-    if (
-      visibleCount > 0 &&
-      lastHighlightedIndexRef.current >= 0 &&
-      lastHighlightedIndexRef.current >= visibleCount
-    ) {
-      resyncActiveIndexToFirstOption()
-    }
-  }, [
-    customFilter,
-    filteredLeafCount,
-    nav.search,
-    resyncActiveIndexToFirstOption,
-    shouldFilter,
-    visibilityStore,
-  ])
-
-  useIsomorphicLayoutEffect(() => {
-    if (hasItemsProp) {
-      return
-    }
-    return visibilityStore.subscribe(() => {
-      const visibleCount = visibilityStore.getVisibleItemCount()
-      if (
-        visibleCount > 0 &&
-        lastHighlightedIndexRef.current >= 0 &&
-        lastHighlightedIndexRef.current >= visibleCount
-      ) {
-        resyncActiveIndexToFirstOption()
-      }
-    })
-  }, [hasItemsProp, resyncActiveIndexToFirstOption, visibilityStore])
+  const filterCollection = useCallback(
+    (item: ItemValue) =>
+      matchesItem(
+        stringifyCommandItem(item, itemToStringValue),
+        extractCommandItemKeywords(item),
+      ),
+    [itemToStringValue, matchesItem],
+  )
 
   const handleItemHighlighted = useCallback(
     (
@@ -988,28 +934,30 @@ export function CommandPanelBody<ItemValue = string>({
   return (
     <CommandPanelInternalContext value={internalBridge}>
       <CommandPanelMetaContext value={meta}>
-        <CommandPanelItemsEmptyContext value={itemsEmptyState}>
-          <CommandPanelActionsContext value={stableActions}>
-            <CommandPanelFilterContext value={filterState}>
-              <CommandPanelContext value={contextValue}>
-                <Autocomplete.Root<ItemValue>
-                  inline
-                  open
-                  items={effectiveItems as readonly ItemValue[] | undefined}
-                  filteredItems={
-                    effectiveFilteredItems as Autocomplete.Root.Props<ItemValue>["filteredItems"]
-                  }
-                  itemToStringValue={itemToStringValue}
-                  autoHighlight={autoHighlight}
-                  highlightItemOnHover
-                  loopFocus={loopFocus}
-                  virtualized={virtualized}
-                  disabled={disabled}
-                  value={nav.search}
-                  onValueChange={nav.handleSearchChange}
-                  onItemHighlighted={handleItemHighlighted}
-                  filter={null}
-                >
+        <CommandPanelActionsContext value={stableActions}>
+          <CommandPanelFilterContext value={filterState}>
+            <CommandPanelContext value={contextValue}>
+              <Autocomplete.Root<ItemValue>
+                inline
+                open
+                items={
+                  (items ?? filteredItems) as readonly ItemValue[] | undefined
+                }
+                filteredItems={
+                  filteredItems as AutocompleteRootProps<ItemValue>["filteredItems"]
+                }
+                itemToStringValue={itemToStringValue}
+                autoHighlight={autoHighlight}
+                highlightItemOnHover
+                loopFocus={loopFocus}
+                virtualized={virtualized}
+                disabled={disabled}
+                value={nav.search}
+                onValueChange={nav.handleSearchChange}
+                onItemHighlighted={handleItemHighlighted}
+                filter={shouldFilter ? filterCollection : null}
+              >
+                <CommandPanelResults ensureHighlight={ensureHighlight}>
                   <div
                     data-slot="command-panel"
                     data-surface={surface}
@@ -1027,11 +975,11 @@ export function CommandPanelBody<ItemValue = string>({
                   >
                     {children}
                   </div>
-                </Autocomplete.Root>
-              </CommandPanelContext>
-            </CommandPanelFilterContext>
-          </CommandPanelActionsContext>
-        </CommandPanelItemsEmptyContext>
+                </CommandPanelResults>
+              </Autocomplete.Root>
+            </CommandPanelContext>
+          </CommandPanelFilterContext>
+        </CommandPanelActionsContext>
       </CommandPanelMetaContext>
     </CommandPanelInternalContext>
   )

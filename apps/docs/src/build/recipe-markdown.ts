@@ -21,11 +21,7 @@ export async function renderRecipeMarkdown(
   config: SiteConfig = SITE_CONFIG,
 ) {
   const file = new URL(`../${recipeSourcePath(recipe)}`, import.meta.url)
-  const { text, prerequisite, command } = recipeInstallation(
-    recipe,
-    "pnpm",
-    config,
-  )
+  const { text, command } = recipeInstallation(recipe, "pnpm", config)
   const studio = studioLink(recipe)
   const source = await readFile(file, "utf8")
   const parts = recipeParts(recipe).map(
@@ -39,9 +35,6 @@ export async function renderRecipeMarkdown(
     ...(studio ? [`[${studio.label}](${config.siteUrl}${studio.href})`] : []),
     "## Install dependencies",
     text,
-    ...(prerequisite
-      ? [`[${prerequisite.text}](${config.siteUrl}${prerequisite.href})`]
-      : []),
     `\`\`\`bash\n${command}\n\`\`\``,
     parts.join(", "),
     "## Copy recipe",

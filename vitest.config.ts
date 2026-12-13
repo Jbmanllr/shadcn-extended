@@ -8,6 +8,7 @@ import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
 import { overflowReporter } from "./tests/setup/overflow-reporter.ts"
 
 const BROWSER_OPTIMIZE_DEPS = [
+  "@base-ui/react",
   "@base-ui/react/accordion",
   "@base-ui/react/alert-dialog",
   "@base-ui/react/autocomplete",
@@ -40,6 +41,15 @@ const BROWSER_OPTIMIZE_DEPS = [
   "class-variance-authority",
   "cn",
   "lucide-react",
+  "@internationalized/date",
+  "vitest-browser-react",
+  "@tanstack/react-virtual",
+  "react-aria-components/Calendar",
+  "react-aria-components/RangeCalendar",
+  "react-aria-components/DateField",
+  "react-aria-components/TimeField",
+  "react-aria-components/I18nProvider",
+  "react-aria-components/ListBox",
   "react-day-picker",
   "react-day-picker/locale",
   "react-router",

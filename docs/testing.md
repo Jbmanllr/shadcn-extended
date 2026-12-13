@@ -10,14 +10,14 @@ Use the [adaptive device checklist](testing/adaptive-device-checks.md) to record
 - **T1 (`pnpm check:t1`):** fast local gate covering the quality floor and register, formatting, linting, architecture invariants (including Core Purity Rules C1–C3), typecheck, registry validation/invariants, and unit tests (including both Vite/Rolldown tree-shaking gates: `menu-treeshaking.test.ts` and `surface-treeshaking.test.ts`). Run `pnpm registry:sync` first whenever files or manifests under `registry/core/` or `registry/shadcn/` change.
 - **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, and CLI install verification.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
-- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@shadcn-extended/docs` covering formatting, ESLint, `deslop`, typecheck, root `registry:check`, registry/doc parity tests, and docs unit tests including resolution of the root Nova primitives. Root `pnpm docs:check:t1` builds `@shadcn-extended/time` automatically (`pnpm time:build`); run `pnpm time:build` first only before direct workspace commands (`pnpm --filter @shadcn-extended/docs <script>`) on a fresh checkout or after `pnpm dev:clean`.
-- **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`). Root `pnpm docs:check:t2` builds `@shadcn-extended/time` automatically; direct `pnpm --filter @shadcn-extended/docs check:t2` needs `pnpm time:build` first on a fresh checkout or after `pnpm dev:clean`.
+- **Docs T1 (`pnpm docs:check:t1`):** fast gate for `@shadcn-extended/docs` covering formatting, ESLint, `deslop`, typecheck, root `registry:check`, registry/doc parity tests, and docs unit tests including resolution of the root Nova primitives.
+- **Docs T2 (`pnpm docs:check:t2`):** heavy docs gate adding full static build (`apps/docs/build`), static artifact audit, `wrangler dev` Playwright/axe E2E (`test:e2e`), and live `react-router dev` regression smoke (`test:e2e:dev`).
 
 Use [ADR-0025](adr/0025-unit-test-mounts.md) to choose between Node, jsdom and browser tests. For mounted root unit tests, use `createTestRoot` or `renderHook` from [the shared client fixture](../tests/setup/react-client.ts).
 
 ## Role gates
 
-- **Implementer done:** run `pnpm registry:sync` (when `registry/core/` or `registry/shadcn/` changed), `pnpm check:t1`, and `pnpm docs:check:t1` whenever docs-affecting paths (`apps/docs/`, `docs/**/*.mdx`, `registry/`, `scripts/`, `packages/time/`, `src/components/ui/`, `src/lib/`, `src/hooks/`, `src/index.css`, `.github/workflows/`, or root workspace/tsconfig/prettier manifests) changed. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, `pnpm verify:cli:multi-style`, and `@shadcn-extended/docs` E2E scripts automatically across worktrees; `CI=true` skips lock acquisition only while Playwright's Chromium/WebKit binary preflight still runs). Leave full `check:t2`, `check:t3`, and `docs:check:t2` to the ready gate.
+- **Implementer done:** run `pnpm registry:sync` (when `registry/core/` or `registry/shadcn/` changed), `pnpm check:t1`, and `pnpm docs:check:t1` whenever docs-affecting paths (`apps/docs/`, `docs/**/*.mdx`, `registry/`, `scripts/`, `src/components/ui/`, `src/lib/`, `src/hooks/`, `src/index.css`, `.github/workflows/`, or root workspace/tsconfig/prettier manifests) changed. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, `pnpm verify:cli:multi-style`, and `@shadcn-extended/docs` E2E scripts automatically across worktrees; `CI=true` skips lock acquisition only while Playwright's Chromium/WebKit binary preflight still runs). Leave full `check:t2`, `check:t3`, and `docs:check:t2` to the ready gate.
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally and also runs `pnpm docs:check:t1` on pushes to `main` or diffs touching docs-affecting paths. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
 
@@ -55,6 +55,24 @@ Use T1 for deterministic configuration and subscription checks. At the merge gat
 
 The Vitest reporter checks the complete measurement file inventory at collection and each case result at execution. It requires separate evidence from Core and each installed list. Add `navigation-menu-overflow-measurement.test.tsx` or `breadcrumb-overflow-measurement.test.tsx` under both navigation test directories (unit tests can use `.ts`). Start a suite or case name with `NavigationMenu overflow measurement` or `Breadcrumb overflow measurement` and use `checkOverflow` for the operations above. Both browser projects must also collect the shared header in `header-overflow-measurement.test.tsx`. CI compares the case identities from Chromium and WebKit when both jobs run.
 
+### Planned Grid intersection limits
+
+[ADR-0032](adr/0032-grid-guides.md) defines the optional detector. These limits are pending. The component and counters have no measured results yet.
+
+| Work owned by `GridIntersections`                                  | Ceiling   |
+| ------------------------------------------------------------------ | --------- |
+| Live resize observers per enabled grid                             | 1         |
+| Observers owned by an individual cell                              | 0         |
+| Batched intersection calculations per grid per animation frame     | 1         |
+| Independent geometry calculations per mark                         | 0         |
+| Geometry reads per affected cell per update                        | 1         |
+| Geometry reads per unaffected cell per update                      | 0         |
+| Intersection recalculations per color-only change                  | 0         |
+| Detector-triggered React updates for unchanged results             | 0         |
+| Live observers and geometry reads while disabled or after teardown | 0 of each |
+
+Before delivery, add the [Grid checks](testing/grid-parity.md#performance) and record the commands, tiers and measured counts with the shared path. Keep manual marks in the disabled case.
+
 ### Exceptions
 
 | ID  | Rule | Path | Reason | Owner | Expires |
@@ -82,8 +100,8 @@ With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pn
      - **Non-playground docs-only PRs** (site MDX or `apps/docs/` outside `apps/docs/src/playgrounds/`): run `pnpm check:t1`, `pnpm docs:check:t1`, and `pnpm docs:check:t2` (skip T2 browser/build/CLI, WebKit, and T3).
      - **Playground-only PRs** (`apps/docs/src/playgrounds/` without registry/code changes): run `pnpm check:t1`, `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm docs:check:t1`, and `pnpm docs:check:t2` (skip T2 build/CLI and T3).
      - **All other PRs:** run `pnpm check:t2`, plus:
-       - `pnpm verify:cli:multi-style` when changes touch `packages/time/`, `registry/`, `scripts/`, `registry.json`, `components.json`, `pnpm-workspace.yaml`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or `src/index.css`;
-       - `pnpm test:browser:webkit` when changes touch `packages/time/`, `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/navigation/`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/setup/`, `vitest.config.ts`, `tests/unit/**/*overflow-measurement*`, `scripts/quality/`, `scripts/with-heavy-lock*`, or `scripts/lib/process-group.mjs`;
+       - `pnpm verify:cli:multi-style` when changes touch `registry/`, `scripts/`, `registry.json`, `components.json`, `pnpm-workspace.yaml`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or `src/index.css`;
+       - `pnpm test:browser:webkit` when changes touch `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/navigation/`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/setup/`, `vitest.config.ts`, `tests/unit/**/*overflow-measurement*`, `scripts/quality/`, `scripts/with-heavy-lock*`, or `scripts/lib/process-group.mjs`;
        - `pnpm docs:check:t1 && pnpm docs:check:t2` when docs-affecting paths changed.
    - Report the fallback clearly in the PR/handoff and continue delivery without stalling.
 

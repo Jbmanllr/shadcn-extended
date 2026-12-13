@@ -126,7 +126,7 @@ jobs:
               webkit_parity="true"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|src/hooks/|src/index\.css$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|src/hooks/|src/index\.css$|\.github/workflows/) ]]; then
               registry_or_scripts="true"
               docs_affected="true"
               registry_tests_needed="true"
@@ -136,7 +136,7 @@ jobs:
               registry_tests_needed="true"
             fi
 
-            if [[ "$file" =~ ^(packages/time/|registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/ui/foundation/selection-commit|registry/shadcn/ui/overlays/(drawer-keyboard-shell|alert-drawer)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/core/lib/pickers/|registry/shadcn/examples/pickers/(time|datetime)/|registry/core/lib/selection-commit-core|src/index\.css$|tests/components/(foundation|overlays)/.*-webkit\.test\.|tests/components/navigation/|tests/unit/.*overflow-measurement|scripts/quality/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|scripts/lib/process-group\.mjs$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/ui/foundation/selection-commit|registry/shadcn/ui/overlays/(drawer-keyboard-shell|alert-drawer)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/core/lib/pickers/|registry/shadcn/examples/pickers/(time|datetime)/|registry/core/lib/selection-commit-core|src/index\.css$|tests/components/(foundation|overlays)/.*-webkit\.test\.|tests/components/navigation/|tests/unit/.*overflow-measurement|scripts/quality/|tests/components/pickers/(time|datetime|shared)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|scripts/lib/process-group\.mjs$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               webkit_parity="true"
             fi
           done
@@ -253,9 +253,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @shadcn-extended/time workspace package
-        run: pnpm time:build
-
       - name: Resolve Playwright version
         id: playwright-version
         run: |
@@ -307,9 +304,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @shadcn-extended/time workspace package
-        run: pnpm time:build
-
       - name: Build registry artifacts
         run: pnpm registry:build
 
@@ -354,9 +348,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build @shadcn-extended/time workspace package
-        run: pnpm time:build
 
       - name: Resolve Playwright version
         id: playwright-version
@@ -408,9 +399,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build @shadcn-extended/time workspace package
-        run: pnpm time:build
 
       - name: Verify multi-style CLI install fixtures
         run: pnpm verify:cli:multi-style
@@ -473,7 +461,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Run Docs T1 checks
         run: pnpm docs:check:t1
@@ -517,14 +505,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @shadcn-extended/time workspace package
-        run: pnpm time:build
-
       - name: Cache TS 7 type-table generator
         uses: actions/cache@v6
         with:
           path: apps/docs/.cache/fumadocs-typescript
-          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'packages/time/src/**', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
+          key: docs-ts7-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/docs/tsconfig.json', 'pnpm-lock.yaml', 'registry/core/**', 'registry/shadcn/**', 'src/components/ui/**', 'docs/**/*.mdx', 'apps/docs/src/lib/filtered-type-table.ts') }}
 
       - name: Cache takumi-js static OG images
         uses: actions/cache@v6

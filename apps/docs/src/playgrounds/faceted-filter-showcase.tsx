@@ -310,11 +310,7 @@ type VirtualTokenStyle = CSSProperties & {
   readonly "--virtual-row-start"?: string
 }
 
-function VirtualFacetBody({
-  viewportClassName,
-}: {
-  readonly viewportClassName?: string
-}) {
+function VirtualFacetBody() {
   const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
   const isCoarse = useHasCoarsePointer()
@@ -327,17 +323,14 @@ function VirtualFacetBody({
     overscan: 6,
   })
 
-  useFacetedFilterVirtualSync({
-    ...virtual,
-    estimateItemHeight: itemHeight,
-  })
+  useFacetedFilterVirtualSync(virtual)
 
   const totalSizeStyle: VirtualTokenStyle = {
     "--virtual-total-size": `${virtual.totalSize}px`,
   }
 
   return (
-    <FacetedFilterViewport className={viewportClassName}>
+    <FacetedFilterViewport className="h-64 max-h-64">
       <FacetedFilterList className="block">
         <div
           role="presentation"
@@ -644,7 +637,7 @@ function VirtualizationShowcase() {
       virtualized
     >
       <FacetedFilterInput placeholder="Filter 1,000+ items…" />
-      <VirtualFacetBody viewportClassName="h-64" />
+      <VirtualFacetBody />
       <FacetedFilterEmpty>No matching items.</FacetedFilterEmpty>
     </FacetedFilterInline>
   )
@@ -691,11 +684,10 @@ function VirtualizationShowcase() {
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">
-          Scroll and search 1,000+ flat or grouped items with keyboard{" "}
-          <code>Home</code>/<code>End</code>/<code>PageUp</code>/
-          <code>PageDown</code> navigation in both standalone Popover and
-          composable responsive <strong>Drawer</strong> / <strong>Sheet</strong>{" "}
-          overlays.
+          TanStack Virtual renders the visible rows and a few extra. Switch to
+          grouped items and try <code>Home</code>, <code>End</code>,{" "}
+          <code>PageUp</code> and <code>PageDown</code>. Keyboard navigation
+          skips group headings in both the Popover and the responsive overlay.
         </p>
       </div>
 
@@ -733,7 +725,7 @@ function VirtualizationShowcase() {
               </FacetedFilterTitle>
             </FacetedFilterHeader>
             <FacetedFilterInput placeholder="Filter 1,000+ items…" />
-            <VirtualFacetBody viewportClassName="h-64" />
+            <VirtualFacetBody />
             <FacetedFilterEmpty>No matching items.</FacetedFilterEmpty>
             <FacetedFilterFooter />
           </FacetedFilterContent>

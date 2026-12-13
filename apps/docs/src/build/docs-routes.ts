@@ -52,7 +52,7 @@ export function getDocsPrerenderPaths(
     urls.add(`/docs/components/${component.name}`)
   }
 
-  for (const section of ["guides", "packages", "components"] as const) {
+  for (const section of ["guides", "components"] as const) {
     const sectionDir = path.join(docsRootDir, section)
     const relPaths: string[] = []
     walkMdxRelativePaths(sectionDir, sectionDir, relPaths)

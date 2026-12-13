@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -25,7 +25,10 @@ import {
   type FacetHighlightDetails,
   type FacetOption,
 } from "@/components/ui/shadcn-extended/faceted-filter"
-import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+import {
+  useVirtualFacetList,
+  type UseVirtualFacetListResult,
+} from "@/hooks/use-virtual-facet-list"
 import { runAxe, runPortalAxe } from "../../../setup/axe"
 import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
 import { buildFlatOptions } from "./faceted-filter-test-helpers"
@@ -153,6 +156,93 @@ function VirtualListBody({
 }
 
 describe("FacetedFilter large-list", () => {
+  it("aligns options across group headers, ignores invalid indices and clamps the viewport", async () => {
+    const items = buildGroupedOptions(10, 2)
+    let list!: UseVirtualFacetListResult
+    function GroupedList() {
+      const viewport = useRef<HTMLDivElement>(null)
+      const virtual = useVirtualFacetList({
+        items,
+        getScrollElement: () => viewport.current,
+        estimateItemHeight: 36,
+        estimateGroupHeight: 28,
+      })
+      useLayoutEffect(() => {
+        list = virtual
+      })
+      return (
+        <div ref={viewport} style={{ height: 200, overflowY: "auto" }}>
+          <div style={{ height: virtual.totalSize }} />
+        </div>
+      )
+    }
+    const view = await render(<GroupedList />)
+    const viewport = view.container.firstElementChild!
+    // Leaf 10 is the first option of group 5, below five groups and a header.
+    list.scrollToIndex(10, "start")
+    expect(viewport.scrollTop).toBe(528)
+    list.scrollToIndex(10, "center")
+    expect(viewport.scrollTop).toBe(446)
+    list.scrollToIndex(10, "end")
+    expect(viewport.scrollTop).toBe(364)
+    list.scrollToIndex(10, "auto")
+    expect(viewport.scrollTop).toBe(364)
+    list.scrollToIndex(-1, "start")
+    list.scrollToIndex(999, "start")
+    expect(viewport.scrollTop).toBe(364)
+    list.scrollToOffset(9999)
+    expect(viewport.scrollTop).toBe(800)
+    list.scrollToOffset(-50)
+    expect(viewport.scrollTop).toBe(0)
+    list.scrollToOffset(Number.NaN)
+    expect(viewport.scrollTop).toBe(0)
+  })
+
+  it("keeps a stable getScrollElement connected to a replacement viewport", async () => {
+    const items = buildFlatOptions(100)
+    let list!: UseVirtualFacetListResult
+    const errors = vi.spyOn(console, "error")
+    function ReplaceableList({ surface }: { surface: string }) {
+      const viewport = useRef<HTMLDivElement>(null)
+      const getScrollElement = useCallback(() => viewport.current, [])
+      const virtual = useVirtualFacetList({
+        items,
+        getScrollElement,
+        estimateItemHeight: 32,
+      })
+      useLayoutEffect(() => {
+        list = virtual
+      })
+      return (
+        <>
+          {["popover", "drawer"].map((name) => (
+            <div
+              key={name}
+              ref={surface === name ? viewport : null}
+              style={{ height: 160, overflowY: "auto" }}
+            >
+              <div style={{ height: virtual.totalSize }} />
+            </div>
+          ))}
+        </>
+      )
+    }
+    const view = await render(<ReplaceableList surface="popover" />)
+    const first = view.container.firstElementChild!
+    list.scrollToIndex(20, "start")
+    expect(first.scrollTop).toBe(640)
+    await view.rerender(<ReplaceableList surface="drawer" />)
+    const second = view.container.lastElementChild!
+    list.scrollToIndex(10, "start")
+    expect(first.scrollTop).toBe(640)
+    expect(second.scrollTop).toBe(320)
+    await expect
+      .poll(() => list.virtualRows[0]?.row)
+      .toMatchObject({ leafIndex: 2 })
+    await view.unmount()
+    expect(errors).not.toHaveBeenCalled()
+  })
+
   it("Scenario 1a: virtualizes 1,200 flat items with keyboard nav, query reset, dynamic aria-setsize, and zero axe violations", async () => {
     const highlights: Array<{
       readonly value: string | undefined

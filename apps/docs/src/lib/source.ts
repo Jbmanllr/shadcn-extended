@@ -103,15 +103,6 @@ export const guidesDocs = defineDocs({
   },
 })
 
-export const packagesDocs = defineDocs({
-  dir: "../../docs/packages",
-  docs: {
-    files: ["**/*.mdx"],
-    schema: docsFrontmatterSchema,
-    postprocess: DOCS_POSTPROCESS_OPTIONS,
-  },
-})
-
 export const componentsDocs = defineDocs({
   dir: "../../docs/components",
   docs: {
@@ -125,12 +116,11 @@ const GUIDE_ORDER = [
   "installation",
   "resolution-cascade",
   "selection-commit",
+  "date-and-time",
   "styling",
   "hooks",
   "cli-and-mcp",
 ] as const
-
-const TIME_PACKAGE_ORDER = ["index", "grid", "range", "format", "dst"] as const
 
 function collectPageItems(
   nodes: readonly PageTree.Node[],
@@ -186,8 +176,6 @@ export function buildOrderedDocsPageTree(
 
   const gettingStartedItems: PageTree.Item[] = []
   const guideItems: PageTree.Item[] = []
-  const timePackageItems: PageTree.Item[] = []
-  const otherPackageItems: PageTree.Item[] = []
   const componentItemsBySlug = new Map<string, PageTree.Item>()
   const extraItems: PageTree.Item[] = []
 
@@ -204,17 +192,6 @@ export function buildOrderedDocsPageTree(
     }
     if (url.startsWith("/docs/guides/")) {
       guideItems.push(item)
-      continue
-    }
-    if (
-      url === "/docs/packages/time" ||
-      url.startsWith("/docs/packages/time/")
-    ) {
-      timePackageItems.push(item)
-      continue
-    }
-    if (url.startsWith("/docs/packages/")) {
-      otherPackageItems.push(item)
       continue
     }
     if (url.startsWith("/docs/components/")) {
@@ -235,15 +212,6 @@ export function buildOrderedDocsPageTree(
 
   gettingStartedItems.sort((a, b) => a.url.localeCompare(b.url, "en"))
   guideItems.sort((a, b) => compareWithOrder(a.url, b.url, GUIDE_ORDER))
-  timePackageItems.sort((a, b) =>
-    compareWithOrder(
-      a.url === "/docs/packages/time" ? "/docs/packages/time/index" : a.url,
-      b.url === "/docs/packages/time" ? "/docs/packages/time/index" : b.url,
-      TIME_PACKAGE_ORDER,
-    ),
-  )
-  otherPackageItems.sort((a, b) => a.url.localeCompare(b.url, "en"))
-
   const orderedChildren: PageTree.Node[] = [...gettingStartedItems]
 
   orderedChildren.push({
@@ -251,31 +219,6 @@ export function buildOrderedDocsPageTree(
     type: "folder",
     name: "Guides",
     children: guideItems,
-  })
-
-  const packageChildren: PageTree.Node[] = []
-  if (timePackageItems.length > 0) {
-    const timeIndex = timePackageItems.find(
-      (item) => item.url === "/docs/packages/time",
-    )
-    const timeSubpages = timePackageItems.filter(
-      (item) => item.url !== "/docs/packages/time",
-    )
-    packageChildren.push({
-      $id: "package-time",
-      type: "folder",
-      name: "@shadcn-extended/time",
-      ...(timeIndex ? { index: timeIndex } : {}),
-      children: timeSubpages,
-    })
-  }
-  packageChildren.push(...otherPackageItems)
-
-  orderedChildren.push({
-    $id: "section-packages",
-    type: "folder",
-    name: "Packages",
-    children: packageChildren,
   })
 
   orderedChildren.push({
@@ -330,7 +273,6 @@ export const source = loader({
   source: {
     site: siteDocs.toFumadocsSource(),
     guides: guidesDocs.toFumadocsSource({ baseDir: "guides" }),
-    packages: packagesDocs.toFumadocsSource({ baseDir: "packages" }),
     components: componentsDocs.toFumadocsSource({ baseDir: "components" }),
   },
   pageTree: {

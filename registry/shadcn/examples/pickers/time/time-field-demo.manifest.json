@@ -1,0 +1,25 @@
+{
+  "name": "time-field-demo",
+  "type": "registry:component",
+  "title": "Time Field Demo",
+  "description": "Edit a delivery window and a dispatch time with second precision, then submit or reset the form.",
+  "dependencies": ["@internationalized/date"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/shadcn-extended/time-field"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/time/time-field-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/time-field-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a delivery window and a dispatch time with second precision, then submit or reset the form.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

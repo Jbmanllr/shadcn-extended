@@ -519,50 +519,98 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
-const TIER2_CAPABILITY_ISOLATION_RULES = {
-  "calendar-date-helpers": {
-    allowedTransitiveRegistryDeps: ["runtime-primitives"],
+const SEGMENTED_FIELD_DEPS = ["temporal-segments", "input-group"]
+const TEMPORAL_SHELL_DEPS = [
+  "picker-shell",
+  "button",
+  "input",
+  "popover",
+  "picker-form-field",
+  "react-utils",
+  "runtime-primitives",
+  "selection-commit",
+  "selection-commit-core",
+]
+const TEMPORAL_PICKER_DEPS = [
+  ...TEMPORAL_SHELL_DEPS,
+  "temporal-picker",
+  ...SEGMENTED_FIELD_DEPS,
+]
+const TIME_VIEW_DEPS = ["time-field", "time-picker-base"]
+const DATE_VIEW_DEPS = ["date-field", "calendar-adapter"]
+
+function temporalRule(allowed, { calendar = false } = {}) {
+  return {
+    allowedTransitiveRegistryDeps: allowed,
     forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "use-responsive-surface",
       "drawer",
       "sheet",
-      "popover",
-      "calendar",
-      "button",
-      "selection-commit",
-      "calendar-adapter",
+      "dialog",
       "tabs",
-      "picker-tabs",
+      "calendar",
+      "responsive-engine",
+      "responsive-config",
+      "input-capability-context",
       "use-input-capability",
+      "use-responsive-surface",
+      "use-adaptive-overlay",
     ],
     forbiddenTransitivePackages: [
       "date-fns",
+      "react-day-picker",
+      ...FORBIDDEN_PACKAGES,
+      ...(calendar ? [] : ICON_LIBRARY_PACKAGES),
+    ],
+  }
+}
+
+const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "temporal-segments": temporalRule(["input-group"]),
+  "temporal-picker": temporalRule([
+    ...TEMPORAL_SHELL_DEPS,
+    ...SEGMENTED_FIELD_DEPS,
+  ]),
+  "time-field": temporalRule(SEGMENTED_FIELD_DEPS),
+  "date-field": temporalRule(SEGMENTED_FIELD_DEPS),
+  "calendar-adapter": temporalRule(
+    ["button", "date-field", ...SEGMENTED_FIELD_DEPS],
+    { calendar: true },
+  ),
+  "time-picker-base": temporalRule(["time-field", ...SEGMENTED_FIELD_DEPS]),
+  "date-time-picker-base": {
+    forbidAllRegistryDeps: true,
+    forbiddenTransitivePackages: [
+      ...ALLOWED_REACT_PACKAGES,
+      "cn",
+      "@base-ui/react",
+      "react-aria-components",
+      "date-fns",
+      "react-day-picker",
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
   },
-  "calendar-adapter": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "calendar",
-      "calendar-date-helpers",
-      "react-utils",
-      "runtime-primitives",
+  "date-picker": temporalRule([...TEMPORAL_PICKER_DEPS, ...DATE_VIEW_DEPS], {
+    calendar: true,
+  }),
+  "date-range-picker": temporalRule(
+    [...TEMPORAL_PICKER_DEPS, ...DATE_VIEW_DEPS],
+    { calendar: true },
+  ),
+  "time-picker": temporalRule([...TEMPORAL_PICKER_DEPS, ...TIME_VIEW_DEPS]),
+  "time-range-picker": temporalRule([
+    ...TEMPORAL_PICKER_DEPS,
+    ...TIME_VIEW_DEPS,
+  ]),
+  "date-time-picker": temporalRule(
+    [
+      ...TEMPORAL_PICKER_DEPS,
+      ...TIME_VIEW_DEPS,
+      ...DATE_VIEW_DEPS,
+      "date-time-picker-base",
     ],
-    forbiddenTransitiveRegistryDeps: [
-      "drawer",
-      "sheet",
-      "popover",
-      "responsive-engine",
-      "selection-commit",
-      "picker-shell",
-      "picker-tabs",
-      "tabs",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
+    { calendar: true },
+  ),
   "facet-items": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
@@ -574,11 +622,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "picker-value-utils": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
-  },
-  "picker-roving-navigation": {
-    allowedTransitiveRegistryDeps: ["roving-core"],
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "selection-commit": {
     allowedTransitiveRegistryDeps: [
@@ -624,212 +667,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
-  },
-  "picker-tabs": {
-    allowedTransitiveRegistryDeps: ["react-utils", "tabs"],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "time-picker-base": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "dom-utils",
-      "input",
-      "input-group",
-      "picker-form-field",
-      "picker-roving-navigation",
-      "picker-shell",
-      "popover",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "drawer",
-      "sheet",
-      "tabs",
-      "picker-tabs",
-      "calendar",
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "time-picker": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "dom-utils",
-      "input",
-      "input-group",
-      "picker-form-field",
-      "picker-roving-navigation",
-      "picker-shell",
-      "popover",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-      "time-picker-base",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "drawer",
-      "sheet",
-      "tabs",
-      "picker-tabs",
-      "calendar",
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "time-range-picker-base": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "dom-utils",
-      "input",
-      "input-group",
-      "picker-form-field",
-      "picker-roving-navigation",
-      "picker-shell",
-      "picker-tabs",
-      "popover",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-      "tabs",
-      "time-picker-base",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "drawer",
-      "sheet",
-      "calendar",
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "time-range-picker": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "dom-utils",
-      "input",
-      "input-group",
-      "picker-form-field",
-      "picker-roving-navigation",
-      "picker-shell",
-      "picker-tabs",
-      "popover",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-      "tabs",
-      "time-picker-base",
-      "time-range-picker-base",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "drawer",
-      "sheet",
-      "calendar",
-    ],
-    forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "date-time-picker-base": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "calendar",
-      "calendar-adapter",
-      "calendar-date-helpers",
-      "dom-utils",
-      "input",
-      "input-group",
-      "picker-form-field",
-      "picker-roving-navigation",
-      "picker-shell",
-      "popover",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-      "time-picker-base",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "drawer",
-      "sheet",
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "picker-tabs",
-      "tabs",
-      "use-responsive-surface",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
-  },
-  "date-time-picker": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "input",
-      "popover",
-      "input-group",
-      "calendar",
-      "calendar-adapter",
-      "calendar-date-helpers",
-      "dom-utils",
-      "picker-form-field",
-      "picker-shell",
-      "time-picker-base",
-      "picker-roving-navigation",
-      "react-utils",
-      "roving-core",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-      "date-time-picker-base",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "drawer",
-      "sheet",
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-      "picker-tabs",
-      "tabs",
-      "use-responsive-surface",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "selection-commit-core": {
     allowedTransitiveRegistryDeps: ["runtime-primitives"],
@@ -897,13 +734,12 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
   "use-virtual-facet-list": {
-    forbidAllNonReactPackages: true,
+    allowedNonReactPackages: ["@tanstack/react-virtual"],
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
     forbiddenTransitiveRegistryDeps: [
       ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
       "use-async-facet-items",
     ],
-    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
 }
 
@@ -1164,11 +1000,12 @@ export function validateCapabilityIsolation(
       }
     }
 
-    if (rule.forbidAllNonReactPackages) {
+    if (rule.forbidAllNonReactPackages || rule.allowedNonReactPackages) {
       for (const dep of graph.transitiveDependencies) {
         if (
           !isInternalAliasOrRelativeSpecifier(dep) &&
-          !isAllowedReactPackage(dep)
+          !isAllowedReactPackage(dep) &&
+          !rule.allowedNonReactPackages?.includes(dep)
         ) {
           errors.push(
             `Capability isolation violation: "${itemName}" forbids non-React package "${dep}"`,

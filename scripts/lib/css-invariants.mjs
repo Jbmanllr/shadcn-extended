@@ -117,10 +117,8 @@ export function validateNoBaseUiDataSelectedVariant(
 ) {
   const relPosix = toPosixPath(relPath)
   if (
-    (!isRegistryPath(relPosix) &&
-      !relPosix.startsWith("apps/docs/src/playgrounds/")) ||
-    // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
-    path.posix.basename(relPosix) === "calendar-adapter.tsx"
+    !isRegistryPath(relPosix) &&
+    !relPosix.startsWith("apps/docs/src/playgrounds/")
   ) {
     return []
   }

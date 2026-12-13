@@ -40,11 +40,8 @@ export class ImportCollector {
     }
     if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
       names.add("adaptive-overlay-css")
-    const { installCommand, requiresTimePackage } = planInstallation(
-      names,
-      formatRegistryTarget,
-    )
-    return { installCommand, requiresTimePackage }
+    const { installCommand } = planInstallation(names, formatRegistryTarget)
+    return { installCommand }
   }
 
   format(): string[] {

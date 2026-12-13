@@ -1,270 +1,213 @@
 "use client"
 
-import {
-  IMMEDIATE_COMMIT_DEFAULTS,
-  type SelectionCommitMode,
-} from "@/components/ui/shadcn-extended/selection-commit"
-import {
-  TimeRangePickerApplyBase,
-  TimeRangePickerCancelBase,
-  TimeRangePickerClearBase,
-  TimeRangePickerCloseBase,
-  TimeRangePickerColumnBase,
-  TimeRangePickerColumnsBase,
-  TimeRangePickerContentBase,
-  TimeRangePickerDescriptionBase,
-  TimeRangePickerDurationBase,
-  TimeRangePickerDurationPresetBase,
-  TimeRangePickerFooterBase,
-  TimeRangePickerHeaderBase,
-  TimeRangePickerInputBase,
-  TimeRangePickerListBase,
-  TimeRangePickerNowBase,
-  TimeRangePickerPanelBase,
-  TimeRangePickerPresetBase,
-  TimeRangePickerPresetsBase,
-  TimeRangePickerResetBase,
-  TimeRangePickerRootBase,
-  TimeRangePickerSlotBase,
-  TimeRangePickerSlotsBase,
-  TimeRangePickerTabBase,
-  TimeRangePickerTabPanelBase,
-  TimeRangePickerTabsBase,
-  TimeRangePickerTabsListBase,
-  TimeRangePickerTitleBase,
-  TimeRangePickerTriggerBase,
-  TimeRangePickerValueBase,
-  useTimeRangePicker,
-  type TimeListDisabledBehavior,
-  type TimeRangeBound,
-  type TimeRangeDurationPolicy,
-  type TimeRangeFormatDurationFn,
-  type TimeRangeParts,
-  type TimeRangePickerActionBaseProps,
-  type TimeRangePickerActionsHandle,
-  type TimeRangePickerCloseBaseProps,
-  type TimeRangePickerColumnBaseProps,
-  type TimeRangePickerColumnsBaseProps,
-  type TimeRangePickerContentBaseProps,
-  type TimeRangePickerDescriptionBaseProps,
-  type TimeRangePickerDurationBaseProps,
-  type TimeRangePickerDurationPresetBaseProps,
-  type TimeRangePickerFooterBaseProps,
-  type TimeRangePickerHeaderBaseProps,
-  type TimeRangePickerInputBaseProps,
-  type TimeRangePickerListBaseProps,
-  type TimeRangePickerNowBaseProps,
-  type TimeRangePickerPanelBaseProps,
-  type TimeRangePickerPresetBaseProps,
-  type TimeRangePickerPresetsBaseProps,
-  type TimeRangePickerRootBaseProps,
-  type TimeRangePickerSlotBaseProps,
-  type TimeRangePickerSlotsBaseProps,
-  type TimeRangePickerTabBaseProps,
-  type TimeRangePickerTabPanelBaseProps,
-  type TimeRangePickerTabsBaseProps,
-  type TimeRangePickerTabsListBaseProps,
-  type TimeRangePickerTitleBaseProps,
-  type TimeRangePickerTriggerBaseProps,
-  type TimeRangePickerValueBaseProps,
-  type TimeRangePresetResolveContext,
-  type TimeRangeSlotDescriptor,
-  type TimeSlotDisabledBehavior,
-  type UseTimeRangePickerResult,
-} from "@/components/ui/shadcn-extended/time-range-picker-base"
+import { createContext, use } from "react"
+import type { Time } from "@internationalized/date"
+import { useLocale } from "react-aria-components/I18nProvider"
 
-export { useTimeRangePicker }
-export type {
-  TimeListDisabledBehavior,
-  TimeRangeBound,
-  TimeRangeDurationPolicy,
-  TimeRangeFormatDurationFn,
-  TimeRangeParts,
-  TimeRangePickerActionsHandle as TimeRangePickerActions,
-  TimeRangePresetResolveContext,
-  TimeRangeSlotDescriptor,
-  TimeSlotDisabledBehavior,
-  UseTimeRangePickerResult,
+import {
+  TemporalPicker,
+  TemporalPickerValue,
+  useTemporalPicker,
+  type TemporalPickerProps,
+} from "@/components/ui/shadcn-extended/temporal-picker"
+import {
+  elapsedTime,
+  isTimeAllowed,
+  TimeFieldControl,
+  timeFormatter,
+  TimeOptions,
+  type TimeOptionsProps,
+  type TimeRules,
+} from "@/components/ui/shadcn-extended/time-picker-base"
+
+export {
+  TemporalPickerApply as TimeRangePickerApply,
+  TemporalPickerCancel as TimeRangePickerCancel,
+  TemporalPickerClear as TimeRangePickerClear,
+  TemporalPickerClose as TimeRangePickerClose,
+  TemporalPickerContent as TimeRangePickerContent,
+  TemporalPickerDescription as TimeRangePickerDescription,
+  TemporalPickerFooter as TimeRangePickerFooter,
+  TemporalPickerHeader as TimeRangePickerHeader,
+  TemporalPickerPanel as TimeRangePickerPanel,
+  TemporalPickerReset as TimeRangePickerReset,
+  TemporalPickerTitle as TimeRangePickerTitle,
+  TemporalPickerTrigger as TimeRangePickerTrigger,
+} from "@/components/ui/shadcn-extended/temporal-picker"
+
+export interface TimeRange {
+  start: Time
+  end: Time
 }
 
-/** Props for `<TimeRangePicker>`. */
-export interface TimeRangePickerProps extends Omit<
-  TimeRangePickerRootBaseProps,
-  | "isControlled"
-  | "surface"
-  | "edge"
-  | "renderOverlay"
-  | "shellComponent"
-  | "scrollBodyAdapter"
-  | "componentName"
-  | "enableLiveRegion"
-  | "defaultCommitMode"
-  | "commitMode"
-> {
-  /** **Selection Commit** policy (`"immediate"` default or `"staged"`). */
-  readonly commitMode?: SelectionCommitMode | undefined
+interface Draft {
+  start: Time | null
+  end: Time | null
 }
 
-/**
- * Non-responsive **Time Range** picker supporting Start/End `Tabs`, two-click
- * `Slots`, `Columns`, `List`, and `Input` **Time Views** with **Sticky Duration**,
- * **Overnight Window** support, and **Partial Selection** guards.
- */
-export function TimeRangePicker(props: TimeRangePickerProps) {
-  const isControlled = Object.hasOwn(props, "value")
-  const { dismissPolicy = "discard", closeOnSelect = true, ...rest } = props
+interface RangeRules extends TimeRules {
+  minDurationSeconds?: number
+  maxDurationSeconds?: number
+  allowOvernight?: boolean
+}
 
+export interface TimeRangePickerProps
+  extends Omit<TemporalPickerProps<TimeRange>, "name">, RangeRules {}
+
+export const TimeRangePickerValue = TemporalPickerValue<TimeRange>
+
+function durationError({ start, end }: TimeRange, rules: RangeRules) {
+  const {
+    minValue,
+    maxValue,
+    allowOvernight,
+    minDurationSeconds = 1,
+    maxDurationSeconds,
+  } = rules
+  const wraps = minValue && maxValue && maxValue.compare(minValue) < 0
+  const reversed = wraps
+    ? elapsedTime(minValue, end) < elapsedTime(minValue, start)
+    : !allowOvernight && end.compare(start) < 0
+  if (reversed) return "Choose an end time after the start."
+  const seconds = elapsedTime(start, end) / 1000
+  if (seconds < minDurationSeconds) return "Choose a longer time range."
+  if (maxDurationSeconds != null && seconds > maxDurationSeconds)
+    return "Choose a shorter time range."
+}
+
+export function resolveTimeRange({ start, end }: Draft, rules: RangeRules) {
+  if (!start && !end) return { value: null }
+  if (!start || !end)
+    return {
+      value: null,
+      error: start ? "Choose an end time." : "Choose a start time.",
+    }
+  if (!isTimeAllowed(start, rules) || !isTimeAllowed(end, rules)) {
+    return { value: null, error: "Choose available start and end times." }
+  }
+  const error = durationError({ start, end }, rules)
+  return error ? { value: null, error } : { value: { start, end } }
+}
+
+const RulesContext = createContext<RangeRules>({})
+
+/** A pair of local times, committed together once both endpoints are valid. */
+export function TimeRangePicker({
+  minValue,
+  maxValue,
+  minuteStep,
+  isTimeUnavailable,
+  granularity,
+  hourCycle,
+  minDurationSeconds,
+  maxDurationSeconds,
+  allowOvernight,
+  ...props
+}: TimeRangePickerProps) {
+  const { locale } = useLocale()
+  const rules = {
+    minValue,
+    maxValue,
+    minuteStep,
+    isTimeUnavailable,
+    granularity,
+    hourCycle,
+    minDurationSeconds,
+    maxDurationSeconds,
+    allowOvernight,
+  }
+  const format = timeFormatter(rules, props.locale ?? locale)
   return (
-    <TimeRangePickerRootBase
-      {...rest}
-      isControlled={isControlled}
-      surface="popover"
-      defaultCommitMode={IMMEDIATE_COMMIT_DEFAULTS}
-      dismissPolicy={dismissPolicy}
-      closeOnSelect={closeOnSelect}
-      componentName="TimeRangePicker"
+    <RulesContext value={rules}>
+      <TemporalPicker<TimeRange, Draft>
+        {...props}
+        slot="time-range-picker"
+        toDraft={(range) => range ?? { start: null, end: null }}
+        resolve={(draft) => resolveTimeRange(draft, rules)}
+        format={({ start, end }) =>
+          `${format(start)} – ${format(end)}${end.compare(start) < 0 ? " (+1d)" : ""}`
+        }
+        serialize={(range) => [
+          range?.start.toString() ?? "",
+          range?.end.toString() ?? "",
+        ]}
+      />
+    </RulesContext>
+  )
+}
+
+export interface TimeRangePickerFieldProps extends Pick<
+  TimeOptionsProps,
+  | "aria-label"
+  | "aria-labelledby"
+  | "aria-describedby"
+  | "className"
+  | "focusKey"
+> {
+  bound: keyof TimeRange
+}
+
+function useBoundControl(bound: keyof TimeRange) {
+  const rules = use(RulesContext)
+  const picker = useTemporalPicker<TimeRange, Draft>()
+  const { minValue, maxValue, minuteStep, hourCycle, granularity } = rules
+  const { start } = picker.draft
+  return {
+    minValue,
+    maxValue,
+    minuteStep,
+    hourCycle,
+    granularity,
+    focusKey: `time-${bound}`,
+    "aria-label": bound === "start" ? "Start time" : "End time",
+    isDisabled: picker.disabled,
+    isReadOnly: picker.readOnly,
+    isRequired: picker.required,
+    resetKey: picker.resetKey,
+    value: picker.draft[bound],
+    isTimeUnavailable: (time: Time) =>
+      rules.isTimeUnavailable?.(time) ||
+      Boolean(
+        bound === "end" && start && durationError({ start, end: time }, rules),
+      ),
+    onChange: (time: Time | null, finish = false) =>
+      picker.setDraft({ ...picker.draft, [bound]: time }, finish),
+  }
+}
+
+export function TimeRangePickerField({
+  bound,
+  ...props
+}: TimeRangePickerFieldProps) {
+  const { resetKey, ...control } = useBoundControl(bound)
+  return <TimeFieldControl key={resetKey} {...control} {...props} />
+}
+
+export interface TimeRangePickerOptionsProps extends TimeRangePickerFieldProps {
+  items?: readonly Time[]
+}
+
+function Options({
+  layout,
+  bound,
+  ...props
+}: TimeRangePickerOptionsProps & { layout: "grid" | "stack" }) {
+  const { resetKey, onChange, ...control } = useBoundControl(bound)
+  return (
+    <TimeOptions
+      key={resetKey}
+      {...control}
+      {...props}
+      layout={layout}
+      onChange={(time) => onChange(time, bound === "end")}
     />
   )
 }
 
-/** Props for `<TimeRangePickerTrigger>`. */
-export type TimeRangePickerTriggerProps = TimeRangePickerTriggerBaseProps
-/** Trigger button opening `<TimeRangePickerContent>`. */
-export const TimeRangePickerTrigger = TimeRangePickerTriggerBase
+export function TimeRangePickerSlots(props: TimeRangePickerOptionsProps) {
+  return <Options {...props} layout="grid" />
+}
 
-/** Props for `<TimeRangePickerValue>`. */
-export type TimeRangePickerValueProps = TimeRangePickerValueBaseProps
-/** Formatted readout of the committed **Time Range** (or single bound) inside a trigger. */
-export const TimeRangePickerValue = TimeRangePickerValueBase
-
-/** Props for `<TimeRangePickerDuration>`. */
-export type TimeRangePickerDurationProps = TimeRangePickerDurationBaseProps
-/** Live formatted duration readout for the active **Time Range**. */
-export const TimeRangePickerDuration = TimeRangePickerDurationBase
-
-/** Props for `<TimeRangePickerInput>`. */
-export type TimeRangePickerInputProps = TimeRangePickerInputBaseProps
-/** Bound-aware `Input` **Time View** supporting tolerant parsing and arrow-key stepping. */
-export const TimeRangePickerInput = TimeRangePickerInputBase
-
-/** Props for `<TimeRangePickerContent>`. */
-export type TimeRangePickerContentProps = TimeRangePickerContentBaseProps
-/** Popover overlay container for `<TimeRangePicker>`. */
-export const TimeRangePickerContent = TimeRangePickerContentBase
-
-/** Props for `<TimeRangePickerPanel>`. */
-export type TimeRangePickerPanelProps = TimeRangePickerPanelBaseProps
-/** Always-visible inline panel container for `<TimeRangePicker>` without an overlay. */
-export const TimeRangePickerPanel = TimeRangePickerPanelBase
-
-/** Props for `<TimeRangePickerHeader>`. */
-export type TimeRangePickerHeaderProps = TimeRangePickerHeaderBaseProps
-/** Header region for `<TimeRangePickerTitle>` and `<TimeRangePickerDescription>`. */
-export const TimeRangePickerHeader = TimeRangePickerHeaderBase
-
-/** Props for `<TimeRangePickerTitle>`. */
-export type TimeRangePickerTitleProps = TimeRangePickerTitleBaseProps
-/** Accessible title for `<TimeRangePickerContent>`. */
-export const TimeRangePickerTitle = TimeRangePickerTitleBase
-
-/** Props for `<TimeRangePickerDescription>`. */
-export type TimeRangePickerDescriptionProps =
-  TimeRangePickerDescriptionBaseProps
-/** Accessible description for `<TimeRangePickerContent>`. */
-export const TimeRangePickerDescription = TimeRangePickerDescriptionBase
-
-/** Props for `<TimeRangePickerClose>`. */
-export type TimeRangePickerCloseProps = TimeRangePickerCloseBaseProps
-/** Overlay close button for `<TimeRangePickerContent>`. */
-export const TimeRangePickerClose = TimeRangePickerCloseBase
-
-/** Props for `<TimeRangePickerTabs>`. */
-export type TimeRangePickerTabsProps = TimeRangePickerTabsBaseProps
-/** Start/End bound switcher coordinating `"from"` and `"to"` **Time Views** with auto-advance. */
-export const TimeRangePickerTabs = TimeRangePickerTabsBase
-
-/** Props for `<TimeRangePickerTabsList>`. */
-export type TimeRangePickerTabsListProps = TimeRangePickerTabsListBaseProps
-/** Tab list rendering `<TimeRangePickerTab>` triggers for `"from"` and `"to"`. */
-export const TimeRangePickerTabsList = TimeRangePickerTabsListBase
-
-/** Props for `<TimeRangePickerTab>`. */
-export type TimeRangePickerTabProps = TimeRangePickerTabBaseProps
-/** Individual Start (`"from"`) or End (`"to"`) tab trigger. */
-export const TimeRangePickerTab = TimeRangePickerTabBase
-
-/** Props for `<TimeRangePickerTabPanel>`. */
-export type TimeRangePickerTabPanelProps = TimeRangePickerTabPanelBaseProps
-/** Tab panel scoping nested **Time Views** to `"from"` or `"to"`. */
-export const TimeRangePickerTabPanel = TimeRangePickerTabPanelBase
-
-/** Props for `<TimeRangePickerColumns>`. */
-export type TimeRangePickerColumnsProps = TimeRangePickerColumnsBaseProps
-/** Multi-column `Columns` **Time View** bound to `"from"` or `"to"`. */
-export const TimeRangePickerColumns = TimeRangePickerColumnsBase
-
-/** Props for `<TimeRangePickerColumn>`. */
-export type TimeRangePickerColumnProps = TimeRangePickerColumnBaseProps
-/** Individual scrollable column inside `<TimeRangePickerColumns>`. */
-export const TimeRangePickerColumn = TimeRangePickerColumnBase
-
-/** Props for `<TimeRangePickerSlots>`. */
-export type TimeRangePickerSlotsProps = TimeRangePickerSlotsBaseProps
-/** Grid `Slots` **Time View** supporting two-click range selection or bound-scoped picking. */
-export const TimeRangePickerSlots = TimeRangePickerSlotsBase
-
-/** Props for `<TimeRangePickerSlot>`. */
-export type TimeRangePickerSlotProps = TimeRangePickerSlotBaseProps
-/** Individual pickable **Time Slot** button inside `<TimeRangePickerSlots>`. */
-export const TimeRangePickerSlot = TimeRangePickerSlotBase
-
-/** Props for `<TimeRangePickerList>`. */
-export type TimeRangePickerListProps = TimeRangePickerListBaseProps
-/** Single-column `List` **Time View** bound to `"from"` or `"to"`. */
-export const TimeRangePickerList = TimeRangePickerListBase
-
-/** Props for `<TimeRangePickerPresets>`. */
-export type TimeRangePickerPresetsProps = TimeRangePickerPresetsBaseProps
-/** Container grouping range and duration presets. */
-export const TimeRangePickerPresets = TimeRangePickerPresetsBase
-
-/** Props for `<TimeRangePickerPreset>`. */
-export type TimeRangePickerPresetProps = TimeRangePickerPresetBaseProps
-/** Quick-select complete **Time Range** preset button. */
-export const TimeRangePickerPreset = TimeRangePickerPresetBase
-
-/** Props for `<TimeRangePickerDurationPreset>`. */
-export type TimeRangePickerDurationPresetProps =
-  TimeRangePickerDurationPresetBaseProps
-/** Quick-select duration button computing `to` from the current `from` bound. */
-export const TimeRangePickerDurationPreset = TimeRangePickerDurationPresetBase
-
-/** Props for `<TimeRangePickerFooter>`. */
-export type TimeRangePickerFooterProps = TimeRangePickerFooterBaseProps
-/** Footer container for `<TimeRangePickerNow>`, commit, **Clear**, **Reset**, and cancel actions. */
-export const TimeRangePickerFooter = TimeRangePickerFooterBase
-
-/** Props for `<TimeRangePickerNow>`. */
-export type TimeRangePickerNowProps = TimeRangePickerNowBaseProps
-/** Action button setting the active bound to the nearest enabled **Wall Time** to `getNow()`. */
-export const TimeRangePickerNow = TimeRangePickerNowBase
-
-/** Props for `<TimeRangePickerApply>`. */
-export type TimeRangePickerApplyProps = TimeRangePickerActionBaseProps
-/** Confirms a valid **Staged Draft** **Time Range** and closes the overlay. */
-export const TimeRangePickerApply = TimeRangePickerApplyBase
-
-/** Props for `<TimeRangePickerClear>`. */
-export type TimeRangePickerClearProps = TimeRangePickerActionBaseProps
-/** Empties the current **Time Range** (**Clear**) when permitted without closing the overlay. */
-export const TimeRangePickerClear = TimeRangePickerClearBase
-
-/** Props for `<TimeRangePickerReset>`. */
-export type TimeRangePickerResetProps = TimeRangePickerActionBaseProps
-/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
-export const TimeRangePickerReset = TimeRangePickerResetBase
-
-/** Props for `<TimeRangePickerCancel>`. */
-export type TimeRangePickerCancelProps = TimeRangePickerActionBaseProps
-/** Discards the active **Staged Draft** and closes the overlay. */
-export const TimeRangePickerCancel = TimeRangePickerCancelBase
+export function TimeRangePickerList(props: TimeRangePickerOptionsProps) {
+  return <Options {...props} layout="stack" />
+}

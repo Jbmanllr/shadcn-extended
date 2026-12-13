@@ -63,6 +63,10 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "scroll-progress",
   "time-picker",
   "time-range-picker",
+  "date-field",
+  "time-field",
+  "date-picker",
+  "date-range-picker",
   "date-time-picker",
 ]
 
@@ -608,126 +612,17 @@ export function buildNavbarNavListSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildTimePickerSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  TimePicker,",
-    "  TimePickerApply,",
-    "  TimePickerClear,",
-    "  TimePickerColumns,",
-    "  TimePickerContent,",
-    "  TimePickerFooter,",
-    "  TimePickerHeader,",
-    "  TimePickerInput,",
-    "  TimePickerList,",
-    "  TimePickerNow,",
-    "  TimePickerPanel,",
-    "  TimePickerSlots,",
-    "  TimePickerTitle,",
-    "  TimePickerTrigger,",
-    "  TimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/time-picker"`,
-    "",
-    "export function TimePickerSmoke() {",
-    "  return (",
-    "    <>",
-    '      <TimePicker defaultValue="09:30" minuteStep={15}>',
-    '        <TimePickerInput aria-label="Meeting time" />',
-    "        <TimePickerTrigger>",
-    '          <TimePickerValue placeholder="Select time" />',
-    "        </TimePickerTrigger>",
-    "        <TimePickerContent>",
-    "          <TimePickerHeader>",
-    "            <TimePickerTitle>Meeting time</TimePickerTitle>",
-    "          </TimePickerHeader>",
-    "          <TimePickerColumns />",
-    "          <TimePickerFooter>",
-    "            <TimePickerNow />",
-    "            <TimePickerClear />",
-    "            <TimePickerApply />",
-    "          </TimePickerFooter>",
-    "        </TimePickerContent>",
-    "      </TimePicker>",
-    '      <TimePicker defaultValue="14:00" min="09:00" max="17:00" minuteStep={30}>',
-    "        <TimePickerPanel>",
-    "          <TimePickerSlots />",
-    "          <TimePickerList />",
-    "        </TimePickerPanel>",
-    "      </TimePicker>",
-    "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildTimePickerSmokeSource({ aliases }) {
+  return `import { Time } from "@internationalized/date"
+import { TimePicker, TimePickerTrigger, TimePickerValue, TimePickerContent, TimePickerPanel, TimePickerField, TimePickerSlots, TimePickerList } from "${aliases.ui}/shadcn-extended/time-picker"
+export const popup = <TimePicker defaultValue={new Time(9,30)}><TimePickerTrigger><TimePickerValue /></TimePickerTrigger><TimePickerContent><TimePickerField aria-label="Time"/><TimePickerSlots /></TimePickerContent></TimePicker>
+export const inline = <TimePicker><TimePickerPanel><TimePickerList /></TimePickerPanel></TimePicker>`
 }
 
-export function buildTimeRangePickerSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  TimeRangePicker,",
-    "  TimeRangePickerApply,",
-    "  TimeRangePickerClear,",
-    "  TimeRangePickerContent,",
-    "  TimeRangePickerDuration,",
-    "  TimeRangePickerDurationPreset,",
-    "  TimeRangePickerFooter,",
-    "  TimeRangePickerHeader,",
-    "  TimeRangePickerInput,",
-    "  TimeRangePickerList,",
-    "  TimeRangePickerPresets,",
-    "  TimeRangePickerTab,",
-    "  TimeRangePickerTabPanel,",
-    "  TimeRangePickerTabs,",
-    "  TimeRangePickerTabsList,",
-    "  TimeRangePickerTitle,",
-    "  TimeRangePickerTrigger,",
-    "  TimeRangePickerValue,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/time-range-picker"`,
-    "",
-    "export function TimeRangePickerSmoke() {",
-    "  return (",
-    "    <TimeRangePicker",
-    '      defaultValue={{ from: "09:00", to: "10:30" }}',
-    '      durationPolicy="preserve"',
-    "      minuteStep={15}",
-    "    >",
-    '      <TimeRangePickerInput bound="from" aria-label="Start time" />',
-    '      <TimeRangePickerInput bound="to" aria-label="End time" />',
-    "      <TimeRangePickerDuration />",
-    "      <TimeRangePickerTrigger>",
-    '        <TimeRangePickerValue placeholder="Select shift" />',
-    "      </TimeRangePickerTrigger>",
-    "      <TimeRangePickerContent>",
-    "        <TimeRangePickerHeader>",
-    "          <TimeRangePickerTitle>Shift window</TimeRangePickerTitle>",
-    "        </TimeRangePickerHeader>",
-    "        <TimeRangePickerPresets>",
-    "          <TimeRangePickerDurationPreset durationSeconds={3600}>",
-    "            1 hour",
-    "          </TimeRangePickerDurationPreset>",
-    "        </TimeRangePickerPresets>",
-    "        <TimeRangePickerTabs>",
-    "          <TimeRangePickerTabsList>",
-    '            <TimeRangePickerTab bound="from" />',
-    '            <TimeRangePickerTab bound="to" />',
-    "          </TimeRangePickerTabsList>",
-    '          <TimeRangePickerTabPanel bound="from">',
-    "            <TimeRangePickerList />",
-    "          </TimeRangePickerTabPanel>",
-    '          <TimeRangePickerTabPanel bound="to">',
-    "            <TimeRangePickerList />",
-    "          </TimeRangePickerTabPanel>",
-    "        </TimeRangePickerTabs>",
-    "        <TimeRangePickerFooter>",
-    "          <TimeRangePickerClear />",
-    "          <TimeRangePickerApply />",
-    "        </TimeRangePickerFooter>",
-    "      </TimeRangePickerContent>",
-    "    </TimeRangePicker>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildTimeRangePickerSmokeSource({ aliases }) {
+  return `import { Time } from "@internationalized/date"
+import { TimeRangePicker, TimeRangePickerField, TimeRangePickerList } from "${aliases.ui}/shadcn-extended/time-range-picker"
+export const range = <TimeRangePicker defaultValue={{start:new Time(9), end:new Time(11)}} startName="start" endName="end"><TimeRangePickerField bound="start" aria-label="Start"/><TimeRangePickerList bound="end"/></TimeRangePicker>`
 }
 
 export function buildActionBarSmokeSource(componentsJson) {
@@ -764,73 +659,32 @@ export function buildActionBarSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildDateTimePickerSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  DateTimePicker,",
-    "  DateTimePickerApply,",
-    "  DateTimePickerCalendar,",
-    "  DateTimePickerClear,",
-    "  DateTimePickerContent,",
-    "  DateTimePickerFooter,",
-    "  DateTimePickerHeader,",
-    "  DateTimePickerNow,",
-    "  DateTimePickerPanel,",
-    "  DateTimePickerTimeColumns,",
-    "  DateTimePickerTimeInput,",
-    "  DateTimePickerTitle,",
-    "  DateTimePickerTrigger,",
-    "  DateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/date-time-picker"`,
-    'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
-    "",
-    "const INITIAL_SCHEDULE = new Date(",
-    "  resolveWallDateTime(",
-    "    { year: 2026, month: 7, day: 15, hour: 9, minute: 30, second: 0 },",
-    '    { timeZone: "America/New_York" },',
-    "  ).epochMs ?? Date.UTC(2026, 6, 15, 13, 30, 0),",
-    ")",
-    "",
-    "export function DateTimePickerSmoke() {",
-    "  return (",
-    "    <>",
-    "      <DateTimePicker",
-    "        defaultValue={INITIAL_SCHEDULE}",
-    '        timeZone="America/New_York"',
-    '        locale="en-US"',
-    "      >",
-    "        <DateTimePickerTrigger>",
-    '          <DateTimePickerValue placeholder="Pick date and time" />',
-    "        </DateTimePickerTrigger>",
-    "        <DateTimePickerContent>",
-    "          <DateTimePickerHeader>",
-    "            <DateTimePickerTitle>Schedule event</DateTimePickerTitle>",
-    "          </DateTimePickerHeader>",
-    "          <DateTimePickerCalendar />",
-    "          <DateTimePickerTimeColumns />",
-    '          <DateTimePickerTimeInput aria-label="Event time" />',
-    '          <DateTimePickerFooter visibility="always">',
-    "            <DateTimePickerNow />",
-    "            <DateTimePickerClear />",
-    "            <DateTimePickerApply />",
-    "          </DateTimePickerFooter>",
-    "        </DateTimePickerContent>",
-    "      </DateTimePicker>",
-    "      <DateTimePicker",
-    "        defaultValue={INITIAL_SCHEDULE}",
-    '        timeZone="America/New_York"',
-    '        locale="en-US"',
-    "      >",
-    "        <DateTimePickerPanel>",
-    "          <DateTimePickerCalendar />",
-    "          <DateTimePickerTimeColumns />",
-    "        </DateTimePickerPanel>",
-    "      </DateTimePicker>",
-    "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildDateTimePickerSmokeSource({ aliases }) {
+  return `import { parseZonedDateTime } from "@internationalized/date"
+import { DateTimePicker, DateTimePickerPanel, DateTimePickerCalendar, DateTimePickerContent, DateTimePickerDateField, DateTimePickerTimeField, DateTimePickerOccurrence } from "${aliases.ui}/shadcn-extended/date-time-picker"
+export const inline = <DateTimePicker timeZone="Europe/Paris" defaultValue={parseZonedDateTime("2026-03-28T09:00[Europe/Paris]")}><DateTimePickerPanel><DateTimePickerDateField aria-label="Date"/><DateTimePickerTimeField aria-label="Time"/><DateTimePickerOccurrence /></DateTimePickerPanel></DateTimePicker>
+export const popup = <DateTimePicker timeZone="UTC"><DateTimePickerContent><DateTimePickerCalendar /></DateTimePickerContent></DateTimePicker>`
+}
+
+const FIELD_AND_DATE_FIXTURES = {
+  "time-field": ({
+    aliases,
+  }) => `import { TimeField } from "${aliases.ui}/shadcn-extended/time-field"
+import { Time } from "@internationalized/date"
+export const field = <TimeField aria-label="Time" defaultValue={new Time(9,30)} />`,
+  "date-field": ({
+    aliases,
+  }) => `import { DateField } from "${aliases.ui}/shadcn-extended/date-field"
+import { CalendarDate } from "@internationalized/date"
+export const field = <DateField aria-label="Date" defaultValue={new CalendarDate(2026,1,1)} />`,
+  "date-picker": ({
+    aliases,
+  }) => `import { DatePicker, DatePickerCalendar, DatePickerPanel, DatePickerField } from "${aliases.ui}/shadcn-extended/date-picker"
+export const date = <DatePicker><DatePickerPanel><DatePickerField aria-label="Date"/><DatePickerCalendar /></DatePickerPanel></DatePicker>`,
+  "date-range-picker": ({
+    aliases,
+  }) => `import { DateRangePicker, DateRangePickerCalendar, DateRangePickerField } from "${aliases.ui}/shadcn-extended/date-range-picker"
+export const range = <DateRangePicker startName="from" endName="to"><DateRangePickerField bound="start" aria-label="Start"/><DateRangePickerCalendar /></DateRangePicker>`,
 }
 
 function buildFacetedFilterSmokeSource({ aliases }) {
@@ -1247,6 +1101,10 @@ export function buildIsolatedCapabilityFixtures({
         [facetHook],
         itemsByName,
       )
+      const requiredPackageJsonDeps =
+        facetHook === "use-virtual-facet-list"
+          ? ["@tanstack/react-virtual"]
+          : []
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${facetHook}-${aliasMode}`,
@@ -1257,7 +1115,10 @@ export function buildIsolatedCapabilityFixtures({
           includeBaseShadcnDeps: false,
           requiredBasenames,
           forbiddenBasenames,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          requiredPackageJsonDeps,
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES.filter(
+            (dep) => !requiredPackageJsonDeps.includes(dep),
+          ),
         })
       }
     }
@@ -1388,6 +1249,23 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
+    for (const [itemName, smokeSourceFactory] of Object.entries(
+      FIELD_AND_DATE_FIXTURES,
+    )) {
+      if (!hasTargetOverlay(itemName)) continue
+      fixtures.push({
+        name: itemName + "-tilde",
+        itemName,
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "tilde",
+        requiredBasenames: deriveRequiredBasenames([itemName], itemsByName),
+        forbiddenBasenames: deriveForbiddenBasenames([itemName], itemsByName),
+        forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
+        smokeSourceFactory,
+      })
+    }
+
     if (hasTargetOverlay("time-range-picker")) {
       fixtures.push({
         name: "time-range-picker-tilde",
@@ -1426,7 +1304,7 @@ export function buildIsolatedCapabilityFixtures({
           aliasMode,
           requiredBasenames,
           forbiddenBasenames,
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
           smokeSourceFactory: buildDateTimePickerSmokeSource,
         })
       }

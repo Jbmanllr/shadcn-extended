@@ -4,7 +4,7 @@ import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
 
 export function schedulingRecipes(getBrowser: () => Browser) {
   describe("Scheduling recipes", () => {
-    it("edits opening-time directly in the Drawer with hour and minute columns", async () => {
+    it("edits opening-time directly in the Drawer by keyboard segment", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 375, height: 640 },
         hasTouch: true,
@@ -17,9 +17,8 @@ export function schedulingRecipes(getBrowser: () => Browser) {
         })
         const trigger = page.getByRole("button", { name: "Set opening time" })
         const drawer = page.getByRole("dialog", { name: "Set opening time" })
-        const input = drawer.getByRole("textbox", { name: "Opening time" })
-        const hour = drawer.getByRole("listbox", { name: "Hour" })
-        const minute = drawer.getByRole("listbox", { name: "Minute" })
+        const hour = drawer.getByRole("spinbutton", { name: /hour/i })
+        const minute = drawer.getByRole("spinbutton", { name: /minute/i })
         const submitted = () =>
           page
             .locator("form")
@@ -28,19 +27,21 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             )
 
         await trigger.tap()
-        await hour.getByRole("option", { name: "10", exact: true }).tap()
-        await minute.getByRole("option", { name: "03", exact: true }).tap()
+        await hour.press("ArrowUp")
+        await minute.press("ArrowUp")
         expect(await page.getByRole("dialog").count()).toBe(1)
-        expect(await input.inputValue()).toBe("10:03")
-        expect(await submitted()).toBe("09:00")
+        expect(await hour.getAttribute("aria-valuenow")).toBe("10")
+        expect(await minute.getAttribute("aria-valuenow")).toBe("1")
+        expect(await submitted()).toBe("09:00:00")
         await drawer.getByRole("button", { name: "Cancel" }).tap()
         await drawer.waitFor({ state: "hidden" })
         await trigger.tap()
-        expect(await input.inputValue()).toBe("09:00")
-        await minute.getByRole("option", { name: "07", exact: true }).tap()
+        expect(await hour.getAttribute("aria-valuenow")).toBe("9")
+        expect(await minute.getAttribute("aria-valuenow")).toBe("0")
+        await minute.press("ArrowUp")
         await drawer.getByRole("button", { name: "Apply" }).tap()
         await drawer.waitFor({ state: "hidden" })
-        expect(await submitted()).toBe("09:07")
+        expect(await submitted()).toBe("09:01:00")
         session.assertZeroErrors()
       } finally {
         await session.close()
@@ -61,36 +62,20 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             waitUntil: "networkidle",
           })
           await page.getByRole("button", { name: "Choose time" }).press("Enter")
-          const input = page.getByRole("textbox", { name: "Meeting time" })
+          const minute = page.getByRole("spinbutton", { name: /minute/i })
           const error = page.getByRole("alert")
-          const submit = () =>
-            width === 390
-              ? page.getByRole("button", { name: "Apply" }).tap()
-              : input.press("Enter")
           const value = () =>
             page
               .locator("form")
               .first()
               .evaluate((el) => new FormData(el as HTMLFormElement).get("time"))
-          for (const invalid of ["", "12:00", "xx:yy"]) {
-            await input.fill(invalid)
-            await error.waitFor({ state: "hidden" })
-            await submit()
-            await expect
-              .poll(() => input.getAttribute("aria-invalid"))
-              .toBe("true")
-            expect(await value()).toBe("09:00")
-            await error.waitFor()
-            const message = await input.evaluate(
-              (el: HTMLInputElement) => el.validationMessage,
-            )
-            expect(message).not.toBe("")
-            expect(await error.innerText()).toContain(message)
-            expect(await error.getAttribute("data-slot")).toBe("field-error")
-            const id = await error.getAttribute("id")
-            expect(id).toBeTruthy()
-            expect(await input.getAttribute("aria-errormessage")).toBe(id)
-          }
+          await minute.press("ArrowUp")
+          await error.waitFor()
+          expect(await value()).toBe("09:00:00")
+          if (width === 390)
+            expect(
+              await page.getByRole("button", { name: "Apply" }).isDisabled(),
+            ).toBe(true)
           await page.setViewportSize({
             width: width === 390 ? 980 : 390,
             height: 760,
@@ -103,10 +88,11 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             )
             .waitFor()
           await error.waitFor()
-          await input.fill("10:30")
+          await page.getByRole("option", { name: "10:30" }).click()
           await error.waitFor({ state: "hidden" })
-          await submit()
-          await expect.poll(value).toBe("10:30")
+          if (width === 390)
+            await page.getByRole("button", { name: "Apply" }).click()
+          await expect.poll(value).toBe("10:30:00")
           session.assertZeroErrors()
         } finally {
           await session.close()
@@ -114,16 +100,53 @@ export function schedulingRecipes(getBrowser: () => Browser) {
       },
     )
 
+    it("keeps check-in and check-out together through a resize before Apply", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 390, height: 760 },
+      })
+      try {
+        const { page } = session
+        page.setDefaultTimeout(5000)
+        await page.goto(getE2eBaseUrl() + "/preview/plan-stay", {
+          waitUntil: "networkidle",
+        })
+        const submitted = () =>
+          page
+            .locator("form")
+            .first()
+            .evaluate((node) =>
+              Object.fromEntries(new FormData(node as HTMLFormElement)),
+            )
+        await page.getByRole("button", { name: "Choose a stay" }).press("Enter")
+        const initial = await submitted()
+        for (const day of [14, 19]) {
+          await page
+            .locator(`[data-adaptive-focus="calendar-2027-06-${day}"]`)
+            .press("Enter")
+        }
+        await page.setViewportSize({ width: 980, height: 760 })
+        await page.locator("[data-slot=popover-content]").waitFor()
+        expect(await submitted()).toEqual(initial)
+        await page.getByRole("button", { name: "Apply" }).click()
+        await expect
+          .poll(submitted)
+          .toEqual({ checkIn: "2027-06-14", checkOut: "2027-06-19" })
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+
     for (const { slug, button, complete } of [
       {
         slug: "choose-time",
         button: "Choose time",
-        complete: { time: "10:00" },
+        complete: { time: "10:00:00" },
       },
       {
         slug: "schedule-window",
         button: "Set availability",
-        complete: { start: "09:00", end: "10:00" },
+        complete: { start: "09:00:00", end: "10:00:00" },
       },
       {
         slug: "schedule-meeting",
@@ -149,18 +172,26 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             const meeting = slug === "schedule-meeting"
             if (meeting)
               await page
-                .getByRole("button")
-                .filter({ hasText: /^15$/ })
+                .locator('[data-adaptive-focus="calendar-2027-06-15"]')
                 .press("Enter")
             const selected = meeting ? "10:00" : "09:30"
             const next = meeting ? "10:30" : "10:00"
             const focusedSlot = () =>
-              page.evaluate(() =>
-                document.activeElement?.getAttribute("data-slot-value"),
-              )
-            await page
-              .locator(`button[data-slot-value="${selected}"]`)
+              page.evaluate(() => {
+                const active = document.activeElement
+                return active?.getAttribute("role") === "option"
+                  ? active.textContent
+                  : (active?.getAttribute("data-adaptive-focus") ??
+                      active?.getAttribute("role"))
+              })
+            const list =
+              slug === "schedule-window"
+                ? page.getByRole("listbox", { name: "Start time" })
+                : page.getByRole("listbox")
+            await list
+              .getByRole("option", { name: selected, exact: true })
               .press("Enter")
+            await expect.poll(focusedSlot).toBe(selected)
             await page.setViewportSize({ width: 980, height: 760 })
             await page.locator("[data-slot=popover-content]").waitFor()
             await expect.poll(focusedSlot).toBe(selected)
@@ -204,10 +235,13 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             const initial = await read()
             if (slug === "schedule-window")
               await page
-                .getByRole("button", { name: "09:00", exact: true })
+                .getByRole("listbox", { name: "Start time" })
+                .getByRole("option", { name: /^0?9:00$/ })
                 .click()
             if (slug === "schedule-meeting")
-              await page.getByRole("button").filter({ hasText: /^15$/ }).click()
+              await page
+                .locator('[data-adaptive-focus="calendar-2027-06-15"]')
+                .click()
             expect(await read()).toEqual(initial)
             await page.setViewportSize({
               width: staged ? 980 : 390,
@@ -221,8 +255,12 @@ export function schedulingRecipes(getBrowser: () => Browser) {
               )
               .waitFor()
             expect(await page.getByRole("dialog").count()).toBe(1)
-            await page
-              .getByRole("button", { name: "10:00", exact: true })
+            const times =
+              slug === "schedule-window"
+                ? page.getByRole("listbox", { name: "End time" })
+                : page.getByRole("listbox")
+            await times
+              .getByRole("option", { name: "10:00", exact: true })
               .click()
             const apply = page.getByRole("button", {
               name: "Apply",
@@ -230,6 +268,7 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             })
             if (staged) {
               expect(await read()).toEqual(initial)
+              await expect.poll(() => apply.isEnabled()).toBe(true)
               await apply.click()
               await page.getByRole("dialog").waitFor({ state: "hidden" })
             } else {
@@ -248,6 +287,7 @@ export function schedulingRecipes(getBrowser: () => Browser) {
               exact: true,
             })
             await cancel.waitFor()
+            expect(await read()).toEqual(complete)
             await expect
               .poll(() =>
                 cancel.evaluate((el) => {
@@ -256,9 +296,10 @@ export function schedulingRecipes(getBrowser: () => Browser) {
                 }),
               )
               .toBe(true)
-            await page
-              .getByRole("button", { name: "10:30", exact: true })
+            await times
+              .getByRole("option", { name: "10:30", exact: true })
               .click()
+            expect(await read()).toEqual(complete)
             await cancel.click()
             await page.getByRole("dialog").waitFor({ state: "hidden" })
             expect(await read()).toEqual(complete)

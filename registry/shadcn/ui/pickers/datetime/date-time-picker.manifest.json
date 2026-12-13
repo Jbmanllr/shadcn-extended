@@ -2,11 +2,15 @@
   "name": "date-time-picker",
   "type": "registry:ui",
   "title": "Date Time Picker",
-  "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
-  "dependencies": [],
+  "description": "Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
   "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/calendar-adapter",
+    "Jbmanllr/shadcn-extended/date-field",
     "Jbmanllr/shadcn-extended/date-time-picker-base",
-    "Jbmanllr/shadcn-extended/selection-commit"
+    "Jbmanllr/shadcn-extended/temporal-picker",
+    "Jbmanllr/shadcn-extended/time-picker-base"
   ],
   "files": [
     {
@@ -16,7 +20,7 @@
     }
   ],
   "categories": ["overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A zoned date and time with a calendar, segmented fields, appointment slots and an explicit choice for repeated times.",
   "meta": {
     "base": "base",
     "tier": 2

@@ -52,6 +52,42 @@ _Avoid_: Mobile detection, touch breakpoint, screen size
 A component or branch that switches its interaction model strictly by **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet**.
 _Avoid_: Touch fallback, pointer-only wrapper
 
+**Section**:
+A region of a page that groups related content. A full-width section can contain a single heading, a narrow article or a **Grid**.
+_Avoid_: Navigation section, grid row
+
+**Container**:
+A layout region that controls the width and alignment of its content. A centered article can occupy a narrower container than the **Section** around it.
+_Avoid_: Section, query container
+
+**Grid**:
+A layout that arranges content in rows and columns. A **Grid** can sit inside a **Container**, fill a **Section** or occupy the space its host provides directly.
+_Avoid_: Data grid, table, time slot picker
+
+**Container Breakpoint**:
+A width threshold for the space available to a layout inside its container. Two grids on the same page can cross different thresholds at the same viewport **Breakpoint**.
+_Avoid_: Screen size, viewport breakpoint
+
+**Frame Rail**:
+A decorative line along a side of a frame. It can continue across adjacent sections whose outer edges align, even when their content widths and columns differ.
+_Avoid_: Navigation rail, column divider
+
+**Grid Guide**:
+A decorative line along a row or column boundary. It can extend through an empty area or across a **Grid Cell** that spans several columns or rows.
+_Avoid_: Cell border, navigation rail
+
+**Grid Cell**:
+A region of a layout grid that holds content and can cover one or more rows and columns. A single cell can span a visible **Grid Guide**.
+_Avoid_: Time slot, table cell
+
+**Guide Clipping**:
+The selective hiding of a **Grid Guide** where it crosses a **Grid Cell**. The rest of the guide stays visible and the cell keeps its position and span.
+_Avoid_: Merging cells, hiding a whole guide
+
+**Automatic Intersection Detection**:
+The optional identification of places where **Grid Guides** meet so that decorative marks can follow the layout. Authors can also place marks at specific coordinates independently of detection.
+_Avoid_: Automatic cell placement, guide clipping
+
 **Selection Commit**:
 The policy governing when edits inside an overlay or picker take effect on the committed value—either immediately on each interaction or buffered in a **Staged Draft** until explicitly confirmed.
 _Avoid_: Save mode, confirmation mode, pending mode
@@ -141,11 +177,11 @@ A 24-hour clock time (or empty value) independent of calendar date, timezone, or
 _Avoid_: Local time, timestamp, Date object (for pure clock time)
 
 **Time View**:
-The composable presentation and interaction layout rendered inside a time picker or inline panel—columns, slots grid, scrollable list, or text input.
+A segmented field, grid of slots or scrollable list inside a time picker.
 _Avoid_: Time mode, picker variant, time layout
 
 **Time Granularity**:
-The finest time unit exposed for selection and canonical formatting—hour, minute, or second.
+The finest time unit exposed for editing, such as hour, minute or second.
 _Avoid_: Precision, resolution, unit mode
 
 **Hour Cycle**:
@@ -160,10 +196,6 @@ _Avoid_: Time chip, time option button, time cell
 An ordered start-to-end **Wall Time** pair, emitted only when complete or empty when cleared.
 _Avoid_: Time span, time interval, duration range
 
-**Sticky Duration**:
-An opt-in **Time Range** editing policy that shifts the end time alongside the start time to preserve the active duration—rolling across midnight when overnight ranges are enabled outside a bounded **Overnight Window**, and clamping within the permitted bounds otherwise.
-_Avoid_: Locked duration, auto-shift, linked end time
-
 **Overnight Window**:
 A permitted selection window whose start bound **Wall Time** is later than its end bound **Wall Time**, spanning across midnight (distinct from a selected **Time Range** whose start is later than its end).
 _Avoid_: Midnight wrap, cross-day range (when referring to overnight bounds), night mode
@@ -173,5 +205,5 @@ An incomplete selection state (such as a **Time Range** with only one bound ente
 _Avoid_: Half-committed value, pending range, staged draft (for incomplete non-committable input)
 
 **DST Disambiguation**:
-A deterministic policy (compatible, earlier, later, or reject) governing how an ambiguous fall-back or nonexistent spring-forward **Wall Time** resolves or is rejected during a daylight-saving transition, independent of host timezone.
+The choice of an instant when a **Wall Time** occurs twice on a given date in a named time zone. The combined picker rejects skipped times and asks for an occurrence when both instants are available.
 _Avoid_: DST fallback, timezone coercion, host-TZ resolution

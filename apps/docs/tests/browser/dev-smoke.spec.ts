@@ -505,7 +505,7 @@ describe("Live react-router dev regression suite", () => {
         expect(
           await nav.getByRole("link", { name: "Recipes" }).getAttribute("href"),
         ).toBe("/recipes")
-        for (const name of ["Guides", "Packages", "Components"]) {
+        for (const name of ["Guides", "Components"]) {
           expect(
             await nav
               .getByRole("button", { name, exact: true })

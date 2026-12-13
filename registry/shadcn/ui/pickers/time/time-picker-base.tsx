@@ -1,1005 +1,173 @@
 "use client"
 
-export {
-  DefaultScrollBodyAdapter,
-  TimePickerActionsContext,
-  TimePickerCommittedContext,
-  TimePickerConfigContext,
-  TimePickerContainerContext,
-  TimePickerDisplayContext,
-  TimePickerRootBase,
-  isEditableEventTarget,
-  readCurrentWallTimeParts,
-  shouldIgnorePickerKeyEvent,
-  useLatestCallback,
-  useStabilizedFlatLabels,
-  useStabilizedFlatRecord,
-  useTimeLocaleFormatting,
-  useTimeOverlayOpenState,
-  useTimePickerActions,
-  useTimePickerCommitted,
-  useTimePickerConfig,
-  useTimePickerContainer,
-  useTimePickerDisplay,
-  useTimeInputLifecycle,
-  useTimePickerStore,
-  type RegisterTimeOverlayLifecycle,
-  type TimePickerActionsContextValue,
-  type TimePickerActionsHandle,
-  type TimePickerCommittedContextValue,
-  type TimePickerConfigContextValue,
-  type TimePickerDisplayContextValue,
-  type TimePickerExternalEnterDetails,
-  type TimePickerFormatFn,
-  type TimePickerResolveTypedWallTimeFn,
-  type TimePickerRootBaseProps,
-  type TimePickerScrollBodyAdapter,
-  type TimePickerScrollBodyProps,
-  type TimePickerSegmentFormatFn,
-  type TimePickerSelectOptions,
-  type TimePickerSetOpenOptions,
-  type TimePickerShellRenderProps,
-  type TimePickerStore,
-} from "@/components/ui/shadcn-extended/time-picker-base-core"
-
-export {
-  TimePickerColumnBase,
-  TimePickerColumnsBase,
-  TimePickerInputBase,
-  type TimePickerColumnBaseProps,
-  type TimePickerColumnsBaseProps,
-  type TimePickerInputBaseProps,
-} from "@/components/ui/shadcn-extended/time-picker-base-views"
-
-export {
-  DEFAULT_TIME_VIEW_MAX_ITEMS,
-  SlotNextDayBadge,
-  TimePickerSlotBase,
-  TimePickerSlotsBase,
-  type TimeListDisabledBehavior,
-  type TimePickerSlotBaseProps,
-  type TimePickerSlotsBaseProps,
-  type TimeSlotDescriptor,
-  type TimeSlotDisabledBehavior,
-  type TimeSlotRangeDecoration,
-} from "@/components/ui/shadcn-extended/time-picker-base-items"
-
+import type { AriaAttributes } from "react"
 import {
-  memo,
-  useCallback,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type AriaAttributes,
-  type ComponentProps,
-  type ComponentType,
-  type KeyboardEvent,
-  type ReactNode,
-  type UIEvent,
-} from "react"
+  CalendarDate,
+  DateFormatter,
+  Time,
+  toCalendarDateTime,
+} from "@internationalized/date"
 import { cn } from "cn"
-import { CheckIcon } from "lucide-react"
+import { useLocale } from "react-aria-components/I18nProvider"
+import { ListBox, ListBoxItem } from "react-aria-components/ListBox"
 
 import {
-  PickerApply,
-  PickerCancel,
-  PickerClear,
-  PickerFooter,
-  PickerNow,
-  PickerPreset,
-  PickerPresets,
-  PickerReset,
-  PickerShellClose,
-  PickerShellContent,
-  PickerShellDescription,
-  PickerShellHeader,
-  PickerShellPanel,
-  PickerShellTitle,
-  PickerTriggerButton,
-  PickerValue,
-  usePickerContainerActivation,
-  type PickerActionProps,
-  mergePickerStateClassName,
-  type PickerFooterProps,
-  type PickerNowProps,
-  type PickerPresetProps,
-  type PickerPresetsProps,
-  type PickerShellCloseProps,
-  type PickerShellContentProps,
-  type PickerShellDescriptionProps,
-  type PickerShellHeaderProps,
-  type PickerShellPanelProps,
-  type PickerShellTitleProps,
-  type PickerShellTriggerProps,
-  type PickerValueProps,
-} from "@/components/ui/shadcn-extended/picker-shell"
-import type {
-  SelectionCommitMode,
-  SelectionCommitSelectOptions,
-} from "@/components/ui/shadcn-extended/selection-commit"
-import {
-  TimePickerContainerContext,
-  isEditableEventTarget,
-  preventPendingInputBlurOnViewMouseDown,
-  readCurrentWallTimeParts,
-  shouldIgnorePickerKeyEvent,
-  timeViewOptionRef,
-  useTimePickerActions,
-  useTimePickerCommitted,
-  useTimePickerConfig,
-  useTimePickerContainer,
-  useTimePickerDisplay,
-  type TimePickerConfigContextValue,
-  type TimePickerFormatFn,
-  type TimePickerStore,
-} from "@/components/ui/shadcn-extended/time-picker-base-core"
-import {
-  OVERFLOW_FADE_MASK_CLASS,
-  SlotNextDayBadge,
-  decorateGeneratedEntries,
-  findNearestValueInCandidates,
-  getCommonDecoratedProps,
-  syncScrollOverflowBatched,
-  toSlotDescriptor,
-  useGeneratedTimeEntries,
-  useInlinePanelRootId,
-  useIsActiveOption,
-  usePickTimeItem,
-  type CommonDecoratedItemProps,
-  type TimeListDisabledBehavior,
-  type TimeSlotDescriptor,
-  type TimeSlotRangeDecoration,
-} from "@/components/ui/shadcn-extended/time-picker-base-items"
-import {
-  DEFAULT_OPTION_SELECTOR,
-  createActiveOptionStore,
-  createCenteredOffsetTopFocusStrategy,
-  createTypeaheadMatcher,
-  handleRovingKeyDown,
-  scheduleCenteredScrollBatch,
-  syncScrollOverflowAttributes,
-  type ActiveOptionStore,
-} from "@/lib/picker-roving-navigation"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import {
-  normalizeSurfaceKind,
-  subscribeNoop,
-  type EdgeDirection,
-} from "@/lib/runtime-primitives"
-import {
-  formatTimeValue,
-  parseTimeValue,
-  type TimeGranularity,
-  type TimeHourCycle,
-  type TimeParts,
-  type TimePeriodPosition,
-  type TimeValue,
-} from "@shadcn-extended/time/format"
-import { isTimeEnabled, type TimeGrid } from "@shadcn-extended/time/grid"
+  elapsedTime,
+  isTimeAllowed,
+  TimeField,
+  type TimeRules,
+} from "@/components/ui/shadcn-extended/time-field"
 
-/** Active state snapshot returned by `useTimePicker()`. */
-export interface TimePickerHookState {
-  readonly value: TimeValue
-  readonly committedValue: TimeValue
-  readonly parts: TimeParts | null
-  readonly committedParts: TimeParts | null
-  readonly open: boolean
-  readonly surface: string
-  readonly edge: EdgeDirection | undefined
-  readonly mode: SelectionCommitMode
-  readonly isDirty: boolean
-  readonly isEmpty: boolean
-  readonly canCommit: boolean
-  readonly canClear: boolean
-  readonly canReset: boolean
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly invalid: boolean
+export { elapsedTime, isTimeAllowed, type TimeRules }
+
+interface TimeControlProps extends AriaAttributes, TimeRules {
+  value: Time | null
+  onChange: (time: Time | null) => void
+  focusKey?: string
+  className?: string
+  isDisabled?: boolean
+  isReadOnly?: boolean
+  isRequired?: boolean
+  isInvalid?: boolean
 }
 
-/** Imperative actions returned by `useTimePicker()`. */
-export interface TimePickerHookActions {
-  readonly select: (
-    next: TimeValue,
-    options?: SelectionCommitSelectOptions,
-  ) => void
-  readonly setValue: (next: TimeValue) => void
-  readonly now: () => void
-  readonly clear: () => void
-  readonly reset: () => void
-  readonly commit: () => boolean
-  readonly discard: () => void
-  readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
+export interface TimeOptionsProps extends TimeControlProps {
+  layout?: "grid" | "stack"
+  items?: readonly Time[]
 }
 
-/** Configuration metadata returned by `useTimePicker()`. */
-export interface TimePickerHookMeta {
-  readonly id: string | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly format: TimePickerFormatFn
-}
-
-/** Return shape of `useTimePicker()`. */
-export interface UseTimePickerResult {
-  readonly state: TimePickerHookState
-  readonly actions: TimePickerHookActions
-  readonly meta: TimePickerHookMeta
-}
-
-/** Reads **Wall Time** state, actions, and formatting metadata inside a time picker root. */
-export function useTimePicker(): UseTimePickerResult {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const committed = useTimePickerCommitted()
-  const display = useTimePickerDisplay()
-
-  const state = useMemo<TimePickerHookState>(
-    () => ({
-      value: display.displayValue,
-      committedValue: committed.committedValue,
-      parts: display.displayParts,
-      committedParts: committed.committedParts,
-      open: committed.open,
-      surface: config.surface,
-      edge: config.edge,
-      mode: display.mode,
-      isDirty: display.isDirty,
-      isEmpty: display.isEmpty,
-      canCommit: display.canCommit,
-      canClear: display.canClear,
-      canReset: display.canReset,
-      disabled: config.disabled,
-      readOnly: config.readOnly,
-      required: config.required,
-      invalid: config.ariaInvalid,
-    }),
-    [committed, config, display],
-  )
-
-  const publicSelect = useCallback(
-    (next: TimeValue, options?: SelectionCommitSelectOptions) => {
-      actions.select(next, { close: options?.close ?? false })
-    },
-    [actions],
-  )
-
-  const hookActions = useMemo<TimePickerHookActions>(
-    () => ({
-      select: publicSelect,
-      setValue: actions.setValue,
-      now: actions.now,
-      clear: actions.clear,
-      reset: actions.reset,
-      commit: actions.commit,
-      discard: actions.discard,
-      cancel: actions.cancel,
-      setOpen: actions.setOpen,
-    }),
-    [actions, publicSelect],
-  )
-
-  const meta = useMemo<TimePickerHookMeta>(
-    () => ({
-      id: config.id,
-      granularity: config.granularity,
-      hourCycle: config.hourCycle,
-      periodPosition: config.periodPosition,
-      format: config.format,
-    }),
-    [
-      config.format,
-      config.granularity,
-      config.hourCycle,
-      config.id,
-      config.periodPosition,
-    ],
-  )
-
-  return useMemo<UseTimePickerResult>(
-    () => ({ state, actions: hookActions, meta }),
-    [hookActions, meta, state],
-  )
-}
-
-const CENTERED_LIST_FOCUS = createCenteredOffsetTopFocusStrategy<HTMLElement>({
-  behavior: "auto",
-  syncOverflow: true,
-})
-
-interface TimeListOptionProps extends CommonDecoratedItemProps {
-  readonly id: string
-  readonly slotPrefix: string
-  readonly bound: "from" | "to" | undefined
-  readonly secondaryLabel: ReactNode | undefined
-  readonly customContent: ReactNode | undefined
-  readonly store: ActiveOptionStore
-  readonly hasRegisteredPendingInputs: (() => boolean) | undefined
-  readonly onPick: (value: string, id: string) => void
-  readonly onFocusOption: (id: string) => void
-}
-
-const TimeListOption = memo(function TimeListOption({
-  id,
-  slotPrefix,
-  bound,
-  value,
-  label,
-  disabled,
-  selected,
-  isNextDay,
-  isNonexistent,
-  isRangeStart,
-  isRangeMiddle,
-  isRangeEnd,
-  secondaryLabel,
-  nextDayLabel,
-  nextDayAnnouncement,
-  customContent,
-  store,
-  hasRegisteredPendingInputs,
-  onPick,
-  onFocusOption,
-}: TimeListOptionProps) {
-  const isActive = useIsActiveOption(store, id)
-
+/** Let the owning picker resolve every edit, including incomplete or invalid drafts. */
+export function TimeFieldControl({
+  minValue,
+  maxValue,
+  isTimeUnavailable,
+  minuteStep,
+  isInvalid,
+  ...props
+}: TimeControlProps) {
+  const rules = { minValue, maxValue, isTimeUnavailable, minuteStep }
   return (
-    <div
-      ref={timeViewOptionRef}
-      id={id}
-      role="option"
-      data-slot={`${slotPrefix}-list-item`}
-      data-list-value={value}
-      data-select-label={label}
-      data-bound={bound}
-      aria-selected={selected}
-      aria-disabled={disabled || undefined}
-      data-selected={selected ? "" : undefined}
-      data-highlighted={isActive ? "" : undefined}
-      data-disabled={disabled ? "" : undefined}
-      data-dst-nonexistent={isNonexistent ? "" : undefined}
-      data-range-start={isRangeStart ? "" : undefined}
-      data-range-middle={isRangeMiddle ? "" : undefined}
-      data-range-end={isRangeEnd ? "" : undefined}
-      data-next-day={isNextDay ? "" : undefined}
-      data-selection-commit-discard-input={disabled ? undefined : "pointer"}
-      tabIndex={isActive && !disabled ? 0 : -1}
-      onMouseDown={(event) => {
-        preventPendingInputBlurOnViewMouseDown(
-          event,
-          disabled,
-          hasRegisteredPendingInputs,
+    <TimeField
+      {...props}
+      validationBehavior="aria"
+      isInvalid={
+        isInvalid || (props.value != null && !isTimeAllowed(props.value, rules))
+      }
+    />
+  )
+}
+
+export function timeOptions({
+  minValue = new Time(),
+  maxValue = new Time(23, 59, 59, 999),
+  granularity,
+  minuteStep,
+}: TimeRules) {
+  if (granularity === "hour") {
+    const hour = new Time(minValue.hour)
+    const offset = minValue.compare(hour) === 0 ? 0 : 1
+    return Array.from({ length: 24 }, (_, i) =>
+      hour.add({ hours: i + offset }),
+    ).filter((time) => isTimeAllowed(time, { minValue, maxValue, minuteStep }))
+  }
+  const interval = minuteStep ?? 15
+  if (!Number.isInteger(interval) || interval < 1) return []
+  const count =
+    Math.floor(elapsedTime(minValue, maxValue) / (interval * 60_000)) + 1
+  return Array.from({ length: count }, (_, index) =>
+    minValue.add({ minutes: index * interval }),
+  )
+}
+
+// Anchor the display to UTC so a wall time never picks up the browser's DST rules.
+const referenceDate = new CalendarDate(2000, 1, 1)
+
+export function timeFormatter(
+  { granularity, hourCycle }: TimeRules,
+  locale: string,
+) {
+  const formatter = new DateFormatter(locale, {
+    timeZone: "UTC",
+    hour: hourCycle === 24 ? "2-digit" : "numeric",
+    minute: granularity === "hour" ? undefined : "2-digit",
+    second: granularity === "second" ? "2-digit" : undefined,
+    hourCycle: hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+  })
+  return (time: Time) =>
+    formatter.format(toCalendarDateTime(referenceDate, time).toDate("UTC"))
+}
+
+export function TimeOptions({
+  value,
+  onChange,
+  layout = "grid",
+  items,
+  className,
+  focusKey = "time",
+  isDisabled,
+  isReadOnly,
+  isRequired,
+  isInvalid,
+  "aria-label": label = "Available times",
+  minValue,
+  maxValue,
+  minuteStep,
+  isTimeUnavailable,
+  hourCycle,
+  granularity,
+  ...aria
+}: TimeOptionsProps) {
+  const { locale } = useLocale()
+  const format = timeFormatter({ hourCycle, granularity }, locale)
+  const rules = {
+    minValue,
+    maxValue,
+    minuteStep,
+    isTimeUnavailable,
+    granularity,
+  }
+  const times = items ?? timeOptions(rules)
+  return (
+    <ListBox
+      {...aria}
+      aria-label={aria["aria-labelledby"] ? undefined : label}
+      aria-invalid={isInvalid}
+      aria-required={isRequired}
+      aria-readonly={isReadOnly}
+      layout={layout}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={value ? [value.toString()] : []}
+      onSelectionChange={(keys) => {
+        if (isDisabled || isReadOnly || keys === "all") return
+        const next = times.find((time) => keys.has(time.toString()))
+        if (next) onChange(next)
+      }}
+      renderEmptyState={() => "No times available"}
+      className={cn(
+        "grid min-h-0 max-h-64 min-w-0 gap-1 overflow-y-auto overscroll-contain p-1 text-sm tabular-nums outline-none",
+        layout === "grid"
+          ? "grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))]"
+          : "grid-cols-1",
+        className,
+      )}
+    >
+      {times.map((time) => {
+        const key = time.toString()
+        const text = format(time)
+        return (
+          <ListBoxItem
+            key={key}
+            id={key}
+            data-adaptive-focus={`${focusKey}-slot-${key}`}
+            isDisabled={isDisabled || isReadOnly || !isTimeAllowed(time, rules)}
+            textValue={text}
+            className="flex min-h-11 cursor-default items-center justify-center rounded-md border border-input px-1 text-foreground outline-none select-none data-hovered:bg-accent data-hovered:text-accent-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring data-disabled:opacity-50 aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground"
+          >
+            {text}
+          </ListBoxItem>
         )
-      }}
-      onFocus={() => {
-        if (!disabled) onFocusOption(id)
-      }}
-      onClick={
-        disabled
-          ? undefined
-          : (event) => {
-              onFocusOption(id)
-              onPick(value, id)
-              if (
-                event.currentTarget.isConnected &&
-                typeof document !== "undefined" &&
-                isEditableEventTarget(document.activeElement)
-              ) {
-                event.currentTarget.focus({ preventScroll: true })
-              }
-            }
-      }
-      className="relative flex min-h-[var(--time-picker-list-row-height,var(--_tp-row-h))] w-full shrink-0 cursor-default items-center gap-2 rounded-md py-0 pe-9 ps-3 text-sm whitespace-nowrap tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-accent aria-selected:font-medium aria-selected:text-accent-foreground"
-    >
-      {customContent !== undefined ? (
-        <span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap [&>*:not(:first-child)]:min-w-0 [&>*:not(:first-child)]:truncate">
-          {customContent}
-        </span>
-      ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
-          <span className="shrink-0">{label}</span>
-          {secondaryLabel !== undefined ? (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {secondaryLabel}
-            </span>
-          ) : null}
-          {isNextDay && nextDayLabel !== undefined ? (
-            <SlotNextDayBadge
-              isNextDay={isNextDay}
-              nextDayLabel={nextDayLabel}
-              nextDayAnnouncement={nextDayAnnouncement}
-            />
-          ) : null}
-        </span>
-      )}
-      {selected ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute end-3 flex size-4 items-center justify-center"
-        >
-          <CheckIcon aria-hidden="true" className="size-4" />
-        </span>
-      ) : null}
-    </div>
-  )
-})
-
-/** Props for the single-column scrollable `List` **Time View**. */
-export interface TimePickerListBaseProps extends Omit<
-  ComponentProps<"div">,
-  "children"
-> {
-  /** Policy for disabled options (`"disable"` or `"hide"`). Defaults to `"disable"`. */
-  readonly disabledBehavior?: TimeListDisabledBehavior | undefined
-  /** Maximum number of generated options before capping. */
-  readonly maxItems?: number | undefined
-  readonly decorateEntry?:
-    ((entry: TimeSlotDescriptor) => TimeSlotRangeDecoration) | undefined
-  readonly onSelectOption?: ((value: string) => void) | undefined
-  /** Optional custom option renderer receiving each `TimeSlotDescriptor`. */
-  readonly children?: ((slot: TimeSlotDescriptor) => ReactNode) | undefined
-}
-
-export function TimePickerListBase({
-  disabledBehavior = "disable",
-  maxItems,
-  decorateEntry,
-  onSelectOption,
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  onScroll,
-  onKeyDown,
-  className,
-  children,
-  ref,
-  ...props
-}: TimePickerListBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-  const container = useTimePickerContainer()
-
-  const baseId = useId()
-  const listRef = useRef<HTMLDivElement | null>(null)
-  const mergedRef = useMergedRefs(listRef, ref)
-  const normalizedSurface = normalizeSurfaceKind(config.surface)
-  const isAdapted = normalizedSurface !== "native"
-  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
-  const panelRootId = useInlinePanelRootId(container)
-
-  const { items } = useGeneratedTimeEntries({
-    enabled: true,
-    grid: config.grid,
-    format: config.format,
-    isTimeNonexistent: config.isTimeNonexistent,
-    includeDisabled: disabledBehavior !== "hide",
-    maxItems,
-    componentName: config.componentName,
-    viewName: "list",
-  })
-
-  const decoratedListItems = useMemo(
-    () =>
-      decorateGeneratedEntries(
-        items,
-        config.disabled,
-        display.displayValue,
-        decorateEntry,
-      ),
-    [config.disabled, decorateEntry, display.displayValue, items],
-  )
-
-  const enabledItems = useMemo(
-    () =>
-      decoratedListItems
-        .filter((item) => !item.disabled)
-        .map((item) => item.entry),
-    [decoratedListItems],
-  )
-  const hasEnabledOptions = enabledItems.length > 0
-
-  const targetActiveValue = useMemo<string | null>(() => {
-    if (!hasEnabledOptions) return null
-    if (
-      display.displayValue !== null &&
-      enabledItems.some((item) => item.value === display.displayValue)
-    ) {
-      return display.displayValue
-    }
-    if (display.displayParts !== null) {
-      return findNearestValueInCandidates(
-        config.grid,
-        display.displayParts,
-        enabledItems,
-      )
-    }
-    return enabledItems[0]?.value ?? null
-  }, [
-    config.grid,
-    display.displayParts,
-    display.displayValue,
-    enabledItems,
-    hasEnabledOptions,
-  ])
-
-  const resolveOptionId = useCallback(
-    (optionValue: string): string =>
-      panelRootId !== undefined && optionValue === targetActiveValue
-        ? panelRootId
-        : `${baseId}-opt-${optionValue}`,
-    [baseId, panelRootId, targetActiveValue],
-  )
-
-  const targetActiveId =
-    targetActiveValue !== null ? resolveOptionId(targetActiveValue) : null
-  const [store] = useState<ActiveOptionStore>(() =>
-    createActiveOptionStore(targetActiveId),
-  )
-  const typeahead = useMemo(
-    () =>
-      createTypeaheadMatcher({
-        mode: "text",
-        locale: config.localeCode,
-        timeoutMs: 500,
-      }),
-    [config.localeCode],
-  )
-
-  useIsomorphicLayoutEffect(() => {
-    store.setActiveId(targetActiveId)
-  }, [store, targetActiveId])
-
-  const centerTargetOption = useCallback(() => {
-    const scroller = listRef.current
-    if (scroller === null) return
-    const valueToCenter =
-      display.displayValue !== null &&
-      items.some((item) => item.value === display.displayValue)
-        ? display.displayValue
-        : targetActiveValue
-    return scheduleCenteredScrollBatch(scroller, {
-      getTarget: () =>
-        valueToCenter !== null
-          ? scroller.querySelector<HTMLElement>(
-              `[data-list-value="${valueToCenter}"]`,
-            )
-          : null,
-      syncOverflow: true,
-    })
-  }, [display.displayValue, items, targetActiveValue])
-
-  usePickerContainerActivation(centerTargetOption, listRef, {
-    onResize: syncScrollOverflowBatched,
-    contentKey: items.length,
-  })
-
-  const selectOption = usePickTimeItem(
-    store,
-    config.disabled,
-    config.readOnly,
-    config.closeOnSelect,
-    actions.select,
-    onSelectOption,
-  )
-
-  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
-    onScroll?.(event)
-    syncScrollOverflowAttributes(event.currentTarget)
-  }
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    onKeyDown?.(event)
-    if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) return
-    if (event.altKey && event.key === "ArrowUp") {
-      event.preventDefault()
-      actions.requestClose(event.nativeEvent)
-      return
-    }
-    if (config.disabled) {
-      return
-    }
-    handleRovingKeyDown<HTMLElement>(event, {
-      container: listRef.current,
-      store,
-      mode: "linear",
-      itemSelector: DEFAULT_OPTION_SELECTOR,
-      loop: false,
-      pageStep: 10,
-      horizontalKeys: "ignore",
-      typeahead,
-      fallbackToStoreActiveId: true,
-      focusItem: CENTERED_LIST_FOCUS,
-      activateOnEnter: true,
-      activateOnSpace: true,
-      onActivate: (item) => {
-        const pickedValue = item.getAttribute("data-list-value")
-        if (pickedValue !== null) selectOption(pickedValue, item.id)
-      },
-    })
-  }
-
-  const resolvedAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp === undefined ? config.labels.list : undefined)
-
-  const listNode = (
-    <div
-      ref={mergedRef}
-      role="listbox"
-      aria-label={resolvedAriaLabel}
-      aria-labelledby={ariaLabelledByProp}
-      aria-disabled={config.disabled ? "true" : undefined}
-      aria-readonly={config.readOnly ? "true" : undefined}
-      data-slot={`${slotPrefix}-list`}
-      data-surface={config.surface}
-      data-bound={config.bound}
-      data-readonly={config.readOnly ? "" : undefined}
-      data-disabled={config.disabled ? "" : undefined}
-      tabIndex={hasEnabledOptions || config.disabled ? -1 : 0}
-      onScroll={handleScroll}
-      onKeyDown={handleKeyDown}
-      className={cn(
-        "relative flex flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-1 outline-none",
-        isAdapted
-          ? "min-h-0 flex-1 [--_tp-row-h:3rem]"
-          : "max-h-60 [--_tp-row-h:var(--picker-target,2.25rem)] any-pointer-coarse:[--_tp-row-h:2.75rem]",
-        normalizedSurface === "drawer" && "max-h-72",
-        "[--time-picker-fade-size:calc(var(--time-picker-list-row-height,var(--_tp-row-h))*0.75)]",
-        OVERFLOW_FADE_MASK_CLASS,
-        className,
-      )}
-      {...props}
-    >
-      {decoratedListItems.map((item) => (
-        <TimeListOption
-          key={item.entry.value}
-          id={resolveOptionId(item.entry.value)}
-          slotPrefix={slotPrefix}
-          bound={config.bound}
-          secondaryLabel={item.decoration?.secondaryLabel}
-          customContent={
-            children !== undefined
-              ? children(toSlotDescriptor(item))
-              : undefined
-          }
-          store={store}
-          hasRegisteredPendingInputs={actions.hasRegisteredPendingInputs}
-          onPick={selectOption}
-          onFocusOption={store.setActiveId}
-          {...getCommonDecoratedProps(item)}
-        />
-      ))}
-    </div>
-  )
-
-  if (isAdapted) {
-    const ScrollBody = config.scrollBodyAdapter
-    return (
-      <ScrollBody className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {listNode}
-      </ScrollBody>
-    )
-  }
-
-  return listNode
-}
-
-const RETURN_FALSE = () => false
-
-type TimePickerAriaConfig = Pick<
-  TimePickerConfigContextValue,
-  "ariaLabel" | "ariaLabelledBy" | "ariaDescribedBy"
->
-
-export function resolveTimePickerAria<T extends AriaAttributes>(
-  {
-    "aria-label": label,
-    "aria-labelledby": labelledBy,
-    "aria-describedby": describedBy,
-    ...props
-  }: T,
-  config: TimePickerAriaConfig,
-  hasTrigger = false,
-) {
-  const resolvedLabel = label ?? (hasTrigger ? undefined : config.ariaLabel)
-  const resolvedLabelledBy = labelledBy ?? config.ariaLabelledBy
-  const resolvedDescribedBy = describedBy ?? config.ariaDescribedBy
-  return {
-    ...(resolvedLabel !== undefined ? { "aria-label": resolvedLabel } : {}),
-    ...(resolvedLabelledBy !== undefined
-      ? { "aria-labelledby": resolvedLabelledBy }
-      : {}),
-    ...(resolvedDescribedBy !== undefined
-      ? { "aria-describedby": resolvedDescribedBy }
-      : {}),
-    ...props,
-  }
-}
-
-export function useTimePickerPanelProps(
-  props: TimePickerPanelBaseProps,
-  config: TimePickerAriaConfig,
-  hasTriggerStore: TimePickerStore<boolean> | undefined,
-) {
-  // A mounted Trigger owns the root label. Explicit Panel labels always win.
-  const presence =
-    props["aria-label"] == null && config.ariaLabel !== undefined
-      ? hasTriggerStore
-      : undefined
-  const hasTrigger = useSyncExternalStore(
-    presence?.subscribe ?? subscribeNoop,
-    presence?.getSnapshot ?? RETURN_FALSE,
-    presence?.getServerSnapshot ?? RETURN_FALSE,
-  )
-  return resolveTimePickerAria(props, config, hasTrigger)
-}
-
-function hasTimeValue(value: TimeValue): value is string {
-  return typeof value === "string" && value.length > 0
-}
-
-export type TimePickerTriggerBaseProps = PickerShellTriggerProps
-
-export function TimePickerTriggerBase(props: TimePickerTriggerBaseProps) {
-  const config = useTimePickerConfig()
-
-  return (
-    <PickerTriggerButton
-      required={config.required}
-      {...resolveTimePickerAria(props, config)}
-    />
+      })}
+    </ListBox>
   )
 }
-
-export type TimePickerValueBaseProps = Omit<
-  PickerValueProps<TimeValue, string>,
-  "dataSlot" | "value" | "open" | "hasValue" | "defaultFormat"
->
-
-export function TimePickerValueBase({
-  className,
-  ...props
-}: TimePickerValueBaseProps) {
-  const config = useTimePickerConfig()
-  const { committedValue, open } = useTimePickerCommitted()
-
-  return (
-    <PickerValue<TimeValue, string>
-      dataSlot="time-picker-value"
-      value={committedValue}
-      open={open}
-      hasValue={hasTimeValue}
-      defaultFormat={config.format}
-      className={cn("tabular-nums", className)}
-      {...props}
-    />
-  )
-}
-
-export type TimePickerContentBaseProps = PickerShellContentProps
-
-export function TimePickerContentBase({
-  className,
-  children,
-  ...props
-}: TimePickerContentBaseProps) {
-  useTimePickerConfig()
-
-  return (
-    <PickerShellContent
-      // overflow-x-auto: standalone popover caps width to viewport on narrow mobile; inner header/views/footer own horizontal and vertical padding.
-      // eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity across PickerShellContent
-      className={mergePickerStateClassName(
-        "max-w-[calc(100vw-1rem)] overflow-x-auto has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
-        className,
-      )}
-      {...props}
-    >
-      <TimePickerContainerContext value="overlay">
-        {children}
-      </TimePickerContainerContext>
-    </PickerShellContent>
-  )
-}
-
-export type TimePickerPanelBaseProps = Omit<PickerShellPanelProps, "dataSlot">
-
-export function TimePickerPanelBase({
-  className,
-  children,
-  ...props
-}: TimePickerPanelBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const panelProps = useTimePickerPanelProps(
-    props,
-    config,
-    actions.hasTriggerStore,
-  )
-
-  return (
-    <PickerShellPanel
-      className={cn(
-        "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
-        className,
-      )}
-      {...panelProps}
-    >
-      <TimePickerContainerContext value="inline">
-        {children}
-      </TimePickerContainerContext>
-    </PickerShellPanel>
-  )
-}
-
-export type TimePickerHeaderBaseProps = Omit<PickerShellHeaderProps, "dataSlot">
-export const TimePickerHeaderBase: ComponentType<TimePickerHeaderBaseProps> =
-  PickerShellHeader
-
-export type TimePickerTitleBaseProps = Omit<PickerShellTitleProps, "dataSlot">
-export const TimePickerTitleBase: ComponentType<TimePickerTitleBaseProps> =
-  PickerShellTitle
-
-export type TimePickerDescriptionBaseProps = Omit<
-  PickerShellDescriptionProps,
-  "dataSlot"
->
-export const TimePickerDescriptionBase: ComponentType<TimePickerDescriptionBaseProps> =
-  PickerShellDescription
-
-export type TimePickerCloseBaseProps = PickerShellCloseProps
-export const TimePickerCloseBase = PickerShellClose
-
-export type TimePickerPresetsBaseProps = Omit<PickerPresetsProps, "dataSlot">
-export const TimePickerPresetsBase: ComponentType<TimePickerPresetsBaseProps> =
-  PickerPresets
-
-/** Context passed to `TimePickerPreset` `resolveOnSelect` callbacks. */
-export interface TimePickerPresetResolveContext {
-  /** Returns current **Wall Time** parts from `getNow`. */
-  readonly now: () => TimeParts
-  /** Active `TimeGrid` enforcing bounds, steps, and `isTimeDisabled`. */
-  readonly grid: TimeGrid
-}
-
-/** Shared preset button props for single-time pickers. */
-export interface TimePickerPresetBaseProps extends Omit<
-  PickerPresetProps<TimeValue>,
-  "dataSlot" | "value" | "resolveOnSelect" | "isActive" | "onSelectPreset"
-> {
-  /** Static canonical **Wall Time** (`"HH:mm"` or `"HH:mm:ss"`, or `null`). */
-  readonly value?: TimeValue | undefined
-  /** Dynamic preset resolver computed on click from `now()` and `grid`. */
-  readonly resolveOnSelect?:
-    ((context: TimePickerPresetResolveContext) => TimeValue) | undefined
-}
-
-export function TimePickerPresetBase({
-  value,
-  resolveOnSelect,
-  disabled: disabledProp,
-  children,
-  ...props
-}: TimePickerPresetBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-
-  const normalizedStaticValue = useMemo<TimeValue | undefined>(() => {
-    if (resolveOnSelect !== undefined || value === undefined) {
-      return undefined
-    }
-    if (value === null) {
-      return null
-    }
-    const parsed = parseTimeValue(value)
-    if (parsed === null) {
-      return undefined
-    }
-    return formatTimeValue(parsed, config.grid.granularity)
-  }, [config.grid.granularity, resolveOnSelect, value])
-
-  const isStaticPresetValid = useMemo(() => {
-    if (resolveOnSelect !== undefined) {
-      return true
-    }
-    if (value === undefined) {
-      return false
-    }
-    if (value === null) {
-      return !config.required
-    }
-    return isTimeEnabled(config.grid, value)
-  }, [config.grid, config.required, resolveOnSelect, value])
-
-  const isActive =
-    resolveOnSelect === undefined &&
-    normalizedStaticValue !== undefined &&
-    display.displayValue === normalizedStaticValue
-
-  const isDisabled =
-    Boolean(disabledProp) ||
-    config.disabled ||
-    config.readOnly ||
-    !isStaticPresetValid
-
-  const handleSelectPreset = useCallback(() => {
-    if (config.disabled || config.readOnly) {
-      return
-    }
-    if (resolveOnSelect !== undefined) {
-      const resolved = resolveOnSelect({
-        now: () => readCurrentWallTimeParts(config.getNow),
-        grid: config.grid,
-      })
-      if (resolved === null) {
-        if (!config.required) {
-          actions.select(null, { close: config.closeOnSelect })
-        }
-        return
-      }
-      if (!isTimeEnabled(config.grid, resolved)) {
-        return
-      }
-      const parsed = parseTimeValue(resolved)
-      if (parsed === null) {
-        return
-      }
-      actions.select(formatTimeValue(parsed, config.grid.granularity), {
-        close: config.closeOnSelect,
-      })
-      return
-    }
-    if (normalizedStaticValue === undefined || !isStaticPresetValid) {
-      return
-    }
-    actions.select(normalizedStaticValue, { close: config.closeOnSelect })
-  }, [
-    actions,
-    config.closeOnSelect,
-    config.disabled,
-    config.getNow,
-    config.grid,
-    config.readOnly,
-    config.required,
-    isStaticPresetValid,
-    normalizedStaticValue,
-    resolveOnSelect,
-  ])
-
-  const defaultLabel: ReactNode =
-    children ??
-    (normalizedStaticValue != null
-      ? config.format(normalizedStaticValue)
-      : null)
-
-  return (
-    <PickerPreset<TimeValue>
-      value={normalizedStaticValue}
-      isActive={isActive}
-      disabled={isDisabled}
-      onSelectPreset={handleSelectPreset}
-      {...props}
-    >
-      {defaultLabel}
-    </PickerPreset>
-  )
-}
-
-export type TimePickerNowBaseProps = Omit<PickerNowProps, "dataSlot" | "onNow">
-export const TimePickerNowBase: ComponentType<TimePickerNowBaseProps> =
-  PickerNow
-
-export type TimePickerActionBaseProps = PickerActionProps
-export const TimePickerApplyBase = PickerApply
-export const TimePickerClearBase = PickerClear
-export const TimePickerResetBase = PickerReset
-export const TimePickerCancelBase = PickerCancel
-
-export type TimePickerFooterBaseProps = PickerFooterProps
-export const TimePickerFooterBase = PickerFooter

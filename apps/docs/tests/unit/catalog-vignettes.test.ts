@@ -528,14 +528,14 @@ afterEach(() => {
 
 describe("Registry component catalog", () => {
   it("matches public registry counts and CollectionPage metadata", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(19)
-    expect(CATALOG_COMPONENTS).toHaveLength(19)
+    expect(CATALOG_STATS.publicComponents).toBe(23)
+    expect(CATALOG_COMPONENTS).toHaveLength(23)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 7,
       layout: 2,
-      pickers: 5,
+      pickers: 9,
       controls: 1,
     })
 
@@ -561,7 +561,7 @@ describe("Registry component catalog", () => {
     )
     expect(collectionLd?.["script:ld+json"]).toMatchObject({
       "@type": "CollectionPage",
-      mainEntity: expect.objectContaining({ numberOfItems: 19 }),
+      mainEntity: expect.objectContaining({ numberOfItems: 23 }),
     })
   })
 
@@ -609,7 +609,7 @@ describe("catalog filters", () => {
       DEFAULT_CATALOG_FILTER,
       new Set(),
     )
-    expect(defaultResults).toHaveLength(19)
+    expect(defaultResults).toHaveLength(23)
     // alert-drawer stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
@@ -635,7 +635,7 @@ describe("catalog filters", () => {
       { ...DEFAULT_CATALOG_FILTER, tier: 2 },
       new Set(),
     )
-    expect(tier2).toHaveLength(5)
+    expect(tier2).toHaveLength(9)
 
     const tier3 = filterCatalogComponents(
       ordered,
@@ -656,7 +656,7 @@ describe("catalog filters", () => {
       { ...DEFAULT_CATALOG_FILTER, adaptation: "standalone" },
       new Set(),
     )
-    expect(standalone).toHaveLength(16)
+    expect(standalone).toHaveLength(20)
 
     const saved = new Set(["menu-list", "navbar", "time-picker", "code-block"])
     const bookmarkedPickers = filterCatalogComponents(

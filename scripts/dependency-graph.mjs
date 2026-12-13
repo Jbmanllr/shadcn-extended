@@ -45,14 +45,7 @@ function moduleResolver(configFile) {
       },
     },
   )
-  // Follow the workspace package to source even before it has been built.
-  const options = {
-    ...config.options,
-    paths: {
-      ...config.options.paths,
-      "@shadcn-extended/time/*": [path.resolve("packages/time/src/*")],
-    },
-  }
+  const options = config.options
   const cache = ts.createModuleResolutionCache(
     root,
     ts.sys.useCaseSensitiveFileNames

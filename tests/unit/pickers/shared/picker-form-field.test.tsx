@@ -1,14 +1,11 @@
-import { createRef } from "react"
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { Input } from "@/components/ui/input"
 import {
   PickerFieldIsolation,
   PickerFormField,
-  attachPickerFormResetListener,
-  resolvePickerFormTarget,
 } from "@/components/ui/shadcn-extended/picker-form-field"
 
 describe("PickerFieldIsolation", () => {
@@ -47,17 +44,32 @@ describe("PickerFormField", () => {
     expect(html).toContain('data-slot="picker-form-field"')
   })
 
-  it("overrides stock Input width, height, border, and padding on sr-only proxy to prevent horizontal overflow", () => {
+  it("preserves native validation and successful controls on read-only and required proxies", () => {
     const html = renderToString(
-      <PickerFormField
-        name="start"
-        value="09:00"
-        dataSlot="single-proxy-test"
-      />,
+      <>
+        <PickerFormField name="a" form="booking" value="09:00" required />
+        <PickerFormField name="b" form="booking" value="17:00" readOnly />
+      </>,
     )
+    const inputs = html.match(/<input[^>]*>/g) ?? []
+    expect(inputs).toHaveLength(2)
+    for (const tag of inputs) {
+      expect(tag).toContain('type="text"')
+      expect(tag).toContain('tabindex="-1"')
+      expect(tag).toContain('aria-hidden="true"')
+      expect(tag).toContain('autoComplete="off"')
+      expect(tag).toContain('form="booking"')
+    }
+    expect(inputs[0]).toContain("required")
+    expect(inputs[0]).not.toMatch(/readonly/i)
+    expect(inputs[1]).toMatch(/readonly/i)
+  })
+
+  it("overrides stock Input width, height, border, and padding on sr-only proxy to prevent horizontal overflow", () => {
+    const html = renderToString(<PickerFormField name="start" value="09:00" />)
 
     const tag =
-      html.match(/<input[^>]*data-slot="single-proxy-test"[^>]*>/)?.[0] ?? ""
+      html.match(/<input[^>]*data-slot="picker-form-field"[^>]*>/)?.[0] ?? ""
     expect(tag).toBeTruthy()
     expect(tag).toContain("pointer-events-none")
     expect(tag).toContain("sr-only")
@@ -75,41 +87,24 @@ describe("PickerFormField", () => {
   it("prevents dual-proxy name collisions directly inside Field.Root", () => {
     const dualDirectHtml = renderToString(
       <Field.Root name="range">
-        <PickerFormField
-          value="09:00"
-          inheritFieldName={false}
-          dataSlot="dual-direct-from"
-        />
-        <PickerFormField
-          value="17:00"
-          inheritFieldName={false}
-          dataSlot="dual-direct-to"
-        />
+        <PickerFormField value="09:00" inheritFieldName={false} />
+        <PickerFormField value="17:00" inheritFieldName={false} />
       </Field.Root>,
     )
     expect(dualDirectHtml).not.toContain('name="range"')
   })
 
   it("emits zero sr-only input nodes when unowned while preserving direct Field.Root inheritance and explicit ownership triggers", () => {
-    const internalProxyRef = createRef<HTMLInputElement>()
-    const consumerInputRef = createRef<HTMLInputElement>()
-
-    // Unowned single proxy (even with disabled or internal proxyRef) emits zero <input>
+    // Unowned single proxy (even with disabled) emits zero <input>
     expect(
-      renderToString(
-        <PickerFormField value="09:00" disabled proxyRef={internalProxyRef} />,
-      ),
+      renderToString(<PickerFormField value="09:00" disabled />),
     ).not.toContain("<input")
 
     // Unowned dual proxy (inheritFieldName={false}) emits zero <input> even inside Field.Root
     expect(
       renderToString(
         <Field.Root name="range" invalid disabled>
-          <PickerFormField
-            value="09:00"
-            inheritFieldName={false}
-            proxyRef={internalProxyRef}
-          />
+          <PickerFormField value="09:00" inheritFieldName={false} />
         </Field.Root>,
       ),
     ).not.toContain("<input")
@@ -117,7 +112,7 @@ describe("PickerFormField", () => {
     // Direct Field.Root name + invalid inheritance on single proxy
     const directInvalidHtml = renderToString(
       <Field.Root name="meetingTime" invalid>
-        <PickerFormField value="09:00" proxyRef={internalProxyRef} />
+        <PickerFormField value="09:00" />
       </Field.Root>,
     )
     const directInvalidTag =
@@ -143,12 +138,6 @@ describe("PickerFormField", () => {
     expect(directDisabledTag).toContain('disabled=""')
     expect(directDisabledTag).toContain('data-disabled=""')
 
-    // Explicit consumer inputRef, required, form, or hasPartialValidityNeed still mount proxy
-    expect(
-      renderToString(
-        <PickerFormField value="09:00" inputRef={consumerInputRef} />,
-      ),
-    ).toContain('data-slot="picker-form-field"')
     expect(
       renderToString(<PickerFormField value="09:00" required />),
     ).toContain('data-slot="picker-form-field"')
@@ -160,130 +149,9 @@ describe("PickerFormField", () => {
         <PickerFormField
           value=""
           inheritFieldName={false}
-          hasPartialValidityNeed
+          error="Choose both times."
         />,
       ),
     ).toContain('data-slot="picker-form-field"')
-  })
-})
-
-describe("resolvePickerFormTarget & attachPickerFormResetListener", () => {
-  it("honors strict HTML form attribute dissociation (form='')", () => {
-    const fakeForm = { tagName: "FORM" } as unknown as HTMLFormElement
-    const fakeProxy = { form: fakeForm } as unknown as HTMLInputElement
-
-    expect(
-      resolvePickerFormTarget({
-        formAttr: "",
-        proxies: [fakeProxy],
-      }),
-    ).toBeNull()
-
-    expect(
-      resolvePickerFormTarget({
-        formAttr: undefined,
-        proxies: [fakeProxy],
-      }),
-    ).toBe(fakeForm)
-  })
-
-  it("defers reset callback via setTimeout(0) and skips when defaultPrevented", async () => {
-    const listeners = new Map<string, (event: Event) => void>()
-    const fakeForm = {
-      addEventListener: (type: string, fn: (event: Event) => void) => {
-        listeners.set(type, fn)
-      },
-      removeEventListener: (type: string) => {
-        listeners.delete(type)
-      },
-    } as unknown as HTMLFormElement
-
-    const onReset = vi.fn()
-    const detach = attachPickerFormResetListener(fakeForm, onReset)
-
-    listeners.get("reset")?.({ defaultPrevented: true } as Event)
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(onReset).toHaveBeenCalledTimes(0)
-
-    listeners.get("reset")?.({ defaultPrevented: false } as Event)
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(onReset).toHaveBeenCalledTimes(1)
-
-    detach()
-    expect(listeners.size).toBe(0)
-  })
-
-  it("resolves explicit form='id' from mounted proxy.form and owning ShadowRoot/ownerDocument before global document", () => {
-    const globalForm = {
-      id: "booking",
-      tagName: "FORM",
-    } as unknown as HTMLFormElement
-    const shadowForm = {
-      id: "booking",
-      tagName: "FORM",
-    } as unknown as HTMLFormElement
-    const iframeForm = {
-      id: "booking",
-      tagName: "FORM",
-    } as unknown as HTMLFormElement
-
-    vi.stubGlobal("document", {
-      getElementById: (id: string) => (id === "booking" ? globalForm : null),
-    })
-
-    try {
-      // 1. Mounted proxy.form wins over global document.getElementById("booking")
-      const shadowRoot = {
-        getElementById: (id: string) => (id === "booking" ? shadowForm : null),
-      }
-      const shadowProxy = {
-        form: shadowForm,
-        getAttribute: (name: string) => (name === "form" ? "booking" : null),
-        getRootNode: () => shadowRoot,
-        ownerDocument: globalThis.document,
-      } as unknown as HTMLInputElement
-      expect(
-        resolvePickerFormTarget({
-          formAttr: "booking",
-          proxies: [shadowProxy],
-        }),
-      ).toBe(shadowForm)
-
-      // 2. Proxy inside ShadowRoot where form="booking" is absent must NOT leak to global document
-      const emptyShadowRoot = {
-        getElementById: () => null,
-      }
-      const unownedShadowProxy = {
-        form: null,
-        isConnected: true,
-        getAttribute: (name: string) => (name === "form" ? "booking" : null),
-        getRootNode: () => emptyShadowRoot,
-        ownerDocument: globalThis.document,
-      } as unknown as HTMLInputElement
-      expect(
-        resolvePickerFormTarget({
-          formAttr: "booking",
-          proxies: [unownedShadowProxy],
-        }),
-      ).toBeNull()
-
-      // 3. No proxy mounted yet, fallbackElement in another ownerDocument resolves from that document
-      const iframeDoc = {
-        getElementById: (id: string) => (id === "booking" ? iframeForm : null),
-      }
-      const iframeFallback = {
-        getRootNode: () => iframeDoc,
-        ownerDocument: iframeDoc,
-      } as unknown as HTMLElement
-      expect(
-        resolvePickerFormTarget({
-          formAttr: "booking",
-          proxies: [],
-          fallbackElement: iframeFallback,
-        }),
-      ).toBe(iframeForm)
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 })

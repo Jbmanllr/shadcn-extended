@@ -727,7 +727,7 @@ const RETIRED_COMPONENT_SLUGS_BY_LEN = [...RETIRED_COMPONENT_SLUGS].sort(
 )
 
 const ALLOWED_2B_SHADCN_EXPORT_FILES = new Set([
-  "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+  "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
 ])
 
 const DATA_SLOT_PROP_NAMES = new Set([
@@ -1036,8 +1036,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 80-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 80-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 86-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 86-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1052,8 +1052,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(80)
-    expect(checkedIn.items).toHaveLength(80)
+    expect(assembled.items).toHaveLength(86)
+    expect(checkedIn.items).toHaveLength(86)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1061,11 +1061,11 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(18)
+    expect(countsByType.get("registry:lib")).toBe(16)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(1)
-    expect(countsByType.get("registry:ui")).toBe(29)
-    expect(countsByType.get("registry:component")).toBe(19)
+    expect(countsByType.get("registry:ui")).toBe(33)
+    expect(countsByType.get("registry:component")).toBe(23)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1073,7 +1073,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(19)
+    expect(publicUiCount).toBe(23)
     expect(INTERNAL_UI_ITEMS.size).toBe(10)
 
     const prunedSlugs = new Set<string>([
@@ -1147,7 +1147,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
     expect(
       findStaleResponsivePublicExports(
         `export function ResponsiveCalendarAdapter() { return null }`,
-        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
       ),
     ).toEqual([])
 
@@ -1290,6 +1290,10 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
       ["scroll progress", "scroll-progress"],
       ["command panel", "command-panel"],
       ["faceted filter", "faceted-filter"],
+      ["date field", "date-field"],
+      ["time field", "time-field"],
+      ["date picker", "date-picker"],
+      ["date range picker", "date-range-picker"],
       ["time picker", "time-picker"],
       ["time range picker", "time-range-picker"],
       ["date time picker", "date-time-picker"],

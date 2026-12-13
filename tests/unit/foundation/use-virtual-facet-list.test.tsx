@@ -137,7 +137,7 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     expect(groupedHtml).toContain('data-size="36"')
   })
 
-  it("handles scrollToIndex and scrollToOffset safely on null elements and clamps scrollTop on scrollable elements", () => {
+  it("ignores scroll commands when there is no viewport during SSR", () => {
     let nullResult: UseVirtualFacetListResult<FacetOption<string>> | undefined
     renderToString(
       <VirtualFacetProbe
@@ -156,49 +156,6 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     expect(() => nullResult?.scrollToOffset(500)).not.toThrow()
     expect(() => nullResult?.scrollToIndex(50, "center")).not.toThrow()
     expect(() => nullResult?.scrollToIndex(-1, "auto")).not.toThrow()
-
-    const fakeElement = {
-      scrollTop: 0,
-      clientHeight: 200,
-    } as unknown as HTMLElement
-
-    let activeResult: UseVirtualFacetListResult<FacetOption<string>> | undefined
-    renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: makeGroupedOptions(10, 2),
-          getScrollElement: () => fakeElement,
-          estimateItemHeight: 36,
-          estimateGroupHeight: 28,
-        }}
-        onResult={(res) => {
-          activeResult = res
-        }}
-      />,
-    )
-
-    activeResult?.scrollToIndex(10, "start")
-    expect(fakeElement.scrollTop).toBe(528)
-
-    activeResult?.scrollToIndex(10, "center")
-    expect(fakeElement.scrollTop).toBe(446)
-
-    activeResult?.scrollToIndex(10, "end")
-    expect(fakeElement.scrollTop).toBe(364)
-
-    activeResult?.scrollToIndex(10, "auto")
-    expect(fakeElement.scrollTop).toBe(364)
-
-    activeResult?.scrollToIndex(-1, "start")
-    activeResult?.scrollToIndex(999, "start")
-    expect(fakeElement.scrollTop).toBe(364)
-
-    activeResult?.scrollToOffset(9999)
-    expect(fakeElement.scrollTop).toBe(800)
-    activeResult?.scrollToOffset(-50)
-    expect(fakeElement.scrollTop).toBe(0)
-    activeResult?.scrollToOffset(Number.NaN)
-    expect(fakeElement.scrollTop).toBe(0)
   })
 
   it("falls back safely to default heights with dev warnings on non-positive or non-finite estimates", () => {
@@ -228,43 +185,6 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
       />,
     )
     expect(warnSpy).toHaveBeenCalledTimes(2)
-  })
-
-  it("tracks the latest scroll element through a stable getScrollElement callback when the target element swaps (astra:F14)", () => {
-    const firstEl = {
-      scrollTop: 0,
-      clientHeight: 160,
-    } as unknown as HTMLElement
-    const secondEl = {
-      scrollTop: 0,
-      clientHeight: 160,
-    } as unknown as HTMLElement
-    let currentEl: HTMLElement | null = firstEl
-    const stableGetScrollElement = () => currentEl
-
-    let captured: UseVirtualFacetListResult<FacetOption<string>> | undefined
-    renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: makeFlatOptions(100),
-          getScrollElement: stableGetScrollElement,
-          estimateItemHeight: 32,
-        }}
-        onResult={(res) => {
-          captured = res
-        }}
-      />,
-    )
-
-    captured?.scrollToIndex(20, "start")
-    expect(firstEl.scrollTop).toBe(640)
-    expect(secondEl.scrollTop).toBe(0)
-
-    // Swap underlying element behind the exact same getScrollElement reference
-    currentEl = secondEl
-    captured?.scrollToIndex(10, "start")
-    expect(firstEl.scrollTop).toBe(640)
-    expect(secondEl.scrollTop).toBe(320)
   })
 })
 

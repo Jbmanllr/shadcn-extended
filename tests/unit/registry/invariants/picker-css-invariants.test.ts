@@ -271,14 +271,14 @@ describe("picker governance closures", () => {
     expect(indirectErrors.some((e) => e.includes(":12 "))).toBe(true)
     expect(indirectErrors.some((e) => e.includes(":13 "))).toBe(true)
 
-    // calendar-adapter.tsx is exempted for react-day-picker data-selected="true"
+    // The React Aria adapter uses presence selectors like other controls.
     expect(
       validateNoBaseUiDataSelectedVariant(
         indirectAndDuplicates,
-        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         parsedIndirect,
       ),
-    ).toEqual([])
+    ).toHaveLength(indirectErrors.length)
 
     // Parameter shadowing and cross-function non-interference:
     // - ShadowedParam(BAD_CLASS) must NOT attribute line 1's BAD_CLASS to line 4's JSX

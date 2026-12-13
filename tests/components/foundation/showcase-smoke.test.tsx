@@ -58,6 +58,10 @@ import { AlertDrawerDemo } from "../../../registry/shadcn/examples/overlays/aler
 import { DrawerKeyboardShellDemo } from "../../../registry/shadcn/examples/overlays/drawer-keyboard-shell-demo"
 import { DrilldownDemo } from "../../../registry/shadcn/examples/overlays/drilldown-demo"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
+import { DateFieldDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-field-demo"
+import { TimeFieldDemo } from "../../../registry/shadcn/examples/pickers/time/time-field-demo"
+import { DatePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-picker-demo"
+import { DateRangePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-range-picker-demo"
 import { DateTimePickerDemo } from "../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { FacetedFilterDemo } from "../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 import { TimePickerDemo } from "../../../registry/shadcn/examples/pickers/time/time-picker-demo"
@@ -253,10 +257,43 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: CommandPanelDemo,
       },
       {
+        id: "demo-date-field",
+        title: "DateField",
+        description: "Edit a date one segment at a time.",
+        surfaces: "Inline · Form",
+        fullWidth: true,
+        Demo: DateFieldDemo,
+      },
+      {
+        id: "demo-time-field",
+        title: "TimeField",
+        description:
+          "Enter a time using the locale and hour cycle of the form.",
+        surfaces: "Inline · Form",
+        fullWidth: true,
+        Demo: TimeFieldDemo,
+      },
+      {
+        id: "demo-date-picker",
+        title: "DatePicker",
+        description: "Type a date or choose a day on the calendar.",
+        surfaces: "Inline · Form",
+        fullWidth: true,
+        Demo: DatePickerDemo,
+      },
+      {
+        id: "demo-date-range-picker",
+        title: "DateRangePicker",
+        description: "Select a range of dates or edit either endpoint.",
+        surfaces: "Inline · Form",
+        fullWidth: true,
+        Demo: DateRangePickerDemo,
+      },
+      {
         id: "demo-time-picker",
         title: "TimePicker",
         description:
-          "Standalone Wall Time picker with scrollable Columns Popover, 2D Slots inline TimePickerPanel, List view, tolerant external Input, Presets, and Now.",
+          "Choose an appointment from a list or edit the hour and minute segments.",
         surfaces: "Popover · Inline · Input",
         fullWidth: true,
         Demo: TimePickerDemo,
@@ -264,9 +301,8 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
       {
         id: "demo-time-range-picker",
         title: "TimeRangePicker",
-        description:
-          "Standalone Wall Time range picker with dual external Inputs, Sticky Duration, DurationPreset, tabbed List Popover, and inline 2-click Slots.",
-        surfaces: "Popover · Inline · Tabs · Input",
+        description: "Set working hours or schedule a shift across midnight.",
+        surfaces: "Inline · Form",
         fullWidth: true,
         Demo: TimeRangePickerDemo,
       },
@@ -274,7 +310,7 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         id: "demo-date-time-picker",
         title: "DateTimePicker",
         description:
-          "Standalone date-and-time picker pairing Calendar with all four Time views across Popover and inline DateTimePickerPanel with DST Disambiguation.",
+          "Select a date and time in an IANA zone and resolve a repeated hour.",
         surfaces: "Popover · Inline · Form",
         fullWidth: true,
         Demo: DateTimePickerDemo,
@@ -452,7 +488,7 @@ function ShowcaseSmokeApp() {
             shadcn-extended
           </h1>
           <p className="text-sm text-muted-foreground">
-            Stock base-nova root smoke fixture across all 19 registry demos.
+            Stock base-nova root smoke fixture across all 23 registry demos.
           </p>
         </header>
 
@@ -517,8 +553,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 19-demo showcase smoke fixture", () => {
-  it("mounts all 19 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 23-demo showcase smoke fixture", () => {
+  it("mounts all 23 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -538,7 +574,7 @@ describe("Root 19-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(19)
+    ).toHaveLength(23)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -634,7 +670,7 @@ describe("Root 19-demo showcase smoke fixture", () => {
     await view.unmount()
   })
 
-  it("renders all 19 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
+  it("renders all 23 DemoCards at 390x844 without clipped badges, narrow descriptions, or overflowing controls", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

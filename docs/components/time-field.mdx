@@ -1,0 +1,77 @@
+---
+title: Time Field
+description: Edit a local time with separate hour, minute and optional second segments inside a shadcn/ui input group.
+component: time-field
+playground: /playgrounds/time-pickers
+related:
+  - time-picker
+  - time-range-picker
+  - date-field
+  - date-time-picker
+---
+
+Use `TimeField` for direct entry of a known time. [React Aria TimeField](https://react-aria.adobe.com/TimeField) handles keyboard navigation, locale and validation inside the same shadcn/ui input group as [Date Field](/docs/components/date-field).
+
+<ComponentPreview name="time-field-demo" />
+
+## Installation
+
+<InstallTabs name="time-field" />
+
+Install the runnable example with its dependencies in a shadcn/ui Base UI project.
+
+<InstallTabs name="time-field-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import { Time } from "@internationalized/date"
+
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
+
+export function PickupTime() {
+  return (
+    <TimeField
+      aria-label="Pickup time"
+      name="pickup"
+      defaultValue={new Time(9, 30)}
+      minValue={new Time(8)}
+      maxValue={new Time(18)}
+      minuteStep={15}
+      hourCycle={24}
+      isRequired
+    />
+  )
+}
+```
+
+## Editing a time
+
+Focus a segment and type digits, or use the up and down arrows to change that segment. The left and right arrows move between segments. For example, changing the hour in `09:30` to `11` keeps the minutes at `30`. A 12-hour clock also exposes the day period.
+
+The field follows the surrounding locale. Pass `locale` to override it, or set `hourCycle` to `12` or `24`. The default `granularity` is `"minute"`. Choose `"hour"` or `"second"` to change the smallest editable unit.
+
+## Values and forms
+
+Use [Time](https://react-aria.adobe.com/internationalized/date/Time) from `@internationalized/date`. For controlled input, supply `value` and `onChange`. The value is a `Time` or `null`. The named field submits the time in the format returned by `Time.toString()`, such as `09:30:00`, regardless of the display locale.
+
+Use `minValue`, `maxValue` and `isTimeUnavailable` for business hours. An explicit `minuteStep` validates the interval starting at the lower bound or midnight. Use `isRequired`, `isDisabled` and `isReadOnly` on this standalone field. A complete edit can reach `onChange` before it passes business-hour validation. Use the form's validity when saving.
+
+A local time has no date or time zone. `02:30` is a valid clock reading. To determine whether it exists once, twice or at all on a particular date, use [Date Time Picker](/docs/components/date-time-picker).
+
+## API Reference
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-field.tsx"
+  name="TimeFieldProps"
+/>
+
+## Source
+
+<ComponentSource name="time-field" />
+
+## Related
+
+<RelatedComponents />

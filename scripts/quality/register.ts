@@ -155,11 +155,10 @@ export function registerProblems({
   if (rows.length !== expected.length + 2)
     errors.push("Unverified register command")
   if (
-    root.typecheck !== "pnpm time:build && tsc --noEmit" ||
+    root.typecheck !== "tsc --noEmit" ||
     docs.typecheck !==
       "pnpm prepare-registry && react-router typegen && tsc --noEmit" ||
-    root["docs:check:t1"] !==
-      "pnpm time:build && pnpm --filter @shadcn-extended/docs check:t1" ||
+    root["docs:check:t1"] !== "pnpm --filter @shadcn-extended/docs check:t1" ||
     !docs["check:t1"]?.split(" && ").includes("pnpm typecheck") ||
     !["pnpm typecheck", "pnpm test:unit", "pnpm quality:check"].every(
       (command) => root["check:t1"]?.split(" && ").includes(command),

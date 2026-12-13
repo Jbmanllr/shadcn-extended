@@ -48,7 +48,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     'import { Dialog } from "@base-ui/react/dialog"',
     'export { Popover } from "@base-ui/react/popover"',
     'import { format } from "date-fns"',
-    'import { x } from "@shadcn-extended/time"',
+    'import { DateField } from "react-aria-components/DateField"',
     'import type { Menu } from "@base-ui/react"',
   ]
 
@@ -58,12 +58,12 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
     'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
     'import { startOfMonth } from "date-fns/startOfMonth"',
-    'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
+    'import { toZoned } from "@internationalized/date"',
     'import { mergeRefs } from "@/lib/react-utils"',
     'import { helper } from "@/lib/utils-extra"',
     'import { useEffect } from "react"',
     "export type D = DialogPrimitive.Root.Props",
-    "export { startOfMonth, resolveWallDateTime, mergeRefs, helper, useEffect }",
+    "export { startOfMonth, toZoned, mergeRefs, helper, useEffect }",
   ].join("\n")
 
   it("sees the same dependencies through wrapped lazy imports and type aliases", () => {

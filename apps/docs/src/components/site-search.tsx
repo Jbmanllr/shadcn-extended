@@ -121,7 +121,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-docs",
     title: "Documentation",
-    subtitle: "Guides, API references, and @shadcn-extended/time",
+    subtitle: "Guides and component API references",
     url: "/docs",
     kind: "docs",
   },

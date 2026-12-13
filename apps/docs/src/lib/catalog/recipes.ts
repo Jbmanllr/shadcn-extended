@@ -2,7 +2,7 @@ import { studioPresetNames, type StudioPresetId } from "../studio-presets.ts"
 
 export interface Recipe {
   readonly slug: string
-  readonly directory?: "navigation"
+  readonly directory?: "navigation" | "scheduling"
   readonly preset?: StudioPresetId
   readonly title: string
   readonly component: string
@@ -108,20 +108,52 @@ export const recipes: readonly Recipe[] = [
     dependencies: [...popoverParts, "use-staged-value", "calendar"],
   },
   {
+    slug: "pick-date",
+    directory: "scheduling",
+    preset: "date-picker",
+    title: "Pick a calendar date",
+    component: "PickDate",
+    surface: "Popover",
+    description:
+      "Use a segmented date field and calendar to choose the same date.",
+    instructions:
+      pickerInstructions +
+      " Edit a segment with the arrow keys or choose a day on the calendar.",
+    related: ["date-field", "date-picker", "popover"],
+    keywords: "date picker segmented input",
+    dependencies: [...popoverParts, "date-picker"],
+  },
+  {
+    slug: "plan-stay",
+    directory: "scheduling",
+    preset: "date-range-picker",
+    title: "Choose a stay",
+    component: "PlanStay",
+    surface: "Popover",
+    description: "Select check-in and check-out dates in a shared calendar.",
+    instructions:
+      pickerInstructions +
+      " Choose both dates before changing widths. The first click alone is local to the current calendar.",
+    related: ["date-range-picker", "popover"],
+    keywords: "date range calendar",
+    dependencies: [...popoverParts, "date-range-picker"],
+  },
+  {
     slug: "opening-time",
+    directory: "scheduling",
     title: "Set opening hours",
     surface: "Popover",
     component: "OpeningTime",
-    description:
-      "Choose an opening time with the TimePicker’s hour and minute columns in a Popover or Drawer.",
+    description: "Set opening hours with the keyboard in a Popover or Drawer.",
     instructions:
-      "Pick an hour and minute or type a 24-hour time. Apply updates the opens field. Cancel discards your edits. Change defaultValue to start at a different time.",
-    related: ["time-picker", "popover", "drawer"],
-    keywords: "mobile time picker columns",
-    dependencies: [...popoverParts, "adaptive", "field", "time-picker"],
+      "Edit hours and minutes separately with the arrow keys. Apply updates the opens field. Cancel discards your edits. Change defaultValue to start at a different time.",
+    related: ["time-field", "time-picker", "popover", "drawer"],
+    keywords: "mobile time picker segments",
+    dependencies: [...popoverParts, "adaptive", "time-picker"],
   },
   {
     slug: "choose-time",
+    directory: "scheduling",
     preset: "time-picker",
     title: "Pick a time",
     component: "ChooseTime",
@@ -131,10 +163,11 @@ export const recipes: readonly Recipe[] = [
     instructions: pickerInstructions,
     keywords: "time picker TimePicker",
     related: ["time-picker", "popover"],
-    dependencies: [...popoverParts, "field", "time-picker"],
+    dependencies: [...popoverParts, "time-picker"],
   },
   {
     slug: "schedule-window",
+    directory: "scheduling",
     preset: "time-range-picker",
     title: "Set your availability",
     component: "ScheduleWindow",
@@ -148,6 +181,7 @@ export const recipes: readonly Recipe[] = [
   },
   {
     slug: "schedule-meeting",
+    directory: "scheduling",
     preset: "date-time-picker",
     title: "Schedule a meeting",
     component: "ScheduleMeeting",

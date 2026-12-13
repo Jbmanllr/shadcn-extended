@@ -1,0 +1,21 @@
+{
+  "name": "time-field",
+  "type": "registry:ui",
+  "title": "Time Field",
+  "description": "A segmented time field for local times, keyboard entry and native forms.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/temporal-segments"],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/time/time-field.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/time-field.tsx"
+    }
+  ],
+  "categories": ["picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A segmented time field for local times, keyboard entry and native forms.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

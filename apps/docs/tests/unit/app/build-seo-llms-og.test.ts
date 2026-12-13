@@ -92,10 +92,10 @@ describe("dev asset requests", () => {
 })
 
 describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground OG lookup", () => {
-  it("includes guides, @shadcn-extended/time package docs, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
+  it("includes the date and time guide, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
     const routes = getPublicPrerenderRoutes()
     expect(routes).toContain("/docs/guides/getting-started")
-    expect(routes).toContain("/docs/packages/time")
+    expect(routes).toContain("/docs/guides/date-and-time")
     expect(routes).toContain("/playgrounds")
     expect(routes).toContain("/playgrounds/resolution-cascade")
 
@@ -103,7 +103,7 @@ describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground O
     await handleDevSeoRequest(sitemapPair.req, sitemapPair.res, vi.fn())
     const sitemapXml = sitemapPair.getResult().body?.toString("utf8") ?? ""
     expect(sitemapXml).toContain("/docs/guides/getting-started</loc>")
-    expect(sitemapXml).toContain("/docs/packages/time</loc>")
+    expect(sitemapXml).toContain("/docs/guides/date-and-time</loc>")
     expect(sitemapXml).toContain("/playgrounds</loc>")
     expect(sitemapXml).toContain("/playgrounds/resolution-cascade</loc>")
 
@@ -133,7 +133,7 @@ describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground O
     expect(indexSpec.title).toContain("Playground")
 
     const timeSpec = resolveOgSpecForPathname("/playgrounds/time-pickers")
-    expect(timeSpec.title).toBe("Time Pickers & DateTime/DST Playground")
+    expect(timeSpec.title).toBe("Date & Time Playground")
     expect(timeSpec.title).not.toContain("time-pickers")
 
     const cascadeSpec = resolveOgSpecForPathname(
@@ -432,10 +432,10 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
 })
 
 describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing files for every public prerender route", () => {
-  it("maps /docs, /docs/packages/time, /playgrounds, and all /playgrounds/<slug> routes to real source files on disk", () => {
+  it("maps /docs, /docs/guides/date-and-time, /playgrounds, and all /playgrounds/<slug> routes to real source files on disk", () => {
     expect(routeToCandidateSourcePaths("/docs")).toContain("docs/index.mdx")
-    expect(routeToCandidateSourcePaths("/docs/packages/time")).toContain(
-      "docs/packages/time/index.mdx",
+    expect(routeToCandidateSourcePaths("/docs/guides/date-and-time")).toContain(
+      "docs/guides/date-and-time.mdx",
     )
     expect(routeToCandidateSourcePaths("/playgrounds")).toEqual(
       expect.arrayContaining([

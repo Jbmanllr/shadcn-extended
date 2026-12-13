@@ -56,12 +56,6 @@ export function recipeInstallation(
       (plan.includesOverlayCss
         ? "The CLI includes the required styles. Run this command once."
         : "The adaptive-overlay-css style is optional."),
-    prerequisite: plan.requiresTimePackage
-      ? {
-          text: "The picker requires @shadcn-extended/time. Configure the local package before running the command during the preview.",
-          href: "/docs/guides/installation#standalone-shadcn-extendedtime-package",
-        }
-      : undefined,
   }
 }
 

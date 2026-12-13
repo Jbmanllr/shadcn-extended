@@ -1,948 +1,380 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
-import { Field as BaseField } from "@base-ui/react/field"
-import { ClockIcon } from "lucide-react"
+import { useState } from "react"
+import { Time, CalendarDate } from "@internationalized/date"
+import { I18nProvider } from "react-aria-components/I18nProvider"
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
+  CardDescription,
   CardTitle,
 } from "@/components/ui/card"
+import { DateField } from "@/components/ui/shadcn-extended/date-field"
+import {
+  DatePicker,
+  DatePickerCalendar,
+  DatePickerContent,
+  DatePickerField,
+  DatePickerHeader,
+  DatePickerTitle,
+  DatePickerTrigger,
+  DatePickerValue,
+} from "@/components/ui/shadcn-extended/date-picker"
+import {
+  DateRangePicker,
+  DateRangePickerApply,
+  DateRangePickerCalendar,
+  DateRangePickerCancel,
+  DateRangePickerContent,
+  DateRangePickerField,
+  DateRangePickerFooter,
+  DateRangePickerHeader,
+  DateRangePickerTitle,
+  DateRangePickerTrigger,
+  DateRangePickerValue,
+} from "@/components/ui/shadcn-extended/date-range-picker"
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
 import {
   TimePicker,
   TimePickerApply,
   TimePickerCancel,
   TimePickerClear,
-  TimePickerColumns,
   TimePickerContent,
-  TimePickerDescription,
+  TimePickerField,
   TimePickerFooter,
   TimePickerHeader,
-  TimePickerInput,
   TimePickerList,
-  TimePickerNow,
-  TimePickerPanel,
-  TimePickerPreset,
-  TimePickerPresets,
-  TimePickerReset,
   TimePickerSlots,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
-  useTimePicker,
-  type TimePickerProps,
-  type TimeSlotDisabledBehavior,
 } from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
   TimeRangePickerCancel,
   TimeRangePickerClear,
-  TimeRangePickerColumns,
   TimeRangePickerContent,
-  TimeRangePickerDescription,
-  TimeRangePickerDuration,
-  TimeRangePickerDurationPreset,
+  TimeRangePickerField,
   TimeRangePickerFooter,
   TimeRangePickerHeader,
-  TimeRangePickerInput,
-  TimeRangePickerList,
-  TimeRangePickerNow,
-  TimeRangePickerPanel,
-  TimeRangePickerPreset,
-  TimeRangePickerPresets,
-  TimeRangePickerReset,
   TimeRangePickerSlots,
-  TimeRangePickerTab,
-  TimeRangePickerTabPanel,
-  TimeRangePickerTabs,
-  TimeRangePickerTabsList,
+  TimeRangePickerList,
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
-  useTimeRangePicker,
-  type TimeRangeDurationPolicy,
 } from "@/components/ui/shadcn-extended/time-range-picker"
-import {
-  formatDisplayTime,
-  type TimeGranularity,
-  type TimeHourCycle,
-  type TimeValue,
-} from "@shadcn-extended/time/format"
-import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
-import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
-import { OptionGroup, type OptionGroupItem } from "../option-group"
+import { OptionGroup } from "../option-group"
 
-type TimeFamily = "time" | "time-range"
-type SelectionCommitInput = NonNullable<TimePickerProps["commitMode"]>
-type StagedDismissPolicy = NonNullable<TimePickerProps["dismissPolicy"]>
-
-type TimeViewChoice = "columns" | "slots" | "list" | "input"
-type StepChoice = "1" | "5" | "15" | "30"
-type HourStepChoice = "1" | "2" | "3"
-type HourCycleChoice = "12" | "24"
-type CommitModeChoice = "default" | "immediate" | "staged"
-type OvernightChoice = "off" | "on"
-type DisabledPresetChoice = "off" | "lunch"
-type DurationBoundsChoice = "none" | "30m-2h" | "1h-3h"
-type FieldModeChoice = "off" | "valid" | "invalid" | "disabled"
-
-const FAMILY_OPTIONS: readonly OptionGroupItem<TimeFamily>[] = [
-  { value: "time", label: "TimePicker" },
-  { value: "time-range", label: "TimeRangePicker" },
+const date = new CalendarDate(2026, 6, 15)
+const morning = new Time(9, 30)
+const appointments = [
+  new Time(9),
+  morning,
+  new Time(10),
+  new Time(10, 30),
+  new Time(11),
+  new Time(11, 30),
 ]
+const evening = [new Time(18), new Time(20), new Time(22)]
+const night = [new Time(23), new Time(0), new Time(2)]
 
-const VIEW_OPTIONS: readonly OptionGroupItem<TimeViewChoice>[] = [
-  { value: "columns", label: "Columns" },
-  { value: "slots", label: "Slots" },
-  { value: "list", label: "List" },
-  { value: "input", label: "Input" },
-]
-
-const GRANULARITY_OPTIONS: readonly OptionGroupItem<TimeGranularity>[] = [
-  { value: "hour", label: "hour" },
-  { value: "minute", label: "minute" },
-  { value: "second", label: "second" },
-]
-
-const HOUR_CYCLE_OPTIONS: readonly OptionGroupItem<HourCycleChoice>[] = [
-  { value: "12", label: "12h" },
-  { value: "24", label: "24h" },
-]
-
-const STEP_OPTIONS: readonly OptionGroupItem<StepChoice>[] = [
-  { value: "1", label: "1 min" },
-  { value: "5", label: "5 min" },
-  { value: "15", label: "15 min" },
-  { value: "30", label: "30 min" },
-]
-
-const HOUR_STEP_OPTIONS: readonly OptionGroupItem<HourStepChoice>[] = [
-  { value: "1", label: "1h" },
-  { value: "2", label: "2h" },
-  { value: "3", label: "3h" },
-]
-
-const DISABLED_PRESET_OPTIONS: readonly OptionGroupItem<DisabledPresetChoice>[] =
-  [
-    { value: "off", label: "None" },
-    { value: "lunch", label: "Block 12:00–13:00" },
-  ]
-
-const DISABLED_BEHAVIOR_OPTIONS: readonly OptionGroupItem<TimeSlotDisabledBehavior>[] =
-  [
-    { value: "disable", label: "disable" },
-    { value: "focusable", label: "focusable" },
-    { value: "hide", label: "hide" },
-  ]
-
-const DURATION_BOUNDS_OPTIONS: readonly OptionGroupItem<DurationBoundsChoice>[] =
-  [
-    { value: "none", label: "Unbounded" },
-    { value: "30m-2h", label: "30m – 2h" },
-    { value: "1h-3h", label: "1h – 3h" },
-  ]
-
-const DISMISS_POLICY_OPTIONS: readonly OptionGroupItem<StagedDismissPolicy>[] =
-  [
-    { value: "discard", label: "discard" },
-    { value: "commit", label: "commit" },
-    { value: "prevent", label: "prevent" },
-  ]
-
-const FIELD_MODE_OPTIONS: readonly OptionGroupItem<FieldModeChoice>[] = [
-  { value: "off", label: "Standalone" },
-  { value: "valid", label: "Field.Root" },
-  { value: "invalid", label: "Field.Root (invalid)" },
-  { value: "disabled", label: "Field.Root (disabled)" },
-]
-
-const COMMIT_MODE_OPTIONS: readonly OptionGroupItem<CommitModeChoice>[] = [
-  { value: "default", label: "Default" },
-  { value: "immediate", label: "Immediate" },
-  { value: "staged", label: "Staged" },
-]
-
-const STICKY_DURATION_OPTIONS: readonly OptionGroupItem<TimeRangeDurationPolicy>[] =
-  [
-    { value: "free", label: "Free" },
-    { value: "preserve", label: "Preserve (Sticky)" },
-  ]
-
-const OVERNIGHT_OPTIONS: readonly OptionGroupItem<OvernightChoice>[] = [
-  { value: "off", label: "Daytime" },
-  { value: "on", label: "Allow overnight (+1d)" },
-]
-
-const DEFAULT_RANGE_RESET: CompleteTimeRange = { from: "09:00", to: "10:30" }
-
-const OVERNIGHT_PRESET_VALUE: CompleteTimeRange = { from: "22:00", to: "02:00" }
-
-const SINGLE_TIME_PRESETS = ["08:00", "12:30", "17:45"] as const
-
-const disableLunchHour: TimeDisabledPredicate = (parts) => parts.hour === 12
-
-function resolveHourStepNumber(step: HourStepChoice): number {
-  switch (step) {
-    case "1":
-      return 1
-    case "2":
-      return 2
-    case "3":
-      return 3
-  }
-}
-
-function resolveDurationBounds(choice: DurationBoundsChoice): {
-  readonly minDurationSeconds: number | undefined
-  readonly maxDurationSeconds: number | undefined
-} {
-  switch (choice) {
-    case "none":
-      return {
-        minDurationSeconds: undefined,
-        maxDurationSeconds: undefined,
-      }
-    case "30m-2h":
-      return {
-        minDurationSeconds: 1800,
-        maxDurationSeconds: 7200,
-      }
-    case "1h-3h":
-      return {
-        minDurationSeconds: 3600,
-        maxDurationSeconds: 10800,
-      }
-  }
-}
-
-function resolveStepNumber(step: StepChoice): number {
-  switch (step) {
-    case "1":
-      return 1
-    case "5":
-      return 5
-    case "15":
-      return 15
-    case "30":
-      return 30
-  }
-}
-
-function resolveHourCycle(choice: HourCycleChoice): TimeHourCycle {
-  return choice === "12" ? 12 : 24
-}
-
-function resolveCommitMode(
-  choice: CommitModeChoice,
-): SelectionCommitInput | undefined {
-  switch (choice) {
-    case "default":
-      return undefined
-    case "immediate":
-      return "immediate"
-    case "staged":
-      return "staged"
-  }
-}
-
-function TimeStateReadout() {
-  const { state, meta } = useTimePicker()
+function DateSection() {
+  const [day, setDay] = useState<CalendarDate | null>(date)
+  const [time, setTime] = useState<Time | null>(morning)
+  const [locale, setLocale] = useState("en-US")
   return (
-    <div
-      data-testid="time-playground-live-state"
-      className="flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground"
-    >
-      <Badge variant="outline">Surface: {state.surface}</Badge>
-      <Badge variant="outline">Mode: {state.mode}</Badge>
-      <Badge variant="outline">Granularity: {meta.granularity}</Badge>
-      <Badge variant="secondary" className="min-w-36 justify-center">
-        <span className="tabular-nums">
-          Committed: {state.committedValue ?? "null"}
-        </span>
-      </Badge>
-      <Badge variant="secondary" className="min-w-28 justify-center">
-        <span className="tabular-nums">Draft: {state.value ?? "null"}</span>
-      </Badge>
-    </div>
-  )
-}
-
-function TimeRangeStateReadout() {
-  const { state } = useTimeRangePicker()
-  return (
-    <div
-      data-testid="time-range-playground-live-state"
-      className="flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground"
-    >
-      <Badge variant="outline">Surface: {state.surface}</Badge>
-      <Badge variant="outline">Mode: {state.mode}</Badge>
-      <Badge variant="outline" className="min-w-20 justify-center">
-        Bound: {state.activeBound}
-      </Badge>
-      <Badge variant="secondary" className="min-w-48 justify-center">
-        <span className="tabular-nums">
-          Committed:{" "}
-          {state.committedValue !== null
-            ? `${state.committedValue.from} – ${state.committedValue.to}`
-            : "null"}
-        </span>
-      </Badge>
-      <Badge variant="secondary" className="min-w-28 justify-center">
-        {state.isPartial
-          ? "Partial"
-          : state.isOvernight
-            ? "Overnight (+1d)"
-            : "Complete"}
-      </Badge>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Dates and segmented fields</h2>
+        </CardTitle>
+        <CardDescription>
+          Select a segment and use ↑ or ↓ to change it. Editing DateField also
+          updates DatePicker. Switch language to change the display while
+          keeping the same submitted values.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-4">
+          <OptionGroup
+            ariaLabel="Field language"
+            value={locale}
+            options={[
+              { value: "en-US", label: "English (US)" },
+              { value: "fr-FR", label: "Français" },
+              { value: "ja-JP", label: "日本語" },
+            ]}
+            wrap
+            onValueChange={setLocale}
+          />
+          <I18nProvider locale={locale}>
+            <form
+              aria-label="Date and time fields"
+              className="flex flex-wrap items-end gap-4"
+              onSubmit={(event) => event.preventDefault()}
+            >
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">DateField</span>
+                <DateField
+                  name="date"
+                  aria-label="Date"
+                  value={day}
+                  onChange={setDay}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">TimeField</span>
+                <TimeField
+                  name="time"
+                  aria-label="Time"
+                  value={time}
+                  onChange={setTime}
+                />
+              </div>
+              <output className="rounded-md bg-muted px-3 py-2 font-mono text-xs">
+                {day?.toString() ?? "—"} · {time?.toString() ?? "—"}
+              </output>
+            </form>
+            <div className="flex flex-wrap gap-4">
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">DatePicker</span>
+                <DatePicker value={day} onValueChange={setDay}>
+                  <DatePickerTrigger>
+                    <DatePickerValue placeholder="Choose a date" />
+                  </DatePickerTrigger>
+                  <DatePickerContent>
+                    <DatePickerHeader>
+                      <DatePickerTitle>Choose a date</DatePickerTitle>
+                    </DatePickerHeader>
+                    <DatePickerField aria-label="Selected date" />
+                    <DatePickerCalendar />
+                  </DatePickerContent>
+                </DatePicker>
+              </div>
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">DateRangePicker</span>
+                <DateRangePicker
+                  defaultValue={{ start: date, end: date.add({ days: 4 }) }}
+                  commitMode="staged"
+                >
+                  <DateRangePickerTrigger>
+                    <DateRangePickerValue placeholder="Choose a stay" />
+                  </DateRangePickerTrigger>
+                  <DateRangePickerContent>
+                    <DateRangePickerHeader>
+                      <DateRangePickerTitle>Choose a stay</DateRangePickerTitle>
+                    </DateRangePickerHeader>
+                    <span className="text-sm font-medium">Check-in</span>
+                    <DateRangePickerField bound="start" aria-label="Check-in" />
+                    <span className="text-sm font-medium">Check-out</span>
+                    <DateRangePickerField bound="end" aria-label="Check-out" />
+                    <DateRangePickerCalendar />
+                    <DateRangePickerFooter>
+                      <DateRangePickerCancel />
+                      <DateRangePickerApply />
+                    </DateRangePickerFooter>
+                  </DateRangePickerContent>
+                </DateRangePicker>
+              </div>
+            </div>
+          </I18nProvider>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
 export function TimeWorkbenchSection() {
-  const [family, setFamily] = useState<TimeFamily>("time")
-  const [view, setView] = useState<TimeViewChoice>("columns")
-  const [granularity, setGranularity] = useState<TimeGranularity>("minute")
-  const [hourCycleChoice, setHourCycleChoice] = useState<HourCycleChoice>("12")
-  const [stepChoice, setStepChoice] = useState<StepChoice>("15")
-  const [hourStepChoice, setHourStepChoice] = useState<HourStepChoice>("1")
-  const [disabledPreset, setDisabledPreset] =
-    useState<DisabledPresetChoice>("off")
-  const [disabledBehavior, setDisabledBehavior] =
-    useState<TimeSlotDisabledBehavior>("disable")
-  const [durationBoundsChoice, setDurationBoundsChoice] =
-    useState<DurationBoundsChoice>("none")
-  const [commitChoice, setCommitChoice] = useState<CommitModeChoice>("default")
-  const [dismissPolicy, setDismissPolicy] =
-    useState<StagedDismissPolicy>("discard")
-  const [durationPolicy, setDurationPolicy] =
-    useState<TimeRangeDurationPolicy>("preserve")
-  const [overnightChoice, setOvernightChoice] = useState<OvernightChoice>("off")
-  const [fieldMode, setFieldMode] = useState<FieldModeChoice>("off")
-  const [submittedFormOutput, setSubmittedFormOutput] =
-    useState<string>("Not submitted")
-
-  const [singleTime, setSingleTime] = useState<TimeValue>("09:30")
-  const [rangeTime, setRangeTime] = useState<CompleteTimeRange | null>({
-    from: "09:00",
-    to: "10:30",
-  })
-
-  const minuteStep = resolveStepNumber(stepChoice)
-  const hourStep = resolveHourStepNumber(hourStepChoice)
-  const secondStep = granularity === "second" ? 15 : 1
-  const hourCycle = resolveHourCycle(hourCycleChoice)
-  const commitMode = resolveCommitMode(commitChoice)
-  const allowOvernight = overnightChoice === "on"
-  const isTimeDisabled =
-    disabledPreset === "lunch" ? disableLunchHour : undefined
-  const listDisabledBehavior = disabledBehavior === "hide" ? "hide" : "disable"
-  const { minDurationSeconds, maxDurationSeconds } =
-    resolveDurationBounds(durationBoundsChoice)
-  const isRangeFamily = family === "time-range"
-  const supportsDisabledBehavior =
-    view === "slots" || view === "list" || family === "time-range"
-  const isFieldModeActive = fieldMode !== "off"
-  const locale = hourCycle === 12 ? "en-US" : undefined
-  const formatPresetTime = (timeValue: string) =>
-    formatDisplayTime(timeValue, {
-      granularity: "minute",
-      hourCycle,
-      locale,
-    })
-  const overnightPresetLabel = `${formatPresetTime(OVERNIGHT_PRESET_VALUE.from)}–${formatPresetTime(OVERNIGHT_PRESET_VALUE.to)} (+1d)`
-
-  const renderSingleView = () => {
-    if (view === "columns") {
-      return <TimePickerColumns />
-    }
-    if (view === "slots") {
-      return (
-        <TimePickerSlots
-          disabledBehavior={disabledBehavior}
-          className="grid-cols-3 sm:grid-cols-4"
-        />
-      )
-    }
-    if (view === "list") {
-      return (
-        <TimePickerList
-          disabledBehavior={listDisabledBehavior}
-          aria-label="Time Pickers Playground TimePicker list"
-        />
-      )
-    }
-    return (
-      <div className="flex flex-col gap-3 px-3 py-2">
-        <TimePickerInput aria-label="Time Pickers Playground popover time input" />
-        <TimePickerColumns />
-      </div>
-    )
-  }
-
-  const renderRangeView = (bound: "from" | "to") => {
-    if (view === "columns") {
-      return <TimeRangePickerColumns bound={bound} />
-    }
-    if (view === "slots") {
-      return (
-        <TimeRangePickerSlots
-          bound={bound}
-          disabledBehavior={disabledBehavior}
-          className="grid-cols-3 sm:grid-cols-4"
-        />
-      )
-    }
-    if (view === "list") {
-      return (
-        <TimeRangePickerList
-          bound={bound}
-          disabledBehavior={listDisabledBehavior}
-          aria-label={
-            bound === "from"
-              ? "Time Pickers Playground range start list"
-              : "Time Pickers Playground range end list"
-          }
-        />
-      )
-    }
-    return (
-      <div className="flex flex-col gap-3 px-3 py-2">
-        <TimeRangePickerInput
-          bound={bound}
-          aria-label={
-            bound === "from"
-              ? "Time Pickers Playground range start input"
-              : "Time Pickers Playground range end input"
-          }
-        />
-        <TimeRangePickerColumns bound={bound} />
-      </div>
-    )
-  }
-
+  const [view, setView] = useState<"slots" | "list" | "field">("slots")
+  const [hourCycle, setHourCycle] = useState<"12" | "24">("24")
+  const [granularity, setGranularity] = useState<"minute" | "second">("minute")
+  const [commitMode, setCommitMode] = useState<"staged" | "immediate">("staged")
+  const [dismissPolicy, setDismissPolicy] = useState<
+    "discard" | "prevent" | "commit"
+  >("discard")
+  const [overnight, setOvernight] = useState<"day" | "overnight">("day")
+  const shared = {
+    hourCycle: hourCycle === "12" ? 12 : 24,
+    granularity,
+    commitMode,
+    dismissPolicy,
+    locale: "en-US",
+  } as const
+  const Times = view === "list" ? TimePickerList : TimePickerSlots
+  const RangeTimes =
+    view === "list" ? TimeRangePickerList : TimeRangePickerSlots
+  const isNight = overnight === "overnight"
   return (
-    <section
-      aria-label="Time Pickers Playground — Time and TimeRange workbench"
-      className="flex flex-col gap-4"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">
-          Time &amp; TimeRange Workbench
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Exercise TimePicker and TimeRangePicker across all four Time Views,
-          Time Granularity, Hour Cycle, 1-minute step density (288/1440),
-          Selection Commit policies, Sticky Duration, Overnight Window (+1d),
-          and inline panels.
-        </p>
-      </div>
-
-      <Card>
+    <>
+      <DateSection />
+      <Card data-testid="time-playground-stage">
         <CardHeader>
           <CardTitle>
-            <h3>Time Picker Controls</h3>
+            <h2>Time and availability</h2>
           </CardTitle>
           <CardDescription>
-            Adjust live parameters and open the static Popover overlay or test
-            the inline Panel below.
+            Try keyboard entry alongside available times. The 10:30 appointment
+            is unavailable. Switch to an overnight shift to choose an end time
+            after midnight.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap gap-4">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Picker family
-                </span>
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap gap-3">
+              <OptionGroup
+                ariaLabel="Time view"
+                value={view}
+                options={[
+                  { value: "slots", label: "Slots" },
+                  { value: "list", label: "List" },
+                  { value: "field", label: "Field only" },
+                ]}
+                wrap
+                onValueChange={setView}
+              />
+              <OptionGroup
+                ariaLabel="Hour cycle"
+                value={hourCycle}
+                options={[
+                  { value: "12", label: "12h" },
+                  { value: "24", label: "24h" },
+                ]}
+                onValueChange={setHourCycle}
+              />
+              <OptionGroup
+                ariaLabel="Precision"
+                value={granularity}
+                options={[
+                  { value: "minute", label: "Minutes" },
+                  { value: "second", label: "Seconds" },
+                ]}
+                onValueChange={setGranularity}
+              />
+              <OptionGroup
+                ariaLabel="Commit mode"
+                value={commitMode}
+                options={[
+                  { value: "staged", label: "Staged" },
+                  { value: "immediate", label: "Immediate" },
+                ]}
+                onValueChange={setCommitMode}
+              />
+              {commitMode === "staged" && (
                 <OptionGroup
-                  ariaLabel="Time Pickers Playground picker family"
-                  value={family}
-                  options={FAMILY_OPTIONS}
-                  wrap
-                  onValueChange={setFamily}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Time View
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground time view"
-                  value={view}
-                  options={VIEW_OPTIONS}
-                  onValueChange={setView}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Time Granularity
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground time granularity"
-                  value={granularity}
-                  options={GRANULARITY_OPTIONS}
-                  onValueChange={setGranularity}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Hour Cycle
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground hour cycle"
-                  value={hourCycleChoice}
-                  options={HOUR_CYCLE_OPTIONS}
-                  onValueChange={setHourCycleChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Step
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground minute step"
-                  value={stepChoice}
-                  options={STEP_OPTIONS}
-                  onValueChange={setStepChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  hourStep
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground hour step"
-                  value={hourStepChoice}
-                  options={HOUR_STEP_OPTIONS}
-                  onValueChange={setHourStepChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  isTimeDisabled
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground isTimeDisabled"
-                  value={disabledPreset}
-                  options={DISABLED_PRESET_OPTIONS}
-                  onValueChange={setDisabledPreset}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  disabledBehavior
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground disabledBehavior"
-                  value={disabledBehavior}
-                  options={DISABLED_BEHAVIOR_OPTIONS}
-                  disabled={!supportsDisabledBehavior}
-                  onValueChange={setDisabledBehavior}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Selection Commit
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground commit mode"
-                  value={commitChoice}
-                  options={COMMIT_MODE_OPTIONS}
-                  wrap
-                  onValueChange={setCommitChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  dismissPolicy
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground dismissPolicy"
+                  ariaLabel="Staged dismissal"
                   value={dismissPolicy}
-                  options={DISMISS_POLICY_OPTIONS}
+                  options={[
+                    { value: "discard", label: "Discard on dismiss" },
+                    { value: "prevent", label: "Prevent dismissal" },
+                    { value: "commit", label: "Apply on dismiss" },
+                  ]}
+                  wrap
                   onValueChange={setDismissPolicy}
                 />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Sticky Duration
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground sticky duration"
-                  value={durationPolicy}
-                  options={STICKY_DURATION_OPTIONS}
-                  disabled={!isRangeFamily}
-                  onValueChange={setDurationPolicy}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  allowOvernight
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground allow overnight"
-                  value={overnightChoice}
-                  options={OVERNIGHT_OPTIONS}
-                  disabled={!isRangeFamily}
-                  onValueChange={setOvernightChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Duration bounds
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground duration bounds"
-                  value={durationBoundsChoice}
-                  options={DURATION_BOUNDS_OPTIONS}
-                  disabled={!isRangeFamily}
-                  onValueChange={setDurationBoundsChoice}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Base UI Field.Root
-                </span>
-                <OptionGroup
-                  ariaLabel="Time Pickers Playground Field.Root mode"
-                  value={fieldMode}
-                  options={FIELD_MODE_OPTIONS}
-                  wrap
-                  onValueChange={setFieldMode}
-                />
-              </div>
+              )}
+              <OptionGroup
+                ariaLabel="Shift"
+                value={overnight}
+                options={[
+                  { value: "day", label: "Day" },
+                  { value: "overnight", label: "Overnight" },
+                ]}
+                onValueChange={setOvernight}
+              />
             </div>
-
-            <div
-              data-testid="time-playground-stage"
-              className="flex flex-col gap-4 rounded-lg border border-border bg-muted/20 p-4"
-            >
-              {(() => {
-                const wrapFieldRoot = (pickerNode: ReactNode) => {
-                  if (!isFieldModeActive) {
-                    return pickerNode
+            <div className="flex flex-wrap gap-4">
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">TimePicker</span>
+                <TimePicker
+                  {...shared}
+                  defaultValue={morning}
+                  minValue={new Time(9)}
+                  maxValue={new Time(12)}
+                  isTimeUnavailable={(value) =>
+                    value.hour === 10 && value.minute === 30
                   }
-                  return (
-                    <BaseField.Root
-                      name="playgroundTime"
-                      invalid={fieldMode === "invalid"}
-                      disabled={fieldMode === "disabled"}
-                      className="relative flex flex-col gap-2"
-                    >
-                      <BaseField.Label className="text-xs font-medium text-foreground">
-                        Scheduled time (Base UI Field.Root)
-                      </BaseField.Label>
-                      {pickerNode}
-                      <BaseField.Description className="text-xs text-muted-foreground">
-                        Committed values serialize via Base UI Field.Root
-                        propagation.
-                      </BaseField.Description>
-                    </BaseField.Root>
-                  )
-                }
-
-                const stageContent = (
-                  <>
-                    {family === "time" ? (
-                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                        {wrapFieldRoot(
-                          <TimePicker
-                            value={singleTime}
-                            onValueChange={setSingleTime}
-                            resetValue="09:30"
-                            granularity={granularity}
-                            hourCycle={hourCycle}
-                            locale={locale}
-                            hourStep={hourStep}
-                            minuteStep={minuteStep}
-                            secondStep={secondStep}
-                            isTimeDisabled={isTimeDisabled}
-                            commitMode={commitMode}
-                            dismissPolicy={dismissPolicy}
-                          >
-                            <div className="flex flex-col gap-3">
-                              <div className="flex flex-wrap items-center gap-3">
-                                {view === "input" ? (
-                                  <TimePickerInput
-                                    containerClassName="w-56"
-                                    aria-label="Time Pickers Playground external TimePicker input"
-                                  />
-                                ) : (
-                                  <TimePickerTrigger className="w-56">
-                                    <ClockIcon
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />
-                                    <TimePickerValue placeholder="Pick a time" />
-                                  </TimePickerTrigger>
-                                )}
-                                <TimeStateReadout />
-                              </div>
-                            </div>
-                            <TimePickerContent align="start">
-                              <TimePickerHeader>
-                                <TimePickerTitle>
-                                  TimePicker Popover
-                                </TimePickerTitle>
-                                <TimePickerDescription className="max-w-72">
-                                  Constant-Surface Popover with Selection Commit
-                                  and four Time Views.
-                                </TimePickerDescription>
-                              </TimePickerHeader>
-                              <TimePickerPresets aria-label="Time Pickers Playground TimePicker presets">
-                                {SINGLE_TIME_PRESETS.map((preset) => (
-                                  <TimePickerPreset key={preset} value={preset}>
-                                    {formatPresetTime(preset)}
-                                  </TimePickerPreset>
-                                ))}
-                              </TimePickerPresets>
-                              {renderSingleView()}
-                              <TimePickerFooter visibility="always">
-                                <TimePickerNow className="me-auto" />
-                                <TimePickerClear />
-                                <TimePickerReset />
-                                <TimePickerCancel />
-                                <TimePickerApply />
-                              </TimePickerFooter>
-                            </TimePickerContent>
-                          </TimePicker>,
-                        )}
-
-                        <TimePicker
-                          value={singleTime}
-                          onValueChange={setSingleTime}
-                          granularity={granularity}
-                          hourCycle={hourCycle}
-                          locale={locale}
-                          hourStep={hourStep}
-                          minuteStep={minuteStep}
-                          secondStep={secondStep}
-                          isTimeDisabled={isTimeDisabled}
-                        >
-                          <TimePickerPanel className="max-w-sm">
-                            <TimePickerHeader>
-                              <TimePickerTitle render={<h4 />}>
-                                Inline TimePickerPanel
-                              </TimePickerTitle>
-                              <TimePickerDescription>
-                                Embedded role=&quot;group&quot; panel synced
-                                with the selected value.
-                              </TimePickerDescription>
-                            </TimePickerHeader>
-                            {renderSingleView()}
-                          </TimePickerPanel>
-                        </TimePicker>
-                      </div>
-                    ) : null}
-
-                    {family === "time-range" ? (
-                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                        {wrapFieldRoot(
-                          <TimeRangePicker
-                            value={rangeTime}
-                            onValueChange={setRangeTime}
-                            resetValue={DEFAULT_RANGE_RESET}
-                            granularity={granularity}
-                            hourCycle={hourCycle}
-                            locale={locale}
-                            hourStep={hourStep}
-                            minuteStep={minuteStep}
-                            secondStep={secondStep}
-                            isTimeDisabled={isTimeDisabled}
-                            commitMode={commitMode}
-                            dismissPolicy={dismissPolicy}
-                            durationPolicy={durationPolicy}
-                            allowOvernight={allowOvernight}
-                            minDurationSeconds={minDurationSeconds}
-                            maxDurationSeconds={maxDurationSeconds}
-                            startName={
-                              isFieldModeActive
-                                ? "playgroundTimeStart"
-                                : undefined
-                            }
-                            endName={
-                              isFieldModeActive
-                                ? "playgroundTimeEnd"
-                                : undefined
-                            }
-                          >
-                            <div className="flex flex-col gap-3">
-                              <div className="flex flex-wrap items-center gap-2">
-                                {view === "input" ? (
-                                  <>
-                                    <TimeRangePickerInput
-                                      bound="from"
-                                      className="w-36"
-                                      aria-label="Time Pickers Playground external start time"
-                                    />
-                                    <TimeRangePickerInput
-                                      bound="to"
-                                      className="w-36"
-                                      aria-label="Time Pickers Playground external end time"
-                                    />
-                                  </>
-                                ) : (
-                                  <TimeRangePickerTrigger className="w-64">
-                                    <ClockIcon
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />
-                                    <TimeRangePickerValue placeholder="Pick time range" />
-                                  </TimeRangePickerTrigger>
-                                )}
-                                <TimeRangePickerDuration
-                                  placeholder="—"
-                                  className="inline-flex min-w-16 items-center"
-                                />
-                              </div>
-                              <TimeRangeStateReadout />
-                            </div>
-                            <TimeRangePickerContent align="start">
-                              <TimeRangePickerHeader>
-                                <TimeRangePickerTitle>
-                                  TimeRangePicker Popover
-                                </TimeRangePickerTitle>
-                                <TimeRangePickerDescription className="max-w-72">
-                                  Standalone range picker with PickerTabs,
-                                  Sticky Duration, and overnight support.
-                                </TimeRangePickerDescription>
-                              </TimeRangePickerHeader>
-                              <TimeRangePickerPresets
-                                layout="rail"
-                                aria-label="Time Pickers Playground range presets"
-                              >
-                                <TimeRangePickerDurationPreset
-                                  durationSeconds={1800}
-                                >
-                                  30 min
-                                </TimeRangePickerDurationPreset>
-                                <TimeRangePickerDurationPreset
-                                  durationSeconds={3600}
-                                >
-                                  1 h
-                                </TimeRangePickerDurationPreset>
-                                <TimeRangePickerPreset
-                                  value={OVERNIGHT_PRESET_VALUE}
-                                >
-                                  {overnightPresetLabel}
-                                </TimeRangePickerPreset>
-                              </TimeRangePickerPresets>
-                              <TimeRangePickerTabs>
-                                <TimeRangePickerTabsList>
-                                  <TimeRangePickerTab bound="from" />
-                                  <TimeRangePickerTab bound="to" />
-                                </TimeRangePickerTabsList>
-                                <TimeRangePickerTabPanel bound="from">
-                                  {renderRangeView("from")}
-                                </TimeRangePickerTabPanel>
-                                <TimeRangePickerTabPanel bound="to">
-                                  {renderRangeView("to")}
-                                </TimeRangePickerTabPanel>
-                              </TimeRangePickerTabs>
-                              <TimeRangePickerFooter visibility="always">
-                                <TimeRangePickerNow className="me-auto" />
-                                <TimeRangePickerClear />
-                                <TimeRangePickerReset />
-                                <TimeRangePickerCancel />
-                                <TimeRangePickerApply />
-                              </TimeRangePickerFooter>
-                            </TimeRangePickerContent>
-                          </TimeRangePicker>,
-                        )}
-
-                        <TimeRangePicker
-                          value={rangeTime}
-                          onValueChange={setRangeTime}
-                          granularity={granularity}
-                          hourCycle={hourCycle}
-                          locale={locale}
-                          hourStep={hourStep}
-                          minuteStep={minuteStep}
-                          secondStep={secondStep}
-                          isTimeDisabled={isTimeDisabled}
-                          durationPolicy={durationPolicy}
-                          allowOvernight={allowOvernight}
-                          minDurationSeconds={minDurationSeconds}
-                          maxDurationSeconds={maxDurationSeconds}
-                        >
-                          <TimeRangePickerPanel className="max-w-md">
-                            <TimeRangePickerHeader>
-                              <TimeRangePickerTitle render={<h4 />}>
-                                Inline 2-Click TimeRangePickerPanel
-                              </TimeRangePickerTitle>
-                              <TimeRangePickerDescription>
-                                Standalone 2-click Slots grid outside Tabs.
-                              </TimeRangePickerDescription>
-                            </TimeRangePickerHeader>
-                            <TimeRangePickerSlots
-                              disabledBehavior={disabledBehavior}
-                              className="grid-cols-3 sm:grid-cols-4"
-                            />
-                          </TimeRangePickerPanel>
-                        </TimeRangePicker>
-                      </div>
-                    ) : null}
-                  </>
-                )
-
-                if (!isFieldModeActive) {
-                  return stageContent
-                }
-
-                return (
-                  <form
-                    className="relative flex flex-col gap-3"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      const entries = Array.from(
-                        new FormData(event.currentTarget).entries(),
-                      ).map(([k, v]) => `${k}=${String(v)}`)
-                      setSubmittedFormOutput(
-                        entries.length > 0 ? entries.join(" & ") : "(empty)",
-                      )
-                    }}
-                  >
-                    {stageContent}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button type="submit" size="sm" variant="outline">
-                        Submit Time Form
-                      </Button>
-                      <Badge
-                        variant="secondary"
-                        data-testid="time-playground-form-output"
-                      >
-                        <span className="tabular-nums">
-                          {submittedFormOutput}
-                        </span>
-                      </Badge>
-                    </div>
-                  </form>
-                )
-              })()}
+                >
+                  <TimePickerTrigger data-testid="time-picker-trigger">
+                    <TimePickerValue placeholder="Choose a time" />
+                  </TimePickerTrigger>
+                  <TimePickerContent>
+                    <TimePickerHeader>
+                      <TimePickerTitle>Meeting time</TimePickerTitle>
+                    </TimePickerHeader>
+                    <TimePickerField aria-label="Meeting time" />
+                    {view !== "field" && (
+                      <Times
+                        aria-label="Available appointments"
+                        items={appointments}
+                      />
+                    )}
+                    <TimePickerFooter>
+                      <TimePickerClear className="me-auto" />
+                      <TimePickerCancel />
+                      <TimePickerApply />
+                    </TimePickerFooter>
+                  </TimePickerContent>
+                </TimePicker>
+              </div>
+              <div className="grid min-w-0 gap-1.5">
+                <span className="text-sm font-medium">TimeRangePicker</span>
+                <TimeRangePicker
+                  key={overnight}
+                  {...shared}
+                  allowOvernight={isNight}
+                  minDurationSeconds={1800}
+                  defaultValue={
+                    isNight
+                      ? { start: new Time(22), end: new Time(2) }
+                      : { start: morning, end: new Time(11) }
+                  }
+                >
+                  <TimeRangePickerTrigger data-testid="time-range-picker-trigger">
+                    <TimeRangePickerValue placeholder="Choose a shift" />
+                  </TimeRangePickerTrigger>
+                  <TimeRangePickerContent>
+                    <TimeRangePickerHeader>
+                      <TimeRangePickerTitle>
+                        {isNight ? "Overnight shift" : "Day shift"}
+                      </TimeRangePickerTitle>
+                    </TimeRangePickerHeader>
+                    <span className="text-sm font-medium">Start time</span>
+                    <TimeRangePickerField
+                      bound="start"
+                      aria-label="Start time"
+                    />
+                    {view !== "field" && (
+                      <RangeTimes
+                        bound="start"
+                        aria-label="Start options"
+                        items={isNight ? evening : appointments}
+                      />
+                    )}
+                    <span className="text-sm font-medium">End time</span>
+                    <TimeRangePickerField bound="end" aria-label="End time" />
+                    {view !== "field" && (
+                      <RangeTimes
+                        bound="end"
+                        aria-label="End options"
+                        items={isNight ? night : appointments}
+                      />
+                    )}
+                    <TimeRangePickerFooter>
+                      <TimeRangePickerClear className="me-auto" />
+                      <TimeRangePickerCancel />
+                      <TimeRangePickerApply />
+                    </TimeRangePickerFooter>
+                  </TimeRangePickerContent>
+                </TimeRangePicker>
+              </div>
             </div>
           </div>
         </CardContent>
       </Card>
-    </section>
+    </>
   )
 }

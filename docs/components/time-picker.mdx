@@ -1,461 +1,98 @@
 ---
 title: Time Picker
-description: Standalone static Wall Time picker with Columns, Slots, List, and Input Time Views, inline Panel, and HTML form integration.
+description: Choose a local time using editable segments, a grid of available slots or a list of irregular departures.
 component: time-picker
 playground: /playgrounds/time-pickers
 related:
+  - time-field
   - time-range-picker
   - date-time-picker
   - adaptive
-  - drawer-keyboard-shell
 ---
 
-Standalone static **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built over unmodified host `shadcn/ui` `Popover`, `Button`, `Input`, and `InputGroup` primitives with inline `TimePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission and reset, and `useTimePicker()`, powered by [`@shadcn-extended/time`](/docs/packages/time) (see also [`@shadcn-extended/time/dst`](/docs/packages/time/dst) when combining **Wall Time** with calendar dates).
+Use `TimePicker` to offer a list of times, a popover or an explicit confirmation step. It combines shadcn/ui popover, button and input group primitives with React Aria's segmented field and [ListBox](https://react-aria.adobe.com/ListBox). For a single input in a form, see [Time Field](/docs/components/time-field).
 
 <ComponentPreview name="time-picker-demo" />
 
-> Interactive workbench: test all four **Time Views**, **Time Granularity**, **Hour Cycle**, and **Overnight Windows** in the [Time Pickers Playground](/playgrounds/time-pickers).
-
-## When to use
-
-### Use when
-
-- You need a lightweight, standalone **Wall Time** picker (`"HH:mm"` or `"HH:mm:ss"`) in a desktop `Popover` or always-visible inline `TimePickerPanel` with zero responsive **Drawer**/**Sheet** runtime.
-- You want composable access to `Columns`, `Slots`, `List`, and contextual `Input` **Time Views** with **Hour Cycle** localization (`12` / `24`) and tolerant numeric/Arabic-Indic/Persian input parsing.
-- You need native `<form>` integration (`name`, `required`, `reset`) with canonical 24-hour **Wall Time** serialization.
-
-### Avoid when
-
-- **You need a start-to-end time interval**: use [TimeRangePicker](/docs/components/time-range-picker).
-- **You need a combined calendar date and Wall Time**: use [DateTimePicker](/docs/components/date-time-picker).
-- **You only need a simple calendar date**: compose stock `Calendar` with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
-
 ## Installation
-
-During the preview, [configure `@shadcn-extended/time`](/docs/guides/installation#standalone-shadcn-extendedtime-package) before installing the picker or its demo.
 
 <InstallTabs name="time-picker" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@shadcn-extended/time@^0.2.0` ([package docs](/docs/packages/time)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Tabs`, `Calendar`, `date-fns`, or `react-day-picker`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
-
-Runnable demo:
+Install the runnable example with its dependencies in a shadcn/ui Base UI project.
 
 <InstallTabs name="time-picker-demo" />
 
 ## Usage
 
-### Inline panel
-
-Render `<TimePickerPanel>` inside `<TimePicker>` for an always-visible panel. The picker keeps its Popover root. Use `<TimePickerTrigger>` and `<TimePickerContent>` in place of the panel to open a Popover at any width.
-
 ```tsx
 "use client"
 
-import { useState } from "react"
+import { Time } from "@internationalized/date"
 
-import {
-  TimePicker,
-  TimePickerColumns,
-  TimePickerFooter,
-  TimePickerHeader,
-  TimePickerNow,
-  TimePickerPanel,
-  TimePickerTitle,
-} from "@/components/ui/shadcn-extended/time-picker"
-import type { TimeValue } from "@shadcn-extended/time/format"
-
-export function InlineTimePicker() {
-  const [time, setTime] = useState<TimeValue>("09:30")
-
-  return (
-    <TimePicker value={time} onValueChange={setTime} minuteStep={5}>
-      <TimePickerPanel className="w-fit">
-        <TimePickerHeader>
-          <TimePickerTitle>Meeting time</TimePickerTitle>
-        </TimePickerHeader>
-        <TimePickerColumns />
-        <TimePickerFooter visibility="always">
-          <TimePickerNow className="mr-auto" />
-        </TimePickerFooter>
-      </TimePickerPanel>
-    </TimePicker>
-  )
-}
-```
-
-### Responsive composition with a stable picker root
-
-Keep `<TimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. In a Drawer or Sheet, the columns divide the available width and the options are 44 px tall. In a Popover, the columns keep their compact size.
-
-```tsx
-"use client"
-
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Drawer,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
-  Popover,
-  PopoverContent,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  TimePicker,
-  TimePickerPanel,
-  TimePickerApply,
-  TimePickerCancel,
-  TimePickerFooter,
-  TimePickerColumns,
-} from "@/components/ui/shadcn-extended/time-picker"
-import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import type { TimeValue } from "@shadcn-extended/time/format"
-
-export function AdaptiveTimePickerExample() {
-  const [value, setValue] = useState<TimeValue>("09:30")
-  const overlay = useAdaptiveOverlay({
-    nativeSurface: "popover",
-    responsive: "md",
-    commitMode: { drawer: "staged" },
-  })
-  const trigger = <Button variant="outline">{value ?? "Pick a time"}</Button>
-  const actions = (
-    <>
-      <TimePickerCancel>Cancel</TimePickerCancel>
-      <TimePickerApply>Apply</TimePickerApply>
-    </>
-  )
-  const panel = (
-    <TimePickerPanel>
-      <TimePickerColumns />
-    </TimePickerPanel>
-  )
-
-  return (
-    <TimePicker
-      name="time"
-      open={overlay.open}
-      onOpenChange={(next) => {
-        if (!next) overlay.close()
-      }}
-      value={value}
-      onValueChange={setValue}
-      commitMode={overlay.commitMode}
-    >
-      {overlay.surface === "drawer" ? (
-        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
-          <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Pick a time</DrawerTitle>
-            </DrawerHeader>
-            <div className="min-h-0 overflow-y-auto px-4">{panel}</div>
-            {overlay.commitMode === "staged" && (
-              <DrawerFooter>{actions}</DrawerFooter>
-            )}
-          </DrawerContent>
-        </Drawer>
-      ) : (
-        <Popover {...overlay.root}>
-          <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto max-w-[90vw]">
-            <PopoverHeader>
-              <PopoverTitle>Pick a time</PopoverTitle>
-            </PopoverHeader>
-            {panel}
-            <TimePickerFooter>{actions}</TimePickerFooter>
-          </PopoverContent>
-        </Popover>
-      )}
-    </TimePicker>
-  )
-}
-```
-
-> Tip: If you mount `<TimePickerInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) for mobile virtual-keyboard clearance.
-
-## Composition
-
-```text
-TimePicker
-├── TimePickerTrigger
-│   └── TimePickerValue
-├── TimePickerInput                                (contextual "external" container)
-└── TimePickerContent | TimePickerPanel            ("popover" overlay or inline panel)
-    ├── TimePickerHeader
-    │   ├── TimePickerTitle
-    │   ├── TimePickerDescription
-    │   └── TimePickerClose                        ("TimePickerContent" only)
-    ├── TimePickerPresets
-    │   └── TimePickerPreset
-    ├── TimePickerInput                            (contextual "overlay" / "inline" container)
-    ├── TimePickerColumns
-    │   └── TimePickerColumn                       (hour / minute / second / period)
-    ├── TimePickerSlots
-    │   └── TimePickerSlot                         (explicit or children(slot))
-    ├── TimePickerList
-    └── TimePickerFooter                           (Selection Commit Zone 3)
-        ├── TimePickerNow
-        ├── TimePickerClear
-        ├── TimePickerReset
-        ├── TimePickerCancel
-        └── TimePickerApply
-```
-
-## Examples
-
-### 2D Slots Inline Panel
-
-```tsx
-"use client"
-
-import { useState } from "react"
-
-import {
-  TimePicker,
-  TimePickerDescription,
-  TimePickerFooter,
-  TimePickerHeader,
-  TimePickerNow,
-  TimePickerPanel,
-  TimePickerSlots,
-  TimePickerTitle,
-} from "@/components/ui/shadcn-extended/time-picker"
-import type { TimeValue } from "@shadcn-extended/time/format"
-
-export function InlineSlotsExample() {
-  const [time, setTime] = useState<TimeValue>("10:00")
-
-  return (
-    <TimePicker
-      value={time}
-      onValueChange={setTime}
-      min="09:00"
-      max="14:30"
-      minuteStep={30}
-    >
-      <TimePickerPanel className="w-full max-w-sm">
-        <TimePickerHeader>
-          <TimePickerTitle>Appointment slots</TimePickerTitle>
-          <TimePickerDescription>
-            Navigate with 2D arrow keys and select with Enter or Space.
-          </TimePickerDescription>
-        </TimePickerHeader>
-        <TimePickerSlots className="grid-cols-3" />
-        <TimePickerFooter visibility="always">
-          <TimePickerNow className="mr-auto" />
-        </TimePickerFooter>
-      </TimePickerPanel>
-    </TimePicker>
-  )
-}
-```
-
-### Single-Line List Popover
-
-```tsx
 import {
   TimePicker,
   TimePickerContent,
-  TimePickerList,
+  TimePickerField,
+  TimePickerSlots,
   TimePickerTrigger,
   TimePickerValue,
 } from "@/components/ui/shadcn-extended/time-picker"
 
-export function ListExample() {
+export function AppointmentTime() {
   return (
     <TimePicker
-      defaultValue="14:30"
-      locale="en-US"
-      hourCycle={12}
-      minuteStep={15}
+      name="appointment"
+      defaultValue={new Time(9, 30)}
+      minValue={new Time(9)}
+      maxValue={new Time(17)}
+      isTimeUnavailable={(time) => time.hour === 12}
+      minuteStep={30}
+      hourCycle={24}
     >
-      <TimePickerTrigger className="w-44">
-        <TimePickerValue placeholder="Select time" />
+      <TimePickerTrigger>
+        <TimePickerValue placeholder="Choose a time" />
       </TimePickerTrigger>
-      <TimePickerContent align="start" className="w-56">
-        <TimePickerList />
+      <TimePickerContent aria-label="Appointment time">
+        <TimePickerField aria-label="Appointment time" />
+        <TimePickerSlots aria-label="Appointments" />
       </TimePickerContent>
     </TimePicker>
   )
 }
 ```
 
-### External Input & Native `<form>` Integration
+## Composition
 
-```tsx
-import { Button } from "@/components/ui/button"
-import {
-  TimePicker,
-  TimePickerColumns,
-  TimePickerContent,
-  TimePickerInput,
-} from "@/components/ui/shadcn-extended/time-picker"
+- `TimePickerField` edits the current time by segment. It can sit inside the popover or next to its trigger.
+- `TimePickerSlots` presents a grid. `TimePickerList` presents one column. Both accept `items` for explicit choices, such as `[new Time(8, 12), new Time(9, 43)]`.
+- `TimePickerPanel` keeps the controls visible inline. Use it in place of the trigger and content, or inside your own [Adaptive](/docs/components/adaptive) hosts.
+- `TimePickerValue` displays the committed time. Use `format` to customize that readout.
+- For confirmation, set `commitMode="staged"` and place `TimePickerCancel` and `TimePickerApply` inside `TimePickerFooter`. The form and readout retain the previous time until Apply. The default immediate mode commits valid edits as they arrive. Set `closeOnSelect={false}` to keep the popover open after picking a slot.
 
-export function FormExample() {
-  return (
-    <form>
-      <TimePicker id="standup" name="standupTime" defaultValue="10:00" required>
-        <label htmlFor="standup">Standup time</label>
-        <TimePickerInput />
-        <TimePickerContent align="start">
-          <TimePickerColumns />
-        </TimePickerContent>
-      </TimePicker>
-      <Button type="submit">Save</Button>
-      <Button type="reset" variant="outline">
-        Reset
-      </Button>
-    </form>
-  )
-}
-```
+## Availability and forms
 
-## Surface & Temporal Behavior
+Supply `Time | null` for `value` or `defaultValue` and receive the same type in `onValueChange`. Set `name` to submit the committed value, for example `09:30:00`. The picker accepts `required`, `disabled`, `readOnly` and `form`.
 
-### Wall Time, Time Views, Selection Commit & Form Behavior
+The grid starts at `minValue` or midnight and includes `maxValue` when it falls on the interval. Without `minuteStep`, options appear every 15 minutes or every hour for `granularity="hour"`. In that case the user can still type any time at the chosen precision. An explicit positive integer `minuteStep` applies to both the options and the field.
 
-- **Canonical 24-hour Wall Time**: Values are strictly `"HH:mm"` (for `"hour"` and `"minute"` **Time Granularity**) or `"HH:mm:ss"` (for `"second"`), or `null` when empty, independent of displayed **Hour Cycle** (`12` or `24`) and structural `locale` formatting. For calendar-date + **Wall Time** resolution across daylight-saving transitions, see [`@shadcn-extended/time/dst`](/docs/packages/time/dst).
-- **Columns Time View**: Renders `<div role="group" dir="ltr" data-base-ui-swipe-ignore="y">` ordered by locale `periodPosition`, free scroll by default with permanent `snap-center` and opt-in `--time-picker-scroll-snap` (automatically disabled under `prefers-reduced-motion: reduce`), zero-re-render overflow fades (`data-overflow-start`/`data-overflow-end`), roving `tabindex` per column (`loop: false` clamping at `00`/`23`), `ArrowUp`/`ArrowDown` with `ColumnGoal`, `ArrowLeft`/`ArrowRight`, `Home`/`End`, `PageUp`/`PageDown` (±5), 2-digit numeric and AM/PM typeahead, `Space`, `Enter`, `Alt+ArrowUp`, and `Escape`.
-- **Slots Time View (`TimePickerSlots` / `TimePickerSlot`)**: Renders `<div role="group">` with `<button type="button" aria-pressed>` built on Base UI `Button` with full `render`/`nativeButton` parity (`min-h-9` fine / `min-h-11` coarse or adapted), overridable CSS grid (`grid grid-cols-1 gap-1.5`, zero JS `columns` prop), 2D spatial arrow roving (`Arrow*`, `Home`, `End`, manual `Enter`/`Space`), unified `children(slot: TimeSlotDescriptor)` (`{ value, parts, label, disabled, selected, isNextDay }`) and explicit `<TimePickerSlot value>` (auto-disabled when invalid), `disabledBehavior?: "disable" | "focusable" | "hide"` (`"disable"` default; `"focusable"` sets `aria-disabled="true"`), out-of-grid committed values rendered without active highlight while entering roving at `nearestEnabledTime` and never blocking `Apply`, and `{ close: closeOnSelect }`.
-- **List Time View (`TimePickerList`)**: Renders `<div role="listbox">` with `<div role="option" aria-selected>` and `<CheckIcon aria-hidden="true">` (no `*ListItem`, unified `children(slot)`), `disabledBehavior?: "disable" | "hide"`, single-line rows (`whitespace-nowrap` with secondary `truncate`), cascade-safe row height (`--_tp-row-h: 2.25rem` fine / `2.75rem` coarse / `3rem` adapted, overridable via `--time-picker-list-row-height`), zero-re-render overflow fades (`syncScrollOverflowAttributes`), roving `tabindex`, `offsetTop` scrolling, `PageUp`/`PageDown` (±10), 500 ms `Intl.Collator` typeahead preserving mid-`Space`, portal/editable keyboard guards, and `{ close: closeOnSelect }`.
-- **Item limits on `Slots` and `List`**: Avoid built-in virtualization, default `content-visibility: auto`, and `contain-intrinsic-size`; emit `warnDevOnce` above `288` generated items; cap at `maxItems = 1440` with `warnDevOnce` and an explicit `maxItems?: number` opt-out.
-- **Contextual Input Time View**: Adapts across `"external"`, `"overlay"`, and `"inline"` containers over unmodified host `InputGroup`/`InputGroupInput` (`any-pointer-coarse:text-base` `16px` font preventing iOS Safari auto-zoom, tolerant 24h/12h/compact/Arabic-Indic/Persian parsing). External inputs include an `inline-end` clock trigger (auto-hidden when no `TimePickerContent` is mounted), step enabled times with `ArrowUp`/`ArrowDown`, flush before `Alt+ArrowDown`, keep invalid or required-empty text visible with `aria-invalid="true"` and `setCustomValidity(...)`, and run `flushSync` + synchronous hidden proxy sync on valid `Enter` before native `<form>` submission.
-- **Selection Commit defaults**: Defaults to `"immediate"` (`IMMEDIATE_COMMIT_DEFAULTS`), `dismissPolicy="discard"`, and `closeOnSelect={true}`. Opt into `commitMode="staged"` with `TimePickerFooter` (`Apply`, `Clear`, `Reset`, `Cancel`) to buffer edits in a **Staged Draft**.
-- **Presets & Now**: `TimePickerPreset` supports pure static `value` (auto-disabling invalid or out-of-window times) and click-only `resolveOnSelect` (never called during SSR/render). `TimePickerNow` reads `getNow` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`, and keeps overlays open (`{ close: false }`).
-- **Inline Panel & `readOnly`**: `TimePickerPanel` renders `<div role="group">`, hides `TimePickerClose`, wires `TimePickerTitle`/`TimePickerDescription` IDs, centers active column options on mount, and guards edits with `aria-readonly="true"` when `readOnly` is set.
+A window from `22:00` to `02:00` crosses midnight. Return `true` from `isTimeUnavailable` to prevent selection. Passing `items` controls which choices appear. Use `isTimeUnavailable` as well if a direct edit must match one of those choices.
+
+A standalone time has no zone. Use [Date Time Picker](/docs/components/date-time-picker) to choose an instant on a specific date and handle daylight saving transitions.
+
+## Keyboard and accessibility
+
+Name the field, list and popover with a visible title or an accessible label. In the field, use left and right to move between segments and up and down to edit. In a grid or list, move focus with the arrow keys and press Space to select the focused option.
 
 ## API Reference
-
-### `TimePicker`
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/time/time-picker.tsx"
   name="TimePickerProps"
 />
 
-### `TimePickerTrigger`, `TimePickerValue` & `TimePickerInput`
+## Source
 
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerTriggerProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerValueProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerInputProps"
-/>
-
-### `TimePickerContent` & `TimePickerPanel`
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerContentProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerPanelProps"
-/>
-
-### Time Views (`Columns`, `Slots`, `List`) & `Preset`
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerColumnsProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerSlotsProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerListProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerPresetProps"
-/>
-
-### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerFooterProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
-  name="TimePickerApplyProps"
-/>
-
-| Control            | Visibility                                    | Behavior & `disabled` Guard                                                                                                                   | Notes                                                                                                   |
-| ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `TimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                          | Defaults to `TimePickerClear` + `TimePickerApply` when given no children.                               |
-| `TimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`.                                                 | Keeps overlays open (`{ close: false }`).                                                               |
-| `TimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes by default (`closeOnCommit`). Disabled when `!canCommit`.                             | Returns `null` in `"immediate"` mode.                                                                   |
-| `TimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.                                                               | Clears draft in staged mode or committed value in immediate mode.                                       |
-| `TimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `null` without closing; disabled when `!canReset`. | Active whenever baseline differs from current value; explicit `resetValue={null}` beats `defaultValue`. |
-| `TimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                | Use `actions.discard()` programmatically to discard without closing.                                    |
-
-### Structural Slots & Hook
-
-| Export                                                      | Kind      | Role & Notes                                                                         |
-| ----------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| `TimePickerHeader` / `Title` / `Description` / `Close`      | Chrome    | Header region (`<h2>` title, `<p>` description) and Popover close (`null` in Panel). |
-| `TimePickerColumn` / `TimePickerSlot` / `TimePickerPresets` | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.    |
-| `useTimePicker`                                             | Hook      | Returns `{ state, actions, meta }` for inspecting and driving **Wall Time** state.   |
-
-## Data Attributes
-
-| Attribute                             | Element / Part                      | Values                                       | Notes                                                                             |
-| ------------------------------------- | ----------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
-| `data-slot`                           | All parts & host primitives         | `"time-picker-*"` / host slots               | Preserves host `popover-*` and `input-group-*` slots alongside time picker slots. |
-| `data-surface`                        | Content, panel, views, footer       | `"popover"`                                  | Fixed **Native Surface** identifier for standalone `TimePicker`.                  |
-| `data-container`                      | `Input`, `Columns`, `Slots`, `List` | `"external" \| "overlay" \| "inline"`        | Identifies mounting context for contextual `TimePickerInput` and views.           |
-| `data-column` / `data-option-key`     | `TimePickerColumn` / option         | `"hour" \| "minute" \| "second" \| "period"` | Identifies column type and option key (`"00"`..`"59"`, `"am"`/`"pm"`).            |
-| `data-slot-value` / `data-list-value` | `TimePickerSlot` / `List` item      | `"HH:mm"` or `"HH:mm:ss"`                    | Canonical 24-hour **Wall Time** value on each pickable **Time Slot** or option.   |
-| `data-selected` / `data-highlighted`  | Column option, `Slot`, `List` item  | `""`                                         | Active selection and roving highlight indicators.                                 |
-| `data-disabled` / `data-readonly`     | Root parts, inputs, options         | `""`                                         | Disabled and `readOnly` state presence attributes.                                |
-| `data-invalid` / `data-required`      | `TimePickerInput` / `Trigger`       | `""`                                         | Mirrors validation errors and `required` state.                                   |
-| `data-next-day`                       | `Slot` / `List` item                | `""`                                         | Marks post-midnight times inside an **Overnight Window** (`min > max`).           |
-| `data-overflow-start` / `-end`        | `Columns` / `List` scrollers        | `""`                                         | Drives CSS mask overflow fades with zero React re-renders.                        |
-
-## Keyboard Interactions
-
-| Key                               | Context                           | Behavior                                                                                                                                                                               |
-| --------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Enter` / `Space`                 | Closed `TimePickerTrigger`        | Opens the `Popover` and focuses the active **Time View** or selected option.                                                                                                           |
-| `ArrowUp` / `ArrowDown`           | `TimePickerColumn`                | Moves focus by step with `ColumnGoal` retention (`PageUp`/`PageDown` jumps ±5; `Home`/`End` clamps).                                                                                   |
-| `ArrowLeft` / `ArrowRight`        | `TimePickerColumns`               | Moves focus across columns (`hour`, `minute`, `second`, `period`).                                                                                                                     |
-| `ArrowUp`/`Down`/`Left`/`Right`   | `TimePickerSlots`                 | 2D spatial roving across grid columns and rows (`Home`/`End` jumps first/last enabled).                                                                                                |
-| `ArrowUp` / `ArrowDown` / `Page*` | `TimePickerList`                  | Moves option highlight (`PageUp`/`PageDown` jumps ±10; printable chars run `Intl.Collator` typeahead).                                                                                 |
-| `ArrowUp` / `ArrowDown` / `Enter` | `TimePickerInput`                 | Steps enabled times (`Arrow*`), commits valid input (`Enter`), or opens Popover (`Alt+ArrowDown`).                                                                                     |
-| `Enter` / `Space`                 | `Column` option / `Slot` / `List` | Selects the **Wall Time** and closes Popover when `closeOnSelect` is true in `"immediate"` mode.                                                                                       |
-| `Escape` / `Alt+ArrowUp`          | Open `TimePickerContent`          | Both shortcuts respect `dismissPolicy`. With `"prevent"`, a dirty draft stays open. `"discard"` cancels it and `"commit"` applies a valid draft. Closing returns focus to the trigger. |
-
-## Accessibility, Motion & RTL
-
-- **16 px anti-zoom & touch targets**: `TimePickerInput` applies `any-pointer-coarse:text-base` (`16 px`) directly on `<InputGroupInput>` to prevent iOS Safari focus auto-zoom, while `TimePickerSlot` and `TimePickerList` scale to `min-h-11` (`44 px`) under coarse **Input Capability**.
-- **Reduced motion**: `--time-picker-scroll-snap` disables smooth scroll snapping automatically under `@media (prefers-reduced-motion: reduce)`.
-- **RTL layout**: `TimePickerColumns` sets `dir="ltr"` internally so numeric clock digits and `AM`/`PM` order respect locale `periodPosition` cleanly inside `dir="rtl"` documents, while trigger, header, and footer spacing (`ms-*`, `me-*`) mirrors automatically.
+<ComponentSource name="time-picker" />
 
 ## Related
 

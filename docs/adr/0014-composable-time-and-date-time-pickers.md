@@ -1,11 +1,13 @@
 # ADR-0014: Composable Time, Time-Range, and Date-Time Pickers, Pure Temporal Engines, and Pure-CSS Mobile Tabs
 
+> [ADR-0033](0033-adobe-date-and-time.md) replaces the temporal package, picker APIs and time-specific lifecycle described here.
+
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the adaptive wrappers and date-only picker implementations.
 - **Date:** 2026-12-05
 - **Source:** [Issue #165](https://github.com/Jbmanllr/shadcn-extended/issues/165), [Issue #166](https://github.com/Jbmanllr/shadcn-extended/issues/166)
 - **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
-`TimePicker`, `TimeRangePicker` and `DateTimePicker` retain the pending-input and form rules below. The [time package](../../packages/time/package.json) exports the `dst`, `format`, `grid` and `range` subpaths under `@shadcn-extended/time`. [ADR-0020](0020-overlay-session-continuity.md) covers Selection Commit across Surface Swaps.
+`TimePicker`, `TimeRangePicker` and `DateTimePicker` retain the pending-input and form rules below. The time package exports the `dst`, `format`, `grid` and `range` subpaths under `@shadcn-extended/time`. [ADR-0020](0020-overlay-session-continuity.md) covers Selection Commit across Surface Swaps.
 
 ## Context
 

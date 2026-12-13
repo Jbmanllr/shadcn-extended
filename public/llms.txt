@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Installed components use your existing Base UI style. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -37,10 +37,14 @@
 ## Tier 2 Component Documentation
 
 - [Command Panel](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/command-panel.mdx): Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions. (`command-panel`)
-- [Date Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-time-picker.mdx): Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies. (`date-time-picker`)
+- [Date Field](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-field.mdx): A segmented calendar date with locale-aware keyboard editing and native form validation. (`date-field`)
+- [Date Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-picker.mdx): A calendar and segmented date input for an inline panel or a popover. (`date-picker`)
+- [Date Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-range-picker.mdx): A contiguous date range with two segmented fields, a calendar and optional confirmation. (`date-range-picker`)
+- [Date Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-time-picker.mdx): Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes. (`date-time-picker`)
 - [Faceted Filter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.mdx): Standalone, state-agnostic static faceted filter (FacetedFilter Popover and FacetedFilterInline embedded panel) built on @base-ui/react/combobox with O(1) trigger badges, split-button quick clear, grouped collections, discriminated multiple/single modes, tri-state SelectAll, declarative minSelection/maxSelection bounds, Clear vs Reset with focus return, 2-step Escape, searchless typeahead, and controlled async search. (`faceted-filter`)
-- [Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-picker.mdx): Standalone static Wall Time picker ("HH:mm" | "HH:mm:ss" | null) with host Popover and inline TimePickerPanel, all four Time Views (Columns, Slots, List, and contextual Input), Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Breakpoint-adaptation, Tabs, or date-library dependencies. (`time-picker`)
-- [Time Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-range-picker.mdx): Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies. (`time-range-picker`)
+- [Time Field](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-field.mdx): A segmented time field for local times, keyboard entry and native forms. (`time-field`)
+- [Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-picker.mdx): Select a local time in a popover or inline panel with segmented editing and a grid or list of available times. (`time-picker`)
+- [Time Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-range-picker.mdx): Select start and end times together with segmented fields and optional lists or grids of available times. (`time-range-picker`)
 
 ## Tier 3 Component Documentation
 
@@ -109,47 +113,53 @@
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
-## Tier 2 Registry Catalog (26 Items)
+## Tier 2 Registry Catalog (32 Items)
 
 ### Public UI Components (`registry:ui`)
 
 - `command-panel`: Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.
-- `date-time-picker`: Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.
+- `date-field`: A segmented calendar date with locale-aware keyboard editing and native form validation.
+- `date-picker`: A calendar and segmented date input for an inline panel or a popover.
+- `date-range-picker`: A contiguous date range with two segmented fields, a calendar and optional confirmation.
+- `date-time-picker`: Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes.
 - `faceted-filter`: Standalone, state-agnostic static faceted filter (FacetedFilter Popover and FacetedFilterInline embedded panel) built on @base-ui/react/combobox with O(1) trigger badges, split-button quick clear, grouped collections, discriminated multiple/single modes, tri-state SelectAll, declarative minSelection/maxSelection bounds, Clear vs Reset with focus return, 2-step Escape, searchless typeahead, and controlled async search.
-- `time-picker`: Standalone static Wall Time picker ("HH:mm" | "HH:mm:ss" | null) with host Popover and inline TimePickerPanel, all four Time Views (Columns, Slots, List, and contextual Input), Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Breakpoint-adaptation, Tabs, or date-library dependencies.
-- `time-range-picker`: Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies.
+- `time-field`: A segmented time field for local times, keyboard entry and native forms.
+- `time-picker`: Select a local time in a popover or inline panel with segmented editing and a grid or list of available times.
+- `time-range-picker`: Select start and end times together with segmented fields and optional lists or grids of available times.
 
 ### Public Hooks (`registry:hook`)
 
 - `use-async-facet-items`: Zero-dependency opt-in async search and cursor/page pagination hook for FacetedFilter and FacetedFilterInline featuring debounced queries, AbortController + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated loadMore errors, and a memoized filterProps spread.
-- `use-virtual-facet-list`: Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.
+- `use-virtual-facet-list`: Optional TanStack Virtual adapter for flat and grouped facet lists. It maps option indices to rows, accounts for group headings and shares option height with keyboard navigation.
 
 ### Runnable Demos (`registry:component`)
 
 - `command-panel-demo`: Runnable demo showcasing standalone embedded CommandPanel with grouped filtering, keyboard shortcuts, and zero overlay dependencies.
-- `date-time-picker-demo`: Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission ("iso-utc" and "iso-offset"), Base UI Field.Root, and defaultTime.
+- `date-field-demo`: Edit a birthday with the keyboard and inspect its submitted ISO date.
+- `date-picker-demo`: Edit a delivery day with a segmented field or the calendar popover.
+- `date-range-picker-demo`: Choose travel dates in a grid or a pair of fields and apply the range together.
+- `date-time-picker-demo`: Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.
 - `faceted-filter-demo`: Runnable standalone static FacetedFilter and FacetedFilterInline demo showcasing grouped multi-select with split-button quick clear, SelectAll, selection bounds, Clear vs Reset, pinned-on-open ordering, custom render trigger composition, searchless single-select, and an embedded inline panel.
-- `time-picker-demo`: Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.
-- `time-range-picker-demo`: Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.
+- `time-field-demo`: Edit a delivery window and a dispatch time with second precision, then submit or reset the form.
+- `time-picker-demo`: Compare a staged appointment picker and a list of train departures.
+- `time-range-picker-demo`: Submit an overnight shift and choose office hours within a duration limit.
 
 ### Internal Tier 2 Foundation
 
-- `calendar-adapter` (`registry:ui`): Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.
-- `calendar-date-helpers` (`registry:lib`): Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.
-- `date-time-picker-base` (`registry:ui`): Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.
+- `calendar-adapter` (`registry:ui`): Shared React Aria calendar grids for individual dates and contiguous ranges.
+- `date-time-picker-base` (`registry:ui`): Resolve a local date and time against an IANA zone and instant bounds with @internationalized/date.
 - `facet-items` (`registry:lib`): Zero-dependency pure library for O(1) flat and grouped facet option indexing (createFacetItems), type guards (isFacetItemCollection, isGroupedFacetItems), explicit grouping (groupFacetOptions), O(N) page merging (mergeFacetPages), immutable virtual-row flattening (flattenFacetVirtualRows), and shared facet input-change, highlight, and virtual-row type contracts.
 - `keyboard-shortcut-store` (`registry:lib`): Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.
 - `picker-form-field` (`registry:ui`): Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.
-- `picker-roving-navigation` (`registry:lib`): Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and custom roving listboxes.
-- `picker-shell` (`registry:ui`): Internal containerless picker shell owning SelectionCommit, open-change bridging, opt-in aria-live announcements, unmodified host Popover and inline Panel with four inline guards, PickerValue, PickerPresets/PickerPreset, PickerFooter, and opt-in PickerFormField.
-- `picker-tabs` (`registry:ui`): Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on coarse pointers and optional Drawer/Sheet surfaces, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.
+- `picker-shell` (`registry:ui`): Connects Selection Commit to the shadcn popover or an inline panel, with accessible labels, trigger focus and picker actions.
 - `picker-value-utils` (`registry:lib`): Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.
 - `selection-commit` (`registry:ui`): Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.
 - `selection-commit-core` (`registry:lib`): Zero-npm-dependency pure TypeScript Selection Commit mode and draft resolution, pending input registration, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.
-- `time-picker-base` (`registry:ui`): Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.
-- `time-range-picker-base` (`registry:ui`): Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.
+- `temporal-picker` (`registry:ui`): Shared draft, form and locale integration for date and time pickers.
+- `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
+- `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 80 Registry Items · 19 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 19 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 86 Registry Items · 23 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 23 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
@@ -174,7 +184,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Overlay Session**, **Surface Swap**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Selection Reconciliation**, **Staged Draft**, **Clear**, **Reset**, **Drilldown**, **Menu List**, **Nav List**, **Navigation Overflow**, **Action Bar**, **Breadcrumb Collapse**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **Wall Time**, **Time View**, **Time Granularity**, **Hour Cycle**, **Time Slot**, **Time Range**, **Sticky Duration**, **Overnight Window**, **Partial Selection**, **DST Disambiguation**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Overlay Session**, **Surface Swap**, **Input Capability**, **Hybrid Component**, **Section**, **Container**, **Grid**, **Container Breakpoint**, **Frame Rail**, **Grid Guide**, **Grid Cell**, **Guide Clipping**, **Automatic Intersection Detection**, **Selection Commit**, **Selection Reconciliation**, **Staged Draft**, **Clear**, **Reset**, **Drilldown**, **Menu List**, **Nav List**, **Navigation Overflow**, **Action Bar**, **Breadcrumb Collapse**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **Wall Time**, **Time View**, **Time Granularity**, **Hour Cycle**, **Time Slot**, **Time Range**, **Overnight Window**, **Partial Selection**, **DST Disambiguation**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive Resolution Engine and Public API Contract
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared Overlay Runtime, Host Primitive Wrapping, and Mobile Drawer Hygiene
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability Hook Contract and Breakpoint × Input Capability Arbitration
@@ -206,3 +216,6 @@
 - [ADR-0029](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0029-picker-lifecycle.md): Coordinate time picker lifecycle at the overlay root
 - [ADR-0030](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0030-workspace-verification.md): Share syntax and keep verification policy with each consumer
 - [ADR-0031](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0031-shadcn-extended-ui-namespace.md): Use shadcn-extended for the registry, packages and UI directory
+- [ADR-0032](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0032-grid-guides.md): Keep Grid guides independent of cells
+- [ADR-0033](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0033-adobe-date-and-time.md): Use React Aria for date and time controls
+- [ADR-0034](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0034-tanstack-facet-virtualization.md): Virtualize facet lists with TanStack Virtual

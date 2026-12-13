@@ -126,10 +126,10 @@ describe("seo helpers", () => {
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "19 shadcn-extended components across 6 Base UI categories.",
+      "23 shadcn-extended components across 6 Base UI categories.",
     )
     expect(componentsSpec.pills).toEqual([
-      "19 Components",
+      "23 Components",
       "6 Categories",
       "Base Nova",
     ])
@@ -927,7 +927,7 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
       "<loc>http://localhost:5173/docs/guides/getting-started</loc>",
     )
     expect(sitemapBody).toContain(
-      "<loc>http://localhost:5173/docs/packages/time</loc>",
+      "<loc>http://localhost:5173/docs/guides/date-and-time</loc>",
     )
     expect(sitemapBody).toContain(
       "<loc>http://localhost:5173/playgrounds</loc>",

@@ -31,7 +31,7 @@ export function meta({
   return buildPageMeta({
     title: "Playgrounds — shadcn-extended",
     description:
-      "Interactive multi-axis workbenches for Adaptive Composer Studio, Navbar, Time & DateTime Pickers, Faceted Filter, and Resolution Cascade.",
+      "Interactive multi-axis workbenches for Adaptive Composer Studio, Navbar, Date & Time, Faceted Filter, and Resolution Cascade.",
     pathname: "/playgrounds",
     pageType: "playground",
     breadcrumbs: [

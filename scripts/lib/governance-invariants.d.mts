@@ -18,7 +18,7 @@ export declare function validateRscBoundaryPurity(
   },
 ): string[]
 
-export declare function validateTimePackagePurity(
+export declare function validateDateTimePurity(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
@@ -48,7 +48,7 @@ export declare function validateManifestCssMirrorSync(
   },
 ): string[]
 
-export declare function validateTimePackageSubpathIsolation(
+export declare function validateTemporalImports(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,

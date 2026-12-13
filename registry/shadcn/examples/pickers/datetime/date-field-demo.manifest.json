@@ -1,0 +1,25 @@
+{
+  "name": "date-field-demo",
+  "type": "registry:component",
+  "title": "Date Field Demo",
+  "description": "Edit a birthday with the keyboard and inspect its submitted ISO date.",
+  "dependencies": ["@internationalized/date"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/shadcn-extended/date-field"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/datetime/date-field-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/date-field-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a birthday with the keyboard and inspect its submitted ISO date.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

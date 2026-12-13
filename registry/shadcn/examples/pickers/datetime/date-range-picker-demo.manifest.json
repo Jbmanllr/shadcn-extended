@@ -1,0 +1,24 @@
+{
+  "name": "date-range-picker-demo",
+  "type": "registry:component",
+  "title": "Date Range Picker Demo",
+  "description": "Choose travel dates in a grid or a pair of fields and apply the range together.",
+  "dependencies": ["@internationalized/date", "lucide-react"],
+  "registryDependencies": [
+    "field",
+    "Jbmanllr/shadcn-extended/date-range-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/datetime/date-range-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/date-range-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Choose travel dates in a grid or a pair of fields and apply the range together.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

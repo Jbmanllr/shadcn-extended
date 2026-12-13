@@ -62,19 +62,19 @@ describe(
       expect(
         validateImportSpecifier(
           "date-fns",
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         ),
       ).toContain("date-fns")
       expect(
         validateImportSpecifier(
           "date-fns/startOfMonth",
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         ),
       ).toBeNull()
       expect(
         validateImportSpecifier(
           "date-fns/subMonths",
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         ),
       ).toBeNull()
     })
@@ -116,7 +116,7 @@ describe(
       expect(
         validateManifestRegistryDependency(
           "calendar",
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.manifest.json",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.manifest.json",
         ),
       ).toBeNull()
     })
@@ -353,7 +353,7 @@ describe(
       ).toBe(true)
     })
 
-    it("forbids Base UI data-selected Tailwind variants in registry/shadcn/ui/ while exempting calendar-adapter.tsx", () => {
+    it("forbids Base UI data-selected Tailwind variants in registry/shadcn/ui/ including the calendar adapter", () => {
       const badSource = `
       // Comment mentioning data-selected: should not trigger
       export function Item() {
@@ -397,13 +397,13 @@ describe(
         ),
       ).toEqual([])
 
-      // calendar-adapter.tsx is explicitly exempted because react-day-picker emits data-selected="true".
+      // All picker controls use attribute presence selectors.
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         ),
-      ).toEqual([])
+      ).toHaveLength(4)
 
       // Non-calendar picker files are not exempted from data-selected bans.
       expect(
@@ -1403,7 +1403,6 @@ describe(
 
       const devHelperFiles = [
         "registry/core/lib/runtime/runtime-primitives.ts",
-        "packages/time/src/dst.ts",
       ] as const
       for (const relPath of devHelperFiles) {
         const source = fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")

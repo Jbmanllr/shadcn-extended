@@ -1,4 +1,5 @@
 import { StrictMode, useState } from "react"
+import { createPortal } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -70,6 +71,55 @@ it("enters a stock menu by keyboard, moves to the next item and returns to its t
 })
 
 describe.each(["drilldown", "nested-drawer"] as const)("%s", (subMode) => {
+  it.each([
+    ["ltr", "ArrowRight", "ArrowLeft"],
+    ["rtl", "ArrowLeft", "ArrowRight"],
+  ] as const)(
+    "only opens with an unclaimed forward key in %s",
+    async (dir, forward, back) => {
+      const requests = vi.fn()
+      await render(
+        <div dir={dir}>
+          <MenuList subMode={subMode}>
+            <MenuSub open={false} onOpenChange={requests}>
+              <MenuSubTrigger aria-label="Export">
+                Export
+                <span role="textbox" aria-label="Filename" contentEditable />
+                {createPortal(
+                  <button type="button">Elsewhere</button>,
+                  document.body,
+                )}
+              </MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem>PDF</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          </MenuList>
+        </div>,
+      )
+      const trigger = page.getByRole("menuitem", { name: "Export" }).element()
+      for (const [target, init] of [
+        [trigger, { isComposing: true }],
+        [trigger, { keyCode: 229 }],
+        [page.getByRole("textbox", { name: "Filename" }).element(), {}],
+        [page.getByRole("button", { name: "Elsewhere" }).element(), {}],
+      ] as const) {
+        const event = new KeyboardEvent("keydown", {
+          key: forward,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        })
+        expect(target.dispatchEvent(event)).toBe(true)
+      }
+      trigger.focus()
+      await userEvent.keyboard(`{${back}}`)
+      expect(requests).not.toHaveBeenCalled()
+      await userEvent.keyboard(`{${forward}}`)
+      expect(requests).toHaveBeenCalledExactlyOnceWith(true, expect.anything())
+    },
+  )
+
   it("names the active menu and preserves keyboard entry, editing and return focus", async () => {
     await render(
       <StrictMode>

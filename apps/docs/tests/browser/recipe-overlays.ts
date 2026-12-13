@@ -113,6 +113,7 @@ export function overlayRecipes(getBrowser: () => Browser) {
     it.each([
       ["choose-date", "Choose date"],
       ["schedule-meeting", "Schedule meeting"],
+      ["pick-date", "Pick a date"],
     ])("%s keeps keyboard focus on the active day", async (slug, label) => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 390, height: 390 },
@@ -125,7 +126,9 @@ export function overlayRecipes(getBrowser: () => Browser) {
         })
         await page.getByRole("button", { name: label }).press("Enter")
         const day = (n: number) =>
-          page.locator(`td[data-day="2027-06-${n}"] button`)
+          slug === "choose-date"
+            ? page.locator(`td[data-day="2027-06-${n}"] button`)
+            : page.locator(`[data-adaptive-focus="calendar-2027-06-${n}"]`)
         await day(14).focus()
         const focused = () =>
           page.evaluate(() => document.activeElement?.textContent)
@@ -133,7 +136,13 @@ export function overlayRecipes(getBrowser: () => Browser) {
         await expect.poll(focused).toBe("15")
         const button = await day(15).elementHandle()
         await page.keyboard.press("Enter")
-        await page.locator('td[data-day="2027-06-15"][data-selected]').waitFor()
+        await page
+          .locator(
+            slug === "choose-date"
+              ? 'td[data-day="2027-06-15"][data-selected]'
+              : '[data-adaptive-focus="calendar-2027-06-15"][data-selected]',
+          )
+          .waitFor()
         expect(
           await button.evaluate((el) => el === document.activeElement),
         ).toBe(true)
@@ -232,8 +241,8 @@ export function overlayRecipes(getBrowser: () => Browser) {
         "Set opening time",
         "Opening time",
         "opens",
-        "09:00",
-        "10:45",
+        "09:00:00",
+        "10:00:00",
       ],
     ])(
       "stages the %s field through a keyboard resize",
@@ -248,11 +257,21 @@ export function overlayRecipes(getBrowser: () => Browser) {
           const trigger = page.getByRole("button", { name: action })
           await trigger.press("Enter")
           await page.locator("[data-slot=popover-content]").waitFor()
-          const field = page.getByLabel(label, { exact: true })
-          await field.fill(next)
+          const segmented = slug === "opening-time"
+          const field = segmented
+            ? page.getByRole("spinbutton", { name: /hour/i })
+            : page.getByLabel(label, { exact: true })
+          const edit = () =>
+            segmented ? field.press("ArrowUp") : field.fill(next)
+          const read = async () =>
+            segmented
+              ? (await field.getAttribute("aria-valuenow"))?.padStart(2, "0") +
+                ":00:00"
+              : field.inputValue()
+          await edit()
           await page.setViewportSize({ width: 390, height: 340 })
           await page.locator("[data-slot=drawer-popup]").waitFor()
-          expect(await field.inputValue()).toBe(next)
+          await expect.poll(read).toBe(next)
           const submitted = () =>
             page
               .locator("form")
@@ -262,22 +281,16 @@ export function overlayRecipes(getBrowser: () => Browser) {
                 name,
               )
           expect(await submitted()).toBe(initial)
-          if (slug === "opening-time") {
-            // TimePickerInput handles Escape on unconfirmed text before the host.
-            await expect
-              .poll(() => field.evaluate((el) => el.matches(":focus")))
-              .toBe(true)
-            await page.keyboard.press("Escape")
-            expect(await field.inputValue()).toBe(initial)
-            expect(await submitted()).toBe(initial)
-          }
+          await expect
+            .poll(() => field.evaluate((el) => el.matches(":focus")))
+            .toBe(true)
           await page.keyboard.press("Escape")
           await expect
             .poll(() => trigger.evaluate((el) => el.matches(":focus")))
             .toBe(true)
           await trigger.press("Enter")
-          expect(await field.inputValue()).toBe(initial)
-          await field.fill(next)
+          await expect.poll(read).toBe(initial)
+          await edit()
           await page.getByRole("button", { name: "Apply" }).press("Enter")
           await expect.poll(submitted).toBe(next)
           session.assertZeroErrors()

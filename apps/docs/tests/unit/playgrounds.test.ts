@@ -1,3 +1,4 @@
+import { parseAbsolute } from "@internationalized/date"
 import fs from "node:fs"
 import path from "node:path"
 import { createElement } from "react"
@@ -382,7 +383,8 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(timeHtml).toContain(
         'data-testid="adaptive-datetime-picker-trigger"',
       )
-      expect(timeHtml).toContain("DST Disambiguation")
+      expect(timeHtml).toContain("Daylight saving transition")
+      expect(timeHtml).toContain("Date and time fields")
 
       const facetHtml = await renderSlug("faceted-filter")
       expect(facetHtml.match(/<header\b/g) ?? []).toHaveLength(1)
@@ -496,8 +498,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
   it("groups only surfaces compatible with the selected content", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
-    expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(25)
+    expect(BUILDER_CONTENT_CATALOG).toHaveLength(28)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(29)
     expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
       Object.keys(studioPresetNames).sort(),
     )
@@ -784,16 +786,29 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     },
   )
 
-  it("flags the local time package only for exports with a time dependency", () => {
-    const required = ADAPTIVE_BUILDER_PRESETS.filter(
-      ({ config }) =>
-        generateStudioRecipe(config, (name) => name).requiresTimePackage,
-    ).map(({ id }) => id)
-    expect(required.sort()).toEqual([
-      "date-time-picker",
-      "time-picker",
-      "time-range-picker",
-    ])
+  it.each([
+    "date-field",
+    "time-field",
+    "date-picker",
+    "date-range-picker",
+    "date-time-picker",
+    "time-picker",
+    "time-range-picker",
+  ])("installs and renders %s with Adobe values", (id) => {
+    const { config } = ADAPTIVE_BUILDER_PRESETS.find(
+      (preset) => preset.id === id,
+    )!
+    expect(namespaceCommand(config)).toContain("@shadcn-extended/" + id)
+    expect(recipeCode(config)).toContain('from "@internationalized/date"')
+    expect(
+      renderToStaticMarkup(
+        createElement(AdaptiveBuilderStage, {
+          config,
+          simulationMode: "simulated",
+          simulatedBreakpoint: "md",
+        }),
+      ),
+    ).toContain("<button")
   })
 
   it("installs the UI used for each effective presentation", () => {
@@ -1343,7 +1358,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("server-renders every preset, container and content type", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
@@ -1429,17 +1444,23 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }),
     ).toBe("May 14 – May 18")
 
-    expect(formatDateTimeShort(undefined)).toBe("None")
+    expect(formatDateTimeShort(null)).toBe("None")
     // The Studio picker displays New York wall time across both DST offsets.
-    expect(formatDateTimeShort(new Date("2026-05-14T13:05:00Z"))).toBe(
-      "May 14, 09:05",
-    )
-    expect(formatDateTimeShort(new Date("2026-05-14T04:15:00Z"))).toBe(
-      "May 14, 00:15",
-    )
-    expect(formatDateTimeShort(new Date("2026-01-15T04:30:00Z"))).toBe(
-      "Jan 14, 23:30",
-    )
+    expect(
+      formatDateTimeShort(
+        parseAbsolute("2026-05-14T13:05:00Z", "America/New_York"),
+      ),
+    ).toBe("May 14, 09:05")
+    expect(
+      formatDateTimeShort(
+        parseAbsolute("2026-05-14T04:15:00Z", "America/New_York"),
+      ),
+    ).toBe("May 14, 00:15")
+    expect(
+      formatDateTimeShort(
+        parseAbsolute("2026-01-15T04:30:00Z", "America/New_York"),
+      ),
+    ).toBe("Jan 14, 23:30")
   })
 
   it("renders live Breadcrumb Collapse preset across base, sm, md, and lg breakpoints with real useBreadcrumbCollapse slicing", () => {

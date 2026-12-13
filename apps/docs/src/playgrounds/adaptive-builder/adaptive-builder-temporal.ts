@@ -1,7 +1,12 @@
+import { Time } from "@internationalized/date"
 import type { ResolvedBuilderTier } from "./adaptive-builder-catalog"
 
 export type TemporalContentId =
-  "time-picker" | "time-range-picker" | "date-time-picker"
+  | "date-picker"
+  | "date-range-picker"
+  | "time-picker"
+  | "time-range-picker"
+  | "date-time-picker"
 
 // The two bounds and the active slot belong to one public picker root.
 // Keep it above Adaptive while its panel changes presentation.
@@ -18,101 +23,121 @@ export function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
   )
 }
 
-// These same bounds drive native columns, embedded slots and the copied JSX.
+// The preview and exported JSX share the same bounds.
 export const STUDIO_TIMES = {
-  "time-picker": { min: "09:00", max: "14:30", minuteStep: 30, hourCycle: 24 },
-  "time-range-picker": { min: "08:00", max: "18:00", minuteStep: 30 },
+  "date-picker": {},
+  "date-range-picker": {},
+  "time-picker": {
+    minValue: new Time(9),
+    maxValue: new Time(14, 30),
+    minuteStep: 30,
+    hourCycle: 24,
+  },
+  "time-range-picker": {
+    minValue: new Time(8),
+    maxValue: new Time(18),
+    minuteStep: 30,
+    hourCycle: 24,
+  },
   "date-time-picker": {
     timeZone: "America/New_York",
     locale: "en-US",
     hourCycle: 24,
-    minTime: "09:00",
-    maxTime: "12:30",
+    minTime: new Time(9),
+    maxTime: new Time(12, 30),
     minuteStep: 30,
   },
 } as const
 
 export function temporalAttributes(kind: TemporalContentId) {
   return Object.entries(STUDIO_TIMES[kind])
-    .map(
-      ([key, value]) =>
-        ` ${key}=${typeof value === "number" ? `{${value}}` : JSON.stringify(value)}`,
-    )
+    .map(([key, value]) => {
+      if (value instanceof Time)
+        return ` ${key}={new Time(${value.hour}, ${value.minute})}`
+      return ` ${key}=${typeof value === "number" ? `{${value}}` : JSON.stringify(value)}`
+    })
     .join("")
 }
 
-interface TemporalSpec {
-  readonly prefix: string
-  readonly popupParts: string
-  readonly panelParts: string
-  readonly triggerW: string
-  readonly placeholder: string
-  readonly title: string
-  readonly popupBody: readonly string[]
-  readonly panelBody: (inline: boolean) => readonly string[]
-  readonly lead: string
-  readonly leadSingle: string
+function pickerSpec(
+  prefix: string,
+  title: string,
+  placeholder: string,
+  triggerW: string,
+  parts: string,
+  body: readonly string[],
+) {
+  return {
+    prefix,
+    title,
+    placeholder,
+    triggerW,
+    popupParts: `. Content Footer Header Title Trigger Value Clear ${parts}`,
+    panelParts: `. Panel ${parts}`,
+    popupBody: [
+      `    <${prefix}Header><${prefix}Title>${title}</${prefix}Title></${prefix}Header>`,
+      ...body,
+    ],
+    panelBody: body,
+  }
 }
 
-export const TEMPORAL_SPECS: Readonly<Record<TemporalContentId, TemporalSpec>> =
-  Object.freeze({
-    "time-picker": {
-      prefix: "TimePicker",
-      popupParts: ". Columns Content Footer Header Now Title Trigger Value",
-      panelParts: ". Footer Now Panel Slots",
-      triggerW: "w-44",
-      placeholder: "Pick a time",
-      title: "Meeting time",
-      popupBody: [
-        "    <TimePickerHeader><TimePickerTitle>Meeting time</TimePickerTitle></TimePickerHeader>",
-        "    <TimePickerColumns />",
-      ],
-      panelBody: (inline: boolean) => [
-        `    <TimePickerSlots aria-label="Available times"${inline ? ' className="grid-cols-3"' : ""} />`,
-        '    <TimePickerFooter visibility="always"><TimePickerNow className="me-auto" /></TimePickerFooter>',
-      ],
-      lead: '<TimePickerNow className="me-auto" />',
-      leadSingle: '<TimePickerNow className="me-auto" />',
-    },
-    "time-range-picker": {
-      prefix: "TimeRangePicker",
-      popupParts: ". Content Duration Footer Header Slots Title Trigger Value",
-      panelParts: ". Duration Footer Panel Slots Value",
-      triggerW: "w-56",
-      placeholder: "Pick a time range",
-      title: "Focus block",
-      popupBody: [
-        "    <TimeRangePickerHeader><TimeRangePickerTitle>Focus block</TimeRangePickerTitle></TimeRangePickerHeader>",
-        '    <TimeRangePickerSlots aria-label="Time range slots" className="grid-cols-3" />',
-      ],
-      panelBody: (inline: boolean) => [
-        `    <TimeRangePickerSlots aria-label="Time range slots"${inline ? ' className="grid-cols-3"' : ""} />`,
-        '    <TimeRangePickerFooter visibility="always"><TimeRangePickerValue className="me-auto" /><TimeRangePickerDuration /></TimeRangePickerFooter>',
-      ],
-      lead: '<TimeRangePickerDuration className="me-auto" />',
-      leadSingle: "<TimeRangePickerDuration />",
-    },
-    "date-time-picker": {
-      prefix: "DateTimePicker",
-      popupParts:
-        ". Calendar Content Footer Header Now TimeColumns Title Trigger Value",
-      panelParts: ". Calendar Footer Now Panel TimeSlots",
-      triggerW: "w-60",
-      placeholder: "Pick date & time",
-      title: "Schedule event",
-      popupBody: [
-        "    <DateTimePickerHeader><DateTimePickerTitle>Schedule event</DateTimePickerTitle></DateTimePickerHeader>",
-        '    <div className="flex flex-col sm:flex-row">',
-        "      <DateTimePickerCalendar />",
-        "      <DateTimePickerTimeColumns />",
-        "    </div>",
-      ],
-      panelBody: () => [
-        "    <DateTimePickerCalendar />",
-        '    <DateTimePickerTimeSlots aria-label="Available times" />',
-        '    <DateTimePickerFooter visibility="always"><DateTimePickerNow className="me-auto" /></DateTimePickerFooter>',
-      ],
-      lead: '<DateTimePickerNow className="me-auto" />',
-      leadSingle: '<DateTimePickerNow className="me-auto" />',
-    },
-  })
+export const TEMPORAL_SPECS = {
+  "date-picker": pickerSpec(
+    "DatePicker",
+    "Choose a date",
+    "Pick a date",
+    "w-48",
+    "Field Calendar",
+    ['    <DatePickerField aria-label="Date" />', "    <DatePickerCalendar />"],
+  ),
+  "date-range-picker": pickerSpec(
+    "DateRangePicker",
+    "Choose a stay",
+    "Pick a date range",
+    "w-64",
+    "Field Calendar",
+    [
+      '    <DateRangePickerField bound="start" aria-label="Check-in" />',
+      '    <DateRangePickerField bound="end" aria-label="Check-out" />',
+      "    <DateRangePickerCalendar />",
+    ],
+  ),
+  "time-picker": pickerSpec(
+    "TimePicker",
+    "Meeting time",
+    "Pick a time",
+    "w-44",
+    "Field Slots",
+    [
+      '    <TimePickerField aria-label="Meeting time" />',
+      '    <TimePickerSlots aria-label="Available times" className="grid-cols-3" />',
+    ],
+  ),
+  "time-range-picker": pickerSpec(
+    "TimeRangePicker",
+    "Focus block",
+    "Pick a time range",
+    "w-56",
+    "Field Slots",
+    [
+      '    <TimeRangePickerField bound="start" aria-label="Start time" />',
+      '    <TimeRangePickerSlots bound="start" aria-label="Start options" className="max-h-36 grid-cols-3" />',
+      '    <TimeRangePickerField bound="end" aria-label="End time" />',
+      '    <TimeRangePickerSlots bound="end" aria-label="End options" className="max-h-36 grid-cols-3" />',
+    ],
+  ),
+  "date-time-picker": pickerSpec(
+    "DateTimePicker",
+    "Schedule event",
+    "Pick date & time",
+    "w-60",
+    "Calendar TimeField TimeSlots Occurrence",
+    [
+      "    <DateTimePickerCalendar />",
+      '    <DateTimePickerTimeField aria-label="Meeting time" />',
+      "    <DateTimePickerOccurrence />",
+      '    <DateTimePickerTimeSlots aria-label="Available times" />',
+    ],
+  ),
+} satisfies Record<TemporalContentId, ReturnType<typeof pickerSpec>>

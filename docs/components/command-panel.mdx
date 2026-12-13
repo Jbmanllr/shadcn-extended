@@ -273,7 +273,9 @@ export function VirtualizedCommandExample() {
 
 ### Custom Filter & Determinate / Indeterminate Loading
 
-Pass `filter` for custom matching or `shouldFilter={false}` when the results are already filtered. Render `CommandPanelLoading` outside `CommandPanelList` and supply `progress` when you know how much work is complete.
+Pass `filter` for custom matching. For server search, pass the results as `filteredItems` or set `shouldFilter={false}` on a list you filter yourself. If you also supply `items`, keep both collections flat or both grouped.
+
+Place `CommandPanelEmpty` and `CommandPanelLoading` next to `CommandPanelList`. The list hides itself when it has no results, including any status messages inside it. Supply `progress` on `CommandPanelLoading` when you know how much work is complete.
 
 ```tsx
 import {
@@ -311,7 +313,8 @@ export function LoadingCommandExample() {
 ### Filtering, Accessibility & Keyboard Behavior
 
 - `CommandPanel` uses `data-surface="embedded"` even inside a stock overlay. If you use `CommandPanelBody` directly, pass the `surface` explicitly along with `nav` and `closeDialog`.
-- **Zero-DOM-mutation declarative filtering**: an internal `useSyncExternalStore` visibility registry registers items and groups in the commit phase and hides empty groups via `hidden` (zero DOM mutation, zero `useEffect`). Default filtering uses accent- and punctuation-insensitive `Intl.Collator` (`Autocomplete.useFilter`) across `value` and `keywords`, with custom `filter`, `shouldFilter={false}`, and `virtualized` escape hatches.
+- **Collections** use Base UI `Autocomplete` to filter flat or grouped `items`. Empty groups are omitted even before typing. `CommandPanelCollection` and `useCommandFilteredItems` read the same results. Supplying `filteredItems` bypasses local filtering.
+- **Static JSX** items manage their visibility locally and hide empty groups. Both modes match text and `keywords` with accent- and punctuation-insensitive `Autocomplete.useFilter`. A custom `filter` can return a boolean or a positive score to keep an item.
 - **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes cleanly.
 - **Base UI & `axe-core` hygiene**: `CommandPanelEmpty` and indeterminate `CommandPanelLoading` render Base UI `<Autocomplete.Status>` outside `CommandPanelList` (`role="listbox"`), and `CommandPanelSeparator` composes stock `<Separator role="presentation" aria-hidden="true" />` so `role="listbox"` stays free of `aria-required-children` violations.
 - **Touch & hover ergonomics**: `CommandPanelInput` marks `data-base-ui-swipe-ignore` and enforces `16px` (`text-base`) on coarse pointers to prevent iOS Safari focus auto-zoom. `CommandPanelShortcut` and `CommandPanelFooter` hide via `[@media(any-hover:none)]:hidden`. Standalone `CommandPanel` defaults `highlightItemOnHover` to `true` (pass `highlightItemOnHover={false}` to disable explicitly, or derive `!isCoarse` from `useInputCapability()`).

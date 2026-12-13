@@ -6,8 +6,6 @@ import { fileURLToPath } from "node:url"
 
 import { ROOT_DIR, SOURCE_EXTENSIONS_RE } from "./lib/registry-scan.mjs"
 
-export const TIME_WORKSPACE_PACKAGE = "@shadcn-extended/time"
-
 const ROOT_SOURCE_DIRS = ["src", "registry", "scripts", "tests"]
 
 const EXCLUDED_DIR_NAMES = new Set([
@@ -138,102 +136,6 @@ function parseMachineStdout(rawStdout, label) {
   return JSON.parse(trimmed)
 }
 
-function mergeJsonReports(first, second) {
-  const firstDiagnostics = Array.isArray(first?.diagnostics)
-    ? first.diagnostics
-    : []
-  const secondDiagnostics = Array.isArray(second?.diagnostics)
-    ? second.diagnostics
-    : []
-  const diagnostics = [...firstDiagnostics, ...secondDiagnostics]
-  return {
-    ok: Boolean(first?.ok) && Boolean(second?.ok),
-    count:
-      (typeof first?.count === "number"
-        ? first.count
-        : firstDiagnostics.length) +
-      (typeof second?.count === "number"
-        ? second.count
-        : secondDiagnostics.length),
-    fixed_allowed:
-      (typeof first?.fixed_allowed === "number" ? first.fixed_allowed : 0) +
-      (typeof second?.fixed_allowed === "number" ? second.fixed_allowed : 0),
-    diagnostics,
-  }
-}
-
-function mergeSarifReports(first, second) {
-  const firstRuns = Array.isArray(first?.runs) ? first.runs : []
-  const secondRuns = Array.isArray(second?.runs) ? second.runs : []
-
-  if (firstRuns.length === 1 && secondRuns.length === 1) {
-    const runA = firstRuns[0]
-    const runB = secondRuns[0]
-    const rulesById = new Map()
-    for (const rule of [
-      ...(runA?.tool?.driver?.rules ?? []),
-      ...(runB?.tool?.driver?.rules ?? []),
-    ]) {
-      if (rule && typeof rule.id === "string" && !rulesById.has(rule.id)) {
-        rulesById.set(rule.id, rule)
-      }
-    }
-    const mergedRules = [...rulesById.values()]
-    const ruleIndexById = new Map(
-      mergedRules.map((rule, index) => [rule.id, index]),
-    )
-    const remapRunResults = (run) => {
-      const sourceRules = Array.isArray(run?.tool?.driver?.rules)
-        ? run.tool.driver.rules
-        : []
-      const rawResults = Array.isArray(run?.results) ? run.results : []
-      return rawResults.map((result) => {
-        if (result === null || typeof result !== "object") {
-          return result
-        }
-        const resolvedRuleId =
-          typeof result.ruleId === "string"
-            ? result.ruleId
-            : typeof result.ruleIndex === "number" &&
-                typeof sourceRules[result.ruleIndex]?.id === "string"
-              ? sourceRules[result.ruleIndex].id
-              : undefined
-        if (resolvedRuleId === undefined || !("ruleIndex" in result)) {
-          return result
-        }
-        const remappedIndex = ruleIndexById.get(resolvedRuleId)
-        if (remappedIndex === undefined) {
-          return result
-        }
-        return {
-          ...result,
-          ruleIndex: remappedIndex,
-        }
-      })
-    }
-    const mergedRun = {
-      ...runA,
-      tool: {
-        ...runA?.tool,
-        driver: {
-          ...runA?.tool?.driver,
-          rules: mergedRules,
-        },
-      },
-      results: [...remapRunResults(runA), ...remapRunResults(runB)],
-    }
-    return {
-      ...first,
-      runs: [mergedRun],
-    }
-  }
-
-  return {
-    ...first,
-    runs: [...firstRuns, ...secondRuns],
-  }
-}
-
 export function runDeslopPlease({
   rootDir = ROOT_DIR,
   extraArgs = [],
@@ -246,19 +148,6 @@ export function runDeslopPlease({
     machineMode !== null
       ? { cwd, stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" }
       : { cwd, stdio: "inherit" }
-
-  const timeResult = spawn(
-    "deslop-please",
-    [TIME_WORKSPACE_PACKAGE, "--lang", "ts", "--lang", "js", ...extraArgs],
-    spawnOptions(rootDir),
-  )
-  const timeStatus = handleSpawnResult(timeResult)
-  if (timeResult.error) {
-    return timeStatus
-  }
-  if (machineMode === null && timeStatus !== 0) {
-    return timeStatus
-  }
 
   const stageDir = fs.mkdtempSync(path.join(tmpDir, stagePrefix))
   let rootResult
@@ -280,16 +169,10 @@ export function runDeslopPlease({
   }
 
   if (machineMode !== null && !rootResult.error) {
-    const timeReport = parseMachineStdout(timeResult.stdout, machineMode)
-    const rootReport = parseMachineStdout(rootResult.stdout, machineMode)
-    const merged =
-      machineMode === "sarif"
-        ? mergeSarifReports(timeReport, rootReport)
-        : mergeJsonReports(timeReport, rootReport)
-    process.stdout.write(`${JSON.stringify(merged, null, 2)}\n`)
+    const report = parseMachineStdout(rootResult.stdout, machineMode)
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   }
-
-  return timeStatus !== 0 ? timeStatus : rootStatus
+  return rootStatus
 }
 
 const isMainModule =

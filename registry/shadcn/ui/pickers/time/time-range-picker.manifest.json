@@ -2,11 +2,11 @@
   "name": "time-range-picker",
   "type": "registry:ui",
   "title": "Time Range Picker",
-  "description": "Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies.",
-  "dependencies": [],
+  "description": "Select start and end times together with segmented fields and optional lists or grids of available times.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/selection-commit",
-    "Jbmanllr/shadcn-extended/time-range-picker-base"
+    "Jbmanllr/shadcn-extended/temporal-picker",
+    "Jbmanllr/shadcn-extended/time-picker-base"
   ],
   "files": [
     {
@@ -16,7 +16,7 @@
     }
   ],
   "categories": ["overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static Time Range picker over unmodified host `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, Calendar, or date-library dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Set startName and endName to submit a complete time range. Use minValue and maxValue for a window that crosses midnight.",
   "meta": {
     "base": "base",
     "tier": 2

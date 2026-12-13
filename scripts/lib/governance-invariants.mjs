@@ -67,17 +67,7 @@ const REACT_DOM_CLIENT_APIS = new Set([
   "useFormStatus",
 ])
 
-const FORBIDDEN_TIME_PACKAGE_DEPS = Object.freeze([
-  "react",
-  "react-dom",
-  "@base-ui/react",
-  "date-fns",
-])
-
 const REGISTRY_TS_FILE_RE = /\.(ts|tsx)$/
-const TIME_SOURCE_ROOT = "packages/time/src/"
-const TIME_SRC_TS_FILE_RE = /\.(ts|tsx|mts|cts)$/
-
 const FORBIDDEN_RAW_JSX_TAGS = new Map([
   ["button", "stock <Button> (@/components/ui/button)"],
   ["label", "stock <Label> (@/components/ui/label) or <FieldLabel>"],
@@ -91,18 +81,6 @@ const DARK_COLOR_UTILITY_RE =
 const HARDCODED_BASE_NOVA_TOKEN_RE =
   /(?:^|:)(bg-input\/30|border-input\/30|rounded-\[min\(var\(--radius-md\),10px\)\])$/
 const DESTRUCTIVE_SLOT_REACH_RE = /(?:^|:)\*\*:data-\[slot=button\](?:$|:)/
-
-const TIME_PACKAGE_NAME = "@shadcn-extended/time"
-const ALLOWED_TIME_PACKAGE_SPECIFIERS = new Set([
-  "@shadcn-extended/time/dst",
-  "@shadcn-extended/time/format",
-  "@shadcn-extended/time/grid",
-  "@shadcn-extended/time/range",
-])
-const ALLOWED_TIME_RANGE_DEMOS = new Set([
-  "registry/shadcn/examples/pickers/time/time-range-picker-demo.tsx",
-])
-const TIME_RANGE_MODULE_BASENAME_RE = /^time-range-picker(?:-|\.)/
 
 function getMemberKey(expr) {
   if (ts.isPropertyAccessExpression(expr)) {
@@ -593,15 +571,12 @@ export function validateRscBoundaryPurity(
   return errors
 }
 
-export function validateTimePackagePurity(source, relPath, parsedSourceFile) {
+export function validateDateTimePurity(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith(TIME_SOURCE_ROOT) ||
-    !TIME_SRC_TS_FILE_RE.test(relPosix)
-  ) {
+    relPosix !== "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts"
+  )
     return []
-  }
-
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
@@ -613,29 +588,16 @@ export function validateTimePackagePurity(source, relPath, parsedSourceFile) {
     ) {
       const line = getLineNumber(sourceFile, stmt)
       errors.push(
-        `[rsc-boundary-purity] Forbidden "use client" directive in pure zero-dependency package file ${relPosix}:${line}.`,
+        `[rsc-boundary-purity] Forbidden "use client" directive in the pure date-time resolver ${relPosix}:${line}.`,
       )
     }
   }
 
   for (const { specifier, node } of collectModuleSpecifierSites(sourceFile)) {
-    const matchedForbidden = FORBIDDEN_TIME_PACKAGE_DEPS.find((pkg) =>
-      isPackageMatch(specifier, pkg),
-    )
-    if (matchedForbidden) {
+    if (specifier !== "@internationalized/date") {
       const line = getLineNumber(sourceFile, node)
       errors.push(
-        `[rsc-boundary-purity] Forbidden "${matchedForbidden}" import "${specifier}" in pure @shadcn-extended/time source ${relPosix}:${line}.`,
-      )
-    } else if (
-      (!specifier.startsWith("./") && !specifier.startsWith("../")) ||
-      !path.posix
-        .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
-        .startsWith(TIME_SOURCE_ROOT)
-    ) {
-      const line = getLineNumber(sourceFile, node)
-      errors.push(
-        `[rsc-boundary-purity] Forbidden external import "${specifier}" in zero-dependency @shadcn-extended/time source ${relPosix}:${line}.`,
+        `[rsc-boundary-purity] Only @internationalized/date is allowed in the date-time resolver, found "${specifier}" at ${relPosix}:${line}.`,
       )
     }
   }
@@ -875,15 +837,7 @@ export function validateManifestCssMirrorSync(
   return errors
 }
 
-function isAllowedTimeRangeRegistryFile(relPosix) {
-  if (isRegistryExamplePath(relPosix)) {
-    return ALLOWED_TIME_RANGE_DEMOS.has(relPosix)
-  }
-  const baseName = path.posix.basename(relPosix)
-  return TIME_RANGE_MODULE_BASENAME_RE.test(baseName)
-}
-
-export function validateTimePackageSubpathIsolation(
+export function validateTemporalImports(
   source,
   relPath,
   parsedSourceFile,
@@ -903,38 +857,23 @@ export function validateTimePackageSubpathIsolation(
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
-  const allowsNegativeDynamicCheck =
-    test && source.includes("ERR_PACKAGE_PATH_NOT_EXPORTED")
-
-  for (const { specifier, node, isDynamicImport } of sites ??
+  for (const { specifier, node } of sites ??
     collectModuleSpecifierSites(sourceFile)) {
-    const packageImport =
-      specifier === TIME_PACKAGE_NAME ||
-      specifier.startsWith(`${TIME_PACKAGE_NAME}/`)
-    const relativeImport =
-      specifier.startsWith(".") &&
-      path.posix
-        .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
-        .startsWith("packages/time/")
-    if (!packageImport && !relativeImport) continue
-    if (!ALLOWED_TIME_PACKAGE_SPECIFIERS.has(specifier)) {
-      if (packageImport && isDynamicImport && allowsNegativeDynamicCheck) {
-        continue
-      }
-      const line = getLineNumber(sourceFile, node)
-      errors.push(
-        `[time-package-subpath-isolation] Disallowed "${specifier}" import in ${relPosix}:${line} — import strictly from @shadcn-extended/time/{dst,format,grid,range} (no bare root or internal subpath imports).`,
-      )
-      continue
-    }
-    if (
-      specifier === `${TIME_PACKAGE_NAME}/range` &&
+    const retired =
+      isPackageMatch(specifier, "@shadcn-extended/time") ||
+      (specifier.startsWith(".") &&
+        path.posix
+          .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
+          .startsWith("packages/time/"))
+    const outsidePicker =
+      isPackageMatch(specifier, "react-aria-components") &&
       isRegistryPath(relPosix) &&
-      !isAllowedTimeRangeRegistryFile(relPosix)
-    ) {
-      const line = getLineNumber(sourceFile, node)
+      !/^registry\/shadcn\/(ui|examples)\/pickers\/(shared|time|datetime)\//.test(
+        relPosix,
+      )
+    if (retired || outsidePicker) {
       errors.push(
-        `[time-package-subpath-isolation] Disallowed "@shadcn-extended/time/range" import in ${relPosix}:${line} — only time-range-picker* modules and time-range-picker-demo.tsx may import /range.`,
+        `[temporal-imports] Disallowed "${specifier}" in ${relPosix}:${getLineNumber(sourceFile, node)}. ${retired ? "The time workspace has been removed." : "React Aria is reserved for date and time controls."}`,
       )
     }
   }

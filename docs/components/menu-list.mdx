@@ -325,14 +325,16 @@ export function AdaptiveRowContextMenu() {
 
 ## Accessibility & Keyboard Interactions
 
-| Key / Interaction         | Behavior                                                                                                                                       |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Tab` / `Shift+Tab`       | Enters or leaves the active menu through one enabled item. Set `aria-label` or `aria-labelledby` on `MenuList` to name this menu.              |
-| `ArrowDown` / `ArrowUp`   | Moves roving focus across enabled items within the active `<MenuList>` level while ignoring nested portals and editable inputs.                |
-| `Home` / `End`            | Jumps focus to the first or last enabled item in the active `<MenuList>` level.                                                                |
-| `ArrowRight` / `Enter`    | Opens the focused `<MenuSubTrigger>` into its drilldown view (`subMode="drilldown"`) or nested Base UI `Drawer` (`subMode="nested-drawer"`).   |
-| `Escape` / Android Back   | When `drilldown.bindOverlay()` is bound on the host overlay, pops one submenu level while `depth > 0` and closes the overlay at `depth === 0`. |
-| Touch & Pointer Restraint | Every `<MenuList>` item enforces `min-h-11` coarse-pointer hit targets; `<MenuShortcut>` hides automatically under `[@media(any-hover:none)]`. |
+Menu navigation ignores keys during IME composition, in editable controls and in nested portals. A submenu opens with the forward arrow for the trigger's text direction.
+
+| Key / Interaction                                | Behavior                                                                                                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Tab` / `Shift+Tab`                              | Enters or leaves the active menu through one enabled item. Set `aria-label` or `aria-labelledby` on `MenuList` to name this menu.              |
+| `ArrowDown` / `ArrowUp`                          | Moves roving focus across enabled items within the active `<MenuList>` level while ignoring nested portals and editable inputs.                |
+| `Home` / `End`                                   | Jumps focus to the first or last enabled item in the active `<MenuList>` level.                                                                |
+| `ArrowRight` (LTR), `ArrowLeft` (RTL) or `Enter` | Opens the focused `<MenuSubTrigger>` in its drilldown view or nested drawer.                                                                   |
+| `Escape` / Android Back                          | When `drilldown.bindOverlay()` is bound on the host overlay, pops one submenu level while `depth > 0` and closes the overlay at `depth === 0`. |
+| Touch & Pointer Restraint                        | Every `<MenuList>` item enforces `min-h-11` coarse-pointer hit targets; `<MenuShortcut>` hides automatically under `[@media(any-hover:none)]`. |
 
 ## Source
 

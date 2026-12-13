@@ -2,7 +2,11 @@ import type { ReactNode } from "react"
 
 export const PICKER_VIGNETTE_SLUGS = [
   "command-panel",
+  "date-field",
+  "date-picker",
+  "date-range-picker",
   "date-time-picker",
+  "time-field",
   "faceted-filter",
   "time-picker",
   "time-range-picker",
@@ -47,35 +51,34 @@ function MiniCalendarGrid({
   )
 }
 
-function MiniTimeColumns() {
+function MiniField({ date = false }: { readonly date?: boolean }) {
   return (
-    <div className="grid grid-cols-3 gap-1 font-mono text-[8.5px]">
-      <div className="flex flex-col items-center gap-0.5">
-        <span className="text-muted-foreground">08</span>
-        <span className="w-full rounded-xs bg-primary px-1 text-center font-semibold text-primary-foreground">
-          09
-        </span>
-        <span className="text-muted-foreground">10</span>
-      </div>
-      <div className="flex flex-col items-center gap-0.5">
-        <span className="text-muted-foreground">15</span>
-        <span className="w-full rounded-xs bg-primary px-1 text-center font-semibold text-primary-foreground">
-          30
-        </span>
-        <span className="text-muted-foreground">45</span>
-      </div>
-      <div className="flex flex-col items-center gap-0.5">
-        <span className="w-full rounded-xs bg-primary px-1 text-center font-semibold text-primary-foreground">
-          AM
-        </span>
-        <span className="text-muted-foreground">PM</span>
-      </div>
+    <div className="flex items-center gap-1 rounded-md border border-input bg-background px-2 py-1 font-mono text-[10px]">
+      {date ? "14 /" : "09 :"}
+      <span className="rounded-sm bg-primary px-1 text-primary-foreground">
+        {date ? "12" : "30"}
+      </span>
+      {date ? "/ 2026" : "AM"}
     </div>
   )
 }
 
 const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
   {
+    "date-field": () => <MiniField date />,
+    "time-field": () => <MiniField />,
+    "date-picker": () => (
+      <div className="vignette-popup w-[78%] p-2 text-[9px] shadow-sm">
+        December 2026
+        <MiniCalendarGrid selectedDay={14} />
+      </div>
+    ),
+    "date-range-picker": () => (
+      <div className="vignette-popup w-[78%] p-2 text-[9px] shadow-sm">
+        Dec 14 – 18, 2026
+        <MiniCalendarGrid selectedDay={14} rangeEnd={18} />
+      </div>
+    ),
     "date-time-picker": () => (
       <div className="vignette-popup flex flex-col w-[88%] gap-1.5 p-2 shadow-sm">
         <div className="flex items-center justify-between text-[8.5px]">
@@ -84,12 +87,8 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
             09:30
           </span>
         </div>
-        <div className="grid grid-cols-[1.35fr_1fr] items-center gap-2">
-          <MiniCalendarGrid selectedDay={14} />
-          <div className="border-l border-border pl-2">
-            <MiniTimeColumns />
-          </div>
-        </div>
+        <MiniCalendarGrid selectedDay={14} />
+        <MiniField />
       </div>
     ),
 

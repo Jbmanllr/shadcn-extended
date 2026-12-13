@@ -52,11 +52,25 @@ import {
   CommandPanelItem,
   CommandPanelList,
 } from "@/components/ui/shadcn-extended/command-panel"
+import { DateField } from "@/components/ui/shadcn-extended/date-field"
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
+import {
+  DatePicker,
+  DatePickerCalendar,
+  DatePickerField,
+  DatePickerPanel,
+} from "@/components/ui/shadcn-extended/date-picker"
+import {
+  DateRangePicker,
+  DateRangePickerCalendar,
+  DateRangePickerField,
+  DateRangePickerPanel,
+} from "@/components/ui/shadcn-extended/date-range-picker"
 import {
   DateTimePicker,
   DateTimePickerCalendar,
-  DateTimePickerFooter,
-  DateTimePickerNow,
+  DateTimePickerOccurrence,
+  DateTimePickerTimeField,
   DateTimePickerPanel,
   DateTimePickerTimeSlots,
 } from "@/components/ui/shadcn-extended/date-time-picker"
@@ -83,17 +97,15 @@ import { Switch } from "@/components/ui/switch"
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   TimePicker,
-  TimePickerFooter,
-  TimePickerNow,
+  TimePickerField,
   TimePickerPanel,
   TimePickerSlots,
 } from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
-  TimeRangePickerDuration,
-  TimeRangePickerFooter,
-  TimeRangePickerPanel,
+  TimeRangePickerField,
   TimeRangePickerSlots,
+  TimeRangePickerPanel,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import { calendarProps } from "../../recipes/examples/choose-date"
@@ -111,6 +123,8 @@ import {
   STUDIO_BREADCRUMB_ITEMS,
   formatDateShort,
   formatDateRangeShort,
+  formatPickerDates,
+  formatTimeShort,
   formatTimeRangeShort,
   formatDateTimeShort,
   getStagedSummaryForContent,
@@ -556,7 +570,6 @@ export function renderPayloadContentBody({
                 placeholder="Search workspace commands..."
               />
               <CommandPanelList className="max-h-44">
-                <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
                 <CommandPanelCollection>
                   {(item: CommandActionItem) => (
                     <CommandPanelItem
@@ -573,6 +586,7 @@ export function renderPayloadContentBody({
                   )}
                 </CommandPanelCollection>
               </CommandPanelList>
+              <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
             </CommandPanel>
             {isInline ? (
               <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
@@ -834,30 +848,68 @@ export function renderPayloadContentBody({
       )
     }
 
+    case "date-field":
+    case "date-picker": {
+      const [value, onChange] = bindStaged(ctx.staged.pickerDate, pair.staged)
+      return frame(
+        "w-full max-w-sm items-center",
+        "Committed",
+        ctx.staged.pickerDate.committed?.toString() ?? "None",
+        contentId === "date-field" ? (
+          <DateField aria-label="Date" value={value} onChange={onChange} />
+        ) : (
+          <DatePicker value={value} onValueChange={onChange}>
+            <DatePickerPanel>
+              <DatePickerField aria-label="Date" />
+              <DatePickerCalendar />
+            </DatePickerPanel>
+          </DatePicker>
+        ),
+        true,
+      )
+    }
+
+    case "date-range-picker": {
+      const [value, onChange] = bindStaged(ctx.staged.pickerDates, pair.staged)
+      return frame(
+        "w-full max-w-sm items-center",
+        "Committed",
+        formatPickerDates(ctx.staged.pickerDates.committed),
+        <DateRangePicker value={value} onValueChange={onChange}>
+          <DateRangePickerPanel>
+            <DateRangePickerField bound="start" aria-label="Check-in" />
+            <DateRangePickerField bound="end" aria-label="Check-out" />
+            <DateRangePickerCalendar />
+          </DateRangePickerPanel>
+        </DateRangePicker>,
+        true,
+      )
+    }
+
+    case "time-field":
     case "time-picker": {
       const [value, onChange] = bindStaged(ctx.staged.time, pair.staged)
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        ctx.staged.time.committed ?? "None",
-        <TimePicker
-          value={value}
-          onValueChange={onChange}
-          {...STUDIO_TIMES["time-picker"]}
-        >
-          <TimePickerPanel className={isInline ? "w-full" : undefined}>
-            <TimePickerSlots
-              aria-label="Available times"
-              className={isInline ? "grid-cols-3" : undefined}
-            />
-            <TimePickerFooter visibility="always">
-              <TimePickerNow className="me-auto" />
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {value ?? "None"}
-              </span>
-            </TimePickerFooter>
-          </TimePickerPanel>
-        </TimePicker>,
+        formatTimeShort(ctx.staged.time.committed),
+        contentId === "time-field" ? (
+          <TimeField aria-label="Time" value={value} onChange={onChange} />
+        ) : (
+          <TimePicker
+            value={value}
+            onValueChange={onChange}
+            {...STUDIO_TIMES["time-picker"]}
+          >
+            <TimePickerPanel className={isInline ? "w-full" : undefined}>
+              <TimePickerField aria-label="Meeting time" />
+              <TimePickerSlots
+                aria-label="Available times"
+                className="grid-cols-3"
+              />
+            </TimePickerPanel>
+          </TimePicker>
+        ),
         true,
       )
     }
@@ -874,16 +926,18 @@ export function renderPayloadContentBody({
           {...STUDIO_TIMES["time-range-picker"]}
         >
           <TimeRangePickerPanel className={isInline ? "w-full" : undefined}>
+            <TimeRangePickerField bound="start" aria-label="Start time" />
             <TimeRangePickerSlots
-              aria-label="Time range slots"
-              className={isInline ? "grid-cols-3" : undefined}
+              bound="start"
+              aria-label="Start options"
+              className="max-h-36 grid-cols-3"
             />
-            <TimeRangePickerFooter visibility="always">
-              <span className="me-auto text-xs text-muted-foreground tabular-nums">
-                {formatTimeRangeShort(range.committed)}
-              </span>
-              <TimeRangePickerDuration />
-            </TimeRangePickerFooter>
+            <TimeRangePickerField bound="end" aria-label="End time" />
+            <TimeRangePickerSlots
+              bound="end"
+              aria-label="End options"
+              className="max-h-36 grid-cols-3"
+            />
           </TimeRangePickerPanel>
         </TimeRangePicker>,
         true,
@@ -903,10 +957,9 @@ export function renderPayloadContentBody({
         >
           <DateTimePickerPanel className={isInline ? "w-full" : undefined}>
             <DateTimePickerCalendar />
+            <DateTimePickerTimeField aria-label="Meeting time" />
+            <DateTimePickerOccurrence />
             <DateTimePickerTimeSlots aria-label="Available times" />
-            <DateTimePickerFooter visibility="always">
-              <DateTimePickerNow className="me-auto" />
-            </DateTimePickerFooter>
           </DateTimePickerPanel>
         </DateTimePicker>,
         true,

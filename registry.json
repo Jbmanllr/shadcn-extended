@@ -54,36 +54,6 @@
       }
     },
     {
-      "name": "calendar-date-helpers",
-      "type": "registry:lib",
-      "title": "Calendar Date Helpers",
-      "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
-      "dependencies": [
-        "@shadcn-extended/time@^0.2.0",
-        "react-day-picker@^10.0.0"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/runtime-primitives"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/pickers/calendar-date-helpers.ts",
-          "type": "registry:lib",
-          "target": "@lib/calendar-date-helpers.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "picker",
-        "date"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@shadcn-extended/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "dom-utils",
       "type": "registry:lib",
       "title": "DOM Editable & Direction Utilities",
@@ -256,32 +226,6 @@
       "meta": {
         "base": "base",
         "tier": 1
-      }
-    },
-    {
-      "name": "picker-roving-navigation",
-      "type": "registry:lib",
-      "title": "Picker Roving Navigation",
-      "description": "Zero-npm-dependency pure roving navigation, typeahead, and scroll-overflow library building on roving-core (ActiveOptionStore, 1D/2D O(N log N) roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and custom roving listboxes.",
-      "dependencies": [],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/roving-core"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/pickers/picker-roving-navigation.ts",
-          "type": "registry:lib",
-          "target": "@lib/picker-roving-navigation.ts"
-        }
-      ],
-      "categories": [
-        "picker",
-        "foundation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-npm-dependency foundational library composing `roving-core` to power 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker` and `TimeRangePicker`.",
-      "meta": {
-        "base": "base",
-        "tier": 2
       }
     },
     {
@@ -792,8 +736,10 @@
       "name": "use-virtual-facet-list",
       "type": "registry:hook",
       "title": "useVirtualFacetList Hook",
-      "description": "Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.",
-      "dependencies": [],
+      "description": "Optional TanStack Virtual adapter for flat and grouped facet lists. It maps option indices to rows, accounts for group headings and shares option height with keyboard navigation.",
+      "dependencies": [
+        "@tanstack/react-virtual"
+      ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/runtime-primitives"
@@ -809,7 +755,7 @@
         "picker",
         "hooks"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in virtualization hook depending only on `facet-items` and `runtime-primitives` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use with useFacetedFilterFilteredItems and useFacetedFilterVirtualSync. Installing this hook adds @tanstack/react-virtual. FacetedFilter itself remains independent.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1085,22 +1031,20 @@
       "name": "calendar-adapter",
       "type": "registry:ui",
       "title": "Calendar Adapter",
-      "description": "Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.",
+      "description": "Shared React Aria calendar grids for individual dates and contiguous ranges.",
       "dependencies": [
-        "@shadcn-extended/time@^0.2.0",
+        "@internationalized/date",
         "cn",
         "lucide-react",
-        "react-day-picker@^10.0.0"
+        "react-aria-components"
       ],
       "registryDependencies": [
         "button",
-        "calendar",
-        "Jbmanllr/shadcn-extended/calendar-date-helpers",
-        "Jbmanllr/shadcn-extended/react-utils"
+        "Jbmanllr/shadcn-extended/date-field"
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/calendar-adapter.tsx"
         }
@@ -1110,7 +1054,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Props-driven internal shared wrapper around unmodified host `Calendar` (`react-day-picker` v10) and `Button` with hoisted `STABLE_CALENDAR_COMPONENTS`, uniform `44 px` adapted mobile cells (`aspect-auto h-(--cell-size) min-h-11`), `showWeekNumber`-branched left selection radius, and timezone/TimeClip guards.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Shared React Aria calendar grids for individual dates and contiguous ranges.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1158,60 +1102,112 @@
       }
     },
     {
-      "name": "date-time-picker-base",
+      "name": "date-field",
       "type": "registry:ui",
-      "title": "Date Time Picker Base",
-      "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
+      "title": "Date Field",
+      "description": "A segmented calendar date with locale-aware keyboard editing and native form validation.",
       "dependencies": [
-        "@base-ui/react",
-        "@shadcn-extended/time@^0.2.0",
-        "cn",
-        "react-day-picker@^10.0.0"
+        "@internationalized/date",
+        "react-aria-components"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/calendar-adapter",
-        "Jbmanllr/shadcn-extended/calendar-date-helpers",
-        "Jbmanllr/shadcn-extended/picker-shell",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/runtime-primitives",
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-picker-base"
+        "Jbmanllr/shadcn-extended/temporal-segments"
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-field.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-core.tsx"
-        },
+          "target": "@ui/shadcn-extended/date-field.tsx"
+        }
+      ],
+      "categories": [
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A segmented calendar date with locale-aware keyboard editing and native form validation.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-picker",
+      "type": "registry:ui",
+      "title": "Date Picker",
+      "description": "A calendar and segmented date input for an inline panel or a popover.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/date-field",
+        "Jbmanllr/shadcn-extended/temporal-picker"
+      ],
+      "files": [
         {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-transitions.tsx"
-        },
+          "target": "@ui/shadcn-extended/date-picker.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A calendar and segmented date input for an inline panel or a popover.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-range-picker",
+      "type": "registry:ui",
+      "title": "Date Range Picker",
+      "description": "A contiguous date range with two segmented fields, a calendar and optional confirmation.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/date-field",
+        "Jbmanllr/shadcn-extended/temporal-picker"
+      ],
+      "files": [
         {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
+          "path": "registry/shadcn/ui/pickers/datetime/date-range-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-content.tsx"
-        },
+          "target": "@ui/shadcn-extended/date-range-picker.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A contiguous date range with two segmented fields, a calendar and optional confirmation.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-time-picker-base",
+      "type": "registry:ui",
+      "title": "Date Time Picker Base",
+      "description": "Resolve a local date and time against an IANA zone and instant bounds with @internationalized/date.",
+      "dependencies": [
+        "@internationalized/date"
+      ],
+      "registryDependencies": [],
+      "files": [
         {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-controls.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-controls.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-root.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-parts.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base-parts.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/date-time-picker-base.tsx"
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+          "target": "@ui/shadcn-extended/date-time-picker-base.ts"
         }
       ],
       "categories": [
@@ -1219,7 +1215,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal date and time resolution for DateTimePicker.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1229,11 +1225,18 @@
       "name": "date-time-picker",
       "type": "registry:ui",
       "title": "Date Time Picker",
-      "description": "Standalone static date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
-      "dependencies": [],
+      "description": "Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
       "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/date-field",
         "Jbmanllr/shadcn-extended/date-time-picker-base",
-        "Jbmanllr/shadcn-extended/selection-commit"
+        "Jbmanllr/shadcn-extended/temporal-picker",
+        "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
         {
@@ -1247,7 +1250,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, or Tabs dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A zoned date and time with a calendar, segmented fields, appointment slots and an explicit choice for repeated times.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1759,7 +1762,7 @@
       "name": "picker-shell",
       "type": "registry:ui",
       "title": "Picker Shell Foundation",
-      "description": "Internal containerless picker shell owning SelectionCommit, open-change bridging, opt-in aria-live announcements, unmodified host Popover and inline Panel with four inline guards, PickerValue, PickerPresets/PickerPreset, PickerFooter, and opt-in PickerFormField.",
+      "description": "Connects Selection Commit to the shadcn popover or an inline panel, with accessible labels, trigger focus and picker actions.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -1789,34 +1792,6 @@
         "picker"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "picker-tabs",
-      "type": "registry:ui",
-      "title": "Picker Tabs Foundation",
-      "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on coarse pointers and optional Drawer/Sheet surfaces, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "tabs",
-        "Jbmanllr/shadcn-extended/react-utils"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/picker-tabs.tsx"
-        }
-      ],
-      "categories": [
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared tabbed-picker foundation wrapping unmodified host `Tabs` primitives strictly for tabbed pickers.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1886,43 +1861,107 @@
       }
     },
     {
-      "name": "time-picker-base",
+      "name": "temporal-picker",
       "type": "registry:ui",
-      "title": "Time Picker Base",
-      "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
+      "title": "Temporal Picker",
+      "description": "Shared draft, form and locale integration for date and time pickers.",
       "dependencies": [
-        "@base-ui/react",
-        "@shadcn-extended/time@^0.2.0",
         "cn",
-        "lucide-react"
+        "react-aria-components"
       ],
       "registryDependencies": [
-        "button",
-        "input-group",
-        "Jbmanllr/shadcn-extended/dom-utils",
-        "Jbmanllr/shadcn-extended/picker-form-field",
-        "Jbmanllr/shadcn-extended/picker-roving-navigation",
         "Jbmanllr/shadcn-extended/picker-shell",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/runtime-primitives",
-        "Jbmanllr/shadcn-extended/selection-commit"
+        "Jbmanllr/shadcn-extended/temporal-segments"
       ],
       "files": [
         {
-          "path": "registry/shadcn/ui/pickers/time/time-picker-base-core.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-picker-base-core.tsx"
-        },
+          "target": "@ui/shadcn-extended/temporal-picker.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "temporal-segments",
+      "type": "registry:ui",
+      "title": "Temporal Segments",
+      "description": "Internal date and time segments within a stock InputGroup.",
+      "dependencies": [
+        "@base-ui/react",
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "input-group"
+      ],
+      "files": [
         {
-          "path": "registry/shadcn/ui/pickers/time/time-picker-base-views.tsx",
+          "path": "registry/shadcn/ui/pickers/shared/temporal-segments.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-picker-base-views.tsx"
-        },
+          "target": "@ui/shadcn-extended/temporal-segments.tsx"
+        }
+      ],
+      "categories": [
+        "picker",
+        "time"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal date and time segments within a stock InputGroup.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "time-field",
+      "type": "registry:ui",
+      "title": "Time Field",
+      "description": "A segmented time field for local times, keyboard entry and native forms.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/temporal-segments"
+      ],
+      "files": [
         {
-          "path": "registry/shadcn/ui/pickers/time/time-picker-base-items.tsx",
+          "path": "registry/shadcn/ui/pickers/time/time-field.tsx",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-picker-base-items.tsx"
-        },
+          "target": "@ui/shadcn-extended/time-field.tsx"
+        }
+      ],
+      "categories": [
+        "picker",
+        "time"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A segmented time field for local times, keyboard entry and native forms.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "time-picker-base",
+      "type": "registry:ui",
+      "title": "Time Picker Base",
+      "description": "Shared segmented time field and selectable list or grid of local times.",
+      "dependencies": [
+        "@internationalized/date",
+        "cn",
+        "react-aria-components"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/time-field"
+      ],
+      "files": [
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
           "type": "registry:ui",
@@ -1934,7 +1973,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Wall Time picker foundation consumed through its entry point by `TimePicker` and `TimeRangePickerBase`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal controls for TimePicker, TimeRangePicker and DateTimePicker.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1944,10 +1983,13 @@
       "name": "time-picker",
       "type": "registry:ui",
       "title": "Time Picker",
-      "description": "Standalone static Wall Time picker (\"HH:mm\" | \"HH:mm:ss\" | null) with host Popover and inline TimePickerPanel, all four Time Views (Columns, Slots, List, and contextual Input), Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero Breakpoint-adaptation, Tabs, or date-library dependencies.",
-      "dependencies": [],
+      "description": "Select a local time in a popover or inline panel with segmented editing and a grid or list of available times.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/temporal-picker",
         "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
@@ -1962,53 +2004,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static Wall Time picker over unmodified host `Popover`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, Tabs, or date-library dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "time-range-picker-base",
-      "type": "registry:ui",
-      "title": "Time Range Picker Base",
-      "description": "Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.",
-      "dependencies": [
-        "@base-ui/react",
-        "@shadcn-extended/time@^0.2.0",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/picker-shell",
-        "Jbmanllr/shadcn-extended/picker-tabs",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/runtime-primitives",
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-picker-base"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-range-picker-base-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-range-picker-base-controls.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/time-range-picker-base.tsx"
-        }
-      ],
-      "categories": [
-        "overlay",
-        "picker",
-        "time"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Time Range picker foundation consumed through its entry point by `TimeRangePicker`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use TimePickerField for keyboard entry or add TimePickerSlots or TimePickerList to browse available times.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2018,11 +2014,14 @@
       "name": "time-range-picker",
       "type": "registry:ui",
       "title": "Time Range Picker",
-      "description": "Standalone static Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero Breakpoint-adaptation or date-library dependencies.",
-      "dependencies": [],
+      "description": "Select start and end times together with segmented fields and optional lists or grids of available times.",
+      "dependencies": [
+        "@internationalized/date",
+        "react-aria-components"
+      ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/time-range-picker-base"
+        "Jbmanllr/shadcn-extended/temporal-picker",
+        "Jbmanllr/shadcn-extended/time-picker-base"
       ],
       "files": [
         {
@@ -2036,7 +2035,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone static Time Range picker over unmodified host `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with zero Breakpoint-adaptation overlay, Drawer, Sheet, Calendar, or date-library dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Set startName and endName to submit a complete time range. Use minValue and maxValue for a window that crosses midnight.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2232,18 +2231,110 @@
       }
     },
     {
-      "name": "date-time-picker-demo",
+      "name": "date-field-demo",
       "type": "registry:component",
-      "title": "Date Time Picker Demo",
-      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission (\"iso-utc\" and \"iso-offset\"), Base UI Field.Root, and defaultTime.",
+      "title": "Date Field Demo",
+      "description": "Edit a birthday with the keyboard and inspect its submitted ISO date.",
       "dependencies": [
-        "@base-ui/react",
-        "@shadcn-extended/time@^0.2.0",
+        "@internationalized/date"
+      ],
+      "registryDependencies": [
+        "button",
+        "field",
+        "Jbmanllr/shadcn-extended/date-field"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/pickers/datetime/date-field-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/date-field-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a birthday with the keyboard and inspect its submitted ISO date.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-picker-demo",
+      "type": "registry:component",
+      "title": "Date Picker Demo",
+      "description": "Edit a delivery day with a segmented field or the calendar popover.",
+      "dependencies": [
+        "@internationalized/date",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
         "field",
+        "Jbmanllr/shadcn-extended/date-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/pickers/datetime/date-picker-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/date-picker-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a delivery day with a segmented field or the calendar popover.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-range-picker-demo",
+      "type": "registry:component",
+      "title": "Date Range Picker Demo",
+      "description": "Choose travel dates in a grid or a pair of fields and apply the range together.",
+      "dependencies": [
+        "@internationalized/date",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "field",
+        "Jbmanllr/shadcn-extended/date-range-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/pickers/datetime/date-range-picker-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/date-range-picker-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Choose travel dates in a grid or a pair of fields and apply the range together.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-time-picker-demo",
+      "type": "registry:component",
+      "title": "Date Time Picker Demo",
+      "description": "Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
+      "dependencies": [
+        "@internationalized/date"
+      ],
+      "registryDependencies": [
         "Jbmanllr/shadcn-extended/date-time-picker"
       ],
       "files": [
@@ -2259,7 +2350,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `DateTimePicker` with side-by-side `Popover`, pure `resolveOnSelect` presets, inline `DateTimePickerPanel`, and native `<form>` submission (`\"iso-utc\"`).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2586,18 +2677,46 @@
       }
     },
     {
-      "name": "time-picker-demo",
+      "name": "time-field-demo",
       "type": "registry:component",
-      "title": "Time Picker Demo",
-      "description": "Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.",
+      "title": "Time Field Demo",
+      "description": "Edit a delivery window and a dispatch time with second precision, then submit or reset the form.",
       "dependencies": [
-        "@base-ui/react",
-        "@shadcn-extended/time@^0.2.0",
-        "lucide-react"
+        "@internationalized/date"
       ],
       "registryDependencies": [
         "button",
         "field",
+        "Jbmanllr/shadcn-extended/time-field"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/pickers/time/time-field-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/time-field-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "picker",
+        "time"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a delivery window and a dispatch time with second precision, then submit or reset the form.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "time-picker-demo",
+      "type": "registry:component",
+      "title": "Time Picker Demo",
+      "description": "Compare a staged appointment picker and a list of train departures.",
+      "dependencies": [
+        "@internationalized/date",
+        "lucide-react"
+      ],
+      "registryDependencies": [
         "Jbmanllr/shadcn-extended/time-picker"
       ],
       "files": [
@@ -2609,11 +2728,10 @@
       ],
       "categories": [
         "demo",
-        "overlay",
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `TimePicker` with Columns Popover, 2D Slots inline `TimePickerPanel`, and external Input native form integration.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Compare a staged appointment picker and a list of train departures.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2623,10 +2741,9 @@
       "name": "time-range-picker-demo",
       "type": "registry:component",
       "title": "Time Range Picker Demo",
-      "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
+      "description": "Submit an overnight shift and choose office hours within a duration limit.",
       "dependencies": [
-        "@shadcn-extended/time@^0.2.0",
-        "lucide-react"
+        "@internationalized/date"
       ],
       "registryDependencies": [
         "button",
@@ -2642,11 +2759,10 @@
       ],
       "categories": [
         "demo",
-        "overlay",
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `TimeRangePicker` with dual Inputs, Sticky Duration, DurationPreset, tabbed List Popover, dual `<form>` submit/reset, and inline `TimeRangePickerPanel` 2-click Slots.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Submit an overnight shift and choose office hours within a duration limit.",
       "meta": {
         "base": "base",
         "tier": 2

@@ -146,15 +146,6 @@ function buildSectionBreadcrumbs(
   if (section === "guides") {
     articleSection = "Guides"
     breadcrumbs.push({ name: "Guides", pathname: "/docs" })
-  } else if (section === "packages") {
-    articleSection = "Packages"
-    breadcrumbs.push({ name: "Packages", pathname: "/docs" })
-    if (slugs[1] === "time" && slugs.length > 2) {
-      breadcrumbs.push({
-        name: "@shadcn-extended/time",
-        pathname: "/docs/packages/time",
-      })
-    }
   } else if (section === "components") {
     articleSection = catalogEntry
       ? CATEGORY_LABELS[catalogEntry.primaryCategory]
@@ -223,7 +214,7 @@ async function resolveDocsData(
       pathname: "/docs",
       slugs: [],
       title: "Documentation",
-      description: `Guides, @shadcn-extended/time API reference, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
+      description: `Guides, API references, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
       toc: [],
       breadcrumbs: [
         { name: "Home", pathname: "/" },

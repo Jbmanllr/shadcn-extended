@@ -450,9 +450,11 @@ describe("Multi-source pageTree programmatic ordering", () => {
       { type: "page", name: "Documentation", url: "/docs" },
       { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
       { type: "page", name: "Installation", url: "/docs/guides/installation" },
-      { type: "page", name: "DST Guide", url: "/docs/packages/time/dst" },
-      { type: "page", name: "Time", url: "/docs/packages/time" },
-      { type: "page", name: "Grid", url: "/docs/packages/time/grid" },
+      {
+        type: "page",
+        name: "Date and time",
+        url: "/docs/guides/date-and-time",
+      },
       ...CATALOG_COMPONENTS.map((entry): PageTree.Item => ({
         type: "page",
         name: entry.title,
@@ -469,7 +471,6 @@ describe("Multi-source pageTree programmatic ordering", () => {
     expect(ordered.children.map((node) => node.name)).toEqual([
       "Overview",
       "Guides",
-      "Packages",
       "Adaptive",
       "Recipes",
       "Components",
@@ -516,22 +517,11 @@ describe("Multi-source pageTree programmatic ordering", () => {
       guidesFolder?.children.map((node) =>
         node.type === "page" ? node.url : "",
       ),
-    ).toEqual(["/docs/guides/installation", "/docs/guides/cli-and-mcp"])
-
-    const packagesFolder = ordered.children.find(
-      (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "Packages",
-    )
-    const timeFolder = packagesFolder?.children.find(
-      (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "@shadcn-extended/time",
-    )
-    expect(timeFolder?.index?.url).toBe("/docs/packages/time")
-    expect(
-      timeFolder?.children.map((node) =>
-        node.type === "page" ? node.url : "",
-      ),
-    ).toEqual(["/docs/packages/time/grid", "/docs/packages/time/dst"])
+    ).toEqual([
+      "/docs/guides/installation",
+      "/docs/guides/date-and-time",
+      "/docs/guides/cli-and-mcp",
+    ])
   })
 })
 
@@ -586,7 +576,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "package",
-              value: "@shadcn-extended/time",
+              value: "@internationalized/date",
             },
           ],
           children: [],
@@ -668,8 +658,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(80)
-    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(19)
+    expect(CATALOG_ITEMS).toHaveLength(86)
+    expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(23)
 
     const plugin = remarkExpandMdx({
       sources: REGISTRY_SOURCES,
@@ -817,7 +807,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 80 registry items) and rejects invalid slugs
+    // (3) InstallTabs allows standalone hooks (all 86 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -858,7 +848,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 19 extended UI catalog items (both inline and frontmatter)
+    // (4) RelatedComponents validates against the 23 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -1361,7 +1351,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
           >,
           {
             name: "alert-drawer",
-            package: "@shadcn-extended/time",
+            package: "@internationalized/date",
           },
         ),
       ),
@@ -1374,9 +1364,9 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(cliHtml).toContain("menu-list")
 
     const pkgHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { package: "@shadcn-extended/time" }),
+      createElement(InstallTabs, { package: "@internationalized/date" }),
     )
-    expect(pkgHtml).toContain("pnpm add @shadcn-extended/time")
+    expect(pkgHtml).toContain("pnpm add @internationalized/date")
   })
 
   it("renders RelatedComponents from page context and styles backticked keys inside Keyboard Interactions tables as <kbd>", () => {

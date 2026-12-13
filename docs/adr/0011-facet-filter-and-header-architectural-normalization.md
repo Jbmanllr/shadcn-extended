@@ -1,6 +1,6 @@
 # ADR-0011: Facet Filter and Header Architectural Normalization & Enforceable Constraints
 
-- **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the adaptive filter and navigation menu wrappers.
+- **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the adaptive filter and navigation menu wrappers. [ADR-0034](0034-tanstack-facet-virtualization.md) updates the dependency rule for the optional virtual list hook.
 - **Date:** 2026-12-03
 - **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 

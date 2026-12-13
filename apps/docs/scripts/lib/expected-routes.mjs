@@ -63,7 +63,7 @@ export function deriveDefaultExpectedInventory(rootDir) {
   if (fs.existsSync(path.join(docsContentDir, "index.mdx"))) {
     expectedRoutes.add("/docs")
   }
-  for (const section of ["guides", "packages", "components"]) {
+  for (const section of ["guides", "components"]) {
     const sectionDir = path.join(docsContentDir, section)
     const relPaths = []
     walkMdxRelativePaths(sectionDir, sectionDir, relPaths)

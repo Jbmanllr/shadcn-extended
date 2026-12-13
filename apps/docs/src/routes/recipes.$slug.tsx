@@ -136,14 +136,6 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
             )}
             <h2 className="mt-4 text-xl font-semibold">Use it in your app</h2>
             <p className="max-w-prose">{setup.text}</p>
-            {setup.prerequisite && (
-              <Link
-                className="max-w-prose underline underline-offset-4"
-                to={setup.prerequisite.href}
-              >
-                {setup.prerequisite.text}
-              </Link>
-            )}
             <CopyAction label="Install dependencies" value={setup.command} />
             <pre
               tabIndex={0}

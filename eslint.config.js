@@ -148,20 +148,6 @@ export default defineConfig(
     },
   },
   {
-    // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
-    // `calendar-adapter` must merge with `getDefaultClassNames()` and `buttonVariants()`
-    // at runtime without forking host `Calendar`.
-    files: ["registry/shadcn/ui/pickers/shared/calendar-adapter.tsx"],
-    rules: {
-      "shadcn/require-static-classes": [
-        "error",
-        {
-          ignoreImports: ["@/components/ui/calendar"],
-        },
-      ],
-    },
-  },
-  {
     // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
     files: ["registry/shadcn/ui/navigation/navbar/navbar-content.tsx"],

@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 80 registry items. These include 19 public UI components, 13 public hooks, 19 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 86 registry items. These include 23 public UI components, 13 public hooks, 23 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 16 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,7 +12,7 @@ Install the `Adaptive` component in your Base UI project.
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
-For Time Picker, Time Range Picker and Date Time Picker, [configure `@shadcn-extended/time`](./docs/guides/installation.mdx#standalone-shadcn-extendedtime-package) before running the picker installation command.
+Choose a [date or time control](./docs/guides/date-and-time.mdx) for segmented input, a calendar, a range or a zoned appointment. The CLI installs its Adobe dependencies directly.
 
 To run the docs site from this repository, use the [versions in package.json](./package.json) or newer. The minimum versions are 22.22.0 for Node.js and 12.23.0 for pnpm.
 
@@ -45,6 +45,10 @@ shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your
 ### Tier 2 — SaaS Pickers
 
 - [CommandPanel](./docs/components/command-panel.mdx) (`command-panel`)
+- [DateField](./docs/components/date-field.mdx) (`date-field`)
+- [TimeField](./docs/components/time-field.mdx) (`time-field`)
+- [DatePicker](./docs/components/date-picker.mdx) (`date-picker`)
+- [DateRangePicker](./docs/components/date-range-picker.mdx) (`date-range-picker`)
 - [TimePicker](./docs/components/time-picker.mdx) (`time-picker`)
 - [TimeRangePicker](./docs/components/time-range-picker.mdx) (`time-range-picker`)
 - [DateTimePicker](./docs/components/date-time-picker.mdx) (`date-time-picker`)
@@ -66,7 +70,7 @@ shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your
 - `use-staged-value` (Tier 1)
 - `use-overlay-outside-dismiss` (Tier 1)
 - `use-async-facet-items` (Tier 2)
-- `use-virtual-facet-list` (Tier 2)
+- [`use-virtual-facet-list`](./docs/adr/0034-tanstack-facet-virtualization.md) (Tier 2, installs `@tanstack/react-virtual` only when selected)
 - `use-scroll-state` (Tier 3)
 - `use-nav-indicator` (Tier 3)
 - `use-virtual-keyboard` (Tier 3)
@@ -82,20 +86,20 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Guides & `@shadcn-extended/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@shadcn-extended/time`](./docs/packages/time/index.mdx)
+- Guides: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [Date and time](./docs/guides/date-and-time.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
-- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0031](./docs/adr/0031-shadcn-extended-ui-namespace.md)
+- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0033](./docs/adr/0033-adobe-date-and-time.md)
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification
 
 ```bash
-pnpm time:build          # Build @shadcn-extended/time dist exports (automatic in root docs:check:*; required before direct --filter @shadcn-extended/docs commands on a fresh checkout)
+
 pnpm check:t1            # Quality register and floor, Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
-pnpm docs:check:t1       # time:build + @shadcn-extended/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
-pnpm docs:check:t2       # time:build + @shadcn-extended/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
+pnpm docs:check:t1       # @shadcn-extended/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
+pnpm docs:check:t2       # @shadcn-extended/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit suite: navigation and breadcrumb overflow, Navbar, overlays, pickers and foundation checks
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures

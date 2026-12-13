@@ -1,0 +1,25 @@
+{
+  "name": "date-picker",
+  "type": "registry:ui",
+  "title": "Date Picker",
+  "description": "A calendar and segmented date input for an inline panel or a popover.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/calendar-adapter",
+    "Jbmanllr/shadcn-extended/date-field",
+    "Jbmanllr/shadcn-extended/temporal-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/datetime/date-picker.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/date-picker.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A calendar and segmented date input for an inline panel or a popover.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

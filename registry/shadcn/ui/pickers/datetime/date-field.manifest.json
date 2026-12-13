@@ -1,0 +1,21 @@
+{
+  "name": "date-field",
+  "type": "registry:ui",
+  "title": "Date Field",
+  "description": "A segmented calendar date with locale-aware keyboard editing and native form validation.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/temporal-segments"],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/datetime/date-field.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/date-field.tsx"
+    }
+  ],
+  "categories": ["picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A segmented calendar date with locale-aware keyboard editing and native form validation.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

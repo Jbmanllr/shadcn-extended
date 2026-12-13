@@ -2,8 +2,8 @@
   "name": "time-range-picker-demo",
   "type": "registry:component",
   "title": "Time Range Picker Demo",
-  "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
-  "dependencies": ["@shadcn-extended/time@^0.2.0", "lucide-react"],
+  "description": "Submit an overnight shift and choose office hours within a duration limit.",
+  "dependencies": ["@internationalized/date"],
   "registryDependencies": [
     "button",
     "field",
@@ -16,8 +16,8 @@
       "target": "@components/time-range-picker-demo.tsx"
     }
   ],
-  "categories": ["demo", "overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `TimeRangePicker` with dual Inputs, Sticky Duration, DurationPreset, tabbed List Popover, dual `<form>` submit/reset, and inline `TimeRangePickerPanel` 2-click Slots.",
+  "categories": ["demo", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Submit an overnight shift and choose office hours within a duration limit.",
   "meta": {
     "base": "base",
     "tier": 2

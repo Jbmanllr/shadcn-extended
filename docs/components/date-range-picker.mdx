@@ -1,0 +1,101 @@
+---
+title: Date Range Picker
+description: Choose a contiguous range in the calendar or edit the start and end dates independently.
+component: date-range-picker
+playground: /playgrounds/time-pickers
+related:
+  - date-picker
+  - date-time-picker
+  - time-range-picker
+---
+
+Use `DateRangePicker` for a stay or a reporting period. [React Aria RangeCalendar](https://react-aria.adobe.com/RangeCalendar) owns calendar navigation and selection. Two segmented fields can edit the same range.
+
+<ComponentPreview name="date-range-picker-demo" />
+
+## Installation
+
+<InstallTabs name="date-range-picker" />
+
+Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+
+<InstallTabs name="date-range-picker-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import { parseDate } from "@internationalized/date"
+
+import {
+  DateRangePicker,
+  DateRangePickerApply,
+  DateRangePickerCalendar,
+  DateRangePickerCancel,
+  DateRangePickerField,
+  DateRangePickerPanel,
+} from "@/components/ui/shadcn-extended/date-range-picker"
+
+export function TravelDates() {
+  return (
+    <DateRangePicker
+      defaultValue={{
+        start: parseDate("2027-06-14"),
+        end: parseDate("2027-06-18"),
+      }}
+      startName="arrival"
+      endName="departure"
+      commitMode="staged"
+    >
+      <DateRangePickerPanel aria-label="Travel dates">
+        <div className="grid grid-cols-2 gap-3">
+          <DateRangePickerField bound="start" aria-label="Arrival" />
+          <DateRangePickerField bound="end" aria-label="Departure" />
+        </div>
+        <DateRangePickerCalendar />
+        <div className="flex justify-end gap-2">
+          <DateRangePickerCancel>Cancel</DateRangePickerCancel>
+          <DateRangePickerApply>Apply</DateRangePickerApply>
+        </div>
+      </DateRangePickerPanel>
+    </DateRangePicker>
+  )
+}
+```
+
+## Values and forms
+
+A `DateRange` contains `{ start: CalendarDate, end: CalendarDate }`. Pass a range or `null` to `defaultValue`, or control the picker with `value` and `onValueChange`. The endpoints are inclusive and can fall on the same day. Use `startName` and `endName` to submit two date strings in `YYYY-MM-DD` format.
+
+Both endpoints must be present for a non-empty selection. The end must follow or equal the start. Calendar and field input respect `minValue`, `maxValue` and `isDateUnavailable` across the full interval. A blocked date inside a typed range prevents confirmation.
+
+## Composition
+
+Use `DateRangePickerPanel` inline or pair `DateRangePickerTrigger` with `DateRangePickerContent` for a popover. `DateRangePickerValue` displays the committed range. The default immediate mode publishes complete, valid ranges. In staged mode, Apply publishes both dates together and Cancel restores the committed range.
+
+The calendar keeps the first click as its own selection anchor. It shares the range with the picker after the second click. If your layout swaps between a popover and a drawer, keep the same picker root mounted to preserve complete drafts. Replacing the calendar before the second click clears its anchor.
+
+## Keyboard and accessibility
+
+Give each field a distinct name. In the calendar, move with the arrow keys, press Enter to set an anchor, move to the other endpoint and press Enter again. Each field supports independent keyboard editing.
+
+## API Reference
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-range-picker.tsx"
+  name="DateRangePickerProps"
+/>
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-range-picker.tsx"
+  name="DateRangePickerFieldProps"
+/>
+
+## Source
+
+<ComponentSource name="date-range-picker" />
+
+## Related
+
+<RelatedComponents />

@@ -1,0 +1,91 @@
+---
+title: Date Picker
+description: Choose one calendar date with a segmented input, a calendar popover or an inline panel.
+component: date-picker
+playground: /playgrounds/time-pickers
+related:
+  - date-field
+  - date-range-picker
+  - date-time-picker
+---
+
+Use `DatePicker` when a date can be entered directly or chosen from a calendar. It combines shadcn/ui popover and button primitives with React Aria's date segments and [Calendar](https://react-aria.adobe.com/Calendar). The [shadcn/ui date picker recipe](https://ui.shadcn.com/docs/components/base/date-picker) and its stock `Calendar` remain available independently.
+
+<ComponentPreview name="date-picker-demo" />
+
+## Installation
+
+<InstallTabs name="date-picker" />
+
+Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+
+<InstallTabs name="date-picker-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import { parseDate } from "@internationalized/date"
+import { CalendarIcon } from "lucide-react"
+
+import {
+  DatePicker,
+  DatePickerCalendar,
+  DatePickerContent,
+  DatePickerField,
+  DatePickerTrigger,
+} from "@/components/ui/shadcn-extended/date-picker"
+
+export function DeliveryDate() {
+  return (
+    <DatePicker
+      locale="en-GB"
+      name="delivery"
+      defaultValue={parseDate("2027-06-15")}
+    >
+      <div className="flex items-center gap-2">
+        <DatePickerField aria-label="Delivery date" />
+        <DatePickerTrigger aria-label="Open delivery calendar">
+          <CalendarIcon />
+        </DatePickerTrigger>
+      </div>
+      <DatePickerContent aria-label="Delivery calendar" align="end">
+        <DatePickerCalendar />
+      </DatePickerContent>
+    </DatePicker>
+  )
+}
+```
+
+## Composition
+
+- `DatePickerField` edits the current day. `DatePickerCalendar` uses the same value and constraints. You can render either one on its own inside the root.
+- Put `DatePickerValue` in the trigger for a formatted readout. Its `placeholder` appears when the committed date is empty.
+- Use `DatePickerPanel` for an always-visible calendar. The popover pairs `DatePickerTrigger` with `DatePickerContent`.
+- By default a calendar selection commits and closes the popover. Set `closeOnSelect={false}` to keep it open. For an explicit confirmation, set `commitMode="staged"` and render `DatePickerCancel` and `DatePickerApply`. The form and readout keep the committed date while editing.
+
+## Values and forms
+
+Use `CalendarDate | null` from `@internationalized/date` for `value`, `defaultValue` and `onValueChange`. A named picker submits an ISO date such as `2027-06-15`. The date stays the same across time zones. Both input methods respect inclusive `minValue` and `maxValue` limits and the `isDateUnavailable` predicate.
+
+To show an initial month without selecting a day, provide `defaultFocusedValue` on `DatePickerCalendar`. This is a `CalendarDate`. The calendar does not require the stock shadcn/ui calendar package.
+
+## Keyboard and accessibility
+
+Label the field and the popover. Arrow keys move between calendar days. Page Up and Page Down move by month. Enter selects the focused day and Escape closes the popover. Segment editing follows the [Date Field](/docs/components/date-field) shortcuts.
+
+## API Reference
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-picker.tsx"
+  name="DatePickerProps"
+/>
+
+## Source
+
+<ComponentSource name="date-picker" />
+
+## Related
+
+<RelatedComponents />

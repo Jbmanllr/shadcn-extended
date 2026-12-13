@@ -43,8 +43,8 @@ import {
   validateNoTestId,
   validateRscBoundaryPurity,
   validateStockFirstZeroRestyle,
-  validateTimePackagePurity,
-  validateTimePackageSubpathIsolation,
+  validateDateTimePurity,
+  validateTemporalImports,
 } from "./lib/governance-invariants.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
@@ -99,7 +99,6 @@ const rootDir = ROOT_DIR
 const registryDir = REGISTRY_DIR
 const registryCoreDir = REGISTRY_CORE_DIR
 const registryShadcnDir = REGISTRY_SHADCN_DIR
-const timePackageSrcDir = path.join(rootDir, "packages", "time", "src")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
@@ -1045,12 +1044,7 @@ export function validateWorkspaceConsumers(
       if (error) errors.push(error)
     }
     errors.push(
-      ...validateTimePackageSubpathIsolation(
-        content,
-        relPath,
-        parsedSource,
-        sites,
-      ),
+      ...validateTemporalImports(content, relPath, parsedSource, sites),
     )
     if (!relPath.startsWith("apps/docs/src/playgrounds/")) continue
     errors.push(
@@ -1422,12 +1416,8 @@ export function runRegistryInvariants() {
       }
 
       errors.push(
-        ...validateTimePackageSubpathIsolation(
-          content,
-          relPath,
-          parsedSource,
-          sites,
-        ),
+        ...validateDateTimePurity(content, relPath, parsedSource),
+        ...validateTemporalImports(content, relPath, parsedSource, sites),
       )
       errors.push(
         ...validateCoreTargetAgnosticPurity(content, relPath, parsedSource),
@@ -1470,15 +1460,6 @@ export function runRegistryInvariants() {
   errors.push(
     ...validateRscBoundaryPurity(rscSourceEntries, { stockClientAliases }),
   )
-
-  for (const filePath of walkFiles(timePackageSrcDir)) {
-    if (!SOURCE_EXTENSIONS_RE.test(path.basename(filePath))) {
-      continue
-    }
-    const relPath = toPosixPath(path.relative(rootDir, filePath))
-    const content = fs.readFileSync(filePath, "utf8")
-    errors.push(...validateTimePackagePurity(content, relPath))
-  }
 
   const indexCssPath = path.join(rootDir, "src", "index.css")
   const indexCssSource = fs.existsSync(indexCssPath)

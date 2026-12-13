@@ -37,17 +37,11 @@ export function planInstallation(
 ) {
   const names = new Set(requested)
   const included = new Set<string>()
-  let requiresTimePackage = false
   for (const name of names) {
     const item = getOwnRecordValue(CATALOG_ITEMS_BY_NAME, name)
     if (!item) continue
     for (const dep of item.internalDependencies) included.add(dep)
     for (const dep of item.hostDependencies) included.add(dep)
-    requiresTimePackage ||= item.npmDependencies.some(
-      (dep) =>
-        dep === "@shadcn-extended/time" ||
-        dep.startsWith("@shadcn-extended/time@"),
-    )
   }
   const targets = [...names]
     .filter((name) => !included.has(name))
@@ -56,7 +50,6 @@ export function planInstallation(
     )
   return {
     installCommand: formatShadcnAddCommand(targets, pm),
-    requiresTimePackage,
     includesOverlayCss:
       names.has("adaptive-overlay-css") || included.has("adaptive-overlay-css"),
   }

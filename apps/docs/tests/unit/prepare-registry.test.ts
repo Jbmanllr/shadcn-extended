@@ -228,17 +228,17 @@ describe("site-config and CLI addressing guards", () => {
       "pnpm dlx shadcn@latest add @shadcn-extended/alert-drawer",
     )
 
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "pnpm")).toBe(
-      "pnpm add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@internationalized/date", "pnpm")).toBe(
+      "pnpm add @internationalized/date",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "npm")).toBe(
-      "npm install @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@internationalized/date", "npm")).toBe(
+      "npm install @internationalized/date",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "yarn")).toBe(
-      "yarn add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@internationalized/date", "yarn")).toBe(
+      "yarn add @internationalized/date",
     )
-    expect(formatPackageInstallCommand("@shadcn-extended/time", "bun")).toBe(
-      "bun add @shadcn-extended/time",
+    expect(formatPackageInstallCommand("@internationalized/date", "bun")).toBe(
+      "bun add @internationalized/date",
     )
   })
 })
@@ -696,22 +696,22 @@ describe("prepare-registry single-pass orchestrator", () => {
     ).toContain("extended-checkbox")
   })
 
-  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 19 extended across 6 categories, 13 hooks, 1 style, 80 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(19)
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 23 extended across 6 categories, 13 hooks, 1 style, 86 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(23)
     expect(CATALOG_STATS.hooks).toBe(13)
     expect(CATALOG_STATS.styles).toBe(1)
-    expect(CATALOG_STATS.totalItems).toBe(80)
+    expect(CATALOG_STATS.totalItems).toBe(86)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 7,
       layout: 2,
-      pickers: 5,
+      pickers: 9,
       controls: 1,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(19)
+    expect(CATALOG_COMPONENTS).toHaveLength(23)
     expect(CATALOG_HOOKS).toHaveLength(13)
-    expect(CATALOG_ITEMS).toHaveLength(80)
+    expect(CATALOG_ITEMS).toHaveLength(86)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(2)

@@ -1,0 +1,75 @@
+---
+title: Date Field
+description: Edit one calendar date by day, month and year, with locale-aware keyboard navigation and native form validation.
+component: date-field
+playground: /playgrounds/time-pickers
+related:
+  - date-picker
+  - time-field
+  - date-time-picker
+---
+
+Use `DateField` for a known date such as a birthday. Each part is a separate editable segment. A [React Aria DateField](https://react-aria.adobe.com/DateField) handles input and keyboard behavior inside the same shadcn/ui input group as `TimeField`.
+
+<ComponentPreview name="date-field-demo" />
+
+## Installation
+
+<InstallTabs name="date-field" />
+
+Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+
+<InstallTabs name="date-field-demo" />
+
+## Usage
+
+```tsx
+"use client"
+
+import { parseDate } from "@internationalized/date"
+
+import { Button } from "@/components/ui/button"
+import { DateField } from "@/components/ui/shadcn-extended/date-field"
+
+export function BirthdayForm() {
+  return (
+    <form className="flex items-start gap-2">
+      <DateField
+        name="birthday"
+        aria-label="Birthday"
+        locale="en-GB"
+        defaultValue={parseDate("1996-02-29")}
+        isRequired
+      />
+      <Button type="submit">Save</Button>
+    </form>
+  )
+}
+```
+
+## Values and forms
+
+The field takes a `CalendarDate | null` from `@internationalized/date`. Use `defaultValue` for an uncontrolled field or pass `value` and `onChange` together. The value represents a calendar day. It has no hour, offset or time zone. Native form data contains the ISO date, such as `1996-02-29`.
+
+Use `minValue`, `maxValue` and `isDateUnavailable` for calendar constraints. The standalone field uses React Aria's `isRequired`, `isDisabled` and `isReadOnly` props. An optional field can stay empty. Once you enter a segment, complete the date or clear it before submitting. The change callback reports edits, so check form validity before persisting a bounded date.
+
+## Keyboard and accessibility
+
+Give the field a name with `aria-label` or `aria-labelledby`. The locale sets the order and separators. Type digits into a focused part, use Left and Right to move through parts, and Up and Down to change a value. The day segment follows the selected month and year, including leap years.
+
+For calendar browsing, mount `DatePickerField` inside [Date Picker](/docs/components/date-picker). For an appointment that must exist in a particular time zone, use [Date Time Picker](/docs/components/date-time-picker).
+
+## API Reference
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-field.tsx"
+  name="DateFieldProps"
+/>
+
+## Source
+
+<ComponentSource name="date-field" />
+
+## Related
+
+<RelatedComponents />

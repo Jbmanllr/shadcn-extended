@@ -102,41 +102,11 @@ export function runCommandOrThrow(
   },
 ): Promise<CommandRunResult>
 
-export interface PackedTimePackage {
-  readonly packageName: string
-  readonly version: string
-  readonly expectedSpecifier: string
-  readonly tarballPath: string
-  readonly fileSpecifier: string
-}
-
 export interface CommandRunResult {
   readonly status: number | null
   readonly stdout: string
   readonly stderr: string
 }
-
-export function ensureAndPackTimePackage(
-  packDir: string,
-  options?: {
-    readonly rootDir?: string | undefined
-    readonly runCommand?:
-      | ((
-          command: string,
-          args: readonly string[],
-          options?: { readonly cwd?: string | undefined },
-        ) => Promise<CommandRunResult>)
-      | undefined
-  },
-): Promise<PackedTimePackage>
-
-export function injectLocalTimePackageIntoBuiltRegistry(
-  builtDir: string,
-  packedPackage: Pick<
-    PackedTimePackage,
-    "packageName" | "expectedSpecifier" | "fileSpecifier"
-  >,
-): number
 
 export function verifyBuiltCapabilityIsolation(
   builtDir: string,
@@ -166,6 +136,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly requiredBasenames: readonly string[]
   readonly forbiddenBasenames: readonly string[]
   readonly forbidIconImportsInBasenames?: readonly string[] | undefined
+  readonly requiredPackageJsonDeps?: readonly string[] | undefined
   readonly forbidPackageJsonDeps?: readonly string[] | undefined
   readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
   readonly forbiddenCssSelectors?: readonly string[] | undefined

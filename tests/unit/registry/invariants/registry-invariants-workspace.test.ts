@@ -46,8 +46,8 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "registry/core/hooks/use-responsive-surface.ts",
     )
     expect(
-      imports["registry/core/lib/pickers/calendar-date-helpers.ts"],
-    ).toContain("packages/time/src/dst.ts")
+      imports["registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts"],
+    ).toContain("@internationalized/date")
     // Build-time commands and preference parsing must not pull in React
     // subscriptions, even indirectly through another helper.
     const pureModules = [
@@ -191,7 +191,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         ?.name
 
     expect(
-      resolveChunk("registry/core/lib/pickers/calendar-date-helpers.ts"),
+      resolveChunk("registry/core/lib/pickers/picker-value-utils.ts"),
     ).toBe("registry-pickers")
     expect(
       resolveChunk("registry/shadcn/ui/pickers/time/time-picker.tsx"),
@@ -513,9 +513,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           path.join(root, dir, "fixture.ts"),
           [
             'import "@/components/ui/shadcn-extended/picker-shell"',
-            'import "@shadcn-extended/time/grid"',
-            'const expected = "ERR_PACKAGE_PATH_NOT_EXPORTED"',
-            'import("@shadcn-extended/time")',
+            'import "@internationalized/date"',
             `import("${shortcut}")`,
           ].join("\n"),
         )
@@ -543,7 +541,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       )
       fs.writeFileSync(
         path.join(dir, "routes/page.ts"),
-        'import "react-router"\nimport "@shadcn-extended/time/grid"',
+        'import "react-router"\nimport "@internationalized/date"',
       )
       fs.writeFileSync(
         path.join(dir, ".generated/index.ts"),

@@ -46,8 +46,12 @@ import type { UseDrilldownResult } from "@/hooks/use-drilldown"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import type { TimeValue } from "@shadcn-extended/time/format"
-import type { CompleteTimeRange } from "@shadcn-extended/time/range"
+import {
+  CalendarDate,
+  parseZonedDateTime,
+  Time,
+  type ZonedDateTime,
+} from "@internationalized/date"
 import {
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
@@ -104,12 +108,19 @@ export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
   from: new Date("2026-06-15T12:00:00.000Z"),
   to: new Date("2026-06-19T12:00:00.000Z"),
 }
-export const INITIAL_STUDIO_TIME: TimeValue = "09:30"
-export const INITIAL_STUDIO_TIME_RANGE: CompleteTimeRange = {
-  from: "09:00",
-  to: "10:30",
+export const INITIAL_PICKER_DATE = new CalendarDate(2026, 6, 15)
+export const INITIAL_PICKER_DATES = {
+  start: INITIAL_PICKER_DATE,
+  end: INITIAL_PICKER_DATE.add({ days: 4 }),
 }
-export const INITIAL_STUDIO_DATE_TIME = new Date("2026-06-15T14:30:00.000Z")
+export const INITIAL_STUDIO_TIME = new Time(9, 30)
+export const INITIAL_STUDIO_TIME_RANGE = {
+  start: new Time(9),
+  end: new Time(10, 30),
+}
+export const INITIAL_STUDIO_DATE_TIME = parseZonedDateTime(
+  "2026-06-15T10:30[America/New_York]",
+)
 
 export type BuilderDrilldownView =
   "root" | "notifications" | "quiet-hours" | "security" | "two-factor"
@@ -128,9 +139,13 @@ export interface StagedDraftSummary {
 export interface StudioStagedControllers {
   readonly date: UseStagedValueResult<Date | undefined>
   readonly dateRange: UseStagedValueResult<DateRange | undefined>
-  readonly time: UseStagedValueResult<TimeValue>
-  readonly timeRange: UseStagedValueResult<CompleteTimeRange | null>
-  readonly dateTime: UseStagedValueResult<Date | undefined>
+  readonly pickerDate: UseStagedValueResult<CalendarDate | null>
+  readonly pickerDates: UseStagedValueResult<typeof INITIAL_PICKER_DATES | null>
+  readonly time: UseStagedValueResult<Time | null>
+  readonly timeRange: UseStagedValueResult<
+    typeof INITIAL_STUDIO_TIME_RANGE | null
+  >
+  readonly dateTime: UseStagedValueResult<ZonedDateTime | null>
   readonly facets: UseStagedValueResult<readonly string[]>
   readonly framework: UseStagedValueResult<string | null>
 }
@@ -226,12 +241,26 @@ export function formatDateRangeShort(range: DateRange | undefined): string {
   return `${MONTH_DAY_FMT.format(range.from)} – ${MONTH_DAY_FMT.format(range.to)}`
 }
 
-export function formatTimeRangeShort(range: CompleteTimeRange | null): string {
-  return range === null ? "None" : `${range.from} – ${range.to}`
+export function formatTimeShort(value: Time | null): string {
+  return value?.toString().slice(0, 5) ?? "None"
 }
 
-export function formatDateTimeShort(date: Date | undefined): string {
-  return date === undefined ? "None" : DATE_TIME_SHORT_FMT.format(date)
+export function formatTimeRangeShort(
+  range: typeof INITIAL_STUDIO_TIME_RANGE | null,
+): string {
+  return range === null
+    ? "None"
+    : `${formatTimeShort(range.start)} – ${formatTimeShort(range.end)}`
+}
+
+export function formatPickerDates(
+  range: typeof INITIAL_PICKER_DATES | null,
+): string {
+  return range === null ? "None" : `${range.start} – ${range.end}`
+}
+
+export function formatDateTimeShort(date: ZonedDateTime | null): string {
+  return date === null ? "None" : DATE_TIME_SHORT_FMT.format(date.toDate())
 }
 
 function summarizeStaged<T>(
@@ -254,8 +283,14 @@ export function getStagedSummaryForContent(
       return summarizeStaged(staged.date, formatDateShort)
     case "calendar-range":
       return summarizeStaged(staged.dateRange, formatDateRangeShort)
+    case "date-field":
+    case "date-picker":
+      return summarizeStaged(staged.pickerDate, (v) => v?.toString() ?? "None")
+    case "date-range-picker":
+      return summarizeStaged(staged.pickerDates, formatPickerDates)
+    case "time-field":
     case "time-picker":
-      return summarizeStaged(staged.time, (v) => v ?? "None")
+      return summarizeStaged(staged.time, formatTimeShort)
     case "time-range-picker":
       return summarizeStaged(staged.timeRange, formatTimeRangeShort)
     case "date-time-picker":
@@ -288,6 +323,10 @@ const CONTENT_TITLES: Readonly<
   select: ["Choose framework", "Target framework"],
   calendar: ["Pick date", "Pick a date"],
   "calendar-range": ["Pick date range", "Pick date range"],
+  "date-field": ["Enter a date", "Enter a date"],
+  "time-field": ["Enter a time", "Enter a time"],
+  "date-picker": ["Pick a date", "Choose a date"],
+  "date-range-picker": ["Pick a date range", "Choose a stay"],
   "time-picker": ["Pick time", "Meeting time"],
   "time-range-picker": ["Pick time range", "Book focus block"],
   "date-time-picker": [

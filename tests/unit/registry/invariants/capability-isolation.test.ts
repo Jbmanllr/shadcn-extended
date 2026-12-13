@@ -759,19 +759,22 @@ describe(
       }
 
       for (const tier2Key of [
-        "calendar-date-helpers",
+        "date-picker",
+        "date-field",
+        "date-range-picker",
         "calendar-adapter",
         "facet-items",
         "keyboard-shortcut-store",
         "picker-value-utils",
-        "picker-roving-navigation",
+        "date-time-picker-base",
         "selection-commit",
         "picker-form-field",
         "picker-shell",
-        "picker-tabs",
+        "temporal-segments",
+        "time-field",
         "time-picker-base",
         "time-picker",
-        "time-range-picker-base",
+        "temporal-picker",
         "time-range-picker",
         "date-time-picker-base",
         "date-time-picker",
@@ -909,7 +912,7 @@ describe(
           files: [],
         },
         {
-          name: "time-range-picker-base",
+          name: "temporal-picker",
           dependencies: [],
           registryDependencies: [
             "Jbmanllr/shadcn-extended/responsive-config",
@@ -938,7 +941,7 @@ describe(
           files: [],
         },
         {
-          name: "picker-roving-navigation",
+          name: "date-time-picker-base",
           type: "registry:lib",
           dependencies: ["cn", "@base-ui/react"],
           registryDependencies: [
@@ -1016,21 +1019,6 @@ describe(
         ["react"],
       )
 
-      const pickerRovingGraph = resolveTransitiveRegistryGraph(
-        "picker-roving-navigation",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(pickerRovingGraph.found).toBe(true)
-      expect(Array.from(pickerRovingGraph.registryDependencies)).toEqual([
-        "roving-core",
-      ])
-      expect(
-        Array.from(pickerRovingGraph.transitiveDependencies).filter(
-          (spec) => !spec.startsWith("@/"),
-        ),
-      ).toEqual([])
-
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
@@ -1039,10 +1027,10 @@ describe(
         ["react-utils", "@base-ui/react"],
         ["react-utils", "button"],
         ["react-utils", "responsive-engine"],
-        ["picker-roving-navigation", "cn"],
-        ["picker-roving-navigation", "@base-ui/react"],
-        ["picker-roving-navigation", "button"],
-        ["picker-roving-navigation", "responsive-engine"],
+        ["date-time-picker-base", "cn"],
+        ["date-time-picker-base", "@base-ui/react"],
+        ["date-time-picker-base", "button"],
+        ["date-time-picker-base", "responsive-engine"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
@@ -1065,8 +1053,8 @@ describe(
         ["time-range-picker", "responsive-engine"],
         ["time-range-picker", "responsive-config"],
         ["time-range-picker", "input-capability-context"],
-        ["time-range-picker-base", "responsive-config"],
-        ["time-range-picker-base", "input-capability-context"],
+        ["temporal-picker", "responsive-config"],
+        ["temporal-picker", "input-capability-context"],
         ["scroll-progress", "use-responsive-surface"],
         ["scroll-progress", "popover"],
         ["scroll-progress", "lucide-react"],
@@ -1086,7 +1074,7 @@ describe(
       }
 
       for (const itemName of [
-        "time-range-picker-base",
+        "temporal-picker",
         "time-range-picker",
       ] as const) {
         for (const forbidden of [

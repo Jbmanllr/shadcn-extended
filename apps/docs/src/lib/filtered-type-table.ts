@@ -81,9 +81,7 @@ export function computeWorkspaceTypeSourceFingerprint(
     relFiles.push("tsconfig.json")
   }
 
-  for (const relDir of ["registry", "packages/time/src"] as const) {
-    walkTypeSourceFiles(rootDir, path.join(rootDir, relDir), relFiles)
-  }
+  walkTypeSourceFiles(rootDir, path.join(rootDir, "registry"), relFiles)
 
   relFiles.sort((a, b) => a.localeCompare(b, "en"))
   for (const relPath of relFiles) {
@@ -113,12 +111,7 @@ export const CORE_HTML_PROP_ALLOWLIST: ReadonlySet<string> = new Set([
 const REACT_TYPES_ORIGIN_RE = /(?:^|\/)@types\/react(?:-dom)?(?:\/|$)/i
 const LIB_DOM_ORIGIN_RE = /(?:^|\/)lib\.dom(?:\.[^/]+)?\.d\.ts$/i
 
-const REPO_RELATIVE_PREFIXES = [
-  "registry/",
-  "packages/",
-  "apps/",
-  "src/",
-] as const
+const REPO_RELATIVE_PREFIXES = ["registry/", "apps/", "src/"] as const
 
 export function isDomNoiseOrigin(filePath: string): boolean {
   const posix = filePath.replaceAll("\\", "/")

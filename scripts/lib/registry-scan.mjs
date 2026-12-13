@@ -25,10 +25,10 @@ export const INTERNAL_UI_ITEMS = new Set([
   "overflow-list",
   "picker-form-field",
   "picker-shell",
-  "picker-tabs",
   "selection-commit",
+  "temporal-picker",
+  "temporal-segments",
   "time-picker-base",
-  "time-range-picker-base",
 ])
 
 export const VALID_SHADCN_TARGET_ALIASES = new Set([

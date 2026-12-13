@@ -3,7 +3,7 @@ title: CLI, MCP & Coding Agents
 description: Use the shadcn CLI, shadcn mcp server, /llms.txt, /llms-full.txt, and per-page .md endpoints with coding agents.
 ---
 
-`shadcn-extended` ships machine-readable static endpoints alongside every documentation page and registry item so `shadcn`, `shadcn mcp`, and coding agents can inspect components, hooks, and [`@shadcn-extended/time`](/docs/packages/time) APIs without scraping HTML.
+`shadcn-extended` ships machine-readable static endpoints alongside every documentation page and registry item so `shadcn`, `shadcn mcp`, and coding agents can inspect components, hooks, and [date and time controls](/docs/guides/date-and-time) without scraping HTML.
 
 ## `shadcn` CLI Addressing Modes
 
@@ -48,20 +48,20 @@ The **MCP & llms.txt** modal inside the **Copy Page** dropdown on every document
 
 Every documentation route has an accompanying clean Markdown artifact emitted statically at build time with all interactive tags expanded into fenced code blocks and GFM tables:
 
-| Endpoint                              | Contents                                                                                                                                |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `/llms.txt`                           | Page and recipe index, all 80 registry items across Tiers 1–3, glossary and ADR links                                                   |
-| `/llms-full.txt`                      | Full Markdown for guides, `@shadcn-extended/time`, components and recipes                                                               |
-| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/guides/installation.md`, `/docs/packages/time/dst.md`, `/docs/components/menu-list.md`) |
-| `/recipes.md` & `/recipes/<slug>.md`  | Recipe index and individual recipes, including source code                                                                              |
-| `/r/registry.json` & `/r/<item>.json` | Static `shadcn` registry index and per-item JSON payloads                                                                               |
+| Endpoint                              | Contents                                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/llms.txt`                           | Page and recipe index, all 80 registry items across Tiers 1–3, glossary and ADR links                                                      |
+| `/llms-full.txt`                      | Full Markdown for guides, components and recipes                                                                                           |
+| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/guides/installation.md`, `/docs/guides/date-and-time.md`, `/docs/components/menu-list.md`) |
+| `/recipes.md` & `/recipes/<slug>.md`  | Recipe index and individual recipes, including source code                                                                                 |
+| `/r/registry.json` & `/r/<item>.json` | Static `shadcn` registry index and per-item JSON payloads                                                                                  |
 
 ## One-Click AI Handoff
 
 Use the **Copy Page** split button at the top right of any documentation page to:
 
 - Copy the pre-rendered Markdown page directly to your clipboard.
-- Open the current page in **Claude**, **ChatGPT**, **Cursor**, or **v0**: component pages send links to the page's Markdown and its `/r/<slug>.json` registry item to **Claude**, **ChatGPT**, and **Cursor** (and open `/r/<slug>.json` directly in **v0**), while guide and `@shadcn-extended/time` pages send the page's `.md` prompt.
+- Open the current page in **Claude**, **ChatGPT**, **Cursor**, or **v0**: component pages send links to the page's Markdown and its `/r/<slug>.json` registry item to **Claude**, **ChatGPT**, and **Cursor** (and open `/r/<slug>.json` directly in **v0**), while guide pages send the page's `.md` prompt.
 - Open the **MCP & llms.txt** modal to view the live `/llms.txt`, `/llms-full.txt`, and current `.md` endpoints alongside copyable local `components.json` registry and `shadcn mcp` client configuration snippets.
 
 <RelatedComponents names={["command-panel", "menu-list", "time-picker"]} />

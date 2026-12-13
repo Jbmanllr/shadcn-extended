@@ -67,7 +67,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 19/19), public/llms.txt, README.md, demos, and the 19-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx-only 23/23), public/llms.txt, README.md, demos, and the 23-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -143,7 +143,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
     expect(llmsContent).toContain("DST Disambiguation")
-    expect(llmsContent).toContain("`tabs`")
+    expect(llmsContent).toContain("`input-group`")
 
     const glossaryContent = fs.readFileSync(
       path.join(ROOT_DIR, "GLOSSARY.md"),
@@ -156,7 +156,6 @@ describe("Registry documentation & metadata coverage", () => {
       "Hour Cycle",
       "Time Slot",
       "Time Range",
-      "Sticky Duration",
       "Overnight Window",
       "Partial Selection",
       "DST Disambiguation",
@@ -174,13 +173,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (19 === 19, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (23 === 23, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(19)
-    expect(publicUiNames).toHaveLength(19)
+    expect(docSlugs).toHaveLength(23)
+    expect(publicUiNames).toHaveLength(23)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -198,7 +197,7 @@ describe("Registry documentation & metadata coverage", () => {
       "README.md must reference .mdx component docs exclusively",
     ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
 
-    // Single-pass MDX schema validation across all existing docs/{components,guides,packages}/**/*.mdx
+    // Single-pass MDX schema validation across all existing docs/{components,guides}/**/*.mdx
     const mdxErrors = validateSiteMdxTree(
       ROOT_DIR,
       new Set(publicUiNames),
@@ -225,7 +224,7 @@ describe("Registry documentation & metadata coverage", () => {
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 19-demo smoke fixture mounts every *-demo
+    // Root 23-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,
@@ -522,10 +521,10 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("19 Public UI Components")
+    expect(appendix).toContain("23 Public UI Components")
     expect(appendix).toContain("13 Public Hooks")
     expect(appendix).toContain("1 Opt-in Functional Style")
-    expect(appendix).toContain("19 Runnable Demos")
+    expect(appendix).toContain("23 Runnable Demos")
 
     const multiStyleAppendix = renderLlmsCatalogAppendix({
       registry: {
@@ -604,7 +603,13 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       ...collectLlmsCatalogInputs({ registry }),
       siteUrl: null,
     })
-    for (const primitive of ["alert", "card", "label", "dialog", "tabs"]) {
+    for (const primitive of [
+      "alert",
+      "card",
+      "label",
+      "dialog",
+      "input-group",
+    ]) {
       expect(rendered).toContain(`\`${primitive}\``)
     }
 
@@ -754,7 +759,7 @@ description: Install and configure shadcn-extended in a Base UI project.
 
 ## Install
 
-<InstallTabs package="@shadcn-extended/time" />
+<InstallTabs package="@internationalized/date" />
 
 <RelatedComponents names={["alert-drawer", "command-panel"]} />
 `,

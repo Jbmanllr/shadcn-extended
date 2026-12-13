@@ -312,19 +312,21 @@ function syncMenuTabStop(container: HTMLElement) {
   }
 }
 
-function isOwnMenuTarget(
-  container: HTMLElement | null,
-  target: EventTarget | null,
+function shouldHandleMenuKey(
+  event: KeyboardEvent<HTMLElement>,
+  menu: HTMLElement | null,
 ): boolean {
-  if (
-    container === null ||
-    !(target instanceof Node) ||
-    !container.contains(target)
-  ) {
-    return false
-  }
-  const element = target instanceof Element ? target : target.parentElement
-  return element?.closest('[role="menu"]') === container
+  const { target } = event
+  return (
+    !event.defaultPrevented &&
+    !event.nativeEvent.isComposing &&
+    event.keyCode !== 229 &&
+    menu !== null &&
+    target instanceof Element &&
+    event.currentTarget.contains(target) &&
+    target.closest('[role="menu"]') === menu &&
+    !isEditableEventTarget(target)
+  )
 }
 
 function useMenuViewVisibility(): {
@@ -379,18 +381,8 @@ function MenuLevelContainer({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
-    if (
-      event.defaultPrevented ||
-      event.nativeEvent.isComposing ||
-      event.keyCode === 229
-    ) {
-      return
-    }
-    const container = menuRef.current
-    if (
-      !isOwnMenuTarget(container, event.target) ||
-      isEditableEventTarget(event.target)
-    ) {
+    const container = event.currentTarget
+    if (!shouldHandleMenuKey(event, container)) {
       return
     }
     if (
@@ -401,11 +393,11 @@ function MenuLevelContainer({
     ) {
       return
     }
-    const items = container !== null ? getEnabledMenuItems(container) : []
+    const items = getEnabledMenuItems(container)
     if (items.length === 0) {
       return
     }
-    const active = container?.ownerDocument.activeElement
+    const active = container.ownerDocument.activeElement
     const currentIndex =
       active instanceof HTMLElement ? items.indexOf(active) : -1
     const nextIndex = resolveLinearRovingIndex(
@@ -1222,7 +1214,7 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
     onKeyDown?.(
       event as unknown as Parameters<NonNullable<typeof onKeyDown>>[0],
     )
-    if (event.defaultPrevented || disabled) {
+    if (disabled || !shouldHandleMenuKey(event, menuList.activeMenu.current)) {
       return
     }
     const isRtl =

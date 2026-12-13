@@ -1,0 +1,26 @@
+{
+  "name": "calendar-adapter",
+  "type": "registry:ui",
+  "title": "Calendar Adapter",
+  "description": "Shared React Aria calendar grids for individual dates and contiguous ranges.",
+  "dependencies": [
+    "@internationalized/date",
+    "cn",
+    "lucide-react",
+    "react-aria-components"
+  ],
+  "registryDependencies": ["button", "Jbmanllr/shadcn-extended/date-field"],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/calendar-adapter.tsx"
+    }
+  ],
+  "categories": ["responsive", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Shared React Aria calendar grids for individual dates and contiguous ranges.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -30,9 +30,8 @@ import {
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
+  TimeRangePickerField,
   TimeRangePickerSlots,
-  TimeRangePickerFooter,
-  TimeRangePickerDuration,
   TimeRangePickerCancel,
   TimeRangePickerApply,
   TimeRangePickerValue,
@@ -136,8 +135,7 @@ import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
-import type { TimeValue } from "@shadcn-extended/time/format"
-import type { CompleteTimeRange } from "@shadcn-extended/time/range"
+import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
   BUILDER_BREAKPOINTS,
   isBuilderContainerId,
@@ -172,6 +170,8 @@ import {
   INITIAL_STUDIO_DATE_RANGE,
   INITIAL_STUDIO_DATE_TIME,
   INITIAL_STUDIO_DOMAIN_STATE,
+  INITIAL_PICKER_DATE,
+  INITIAL_PICKER_DATES,
   INITIAL_STUDIO_TIME,
   INITIAL_STUDIO_TIME_RANGE,
   SharedMenuItems,
@@ -218,10 +218,18 @@ interface OverlayShellOverrides {
 function RangePanel() {
   return (
     <TimeRangePickerPanel>
-      <TimeRangePickerSlots aria-label="Time range slots" />
-      <TimeRangePickerFooter visibility="always">
-        <TimeRangePickerDuration />
-      </TimeRangePickerFooter>
+      <TimeRangePickerField bound="start" aria-label="Start time" />
+      <TimeRangePickerSlots
+        bound="start"
+        aria-label="Start options"
+        className="max-h-36 grid-cols-3"
+      />
+      <TimeRangePickerField bound="end" aria-label="End time" />
+      <TimeRangePickerSlots
+        bound="end"
+        aria-label="End options"
+        className="max-h-36 grid-cols-3"
+      />
     </TimeRangePickerPanel>
   )
 }
@@ -1002,21 +1010,33 @@ function useStudioStagedPickers(): StudioStagedControllers {
     INITIAL_STUDIO_DATE_RANGE,
     (a, b) => sameDate(a?.from, b?.from) && sameDate(a?.to, b?.to),
   )
-  const time = useLocalStaged<TimeValue>(INITIAL_STUDIO_TIME)
-  const timeRange = useLocalStaged<CompleteTimeRange | null>(
-    INITIAL_STUDIO_TIME_RANGE,
-    (a, b) => a?.from === b?.from && a?.to === b?.to,
+  const pickerDate = useLocalStaged<CalendarDate | null>(INITIAL_PICKER_DATE)
+  const pickerDates = useLocalStaged<typeof INITIAL_PICKER_DATES | null>(
+    INITIAL_PICKER_DATES,
   )
-  const dateTime = useLocalStaged<Date | undefined>(
+  const time = useLocalStaged<Time | null>(INITIAL_STUDIO_TIME)
+  const timeRange = useLocalStaged<typeof INITIAL_STUDIO_TIME_RANGE | null>(
+    INITIAL_STUDIO_TIME_RANGE,
+  )
+  const dateTime = useLocalStaged<ZonedDateTime | null>(
     INITIAL_STUDIO_DATE_TIME,
-    sameDate,
   )
   const facets = useLocalStaged<readonly string[]>(
     ["todo"],
     (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
   )
   const framework = useLocalStaged<string | null>("React Router")
-  return { date, dateRange, time, timeRange, dateTime, facets, framework }
+  return {
+    date,
+    dateRange,
+    pickerDate,
+    pickerDates,
+    time,
+    timeRange,
+    dateTime,
+    facets,
+    framework,
+  }
 }
 
 interface AdaptiveBuilderInnerStageProps {

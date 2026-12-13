@@ -1,0 +1,25 @@
+{
+  "name": "date-range-picker",
+  "type": "registry:ui",
+  "title": "Date Range Picker",
+  "description": "A contiguous date range with two segmented fields, a calendar and optional confirmation.",
+  "dependencies": ["@internationalized/date", "react-aria-components"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/calendar-adapter",
+    "Jbmanllr/shadcn-extended/date-field",
+    "Jbmanllr/shadcn-extended/temporal-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/datetime/date-range-picker.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/date-range-picker.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A contiguous date range with two segmented fields, a calendar and optional confirmation.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

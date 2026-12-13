@@ -15,7 +15,7 @@ import * as NavbarPublicExports from "@/components/ui/shadcn-extended/navbar"
 import * as TimePickerPublicExports from "@/components/ui/shadcn-extended/time-picker"
 import * as TimeRangePickerPublicExports from "@/components/ui/shadcn-extended/time-range-picker"
 import * as UseAdaptiveOverlayPublicExports from "@/hooks/use-adaptive-overlay"
-import * as DateTimeHelpersPublicExports from "@shadcn-extended/time/dst"
+import * as DateTimeHelpersPublicExports from "@internationalized/date"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
@@ -26,7 +26,6 @@ import {
 import {
   ROOT_DIR,
   extractImportSpecifiers,
-  getNpmPackageName,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
@@ -43,11 +42,9 @@ import {
   collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
   createFixtureConfig,
-  ensureAndPackTimePackage,
   findForbiddenInstalledPackages,
   findUnrewrittenAliasImports,
   getZeroDepBarHookSpecs,
-  injectLocalTimePackageIntoBuiltRegistry,
   parseVerifyCliArgs,
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
@@ -196,7 +193,9 @@ describe("verify-cli-install helpers", () => {
     expect(allPrimitives).toEqual(
       Array.from(expectedAllHosts).sort((a, b) => a.localeCompare(b, "en")),
     )
-    expect(allPrimitives).toContain("tabs")
+    expect(allPrimitives).toContain("input-group")
+    expect(allPrimitives).not.toContain("calendar")
+    expect(allPrimitives).not.toContain("tabs")
     expect(allPrimitives).toContain("card")
 
     const tier1Targets = collectTargetRegistryItems(registry, { tier: 1 })
@@ -691,10 +690,26 @@ describe("verify-cli-install helpers", () => {
     }
 
     const pickerTargets = {
-      overlays: ["time-picker", "time-range-picker", "date-time-picker"],
+      overlays: [
+        "time-picker",
+        "time-range-picker",
+        "date-time-picker",
+        "date-field",
+        "time-field",
+        "date-picker",
+        "date-range-picker",
+      ],
       hooks: [],
       demos: [],
-      allTargetNames: ["time-picker", "time-range-picker", "date-time-picker"],
+      allTargetNames: [
+        "time-picker",
+        "time-range-picker",
+        "date-time-picker",
+        "date-field",
+        "time-field",
+        "date-picker",
+        "date-range-picker",
+      ],
     }
 
     const t2Fixtures = buildIsolatedCapabilityFixtures({
@@ -703,7 +718,17 @@ describe("verify-cli-install helpers", () => {
       tier: 2,
     })
 
-    // Spec 1: time-picker (base-nova @/ and ~/)
+    for (const item of [
+      "time-field",
+      "date-field",
+      "date-picker",
+      "date-range-picker",
+    ]) {
+      const fixture = t2Fixtures.find((f) => f.itemName === item)
+      expect(fixture?.requiredBasenames).toContain(item + ".tsx")
+      expect(fixture?.forbidPackageJsonDeps).toContain("react-day-picker")
+    }
+    // Time picker in both supported alias modes.
     for (const aliasMode of ["standard", "tilde"] as const) {
       const tp = t2Fixtures.find((f) => f.name === `time-picker-${aliasMode}`)
       expect(tp, `Missing time-picker-${aliasMode}`).toBeDefined()
@@ -714,7 +739,7 @@ describe("verify-cli-install helpers", () => {
           "time-picker.tsx",
           "time-picker-base.tsx",
           "picker-shell.tsx",
-          "picker-roving-navigation.ts",
+          "temporal-segments.tsx",
           "react-utils.ts",
           "selection-commit.tsx",
         ]),
@@ -722,10 +747,9 @@ describe("verify-cli-install helpers", () => {
       expect(tp?.forbiddenBasenames).toEqual(
         expect.arrayContaining([
           "tabs.tsx",
-          "picker-tabs.tsx",
+          "calendar.tsx",
           "drawer.tsx",
           "sheet.tsx",
-          "calendar.tsx",
         ]),
       )
       expect(tp?.forbidPackageJsonDeps).toEqual(
@@ -741,8 +765,8 @@ describe("verify-cli-install helpers", () => {
     expect(trp?.requiredBasenames).toEqual(
       expect.arrayContaining([
         "time-range-picker.tsx",
-        "picker-tabs.tsx",
-        "tabs.tsx",
+        "time-field.tsx",
+        "temporal-picker.tsx",
       ]),
     )
     expect(trp?.forbiddenBasenames).toEqual(
@@ -764,10 +788,10 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "date-time-picker.tsx",
           "calendar-adapter.tsx",
-          "calendar-date-helpers.ts",
+          "date-time-picker-base.ts",
           "picker-shell.tsx",
           "time-picker-base.tsx",
-          "picker-roving-navigation.ts",
+          "temporal-segments.tsx",
           "react-utils.ts",
           "selection-commit.tsx",
         ]),
@@ -776,7 +800,7 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "drawer.tsx",
           "sheet.tsx",
-          "picker-tabs.tsx",
+          "calendar.tsx",
           "tabs.tsx",
           "use-input-capability.ts",
         ]),
@@ -797,7 +821,6 @@ describe("verify-cli-install helpers", () => {
     expect(tpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "tabs.tsx",
-        "picker-tabs.tsx",
         "calendar.tsx",
         "drawer.tsx",
         "sheet.tsx",
@@ -816,7 +839,7 @@ describe("verify-cli-install helpers", () => {
       expect.arrayContaining([
         "date-time-picker.tsx",
         "calendar-adapter.tsx",
-        "calendar-date-helpers.ts",
+        "date-time-picker-base.ts",
         "picker-shell.tsx",
         "time-picker-base.tsx",
       ]),
@@ -825,7 +848,7 @@ describe("verify-cli-install helpers", () => {
       expect.arrayContaining([
         "drawer.tsx",
         "sheet.tsx",
-        "picker-tabs.tsx",
+        "calendar.tsx",
         "tabs.tsx",
         "use-input-capability.ts",
       ]),
@@ -846,8 +869,7 @@ describe("verify-cli-install helpers", () => {
       "TimePicker",
       "TimePickerContent",
       "TimePickerPanel",
-      "TimePickerColumns",
-      "TimePickerInput",
+      "TimePickerField",
       "TimePickerList",
       "TimePickerSlots",
     ]) {
@@ -862,9 +884,7 @@ describe("verify-cli-install helpers", () => {
     expect(trpSmoke).not.toContain("@/")
     for (const sym of [
       "TimeRangePicker",
-      "TimeRangePickerTabs",
-      "TimeRangePickerDuration",
-      "TimeRangePickerDurationPreset",
+      "TimeRangePickerField",
       "TimeRangePickerList",
     ]) {
       expect(trpSmoke).toContain(sym)
@@ -895,21 +915,21 @@ describe("verify-cli-install helpers", () => {
     expect(dtpSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/shadcn-extended/date-time-picker"`,
     )
-    expect(dtpSmoke).toContain(`from "@shadcn-extended/time/dst"`)
+    expect(dtpSmoke).toContain(`from "@internationalized/date"`)
     expect(dtpSmoke).not.toContain("@/")
     for (const sym of [
       "DateTimePicker",
       "DateTimePickerContent",
       "DateTimePickerPanel",
       "DateTimePickerCalendar",
-      "DateTimePickerTimeColumns",
-      "DateTimePickerTimeInput",
+      "DateTimePickerDateField",
+      "DateTimePickerTimeField",
     ]) {
       expect(dtpSmoke).toContain(sym)
       expect(DateTimePickerPublicExports).toHaveProperty(sym)
     }
-    expect(dtpSmoke).toContain("resolveWallDateTime")
-    expect(DateTimeHelpersPublicExports).toHaveProperty("resolveWallDateTime")
+    expect(dtpSmoke).toContain("parseZonedDateTime")
+    expect(DateTimeHelpersPublicExports).toHaveProperty("parseZonedDateTime")
 
     for (const source of [tpSmoke, trpSmoke, actionBarSmoke, dtpSmoke]) {
       const transpiled = ts.transpileModule(source, {
@@ -1226,249 +1246,6 @@ describe("verify-cli-install helpers", () => {
       "navbar-nav-list-multi-style-base-nova",
       "navbar-nav-list-multi-style-base-vega",
     ])
-  })
-
-  it("packs @shadcn-extended/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
-    await withTempDir("verify-cli-time-pack-real-", async (packDir) => {
-      const packed = await ensureAndPackTimePackage(packDir)
-      expect(packed.packageName).toBe("@shadcn-extended/time")
-      const pkg = JSON.parse(
-        fs.readFileSync(
-          path.join(ROOT_DIR, "packages/time/package.json"),
-          "utf8",
-        ),
-      )
-      expect(packed.version).toBe(pkg.version)
-      expect(packed.expectedSpecifier).toBe(
-        `@shadcn-extended/time@^${pkg.version}`,
-      )
-
-      const timeDependencies = assembleRegistryObject().items.flatMap((item) =>
-        Array.isArray(item.dependencies)
-          ? item.dependencies.filter(
-              (dep) =>
-                typeof dep === "string" &&
-                getNpmPackageName(dep) === packed.packageName,
-            )
-          : [],
-      )
-      expect(new Set(timeDependencies)).toEqual(
-        new Set([packed.expectedSpecifier]),
-      )
-      expect(fs.existsSync(packed.tarballPath)).toBe(true)
-      expect(packed.tarballPath.endsWith(".tgz")).toBe(true)
-      expect(packed.fileSpecifier).toMatch(
-        /^@shadcn-extended\/time@file:.*\.tgz$/,
-      )
-
-      await withTempDir("verify-cli-time-built-", async (builtDir) => {
-        const timePickerBasePath = path.join(builtDir, "time-picker-base.json")
-        const navbarPath = path.join(builtDir, "navbar.json")
-        fs.writeFileSync(
-          timePickerBasePath,
-          JSON.stringify({
-            name: "time-picker-base",
-            dependencies: ["@base-ui/react", packed.expectedSpecifier],
-          }),
-          "utf8",
-        )
-        fs.writeFileSync(
-          navbarPath,
-          JSON.stringify({
-            name: "navbar",
-            dependencies: ["@base-ui/react"],
-          }),
-          "utf8",
-        )
-
-        const rewrittenCount = injectLocalTimePackageIntoBuiltRegistry(
-          builtDir,
-          packed,
-        )
-        expect(rewrittenCount).toBe(1)
-
-        const rewrittenTime = JSON.parse(
-          fs.readFileSync(timePickerBasePath, "utf8"),
-        ) as { dependencies: string[] }
-        expect(rewrittenTime.dependencies).toEqual([
-          "@base-ui/react",
-          packed.fileSpecifier,
-        ])
-
-        const untouchedNavbar = JSON.parse(
-          fs.readFileSync(navbarPath, "utf8"),
-        ) as { dependencies: string[] }
-        expect(untouchedNavbar.dependencies).toEqual(["@base-ui/react"])
-
-        // Mismatched semver specifiers fail loudly instead of silently rewriting drift
-        fs.writeFileSync(
-          path.join(builtDir, "bad-drift.json"),
-          JSON.stringify({
-            name: "bad-drift",
-            dependencies: ["@shadcn-extended/time@^0.1.0"],
-          }),
-          "utf8",
-        )
-        expect(() =>
-          injectLocalTimePackageIntoBuiltRegistry(builtDir, packed),
-        ).toThrow(`expected "${packed.expectedSpecifier}"`)
-      })
-    })
-
-    // Builds dist/ automatically when any exported artifact is missing
-    await withTempDir("verify-cli-time-missing-dist-", async (fakeRoot) => {
-      const fakePkgDir = path.join(fakeRoot, "packages", "time")
-      const fakePackDir = path.join(fakeRoot, "pack-out")
-      fs.mkdirSync(fakePkgDir, { recursive: true })
-      fs.writeFileSync(
-        path.join(fakePkgDir, "package.json"),
-        JSON.stringify({
-          name: "@shadcn-extended/time",
-          version: "0.1.0",
-          exports: {
-            "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
-          },
-        }),
-        "utf8",
-      )
-
-      const calls: Array<{ command: string; args: readonly string[] }> = []
-      const result = await ensureAndPackTimePackage(fakePackDir, {
-        rootDir: fakeRoot,
-        runCommand: async (command: string, args: readonly string[]) => {
-          calls.push({ command, args })
-          if (args.includes("pack")) {
-            fs.writeFileSync(
-              path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
-              "fake-tgz",
-              "utf8",
-            )
-          }
-          return { status: 0, stdout: "", stderr: "" }
-        },
-      })
-
-      expect(calls).toEqual([
-        {
-          command: "pnpm",
-          args: ["--filter", "@shadcn-extended/time", "build"],
-        },
-        {
-          command: "pnpm",
-          args: [
-            "--filter",
-            "@shadcn-extended/time",
-            "pack",
-            "--pack-destination",
-            fakePackDir,
-          ],
-        },
-      ])
-      expect(result.tarballPath).toBe(
-        path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
-      )
-    })
-
-    // Skips rebuild when dist/ exports are newer than src/**, tsconfig.json, and package.json;
-    // rebuilds automatically when any source/config file has mtimeMs > oldest export target mtimeMs.
-    await withTempDir("verify-cli-time-freshness-", async (fakeRoot) => {
-      const fakePkgDir = path.join(fakeRoot, "packages", "time")
-      const fakeSrcDir = path.join(fakePkgDir, "src", "_internal")
-      const fakeDistDir = path.join(fakePkgDir, "dist")
-      const fakePackDir = path.join(fakeRoot, "pack-out")
-      fs.mkdirSync(fakeSrcDir, { recursive: true })
-      fs.mkdirSync(fakeDistDir, { recursive: true })
-
-      const pkgJsonPath = path.join(fakePkgDir, "package.json")
-      const tsconfigPath = path.join(fakePkgDir, "tsconfig.json")
-      const srcDstPath = path.join(fakePkgDir, "src", "dst.ts")
-      const srcCachePath = path.join(fakeSrcDir, "cache.ts")
-      const distJsPath = path.join(fakeDistDir, "dst.js")
-      const distDtsPath = path.join(fakeDistDir, "dst.d.ts")
-
-      fs.writeFileSync(
-        pkgJsonPath,
-        JSON.stringify({
-          name: "@shadcn-extended/time",
-          version: "0.1.0",
-          exports: {
-            "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
-          },
-        }),
-        "utf8",
-      )
-      fs.writeFileSync(tsconfigPath, "{}", "utf8")
-      fs.writeFileSync(srcDstPath, "export const x = 1\n", "utf8")
-      fs.writeFileSync(srcCachePath, "export const c = 1\n", "utf8")
-      fs.writeFileSync(distJsPath, "export const x = 1\n", "utf8")
-      fs.writeFileSync(distDtsPath, "export declare const x: number\n", "utf8")
-
-      const tOld = new Date(1_700_000_000_000)
-      const tDistOldest = new Date(1_700_000_010_000)
-      const tDistNewer = new Date(1_700_000_020_000)
-      const tStaleInput = new Date(1_700_000_015_000)
-
-      for (const p of [pkgJsonPath, tsconfigPath, srcDstPath, srcCachePath]) {
-        fs.utimesSync(p, tOld, tOld)
-      }
-      fs.utimesSync(distJsPath, tDistOldest, tDistOldest)
-      fs.utimesSync(distDtsPath, tDistNewer, tDistNewer)
-
-      const runFakePack = async () => {
-        fs.rmSync(fakePackDir, { recursive: true, force: true })
-        const calls: Array<{ command: string; args: readonly string[] }> = []
-        await ensureAndPackTimePackage(fakePackDir, {
-          rootDir: fakeRoot,
-          runCommand: async (command: string, args: readonly string[]) => {
-            calls.push({ command, args })
-            if (args.includes("pack")) {
-              fs.writeFileSync(
-                path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
-                "fake-tgz",
-                "utf8",
-              )
-            }
-            return { status: 0, stdout: "", stderr: "" }
-          },
-        })
-        return calls.map((call) => call.args)
-      }
-
-      // Warm and fresh dist/ skips build
-      expect(await runFakePack()).toEqual([
-        [
-          "--filter",
-          "@shadcn-extended/time",
-          "pack",
-          "--pack-destination",
-          fakePackDir,
-        ],
-      ])
-
-      // Any newer input (top-level src, nested src, tsconfig.json, package.json) triggers rebuild
-      for (const touchedPath of [
-        srcDstPath,
-        srcCachePath,
-        tsconfigPath,
-        pkgJsonPath,
-      ]) {
-        fs.utimesSync(touchedPath, tStaleInput, tStaleInput)
-        expect(
-          await runFakePack(),
-          `Expected rebuild for ${touchedPath}`,
-        ).toEqual([
-          ["--filter", "@shadcn-extended/time", "build"],
-          [
-            "--filter",
-            "@shadcn-extended/time",
-            "pack",
-            "--pack-destination",
-            fakePackDir,
-          ],
-        ])
-        fs.utimesSync(touchedPath, tOld, tOld)
-      }
-    })
   })
 
   it("retains @radix-ui/ scope in forbidden installed-package isolation checks and flags @radix-ui/react-slot", () => {

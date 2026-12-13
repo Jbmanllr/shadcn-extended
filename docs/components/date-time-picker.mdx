@@ -1,489 +1,115 @@
 ---
 title: Date Time Picker
-description: Standalone static date and Wall Time picker with Calendar, four Time Views, inline Panel, and hardened DST Disambiguation.
+description: Schedule an appointment in an IANA time zone and handle skipped or repeated hours during daylight saving time (DST) changes.
 component: date-time-picker
 playground: /playgrounds/time-pickers
 related:
+  - date-picker
   - time-picker
-  - time-range-picker
-  - adaptive
-  - drawer-keyboard-shell
+  - date-field
+  - time-field
 ---
 
-Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, `Input`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@shadcn-extended/time/dst`](/docs/packages/time/dst) and [`@shadcn-extended/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
+Use `DateTimePicker` for a booking or meeting at a specific instant. React Aria manages the calendar and the independent date and time segments. `@internationalized/date` resolves those parts in the selected time zone. Try the repeated hour below or explore the [Date & Time Playground](/playgrounds/time-pickers).
 
 <ComponentPreview name="date-time-picker-demo" />
 
-> Interactive workbench: test IANA time zones, **DST Disambiguation** policies, and all four **Time Views** in the [Time Pickers Playground](/playgrounds/time-pickers).
-
-## When to use
-
-### Use when
-
-- You need a standalone combined date + **Wall Time** picker (`Date | undefined`, emitting read-only `TZDate` when `timeZone` is configured) inside a desktop `Popover` or inline `DateTimePickerPanel` with zero responsive **Drawer**/**Sheet**/**Tabs** bundle footprint.
-- You need deterministic, host-`TZ`-independent **DST Disambiguation** (`"compatible"`, `"earlier"`, `"later"`, `"reject"`), wall-intent anti-drift across spring-forward gaps, and partial-hour gap snapping (`Australia/Lord_Howe`).
-- You want native `<form>` integration with `"iso-utc"` (default) or `"iso-offset"` serialization and **Partial Selection** validation.
-
-### Avoid when
-
-- **You only need a calendar date**: compose stock `Calendar` with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
-- **You only need a clock Wall Time**: use [TimePicker](/docs/components/time-picker).
-
 ## Installation
-
-During the preview, [configure `@shadcn-extended/time`](/docs/guides/installation#standalone-shadcn-extendedtime-package) before installing the picker or its demo.
 
 <InstallTabs name="date-time-picker" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@shadcn-extended/time@^0.2.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
-- **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Tabs`, `useResponsiveSurface`, or `useInputCapability`.
-- **Unmodified host primitives**: Official host primitives (`popover`, `calendar`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
-
-Runnable demo:
+Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
 
 <InstallTabs name="date-time-picker-demo" />
 
 ## Usage
 
-### Inline panel
-
-Render `<DateTimePickerPanel>` inside `<DateTimePicker>` for an always-visible panel. The picker keeps its Popover root. Use `<DateTimePickerTrigger>` and `<DateTimePickerContent>` in place of the panel to open a Popover at any width.
-
 ```tsx
 "use client"
 
-import { useState } from "react"
+import { parseZonedDateTime, Time } from "@internationalized/date"
 
 import {
   DateTimePicker,
-  DateTimePickerCalendar,
-  DateTimePickerFooter,
-  DateTimePickerNow,
-  DateTimePickerPanel,
-  DateTimePickerTimeColumns,
-} from "@/components/ui/shadcn-extended/date-time-picker"
-
-export function InlineDateTimePicker() {
-  const [value, setValue] = useState<Date | undefined>(
-    () => new Date("2026-06-15T14:30:00.000Z"),
-  )
-
-  return (
-    <DateTimePicker
-      value={value}
-      onValueChange={setValue}
-      timeZone="America/New_York"
-      minuteStep={15}
-    >
-      <DateTimePickerPanel>
-        <div className="flex flex-col sm:flex-row">
-          <DateTimePickerCalendar />
-          <div className="border-t border-border p-3 sm:border-t-0 sm:border-l">
-            <DateTimePickerTimeColumns />
-          </div>
-        </div>
-        <DateTimePickerFooter visibility="always">
-          <DateTimePickerNow className="mr-auto" />
-        </DateTimePickerFooter>
-      </DateTimePickerPanel>
-    </DateTimePicker>
-  )
-}
-```
-
-### Responsive composition with a stable picker root
-
-Keep `<DateTimePicker>` above both stock Surfaces. The root owns the selection and native form fields throughout the [Overlay Session](/docs/guides/selection-commit). The Drawer starts staged and the Popover starts immediate. Both keep their opening policy through a resize. Place the calendar and time slots directly inside the panel. In a Drawer or Sheet, the slots sit below the calendar until the panel has 32 rem of usable width. A narrow Sheet on a wide screen still gets the stacked layout.
-
-```tsx
-"use client"
-
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Drawer,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
-  Popover,
-  PopoverContent,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  DateTimePicker,
-  DateTimePickerPanel,
   DateTimePickerApply,
+  DateTimePickerCalendar,
   DateTimePickerCancel,
-  DateTimePickerFooter,
-  DateTimePickerCalendar,
-  DateTimePickerTimeSlots,
-} from "@/components/ui/shadcn-extended/date-time-picker"
-import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-
-export function AdaptiveDateTimePickerExample() {
-  const [value, setValue] = useState<Date | undefined>(undefined)
-  const overlay = useAdaptiveOverlay({
-    nativeSurface: "popover",
-    responsive: "md",
-    commitMode: { drawer: "staged" },
-  })
-  const trigger = (
-    <Button variant="outline">
-      {value?.toLocaleString() ?? "Pick a date and time"}
-    </Button>
-  )
-  const actions = (
-    <>
-      <DateTimePickerCancel>Cancel</DateTimePickerCancel>
-      <DateTimePickerApply>Apply</DateTimePickerApply>
-    </>
-  )
-  const panel = (
-    <DateTimePickerPanel>
-      <DateTimePickerCalendar />
-      <DateTimePickerTimeSlots />
-    </DateTimePickerPanel>
-  )
-
-  return (
-    <DateTimePicker
-      name="appointment"
-      minTime="09:00"
-      maxTime="12:30"
-      minuteStep={30}
-      timeZone="America/New_York"
-      open={overlay.open}
-      onOpenChange={(next) => {
-        if (!next) overlay.close()
-      }}
-      value={value}
-      onValueChange={setValue}
-      commitMode={overlay.commitMode}
-    >
-      {overlay.surface === "drawer" ? (
-        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
-          <DrawerTrigger {...overlay.trigger} render={trigger} />
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Pick a date and time</DrawerTitle>
-            </DrawerHeader>
-            <div className="min-h-0 overflow-y-auto px-4">{panel}</div>
-            {overlay.commitMode === "staged" && (
-              <DrawerFooter>{actions}</DrawerFooter>
-            )}
-          </DrawerContent>
-        </Drawer>
-      ) : (
-        <Popover {...overlay.root}>
-          <PopoverTrigger {...overlay.trigger} render={trigger} />
-          <PopoverContent {...overlay.content} className="w-auto max-w-[90vw]">
-            <PopoverHeader>
-              <PopoverTitle>Pick a date and time</PopoverTitle>
-            </PopoverHeader>
-            {panel}
-            <DateTimePickerFooter>{actions}</DateTimePickerFooter>
-          </PopoverContent>
-        </Popover>
-      )}
-    </DateTimePicker>
-  )
-}
-```
-
-> Tip: If you mount `<DateTimePickerTimeInput>` inside a bottom `Drawer`, replace `<DrawerContent>` with [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) for mobile virtual-keyboard clearance.
-
-## Composition
-
-```text
-DateTimePicker
-├── DateTimePickerTrigger
-│   └── DateTimePickerValue
-└── DateTimePickerContent | DateTimePickerPanel    ("popover" overlay or inline panel)
-    ├── DateTimePickerHeader
-    │   ├── DateTimePickerTitle
-    │   ├── DateTimePickerDescription
-    │   └── DateTimePickerClose                    ("DateTimePickerContent" only)
-    ├── DateTimePickerPresets
-    │   └── DateTimePickerPreset
-    ├── DateTimePickerCalendar
-    ├── DateTimePickerTimeInput                    (contextual inside Content/Panel)
-    ├── DateTimePickerTimeColumns
-    │   └── DateTimePickerTimeColumn
-    ├── DateTimePickerTimeSlots
-    │   └── DateTimePickerTimeSlot
-    ├── DateTimePickerTimeList
-    └── DateTimePickerFooter                       (Selection Commit Zone 3)
-        ├── DateTimePickerNow
-        ├── DateTimePickerClear
-        ├── DateTimePickerReset
-        ├── DateTimePickerCancel
-        └── DateTimePickerApply
-```
-
-## Examples
-
-### Inline `DateTimePickerPanel` with 2D `TimeSlots`
-
-```tsx
-"use client"
-
-import { useState } from "react"
-
-import {
-  DateTimePicker,
-  DateTimePickerCalendar,
-  DateTimePickerClear,
-  DateTimePickerDescription,
-  DateTimePickerFooter,
-  DateTimePickerHeader,
-  DateTimePickerNow,
-  DateTimePickerPanel,
-  DateTimePickerTimeSlots,
-  DateTimePickerTitle,
-} from "@/components/ui/shadcn-extended/date-time-picker"
-
-export function InlinePanelExample() {
-  const [value, setValue] = useState<Date | undefined>(
-    () => new Date("2026-06-16T13:00:00.000Z"),
-  )
-
-  return (
-    <DateTimePicker
-      value={value}
-      onValueChange={setValue}
-      timeZone="America/New_York"
-      minTime="09:00"
-      maxTime="12:30"
-      minuteStep={30}
-    >
-      <DateTimePickerPanel>
-        <DateTimePickerHeader>
-          <DateTimePickerTitle render={<h4 />}>
-            Consultation slot
-          </DateTimePickerTitle>
-          <DateTimePickerDescription>
-            Choose a day and morning slot inline.
-          </DateTimePickerDescription>
-        </DateTimePickerHeader>
-        <div className="flex flex-col sm:flex-row">
-          <DateTimePickerCalendar />
-          <div className="border-t border-border p-3 sm:border-t-0 sm:border-l">
-            <DateTimePickerTimeSlots className="grid-cols-2" />
-          </div>
-        </div>
-        <DateTimePickerFooter visibility="always">
-          <DateTimePickerNow className="mr-auto" />
-          <DateTimePickerClear />
-        </DateTimePickerFooter>
-      </DateTimePickerPanel>
-    </DateTimePicker>
-  )
-}
-```
-
-### Native `<form>` Integration (`"iso-utc"` Default)
-
-```tsx
-import { Button } from "@/components/ui/button"
-import {
-  DateTimePicker,
-  DateTimePickerCalendar,
   DateTimePickerContent,
-  DateTimePickerTimeColumns,
-  DateTimePickerTimeInput,
+  DateTimePickerOccurrence,
+  DateTimePickerTimeField,
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 
-export function FormExample() {
+export function Appointment() {
   return (
-    <form>
-      <DateTimePicker
-        id="publish-at"
-        name="publishAt"
-        defaultValue={new Date("2026-06-18T18:00:00.000Z")}
-        timeZone="America/New_York"
-        formValueFormat="iso-utc"
-        required
-      >
-        <label htmlFor="publish-at">Publish date &amp; time</label>
-        <DateTimePickerTrigger>
-          <DateTimePickerValue placeholder="Pick publish time" />
-        </DateTimePickerTrigger>
-        <DateTimePickerContent align="start">
-          <div className="flex flex-col sm:flex-row">
-            <DateTimePickerCalendar />
-            <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-l">
-              <DateTimePickerTimeInput />
-              <DateTimePickerTimeColumns />
-            </div>
-          </div>
-        </DateTimePickerContent>
-      </DateTimePicker>
-      <Button type="submit">Submit</Button>
-      <Button type="reset" variant="outline">
-        Reset
-      </Button>
-    </form>
+    <DateTimePicker
+      timeZone="Europe/Paris"
+      defaultValue={parseZonedDateTime("2026-10-25T01:30+02:00[Europe/Paris]")}
+      minTime={new Time(1)}
+      maxTime={new Time(17)}
+      name="appointment"
+      commitMode="staged"
+    >
+      <DateTimePickerTrigger>
+        <DateTimePickerValue placeholder="Choose an appointment" />
+      </DateTimePickerTrigger>
+      <DateTimePickerContent aria-label="Appointment in Paris" className="w-72">
+        <DateTimePickerCalendar />
+        <DateTimePickerTimeField aria-label="Paris time" />
+        <DateTimePickerOccurrence />
+        <div className="flex justify-end gap-2">
+          <DateTimePickerCancel>Cancel</DateTimePickerCancel>
+          <DateTimePickerApply>Apply</DateTimePickerApply>
+        </div>
+      </DateTimePickerContent>
+    </DateTimePicker>
   )
 }
 ```
 
-## Surface & Temporal Behavior
+## Clock changes
 
-### Value Contract, SSR, Time Views, DST & Form Behavior
+A time such as 02:30 needs a date and a time zone to identify an instant. The picker keeps the entered parts separate while you edit.
 
-- **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with [`resolveWallDateTime` from `@shadcn-extended/time/dst`](/docs/packages/time/dst).
-- For server rendering, set both `locale` and an IANA `timeZone` such as `"America/New_York"` or `"UTC"`. The default formatter keeps the locale’s date and time order and normalizes connecting words such as “at” to a comma for consistent hydration across ICU versions. Omitting `timeZone` uses each host's time zone. If you supply `format` or `formatOptions`, check that your server and target browsers produce the same text.
-- **Day clicks, Wall Time preservation & Partial Selection**: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection** (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
-- **All four `Time*` Time Views**:
-  - `DateTimePickerTimeColumns` / `DateTimePickerTimeColumn`: Scrollable columns (`dir="ltr"`, `data-base-ui-swipe-ignore="y"`) with `ColumnGoal` retention, partial-hour DST snapping, and `{ close: false }`.
-  - `DateTimePickerTimeSlots` / `DateTimePickerTimeSlot`: 2D spatial-roving slot grid (`aria-pressed`), supporting unified `children(slot)` or explicit `<DateTimePickerTimeSlot value />`, honoring `closeOnSelect` once date + time are complete.
-  - `DateTimePickerTimeList`: Single-line WAI-ARIA `listbox`/`option` view with `Intl.Collator` typeahead, honoring `closeOnSelect` once date + time are complete.
-  - `DateTimePickerTimeInput`: Contextual tolerant text input strictly supported inside `DateTimePickerContent` or `DateTimePickerPanel` (never external in v1; mounting outside returns `null` with `warnDevOnce`), always passing `{ close: false }`.
-- **DST Disambiguation** uses `resolveWallDateTime` and `getDstGapsForDay` from [`@shadcn-extended/time/dst`](/docs/packages/time/dst). Set a valid `timeZone` to resolve the same Wall Time independently of the host time zone.
-  - **Wall-intent anti-drift**: Stores wall intent `(ymd, wallTime, occurrencePreference)` so moving across a spring-forward gap (for example March 7 `02:30` -> March 8 `03:30` EDT -> March 9) restores `02:30` on March 9.
-  - **Partial-hour spring-forward (`Australia/Lord_Howe`)**: Keeps hour `02` enabled while disabling nonexistent minutes `00..29` (`aria-disabled="true"`, `data-dst-nonexistent=""`) and snapping to `02:30` via `nearestEnabledTime`. Nonexistent `TimeSlots` and `TimeList` rows carry the same attributes.
-  - **Policies**: `dstDisambiguation` supports `"compatible"` (default), `"earlier"`, `"later"`, and `"reject"` (under `"reject"`, nonexistent transitions drop cleanly to date-only **Partial Selection** with `state.dst.status === "rejected-nonexistent"`).
-  - **Ambiguous fall-back & bypass**: `useDateTimePicker()` exposes compact `state.dst` (`{ status, ambiguousCandidates }`) and `actions.setAmbiguousOccurrence("earlier" | "later")` without duplicating **Time View** rows. `actions.setValue(date)` accepts a concrete instant and bypasses **DST Disambiguation**.
-- **Pure `Presets`, `Now`, bounds & atomic Clear/Reset**: Static `DateTimePickerPreset` (`value?: Date`) is SSR-pure (`aria-current="true"`, auto-disabled when out of bounds); relative presets use click-only `resolveOnSelect({ now, todayParts, timeZone })` (never invoked during render/SSR, aligning `month` across year boundaries like Dec 31 -> Jan 1). `DateTimePickerNow` reads `getNow` on click, snaps via `nearestEnabledTime`, aligns `month`, and stays open (`{ close: false }`). `minDateTime`, `maxDateTime`, and `disabledDates` apply across `Calendar`, limit-day `TimeGrid`, `Now`, and `Preset`. **Clear** and **Reset** update date, time, **Partial Selection**, pending `TimeInput` text, and `ColumnGoal` atomically without closing (`Reset` also realigns uncontrolled `month`).
-- **Selection Commit & `"immediate"` clearing**: Defaults to `"immediate"` (`IMMEDIATE_COMMIT_DEFAULTS`) with opt-in `commitMode="staged"` (`dismissPolicy="discard"`). Because `DateTimePickerFooter` renders `null` in `"immediate"` mode, place `DateTimePickerClear` outside the footer or pass `<DateTimePickerFooter visibility="always">`.
-- **Inline `DateTimePickerPanel` & `readOnly`**: `DateTimePickerPanel` renders `<div role="group">`, hides `DateTimePickerClose`, keeps `requestClose` a no-op while closed, hides the clock trigger on inline `TimeInput`, wires root `id` precedence and scoped `Title`/`Description` IDs (including function-form `render` without sticky feedback loops), centers active columns and resets `ColumnGoal` on mount, and guards all edits when `readOnly` is set.
-- **Native `<form>` integration & `formValueFormat`**: Renders a single `sr-only` `PickerFormField` proxy (`name`, `form`, `required`, `disabled`, `readOnly`, `inputRef`, `aria-invalid` — zero boolean `invalid` prop).
-  - `formValueFormat` defaults to **`"iso-utc"`** (`Date.prototype.toISOString.call(value)`), contrasting with `TimePicker`'s **Wall Time** `"HH:mm"` submission because date-time values represent concrete UTC instants.
-  - `"iso-offset"` formats with the active `timeZone`'s exact offset (`YYYY-MM-DDTHH:mm:ss±HH:MM`, warning via `warnDevOnce` if `timeZone` is missing); a pure function `(value, { timeZone }) => string` supports custom serialization.
-  - On **Partial Selection**, `setCustomValidity(labels.incompleteDateTimeError)` targets any visible `DateTimePickerTimeInput` first and falls back to the `sr-only` proxy only when no visible input is mounted, clearing `setCustomValidity("")` on both once complete or empty.
-  - Native `<form>` `reset` restores uncontrolled defaults and realigns `month`, or discards drafts and restores the controlled value symmetrically when controlled.
+| Local time in Europe/Paris | Result                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 29 March 2026 at 02:30     | This time is skipped. Its slot is disabled. Typing it keeps the attempted time visible and blocks confirmation until corrected.          |
+| 25 October 2026 at 02:30   | This time occurs twice. Choose the first occurrence at UTC+02:00 or the second at UTC+01:00. They correspond to 00:30 UTC and 01:30 UTC. |
+
+Include `DateTimePickerOccurrence` beside the time input. It renders a choice only when two allowed instants are possible. An existing `ZonedDateTime` already identifies which one was saved. If the instant limits leave only one valid occurrence, the picker can select it directly.
+
+## Values and forms
+
+The required `timeZone` is an IANA identifier such as `Europe/Paris`. The public value is a [ZonedDateTime](https://react-aria.adobe.com/internationalized/date/ZonedDateTime) or `null`. Use `defaultValue` or the controlled pair `value` and `onValueChange`. An incoming instant is displayed in the configured zone.
+
+A named picker submits its committed instant as ISO UTC, for example `2026-10-25T01:30:00.000Z`. Store the zone separately if another screen must reproduce the original local appointment. Use `commitMode="staged"` with Apply and Cancel to keep edits separate from the submitted value.
+
+- `minValue` and `maxValue` are inclusive instant bounds. `minTime` and `maxTime` constrain local times each day.
+- Use `isDateUnavailable` and `isTimeUnavailable` to exclude dates or local times. An explicit `minuteStep` applies to typed values and generated options.
+- Use [Time Picker](/docs/components/time-picker) for a recurring clock time and [Date Picker](/docs/components/date-picker) for a day with no specific instant.
+
+## Composition and keyboard
+
+Render `DateTimePickerPanel` for an inline editor. Choose `DateTimePickerDateField`, `DateTimePickerCalendar`, or both. Add a `DateTimePickerTimeField`, a grid of `DateTimePickerTimeSlots` or a vertical `DateTimePickerTimeList`. Both option views accept `items` as an array of `Time` values.
+
+Label each field and the popover. Use arrow keys to edit a segment or navigate days and time options. Enter selects a focused option. Escape dismisses the popover.
 
 ## API Reference
-
-### `DateTimePicker`
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
   name="DateTimePickerProps"
 />
 
-### `DateTimePickerTrigger` & `DateTimePickerValue`
-
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerTriggerProps"
+  name="DateTimePickerTimeOptionsProps"
 />
 
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerValueProps"
-/>
+## Source
 
-### `DateTimePickerContent`, `Panel` & `Calendar`
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerContentProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerPanelProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerCalendarProps"
-/>
-
-### `Time*` Views & `Preset`
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerTimeColumnsProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerTimeSlotsProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerTimeListProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerTimeInputProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerPresetProps"
-/>
-
-### Selection Commit Controls (`Footer`, `Now`, `Apply`, `Clear`, `Reset`, `Cancel`)
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerFooterProps"
-/>
-
-<auto-type-table
-  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
-  name="DateTimePickerApplyProps"
-/>
-
-| Control                | Visibility                                    | Behavior & `disabled` Guard                                                                                                                 | Notes                                                                             |
-| ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `DateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                        | Defaults to `DateTimePickerClear` + `DateTimePickerApply` when given no children. |
-| `DateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                         |
-| `DateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes by default (`closeOnCommit`). Disabled when `!canCommit` or partial.                 | Returns `null` in `"immediate"` mode.                                             |
-| `DateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                                  |
-| `DateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                        |
-| `DateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.              |
-
-### Structural Slots & Hook
-
-| Export                                                     | Kind      | Role & Notes                                                                           |
-| ---------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
-| `DateTimePickerHeader` / `Title` / `Description` / `Close` | Chrome    | Header region (`<h2>` title, `<p>` description) and Popover close (`null` in Panel).   |
-| `DateTimePickerTimeColumn` / `TimeSlot` / `Presets`        | Sub-views | Individual `Columns` column, explicit `Slots` button, and preset group container.      |
-| `useDateTimePicker`                                        | Hook      | Returns `{ state, actions, meta }` including `state.dst` and `setAmbiguousOccurrence`. |
-
-## Data Attributes
-
-| Attribute                            | Element / Part                       | Values                              | Notes                                                                        |
-| ------------------------------------ | ------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------- |
-| `data-slot`                          | All parts & host primitives          | `"date-time-picker-*"` / host slots | Preserves host `popover-*`, `calendar`, and `input-group-*` slots.           |
-| `data-surface`                       | Content, panel, views, footer        | `"popover"`                         | Fixed **Native Surface** identifier for standalone `DateTimePicker`.         |
-| `data-incomplete`                    | Trigger, Content, Panel, `TimeInput` | `""`                                | Present during date-only **Partial Selection** (`state.isPartial === true`). |
-| `data-dst-nonexistent`               | `Column` option, `Slot`, `List` item | `""`                                | Marks spring-forward gap minutes/slots disabled by **DST Disambiguation**.   |
-| `data-selected` / `data-highlighted` | Option, `Slot`, `List` item          | `""`                                | Active selection and roving highlight indicators.                            |
-| `data-disabled` / `data-readonly`    | Root parts, inputs, options          | `""`                                | Disabled and `readOnly` state presence attributes.                           |
-| `data-invalid` / `data-required`     | Trigger, `TimeInput`                 | `""`                                | Mirrors validation errors and `required` state.                              |
-| `data-overflow-start` / `-end`       | `Columns` / `List` scrollers         | `""`                                | Drives CSS mask overflow fades with zero React re-renders.                   |
-
-## Keyboard Interactions
-
-| Key                                 | Context                        | Behavior                                                                                    |
-| ----------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `Enter` / `Space`                   | Closed `DateTimePickerTrigger` | Opens the `Popover` and focuses the calendar or active **Time View**.                       |
-| `Arrow*` / `Home` / `End` / `Page*` | `DateTimePickerCalendar`       | Navigates calendar days, weeks, months, and years (`Shift+Page*`).                          |
-| `ArrowUp` / `ArrowDown` / `Page*`   | `TimeColumn` / `TimeList`      | Moves focus across time options (`ColumnGoal` retained; `Intl.Collator` typeahead on List). |
-| `ArrowUp`/`Down`/`Left`/`Right`     | `DateTimePickerTimeSlots`      | 2D spatial roving across time slots (`Enter`/`Space` commits when date is present).         |
-| `ArrowUp` / `ArrowDown` / `Enter`   | `DateTimePickerTimeInput`      | Steps enabled times or parses/commits typed input without closing (`{ close: false }`).     |
-| `Escape` / `Alt+ArrowUp`            | Open `DateTimePickerContent`   | Dismisses `Popover` per `dismissPolicy` and restores focus to `DateTimePickerTrigger`.      |
-
-## Accessibility, Motion & RTL
-
-- **Touch targets & 16 px anti-zoom**: `DateTimePickerTimeInput` applies `any-pointer-coarse:text-base` (`16 px`) to prevent iOS Safari focus auto-zoom, and `TimeSlots` / `TimeList` scale to `>= 44 px` under coarse pointers.
-- **WCAG 2.5.3 Label in Name & DST `aria-disabled`**: `CalendarAdapter` formats day labels with cardinal `Intl.DateTimeFormat`, and nonexistent spring-forward times expose `aria-disabled="true"` with `data-dst-nonexistent=""` rather than silently disappearing mid-navigation.
-- **RTL layout**: `DateTimePickerTimeColumns` locks `dir="ltr"` internally for clock digit ordering while calendar navigation, side-by-side borders, and header/footer spacing mirror cleanly under `dir="rtl"`.
+<ComponentSource name="date-time-picker" />
 
 ## Related
 

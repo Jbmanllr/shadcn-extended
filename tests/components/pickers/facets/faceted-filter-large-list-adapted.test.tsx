@@ -610,6 +610,62 @@ describe("FacetedFilter large-list adapted", () => {
     }
   })
 
+  it("remeasures options after scrolling and filtering replace the measured row", async () => {
+    const items = buildFlatOptions(200)
+    const filtered = items.slice(100)
+    function ResizableList({
+      height,
+      search = false,
+    }: {
+      height: number
+      search?: boolean
+    }) {
+      const viewport = useRef<HTMLDivElement>(null)
+      const virtual = useVirtualFacetList({
+        items: search ? filtered : items,
+        getScrollElement: () => viewport.current,
+        overscan: 1,
+      })
+      return (
+        <div
+          ref={viewport}
+          role="listbox"
+          aria-label="Options"
+          style={{ height: 160, overflowY: "auto" }}
+        >
+          <div style={{ position: "relative", height: virtual.totalSize }}>
+            {virtual.virtualRows.map(({ row, start, key }) =>
+              row.kind === "item" ? (
+                <div
+                  key={key}
+                  role="option"
+                  aria-selected={false}
+                  style={{ position: "absolute", top: start, height }}
+                >
+                  {row.item.label}
+                </div>
+              ) : null,
+            )}
+          </div>
+        </div>
+      )
+    }
+    const view = await render(<ResizableList height={32} />)
+    const viewport = view.getByRole("listbox").element()
+    const first = viewport.querySelector('[role="option"]')!
+    expect(viewport.scrollHeight).toBe(6400)
+    viewport.scrollTop = 1600
+    await expect.poll(() => first.isConnected).toBe(false)
+    // Keep the viewport, replace desktop options with taller touch targets.
+    await view.rerender(<ResizableList height={44} />)
+    await expect.poll(() => viewport.scrollHeight).toBe(8800)
+    const beforeSearch = viewport.querySelector('[role="option"]')!
+    await view.rerender(<ResizableList search height={44} />)
+    expect(beforeSearch.isConnected).toBe(false)
+    await view.rerender(<ResizableList search height={32} />)
+    await expect.poll(() => viewport.scrollHeight).toBe(3200)
+  })
+
   it("prevents coarse-pointer popover row overlap both when estimateItemHeight is omitted and in FacetedFilterShowcase", async () => {
     await emulateCoarseTouch()
     await page.viewport(1280, 800)
@@ -669,6 +725,7 @@ describe("FacetedFilter large-list adapted", () => {
           root.querySelectorAll<HTMLElement>('[role="option"]'),
         )
         expect(options.length).toBeGreaterThanOrEqual(4)
+        expect(options.length).toBeLessThan(30)
         for (const el of options) {
           expect(el.offsetHeight).toBeGreaterThanOrEqual(44)
         }
@@ -704,6 +761,17 @@ describe("FacetedFilter large-list adapted", () => {
     )!
     expect(autoList).not.toBeNull()
     await assertNonOverlappingCoarseOptions(autoList)
+    // Five 44px options fit in 256px. Keyboard paging must use the measured
+    // option height too, even when no estimate was passed to either hook.
+    autoList.focus()
+    await userEvent.keyboard("{Home}{PageDown}")
+    await expect
+      .poll(() =>
+        autoList
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("5")
     await autoView.unmount()
 
     // 2. FacetedFilterShowcase VirtualFacetBody on coarse-pointer "popover" Surface (standalone + responsive)

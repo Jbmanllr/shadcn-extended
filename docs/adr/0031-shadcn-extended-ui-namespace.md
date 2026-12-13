@@ -1,5 +1,7 @@
 # ADR-0031: Use shadcn-extended for the registry, packages and UI directory
 
+> [ADR-0033](0033-adobe-date-and-time.md) replaces the temporal package, picker APIs and time-specific lifecycle described here.
+
 Accepted on 2026-12-13. Amends the UI target and naming rules in [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md) and the Checkbox exception in [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md).
 
 ## Decision

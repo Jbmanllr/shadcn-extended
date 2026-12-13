@@ -99,7 +99,7 @@ it("recognizes direct, transitive and absent overlay styles from catalog depende
   ).toBe("pnpm dlx shadcn@latest add @local/alert-drawer")
 })
 
-it("plans the selected package manager and time setup together", async () => {
+it("installs the complete time picker with the selected package manager", async () => {
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { recipeInstallation } =
     await import("../../../src/recipes/dependencies")
@@ -114,11 +114,9 @@ it("plans the selected package manager and time setup together", async () => {
     }),
   )
   expect(setup.command).toBe(
-    "npx shadcn@latest add @local/use-adaptive-overlay @local/drawer-keyboard-shell field @local/time-picker",
+    "npx shadcn@latest add @local/use-adaptive-overlay @local/drawer-keyboard-shell @local/time-picker",
   )
-  expect(setup.prerequisite?.href).toBe(
-    "/docs/guides/installation#standalone-shadcn-extendedtime-package",
-  )
+  expect(setup).not.toHaveProperty("prerequisite")
 })
 
 it("publishes recipe metadata, without assigning registry slugs to examples", async () => {
@@ -128,7 +126,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
     await import("../../../src/lib/seo/sitemap-robots")
-  expect(CATALOG_ITEMS).toHaveLength(80)
+  expect(CATALOG_ITEMS).toHaveLength(86)
   for (const recipe of recipes) {
     const href = recipeHref(recipe)
     expect(resolveOgSpecForPathname(href)).toMatchObject({
@@ -175,29 +173,6 @@ it("lists every local import of each standalone recipe and resolves it to a real
   }
 })
 
-it("points to local package setup only when an installed picker depends on the preview package", async () => {
-  const { recipes } = await import("../../../src/lib/catalog/recipes")
-  const { renderRecipeMarkdown } =
-    await import("../../../src/build/recipe-markdown")
-  const dependent = [
-    "opening-time",
-    "choose-time",
-    "schedule-window",
-    "schedule-meeting",
-  ]
-  for (const recipe of recipes) {
-    const markdown = await renderRecipeMarkdown(recipe)
-    const setup =
-      markdown.split("## Install dependencies")[1]?.split("```bash")[0] ?? ""
-    expect(
-      setup.includes(
-        "/docs/guides/installation#standalone-shadcn-extendedtime-package",
-      ),
-      recipe.slug,
-    ).toBe(dependent.includes(recipe.slug))
-  }
-})
-
 it("indexes each choice by its own stock control and links the runnable example", async () => {
   const { renderRecipeIndex } =
     await import("../../../src/build/recipe-markdown")
@@ -222,6 +197,8 @@ it("links each supported composition to the same named Studio starting recipe in
     "edit-profile": "drawer-sheet-dialog",
     "archive-project": "alert-drawer-dialog",
     "find-city": "combobox-inline-popup",
+    "pick-date": "date-picker",
+    "plan-stay": "date-range-picker",
     "schedule-window": "time-range-picker",
     "organize-table": "menu-list-menubar",
     "browse-site": "nav-list-navigation",

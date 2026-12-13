@@ -61,7 +61,12 @@ const SMALL_HEIGHT_COMPONENTS = new Set([
   "extended-checkbox",
 ])
 
-const LARGE_HEIGHT_COMPONENTS = new Set(["navbar", "date-time-picker"])
+const LARGE_HEIGHT_COMPONENTS = new Set([
+  "navbar",
+  "date-picker",
+  "date-range-picker",
+  "date-time-picker",
+])
 
 function assertZeroGithubLeaks(
   itemsByName,

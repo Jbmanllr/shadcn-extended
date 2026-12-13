@@ -1,10 +1,12 @@
 # ADR-0015: Standalone `@shadcn-extended/time` Package, Stock-First Zero-Restyle Registry, and CSS `:has()` Non-Modal Overlays
 
+> [ADR-0033](0033-adobe-date-and-time.md) replaces the temporal package, picker APIs and time-specific lifecycle described here.
+
 - **Status:** Accepted (`pre-release`). [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) replaced `responsive-drilldown` with `Drilldown` and `useDrilldown`.
 - **Date:** 2026-12-06
 - **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0014](0014-composable-time-and-date-time-pickers.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
-[ADR-0031](0031-shadcn-extended-ui-namespace.md) restores the [time package](../../packages/time/package.json) to `@shadcn-extended/time`. The registry still distributes editable React source. The [shared style](../../registry/shadcn/styles/adaptive-overlay-css.manifest.json) owns the non-modal Dialog and Sheet rules. `drawer-keyboard-shell` depends on that style and `alert-drawer` depends on `drawer-keyboard-shell`.
+[ADR-0031](0031-shadcn-extended-ui-namespace.md) restores the time package to `@shadcn-extended/time`. The registry still distributes editable React source. The [shared style](../../registry/shadcn/styles/adaptive-overlay-css.manifest.json) owns the non-modal Dialog and Sheet rules. `drawer-keyboard-shell` depends on that style and `alert-drawer` depends on `drawer-keyboard-shell`.
 
 ## Context
 

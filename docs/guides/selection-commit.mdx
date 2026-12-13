@@ -3,18 +3,18 @@ title: Selection Commit & Staged Draft
 description: Immediate vs Staged Draft commit lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and form serialization.
 ---
 
-Choose when `TimePicker`, `TimeRangePicker` and `DateTimePicker` apply edits with `commitMode`. For a stock control or custom form, use [`useStagedValue`](/docs/guides/hooks#use-staged-value) and connect its draft and actions to your controls.
+Choose when `DatePicker`, `DateRangePicker`, `TimePicker`, `TimeRangePicker` and `DateTimePicker` apply edits with `commitMode`. For a stock control or custom form, use [`useStagedValue`](/docs/guides/hooks#use-staged-value) and connect its draft and actions to your controls.
 
 ## `commitMode` Policy & Defaults
 
-Configure `commitMode` on `TimePicker`, `TimeRangePicker`, and `DateTimePicker` (`"immediate"` | `"staged"`), or pair [`useStagedValue`](/docs/guides/hooks#use-staged-value) with `<Adaptive overlay={overlay} />` to stage edits inside mobile **Drawer** / **Sheet** overlays while keeping desktop **Popover** interactions immediate:
+Configure `commitMode` on `DatePicker`, `DateRangePicker`, `TimePicker`, `TimeRangePicker`, and `DateTimePicker` (`"immediate"` | `"staged"`), or pair [`useStagedValue`](/docs/guides/hooks#use-staged-value) with `<Adaptive overlay={overlay} />` to stage edits inside mobile **Drawer** / **Sheet** overlays while keeping desktop **Popover** interactions immediate:
 
-| Component / Pattern                                            | Default Commit Mode               | Staged Draft Pattern                                                                       |
-| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `TimePicker`, `TimeRangePicker`, `DateTimePicker`              | `"immediate"` (opt-in `"staged"`) | Pass `commitMode="staged"` to the picker root and include Apply and Cancel in each Surface |
-| `CommandPanel`                                                 | `"immediate"` (fixed)             | Pair with `useStagedValue()` when confirming selections inside a modal overlay             |
-| `FacetedFilter` / `FacetedFilterInline`                        | `"immediate"` (fixed)             | Compose `<FacetedFilterInline>` with `useStagedValue()` + `<Adaptive>`                     |
-| Stock `Calendar`, `Select`, `Combobox` inside `Drawer`/`Sheet` | Immediate by default              | Wrap `overlay` with `staged.bindOverlay(useAdaptiveOverlay(...))`                          |
+| Component / Pattern                                                                | Default Commit Mode               | Staged Draft Pattern                                                                       |
+| ---------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `DatePicker`, `DateRangePicker`, `TimePicker`, `TimeRangePicker`, `DateTimePicker` | `"immediate"` (opt-in `"staged"`) | Pass `commitMode="staged"` to the picker root and include Apply and Cancel in each Surface |
+| `CommandPanel`                                                                     | `"immediate"` (fixed)             | Pair with `useStagedValue()` when confirming selections inside a modal overlay             |
+| `FacetedFilter` / `FacetedFilterInline`                                            | `"immediate"` (fixed)             | Compose `<FacetedFilterInline>` with `useStagedValue()` + `<Adaptive>`                     |
+| Stock `Calendar`, `Select`, `Combobox` inside `Drawer`/`Sheet`                     | Immediate by default              | Wrap `overlay` with `staged.bindOverlay(useAdaptiveOverlay(...))`                          |
 
 In `"immediate"` mode, each valid interaction updates the committed value directly (and closes the overlay when `closeOnSelect` applies, such as single-tap **Time Slots** or `List` views). In `"staged"` mode, edits mutate an isolated **Staged Draft** inside a discriminated `DraftBuffer` until explicitly applied or discarded.
 
@@ -26,18 +26,16 @@ On the temporal pickers, `dismissPolicy` governs dismissal requests such as `out
 - **`"commit"`:** Flushes pending inputs in staged mode. An accepted dismissal commits a changed, valid draft. If flushing fails or the draft is invalid, the committed value stays unchanged.
 - **`"prevent"`:** Blocks these dismissal attempts while the staged draft or pending input is dirty and calls `onDirtyDismissAttempt(details)`. Explicit Apply and Cancel remain available.
 
-## Composable Footer Actions: Clear vs Reset vs Cancel
+## Footer actions
 
-Use the picker’s public footer, such as `TimePickerFooter`. It defaults to `visibility="staged"`. Set `visibility="always"` to show Clear or Reset in immediate mode.
+The default picker footer appears in staged mode. Set `visibility="always"` to show additional actions in immediate mode.
 
-| Action     | Target Value                                                                                   | Closes Overlay        | Availability                                                                                                                                                                    |
-| ---------- | ---------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Apply**  | Active **Staged Draft** (flushing pending inputs first)                                        | Yes (`closeOnCommit`) | Enabled when `canCommit` (`isDraftValid(value)`); fires `onValueChange` only when `isDirty`, and still closes on pristine Apply when `closeOnCommit` is `true`                  |
-| **Clear**  | `emptyValue` (`null`, `undefined`, or `[]`)                                                    | No                    | Works in both modes when `!isEmpty` and `emptyValue` is valid                                                                                                                   |
-| **Reset**  | `resetValue` when not `undefined`, else `defaultValue` when not `undefined`, else `emptyValue` | No                    | Works in both `"immediate"` and `"staged"` whenever `value` differs from the baseline and the baseline is valid (`canReset`); explicit `resetValue={null}` beats `defaultValue` |
-| **Cancel** | Reverts **Staged Draft** to `committedValue`                                                   | Yes                   | Fires `onCancel` when dirty; `actions.discard()` reverts without closing                                                                                                        |
-
-> **Clear vs Reset:** **Clear** always empties the selection (`emptyValue`), whereas **Reset** restores a configured `resetValue` or `defaultValue` baseline (falling back to empty only when no baseline exists). Neither action closes the overlay.
+| Action | Effect                                           |
+| ------ | ------------------------------------------------ |
+| Apply  | Commits a valid draft and closes the picker.     |
+| Cancel | Discards the draft and closes the picker.        |
+| Clear  | Sets the selection to `null` when allowed.       |
+| Reset  | Restores the initial default value when allowed. |
 
 ## Selection Commit across a Surface Swap
 
@@ -47,11 +45,11 @@ For a [time picker](/docs/components/time-picker), keep its root above the chang
 
 ## Partial Selection & Surface-Swap Preservation
 
-Range pickers (`TimeRangePicker`) and combined pickers (`DateTimePicker`) distinguish a **Partial Selection**—such as entering only `from` without `to` or picking a date without a time—from a **Staged Draft**:
+Range pickers (`DateRangePicker` and `TimeRangePicker`) and combined pickers (`DateTimePicker`) distinguish a **Partial Selection**—such as entering only `start` without `end` or picking a date without a time—from a **Staged Draft**:
 
 - A **Partial Selection** lives outside committed state and is never emitted to `onValueChange` or serialized into `<form>` submissions until both bounds are complete, cleared, or reset.
 - Lifting `useStagedValue()` above `<Adaptive overlay={overlay} />` preserves work-in-progress **Staged Draft** state across live **Surface Swaps** (for example, resizing between a mobile **Drawer** and a desktop **Popover** or **Sheet**) without dropping or silently committing edits mid-resize.
-- Look up the pure **Time Range** and **Partial Selection** helpers in [`@shadcn-extended/time/range`](/docs/packages/time/range).
+- See [Date and time](/docs/guides/date-and-time) for the value type and submitted format of each picker.
 
 ## `<form>` Serialization & Controlled `open` Symmetry
 

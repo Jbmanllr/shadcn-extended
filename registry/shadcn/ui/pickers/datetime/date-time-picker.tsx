@@ -1,232 +1,346 @@
 "use client"
 
+import { createContext, use } from "react"
 import {
-  DateTimePickerApplyBase,
-  DateTimePickerCalendarBase,
-  DateTimePickerCancelBase,
-  DateTimePickerClearBase,
-  DateTimePickerCloseBase,
-  DateTimePickerContentBase,
-  DateTimePickerDescriptionBase,
-  DateTimePickerFooterBase,
-  DateTimePickerHeaderBase,
-  DateTimePickerNowBase,
-  DateTimePickerPanelBase,
-  DateTimePickerPresetBase,
-  DateTimePickerPresetsBase,
-  DateTimePickerResetBase,
-  DateTimePickerRootBase,
-  DateTimePickerTimeColumnBase,
-  DateTimePickerTimeColumnsBase,
-  DateTimePickerTimeInputBase,
-  DateTimePickerTimeListBase,
-  DateTimePickerTimeSlotBase,
-  DateTimePickerTimeSlotsBase,
-  DateTimePickerTitleBase,
-  DateTimePickerTriggerBase,
-  DateTimePickerValueBase,
-  useDateTimePicker,
-  type AmbiguousOccurrence,
-  type DateTimeDstState,
-  type DateTimeDstStatus,
-  type DateTimeFormValueFormat,
-  type DateTimePickerActionBaseProps,
-  type DateTimePickerActionsHandle,
-  type DateTimePickerCalendarBaseProps,
-  type DateTimePickerCloseBaseProps,
-  type DateTimePickerContentBaseProps,
-  type DateTimePickerDescriptionBaseProps,
-  type DateTimePickerFooterBaseProps,
-  type DateTimePickerHeaderBaseProps,
-  type DateTimePickerLabels,
-  type DateTimePickerNowBaseProps,
-  type DateTimePickerPanelBaseProps,
-  type DateTimePickerPresetBaseProps,
-  type DateTimePickerPresetResolveContext,
-  type DateTimePickerPresetsBaseProps,
-  type DateTimePickerRootBaseProps,
-  type DateTimePickerTimeColumnBaseProps,
-  type DateTimePickerTimeColumnsBaseProps,
-  type DateTimePickerTimeInputBaseProps,
-  type DateTimePickerTimeListBaseProps,
-  type DateTimePickerTimeSlotBaseProps,
-  type DateTimePickerTimeSlotsBaseProps,
-  type DateTimePickerTitleBaseProps,
-  type DateTimePickerTriggerBaseProps,
-  type DateTimePickerValueBaseProps,
-  type DateTimeSelectionDraft,
-  type UseDateTimePickerResult,
+  DateFormatter,
+  today,
+  toCalendarDate,
+  toTime,
+  toTimeZone,
+  type CalendarDate,
+  type Time,
+  type ZonedDateTime,
+} from "@internationalized/date"
+import { useLocale } from "react-aria-components/I18nProvider"
+
+import { Button } from "@/components/ui/button"
+import {
+  CalendarAdapter,
+  type CalendarViewProps,
+  type DateViewProps,
+} from "@/components/ui/shadcn-extended/calendar-adapter"
+import {
+  DateField,
+  isDateAllowed,
+  type DateRules,
+} from "@/components/ui/shadcn-extended/date-field"
+import {
+  resolveDateTime,
+  type DateTimeBounds,
 } from "@/components/ui/shadcn-extended/date-time-picker-base"
 import {
-  IMMEDIATE_COMMIT_DEFAULTS,
-  type SelectionCommitMode,
-} from "@/components/ui/shadcn-extended/selection-commit"
+  isTimeAllowed,
+  TimeFieldControl,
+  TimeOptions,
+  type TimeOptionsProps,
+  type TimeRules,
+} from "@/components/ui/shadcn-extended/time-picker-base"
+import {
+  TemporalPicker,
+  TemporalPickerValue,
+  useTemporalPicker,
+  type TemporalPickerProps,
+} from "@/components/ui/shadcn-extended/temporal-picker"
 
-export { useDateTimePicker }
-export type {
-  AmbiguousOccurrence,
-  DateTimeDstState,
-  DateTimeDstStatus,
-  DateTimeFormValueFormat,
-  DateTimePickerActionsHandle as DateTimePickerActions,
-  DateTimePickerLabels,
-  DateTimePickerPresetResolveContext,
-  DateTimeSelectionDraft,
-  UseDateTimePickerResult,
+export {
+  TemporalPickerTrigger as DateTimePickerTrigger,
+  TemporalPickerContent as DateTimePickerContent,
+  TemporalPickerPanel as DateTimePickerPanel,
+  TemporalPickerHeader as DateTimePickerHeader,
+  TemporalPickerTitle as DateTimePickerTitle,
+  TemporalPickerDescription as DateTimePickerDescription,
+  TemporalPickerApply as DateTimePickerApply,
+  TemporalPickerCancel as DateTimePickerCancel,
+  TemporalPickerClear as DateTimePickerClear,
+  TemporalPickerReset as DateTimePickerReset,
+  TemporalPickerFooter as DateTimePickerFooter,
+  TemporalPickerClose as DateTimePickerClose,
+} from "@/components/ui/shadcn-extended/temporal-picker"
+
+export const DateTimePickerValue = TemporalPickerValue<ZonedDateTime>
+
+export interface DateTimePickerProps
+  extends
+    Omit<TemporalPickerProps<ZonedDateTime>, "startName" | "endName">,
+    DateTimeBounds,
+    Omit<TimeRules, "minValue" | "maxValue"> {
+  minTime?: Time
+  maxTime?: Time
+  isDateUnavailable?: DateRules["isDateUnavailable"]
 }
 
-/** Props for `<DateTimePicker>`. */
-export interface DateTimePickerProps extends Omit<
-  DateTimePickerRootBaseProps,
-  | "isControlled"
-  | "surface"
-  | "edge"
-  | "renderOverlay"
-  | "scrollBodyAdapter"
-  | "componentName"
-  | "enableLiveRegion"
-  | "defaultCommitMode"
-  | "onApplyCountChange"
-  | "onDaySelect"
-  | "commitMode"
-> {
-  /** **Selection Commit** policy (`"immediate"` default or `"staged"`). */
-  readonly commitMode?: SelectionCommitMode | undefined
+interface Rules {
+  instants: DateTimeBounds
+  dates: DateRules
+  times: TimeRules
+}
+const RulesContext = createContext<Rules | null>(null)
+
+interface Draft {
+  date: CalendarDate | null
+  time: Time | null
+  offset?: number
 }
 
-/**
- * Non-responsive combined date and **Wall Time** picker supporting a calendar,
- * all four **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, `TimeInput`),
- * timezone-aware **DST Disambiguation**, and **Partial Selection** guards.
- */
-export function DateTimePicker(props: DateTimePickerProps) {
-  const isControlled = Object.hasOwn(props, "value")
-  const { dismissPolicy = "discard", closeOnSelect = true, ...rest } = props
+function toDraft(value: ZonedDateTime | null, timeZone: string): Draft {
+  if (!value) return { date: null, time: null }
+  const local = toTimeZone(value, timeZone)
+  return {
+    date: toCalendarDate(local),
+    time: toTime(local),
+    offset: local.offset,
+  }
+}
 
+function resolveDraft(
+  { date, time, offset }: Draft,
+  { dates, times, instants }: Rules,
+) {
+  if (!date && !time) return { value: null }
+  if (!date || !time)
+    return { value: null, error: "Choose both a date and a time." }
+  if (!isDateAllowed(date, dates))
+    return { value: null, error: "Choose an available date." }
+  if (!isTimeAllowed(time, times))
+    return { value: null, error: "Choose an available time." }
+  const result = resolveDateTime(date, time, instants)
+  if (result.kind === "gap") {
+    return {
+      value: null,
+      error: `This time does not exist in ${instants.timeZone}. Choose another time.`,
+    }
+  }
+  if (result.kind === "ambiguous") {
+    const occurrences = result.values
+    const value = occurrences.find((candidate) => candidate.offset === offset)
+    return value
+      ? { value, occurrences }
+      : {
+          value: null,
+          occurrences,
+          error:
+            "This time occurs twice. Choose the first or second occurrence.",
+        }
+  }
+  if (
+    result.kind === "unavailable" ||
+    (offset !== undefined && offset !== result.value.offset)
+  ) {
+    return {
+      value: null,
+      error: "Choose a date and time within the allowed interval.",
+    }
+  }
+  return { value: result.value }
+}
+
+export function DateTimePicker({
+  timeZone,
+  minValue,
+  maxValue,
+  minTime,
+  maxTime,
+  isDateUnavailable,
+  isTimeUnavailable,
+  granularity,
+  hourCycle,
+  minuteStep,
+  ...props
+}: DateTimePickerProps) {
+  const { locale } = useLocale()
+  const rules: Rules = {
+    instants: { timeZone, minValue, maxValue },
+    dates: {
+      minValue: minValue && toCalendarDate(toTimeZone(minValue, timeZone)),
+      maxValue: maxValue && toCalendarDate(toTimeZone(maxValue, timeZone)),
+      isDateUnavailable,
+    },
+    times: {
+      minValue: minTime,
+      maxValue: maxTime,
+      minuteStep,
+      granularity,
+      hourCycle,
+      isTimeUnavailable,
+    },
+  }
+  const formatter = new DateFormatter(props.locale ?? locale, {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: granularity === "hour" ? undefined : "2-digit",
+    second: granularity === "second" ? "2-digit" : undefined,
+    hourCycle: hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+    timeZoneName: "shortOffset",
+  })
   return (
-    <DateTimePickerRootBase
-      {...rest}
-      isControlled={isControlled}
-      surface="popover"
-      defaultCommitMode={IMMEDIATE_COMMIT_DEFAULTS}
-      dismissPolicy={dismissPolicy}
-      closeOnSelect={closeOnSelect}
-      componentName="DateTimePicker"
+    <RulesContext value={rules}>
+      <TemporalPicker<ZonedDateTime, Draft>
+        {...props}
+        slot="date-time-picker"
+        toDraft={(value) => toDraft(value, timeZone)}
+        resolve={(draft) => resolveDraft(draft, rules)}
+        format={(value) => formatter.format(value.toDate())}
+        serialize={(value) => value?.toAbsoluteString() ?? ""}
+      />
+    </RulesContext>
+  )
+}
+
+function useDateTime() {
+  const rules = use(RulesContext)
+  const picker = useTemporalPicker<ZonedDateTime, Draft>()
+  if (!rules) throw new Error("DateTimePicker parts require a DateTimePicker.")
+  return { rules, ...picker }
+}
+
+function useDateControl() {
+  const { rules, draft, setDraft, disabled, readOnly, required, resetKey } =
+    useDateTime()
+  return {
+    ...rules.dates,
+    value: draft.date,
+    onChange: (date: CalendarDate | null) => {
+      if (date && draft.date && date.compare(draft.date) === 0) return
+      setDraft({ date, time: draft.time })
+    },
+    isDisabled: disabled,
+    isReadOnly: readOnly,
+    required,
+    resetKey,
+    todayInZone: today(rules.instants.timeZone),
+  }
+}
+
+export function DateTimePickerCalendar(props: CalendarViewProps) {
+  const {
+    resetKey,
+    todayInZone,
+    required: _required,
+    ...control
+  } = useDateControl()
+  return (
+    <CalendarAdapter
+      key={resetKey}
+      {...control}
+      defaultFocusedValue={control.value ?? todayInZone}
+      {...props}
     />
   )
 }
 
-/** Props for `<DateTimePickerTrigger>`. */
-export type DateTimePickerTriggerProps = DateTimePickerTriggerBaseProps
-/** Trigger button opening `<DateTimePickerContent>`. */
-export const DateTimePickerTrigger = DateTimePickerTriggerBase
+export function DateTimePickerDateField(props: DateViewProps) {
+  const { resetKey, todayInZone, required, ...control } = useDateControl()
+  return (
+    <DateField
+      key={resetKey}
+      {...control}
+      {...props}
+      placeholderValue={todayInZone}
+      isRequired={required}
+      validationBehavior="aria"
+    />
+  )
+}
 
-/** Props for `<DateTimePickerValue>`. */
-export type DateTimePickerValueProps = DateTimePickerValueBaseProps
-/** Formatted readout of the committed date-time inside `<DateTimePickerTrigger>`. */
-export const DateTimePickerValue = DateTimePickerValueBase
+function useTimeControl(finish: boolean) {
+  const {
+    rules,
+    draft,
+    setDraft,
+    error,
+    disabled,
+    readOnly,
+    required,
+    resetKey,
+  } = useDateTime()
+  const { date } = draft
+  return {
+    ...rules.times,
+    isTimeUnavailable(time: Time) {
+      if (rules.times.isTimeUnavailable?.(time)) return true
+      if (!date) return false
+      if (!isDateAllowed(date, rules.dates)) return true
+      const result = resolveDateTime(date, time, rules.instants)
+      return result.kind === "gap" || result.kind === "unavailable"
+    },
+    value: draft.time,
+    onChange(time: Time | null) {
+      if (time && draft.time && time.compare(draft.time) === 0) return
+      setDraft({ date, time }, finish)
+    },
+    isDisabled: disabled,
+    isReadOnly: readOnly,
+    isInvalid: Boolean(date && draft.time && error),
+    isRequired: required,
+    resetKey,
+  }
+}
 
-/** Props for `<DateTimePickerContent>`. */
-export type DateTimePickerContentProps = DateTimePickerContentBaseProps
-/** Popover overlay container for `<DateTimePicker>`. */
-export const DateTimePickerContent = DateTimePickerContentBase
+export type DateTimePickerTimeFieldProps = Pick<
+  TimeOptionsProps,
+  | "aria-label"
+  | "aria-labelledby"
+  | "aria-describedby"
+  | "className"
+  | "focusKey"
+>
+export interface DateTimePickerTimeOptionsProps extends DateTimePickerTimeFieldProps {
+  items?: readonly Time[]
+}
 
-/** Props for `<DateTimePickerPanel>`. */
-export type DateTimePickerPanelProps = DateTimePickerPanelBaseProps
-/** Always-visible inline panel container for `<DateTimePicker>` without an overlay. */
-export const DateTimePickerPanel = DateTimePickerPanelBase
+export function DateTimePickerTimeField(props: DateTimePickerTimeFieldProps) {
+  const { resetKey, ...control } = useTimeControl(false)
+  return <TimeFieldControl key={resetKey} {...control} {...props} />
+}
 
-/** Props for `<DateTimePickerHeader>`. */
-export type DateTimePickerHeaderProps = DateTimePickerHeaderBaseProps
-/** Header region for `<DateTimePickerTitle>` and `<DateTimePickerDescription>`. */
-export const DateTimePickerHeader = DateTimePickerHeaderBase
+export function DateTimePickerTimeSlots(props: DateTimePickerTimeOptionsProps) {
+  const { resetKey, ...control } = useTimeControl(true)
+  return <TimeOptions key={resetKey} {...control} {...props} layout="grid" />
+}
 
-/** Props for `<DateTimePickerTitle>`. */
-export type DateTimePickerTitleProps = DateTimePickerTitleBaseProps
-/** Accessible title for `<DateTimePickerContent>`. */
-export const DateTimePickerTitle = DateTimePickerTitleBase
+export function DateTimePickerTimeList(props: DateTimePickerTimeOptionsProps) {
+  const { resetKey, ...control } = useTimeControl(true)
+  return <TimeOptions key={resetKey} {...control} {...props} layout="stack" />
+}
 
-/** Props for `<DateTimePickerDescription>`. */
-export type DateTimePickerDescriptionProps = DateTimePickerDescriptionBaseProps
-/** Accessible description for `<DateTimePickerContent>`. */
-export const DateTimePickerDescription = DateTimePickerDescriptionBase
-
-/** Props for `<DateTimePickerClose>`. */
-export type DateTimePickerCloseProps = DateTimePickerCloseBaseProps
-/** Overlay close button for `<DateTimePickerContent>`. */
-export const DateTimePickerClose = DateTimePickerCloseBase
-
-/** Props for `<DateTimePickerCalendar>`. */
-export type DateTimePickerCalendarProps = DateTimePickerCalendarBaseProps
-/** Calendar grid selecting the date part of the combined date-time draft. */
-export const DateTimePickerCalendar = DateTimePickerCalendarBase
-
-/** Props for `<DateTimePickerTimeColumns>`. */
-export type DateTimePickerTimeColumnsProps = DateTimePickerTimeColumnsBaseProps
-/** Multi-column `Columns` **Time View** selecting the **Wall Time** part. */
-export const DateTimePickerTimeColumns = DateTimePickerTimeColumnsBase
-
-/** Props for `<DateTimePickerTimeColumn>`. */
-export type DateTimePickerTimeColumnProps = DateTimePickerTimeColumnBaseProps
-/** Individual scrollable column inside `<DateTimePickerTimeColumns>`. */
-export const DateTimePickerTimeColumn = DateTimePickerTimeColumnBase
-
-/** Props for `<DateTimePickerTimeSlots>`. */
-export type DateTimePickerTimeSlotsProps = DateTimePickerTimeSlotsBaseProps
-/** Grid `Slots` **Time View** rendering pickable **Time Slot** buttons. */
-export const DateTimePickerTimeSlots = DateTimePickerTimeSlotsBase
-
-/** Props for `<DateTimePickerTimeSlot>`. */
-export type DateTimePickerTimeSlotProps = DateTimePickerTimeSlotBaseProps
-/** Individual pickable **Time Slot** button inside `<DateTimePickerTimeSlots>`. */
-export const DateTimePickerTimeSlot = DateTimePickerTimeSlotBase
-
-/** Props for `<DateTimePickerTimeList>`. */
-export type DateTimePickerTimeListProps = DateTimePickerTimeListBaseProps
-/** Single-column `List` **Time View** rendering scrollable time options. */
-export const DateTimePickerTimeList = DateTimePickerTimeListBase
-
-/** Props for `<DateTimePickerTimeInput>`. */
-export type DateTimePickerTimeInputProps = DateTimePickerTimeInputBaseProps
-/** Contextual `Input` **Time View** inside `<DateTimePickerContent>` or `<DateTimePickerPanel>`. */
-export const DateTimePickerTimeInput = DateTimePickerTimeInputBase
-
-/** Props for `<DateTimePickerPresets>`. */
-export type DateTimePickerPresetsProps = DateTimePickerPresetsBaseProps
-/** Container grouping `<DateTimePickerPreset>` shortcuts. */
-export const DateTimePickerPresets = DateTimePickerPresetsBase
-
-/** Props for `<DateTimePickerPreset>`. */
-export type DateTimePickerPresetProps = DateTimePickerPresetBaseProps
-/** Quick-select date-time preset button. */
-export const DateTimePickerPreset = DateTimePickerPresetBase
-
-/** Props for `<DateTimePickerFooter>`. */
-export type DateTimePickerFooterProps = DateTimePickerFooterBaseProps
-/** Footer container for `<DateTimePickerNow>`, commit, **Clear**, **Reset**, and cancel actions. */
-export const DateTimePickerFooter = DateTimePickerFooterBase
-
-/** Props for `<DateTimePickerNow>`. */
-export type DateTimePickerNowProps = DateTimePickerNowBaseProps
-/** Action button selecting the nearest valid date-time to `getNow()`. */
-export const DateTimePickerNow = DateTimePickerNowBase
-
-/** Props for `<DateTimePickerApply>`. */
-export type DateTimePickerApplyProps = DateTimePickerActionBaseProps
-/** Confirms a complete **Staged Draft** and closes the overlay. */
-export const DateTimePickerApply = DateTimePickerApplyBase
-
-/** Props for `<DateTimePickerClear>`. */
-export type DateTimePickerClearProps = DateTimePickerActionBaseProps
-/** Empties the current selection (**Clear**) when permitted without closing the overlay. */
-export const DateTimePickerClear = DateTimePickerClearBase
-
-/** Props for `<DateTimePickerReset>`. */
-export type DateTimePickerResetProps = DateTimePickerActionBaseProps
-/** Restores `resetValue` (or empty baseline) (**Reset**) without closing the overlay. */
-export const DateTimePickerReset = DateTimePickerResetBase
-
-/** Props for `<DateTimePickerCancel>`. */
-export type DateTimePickerCancelProps = DateTimePickerActionBaseProps
-/** Discards the active **Staged Draft** and closes the overlay. */
-export const DateTimePickerCancel = DateTimePickerCancelBase
+export function DateTimePickerOccurrence() {
+  const { rules, draft, setDraft, disabled, readOnly } = useDateTime()
+  const { locale } = useLocale()
+  const { occurrences } = resolveDraft(draft, rules)
+  if (!occurrences) return null
+  const formatter = new DateFormatter(locale, {
+    timeZone: rules.instants.timeZone,
+    timeZoneName: "longOffset",
+  })
+  return (
+    <div
+      role="group"
+      aria-label="Time occurrence"
+      className="flex flex-wrap gap-2"
+    >
+      {occurrences.map((value, index) => {
+        const offset = formatter
+          .formatToParts(value.toDate())
+          .find((part) => part.type === "timeZoneName")?.value
+        const pressed = draft.offset === value.offset
+        return (
+          <Button
+            key={value.offset}
+            type="button"
+            size="sm"
+            disabled={disabled || readOnly}
+            variant={pressed ? "default" : "outline"}
+            aria-pressed={pressed}
+            data-adaptive-focus={`occurrence-${value.offset}`}
+            onClick={() => setDraft({ ...draft, offset: value.offset }, true)}
+          >
+            {index === 0 ? "First" : "Second"} ({offset})
+          </Button>
+        )
+      })}
+    </div>
+  )
+}

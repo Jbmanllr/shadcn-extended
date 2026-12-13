@@ -276,11 +276,7 @@ const RETIRED_WRAPPER_IDENTIFIER_RE =
 const REPO_BACKTICK_PATH_PREFIX_RE =
   /^(?:\.\/)?(?:scripts|registry|apps\/docs|docs|tests|packages|src|public|\.githooks|\.github)\/[^\s`]+$/
 
-const GENERATED_BUILD_OUTPUT_PATHS = new Set([
-  "apps/docs/build",
-  "packages/time/dist",
-  "public/r",
-])
+const GENERATED_BUILD_OUTPUT_PATHS = new Set(["apps/docs/build", "public/r"])
 
 const STEM_EXTENSIONS = [".ts", ".tsx", ".mjs", ".js"]
 
@@ -380,7 +376,6 @@ function getAgentDocFiles(): string[] {
     path.join(REPO_ROOT, "CODING_STANDARDS.md"),
     path.join(REPO_ROOT, "GLOSSARY.md"),
     path.join(REPO_ROOT, "README.md"),
-    path.join(REPO_ROOT, "packages", "time", "README.md"),
     path.join(REPO_ROOT, "docs", "testing.md"),
     ...agentDirFiles,
   ]
@@ -391,7 +386,6 @@ function getPublicMdxDocFiles(): string[] {
     path.join(REPO_ROOT, "docs", "index.mdx"),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "components")),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "guides")),
-    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "packages")),
   ]
 }
 

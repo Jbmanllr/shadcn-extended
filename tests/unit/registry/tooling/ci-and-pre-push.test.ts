@@ -424,7 +424,10 @@ describe.concurrent(
             expectedDocsAffected: true,
           },
           { relPath: "scripts/build-registry.mjs", expectedDocsAffected: true },
-          { relPath: "packages/time/src/grid.ts", expectedDocsAffected: true },
+          {
+            relPath: "registry/shadcn/ui/pickers/time/time-field.tsx",
+            expectedDocsAffected: true,
+          },
           {
             relPath: "src/components/ui/dialog.tsx",
             expectedDocsAffected: true,
@@ -766,13 +769,15 @@ describe.concurrent(
         const webkitTriggerItems = [
           "navbar",
           "picker-shell",
-          "picker-tabs",
+          "temporal-segments",
           "calendar-adapter",
-          "picker-roving-navigation",
-          "calendar-date-helpers",
+          "time-field",
+          "date-field",
+          "date-picker",
+          "date-range-picker",
           "time-picker-base",
           "time-picker",
-          "time-range-picker-base",
+          "temporal-picker",
           "time-range-picker",
           "date-time-picker-base",
           "date-time-picker",
@@ -863,7 +868,7 @@ describe.concurrent(
           {
             id: "site-mdx-package-pr",
             eventName: "pull_request",
-            changedRelPaths: ["docs/packages/time/dst.mdx"],
+            changedRelPaths: ["docs/guides/date-and-time.mdx"],
           },
           {
             id: "mixed-site-mdx-and-readme-pr",
@@ -913,9 +918,9 @@ describe.concurrent(
             changedRelPaths: [".prettierignore"],
           },
           {
-            id: "time-package-pr",
+            id: "time-field-pr",
             eventName: "pull_request",
-            changedRelPaths: ["packages/time/src/grid.ts"],
+            changedRelPaths: ["registry/shadcn/ui/pickers/time/time-field.tsx"],
           },
           {
             id: "index-css-pr",
@@ -1093,7 +1098,7 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // 6. Stock UI, stock hooks & @shadcn-extended/time edits trigger full registry + docs gates
+        // 6. Stock UI, stock hooks & TimeField edits trigger full registry + docs gates
         for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {
           expect(resultsByCase.get(caseId), caseId).toMatchObject({
             docs_only: "false",
@@ -1103,7 +1108,7 @@ describe.concurrent(
             webkit_parity: "false",
           })
         }
-        expect(resultsByCase.get("time-package-pr")).toMatchObject({
+        expect(resultsByCase.get("time-field-pr")).toMatchObject({
           docs_only: "false",
           docs_affected: "true",
           registry_or_scripts: "true",

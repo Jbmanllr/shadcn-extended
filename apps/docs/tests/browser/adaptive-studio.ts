@@ -1178,7 +1178,11 @@ async function exerciseRange(
   await resize(390)
   await opener.click()
   const slot = (value: string) =>
-    scope.locator(`button[data-slot-value="${value}"]`)
+    scope
+      .getByRole("listbox", {
+        name: value === "12:30" ? "End options" : "Start options",
+      })
+      .getByRole("option", { name: value, exact: true })
   const footer = scope.locator('[data-slot="drawer-footer"]')
   await footer.getByRole("button", { name: "Apply" }).waitFor()
   // The footer is mounted before the Drawer finishes sliding into view.
@@ -1214,21 +1218,24 @@ async function exerciseRange(
       node.requestSubmit()
       return data ? Object.fromEntries(data) : null
     })
-  expect(await submit()).toEqual({ start: "09:00", end: "10:30" })
+  expect(await submit()).toEqual({ start: "09:00:00", end: "10:30:00" })
   await apply.click()
   await apply.waitFor({ state: "hidden" })
-  expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+  expect(await submit()).toEqual({ start: "11:00:00", end: "12:30:00" })
   await resize(390)
   await opener.click()
   await slot("13:00").click()
   await scope.getByRole("button", { name: "Cancel" }).click()
-  expect(await submit()).toEqual({ start: "11:00", end: "12:30" })
+  expect(await submit()).toEqual({ start: "11:00:00", end: "12:30:00" })
 
   await apply.waitFor({ state: "hidden" })
   await resize(800)
   await opener.press("Enter")
   await scope.locator('[data-slot="popover-content"]').waitFor()
   await slot("11:00").press("Enter")
+  await expect
+    .poll(() => slot("11:00").evaluate((el) => el.matches(":focus")))
+    .toBe(true)
   await resize(390)
   await scope.locator('[data-slot="drawer-popup"]').waitFor()
   await expect
@@ -1313,7 +1320,11 @@ export function checkStudioLocalRange(
       const trigger = scope.getByRole("button").first()
       const dialog = scope.getByRole("dialog")
       const slot = (value: string) =>
-        dialog.locator(`button[data-slot-value="${value}"]`)
+        dialog
+          .getByRole("listbox", {
+            name: value === "12:30" ? "End options" : "Start options",
+          })
+          .getByRole("option", { name: value, exact: true })
       const apply = dialog.getByRole("button", { name: "Apply" })
       await trigger.click()
       await slot("11:00").click()
@@ -1323,22 +1334,22 @@ export function checkStudioLocalRange(
       await dialog.waitFor({ state: "hidden" })
       await trigger.click()
       await expect
-        .poll(() => slot("11:00").getAttribute("aria-pressed"))
+        .poll(() => slot("11:00").getAttribute("aria-selected"))
         .toBe("true")
-      expect(await slot("12:30").getAttribute("aria-pressed")).toBe("true")
+      expect(await slot("12:30").getAttribute("aria-selected")).toBe("true")
       await slot("13:00").click()
       await dialog.getByRole("button", { name: "Cancel" }).click()
       await dialog.waitFor({ state: "hidden" })
       await trigger.click()
-      expect(await slot("11:00").getAttribute("aria-pressed")).toBe("true")
+      expect(await slot("11:00").getAttribute("aria-selected")).toBe("true")
       if (mode === "inline") return
       await slot("13:00").click()
       await resize(width === 390 ? 800 : 390)
       await dialog.waitFor({ state: "hidden" })
       await resize(width)
       await trigger.click()
-      expect(await slot("12:30").getAttribute("aria-pressed")).toBe("true")
-      expect(await slot("13:00").getAttribute("aria-pressed")).toBe("false")
+      expect(await slot("12:30").getAttribute("aria-selected")).toBe("true")
+      expect(await slot("13:00").getAttribute("aria-selected")).toBe("false")
     },
     async (page) => {
       if (mode === "hidden")
@@ -1588,112 +1599,6 @@ export function checkStudioMenu(browser: Browser, baseUrl: string) {
   )
 }
 
-export function checkStudioCalendar(
-  browser: Browser,
-  baseUrl: string,
-  preset: string,
-) {
-  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
-    const meeting = preset === "date-time-picker"
-    const name = meeting ? "Schedule event" : "Pick a date"
-    await resize(390)
-    const trigger = scope.getByRole("button").first()
-    await trigger.waitFor()
-    if (meeting) await scope.getByText(/10:30/).first().waitFor()
-    await trigger.press("Enter")
-    const dialog = scope.getByRole("dialog")
-    await dialog.waitFor()
-    if (meeting) {
-      await dialog.locator('button[data-slot-value="11:00"]').click()
-    } else {
-      await dialog.getByRole("button", { name: "Go to the Next Month" }).click()
-      const current = dialog.locator('td[data-day="2026-07-14"] button')
-      await current.press("ArrowRight")
-      await expect
-        .poll(() =>
-          dialog.locator('td[data-day="2026-07-15"] button:focus').count(),
-        )
-        .toBe(1)
-      await dialog.locator("button:focus").press("Enter")
-    }
-    await resize(1120)
-    await scope.locator('[data-slot="popover-content"]').waitFor()
-    expect(await scope.getByRole("dialog", { name }).count()).toBe(1)
-    if (meeting) {
-      expect(
-        await dialog
-          .locator('[data-column="hour"] [aria-selected="true"]')
-          .innerText(),
-      ).toBe("11")
-      if (!("setViewportSize" in scope)) {
-        const summary = dialog.getByTestId("adaptive-builder-staged-banner")
-        expect(await summary.innerText()).toContain("11:00")
-        expect(await summary.innerText()).toContain("10:30")
-      }
-    } else {
-      await expect
-        .poll(() =>
-          dialog
-            .locator('td[data-day="2026-07-15"][data-selected] button:focus')
-            .count(),
-        )
-        .toBe(1)
-    }
-    await resize(390)
-    await scope.locator('[data-slot="drawer-popup"]').waitFor()
-    await dialog.getByRole("button", { name: "Apply" }).click()
-    await dialog.waitFor({ state: "hidden" })
-    if (meeting) {
-      await expect
-        .poll(() => scope.locator("body").innerText())
-        .toContain("11:00")
-      await resize(1120)
-      await expect.poll(() => trigger.innerText()).toContain("11:00")
-    }
-  })
-}
-
-export function checkStudioSlots(
-  browser: Browser,
-  baseUrl: string,
-  preset: string,
-) {
-  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
-    await resize(390)
-    await scope.getByRole("button").first().click()
-    const dialog = scope.getByRole("dialog")
-    await dialog.waitFor()
-    const slots = dialog.locator("button[data-slot-value]")
-    await expect
-      .poll(() =>
-        slots.first().evaluate((el) => el.getBoundingClientRect().height),
-      )
-      .toBeGreaterThanOrEqual(44)
-    if (preset === "date-time-picker") {
-      const month = dialog.locator('[data-slot="calendar"]')
-      expect(
-        await slots.first().evaluate((el) => el.getBoundingClientRect().top),
-      ).toBeGreaterThanOrEqual(
-        await month.evaluate((el) => el.getBoundingClientRect().bottom - 1),
-      )
-    }
-    const times = await slots.evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute("data-slot-value")),
-    )
-    expect([times.length, times[0], times[1], times.at(-1)]).toEqual(
-      preset === "time-picker"
-        ? [12, "09:00", "09:30", "14:30"]
-        : [8, "09:00", "09:30", "12:30"],
-    )
-    await dialog.locator('button[data-slot-value="11:00"]').click()
-    await dialog.getByRole("button", { name: "Apply" }).click()
-    await dialog.waitFor({ state: "hidden" })
-    if (preset === "date-time-picker") {
-      await scope.getByText(/11:00/).first().waitFor()
-    }
-  })
-}
-
 export function checkStudioSearch(
   browser: Browser,
   baseUrl: string,
@@ -1706,6 +1611,16 @@ export function checkStudioSearch(
     const trigger = scope.getByRole("button").first()
     await trigger.press("Enter")
     const input = scope.locator('input[role="combobox"]')
+    if (preset === "command-palette") {
+      await input.fill("no-such-command")
+      const empty = scope.getByText("No matching command.", { exact: true })
+      await empty.waitFor({ state: "visible", timeout: 5000 })
+      expect(
+        await empty.evaluate(
+          (node) => node.closest('[role="listbox"]') === null,
+        ),
+      ).toBe(true)
+    }
     await input.fill(query)
     await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3))
     const option = scope.getByRole("option", { name: result })

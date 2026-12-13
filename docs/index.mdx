@@ -1,31 +1,31 @@
 ---
 title: Documentation
-description: Guides, @shadcn-extended/time reference, and adaptive Base UI component docs for shadcn-extended.
+description: Guides, date and time controls, and adaptive Base UI component docs for shadcn-extended.
 ---
 
-Welcome to **shadcn-extended** — an open-source modular adaptive component ecosystem and `shadcn/ui` registry targeting `@base-ui/react` exclusively. Components wrap unmodified host `shadcn/ui` (`base-*`) primitives across stateless core branch primitives, stock-compatible composition hooks & additive bricks, and standalone domain pickers & navigation bars—without `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk`.
+Welcome to **shadcn-extended** — an open-source modular adaptive component ecosystem and `shadcn/ui` registry targeting `@base-ui/react`. The date and time controls use React Aria for input, selection and navigation. Components wrap unmodified host `shadcn/ui` (`base-*`) primitives across stateless core branch primitives, stock-compatible composition hooks & additive bricks, and standalone domain pickers & navigation bars—without `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk`.
 
 ## Start Here
 
-| Track                       | What you will learn                                                                                                                                       | Entry Point                                                              |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Getting Started**         | Composable decision model (**Pure CSS** vs `<Adaptive>`/`<ByInput>` vs stock composition & standalone bricks), core mental model, and quickstart workflow | [Getting Started](/docs/guides/getting-started)                          |
-| **Choosing a surface**      | Decide which layout changes need CSS, a new component tree or a shared **Overlay Session**                                                                | [Choosing a surface](/docs/guides/choosing-a-surface)                    |
-| **Installation**            | Hosted URL zero-config install, optional `@shadcn-extended` namespace, Next.js App Router RSC recipes, and `@shadcn-extended/time`                        | [Installation](/docs/guides/installation)                                |
-| **Resolution Cascade**      | Mobile-first **Breakpoint** inheritance, `<ResponsiveProvider>`, and **Input Capability** arbitration                                                     | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
-| **Selection Commit**        | Immediate vs **Staged Draft** commit lifecycles (`useStagedValue`), `dismissPolicy`, **Clear** vs **Reset**, and form serialization                       | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
-| **Base UI Styling**         | How components inherit your Base UI style, functional overlay CSS, and safe-area tokens                                                                   | [Base UI Styling](/docs/guides/styling)                                  |
-| **Standalone Hooks**        | 13 registry items covering responsive layouts, overlays, selection, facets, scrolling and virtual keyboards                                               | [Standalone Hooks](/docs/guides/hooks)                                   |
-| **CLI, MCP & Agents**       | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                                           | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
-| **`@shadcn-extended/time`** | 5-page reference for `grid`, `range`, `format`, and `dst` zero-dependency temporal engines                                                                | [@shadcn-extended/time](/docs/packages/time)                             |
+| Track                  | What you will learn                                                                                                                                       | Entry Point                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Getting Started**    | Composable decision model (**Pure CSS** vs `<Adaptive>`/`<ByInput>` vs stock composition & standalone bricks), core mental model, and quickstart workflow | [Getting Started](/docs/guides/getting-started)                          |
+| **Choosing a surface** | Decide which layout changes need CSS, a new component tree or a shared **Overlay Session**                                                                | [Choosing a surface](/docs/guides/choosing-a-surface)                    |
+| **Installation**       | Hosted URL zero-config install, optional `@shadcn-extended` namespace, Next.js App Router RSC recipes, and date and time controls                         | [Installation](/docs/guides/installation)                                |
+| **Resolution Cascade** | Mobile-first **Breakpoint** inheritance, `<ResponsiveProvider>`, and **Input Capability** arbitration                                                     | [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade) |
+| **Selection Commit**   | Immediate vs **Staged Draft** commit lifecycles (`useStagedValue`), `dismissPolicy`, **Clear** vs **Reset**, and form serialization                       | [Selection Commit & Staged Draft](/docs/guides/selection-commit)         |
+| **Base UI Styling**    | How components inherit your Base UI style, functional overlay CSS, and safe-area tokens                                                                   | [Base UI Styling](/docs/guides/styling)                                  |
+| **Standalone Hooks**   | 13 registry items covering responsive layouts, overlays, selection, facets, scrolling and virtual keyboards                                               | [Standalone Hooks](/docs/guides/hooks)                                   |
+| **CLI, MCP & Agents**  | `shadcn` CLI workflows, `shadcn mcp` configuration, `/llms.txt`, `/llms-full.txt`, and per-page `.md` endpoints                                           | [CLI, MCP & Coding Agents](/docs/guides/cli-and-mcp)                     |
+| **Date and time**      | Segmented fields, calendar and clock selection, ranges, and zoned appointments                                                                            | [Date and time](/docs/guides/date-and-time)                              |
 
 ## Architecture Overview
 
-- **[19 shadcn-extended components](/components)** across six categories including **Controls** (1), **Overlays** (3), **Menus** (1), **Navigation** (7), **Layout** (2) and **Pickers** (5).
+- **[23 shadcn-extended components](/components)** across six categories including **Controls** (1), **Overlays** (3), **Menus** (1), **Navigation** (7), **Layout** (2) and **Pickers** (9).
 - **[Recipes](/recipes)** with runnable examples of components working together.
 - **13 standalone `registry:hook` items** export hooks including `useAdaptiveOverlay`, `useAdaptiveSelection`, `useBreadcrumbCollapse`, `useDrilldown`, `useStagedValue`, and `useOverlayOutsideDismiss` for composing unmodified stock primitives directly.
-- **[`@shadcn-extended/time`](/docs/packages/time)** is a zero-dependency TypeScript workspace package with four subpath exports (`./grid`, `./range`, `./format`, `./dst`). [Configure the package](/docs/guides/installation#standalone-shadcn-extendedtime-package) before installing temporal pickers during the preview.
-- **Interactive Playgrounds** under [/playgrounds](/playgrounds) covering **Adaptive Composer Studio**, 4-edge `Navbar`, Time & Date-Time Pickers, Faceted Filter, and **Resolution Cascade** inspection.
+
+- **Interactive Playgrounds** under [/playgrounds](/playgrounds) covering **Adaptive Composer Studio**, 4-edge `Navbar`, Date and Time Pickers, Faceted Filter, and **Resolution Cascade** inspection.
 
 <RelatedComponents
   names={["adaptive", "menu-list", "nav-list", "command-panel"]}

@@ -287,7 +287,7 @@ export function App() {
   timePickerStandalone: `
 import {
   TimePicker,
-  TimePickerColumns,
+  TimePickerField,
   TimePickerContent,
   TimePickerTrigger,
   TimePickerValue,
@@ -295,12 +295,12 @@ import {
 
 export function App() {
   return (
-    <TimePicker defaultValue="09:30">
+    <TimePicker>
       <TimePickerTrigger>
         <TimePickerValue placeholder="Pick time" />
       </TimePickerTrigger>
       <TimePickerContent>
-        <TimePickerColumns />
+        <TimePickerField />
       </TimePickerContent>
     </TimePicker>
   )
@@ -311,20 +311,20 @@ import {
   DateTimePicker,
   DateTimePickerCalendar,
   DateTimePickerContent,
-  DateTimePickerTimeColumns,
+  DateTimePickerTimeField,
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 
 export function App() {
   return (
-    <DateTimePicker>
+    <DateTimePicker timeZone="Europe/Paris">
       <DateTimePickerTrigger>
         <DateTimePickerValue placeholder="Pick date and time" />
       </DateTimePickerTrigger>
       <DateTimePickerContent>
         <DateTimePickerCalendar />
-        <DateTimePickerTimeColumns />
+        <DateTimePickerTimeField />
       </DateTimePickerContent>
     </DateTimePicker>
   )
@@ -654,12 +654,12 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
         }
       }
 
-      // TimePicker stays literal 0 B calendar, picker-tabs, tabs, date-fns, react-day-picker
+      // TimePicker stays literal 0 B calendar, tabs, date-fns, react-day-picker
       for (const forbidden of [
         "src/components/ui/calendar.tsx",
         "src/components/ui/tabs.tsx",
-        "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
-        "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
+        "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
+        "registry/shadcn/ui/pickers/datetime/date-field.tsx",
       ] as const) {
         expect(
           getRenderedLength(timePickerStandalone, forbidden),
@@ -676,7 +676,7 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
       expect(
         getRenderedLength(
           dateTimePickerStandalone,
-          "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
+          "registry/shadcn/ui/pickers/datetime/calendar-adapter.tsx",
         ),
         "date-time-picker-standalone: positive control must retain calendar-adapter.tsx",
       ).toBeGreaterThan(0)

@@ -1,0 +1,25 @@
+{
+  "name": "date-picker-demo",
+  "type": "registry:component",
+  "title": "Date Picker Demo",
+  "description": "Edit a delivery day with a segmented field or the calendar popover.",
+  "dependencies": ["@internationalized/date", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "field",
+    "Jbmanllr/shadcn-extended/date-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/pickers/datetime/date-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/date-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit a delivery day with a segmented field or the calendar popover.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

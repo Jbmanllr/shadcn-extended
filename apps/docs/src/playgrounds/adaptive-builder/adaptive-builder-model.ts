@@ -58,7 +58,10 @@ export function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
     pair.staged &&
     (id === "time-range-picker" ||
       (pair.usesNativePopup &&
-        (id === "time-picker" || id === "date-time-picker")))
+        (id === "time-picker" ||
+          id === "date-time-picker" ||
+          id === "date-picker" ||
+          id === "date-range-picker")))
   )
 }
 
@@ -908,6 +911,38 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
       STAGED_DRAWER,
       "calendar",
       { md: { ...DEFAULT_POPOVER, staged: false } },
+    ),
+    definePreset(
+      "date-field",
+      "Popover",
+      "Edit the day, month and year with the arrow keys.",
+      STAGED_DRAWER,
+      "date-field",
+      { md: { ...DEFAULT_POPOVER, staged: false } },
+    ),
+    definePreset(
+      "time-field",
+      "Popover",
+      "Edit hours and minutes independently.",
+      STAGED_DRAWER,
+      "time-field",
+      { md: { ...DEFAULT_POPOVER, staged: false } },
+    ),
+    definePreset(
+      "date-picker",
+      "Popover",
+      "Use the calendar or edit a date by segment.",
+      STAGED_DRAWER,
+      "date-picker",
+      { md: NATIVE_IMMEDIATE_POPOVER },
+    ),
+    definePreset(
+      "date-range-picker",
+      "Popover",
+      "Choose check-in and check-out on a shared calendar.",
+      STAGED_DRAWER,
+      "date-range-picker",
+      { md: NATIVE_IMMEDIATE_POPOVER },
     ),
     definePreset(
       "date-time-picker",

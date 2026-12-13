@@ -22,15 +22,18 @@ import {
   checkStudioSearch,
   checkStudioFacets,
   checkStudioWithdrawal,
-  checkStudioCalendar,
-  checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
   checkStudioMenuRoundTrip,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { checkStudioEntry, studioDrawerJourney } from "./studio-recipes"
-import { checkStudioControls } from "./studio-controls"
+import {
+  checkStudioControls,
+  checkStudioCalendar,
+  checkStudioSegments,
+  checkStudioSlots,
+} from "./studio-controls"
 import { checkStudioSurfaces } from "./studio-surfaces"
 import { overlayRecipes } from "./recipe-overlays"
 import { actionRecipes } from "./recipe-actions"
@@ -128,6 +131,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio requires both time bounds at %i px (%s)",
     async (width, mode) => {
       await checkStudioLocalRange(browser, baseUrl, width, mode)
+    },
+  )
+
+  it.each(["date-field", "time-field", "date-picker", "date-range-picker"])(
+    "Adaptive Studio preserves segmented edits for %s",
+    async (preset) => {
+      await checkStudioSegments(browser, baseUrl, preset)
     },
   )
 
@@ -424,13 +434,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Action Bar")
 
-      // Search prose indexed from @shadcn-extended/time/dst.
-      await searchInput.fill("TimeClip")
+      // Search indexed prose from the date and time guide.
+      await searchInput.fill("disambiguation")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
           timeout: 15_000,
         })
-        .toContain("@shadcn-extended/time/dst")
+        .toContain("Date and time")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Documentation")
@@ -528,14 +538,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       // Confirm clicking a static-index documentation search result navigates to its docs URL
       await page.keyboard.press(shortcutKey)
       await searchDialog.waitFor({ state: "visible" })
-      await searchInput.fill("TimeClip")
+      await searchInput.fill("disambiguation")
       const dstSearchResult = searchDialog
         .locator('[data-slot="command-panel-item"]')
-        .filter({ hasText: /@shadcn-extended\/time\/dst|TimeClip/i })
+        .filter({ hasText: /Date and time/i })
         .first()
       await dstSearchResult.waitFor({ state: "visible", timeout: 15_000 })
       await dstSearchResult.click()
-      await page.waitForURL("**/docs/packages/time/dst*")
+      await page.waitForURL("**/docs/guides/date-and-time*")
 
       session.assertZeroErrors("Catalog (/components)")
     } finally {
@@ -876,15 +886,12 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         }
 
         if (routePath === "/playgrounds/time-pickers") {
-          // Both examples start on the same ambiguous New York wall time.
-          const adaptiveTime = await page
-            .getByTestId("adaptive-datetime-picker-trigger")
-            .innerText()
-          expect(
+          // Both examples start on the first occurrence of 02:30 in Paris.
+          expect(await page.getByTestId("datetime-instant").innerText()).toBe(
             await page
-              .locator('[data-slot="date-time-picker-value"]')
+              .getByTestId("adaptive-datetime-picker-committed")
               .innerText(),
-          ).toBe(adaptiveTime)
+          )
           await page.getByTestId("adaptive-time-picker-trigger").click()
           const drawerPopup = page.locator(
             '[data-testid="adaptive-time-picker-drawer"]',
@@ -1242,7 +1249,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     }
   })
 
-  it("names the date-time form popovers and restores 09:00 after clearing the offset schedule", async () => {
+  it("requires a choice between the two occurrences in the Paris appointment demo", async () => {
     const session = await createMonitoredPage(browser)
     try {
       const { page } = session
@@ -1251,40 +1258,14 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         waitUntil: "networkidle",
         timeout: 25000,
       })
-      for (const [action, title] of [
-        ["Submit", "Publish window"],
-        ["Submit Offset", "Offset schedule"],
-      ] as const) {
-        const form = page.locator("form").filter({
-          has: page.getByRole("button", { name: action, exact: true }),
-        })
-        await form.locator('button[aria-haspopup="dialog"]').press("Enter")
-        const dialog = page.getByRole("dialog")
-        await dialog.waitFor()
-        expect
-          .soft(await page.getByRole("dialog", { name: title }).count())
-          .toBe(1)
-        if (action === "Submit Offset") {
-          const clear = dialog.getByRole("button", { name: "Clear" })
-          expect(await clear.isEnabled()).toBe(true)
-          await clear.click()
-          const readOffset = () =>
-            form.evaluate((f) => {
-              const owner = f as HTMLFormElement
-              return [
-                owner.checkValidity(),
-                new FormData(owner).get("publishOffsetAt"),
-              ]
-            })
-          await expect.poll(readOffset).toEqual([true, ""])
-          await dialog.locator('td[data-day="2026-06-19"] button').click()
-          await expect
-            .poll(readOffset)
-            .toEqual([true, "2026-06-19T09:00:00-04:00"])
-        }
-        await page.keyboard.press("Escape")
-        await dialog.waitFor({ state: "hidden" })
-      }
+      await page.getByRole("option", { name: /^0?2:30$/ }).click()
+      const apply = page.getByRole("button", { name: "Apply" })
+      expect(await apply.isDisabled()).toBe(true)
+      await page.getByRole("button", { name: /Second \(/ }).click()
+      await apply.click()
+      await expect
+        .poll(() => page.locator("output").innerText())
+        .toBe("2026-10-25T01:30:00.000Z")
       session.assertZeroErrors()
     } finally {
       await session.close()

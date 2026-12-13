@@ -557,6 +557,12 @@ export function ExactTwoRegionsFilter() {
 }
 ```
 
+### Using an existing Adobe collection
+
+If your screen already loads options with [useAsyncList](https://react-aria.adobe.com/useAsyncList), keep a single request owner. Pass the collection’s `items` to the filter, forward search changes to `setFilterText`, and call `loadMore` for pagination. Map server records to facet values and labels. Keep selected labels available across pages.
+
+For an isolated filter, the hook below also handles debounce, lazy loading, previous results and a per-instance query cache. Installing a date picker does not change how filters load data.
+
 ### Zero-Dependency Remote Async Search & Pagination (`useAsyncFacetItems`)
 
 Install `use-async-facet-items` for zero-dependency debounce, `AbortController` + monotonic request ID race protection, per-instance SSR-safe LRU caching, SWR (`keepPreviousData`), lazy open loading (`enabled: open`), and cursor/page pagination returning a ready-to-spread `filterProps`.
@@ -803,11 +809,15 @@ export function TanStackQueryFacetFilter({
 }
 ```
 
-### Large Lists (1,000–50,000+ Options) — `useVirtualFacetList` vs `@tanstack/react-virtual`
+### Large Lists with TanStack Virtual
 
-Lists up to ~300–500 items stay fast out of the box via `[content-visibility:auto]` (`virtualized={false}`). For 1,000 to 50,000+ flat or grouped items, enable `virtualized={true}` and connect `useFacetedFilterFilteredItems()` + `useFacetedFilterVirtualSync(...)` to either the zero-dependency `useVirtualFacetList` hook or `@tanstack/react-virtual`. For taller touch targets inside a Drawer or Sheet, pass `itemHeight={44}` to the example body. It forwards that estimate to `useVirtualFacetList` as `estimateItemHeight`.
+For a long list, set `virtualized` on the filter and render the visible rows inside a single `FacetedFilterViewport`. Both examples use [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer). Installing `faceted-filter` alone keeps virtualization optional.
 
-#### Option A: Zero-Dependency `useVirtualFacetList` (Flat & Grouped)
+#### Shared option height with `useVirtualFacetList`
+
+Install the adapter to add `@tanstack/react-virtual` and map group headers and options to the filter’s keyboard navigation. Leave `estimateItemHeight` unset to measure one mounted option, or pass a known height such as 44 px for touch targets. The adapter uses this height for every option and for Page Up and Page Down. Group headings use their own height.
+
+<InstallTabs name="use-virtual-facet-list" />
 
 ```tsx
 "use client"
@@ -839,21 +849,20 @@ const LARGE_ITEMS = createFacetItems(
   })),
 )
 
-function ZeroDepVirtualBody({ itemHeight = 32 }: { itemHeight?: number }) {
+function VirtualBody() {
   const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,
-    estimateItemHeight: itemHeight,
     estimateGroupHeight: 28,
     overscan: 6,
   })
 
-  useFacetedFilterVirtualSync({ ...virtual, estimateItemHeight: itemHeight })
+  useFacetedFilterVirtualSync(virtual)
 
   return (
-    <FacetedFilterViewport className="h-64">
+    <FacetedFilterViewport className="h-64 max-h-64">
       <FacetedFilterList className="block">
         <div
           role="presentation"
@@ -897,13 +906,13 @@ function ZeroDepVirtualBody({ itemHeight = 32 }: { itemHeight?: number }) {
   )
 }
 
-export function LargeZeroDepFacetFilter() {
+export function LargeFacetFilter() {
   return (
     <FacetedFilter title="10k Options" items={LARGE_ITEMS} virtualized>
       <FacetedFilterTrigger />
       <FacetedFilterContent className="w-72">
         <FacetedFilterInput placeholder="Filter 10,000 options..." />
-        <ZeroDepVirtualBody />
+        <VirtualBody />
         <FacetedFilterEmpty>No matching options.</FacetedFilterEmpty>
       </FacetedFilterContent>
     </FacetedFilter>
@@ -911,14 +920,16 @@ export function LargeZeroDepFacetFilter() {
 }
 ```
 
-#### Option B: Drop-In `@tanstack/react-virtual` (`useVirtualizer`)
+#### Variable row heights with `useVirtualizer`
 
-If your application already uses `@tanstack/react-virtual` (for dynamic variable-height measurement via `measureElement`), pass `flattenFacetVirtualRows(filteredItems)` into `useVirtualizer` and connect `useFacetedFilterVirtualSync` with the exact same contract:
+When labels wrap onto multiple lines, install `@tanstack/react-virtual` directly and replace `<VirtualBody />` in the example above with `<TanStackVirtualBody />`. Keep the surrounding filter and its `virtualized` prop.
+
+The virtualizer measures each row using `data-index`, including headings. The filter uses `row.leafIndex` to count only options. Keep those indices separate for keyboard navigation, screen reader positions and infinite scrolling. The height estimate gives Page Up and Page Down an approximate step.
 
 ```tsx
 "use client"
 
-import { useMemo, type CSSProperties } from "react"
+import { useCallback, useMemo, type CSSProperties } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 
 import {
@@ -933,7 +944,7 @@ import {
 } from "@/components/ui/shadcn-extended/faceted-filter"
 
 export function TanStackVirtualBody({
-  itemHeight = 32,
+  itemHeight = 44,
 }: {
   itemHeight?: number
 }) {
@@ -944,7 +955,14 @@ export function TanStackVirtualBody({
     [filteredItems],
   )
 
+  const getItemKey = useCallback(
+    (index: number) => model.rows[index]!.key,
+    [model],
+  )
   const virtualizer = useVirtualizer({
+    getItemKey,
+    initialRect: { width: 0, height: 256 },
+    useFlushSync: false,
     count: model.rows.length,
     getScrollElement: meta.getScrollElement,
     estimateSize: (rowIndex) =>
@@ -965,6 +983,7 @@ export function TanStackVirtualBody({
   useFacetedFilterVirtualSync({
     model,
     lastRenderedLeafIndex,
+    estimateItemHeight: itemHeight,
     scrollToIndex: (leafIndex, align) => {
       const rowIndex = model.leafToRow[leafIndex]
       if (rowIndex !== undefined) {
@@ -975,7 +994,7 @@ export function TanStackVirtualBody({
   })
 
   return (
-    <FacetedFilterViewport className="h-64">
+    <FacetedFilterViewport className="h-64 max-h-64">
       <FacetedFilterList className="block">
         <div
           role="presentation"
@@ -991,11 +1010,12 @@ export function TanStackVirtualBody({
             return (
               <div
                 key={row.key}
+                data-index={vItem.index}
+                ref={virtualizer.measureElement}
                 role="presentation"
-                className="absolute inset-x-0 top-0 h-(--virtual-row-size) translate-y-(--virtual-row-start) px-1"
+                className="absolute inset-x-0 top-0 translate-y-(--virtual-row-start) px-1"
                 style={
                   {
-                    "--virtual-row-size": `${vItem.size}px`,
                     "--virtual-row-start": `${vItem.start}px`,
                   } as CSSProperties
                 }
@@ -1008,7 +1028,9 @@ export function TanStackVirtualBody({
                     index={row.leafIndex}
                     count={row.item.count}
                   >
-                    {row.item.label}
+                    <span className="block whitespace-normal wrap-anywhere">
+                      {row.item.label}
+                    </span>
                   </FacetedFilterItem>
                 )}
               </div>

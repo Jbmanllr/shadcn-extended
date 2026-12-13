@@ -1,0 +1,21 @@
+{
+  "name": "temporal-segments",
+  "type": "registry:ui",
+  "title": "Temporal Segments",
+  "description": "Internal date and time segments within a stock InputGroup.",
+  "dependencies": ["@base-ui/react", "react-aria-components"],
+  "registryDependencies": ["input-group"],
+  "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/shared/temporal-segments.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/temporal-segments.tsx"
+    }
+  ],
+  "categories": ["picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal date and time segments within a stock InputGroup.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -134,6 +134,10 @@ export type BuilderContentId =
   | "select"
   | "calendar"
   | "calendar-range"
+  | "date-field"
+  | "time-field"
+  | "date-picker"
+  | "date-range-picker"
   | "time-picker"
   | "time-range-picker"
   | "date-time-picker"
@@ -685,17 +689,40 @@ const CONTENT_REGISTRY = buildContentCatalog({
     shortLabel: "Date Range",
     description: "Stock Calendar date-range picker with optional staging.",
   },
+  "date-field": {
+    ...PICKER_BASE,
+    label: "DateField",
+    description: "Edit a calendar date by segment.",
+  },
+  "time-field": {
+    ...PICKER_BASE,
+    label: "TimeField",
+    description: "Edit a time by segment.",
+  },
+  "date-picker": {
+    ...PICKER_BASE,
+    label: "DatePicker",
+    description: "Choose a date on the calendar or enter its segments.",
+    supportsNativePopup: true,
+  },
+  "date-range-picker": {
+    ...PICKER_BASE,
+    label: "DateRangePicker",
+    shortLabel: "DateRange",
+    description: "Choose a start and end date on one calendar.",
+    supportsNativePopup: true,
+  },
   "time-picker": {
     ...PICKER_BASE,
     label: "TimePicker",
-    description: "TimePicker: native Popover columns or TimePickerPanel.",
+    description: "Edit a time or choose an available slot.",
     supportsNativePopup: true,
   },
   "time-range-picker": {
     ...PICKER_BASE,
     label: "TimeRangePicker",
     shortLabel: "TimeRange",
-    description: "TimeRangePicker with paired bounds & duration badge.",
+    description: "Edit the start and end of a time range.",
     supportsNativePopup: true,
   },
   "date-time-picker": {

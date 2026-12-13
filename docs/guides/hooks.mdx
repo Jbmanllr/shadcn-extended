@@ -16,7 +16,7 @@ description: Reference for all 13 standalone hook items covering responsive surf
 | `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`       |
 | `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
 | `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
-| `use-virtual-facet-list`      | Tier 2 | Virtualized list with separate heights for options and group headers                                  |
+| `use-virtual-facet-list`      | Tier 2 | TanStack Virtual adapter for flat and grouped facets                                                  |
 | `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars         |
 | `use-nav-indicator`           | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties         |
 | `use-virtual-keyboard`        | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards            |
@@ -800,7 +800,9 @@ export function useTagFacetItems(open: boolean) {
 
 ## `use-virtual-facet-list`
 
-Exports `useVirtualFacetList` for virtualization of flat or grouped `FacetGroup` collections with `scrollToIndex`, `scrollToOffset`, keyboard overscan support, and deterministic SSR fallback viewport sizing. The hook uses a shared option height and a separate group header height. Set `estimateItemHeight` and `estimateGroupHeight` to match your rows.
+Installing `useVirtualFacetList` adds [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer) to your project. The plain filter and `useAsyncFacetItems` can be installed independently. Use `scrollToIndex` with an option index, excluding group headings. Use `initialViewportHeight` to match the server-rendered window to the intended viewport.
+
+Options share a height. Set `estimateItemHeight` for known sizes or omit it to measure a mounted option. Group headings use `estimateGroupHeight`. Pass the returned `estimateItemHeight` to `useFacetedFilterVirtualSync` so Page Up and Page Down use the same height as the list. For rows with different heights, see the [Faceted Filter examples](/docs/components/faceted-filter).
 
 <InstallTabs name="use-virtual-facet-list" />
 
