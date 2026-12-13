@@ -527,13 +527,13 @@ export function useOverflowList<T extends HTMLElement>({
   const triggerRef = options.overlay?.triggerRef
   const preserveFocus = useCallback(
     (node: HTMLButtonElement | null) => {
-      if (!node) return
+      if (!node || !triggerRef) return
       const doc = node.ownerDocument
       return () => {
         if (doc.activeElement !== node) return
         queueMicrotask(() => {
           if (!node.isConnected && doc.activeElement === doc.body)
-            triggerRef?.current?.focus({ preventScroll: true })
+            triggerRef.current?.focus({ preventScroll: true })
         })
       }
     },
