@@ -2,7 +2,11 @@
 
 import { useCallback, useMemo, useRef, useState } from "react"
 
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  createCancelableChangeDetails,
+  type ChangeEventControls,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 
 export type AdaptiveSelectionValue = string | number
 export type AdaptiveSelectionEmptyPolicy = "keep-last" | "allow-null"
@@ -13,13 +17,9 @@ export type AdaptiveSelectionResolvedValue<
   TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
 > = TEmpty extends "allow-null" ? T | null : T
 
-export interface AdaptiveSelectionChangeEventDetails {
+export interface AdaptiveSelectionChangeEventDetails extends ChangeEventControls {
   readonly reason: string
   readonly event: Event
-  cancel(): void
-  allowPropagation(): void
-  readonly isCanceled: boolean
-  readonly isPropagationAllowed: boolean
 }
 
 type SelectionChangeCallback<
@@ -135,27 +135,11 @@ export interface UseAdaptiveSelectionResult<
   ) => AdaptiveAccordionProps<T>
 }
 
-function createSyntheticSelectionDetails(
-  reason = "none",
-): AdaptiveSelectionChangeEventDetails {
-  let canceled = false
-  let propagationAllowed = false
-  return {
-    reason,
+function createSyntheticSelectionDetails(): AdaptiveSelectionChangeEventDetails {
+  return createCancelableChangeDetails({
+    reason: "none",
     event: new Event("change"),
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
+  })
 }
 
 function dedupeValues<T extends AdaptiveSelectionValue>(
@@ -417,7 +401,7 @@ export function useAdaptiveSelection<
 
   const setValue = useCallback(
     (next: AdaptiveSelectionResolvedValue<T, TEmpty>) => {
-      const details = createSyntheticSelectionDetails("none")
+      const details = createSyntheticSelectionDetails()
       commitSingleSelection(next as T | null, details)
     },
     [commitSingleSelection],
@@ -434,7 +418,7 @@ export function useAdaptiveSelection<
         value: resolvedSingle as AdaptiveSelectionResolvedValue<T, TEmpty>,
         onValueChange(nextRawValue, eventDetails) {
           const details: AdaptiveSelectionChangeEventDetails =
-            eventDetails ?? createSyntheticSelectionDetails("none")
+            eventDetails ?? createSyntheticSelectionDetails()
           const nextValue = (nextRawValue ?? null) as T | null
           callerOnValueChange?.(nextValue, details)
           if (details.isCanceled) {
@@ -465,7 +449,7 @@ export function useAdaptiveSelection<
         multiple: resolvedMultiple,
         onValueChange(nextValuesRaw, eventDetails) {
           const details: AdaptiveSelectionChangeEventDetails =
-            eventDetails ?? createSyntheticSelectionDetails("none")
+            eventDetails ?? createSyntheticSelectionDetails()
           const latest = latestRef.current
           const nextValues = dedupeValues(nextValuesRaw)
           callerOnValueChange?.(nextValues, details)

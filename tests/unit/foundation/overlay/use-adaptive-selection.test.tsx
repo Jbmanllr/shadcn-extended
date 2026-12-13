@@ -416,6 +416,37 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.accordionValue).toEqual(["b"])
   })
 
+  it("keeps cancellation and propagation local to each programmatic selection", () => {
+    const changes: AdaptiveSelectionChangeEventDetails[] = []
+    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
+      defaultValue: "a",
+      onValueChange: (_next, details) => {
+        changes.push(details)
+        if (changes.length === 1) {
+          details.allowPropagation()
+          details.cancel()
+        }
+      },
+    })
+
+    act(() => hook.current.setValue("b"))
+    expect(hook.current.value).toBe("a")
+    act(() => hook.current.setValue("b"))
+    expect(hook.current.value).toBe("b")
+    expect(changes).toHaveLength(2)
+    expect(changes[0]).toMatchObject({
+      reason: "none",
+      event: { type: "change" },
+      isCanceled: true,
+      isPropagationAllowed: true,
+    })
+    expect(changes[1]).toMatchObject({
+      isCanceled: false,
+      isPropagationAllowed: false,
+    })
+    expect(Object.hasOwn(changes[0], "trigger")).toBe(false)
+  })
+
   it("always forwards defined synthesized details to caller onValueChange overrides when eventDetails is omitted", () => {
     const rootOnValueChange = vi.fn()
     const hook = renderHook(useAdaptiveSelection<"a" | "b">, {

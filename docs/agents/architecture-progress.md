@@ -59,6 +59,12 @@ Before and after the migration, 153 focused unit tests passed. The four targeted
 
 The same 53 validator cases passed before and after the migration. Independent review reproduced a regression for an explicitly empty root. Added a failing working-directory fixture, restored the two checkout validators' previous behavior and left the built graph offline. The revised 46 cases passed including the one-read-per-source and one-parse-per-manifest guards. TypeScript passed. A separate comparison against 67878abd confirmed parity for both checkout validators and capability isolation.
 
+#### 7. Event details · closed
+
+[ADR-0029](../adr/0029-picker-lifecycle.md#cancelable-notifications) covers the common client contract and the independent overlay installation. Six consumers now attach live cancellation and propagation flags through their existing React utility dependency. Deleted one-use factories. The adaptive and menu adapters still own repeated payload construction.
+
+Before and after the change, 76 focused unit tests passed, including a new isolation test through programmatic selection. Five matching Chromium journeys passed for Menu List, Picker Shell, Action Bar and Command Panel. Registry sync, invariants, structural checks, lint and TypeScript passed. Review found that the generic return type let callers claim a literal flag that the helper overwrote. An independent type probe confirmed the mismatch and the corrected return type. No package or installation edges changed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

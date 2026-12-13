@@ -55,6 +55,7 @@ import {
 } from "@/hooks/use-drilldown"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import {
+  createCancelableChangeDetails,
   mergeRefs,
   useSessionProps,
   useRetainedSession,
@@ -262,27 +263,13 @@ function createMenuChangeDetails(
   event: MouseEvent<HTMLElement>,
   reason: "item-press" | "trigger-press" | "close-press" = "item-press",
 ) {
-  let canceled = false
-  let propagationAllowed = false
-  return {
+  return createCancelableChangeDetails({
     reason,
     event: event.nativeEvent,
     trigger: event.currentTarget,
     // Like Base UI checkbox and radio items, rows do not own a popup.
     preventUnmountOnClose() {},
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-  }
+  })
 }
 
 function menuRowProps<T extends Record<string, unknown>>(
