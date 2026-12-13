@@ -44,6 +44,7 @@ export function ArchiveProject({ project = "Atlas" }: { project?: string }) {
       </Button>
       <Button
         className="min-h-11"
+        data-adaptive-focus="archive"
         variant="destructive"
         onClick={() => {
           setArchived(true)

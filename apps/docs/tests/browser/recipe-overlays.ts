@@ -8,6 +8,106 @@ import {
 
 export function overlayRecipes(getBrowser: () => Browser) {
   describe("Overlay recipes", () => {
+    it("keeps the note selection and reading position on a short screen", async () => {
+      const session = await createMonitoredPage(getBrowser(), {
+        viewport: { width: 390, height: 300 },
+      })
+      try {
+        const { page } = session
+        await page.goto(getE2eBaseUrl() + "/preview/edit-note", {
+          waitUntil: "networkidle",
+        })
+        await page.getByRole("button", { name: "Edit note" }).press("Enter")
+        const note = page.getByLabel("Note", { exact: true })
+        const text = "long note text ".repeat(60)
+        await note.fill(text)
+        await note.evaluate((el: HTMLTextAreaElement) => {
+          el.setSelectionRange(300, 305, "backward")
+          el.form!.scrollTop = 150
+        })
+        for (const width of [390, 1150, 390]) {
+          await page.setViewportSize({ width, height: 300 })
+          const slot = width === 390 ? "drawer-popup" : "popover-content"
+          await page.locator("[data-slot=" + slot + "]").waitFor()
+          await expect
+            .poll(() =>
+              note.evaluate((el: HTMLTextAreaElement) => [
+                el.matches(":focus"),
+                el.value,
+                el.selectionStart,
+                el.selectionEnd,
+                el.selectionDirection,
+                el.form!.scrollTop,
+              ]),
+            )
+            .toEqual([true, text, 300, 305, "backward", 150])
+        }
+        session.assertZeroErrors()
+      } finally {
+        await session.close()
+      }
+    })
+    it.each([
+      [
+        "edit-profile",
+        "Edit profile",
+        "Display name",
+        "Save changes",
+        "dialog",
+      ],
+      ["edit-note", "Edit note", "Note", "Apply", "popover"],
+      ["archive-project", "Archive project", null, "Archive", "alert-dialog"],
+    ] as const)(
+      "keeps Enter on the intended %s action through Surface Swaps",
+      async (slug, opener, field, confirm, surface) => {
+        const session = await createMonitoredPage(getBrowser(), {
+          viewport: { width: 390, height: 760 },
+        })
+        try {
+          const { page } = session
+          await page.goto(getE2eBaseUrl() + "/preview/" + slug, {
+            waitUntil: "networkidle",
+          })
+          const trigger = page.getByRole("button", { name: opener })
+          page.setDefaultTimeout(5000)
+          const output = page.locator("output")
+          const initial = await output.textContent()
+          for (const action of ["Cancel", confirm]) {
+            await trigger.press("Enter")
+            if (field)
+              await page.getByLabel(field, { exact: true }).fill("Changed")
+            const button = page.getByRole("button", {
+              name: action,
+              exact: true,
+            })
+            await button.focus()
+            for (const width of [1150, 390, 1150]) {
+              await page.setViewportSize({ width, height: 760 })
+              const slot = width === 390 ? "drawer-popup" : surface + "-content"
+              await page.locator("[data-slot=" + slot + "]").waitFor()
+              await expect
+                .poll(() => button.evaluate((el) => el.matches(":focus")))
+                .toBe(true)
+              expect(await output.textContent()).toBe(initial)
+            }
+            await page.keyboard.press("Enter")
+            await button.waitFor({ state: "hidden" })
+            if (action === "Cancel") {
+              expect(await output.textContent()).toBe(initial)
+              await page.setViewportSize({ width: 390, height: 760 })
+              await page.locator('[data-surface="drawer"]').waitFor()
+            } else {
+              expect(await output.textContent()).toContain(
+                field ? "Changed" : "Atlas is archived",
+              )
+            }
+          }
+          session.assertZeroErrors()
+        } finally {
+          await session.close()
+        }
+      },
+    )
     it("finds the mobile date picker under Popover and stages the selected day", async () => {
       const session = await createMonitoredPage(getBrowser(), {
         viewport: { width: 390, height: 700 },

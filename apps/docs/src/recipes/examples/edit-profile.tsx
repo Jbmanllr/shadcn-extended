@@ -77,13 +77,14 @@ export function EditProfile({
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
+          data-adaptive-focus="cancel"
           className="min-h-11"
           variant="outline"
           onClick={() => overlay.close()}
         >
           Cancel
         </Button>
-        <Button type="submit" className="min-h-11">
+        <Button type="submit" data-adaptive-focus="save" className="min-h-11">
           Save changes
         </Button>
       </div>
