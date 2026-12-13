@@ -13,7 +13,7 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import { PREVIEW_CHAPTERS, PreviewChapterCards } from "./reading-chapters"
 
 export function NavbarMiniPreview() {
@@ -67,7 +67,7 @@ export function NavbarMiniPreview() {
               <NavbarContent>
                 <NavbarBrand>
                   <LayersIcon aria-hidden="true" className="size-4" />
-                  <NavbarLabel>Systheme</NavbarLabel>
+                  <NavbarLabel>shadcn-extended</NavbarLabel>
                 </NavbarBrand>
                 <NavbarNav aria-label="Studio navbar sections">
                   <NavbarList>

@@ -9,7 +9,7 @@ import {
   ScrollProgressRing,
   ScrollProgressSegments,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 
 import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/capability-isolation.mjs"

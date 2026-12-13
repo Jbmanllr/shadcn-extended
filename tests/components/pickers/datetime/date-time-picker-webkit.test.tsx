@@ -13,12 +13,12 @@ import {
   DateTimePickerTimeInput,
   DateTimePickerValue,
   useDateTimePicker,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
   resolveWallDateTime,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import {
   emulateFineDesktop,
   nextFrames,

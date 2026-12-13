@@ -78,27 +78,27 @@
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
       "type": "registry:ui",
-      "target": "@ui/systheme/navbar-backdrop.ts"
+      "target": "@ui/shadcn-extended/navbar-backdrop.ts"
     },
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/navbar-core.tsx"
+      "target": "@ui/shadcn-extended/navbar-core.tsx"
     },
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/navbar-content.tsx"
+      "target": "@ui/shadcn-extended/navbar-content.tsx"
     },
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/navbar-parts.tsx"
+      "target": "@ui/shadcn-extended/navbar-parts.tsx"
     },
     {
       "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/navbar.tsx"
+      "target": "@ui/shadcn-extended/navbar.tsx"
     }
   ],
   "categories": ["responsive", "navigation", "navbar"],

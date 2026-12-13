@@ -1,4 +1,4 @@
-# Systheme
+# shadcn-extended
 
 An open-source adaptive component ecosystem that adapts overlay, navigation, menu, and interactive components across **Breakpoints** and **Input Capabilities**.
 

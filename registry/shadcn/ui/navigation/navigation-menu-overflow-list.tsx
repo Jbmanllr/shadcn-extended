@@ -29,7 +29,7 @@ import {
   NavSection,
   type NavSectionProps,
   type NavLinkProps,
-} from "@/components/ui/systheme/nav-entries"
+} from "@/components/ui/shadcn-extended/nav-entries"
 import {
   type NavigationMenu,
   NavigationMenuItem,
@@ -45,7 +45,7 @@ import {
   type OverflowHandoff,
   type OverflowEntry,
   type OverflowListProps,
-} from "@/components/ui/systheme/overflow-list"
+} from "@/components/ui/shadcn-extended/overflow-list"
 import { useMergedRefs } from "@/lib/react-utils"
 
 function* suffix(count: number) {

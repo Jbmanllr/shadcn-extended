@@ -161,14 +161,14 @@ describe(
       expect(
         validateLayerImport(
           "registry/core/hooks/use-responsive-surface.ts",
-          "@/components/ui/systheme/responsive-overlay",
+          "@/components/ui/shadcn-extended/responsive-overlay",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
           "registry/core/hooks/use-virtual-facet-list.ts",
-          "@/components/ui/systheme/faceted-filter",
+          "@/components/ui/shadcn-extended/faceted-filter",
         ),
       ).toContain("Layer violation")
 
@@ -182,7 +182,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/core/hooks/use-async-facet-items.ts",
-          "@/components/ui/systheme/faceted-filter",
+          "@/components/ui/shadcn-extended/faceted-filter",
         ),
       ).toContain("Layer violation")
 
@@ -196,7 +196,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/systheme/adaptive-dialog",
+          "@/components/ui/shadcn-extended/adaptive-dialog",
           { foundationUiNames, stockUiNames },
         ),
       ).toContain("Layer violation")
@@ -212,7 +212,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
-          "@/components/ui/systheme/responsive-overlay",
+          "@/components/ui/shadcn-extended/responsive-overlay",
           { foundationUiNames, stockUiNames },
         ),
       ).toBeNull()
@@ -255,7 +255,7 @@ describe(
         )
         expect(
           coverageErrors.some((e) =>
-            e.includes('target "@ui/systheme/demo-ui.tsx"'),
+            e.includes('target "@ui/shadcn-extended/demo-ui.tsx"'),
           ),
         ).toBe(true)
         expect(
@@ -609,19 +609,19 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",
-          "@/components/ui/systheme/faceted-filter-core",
+          "@/components/ui/shadcn-extended/faceted-filter-core",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/systheme/navbar-core",
+          "@/components/ui/shadcn-extended/navbar-core",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/systheme/navbar-parts",
+          "@/components/ui/shadcn-extended/navbar-parts",
         ),
       ).toContain("internal split module")
       expect(
@@ -633,7 +633,7 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/systheme/navbar",
+          "@/components/ui/shadcn-extended/navbar",
         ),
       ).toBeNull()
 
@@ -1148,7 +1148,7 @@ describe(
               {
                 path: "registry/core/lib/bad-lib.ts",
                 content:
-                  'import { A } from "@/components/ui/systheme/some-ui"\nimport { B } from "@/components/ui/button"\nexport { A, B }',
+                  'import { A } from "@/components/ui/shadcn-extended/some-ui"\nimport { B } from "@/components/ui/button"\nexport { A, B }',
               },
             ],
           },
@@ -1160,7 +1160,7 @@ describe(
               {
                 path: "registry/core/hooks/bad-hook.ts",
                 content:
-                  'import { A } from "@/components/ui/systheme/some-ui"\nexport { A }',
+                  'import { A } from "@/components/ui/shadcn-extended/some-ui"\nexport { A }',
               },
             ],
           },
@@ -1190,7 +1190,7 @@ describe(
               {
                 path: "registry/shadcn/ui/overlays/other-ui.tsx",
                 content:
-                  'import { Private } from "@/components/ui/systheme/some-ui-content"\nimport { CB } from "@/components/ui/systheme/cycle-b"\nexport { Private, CB }',
+                  'import { Private } from "@/components/ui/shadcn-extended/some-ui-content"\nimport { CB } from "@/components/ui/shadcn-extended/cycle-b"\nexport { Private, CB }',
               },
             ],
           },
@@ -1202,7 +1202,7 @@ describe(
               {
                 path: "registry/shadcn/ui/overlays/cycle-b.tsx",
                 content:
-                  'import { Private } from "@/components/ui/systheme/other-ui"\nexport const CB = Private',
+                  'import { Private } from "@/components/ui/shadcn-extended/other-ui"\nexport const CB = Private',
               },
             ],
           },
@@ -1260,7 +1260,7 @@ describe(
               {
                 path: "registry/shadcn/ui/pickers/facets/filter-ui.tsx",
                 content:
-                  'import { FC } from "@/components/ui/systheme/faceted-filter-core"\nexport { FC }',
+                  'import { FC } from "@/components/ui/shadcn-extended/faceted-filter-core"\nexport { FC }',
               },
             ],
           },
@@ -1272,7 +1272,7 @@ describe(
               {
                 path: "registry/shadcn/examples/pickers/filter-demo.tsx",
                 content:
-                  'import { FC } from "@/components/ui/systheme/faceted-filter-core"\nexport { FC }',
+                  'import { FC } from "@/components/ui/shadcn-extended/faceted-filter-core"\nexport { FC }',
               },
             ],
           },
@@ -1294,13 +1294,13 @@ describe(
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/systheme/navbar-content",
+          "@/components/ui/shadcn-extended/navbar-content",
         ),
       ).toContain("internal split module")
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/systheme/navbar-controls",
+          "@/components/ui/shadcn-extended/navbar-controls",
         ),
       ).toContain("internal split module")
     })

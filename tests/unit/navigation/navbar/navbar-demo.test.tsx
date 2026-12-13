@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 
 import {
   NavbarDemo,

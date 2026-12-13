@@ -911,7 +911,7 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       swipeDirection: "down",
     })
     expect(warnSpy).toHaveBeenCalledTimes(1)
-    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[systheme]")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("modal")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("dialog")
 
@@ -960,7 +960,7 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       expect(res.table.md).toEqual({ surface: "sheet", edge: "left" })
       expect(warnSpy).toHaveBeenCalledTimes(callsBefore + 1)
       const msg = String(warnSpy.mock.calls[callsBefore]?.[0])
-      expect(msg).toContain("[systheme]")
+      expect(msg).toContain("[shadcn-extended]")
       expect(msg).toContain(badEdge)
       expect(msg).toContain("Edge Direction")
       expect(msg).toContain('"bottom"')
@@ -1046,7 +1046,9 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     warnUnknownResponsiveConfig(badSurfaceConfig)
     expect(warnSpy).toHaveBeenCalledTimes(3)
     expect(
-      warnSpy.mock.calls.every((c) => String(c[0]).includes("[systheme]")),
+      warnSpy.mock.calls.every((c) =>
+        String(c[0]).includes("[shadcn-extended]"),
+      ),
     ).toBe(true)
 
     // Subsequent compilations across different components must emit zero duplicate warnings
@@ -1266,7 +1268,7 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
     expect(frozenLegacy).toEqual({ base: "drawer" })
     expect(areResponsiveInputsEqual(frozenLegacy, legacyInput)).toBe(true)
     expect(warnSpy).toHaveBeenCalledTimes(1)
-    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[systheme]")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("xl")
 
     // Repeating stabilization with the same legacy entry is deduplicated

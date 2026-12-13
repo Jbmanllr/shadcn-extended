@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
-} from "@/components/ui/systheme/responsive-provider"
+} from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   useHasAnyHover,
   useHasCoarsePointer,
@@ -335,7 +335,7 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(warnSpy).toHaveBeenCalledTimes(3)
     expect(
       warnSpy.mock.calls.every((call) =>
-        String(call[0]).includes("[systheme]"),
+        String(call[0]).includes("[shadcn-extended]"),
       ),
     ).toBe(true)
   })

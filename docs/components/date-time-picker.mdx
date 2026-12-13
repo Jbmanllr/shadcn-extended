@@ -10,7 +10,7 @@ related:
   - drawer-keyboard-shell
 ---
 
-Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, `Input`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@systheme/time/dst`](/docs/packages/time/dst) and [`@systheme/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
+Standalone static date-and-time picker (`Date | undefined`) pairing unmodified host `shadcn/ui` `Popover`, `Calendar` (`react-day-picker` v10), `Button`, `Input`, and `InputGroup` primitives with inline `DateTimePickerPanel`, all four `Time*` **Time Views** (`TimeColumns`, `TimeSlots`, `TimeList`, and contextual `TimeInput`), pure `Presets`, `Now`, hardened **DST Disambiguation** via [`@shadcn-extended/time/dst`](/docs/packages/time/dst) and [`@shadcn-extended/time`](/docs/packages/time), **Selection Commit**, native HTML `<form>` integration, and `useDateTimePicker()`.
 
 <ComponentPreview name="date-time-picker-demo" />
 
@@ -31,11 +31,11 @@ Standalone static date-and-time picker (`Date | undefined`) pairing unmodified h
 
 ## Installation
 
-During the preview, [configure `@systheme/time`](/docs/guides/installation#standalone-systhemetime-package) before installing the picker or its demo.
+During the preview, [configure `@shadcn-extended/time`](/docs/guides/installation#standalone-shadcn-extendedtime-package) before installing the picker or its demo.
 
 <InstallTabs name="date-time-picker" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.2.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@shadcn-extended/time@^0.2.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
 - **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Tabs`, `useResponsiveSurface`, or `useInputCapability`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `calendar`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
 
@@ -61,7 +61,7 @@ import {
   DateTimePickerNow,
   DateTimePickerPanel,
   DateTimePickerTimeColumns,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 
 export function InlineDateTimePicker() {
   const [value, setValue] = useState<Date | undefined>(
@@ -123,7 +123,7 @@ import {
   DateTimePickerFooter,
   DateTimePickerCalendar,
   DateTimePickerTimeSlots,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function AdaptiveDateTimePickerExample() {
@@ -246,7 +246,7 @@ import {
   DateTimePickerPanel,
   DateTimePickerTimeSlots,
   DateTimePickerTitle,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 
 export function InlinePanelExample() {
   const [value, setValue] = useState<Date | undefined>(
@@ -299,7 +299,7 @@ import {
   DateTimePickerTimeInput,
   DateTimePickerTrigger,
   DateTimePickerValue,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 
 export function FormExample() {
   return (
@@ -339,7 +339,7 @@ export function FormExample() {
 
 ### Value Contract, SSR, Time Views, DST & Form Behavior
 
-- **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with [`resolveWallDateTime` from `@systheme/time/dst`](/docs/packages/time/dst).
+- **Read-only `TZDate` emission & `resolveWallDateTime`**: When a valid IANA `timeZone` is configured, `onValueChange` emits a `TZDate` (`instanceof Date` with `.timeZone`); when `timeZone` is omitted, it emits a native `Date`. Treat emitted `TZDate` values as **read-only** for display, formatting, and timestamp serialization (`.getTime()` / `.toISOString()`). Never mutate them with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)` (which leak host time zone on fall-back ambiguity and invert `-00:MM` offsets); instead compose wall-clock instants with [`resolveWallDateTime` from `@shadcn-extended/time/dst`](/docs/packages/time/dst).
 - For server rendering, set both `locale` and an IANA `timeZone` such as `"America/New_York"` or `"UTC"`. The default formatter keeps the locale’s date and time order and normalizes connecting words such as “at” to a comma for consistent hydration across ICU versions. Omitting `timeZone` uses each host's time zone. If you supply `format` or `formatOptions`, check that your server and target browsers produce the same text.
 - **Day clicks, Wall Time preservation & Partial Selection**: Clicking a different day preserves the full existing **Wall Time** (including out-of-grid controlled seconds); only time edits truncate to **Time Granularity** and set milliseconds to `0`. Clicking the already-selected day is a strict no-op preserving date, **Wall Time**, and any chosen second fall-back occurrence. When `defaultTime` is omitted, clicking a day with no time enters a date-only **Partial Selection** (`state.isPartial === true`, `data-incomplete=""`) and keeps the overlay open without committing until a time is chosen; set `defaultTime` (e.g. `"09:00"`) for single-click date+time entry.
 - **All four `Time*` Time Views**:
@@ -347,7 +347,7 @@ export function FormExample() {
   - `DateTimePickerTimeSlots` / `DateTimePickerTimeSlot`: 2D spatial-roving slot grid (`aria-pressed`), supporting unified `children(slot)` or explicit `<DateTimePickerTimeSlot value />`, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeList`: Single-line WAI-ARIA `listbox`/`option` view with `Intl.Collator` typeahead, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeInput`: Contextual tolerant text input strictly supported inside `DateTimePickerContent` or `DateTimePickerPanel` (never external in v1; mounting outside returns `null` with `warnDevOnce`), always passing `{ close: false }`.
-- **DST Disambiguation** uses `resolveWallDateTime` and `getDstGapsForDay` from [`@systheme/time/dst`](/docs/packages/time/dst). Set a valid `timeZone` to resolve the same Wall Time independently of the host time zone.
+- **DST Disambiguation** uses `resolveWallDateTime` and `getDstGapsForDay` from [`@shadcn-extended/time/dst`](/docs/packages/time/dst). Set a valid `timeZone` to resolve the same Wall Time independently of the host time zone.
   - **Wall-intent anti-drift**: Stores wall intent `(ymd, wallTime, occurrencePreference)` so moving across a spring-forward gap (for example March 7 `02:30` -> March 8 `03:30` EDT -> March 9) restores `02:30` on March 9.
   - **Partial-hour spring-forward (`Australia/Lord_Howe`)**: Keeps hour `02` enabled while disabling nonexistent minutes `00..29` (`aria-disabled="true"`, `data-dst-nonexistent=""`) and snapping to `02:30` via `nearestEnabledTime`. Nonexistent `TimeSlots` and `TimeList` rows carry the same attributes.
   - **Policies**: `dstDisambiguation` supports `"compatible"` (default), `"earlier"`, `"later"`, and `"reject"` (under `"reject"`, nonexistent transitions drop cleanly to date-only **Partial Selection** with `state.dst.status === "rejected-nonexistent"`).

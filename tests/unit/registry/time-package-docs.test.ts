@@ -27,7 +27,7 @@ function extractSubpathSlugs(pkgJson: PackageJsonShape): {
   for (const key of Object.keys(exportsMap)) {
     if (key === "." || key === "./index") {
       errors.push(
-        `Root barrel export "${key}" is forbidden in @systheme/time package.json`,
+        `Root barrel export "${key}" is forbidden in @shadcn-extended/time package.json`,
       )
       continue
     }
@@ -223,7 +223,7 @@ function validateSubpathReferenceCoverage(
   return errors
 }
 
-describe("@systheme/time package docs parity & coverage", () => {
+describe("@shadcn-extended/time package docs parity & coverage", () => {
   const timePkgPath = path.join(ROOT_DIR, "packages", "time", "package.json")
   const docsTimeDir = path.join(ROOT_DIR, "docs", "packages", "time")
   const timeSrcDir = path.join(ROOT_DIR, "packages", "time", "src")
@@ -246,7 +246,9 @@ describe("@systheme/time package docs parity & coverage", () => {
 
     const indexPath = path.join(docsTimeDir, "index.mdx")
     const indexContent = fs.readFileSync(indexPath, "utf8")
-    expect(indexContent).toContain('<InstallTabs package="@systheme/time" />')
+    expect(indexContent).toContain(
+      '<InstallTabs package="@shadcn-extended/time" />',
+    )
     expect(indexContent.toLowerCase()).toContain("no root barrel")
     for (const slug of slugs) {
       expect(indexContent).toContain(`/docs/packages/time/${slug}`)
@@ -309,7 +311,7 @@ describe("@systheme/time package docs parity & coverage", () => {
       )
 
       expect(errors).toContain(
-        'Root barrel export "." is forbidden in @systheme/time package.json',
+        'Root barrel export "." is forbidden in @shadcn-extended/time package.json',
       )
       expect(errors).toContain(
         'Missing docs/packages/time/dst.mdx for package subpath "./dst"',

@@ -14,7 +14,7 @@ import {
 } from "react"
 import { useParams } from "react-router"
 
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,
@@ -475,10 +475,10 @@ export function meta({ params }: Route.MetaArgs) {
     ? CUSTOM_PREVIEW_DEMOS[demoName]
     : undefined
   const title = component
-    ? `${component.title} Preview — Systheme`
+    ? `${component.title} Preview — shadcn-extended`
     : customDemo
-      ? `${customDemo.title} — Systheme`
-      : "Component Preview — Systheme"
+      ? `${customDemo.title} — shadcn-extended`
+      : "Component Preview — shadcn-extended"
   const description =
     component?.description ??
     customDemo?.description ??

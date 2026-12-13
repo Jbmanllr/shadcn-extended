@@ -104,7 +104,7 @@ const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
-const SYSTHEME_UI_PREFIX = "@/components/ui/systheme/"
+const EXTENDED_UI_PREFIX = "@/components/ui/shadcn-extended/"
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
@@ -546,15 +546,15 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
         path.posix.join(path.posix.dirname(relPath), target),
       )
     : target
-  if (!alias?.startsWith(SYSTHEME_UI_PREFIX)) return null
+  if (!alias?.startsWith(EXTENDED_UI_PREFIX)) return null
 
   const name = stripSourceExtension(path.posix.basename(alias))
-  const split = nonEntryUiAliases?.get(SYSTHEME_UI_PREFIX + name)
+  const split = nonEntryUiAliases?.get(EXTENDED_UI_PREFIX + name)
   if (INTERNAL_UI_ITEMS.has(split?.owner ?? name)) {
     return `Layer violation: ${relPath} must not import internal UI item "${specifier}" (use a public component instead)`
   }
   if (split) {
-    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${SYSTHEME_UI_PREFIX}${registryUiEntryName(split.owner)}" instead)`
+    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${EXTENDED_UI_PREFIX}${registryUiEntryName(split.owner)}" instead)`
   }
   if (
     isRegistryExamplePath(relPath) &&
@@ -623,10 +623,10 @@ export function validateLayerImport(
 
   if (subPath.startsWith("ui/foundation/")) {
     if (specifier.startsWith("@/components/ui/")) {
-      const extended = specifier.startsWith(SYSTHEME_UI_PREFIX)
+      const extended = specifier.startsWith(EXTENDED_UI_PREFIX)
       const targetName = stripSourceExtension(
         specifier.slice(
-          extended ? SYSTHEME_UI_PREFIX.length : "@/components/ui/".length,
+          extended ? EXTENDED_UI_PREFIX.length : "@/components/ui/".length,
         ),
       )
       if (
@@ -888,7 +888,7 @@ export function validateManifestFilesCoverage(
         isRegistryUiPath(filePosix) ||
         filePosix.startsWith("registry/core/providers/")
       ) {
-        const expectedTarget = `@ui/systheme/${path.posix.basename(filePosix)}`
+        const expectedTarget = `@ui/shadcn-extended/${path.posix.basename(filePosix)}`
         if (file.target !== expectedTarget) {
           errors.push(
             `Manifest ${relManifest} UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
@@ -1007,7 +1007,7 @@ function collectNonEntryUiAliases(items) {
           baseName !== registryUiEntryName(item.name) &&
           baseName !== "responsive-provider"
         ) {
-          nonEntryUiAliases.set(SYSTHEME_UI_PREFIX + baseName, {
+          nonEntryUiAliases.set(EXTENDED_UI_PREFIX + baseName, {
             owner: item.name,
             baseName,
           })
@@ -1232,7 +1232,7 @@ export function validateManifestDependencySync(
               const nonEntry = nonEntryUiAliases.get(normalized)
               if (nonEntry) {
                 errors.push(
-                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${SYSTHEME_UI_PREFIX}${registryUiEntryName(owner)}" instead`,
+                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${EXTENDED_UI_PREFIX}${registryUiEntryName(owner)}" instead`,
                 )
               }
             }
@@ -1558,7 +1558,7 @@ export function runRegistryInvariants() {
         stockBasenames.has(fileBase) &&
         !(
           isRegistryUiPath(file.path) &&
-          file.target === `@ui/systheme/${fileBase}`
+          file.target === `@ui/shadcn-extended/${fileBase}`
         )
       ) {
         errors.push(

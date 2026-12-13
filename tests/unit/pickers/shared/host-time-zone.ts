@@ -18,7 +18,7 @@ import {
   getHostTimeZoneCacheKey,
   getWallDateTimeParts,
   resolveWallDateTime,
-} from "@systheme/time/dst";
+} from "@shadcn-extended/time/dst";
 
 const result = (() => {
 ${body}

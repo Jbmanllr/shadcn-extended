@@ -104,7 +104,7 @@ describe("Live react-router dev regression suite", () => {
       const block = demo.locator('[data-slot="component-preview-code"]')
       for (const [region, copyName, item] of [
         [block, "Copy demo source code", "by-input-demo"],
-        [source, "Copy @ui/systheme/by-input.tsx", "by-input"],
+        [source, "Copy @ui/shadcn-extended/by-input.tsx", "by-input"],
       ] as const) {
         const expand = region.getByRole("button", {
           name: "Expand",

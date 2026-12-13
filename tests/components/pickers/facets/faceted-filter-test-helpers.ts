@@ -1,7 +1,7 @@
 import {
   createFacetItems,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 export const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
   { value: "backlog", label: "Backlog", count: 0 },

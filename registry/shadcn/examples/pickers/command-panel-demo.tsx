@@ -24,7 +24,7 @@ import {
   CommandPanelSeparator,
   CommandPanelShortcut,
   type CommandPanelFilter,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 
 interface CatalogAction {
   readonly id: string

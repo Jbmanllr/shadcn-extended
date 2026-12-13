@@ -39,7 +39,7 @@ import {
   type BarRailMode,
   type BarShadow,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   Select,
   SelectContent,

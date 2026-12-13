@@ -60,7 +60,7 @@ it("publishes copyable profile TSX and only installable dependencies in both add
         ].map((name) =>
           mode === "url"
             ? `https://registry.example/r/${name}.json`
-            : `@systheme/${name}`,
+            : `@shadcn-extended/${name}`,
         ),
       ]),
     )
@@ -79,7 +79,7 @@ it("keeps the stock Checkbox import distinct from the Studio extension and insta
   imports.addUi("extended-checkbox", "Checkbox")
   expect(imports.format()).toEqual([
     'import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"',
-    'import { Checkbox } from "@/components/ui/systheme/checkbox"',
+    'import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"',
   ])
   expect(
     imports.installation((slug) => "@local/" + slug, 1).installCommand,
@@ -117,7 +117,7 @@ it("plans the selected package manager and time setup together", async () => {
     "npx shadcn@latest add @local/use-adaptive-overlay @local/drawer-keyboard-shell field @local/time-picker",
   )
   expect(setup.prerequisite?.href).toBe(
-    "/docs/guides/installation#standalone-systhemetime-package",
+    "/docs/guides/installation#standalone-shadcn-extendedtime-package",
   )
 })
 
@@ -191,7 +191,7 @@ it("points to local package setup only when an installed picker depends on the p
       markdown.split("## Install dependencies")[1]?.split("```bash")[0] ?? ""
     expect(
       setup.includes(
-        "/docs/guides/installation#standalone-systhemetime-package",
+        "/docs/guides/installation#standalone-shadcn-extendedtime-package",
       ),
       recipe.slug,
     ).toBe(dependent.includes(recipe.slug))
@@ -279,7 +279,7 @@ it.each([
           .map((name) =>
             mode === "url"
               ? "https://registry.example/r/" + name + ".json"
-              : "@systheme/" + name,
+              : "@shadcn-extended/" + name,
           ),
       )
     }

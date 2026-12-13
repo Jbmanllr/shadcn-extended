@@ -148,7 +148,7 @@ The local tarball was extracted into a consumer and its real declaration and JS 
 
 Implementation commit `2f3a4943` passed root T1 with 1,020 tests in 111 files, including all package and registry checks. After the final key correction, docs type generation and type checking passed and all 59 affected docs tests passed again. The eight generated consumer artifacts require `^0.2.0`. No DOM or layout change needed a browser run. Full release gates and remote publication were outside this pass.
 
-For public distribution, the owner must publish `@systheme/time@0.2.0` before making the updated registry available. Until then, the [local installation procedure](../guides/installation.mdx#standalone-systhemetime-package) uses the matching archive. Nothing was pushed or published.
+For public distribution, the owner must publish `@shadcn-extended/time@0.2.0` before making the updated registry available. Until then, the [local installation procedure](../guides/installation.mdx#standalone-shadcn-extendedtime-package) uses the matching archive. Nothing was pushed or published.
 
 ## Earlier audit
 

@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from "vitest"
 import {
   formatDisplayTime,
   resolveLocaleTimeFormat,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
-describe("@systheme/time/format hardening", () => {
+describe("@shadcn-extended/time/format hardening", () => {
   it("falls back deterministically for unsupported explicit BCP-47 locales instead of host default", () => {
     const OriginalDateTimeFormat = Intl.DateTimeFormat
     let ctorCalls = 0

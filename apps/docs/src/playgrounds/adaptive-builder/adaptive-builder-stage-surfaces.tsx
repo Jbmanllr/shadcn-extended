@@ -32,7 +32,7 @@ import {
   AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
-} from "@/components/ui/systheme/alert-drawer"
+} from "@/components/ui/shadcn-extended/alert-drawer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -64,7 +64,7 @@ import {
   DateTimePickerTimeColumns,
   DateTimePickerTrigger,
   DateTimePickerValue,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 import {
   FacetedFilter,
   FacetedFilterClear,
@@ -76,7 +76,7 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
   FacetedFilterTrigger,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   Select,
   SelectContent,
@@ -105,7 +105,7 @@ import {
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -118,13 +118,13 @@ import {
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import {
   useAdaptiveOverlay,
   type AdaptiveOverlayRootProps,
 } from "@/hooks/use-adaptive-overlay"
-import type { useMenuListSession } from "@/components/ui/systheme/menu-list"
-import type { useNavListSession } from "@/components/ui/systheme/nav-list"
+import type { useMenuListSession } from "@/components/ui/shadcn-extended/menu-list"
+import type { useNavListSession } from "@/components/ui/shadcn-extended/nav-list"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   SAMPLE_PROJECTS,

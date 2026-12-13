@@ -1,6 +1,6 @@
 ---
 title: Base UI Styling
-description: See how Systheme inherits your Base UI style and how functional CSS handles overlays, safe areas, and right-to-left layouts.
+description: See how shadcn-extended inherits your Base UI style and how functional CSS handles overlays, safe areas, and right-to-left layouts.
 ---
 
 ## Nova in the docs
@@ -9,11 +9,11 @@ The catalog, previews, and playgrounds use Nova (`base-nova`). Choose light, dar
 
 ## Your project's style
 
-Keep your existing `base-*` style in `components.json`. Systheme uses your project's `shadcn/ui` Base UI primitives from `@/components/ui/*`. For example, an adaptive dialog uses your local `Dialog` and `Drawer`, so both inherit your theme tokens. Installing a Systheme component leaves those files intact.
+Keep your existing `base-*` style in `components.json`. shadcn-extended uses your project's `shadcn/ui` Base UI primitives from `@/components/ui/*`. For example, an adaptive dialog uses your local `Dialog` and `Drawer`, so both inherit your theme tokens. Installing a shadcn-extended component leaves those files intact.
 
 ## Non-Modal Overlays & Distributed Surface CSS
 
-Systheme keeps functional overlay CSS minimal, unlayered, and strictly free of theme tokens (`:root`/`.dark` variables are forbidden by registry invariants), split cleanly across one shared CSS-only style item and two Drawer-specific manifests:
+shadcn-extended keeps functional overlay CSS minimal, unlayered, and strictly free of theme tokens (`:root`/`.dark` variables are forbidden by registry invariants), split cleanly across one shared CSS-only style item and two Drawer-specific manifests:
 
 - `adaptive-overlay-css` is a CSS-only `registry:style` item. It hides non-modal Dialog and Sheet backdrops, enlarges their coarse-pointer close targets and respects reduced motion on the Dialog backdrop. During a **Surface Swap**, it suppresses enter animations on `[data-adaptive-swapped]`. A panel waiting for a safe swap gets `[data-adaptive-deferred]`, which limits it to the viewport and allows scrolling. Install this style when composing stock Dialog or Sheet without `DrawerKeyboardShell`.
 

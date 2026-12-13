@@ -11,7 +11,7 @@ import {
   ScrollProgressSegments,
   ScrollProgressValue,
   type ScrollProgressEdge,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 
 import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 import { runAxe } from "../../setup/axe"

@@ -17,8 +17,8 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/systheme/action-bar"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+} from "@/components/ui/shadcn-extended/action-bar"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -42,7 +42,7 @@ import {
   MenuLabel,
   MenuList,
   MenuSeparator,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 interface DemoItem {

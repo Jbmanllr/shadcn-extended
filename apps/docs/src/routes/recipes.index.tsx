@@ -11,7 +11,7 @@ import {
 
 export function meta() {
   return buildPageMeta({
-    title: "Recipes — Systheme",
+    title: "Recipes — shadcn-extended",
     description,
     pathname: "/recipes",
     pageType: "components",

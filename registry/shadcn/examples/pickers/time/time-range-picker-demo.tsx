@@ -26,8 +26,8 @@ import {
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
-} from "@/components/ui/systheme/time-range-picker"
-import type { CompleteTimeRange } from "@systheme/time/range"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 const INITIAL_SHIFT_RANGE: CompleteTimeRange = { from: "09:00", to: "10:00" }
 const INITIAL_SLOT_RANGE: CompleteTimeRange = { from: "09:30", to: "11:00" }

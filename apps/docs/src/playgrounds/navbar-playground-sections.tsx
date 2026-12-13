@@ -51,7 +51,7 @@ import {
   type BarVisibility,
   type BarVisualAxisValue,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import { Separator } from "@/components/ui/separator"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
 
@@ -855,7 +855,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
       </div>
       <Separator />
       <p className="text-xs text-muted-foreground">
-        Systheme · Base UI Unified 4-Edge Navbar Playground
+        shadcn-extended · Base UI Unified 4-Edge Navbar Playground
       </p>
     </div>
   )

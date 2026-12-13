@@ -59,9 +59,9 @@ export function buildAiHandoffPrompt(input: {
   readonly registryJsonUrl?: string | undefined
 }): string {
   if (input.registryJsonUrl) {
-    return `Read ${input.markdownUrl} (registry item: ${input.registryJsonUrl}) and help me integrate ${input.title} from Systheme.`
+    return `Read ${input.markdownUrl} (registry item: ${input.registryJsonUrl}) and help me integrate ${input.title} from shadcn-extended.`
   }
-  return `Read ${input.markdownUrl} and help me with ${input.title} from Systheme.`
+  return `Read ${input.markdownUrl} and help me with ${input.title} from shadcn-extended.`
 }
 
 export function buildAiHandoffLinks(input: AiHandoffInput): AiHandoffLinks {
@@ -105,7 +105,7 @@ export function buildRegistryConfigSnippet(
   return JSON.stringify(
     {
       registries: {
-        "@systheme": `${origin}/r/{name}.json`,
+        "@shadcn-extended": `${origin}/r/{name}.json`,
       },
     },
     null,

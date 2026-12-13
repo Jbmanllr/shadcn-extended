@@ -5,17 +5,17 @@ import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
-import * as ActionBarPublicExports from "@/components/ui/systheme/action-bar"
-import * as AdaptivePublicExports from "@/components/ui/systheme/adaptive"
-import * as DateTimePickerPublicExports from "@/components/ui/systheme/date-time-picker"
-import * as DrawerKeyboardShellPublicExports from "@/components/ui/systheme/drawer-keyboard-shell"
-import * as MenuListPublicExports from "@/components/ui/systheme/menu-list"
-import * as NavListPublicExports from "@/components/ui/systheme/nav-list"
-import * as NavbarPublicExports from "@/components/ui/systheme/navbar"
-import * as TimePickerPublicExports from "@/components/ui/systheme/time-picker"
-import * as TimeRangePickerPublicExports from "@/components/ui/systheme/time-range-picker"
+import * as ActionBarPublicExports from "@/components/ui/shadcn-extended/action-bar"
+import * as AdaptivePublicExports from "@/components/ui/shadcn-extended/adaptive"
+import * as DateTimePickerPublicExports from "@/components/ui/shadcn-extended/date-time-picker"
+import * as DrawerKeyboardShellPublicExports from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+import * as MenuListPublicExports from "@/components/ui/shadcn-extended/menu-list"
+import * as NavListPublicExports from "@/components/ui/shadcn-extended/nav-list"
+import * as NavbarPublicExports from "@/components/ui/shadcn-extended/navbar"
+import * as TimePickerPublicExports from "@/components/ui/shadcn-extended/time-picker"
+import * as TimeRangePickerPublicExports from "@/components/ui/shadcn-extended/time-range-picker"
 import * as UseAdaptiveOverlayPublicExports from "@/hooks/use-adaptive-overlay"
-import * as DateTimeHelpersPublicExports from "@systheme/time/dst"
+import * as DateTimeHelpersPublicExports from "@shadcn-extended/time/dst"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
@@ -212,12 +212,12 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("loads built flat JSON artifacts with loopback URLs, skips top-level registry.json, rejects duplicates, enforces strictRuleKeys, and throws on capability-isolation violations", () => {
-    withTempDir("systheme-built-isolation-", (tmpDir) => {
+    withTempDir("shadcn-extended-built-isolation-", (tmpDir) => {
       fs.writeFileSync(
         path.join(tmpDir, "registry.json"),
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "systheme",
+          name: "shadcn-extended",
           items: [{ name: "by-input" }],
         }),
         "utf8",
@@ -355,7 +355,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("detects unrewritten @/ imports in custom-alias fixtures", () => {
-    withTempDir("systheme-alias-scan-", (tmpDir) => {
+    withTempDir("shadcn-extended-alias-scan-", (tmpDir) => {
       const srcDir = path.join(tmpDir, "src")
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(
@@ -377,7 +377,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("serves built flat registry JSON on an ephemeral 127.0.0.1 loopback server and returns 404 for unknown paths", async () => {
-    await withTempDir("systheme-loopback-", async (tmpDir) => {
+    await withTempDir("shadcn-extended-loopback-", async (tmpDir) => {
       const server = await startLoopbackRegistryServer(tmpDir)
       try {
         expect(server.urlPrefix).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r$/)
@@ -401,7 +401,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("scaffolds sentinels for every pre-customized host primitive", () => {
-    withTempDir("systheme-precustom-", (tmpDir) => {
+    withTempDir("shadcn-extended-precustom-", (tmpDir) => {
       const uiDir = path.join(tmpDir, "ui")
       const primitives = collectPrecustomizedHostPrimitives()
       const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir, primitives)
@@ -599,7 +599,7 @@ describe("verify-cli-install helpers", () => {
     }).componentsJson
     const navbarSmoke = buildNavbarSmokeSource(tildeConfig)
     expect(navbarSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/navbar"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/navbar"`,
     )
     for (const requiredSymbol of [
       "NavbarProvider",
@@ -621,7 +621,7 @@ describe("verify-cli-install helpers", () => {
 
     const menuListSmoke = buildMenuListSmokeSource(tildeConfig)
     expect(menuListSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/menu-list"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/menu-list"`,
     )
     expect(menuListSmoke).not.toContain("@/")
     for (const requiredSymbol of [
@@ -644,7 +644,7 @@ describe("verify-cli-install helpers", () => {
 
     const navListSmoke = buildNavListSmokeSource(tildeConfig)
     expect(navListSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/nav-list"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/nav-list"`,
     )
     expect(navListSmoke).not.toContain("@/")
     for (const requiredSymbol of ["NavList", "NavSection", "NavLink"]) {
@@ -654,10 +654,10 @@ describe("verify-cli-install helpers", () => {
 
     const combinedSmoke = buildNavbarNavListSmokeSource(tildeConfig)
     expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/navbar"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/navbar"`,
     )
     expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/nav-list"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/nav-list"`,
     )
     expect(combinedSmoke).not.toContain("@/")
 
@@ -839,7 +839,7 @@ describe("verify-cli-install helpers", () => {
 
     const tpSmoke = buildTimePickerSmokeSource(tildeConfig)
     expect(tpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/time-picker"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/time-picker"`,
     )
     expect(tpSmoke).not.toContain("@/")
     for (const sym of [
@@ -857,7 +857,7 @@ describe("verify-cli-install helpers", () => {
 
     const trpSmoke = buildTimeRangePickerSmokeSource(tildeConfig)
     expect(trpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/time-range-picker"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/time-range-picker"`,
     )
     expect(trpSmoke).not.toContain("@/")
     for (const sym of [
@@ -873,7 +873,7 @@ describe("verify-cli-install helpers", () => {
 
     const actionBarSmoke = buildActionBarSmokeSource(tildeConfig)
     expect(actionBarSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/action-bar"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/action-bar"`,
     )
     expect(actionBarSmoke).not.toContain("@/")
     for (const sym of [
@@ -893,9 +893,9 @@ describe("verify-cli-install helpers", () => {
 
     const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
     expect(dtpSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/date-time-picker"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/date-time-picker"`,
     )
-    expect(dtpSmoke).toContain(`from "@systheme/time/dst"`)
+    expect(dtpSmoke).toContain(`from "@shadcn-extended/time/dst"`)
     expect(dtpSmoke).not.toContain("@/")
     for (const sym of [
       "DateTimePicker",
@@ -1014,8 +1014,8 @@ describe("verify-cli-install helpers", () => {
       expect(extractImportSpecifiers(smoke, "consumer.tsx")).toEqual(
         expect.arrayContaining([
           `${ui}/checkbox`,
-          `${ui}/systheme/checkbox`,
-          `${ui}/systheme/faceted-filter`,
+          `${ui}/shadcn-extended/checkbox`,
+          `${ui}/shadcn-extended/faceted-filter`,
         ]),
       )
     }
@@ -1228,10 +1228,10 @@ describe("verify-cli-install helpers", () => {
     ])
   })
 
-  it("packs @systheme/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
+  it("packs @shadcn-extended/time offline into a temp .tgz (rebuilding when dist exports are missing or stale) and rewrites built registry dependencies to file:<tgz>", async () => {
     await withTempDir("verify-cli-time-pack-real-", async (packDir) => {
       const packed = await ensureAndPackTimePackage(packDir)
-      expect(packed.packageName).toBe("@systheme/time")
+      expect(packed.packageName).toBe("@shadcn-extended/time")
       const pkg = JSON.parse(
         fs.readFileSync(
           path.join(ROOT_DIR, "packages/time/package.json"),
@@ -1239,7 +1239,9 @@ describe("verify-cli-install helpers", () => {
         ),
       )
       expect(packed.version).toBe(pkg.version)
-      expect(packed.expectedSpecifier).toBe(`@systheme/time@^${pkg.version}`)
+      expect(packed.expectedSpecifier).toBe(
+        `@shadcn-extended/time@^${pkg.version}`,
+      )
 
       const timeDependencies = assembleRegistryObject().items.flatMap((item) =>
         Array.isArray(item.dependencies)
@@ -1255,7 +1257,9 @@ describe("verify-cli-install helpers", () => {
       )
       expect(fs.existsSync(packed.tarballPath)).toBe(true)
       expect(packed.tarballPath.endsWith(".tgz")).toBe(true)
-      expect(packed.fileSpecifier).toMatch(/^@systheme\/time@file:.*\.tgz$/)
+      expect(packed.fileSpecifier).toMatch(
+        /^@shadcn-extended\/time@file:.*\.tgz$/,
+      )
 
       await withTempDir("verify-cli-time-built-", async (builtDir) => {
         const timePickerBasePath = path.join(builtDir, "time-picker-base.json")
@@ -1301,7 +1305,7 @@ describe("verify-cli-install helpers", () => {
           path.join(builtDir, "bad-drift.json"),
           JSON.stringify({
             name: "bad-drift",
-            dependencies: ["@systheme/time@^0.1.0"],
+            dependencies: ["@shadcn-extended/time@^0.1.0"],
           }),
           "utf8",
         )
@@ -1319,7 +1323,7 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         path.join(fakePkgDir, "package.json"),
         JSON.stringify({
-          name: "@systheme/time",
+          name: "@shadcn-extended/time",
           version: "0.1.0",
           exports: {
             "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
@@ -1335,7 +1339,7 @@ describe("verify-cli-install helpers", () => {
           calls.push({ command, args })
           if (args.includes("pack")) {
             fs.writeFileSync(
-              path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
+              path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
               "fake-tgz",
               "utf8",
             )
@@ -1347,13 +1351,13 @@ describe("verify-cli-install helpers", () => {
       expect(calls).toEqual([
         {
           command: "pnpm",
-          args: ["--filter", "@systheme/time", "build"],
+          args: ["--filter", "@shadcn-extended/time", "build"],
         },
         {
           command: "pnpm",
           args: [
             "--filter",
-            "@systheme/time",
+            "@shadcn-extended/time",
             "pack",
             "--pack-destination",
             fakePackDir,
@@ -1361,7 +1365,7 @@ describe("verify-cli-install helpers", () => {
         },
       ])
       expect(result.tarballPath).toBe(
-        path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
+        path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
       )
     })
 
@@ -1385,7 +1389,7 @@ describe("verify-cli-install helpers", () => {
       fs.writeFileSync(
         pkgJsonPath,
         JSON.stringify({
-          name: "@systheme/time",
+          name: "@shadcn-extended/time",
           version: "0.1.0",
           exports: {
             "./dst": { types: "./dist/dst.d.ts", import: "./dist/dst.js" },
@@ -1419,7 +1423,7 @@ describe("verify-cli-install helpers", () => {
             calls.push({ command, args })
             if (args.includes("pack")) {
               fs.writeFileSync(
-                path.join(fakePackDir, "systheme-time-0.1.0.tgz"),
+                path.join(fakePackDir, "shadcn-extended-time-0.1.0.tgz"),
                 "fake-tgz",
                 "utf8",
               )
@@ -1434,7 +1438,7 @@ describe("verify-cli-install helpers", () => {
       expect(await runFakePack()).toEqual([
         [
           "--filter",
-          "@systheme/time",
+          "@shadcn-extended/time",
           "pack",
           "--pack-destination",
           fakePackDir,
@@ -1453,10 +1457,10 @@ describe("verify-cli-install helpers", () => {
           await runFakePack(),
           `Expected rebuild for ${touchedPath}`,
         ).toEqual([
-          ["--filter", "@systheme/time", "build"],
+          ["--filter", "@shadcn-extended/time", "build"],
           [
             "--filter",
-            "@systheme/time",
+            "@shadcn-extended/time",
             "pack",
             "--pack-destination",
             fakePackDir,
@@ -1517,7 +1521,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("terminates descendant process trees on timeout in runCommandOrThrow", async () => {
-    await withTempDir("systheme-timeout-tree-", async (tmpDir) => {
+    await withTempDir("shadcn-extended-timeout-tree-", async (tmpDir) => {
       const grandPidFile = path.join(tmpDir, "grandchild.pid")
       const parentScript = [
         'const { spawn } = require("node:child_process");',
@@ -1669,7 +1673,7 @@ describe("verify-cli-install helpers", () => {
     }).componentsJson
     const zeroDrawerSmoke = buildAdaptiveDialogSheetCssSmokeSource(tildeConfig)
     expect(zeroDrawerSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/adaptive"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/adaptive"`,
     )
     expect(zeroDrawerSmoke).toContain(
       `from "${tildeConfig.aliases.hooks}/use-adaptive-overlay"`,
@@ -1681,7 +1685,7 @@ describe("verify-cli-install helpers", () => {
 
     const drawerShellSmoke = buildDrawerKeyboardShellSmokeSource(tildeConfig)
     expect(drawerShellSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/systheme/drawer-keyboard-shell"`,
+      `from "${tildeConfig.aliases.ui}/shadcn-extended/drawer-keyboard-shell"`,
     )
     expect(drawerShellSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/drawer"`,

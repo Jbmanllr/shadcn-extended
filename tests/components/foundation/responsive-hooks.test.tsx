@@ -12,11 +12,11 @@ import {
   AlertDrawer,
   AlertDrawerContent,
   AlertDrawerTitle,
-} from "@/components/ui/systheme/alert-drawer"
+} from "@/components/ui/shadcn-extended/alert-drawer"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
-} from "@/components/ui/systheme/responsive-provider"
+} from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   useSlotPresence,
   useSlotRegistrationStore,

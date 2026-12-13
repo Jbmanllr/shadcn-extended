@@ -22,11 +22,11 @@ import {
   usePickerFormField,
   usePickerShell,
   type PickerShellFamilyConfig,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type SelectionCommitOpenChangeDetails,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 import {
   DefaultScrollBodyAdapter,
   TimePickerContainerContext,
@@ -38,7 +38,7 @@ import {
   useTimePickerStore,
   type RegisterTimeOverlayLifecycle,
   type TimePickerSetOpenOptions,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TimeRangePickerActionsContext,
   TimeRangePickerCommittedContext,
@@ -58,11 +58,14 @@ import {
   type TimeRangePickerDisplayContextValue,
   type TimeRangePickerRootBaseProps,
   type TimeRangeStaticConfig,
-} from "@/components/ui/systheme/time-range-picker-base-core"
+} from "@/components/ui/shadcn-extended/time-range-picker-base-core"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP, isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
-import { formatTimeValue, truncateTimeParts } from "@systheme/time/format"
-import { nearestEnabledTime, type ColumnGoal } from "@systheme/time/grid"
+import {
+  formatTimeValue,
+  truncateTimeParts,
+} from "@shadcn-extended/time/format"
+import { nearestEnabledTime, type ColumnGoal } from "@shadcn-extended/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
@@ -82,7 +85,7 @@ import {
   resolveTwoClickSlotTransition,
   type CompleteTimeRange,
   type TimeRangeValue,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
 function pickSurvivingFocusTarget(
   set: ReadonlySet<HTMLElement>,
@@ -370,7 +373,7 @@ function TimeRangePickerBaseInner<
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${staticConfig.componentName}:partial-form-names`,
-        `[systheme] ${staticConfig.componentName} received only one of startName/endName. Supply both startName and endName for dual form submission.`,
+        `[shadcn-extended] ${staticConfig.componentName} received only one of startName/endName. Supply both startName and endName for dual form submission.`,
       )
     }
     maybeWarnStagedWithoutApply(

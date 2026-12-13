@@ -3,7 +3,7 @@ import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import * as CommandPanelModule from "@/components/ui/systheme/command-panel"
+import * as CommandPanelModule from "@/components/ui/shadcn-extended/command-panel"
 import {
   CommandPanel,
   CommandPanelCollection,
@@ -19,11 +19,11 @@ import {
   useCommandFilteredItems,
   useCommandPanel,
   type CommandPanelContextValue,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 import {
   createCommandVisibilityStore,
   useCommandActions,
-} from "@/components/ui/systheme/command-panel-core"
+} from "@/components/ui/shadcn-extended/command-panel-core"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
 
 describe("createCommandVisibilityStore", () => {
@@ -156,8 +156,8 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       ).not.toContain(normalized)
     }
     expect(manifest.files.map((file) => file.target)).toEqual([
-      "@ui/systheme/command-panel-core.tsx",
-      "@ui/systheme/command-panel.tsx",
+      "@ui/shadcn-extended/command-panel-core.tsx",
+      "@ui/shadcn-extended/command-panel.tsx",
     ])
   })
 

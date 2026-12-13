@@ -36,12 +36,12 @@ import {
   TimeRangePickerValue,
   useTimeRangePicker,
   type TimeRangeSlotDescriptor,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import {
   TimeRangePickerRootBase,
   type UseTimeRangePickerResult,
-} from "@/components/ui/systheme/time-range-picker-base"
-import { enumerateGridTimes } from "@systheme/time/grid"
+} from "@/components/ui/shadcn-extended/time-range-picker-base"
+import { enumerateGridTimes } from "@shadcn-extended/time/grid"
 import {
   DEFAULT_TIME_RANGE_PICKER_LABELS,
   computeAppliedDurationRange,
@@ -57,7 +57,7 @@ import {
   resolveExternalRangeEnterAction,
   resolveTimeRangeSlotDisplayMeta,
   resolveTwoClickSlotTransition,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
 describe("TimeRangePicker Node SSR & contract", () => {
   it("renders Trigger, Value, Duration, dual 24h hidden proxies, and locale formatting in SSR", () => {
@@ -1131,7 +1131,7 @@ describe("TimeGrid pure range engine", () => {
       const {
         TimeRangePicker: IsolatedRangePicker,
         TimeRangePickerContent: IsolatedRangeContent,
-      } = await import("@/components/ui/systheme/time-range-picker")
+      } = await import("@/components/ui/shadcn-extended/time-range-picker")
       renderToString(
         <IsolatedRangePicker defaultOpen>
           <IsolatedRangeContent

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { createFacetItems } from "@/components/ui/systheme/faceted-filter"
+import { createFacetItems } from "@/components/ui/shadcn-extended/faceted-filter"
 import { Input } from "@/components/ui/input"
 import {
   Field,
@@ -24,7 +24,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import { MenuList, MenuItem } from "@/components/ui/systheme/menu-list"
+import { MenuList, MenuItem } from "@/components/ui/shadcn-extended/menu-list"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
 import { surfaceClasses } from "../../recipes/surface-classes"
 import {
@@ -39,15 +39,15 @@ import {
   ScrollProgressRing,
   ScrollProgressSegments,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 import type { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
 import type { UseDrilldownResult } from "@/hooks/use-drilldown"
 import type { UseStagedValueResult } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import type { TimeValue } from "@systheme/time/format"
-import type { CompleteTimeRange } from "@systheme/time/range"
+import type { TimeValue } from "@shadcn-extended/time/format"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 import {
   BUILDER_CONTENT_BY_ID,
   FRAMEWORK_OPTIONS,
@@ -164,7 +164,7 @@ export const INITIAL_STUDIO_DOMAIN_STATE: StudioDomainState = Object.freeze({
   pushEnabled: true,
   quietEnabled: true,
   twoFactorEnabled: true,
-  selectedProject: "systheme-core",
+  selectedProject: "shadcn-extended-core",
   lastCommand: null,
   byInputCount: 0,
   showGrid: true,

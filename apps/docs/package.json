@@ -1,11 +1,11 @@
 {
-  "name": "@systheme/docs",
+  "name": "@shadcn-extended/docs",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "author": "Jean-Baptiste Manillier",
-  "description": "Static documentation, visual catalog, and playground site for Systheme (shadcn-systheme).",
+  "description": "Static documentation, visual catalog, and playground site for shadcn-extended.",
   "engines": {
     "node": ">=22.22.0",
     "pnpm": ">=12.23.0"
@@ -31,7 +31,7 @@
     "@base-ui/react": "1.9.0",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@systheme/time": "workspace:*",
+    "@shadcn-extended/time": "workspace:*",
     "cn": "^0.5.2",
     "fumadocs-core": "^16.20.0",
     "fumadocs-mdx": "^16.0.0",

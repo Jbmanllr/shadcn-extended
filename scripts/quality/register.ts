@@ -135,7 +135,7 @@ export function registerProblems({
     const command =
       target === "Root"
         ? "`pnpm typecheck`"
-        : "`pnpm --filter @systheme/docs typecheck`"
+        : "`pnpm --filter @shadcn-extended/docs typecheck`"
     const tier =
       target === "Root"
         ? "Implementer done, T1"
@@ -159,7 +159,7 @@ export function registerProblems({
     docs.typecheck !==
       "pnpm prepare-registry && react-router typegen && tsc --noEmit" ||
     root["docs:check:t1"] !==
-      "pnpm time:build && pnpm --filter @systheme/docs check:t1" ||
+      "pnpm time:build && pnpm --filter @shadcn-extended/docs check:t1" ||
     !docs["check:t1"]?.split(" && ").includes("pnpm typecheck") ||
     !["pnpm typecheck", "pnpm test:unit", "pnpm quality:check"].every(
       (command) => root["check:t1"]?.split(" && ").includes(command),

@@ -25,8 +25,11 @@ import {
   DateTimePickerTrigger,
   DateTimePickerValue,
   type DateTimePickerPresetResolveContext,
-} from "@/components/ui/systheme/date-time-picker"
-import { resolveWallDateTime, type WallDateParts } from "@systheme/time/dst"
+} from "@/components/ui/shadcn-extended/date-time-picker"
+import {
+  resolveWallDateTime,
+  type WallDateParts,
+} from "@shadcn-extended/time/dst"
 
 const DEMO_TIME_ZONE = "America/New_York"
 // 2026-06-15 10:30 EDT in America/New_York

@@ -47,7 +47,7 @@ import {
   type FacetedFilterQueryState,
   type FacetedFilterSelectionState,
   type FacetedFilterSelectionStore,
-} from "@/components/ui/systheme/faceted-filter-context"
+} from "@/components/ui/shadcn-extended/faceted-filter-context"
 import {
   EMPTY_STRING_VALUES,
   areFacetStringArraysEqual,

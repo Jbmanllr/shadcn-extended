@@ -1,9 +1,9 @@
 ---
 title: Installation
-description: Install shadcn-systheme via hosted registry URLs, @systheme namespace, Next.js App Router RSC patterns, or @systheme/time.
+description: Install shadcn-extended via hosted registry URLs, @shadcn-extended namespace, Next.js App Router RSC patterns, or @shadcn-extended/time.
 ---
 
-`shadcn-systheme` requires a `shadcn/ui` project configured with a `base-*` style such as `base-nova` targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+`shadcn-extended` requires a `shadcn/ui` project configured with a `base-*` style such as `base-nova` targeting `@base-ui/react`. There are zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
 ## Prerequisites
 
@@ -31,14 +31,14 @@ body {
 
 ## UI import paths
 
-Systheme installs components, providers and internal UI files in the `systheme/` subdirectory of the UI directory configured in `components.json`. Stock shadcn/ui files stay in the parent directory. For example, installing [Checkbox](/docs/components/extended-checkbox) with the default UI alias gives you both imports.
+shadcn-extended installs components, providers and internal UI files in the `shadcn-extended/` subdirectory of the UI directory configured in `components.json`. Stock shadcn/ui files stay in the parent directory. For example, installing [Checkbox](/docs/components/extended-checkbox) with the default UI alias gives you both imports.
 
 ```tsx
 import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
-import { Checkbox } from "@/components/ui/systheme/checkbox"
+import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"
 ```
 
-When updating an earlier pre-release, reinstall the Systheme items you use and add `systheme/` to their UI imports, including `Adaptive`, `ByInput` and `ResponsiveProvider`. Keep your existing stock UI, hook and library imports.
+When updating an earlier pre-release, reinstall the shadcn-extended items you use and add `shadcn-extended/` to their UI imports, including `Adaptive`, `ByInput` and `ResponsiveProvider`. Keep your existing stock UI, hook and library imports.
 
 ## Option 1: Hosted Registry URL (Zero Config)
 
@@ -50,15 +50,15 @@ All `registryDependencies`—including stock `shadcn/ui` host primitives (`badge
 
 <InstallTabs name="use-staged-value" />
 
-## Option 2: `@systheme` Namespace (Optional)
+## Option 2: `@shadcn-extended` Namespace (Optional)
 
-To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the namespace in your project's `components.json` (replace the origin with your deployed registry URL or preview host):
+To shorten CLI commands to `shadcn@latest add @shadcn-extended/<item>`, register the namespace in your project's `components.json` (replace the origin with your deployed registry URL or preview host):
 
 ```json
 {
   "$schema": "https://ui.shadcn.com/schema.json",
   "registries": {
-    "@systheme": "https://systheme.dev/r/{name}.json"
+    "@shadcn-extended": "https://shadcn-extended.dev/r/{name}.json"
   }
 }
 ```
@@ -66,7 +66,7 @@ To shorten CLI commands to `shadcn@latest add @systheme/<item>`, register the na
 Once configured, install items with short namespace syntax:
 
 ```bash
-pnpm dlx shadcn@latest add @systheme/action-bar
+pnpm dlx shadcn@latest add @shadcn-extended/action-bar
 ```
 
 ## Option 3: GitHub Repository Fallback
@@ -80,7 +80,7 @@ pnpm dlx shadcn@latest add "$repo/action-bar"
 
 ## Opt-in Overlay CSS (`adaptive-overlay-css`)
 
-`<Adaptive>` and `useAdaptiveOverlay()` live in Systheme's style-agnostic core layer and emit **0 B** of CSS. When you compose unmodified stock `Dialog` or `Sheet` overlays across **Breakpoints** (for example `Dialog` ↔ `Sheet` or `Sheet` ↔ inline) or render non-modal `Dialog`/`Sheet` overlays **without** installing `DrawerKeyboardShell`, install `adaptive-overlay-css`:
+`<Adaptive>` and `useAdaptiveOverlay()` live in shadcn-extended's style-agnostic core layer and emit **0 B** of CSS. When you compose unmodified stock `Dialog` or `Sheet` overlays across **Breakpoints** (for example `Dialog` ↔ `Sheet` or `Sheet` ↔ inline) or render non-modal `Dialog`/`Sheet` overlays **without** installing `DrawerKeyboardShell`, install `adaptive-overlay-css`:
 
 <InstallTabs name="adaptive-overlay-css" />
 
@@ -90,7 +90,7 @@ If your project already installs `drawer-keyboard-shell` (or `alert-drawer`, whi
 
 ## Next.js App Router & React Server Components
 
-Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import the pure `@systheme/time` subpaths and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.
+Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import the pure `@shadcn-extended/time` subpaths and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.
 
 ### 1. Slot Server Components as `children`
 
@@ -101,7 +101,7 @@ Pass Server Component content as `children` to a client shell, for example `<MyC
 Create one element and pass it to both branches. React can reuse that element in the server payload. Creating separate elements or cloning one gives React two different identities.
 
 ```tsx
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 
 function ServerOrderDetails({ orderId }: { orderId: string }) {
   return <p>Order {orderId}</p>
@@ -132,25 +132,25 @@ All branch props passed from a Server Component to `<Adaptive>` are evaluated on
 
 Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a top-level `"use client"` directive while calling `React.createContext` at module evaluation. Importing `@/components/ui/drawer` directly inside a Server Component (`page.tsx` or `layout.tsx`) crashes `next build` with `TypeError: r.createContext is not a function`.
 
-- Systheme's overlay shells (`DrawerKeyboardShell`, `AlertDrawer`) and polymorphic lists (`MenuList`, `NavList`) include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
+- shadcn-extended's overlay shells (`DrawerKeyboardShell`, `AlertDrawer`) and polymorphic lists (`MenuList`, `NavList`) include `"use client"`, so they pull unmodified stock `drawer.tsx` into the client module graph safely without ever editing read-only `src/components/ui/drawer.tsx`.
 - When composing hooks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useBreadcrumbCollapse`, `useDrilldown`, `useStagedValue`) directly with unmodified stock `Drawer`, `Sheet`, `Tabs`, `Accordion`, or `Breadcrumb`, place that composition in a `"use client"` file and pass Server Component content in via `children` or props.
 
 ### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
 
 For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). CSS media queries apply without a client boundary or a branch change after hydration. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Case 2 stock compositions).
 
-## Standalone `@systheme/time` Package
+## Standalone `@shadcn-extended/time` Package
 
-The three time pickers request `@systheme/time@^0.2.0` through `shadcn add`. During the preview this package is available from the Systheme repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
+The three time pickers request `@shadcn-extended/time@^0.2.0` through `shadcn add`. During the preview this package is available from the shadcn-extended repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
 
-If your team already serves this package, point the `@systheme` npm scope at your registry. For a local pnpm workspace you can use the matching source release.
+If your team already serves this package, point the `@shadcn-extended` npm scope at your registry. For a local pnpm workspace you can use the matching source release.
 
-1. In a checkout of [Systheme](https://github.com/Jbmanllr/shadcn-extended), run `pnpm install --frozen-lockfile` and then `pnpm --filter @systheme/time pack --pack-destination /path/to/workspace`. The pack step compiles the package.
+1. In a checkout of [shadcn-extended](https://github.com/Jbmanllr/shadcn-extended), run `pnpm install --frozen-lockfile` and then `pnpm --filter @shadcn-extended/time pack --pack-destination /path/to/workspace`. The pack step compiles the package.
 2. In your workspace root, unpack the archive into an empty package directory.
 
 ```bash
 mkdir -p packages/time
-tar -xzf systheme-time-0.2.0.tgz -C packages/time --strip-components=1
+tar -xzf shadcn-extended-time-0.2.0.tgz -C packages/time --strip-components=1
 ```
 
 3. Include the package alongside your app in `pnpm-workspace.yaml`. Merge these settings with any existing entries and replace `app` with your app directory.
@@ -163,13 +163,13 @@ linkWorkspacePackages: true
 preferWorkspacePackages: true
 ```
 
-4. Run the picker or recipe installation command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @systheme/time`.
+4. Run the picker or recipe installation command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @shadcn-extended/time`.
 
 With the package configured, you can also install the **Wall Time**, **Time Range**, **Hour Cycle**, and **DST Disambiguation** helpers directly.
 
-<InstallTabs package="@systheme/time" />
+<InstallTabs package="@shadcn-extended/time" />
 
-> **Important:** `@systheme/time` intentionally provides **no root barrel export**. Always import from an explicit subpath (`@systheme/time/grid`, `@systheme/time/range`, `@systheme/time/format`, or `@systheme/time/dst`). See the full [5-page `@systheme/time` reference](/docs/packages/time).
+> **Important:** `@shadcn-extended/time` intentionally provides **no root barrel export**. Always import from an explicit subpath (`@shadcn-extended/time/grid`, `@shadcn-extended/time/range`, `@shadcn-extended/time/format`, or `@shadcn-extended/time/dst`). See the full [5-page `@shadcn-extended/time` reference](/docs/packages/time).
 
 ## Next Steps
 

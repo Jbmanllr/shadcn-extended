@@ -16,12 +16,12 @@
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-shell-core.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/picker-shell-core.tsx"
+      "target": "@ui/shadcn-extended/picker-shell-core.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/picker-shell.tsx"
+      "target": "@ui/shadcn-extended/picker-shell.tsx"
     }
   ],
   "categories": ["overlay", "picker"],

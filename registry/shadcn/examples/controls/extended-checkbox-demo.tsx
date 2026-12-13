@@ -9,7 +9,7 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/systheme/checkbox"
+import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"
 
 const reports = ["Weekly summary", "Monthly review", "Quarterly trends"]
 

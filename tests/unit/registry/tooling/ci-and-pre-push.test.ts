@@ -1093,7 +1093,7 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // 6. Stock UI, stock hooks & @systheme/time edits trigger full registry + docs gates
+        // 6. Stock UI, stock hooks & @shadcn-extended/time edits trigger full registry + docs gates
         for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {
           expect(resultsByCase.get(caseId), caseId).toMatchObject({
             docs_only: "false",
@@ -1350,11 +1350,12 @@ describe.concurrent(
           await runSiteTarget({
             EVENT_NAME: "pull_request",
             PR_NUMBER: "42",
-            CF_SUBDOMAIN: "systheme-preview",
+            CF_SUBDOMAIN: "shadcn-extended-preview",
           }),
         ).toMatchObject({
           site_env: "preview",
-          site_url: "https://pr-42-systheme-docs.systheme-preview.workers.dev",
+          site_url:
+            "https://pr-42-shadcn-extended-docs.shadcn-extended-preview.workers.dev",
           deployable: "true",
         })
         expect(
@@ -1364,14 +1365,14 @@ describe.concurrent(
           }),
         ).toMatchObject({
           site_env: "production",
-          site_url: "https://systheme.dev",
+          site_url: "https://shadcn-extended.dev",
           deployable: "true",
         })
         for (const nonDeployableProdUrl of [
           "https://127.0.0.1:8787",
           "http://localhost:8787",
           "https://sub.localhost",
-          "http://systheme.dev",
+          "http://shadcn-extended.dev",
         ]) {
           expect(
             await runSiteTarget({
@@ -1444,7 +1445,7 @@ describe.concurrent(
             CF_TOKEN: "tok",
             CF_ACCOUNT: "acc",
             DEPLOYABLE: "true",
-            SITE_URL: "https://pr-42-systheme-docs.sub.workers.dev",
+            SITE_URL: "https://pr-42-shadcn-extended-docs.sub.workers.dev",
           }),
         ).toMatchObject({ ok: true, output: "enabled=true\n" })
         expect(

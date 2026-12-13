@@ -22,7 +22,7 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 import {
   sharesTimeRangePicker,
   STUDIO_TIMES,
@@ -36,8 +36,8 @@ import {
   TimeRangePickerCancel,
   TimeRangePickerApply,
   TimeRangePickerValue,
-} from "@/components/ui/systheme/time-range-picker"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
@@ -69,7 +69,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/systheme/drawer-keyboard-shell"
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -80,12 +80,15 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { NavList, useNavListSession } from "@/components/ui/systheme/nav-list"
+import {
+  NavList,
+  useNavListSession,
+} from "@/components/ui/shadcn-extended/nav-list"
 import {
   MenuItem,
   MenuList,
   useMenuListSession,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import {
   Menubar,
   MenubarContent,
@@ -104,7 +107,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   Select,
   SelectContent,
@@ -133,8 +136,8 @@ import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
-import type { TimeValue } from "@systheme/time/format"
-import type { CompleteTimeRange } from "@systheme/time/range"
+import type { TimeValue } from "@shadcn-extended/time/format"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 import {
   BUILDER_BREAKPOINTS,
   isBuilderContainerId,
@@ -1642,7 +1645,7 @@ export function AdaptiveBuilderPreviewFrame() {
         | null
         | undefined
       if (
-        data?.type === "systheme:preview-custom-payload" &&
+        data?.type === "shadcn-extended:preview-custom-payload" &&
         isAdaptiveBuilderConfig(data.payload)
       ) {
         setConfig(data.payload)

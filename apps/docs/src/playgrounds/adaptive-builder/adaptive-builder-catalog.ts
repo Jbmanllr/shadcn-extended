@@ -16,7 +16,7 @@ export const COMMAND_ITEMS: readonly CommandActionItem[] = [
 ] as const
 
 export const INITIAL_PROJECT = {
-  projectName: "Systheme Studio",
+  projectName: "shadcn-extended Studio",
   projectRole: "Design Systems Lead",
 } as const
 
@@ -40,8 +40,8 @@ export interface SampleProject {
 
 export const SAMPLE_PROJECTS: readonly SampleProject[] = [
   {
-    id: "systheme-core",
-    name: "Systheme Core",
+    id: "shadcn-extended-core",
+    name: "shadcn-extended Core",
     owner: "Clara Moreau",
     status: "Active",
     updated: "2m ago",

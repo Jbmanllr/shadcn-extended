@@ -17,13 +17,13 @@ import {
   type DateTimePickerActionsContextValue,
   type DateTimePickerConfigContextValue,
   type UseDateTimePickerResult,
-} from "@/components/ui/systheme/date-time-picker-base"
+} from "@/components/ui/shadcn-extended/date-time-picker-base"
 import {
   TimePickerContainerContext,
   useTimePickerActions,
   type TimePickerActionsContextValue,
-} from "@/components/ui/systheme/time-picker-base"
-import { getWallDateTimeParts } from "@systheme/time/dst"
+} from "@/components/ui/shadcn-extended/time-picker-base"
+import { getWallDateTimeParts } from "@shadcn-extended/time/dst"
 
 import { mountPicker, observeListeners } from "../shared/picker-client"
 import { createTestRoot } from "../../../setup/react-client"

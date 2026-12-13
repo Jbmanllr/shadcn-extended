@@ -47,7 +47,7 @@ import {
   type PickerShellPanelProps,
   type PickerShellTitleProps,
   type PickerShellTriggerProps,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import {
   FOCUSABLE_EXCLUSION_GUARD,
   PickerTabs,
@@ -60,7 +60,7 @@ import {
   type PickerTabsPanelProps,
   type PickerTabsProps,
   type PickerTabsTriggerProps,
-} from "@/components/ui/systheme/picker-tabs"
+} from "@/components/ui/shadcn-extended/picker-tabs"
 import {
   SlotNextDayBadge,
   TimePickerActionsContext,
@@ -89,7 +89,7 @@ import {
   type TimePickerSlotsBaseProps,
   type TimeSlotDescriptor,
   type TimeSlotRangeDecoration,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TimeRangeTabPanelBoundContext,
   TimeRangeTabsContext,
@@ -103,7 +103,7 @@ import {
   type TimeRangePickerDisplayContextValue,
   type TimeRangeSlotDescriptor,
   type TimeRangeTabsContextValue,
-} from "@/components/ui/systheme/time-range-picker-base-core"
+} from "@/components/ui/shadcn-extended/time-range-picker-base-core"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   NOOP,
@@ -115,12 +115,12 @@ import {
   parseTimeValue,
   type TimeParts,
   type TimeValue,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import {
   firstEnabledTime,
   hasEnabledTime,
   type TimeGrid,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 import {
   areTimeRangesEqual,
   computeAppliedDurationRange,
@@ -130,15 +130,15 @@ import {
   resolveEnabledTimeRangePreset,
   resolveTimeRangeSlotDisplayMeta,
   type TimeRangeValue,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
 export type {
   TimeListDisabledBehavior,
   TimePickerScrollBodyAdapter,
   TimePickerScrollBodyProps,
   TimeSlotDisabledBehavior,
-} from "@/components/ui/systheme/time-picker-base"
-export { TimeRangePickerRootBase } from "@/components/ui/systheme/time-range-picker-base-controls"
+} from "@/components/ui/shadcn-extended/time-picker-base"
+export { TimeRangePickerRootBase } from "@/components/ui/shadcn-extended/time-range-picker-base-controls"
 export {
   useTimeRangeActions,
   useTimeRangePicker,
@@ -158,7 +158,7 @@ export {
   type TimeRangePickerShellRenderProps,
   type TimeRangeSlotDescriptor,
   type UseTimeRangePickerResult,
-} from "@/components/ui/systheme/time-range-picker-base-core"
+} from "@/components/ui/shadcn-extended/time-range-picker-base-core"
 
 const ACTIVE_FOCUSABLE_SELECTOR = [
   `[tabindex="0"]${FOCUSABLE_EXCLUSION_GUARD}`,
@@ -1014,7 +1014,7 @@ export function TimeRangePickerInputBase({
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${config.componentName}:external-input-missing-bound`,
-        `[systheme] External ${config.componentName}Input requires an explicit bound="from" | "to" prop. Defaulting to "from".`,
+        `[shadcn-extended] External ${config.componentName}Input requires an explicit bound="from" | "to" prop. Defaulting to "from".`,
       )
     }
   }, [bound, config.componentName, isExternal])

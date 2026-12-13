@@ -30,9 +30,9 @@ Start with a shadcn/ui Base UI project using a `base-*` style. The list includes
 Keep the stock `NavigationMenu` root. Replace `NavigationMenuList` with `NavigationMenuOverflowList` and each `NavigationMenuItem` and its link with one `NavLink`. Arrays, fragments and mapped links work directly.
 
 ```tsx
-import { NavLink } from "@/components/ui/systheme/nav-entries"
+import { NavLink } from "@/components/ui/shadcn-extended/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
-import { NavigationMenuOverflowList } from "@/components/ui/systheme/navigation-menu-overflow-list"
+import { NavigationMenuOverflowList } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 
 export function Resources() {
   return (
@@ -67,12 +67,15 @@ Use `useNavigationMenuOverflow` above both panels to keep an open section and fo
 ```tsx
 "use client"
 
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+import {
+  NavLink,
+  NavSection,
+} from "@/components/ui/shadcn-extended/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
-} from "@/components/ui/systheme/navigation-menu-overflow-list"
+} from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 
 export function ProductsMenu() {
   const navigation = useNavigationMenuOverflow()

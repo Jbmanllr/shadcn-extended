@@ -26,7 +26,7 @@ export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 const NEW_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
 const NEW_GITHUB_CLI_LEAK_RE = /(?<!github\.com\/)Jbmanllr\/shadcn-extended\//
-const RETIRED_SYSTHEME_COMPONENT_SLUG_RE =
+const RETIRED_COMPONENT_SLUG_RE =
   /(?:^|[^a-z0-9-])(systheme-(?:action-bar|alert-dialog|breadcrumb|combobox|command-dialog|command|context-menu|date-picker|date-range-picker|date-time-picker|dialog|dropdown-menu|faceted-filter|filters|hover-card|inspector|menubar|navigation-menu|popover|select|sheet|time-picker|time-range-picker)(?:-demo)?)(?=$|[^a-z0-9-])/g
 const CLOUDFLARE_MAX_FILES = 20_000
 const CLOUDFLARE_MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -67,9 +67,9 @@ const STATIC_IMPORT_FROM_RE =
 const STATIC_SIDE_EFFECT_IMPORT_RE =
   /(?:^|[;}\n]|\*\/)\s*import\s*["']((?:\.\.?\/|\/assets\/)[^"']+\.js)["']/gm
 
-function auditStaleSysthemeSlugs(content, relPath, errors) {
+function auditRetiredComponentSlugs(content, relPath, errors) {
   const leaks = new Set()
-  for (const match of content.matchAll(RETIRED_SYSTHEME_COMPONENT_SLUG_RE)) {
+  for (const match of content.matchAll(RETIRED_COMPONENT_SLUG_RE)) {
     if (match[1]) {
       leaks.add(match[1])
     }
@@ -91,7 +91,7 @@ function auditJsonGithubPrefixes(content, relPath, errors) {
   if (content.includes(NEW_GITHUB_PREFIX)) {
     errors.push(`GitHub fallback leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
   }
-  auditStaleSysthemeSlugs(content, relPath, errors)
+  auditRetiredComponentSlugs(content, relPath, errors)
 }
 
 function auditMarkdownGithubPrefixes(content, relPath, errors) {
@@ -103,7 +103,7 @@ function auditMarkdownGithubPrefixes(content, relPath, errors) {
   if (NEW_GITHUB_CLI_LEAK_RE.test(content)) {
     errors.push(`GitHub CLI prefix leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
   }
-  auditStaleSysthemeSlugs(content, relPath, errors)
+  auditRetiredComponentSlugs(content, relPath, errors)
 }
 
 function toPosix(relPath) {
@@ -703,7 +703,7 @@ export function auditStaticBuild(options = {}) {
     ) {
       errors.push(`Unexpected .data sidecar emitted: ${file.relPosix}`)
     }
-    auditStaleSysthemeSlugs(file.relPosix, file.relPosix, errors)
+    auditRetiredComponentSlugs(file.relPosix, file.relPosix, errors)
   }
 
   for (const missing of missingRecipeData) {
@@ -941,7 +941,7 @@ export function auditStaticBuild(options = {}) {
       emittedPreviewRoutes.add(previewRoute)
     }
     const html = fs.readFileSync(previewFile.fullPath, "utf8")
-    auditStaleSysthemeSlugs(html, previewFile.relPosix, errors)
+    auditRetiredComponentSlugs(html, previewFile.relPosix, errors)
     const { metaTags, linkTags } = extractHeadMetadata(html)
     const robots = metaTags.find((m) => m.name === "robots")?.content
     if (robots !== "noindex, nofollow") {
@@ -989,7 +989,7 @@ export function auditStaticBuild(options = {}) {
     expectedSitemapLocs.add(expectedCanonical)
 
     const html = fs.readFileSync(htmlFile.fullPath, "utf8")
-    auditStaleSysthemeSlugs(html, htmlFile.relPosix, errors)
+    auditRetiredComponentSlugs(html, htmlFile.relPosix, errors)
     for (const cssRel of extractLinkedAssetStylesheets(html)) {
       linkedCssRelPaths.add(cssRel)
     }
@@ -1087,7 +1087,7 @@ export function auditStaticBuild(options = {}) {
     errors.push("Missing /sitemap.xml")
   } else {
     const sitemapXml = fs.readFileSync(sitemapPath, "utf8")
-    auditStaleSysthemeSlugs(sitemapXml, "sitemap.xml", errors)
+    auditRetiredComponentSlugs(sitemapXml, "sitemap.xml", errors)
     const actualLocs = new Set()
     for (const match of sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
       actualLocs.add(match[1].trim())

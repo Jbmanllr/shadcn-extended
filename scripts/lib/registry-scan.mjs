@@ -135,7 +135,7 @@ export function registryPathToConsumerAlias(fileRelPath) {
     relPosix.startsWith("registry/core/providers/") ||
     isRegistryUiPath(relPosix)
   ) {
-    return `@/components/ui/systheme/${baseNoExt}`
+    return `@/components/ui/shadcn-extended/${baseNoExt}`
   }
   if (REGISTRY_TARGET_EXAMPLE_PATH_RE.test(relPosix)) {
     return `@/components/${baseNoExt}`

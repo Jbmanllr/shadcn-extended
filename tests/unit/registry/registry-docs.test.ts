@@ -512,9 +512,9 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       componentDocExtensions: mixedExtensions,
       glossaryTerms,
       adrs,
-      siteUrl: "https://systheme.dev/",
+      siteUrl: "https://shadcn-extended.dev/",
     })
-    expect(withSiteUrl).toContain("https://systheme.dev/llms.txt")
+    expect(withSiteUrl).toContain("https://shadcn-extended.dev/llms.txt")
 
     const appendix = renderLlmsCatalogAppendix({
       registry,
@@ -565,7 +565,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
   })
 
   it("rejects duplicate .md and .mdx files for the same component slug in discoverComponentDocExtensions", () => {
-    withTempDir("systheme-llms-dup-", (tmpDir) => {
+    withTempDir("shadcn-extended-llms-dup-", (tmpDir) => {
       fs.writeFileSync(path.join(tmpDir, "alert-drawer.md"), "# MD\n")
       fs.writeFileSync(path.join(tmpDir, "alert-drawer.mdx"), "---\n---\n")
 
@@ -576,7 +576,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
   })
 
   it("syncs custom output llms.txt deterministically using the provided single assembled registry", () => {
-    withTempDir("systheme-llms-sync-", (tmpDir) => {
+    withTempDir("shadcn-extended-llms-sync-", (tmpDir) => {
       const registry = assembleRegistryObject()
       const targetPath = path.join(tmpDir, "llms.txt")
 
@@ -620,7 +620,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
               "alpha-host",
               "Jbmanllr/shadcn-extended/internal-dep",
               "https://example.com/r/other.json",
-              "@systheme/ns-dep",
+              "@shadcn-extended/ns-dep",
             ],
             meta: { tier: 1 },
           },
@@ -634,7 +634,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     expect(synthetic).not.toContain("`internal-dep`")
     expect(synthetic).not.toContain("`ns-dep`")
 
-    withTempDir("systheme-llms-no-env-leak-", (tmpDir) => {
+    withTempDir("shadcn-extended-llms-no-env-leak-", (tmpDir) => {
       const targetPath = path.join(tmpDir, "llms.txt")
       const prevSiteUrl = process.env.SITE_URL
       process.env.SITE_URL = "https://ambient-leak.example.test"
@@ -728,7 +728,7 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
       }),
     ).toEqual([])
 
-    withTempDir("systheme-mdx-single-read-", (tmpRoot) => {
+    withTempDir("shadcn-extended-mdx-single-read-", (tmpRoot) => {
       const compDir = path.join(tmpRoot, "docs", "components")
       const guidesDir = path.join(tmpRoot, "docs", "guides")
       fs.mkdirSync(compDir, { recursive: true })
@@ -749,12 +749,12 @@ Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-
         path.join(guidesDir, "getting-started.mdx"),
         `---
 title: Getting Started
-description: Install and configure shadcn-systheme in a Base UI project.
+description: Install and configure shadcn-extended in a Base UI project.
 ---
 
 ## Install
 
-<InstallTabs package="@systheme/time" />
+<InstallTabs package="@shadcn-extended/time" />
 
 <RelatedComponents names={["alert-drawer", "command-panel"]} />
 `,
@@ -785,7 +785,7 @@ description: Install and configure shadcn-systheme in a Base UI project.
   })
 
   it("rejects any .md component docs (standalone or alongside .mdx)", () => {
-    withTempDir("systheme-mdx-only-check-", (tmpDir) => {
+    withTempDir("shadcn-extended-mdx-only-check-", (tmpDir) => {
       fs.writeFileSync(path.join(tmpDir, "alert-drawer.md"), "# MD\n")
       fs.writeFileSync(
         path.join(tmpDir, "alert-drawer.mdx"),

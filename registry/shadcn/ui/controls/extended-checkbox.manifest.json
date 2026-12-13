@@ -9,7 +9,7 @@
     {
       "path": "registry/shadcn/ui/controls/checkbox.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/checkbox.tsx"
+      "target": "@ui/shadcn-extended/checkbox.tsx"
     }
   ],
   "categories": ["controls"],

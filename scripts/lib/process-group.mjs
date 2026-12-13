@@ -1,6 +1,6 @@
 import { debuglog } from "node:util"
 
-const debug = debuglog("systheme")
+const debug = debuglog("shadcn-extended")
 
 // CLI and heavy-lock runners start a detached group on POSIX. Once that
 // group disappears, cleanup is complete. The docs runner also accepts

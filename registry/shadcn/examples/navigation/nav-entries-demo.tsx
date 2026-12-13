@@ -1,6 +1,9 @@
 "use client"
 
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+import {
+  NavLink,
+  NavSection,
+} from "@/components/ui/shadcn-extended/nav-entries"
 import {
   NavigationMenu,
   NavigationMenuList,

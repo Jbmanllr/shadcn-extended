@@ -10,7 +10,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/systheme/drawer-keyboard-shell"
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import {
   Popover,
   PopoverHeader,
@@ -26,7 +26,7 @@ import {
   TimeRangePickerApply,
   TimeRangePickerCancel,
   TimeRangePickerSlots,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function ScheduleWindow({

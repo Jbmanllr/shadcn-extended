@@ -213,7 +213,7 @@ function resolveInitialSingleValue<T extends AdaptiveSelectionValue>(options: {
     return options.fallbackValue
   }
   throw new Error(
-    "[systheme] useAdaptiveSelection: uncontrolled usage requires either `defaultValue` or `fallbackValue` to prevent Base UI Tabs uncontrolled-to-controlled flips.",
+    "[shadcn-extended] useAdaptiveSelection: uncontrolled usage requires either `defaultValue` or `fallbackValue` to prevent Base UI Tabs uncontrolled-to-controlled flips.",
   )
 }
 

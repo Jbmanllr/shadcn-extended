@@ -373,14 +373,14 @@ export function renderRootLlmsTxt({
       : "or any pre-existing host `command`"
 
   const headerLines = [
-    "# Systheme",
+    "# shadcn-extended",
     "",
-    "> Open-source modular adaptive component registry (`shadcn-systheme`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Combines stateless **Breakpoint** (`Adaptive`) and **Input Capability** (`ByInput`) branch primitives, stock-overlay composition hooks & bricks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, `useBreadcrumbCollapse`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`), and standalone domain pickers & 4-edge navigation bars—wrapping unmodified host `shadcn/ui` Base UI (`base-*`) primitives.",
+    "> Open-source modular adaptive component registry (`shadcn-extended`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Combines stateless **Breakpoint** (`Adaptive`) and **Input Capability** (`ByInput`) branch primitives, stock-overlay composition hooks & bricks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, `useBreadcrumbCollapse`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`), and standalone domain pickers & 4-edge navigation bars—wrapping unmodified host `shadcn/ui` Base UI (`base-*`) primitives.",
     "",
     "## Requirements & Zero-Config Install",
     "",
     "- **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Installed components use your existing Base UI style. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.",
-    `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
+    `- **Unmodified host primitives**: \`shadcn-extended\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",
     "  pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>",

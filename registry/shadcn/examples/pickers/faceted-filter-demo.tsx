@@ -43,7 +43,7 @@ import {
   useFacetedFilter,
   type FacetGroup,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const STATUS_GROUPS: readonly FacetGroup<FacetOption<string>>[] = [
   {

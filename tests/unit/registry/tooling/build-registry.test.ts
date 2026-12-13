@@ -38,18 +38,18 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     ).toBe("http://127.0.0.1:4123/r/responsive-engine.json")
 
     expect(
-      createDependencyRewriter("https://preview.systheme.dev/r/")(
+      createDependencyRewriter("https://preview.shadcn-extended.dev/r/")(
         "Jbmanllr/shadcn-extended/responsive-overlay",
       ),
-    ).toBe("https://preview.systheme.dev/r/responsive-overlay.json")
+    ).toBe("https://preview.shadcn-extended.dev/r/responsive-overlay.json")
   })
 
   it("rewrites internal GitHub dependencies to canonical @namespace addresses", () => {
     expect(
-      createDependencyRewriter("@systheme")(
+      createDependencyRewriter("@shadcn-extended")(
         "Jbmanllr/shadcn-extended/responsive-engine",
       ),
-    ).toBe("@systheme/responsive-engine")
+    ).toBe("@shadcn-extended/responsive-engine")
   })
 
   it("preserves .json suffix for root ('/') and current-directory ('./') prefixes", () => {
@@ -71,14 +71,16 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     expect(createDependencyRewriter("http://127.0.0.1:4123/r")("dialog")).toBe(
       "dialog",
     )
-    expect(createDependencyRewriter("@systheme")("drawer")).toBe("drawer")
+    expect(createDependencyRewriter("@shadcn-extended")("drawer")).toBe(
+      "drawer",
+    )
   })
 
   it("rejects malformed REGISTRY_DEP_PREFIX values across createDependencyRewriter, rewriteBuiltOutput, and runRegistryBuild", () => {
     for (const valid of [
       "http://127.0.0.1:4123/r",
-      "https://preview.systheme.dev/r/",
-      "@systheme",
+      "https://preview.shadcn-extended.dev/r/",
+      "@shadcn-extended",
       "@my-reg-2",
       "/",
       "./",
@@ -117,7 +119,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
     }
 
-    withTempDir("systheme-bad-prefix-", (tmpOut) => {
+    withTempDir("shadcn-extended-bad-prefix-", (tmpOut) => {
       expect(() =>
         rewriteBuiltOutput(tmpOut, "https://example.com/r?build=one"),
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
@@ -170,7 +172,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 
   it("preserves existing built outputs when shadcn build fails", () => {
-    withTempDir("systheme-atomic-fail-", (tmpOut) => {
+    withTempDir("shadcn-extended-atomic-fail-", (tmpOut) => {
       const existingFile = path.join(tmpOut, "existing.json")
       fs.writeFileSync(
         existingFile,
@@ -194,7 +196,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
     "builds flat registry outputs with --no-sync without modifying root registry.json",
     { timeout: 30_000 },
     () => {
-      withTempDir("systheme-no-sync-", (tmpOut) => {
+      withTempDir("shadcn-extended-no-sync-", (tmpOut) => {
         const beforeStat = fs.statSync(ROOT_REGISTRY_PATH)
         const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
 
@@ -220,7 +222,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   )
 
   it("removes the temporary --no-sync registry directory even when shadcn build exits non-zero or throws", () => {
-    withTempDir("systheme-no-sync-fail-", (tmpOut) => {
+    withTempDir("shadcn-extended-no-sync-fail-", (tmpOut) => {
       let capturedInputDir: string | null = null
       const exitStatus = runRegistryBuild({
         serialized: '{"items":[]}\n',
@@ -257,7 +259,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 
   it("refuses to overwrite colliding unowned JSON files or subdirectories and leaves prior outputs untouched", () => {
-    withTempDir("systheme-collision-unowned-", (tmpOut) => {
+    withTempDir("shadcn-extended-collision-unowned-", (tmpOut) => {
       const priorOwned = path.join(tmpOut, "prior.json")
       const unownedNavbar = path.join(tmpOut, "navbar.json")
       const priorOwnedContent =
@@ -288,7 +290,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
       expect(fs.readFileSync(unownedNavbar, "utf8")).toBe(unownedContent)
     })
 
-    withTempDir("systheme-collision-dir-", (tmpOut) => {
+    withTempDir("shadcn-extended-collision-dir-", (tmpOut) => {
       const priorOwned = path.join(tmpOut, "prior.json")
       const collidingDir = path.join(tmpOut, "navbar.json")
       const priorOwnedContent =
@@ -322,7 +324,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 
   it("rolls back to the prior complete registry when publication fails mid-copy", () => {
-    withTempDir("systheme-rollback-", (tmpOut) => {
+    withTempDir("shadcn-extended-rollback-", (tmpOut) => {
       const priorA = path.join(tmpOut, "alpha.json")
       const priorB = path.join(tmpOut, "beta.json")
       const unowned = path.join(tmpOut, "notes.json")
@@ -383,7 +385,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 
   it("classifies existing outputDir JSON files in a single scan/parse pass for collision preflight and priorOwnedNames", () => {
-    withTempDir("systheme-single-pass-", (tmpOut) => {
+    withTempDir("shadcn-extended-single-pass-", (tmpOut) => {
       const priorA = path.join(tmpOut, "alpha.json")
       const priorB = path.join(tmpOut, "beta.json")
       const unowned = path.join(tmpOut, "notes.json")
@@ -454,7 +456,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       rewriteBuiltOutput("/tmp/does-not-exist-shadcn-r", "https://x.test/r"),
     ).toEqual(new Map())
 
-    withTempDir("systheme-rewrite-map-", (tmpOut) => {
+    withTempDir("shadcn-extended-rewrite-map-", (tmpOut) => {
       const alphaPath = path.join(tmpOut, "alpha.json")
       const betaPath = path.join(tmpOut, "beta.json")
       const indexPath = path.join(tmpOut, "registry.json")
@@ -485,7 +487,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         indexPath,
         JSON.stringify({
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "systheme",
+          name: "shadcn-extended",
           homepage: "https://docs.example.com",
           items: [
             {
@@ -530,7 +532,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
   })
 
   it("ignores unrelated malformed or registryDependencies-bearing JSON files in rewriteBuiltOutput and supports depPrefix staging rewrite", () => {
-    withTempDir("systheme-rewrite-unowned-", (tmpOut) => {
+    withTempDir("shadcn-extended-rewrite-unowned-", (tmpOut) => {
       const ownedPath = path.join(tmpOut, "alpha.json")
       const unownedDepsPath = path.join(tmpOut, "unrelated-deps.json")
       const malformedPath = path.join(tmpOut, "broken.json")
@@ -564,7 +566,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       expect(fs.readFileSync(malformedPath, "utf8")).toBe(malformedRaw)
     })
 
-    withTempDir("systheme-staged-dep-prefix-", (tmpOut) => {
+    withTempDir("shadcn-extended-staged-dep-prefix-", (tmpOut) => {
       const unownedPath = path.join(tmpOut, "custom.json")
       const unownedRaw =
         '{"registryDependencies":["Jbmanllr/shadcn-extended/beta"]}\n'
@@ -616,9 +618,9 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
     expect(serializeRegistry(JSON.parse(checkedInRaw))).toBe(checkedInRaw)
 
     const hostedRegistry = assembleRegistryObject({
-      homepage: "https://docs.systheme.dev",
+      homepage: "https://docs.shadcn-extended.dev",
     })
-    expect(hostedRegistry.homepage).toBe("https://docs.systheme.dev")
+    expect(hostedRegistry.homepage).toBe("https://docs.shadcn-extended.dev")
     expect(hostedRegistry.items).toEqual(defaultRegistry.items)
   })
 
@@ -664,7 +666,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
       )
       expect(rejectSync.status).not.toBe(0)
 
-      withTempDir("systheme-no-sync-homepage-", (tmpOut) => {
+      withTempDir("shadcn-extended-no-sync-homepage-", (tmpOut) => {
         const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
         const result = spawnSync(
           process.execPath,
@@ -717,7 +719,7 @@ const RETIRED_COMPONENT_BASES = [
 
 const RETIRED_COMPONENT_SLUGS = [
   ...RETIRED_COMPONENT_BASES.map((base) => `responsive-${base}`),
-  ...RETIRED_COMPONENT_BASES.map((base) => `systheme-${base}`),
+  ...RETIRED_COMPONENT_BASES.map((base) => `shadcn-extended-${base}`),
 ] as const
 
 const RETIRED_COMPONENT_SLUGS_BY_LEN = [...RETIRED_COMPONENT_SLUGS].sort(
@@ -739,7 +741,7 @@ const DATA_SLOT_PROP_NAMES = new Set([
 ])
 
 const QUOTED_OR_UNQUOTED_SLOT_SELECTOR_RE =
-  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?((?:responsive|systheme)-[a-z0-9-]+)["']?\]/g
+  /(?:\[data-slot\s*=\s*|data-\[slot\s*=\s*)["']?((?:responsive|shadcn-extended)-[a-z0-9-]+)["']?\]/g
 
 function isStaleComponentSlotToken(token: string): boolean {
   return RETIRED_COMPONENT_SLUGS_BY_LEN.some(
@@ -766,12 +768,12 @@ function findStaleResponsivePublicExports(
   const violations: string[] = []
 
   const checkSymbol = (name: string, node: ts.Node): void => {
-    if (!/^(?:use)?(?:Responsive|Systheme)[A-Z]/.test(name)) {
+    if (!/^(?:use)?(?:Responsive|shadcn-extended)[A-Z]/.test(name)) {
       return
     }
     const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
     violations.push(
-      `${relPath}:${line} stale Responsive*/Systheme* public export "${name}"`,
+      `${relPath}:${line} stale Responsive*/shadcn-extended* public export "${name}"`,
     )
   }
 
@@ -1034,8 +1036,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 80-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 80-item registry under name 'systheme' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 80-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 80-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1048,8 +1050,8 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 80-
       }>
     }
 
-    expect(assembled.name).toBe("systheme")
-    expect(checkedIn.name).toBe("systheme")
+    expect(assembled.name).toBe("shadcn-extended")
+    expect(checkedIn.name).toBe("shadcn-extended")
     expect(assembled.items).toHaveLength(80)
     expect(checkedIn.items).toHaveLength(80)
 
@@ -1243,7 +1245,7 @@ describe("Systheme rebrand governance: zero stale Responsive* exports/slots, 80-
     expect(liveViolations).toEqual([])
   })
 
-  it("ranks Systheme items #1 in live fuzzysort@3.1.0 across both CLI and MCP search keys against checked-in registry.json", () => {
+  it("ranks shadcn-extended items #1 in live fuzzysort@3.1.0 across both CLI and MCP search keys against checked-in registry.json", () => {
     const { fuzzysort, version } = loadShadcnFuzzysort()
     expect(version).toBe("3.1.0")
 

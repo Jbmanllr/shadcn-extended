@@ -309,13 +309,13 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
 })
 
 describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-consistency]", () => {
-  it("bans bare root and unknown @systheme/time imports across registry/, apps/docs/src/playgrounds/, and tests/ while exempting ERR_PACKAGE_PATH_NOT_EXPORTED dynamic test checks", () => {
+  it("bans bare root and unknown @shadcn-extended/time imports across registry/, apps/docs/src/playgrounds/, and tests/ while exempting ERR_PACKAGE_PATH_NOT_EXPORTED dynamic test checks", () => {
     const badAll = `
-      import { x } from "@systheme/time"
-      import type { Y } from "@systheme/time"
-      export { z } from "@systheme/time/_internal/cache"
-      export type T = import("@systheme/time").Foo
-      export const load = () => import("@systheme/time")
+      import { x } from "@shadcn-extended/time"
+      import type { Y } from "@shadcn-extended/time"
+      export { z } from "@shadcn-extended/time/_internal/cache"
+      export type T = import("@shadcn-extended/time").Foo
+      export const load = () => import("@shadcn-extended/time")
     `
     for (const relPath of [
       "registry/shadcn/ui/pickers/time/time-picker.tsx",
@@ -335,8 +335,8 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     // Dynamic import inside an ERR_PACKAGE_PATH_NOT_EXPORTED contract test is allowed; static import is still banned
     const contractTestOk = `
       export async function verify() {
-        await import("@systheme/time")
-        await import("@systheme/time/_internal/cache")
+        await import("@shadcn-extended/time")
+        await import("@shadcn-extended/time/_internal/cache")
         return "ERR_PACKAGE_PATH_NOT_EXPORTED"
       }
     `
@@ -348,7 +348,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     ).toEqual([])
 
     const contractTestStaticBad = `
-      import { x } from "@systheme/time"
+      import { x } from "@shadcn-extended/time"
       export const code = "ERR_PACKAGE_PATH_NOT_EXPORTED"
       void x
     `
@@ -362,7 +362,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     // Plain string/comment mentions are ignored
     expect(
       validateTimePackageSubpathIsolation(
-        `// import "@systheme/time"\nexport const snippet = 'import("@systheme/time")'`,
+        `// import "@shadcn-extended/time"\nexport const snippet = 'import("@shadcn-extended/time")'`,
         "registry/shadcn/ui/pickers/time/time-picker.tsx",
       ),
     ).toEqual([])
@@ -380,9 +380,9 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
     }
   })
 
-  it("restricts @systheme/time/range inside registry/ exclusively to time-range-picker* modules and its demo", () => {
-    const rangeImport = `import { formatDuration } from "@systheme/time/range"\nexport { formatDuration }`
-    const gridImport = `import { isOvernightWindow } from "@systheme/time/grid"\nexport { isOvernightWindow }`
+  it("restricts @shadcn-extended/time/range inside registry/ exclusively to time-range-picker* modules and its demo", () => {
+    const rangeImport = `import { formatDuration } from "@shadcn-extended/time/range"\nexport { formatDuration }`
+    const gridImport = `import { isOvernightWindow } from "@shadcn-extended/time/grid"\nexport { isOvernightWindow }`
 
     for (const allowedPath of [
       "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
@@ -423,7 +423,11 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         relPath: "registry/shadcn/examples/a.manifest.json",
         item: {
           name: "a",
-          dependencies: ["date-fns", "@systheme/time@^0.1.0", "@base-ui/react"],
+          dependencies: [
+            "date-fns",
+            "@shadcn-extended/time@^0.1.0",
+            "@base-ui/react",
+          ],
         },
       },
       {
@@ -431,7 +435,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         item: {
           name: "b",
           dependencies: ["date-fns@^4.0.0", "@base-ui/react"],
-          devDependencies: ["@systheme/time@^0.2.0"],
+          devDependencies: ["@shadcn-extended/time@^0.2.0"],
         },
       },
     ])
@@ -441,7 +445,9 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
         e.includes("[manifest-dep-specifier-consistency]"),
       ),
     ).toBe(true)
-    expect(driftErrors.some((e) => e.includes("@systheme/time"))).toBe(true)
+    expect(driftErrors.some((e) => e.includes("@shadcn-extended/time"))).toBe(
+      true,
+    )
     expect(driftErrors.some((e) => e.includes("date-fns"))).toBe(true)
 
     expect(
@@ -451,7 +457,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
           item: {
             name: "a",
             dependencies: [
-              "@systheme/time@^0.1.0",
+              "@shadcn-extended/time@^0.1.0",
               "date-fns",
               "@base-ui/react",
             ],
@@ -461,7 +467,7 @@ describe("Gate 5 — [time-package-subpath-isolation] & [manifest-dep-specifier-
           relPath: "registry/shadcn/ui/b.manifest.json",
           item: {
             name: "b",
-            dependencies: ["@systheme/time@^0.1.0", "date-fns"],
+            dependencies: ["@shadcn-extended/time@^0.1.0", "date-fns"],
           },
         },
       ]),
@@ -492,7 +498,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
       fs.writeFileSync(
         path.join(rootDir, "package.json"),
         JSON.stringify({
-          name: "systheme",
+          name: "shadcn-extended",
           private: true,
           workspaces: ["packages/*", "apps/*"],
         }),
@@ -545,13 +551,13 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         fs.readFileSync(path.join(stageDir, "package.json"), "utf8"),
       ) as Record<string, unknown>
       expect(stagedPkg).not.toHaveProperty("workspaces")
-      expect(stagedPkg.name).toBe("systheme")
+      expect(stagedPkg.name).toBe("shadcn-extended")
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }
   })
 
-  it("scans @systheme/time plus staged root tree and cleans up temp staging dir on success, failure, and thrown errors", () => {
+  it("scans @shadcn-extended/time plus staged root tree and cleans up temp staging dir on success, failure, and thrown errors", () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-run-unit-"))
     const rootDir = path.join(tmpRoot, "repo")
     const tmpStageBase = path.join(tmpRoot, "tmp")
@@ -564,11 +570,11 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
     )
     fs.writeFileSync(
       path.join(rootDir, "package.json"),
-      JSON.stringify({ name: "systheme" }),
+      JSON.stringify({ name: "shadcn-extended" }),
     )
 
     try {
-      // 1. Success path cleans up temp dir and scans @systheme/time + staged root
+      // 1. Success path cleans up temp dir and scans @shadcn-extended/time + staged root
       const calls: Array<{
         readonly args: readonly string[]
         readonly cwd: string
@@ -637,7 +643,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
     fs.mkdirSync(tmpStageBase, { recursive: true })
     fs.writeFileSync(
       path.join(rootDir, "package.json"),
-      JSON.stringify({ name: "systheme" }),
+      JSON.stringify({ name: "shadcn-extended" }),
     )
 
     try {
@@ -924,7 +930,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect(
         validateLayerImport(
           "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/systheme/overlay-shell",
+          "@/components/ui/shadcn-extended/overlay-shell",
           { foundationUiNames: names },
         ),
       ).toBeNull()
@@ -995,7 +1001,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
 
   it("gives inline registry files precedence over cached imports in all three validators", () => {
     const file = "registry/shadcn/ui/trigger.tsx"
-    const sibling = "@/components/ui/systheme/foreign"
+    const sibling = "@/components/ui/shadcn-extended/foreign"
     const content = `import "${sibling}"; import "lucide-react"`
     for (const inline of ["", content]) {
       const imports = inline ? [] : [sibling, "lucide-react"]
@@ -1026,7 +1032,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
   it("treats an empty checkout root as cwd while a built graph stays offline", () => {
     withTempDir("registry-root-", (dir) => {
       const file = path.relative(process.cwd(), path.join(dir, "source.ts"))
-      fs.writeFileSync(file, 'import "@/components/ui/systheme/foreign"')
+      fs.writeFileSync(file, 'import "@/components/ui/shadcn-extended/foreign"')
       const item = {
         name: "trigger",
         type: "registry:ui",
@@ -1088,7 +1094,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
           {
             path: syntheticPath,
             type: "registry:ui",
-            target: "@ui/systheme/virtual-cached-module.ts",
+            target: "@ui/shadcn-extended/virtual-cached-module.ts",
           },
         ],
       },

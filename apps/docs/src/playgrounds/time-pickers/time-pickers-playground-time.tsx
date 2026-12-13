@@ -37,7 +37,7 @@ import {
   useTimePicker,
   type TimePickerProps,
   type TimeSlotDisabledBehavior,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -67,15 +67,15 @@ import {
   TimeRangePickerValue,
   useTimeRangePicker,
   type TimeRangeDurationPolicy,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import {
   formatDisplayTime,
   type TimeGranularity,
   type TimeHourCycle,
   type TimeValue,
-} from "@systheme/time/format"
-import type { TimeDisabledPredicate } from "@systheme/time/grid"
-import type { CompleteTimeRange } from "@systheme/time/range"
+} from "@shadcn-extended/time/format"
+import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 

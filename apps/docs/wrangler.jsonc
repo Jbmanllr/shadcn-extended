@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "systheme-docs",
+  "name": "shadcn-extended-docs",
   "compatibility_date": "2026-12-07",
   "assets": {
     "directory": "./build/client",

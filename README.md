@@ -1,6 +1,6 @@
-# Systheme
+# shadcn-extended
 
-Systheme adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-systheme`, ships 80 registry items. These include 19 public UI components, 13 public hooks, 19 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 80 registry items. These include 19 public UI components, 13 public hooks, 19 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 18 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,7 +12,7 @@ Install the `Adaptive` component in your Base UI project.
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
-For Time Picker, Time Range Picker and Date Time Picker, [configure `@systheme/time`](./docs/guides/installation.mdx#standalone-systhemetime-package) before running the picker installation command.
+For Time Picker, Time Range Picker and Date Time Picker, [configure `@shadcn-extended/time`](./docs/guides/installation.mdx#standalone-shadcn-extendedtime-package) before running the picker installation command.
 
 To run the docs site from this repository, use the [versions in package.json](./package.json) or newer. The minimum versions are 22.22.0 for Node.js and 12.23.0 for pnpm.
 
@@ -23,7 +23,7 @@ pnpm dev
 
 Open [Adaptive Composer Studio](http://localhost:5173/playgrounds/adaptive) on the default dev server. Edit the project form and resize the preview. The bottom Drawer moves to the right at `md` and becomes a Dialog at `lg`.
 
-Systheme installs UI files in the `systheme/` subdirectory of your configured UI directory. With the default alias, import the extended Checkbox from `@/components/ui/systheme/checkbox`. The stock Checkbox stays at `@/components/ui/checkbox`.
+shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your configured UI directory. With the default alias, import the extended Checkbox from `@/components/ui/shadcn-extended/checkbox`. The stock Checkbox stays at `@/components/ui/checkbox`.
 
 ## Components (19 Public UI Components · 80 Registry Items)
 
@@ -82,20 +82,20 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
+- Guides & `@shadcn-extended/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@shadcn-extended/time`](./docs/packages/time/index.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
-- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0031](./docs/adr/0031-systheme-ui-namespace.md)
+- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0031](./docs/adr/0031-shadcn-extended-ui-namespace.md)
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification
 
 ```bash
-pnpm time:build          # Build @systheme/time dist exports (automatic in root docs:check:*; required before direct --filter @systheme/docs commands on a fresh checkout)
+pnpm time:build          # Build @shadcn-extended/time dist exports (automatic in root docs:check:*; required before direct --filter @shadcn-extended/docs commands on a fresh checkout)
 pnpm check:t1            # Quality register and floor, Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
-pnpm docs:check:t1       # time:build + @systheme/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
-pnpm docs:check:t2       # time:build + @systheme/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
+pnpm docs:check:t1       # time:build + @shadcn-extended/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
+pnpm docs:check:t2       # time:build + @shadcn-extended/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit suite: navigation and breadcrumb overflow, Navbar, overlays, pickers and foundation checks
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures

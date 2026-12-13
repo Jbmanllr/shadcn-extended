@@ -33,7 +33,7 @@ Compose `<CommandPanel>` inside stock `Dialog`, `Sheet`, or `Drawer` (`<DrawerKe
 <InstallTabs name="command-panel" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `CommandPanel` keeps the `command-panel` filename (`@ui/systheme/command-panel.tsx` and `@ui/systheme/command-panel-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
+- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `CommandPanel` keeps the `command-panel` filename (`@ui/shadcn-extended/command-panel.tsx` and `@ui/shadcn-extended/command-panel-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
 
 ## Usage
 
@@ -52,7 +52,7 @@ import {
   CommandPanelItem,
   CommandPanelList,
   CommandPanelShortcut,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 
 export function Example() {
   return (
@@ -88,14 +88,14 @@ Keep the query and draft above `Adaptive` so a resize preserves both. Selecting 
 "use client"
 
 import { useState } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   CommandPanel,
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 import {
   Dialog,
   DialogContent,
@@ -111,7 +111,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/systheme/drawer-keyboard-shell"
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
@@ -227,7 +227,7 @@ import {
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 
 interface ActionItem {
   readonly id: string
@@ -284,7 +284,7 @@ import {
   CommandPanelList,
   CommandPanelLoading,
   type CommandPanelFilter,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 
 const PREFIX_FILTER: CommandPanelFilter = (value, search) =>
   value.toLowerCase().startsWith(search.toLowerCase())

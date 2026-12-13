@@ -29,7 +29,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import { PickerFieldIsolation } from "@/components/ui/systheme/picker-form-field"
+import { PickerFieldIsolation } from "@/components/ui/shadcn-extended/picker-form-field"
 import {
   PickerShellTrigger,
   usePickerContainerActivation,
@@ -37,7 +37,7 @@ import {
   usePickerExternalInputTriggerGuard,
   usePickerRootIdOwner,
   usePickerShellChrome,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import {
   consumeActiveViewPointerDiscardTarget,
   isEditableEventTarget,
@@ -49,12 +49,12 @@ import {
   useTimePickerConfig,
   useTimePickerContainer,
   useTimePickerDisplay,
-} from "@/components/ui/systheme/time-picker-base-core"
+} from "@/components/ui/shadcn-extended/time-picker-base-core"
 import {
   OVERFLOW_FADE_MASK_CLASS,
   syncScrollOverflowBatched,
   useIsActiveOption,
-} from "@/components/ui/systheme/time-picker-base-items"
+} from "@/components/ui/shadcn-extended/time-picker-base-items"
 import {
   DEFAULT_OPTION_SELECTOR,
   computeCenterScrollTop,
@@ -76,7 +76,7 @@ import {
   truncateTimeParts,
   type TimeParts,
   type TimeValue,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import {
   disambiguateBare12HourParts,
   hasEnabledTime,
@@ -88,7 +88,7 @@ import {
   type ColumnPick,
   type TimeColumnKind,
   type TimeGrid,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 
 // ---------------------------------------------------------------------------
 // Shared Styles & Constants

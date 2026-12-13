@@ -19,7 +19,7 @@ import {
   NavbarNav,
   NavbarProvider,
   useNavbarActions,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {

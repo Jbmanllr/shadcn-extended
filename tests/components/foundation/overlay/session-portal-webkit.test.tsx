@@ -12,7 +12,7 @@ import {
   PopoverDescription,
   PopoverContent,
 } from "@/components/ui/popover"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Dialog,
   DialogContent,

@@ -565,7 +565,7 @@ describe(
             {
               path: "registry/shadcn/ui/pickers/consumer-ui.tsx",
               content:
-                'import { coreHelper } from "@/components/ui/systheme/faceted-filter-core"\nexport { coreHelper }\n',
+                'import { coreHelper } from "@/components/ui/shadcn-extended/faceted-filter-core"\nexport { coreHelper }\n',
             },
           ],
           dependencies: [],
@@ -575,7 +575,7 @@ describe(
       expect(
         nonEntryErrors.some((e) =>
           e.includes(
-            'imports non-entry internal UI module "@/components/ui/systheme/faceted-filter-core"',
+            'imports non-entry internal UI module "@/components/ui/shadcn-extended/faceted-filter-core"',
           ),
         ),
         `Expected unconditional non-entry internal UI rejection, got: ${nonEntryErrors.join("; ")}`,

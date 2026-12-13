@@ -94,7 +94,7 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
   })
 
   it("rejects mismatched install targets on flat Core lib, Core hook, and Style Target UI entries while allowing omitted or exact matching targets", () => {
-    withTempDir("systheme-flat-targets-", (tmpRoot) => {
+    withTempDir("shadcn-extended-flat-targets-", (tmpRoot) => {
       const write = (rel: string, content: string) => {
         const full = path.join(tmpRoot, rel)
         fs.mkdirSync(path.dirname(full), { recursive: true })
@@ -178,7 +178,7 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
       expect(mismatchErrors).toHaveLength(3)
       expect(mismatchErrors[0]).toContain("@hooks/use-sample.ts")
       expect(mismatchErrors[1]).toContain("@lib/sample-lib.ts")
-      expect(mismatchErrors[2]).toContain("@ui/systheme/flat-ui.tsx")
+      expect(mismatchErrors[2]).toContain("@ui/shadcn-extended/flat-ui.tsx")
 
       // Omitted target and exact matching target both pass for flat entries
       const validErrors = validateManifestFilesCoverage(
@@ -219,7 +219,7 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
                 {
                   path: "registry/shadcn/ui/flat-ui.tsx",
                   type: "registry:ui",
-                  target: "@ui/systheme/flat-ui.tsx",
+                  target: "@ui/shadcn-extended/flat-ui.tsx",
                 },
               ],
             },

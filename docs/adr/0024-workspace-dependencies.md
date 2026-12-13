@@ -1,6 +1,6 @@
 # ADR-0024: Check source imports separately from registry installation
 
-**Accepted on 2026-12-13.** Extends [ADR-0009](0009-architectural-governance-and-layer-enforcement.md) and [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md).
+**Accepted on 2026-12-13.** Extends [ADR-0009](0009-architectural-governance-and-layer-enforcement.md) and [ADR-0017](0017-modular-architecture-and-rebrand.md).
 
 ## Decision
 

@@ -19,7 +19,7 @@ import {
   useFacetedFilterVirtualSync,
   type FacetGroup,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 import {
   useFacetedFilterBridgeController,

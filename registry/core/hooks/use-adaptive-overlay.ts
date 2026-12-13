@@ -519,7 +519,7 @@ export function useAdaptiveOverlay<
     warnDevOnce(
       branchWarnings,
       nativeSurface,
-      "[systheme] Pass responsive to useAdaptiveOverlay when a handle, commit mode or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
+      "[shadcn-extended] Pass responsive to useAdaptiveOverlay when a handle, commit mode or modal policy depends on the active Surface. Using the configured default because Adaptive branches cannot identify arbitrary JSX.",
     )
   }
 

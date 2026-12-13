@@ -27,9 +27,9 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
-} from "@/components/ui/systheme/time-picker"
-import { TimePickerRootBase } from "@/components/ui/systheme/time-picker-base"
-import type { TimeValue } from "@systheme/time/format"
+} from "@/components/ui/shadcn-extended/time-picker"
+import { TimePickerRootBase } from "@/components/ui/shadcn-extended/time-picker-base"
+import type { TimeValue } from "@shadcn-extended/time/format"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

@@ -50,7 +50,7 @@ import {
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()

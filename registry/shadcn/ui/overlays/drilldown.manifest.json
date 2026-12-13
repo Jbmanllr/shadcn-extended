@@ -13,7 +13,7 @@
     {
       "path": "registry/shadcn/ui/overlays/drilldown.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/drilldown.tsx"
+      "target": "@ui/shadcn-extended/drilldown.tsx"
     }
   ],
   "categories": ["overlay", "navigation", "drilldown"],

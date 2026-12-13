@@ -14,7 +14,7 @@ import {
   useOverflowList,
   overflowChildren,
   overflowLink,
-} from "@/components/ui/systheme/overflow-list"
+} from "@/components/ui/shadcn-extended/overflow-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
   BarRetractionLockContext,

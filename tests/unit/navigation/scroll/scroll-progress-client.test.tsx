@@ -2,7 +2,7 @@
 import { createRef } from "react"
 import { describe, expect, it } from "vitest"
 
-import { ScrollProgressValue } from "@/components/ui/systheme/scroll-progress"
+import { ScrollProgressValue } from "@/components/ui/shadcn-extended/scroll-progress"
 import { createTestRoot } from "../../../setup/react-client"
 
 describe("ScrollProgress SSR & capability isolation", () => {

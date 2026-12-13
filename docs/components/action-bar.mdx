@@ -59,7 +59,7 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 
 export function BulkSelectionToolbar() {
   const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
@@ -107,8 +107,8 @@ Compose secondary actions inside `<ActionBarGroup>` using `<Adaptive overlay={ov
 import {
   ActionBarAction,
   ActionBarGroup,
-} from "@/components/ui/systheme/action-bar"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+} from "@/components/ui/shadcn-extended/action-bar"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -125,7 +125,7 @@ import {
   MenuItem,
   MenuList,
   MenuSeparator,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function ActionBarOverflowMenu({
@@ -209,8 +209,8 @@ import {
   ActionBarClear,
   ActionBarContent,
   ActionBarCount,
-} from "@/components/ui/systheme/action-bar"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+} from "@/components/ui/shadcn-extended/action-bar"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,

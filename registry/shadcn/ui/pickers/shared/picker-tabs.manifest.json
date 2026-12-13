@@ -9,7 +9,7 @@
     {
       "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/picker-tabs.tsx"
+      "target": "@ui/shadcn-extended/picker-tabs.tsx"
     }
   ],
   "categories": ["picker"],

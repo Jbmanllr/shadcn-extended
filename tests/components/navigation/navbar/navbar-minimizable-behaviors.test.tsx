@@ -26,7 +26,7 @@ import {
   useNavbarScroll,
   type BarKeyboardBehavior,
   type NavIndicatorState,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import { runAxe } from "../../../setup/axe"
 import {
   getTransformTranslate,

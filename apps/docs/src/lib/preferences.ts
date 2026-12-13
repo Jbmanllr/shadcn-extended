@@ -4,8 +4,8 @@ export const THEME_PREFERENCES = ["light", "dark", "system"] as const
 export type ThemePreference = (typeof THEME_PREFERENCES)[number]
 
 export const DEFAULT_THEME: ThemePreference = "system"
-export const PM_STORAGE_KEY = "systheme:pm" as const
-export const BOOKMARKS_STORAGE_KEY = "systheme:bookmarks" as const
+export const PM_STORAGE_KEY = "shadcn-extended:pm" as const
+export const BOOKMARKS_STORAGE_KEY = "shadcn-extended:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
 
 function preferenceNormalizer<T extends string>(choices: readonly T[]) {

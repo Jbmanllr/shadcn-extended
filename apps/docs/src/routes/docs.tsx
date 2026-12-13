@@ -151,7 +151,7 @@ function buildSectionBreadcrumbs(
     breadcrumbs.push({ name: "Packages", pathname: "/docs" })
     if (slugs[1] === "time" && slugs.length > 2) {
       breadcrumbs.push({
-        name: "@systheme/time",
+        name: "@shadcn-extended/time",
         pathname: "/docs/packages/time",
       })
     }
@@ -189,7 +189,7 @@ async function resolveDocsData(
     const description =
       page.data.description ??
       catalogEntry?.description ??
-      "Documentation for Systheme responsive Base UI components."
+      "Documentation for shadcn-extended responsive Base UI components."
     const { breadcrumbs, articleSection } = buildSectionBreadcrumbs(
       slugs,
       title,
@@ -223,7 +223,7 @@ async function resolveDocsData(
       pathname: "/docs",
       slugs: [],
       title: "Documentation",
-      description: `Guides, @systheme/time API reference, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
+      description: `Guides, @shadcn-extended/time API reference, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
       toc: [],
       breadcrumbs: [
         { name: "Home", pathname: "/" },
@@ -260,7 +260,7 @@ clientLoader.hydrate = true as const
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) {
     return buildPageMeta({
-      title: "Documentation not found — Systheme",
+      title: "Documentation not found — shadcn-extended",
       description: "The requested documentation page could not be found.",
       pathname: "/404.html",
       pageType: "notFound",
@@ -271,8 +271,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title:
       loaderData.pathname === "/docs"
-        ? "Documentation — Systheme"
-        : `${loaderData.title} — Systheme`,
+        ? "Documentation — shadcn-extended"
+        : `${loaderData.title} — shadcn-extended`,
     description: loaderData.description,
     pathname: loaderData.pathname,
     pageType: "docs",

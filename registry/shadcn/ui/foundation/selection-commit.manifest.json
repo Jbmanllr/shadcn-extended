@@ -14,7 +14,7 @@
     {
       "path": "registry/shadcn/ui/foundation/selection-commit.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/selection-commit.tsx"
+      "target": "@ui/shadcn-extended/selection-commit.tsx"
     }
   ],
   "categories": ["responsive", "overlay", "picker"],

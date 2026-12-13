@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
-import * as NavbarPublicModule from "@/components/ui/systheme/navbar"
+import * as NavbarPublicModule from "@/components/ui/shadcn-extended/navbar"
 import {
   createNavbarHandle,
   Navbar,
@@ -21,8 +21,8 @@ import {
   NavbarProvider,
   NavbarTrigger,
   type NavbarHandle,
-} from "@/components/ui/systheme/navbar"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+} from "@/components/ui/shadcn-extended/navbar"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   focusNavbarOnOpen,
   restoreFocusToTrigger,

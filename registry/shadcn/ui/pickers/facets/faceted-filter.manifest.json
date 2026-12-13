@@ -27,27 +27,27 @@
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/faceted-filter-context.tsx"
+      "target": "@ui/shadcn-extended/faceted-filter-context.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/faceted-filter-core.tsx"
+      "target": "@ui/shadcn-extended/faceted-filter-core.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-load-more.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/faceted-filter-load-more.tsx"
+      "target": "@ui/shadcn-extended/faceted-filter-load-more.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/faceted-filter-parts.tsx"
+      "target": "@ui/shadcn-extended/faceted-filter-parts.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/faceted-filter.tsx"
+      "target": "@ui/shadcn-extended/faceted-filter.tsx"
     }
   ],
   "categories": ["filters", "picker", "combobox"],

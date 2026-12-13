@@ -22,8 +22,8 @@ import {
 import {
   ResponsiveProvider,
   type ResponsiveProviderProps,
-} from "@/components/ui/systheme/responsive-provider"
-import { ScrollProgressBar } from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/responsive-provider"
+import { ScrollProgressBar } from "@/components/ui/shadcn-extended/scroll-progress"
 import {
   Select,
   SelectContent,
@@ -449,7 +449,7 @@ function ShowcaseSmokeApp() {
       <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
         <header className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Systheme
+            shadcn-extended
           </h1>
           <p className="text-sm text-muted-foreground">
             Stock base-nova root smoke fixture across all 19 registry demos.
@@ -528,7 +528,7 @@ describe("Root 19-demo showcase smoke fixture", () => {
     const view = await render(<ShowcaseSmokeApp />)
 
     await expect
-      .element(page.getByRole("heading", { name: "Systheme" }))
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
       .toBeVisible()
 
     for (const regionName of ALL_DEMO_REGIONS) {
@@ -725,7 +725,7 @@ describe("Root 19-demo showcase smoke fixture", () => {
     const view = await render(<ShowcaseSmokeApp />)
 
     await expect
-      .element(page.getByRole("heading", { name: "Systheme" }))
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
       .toBeVisible()
 
     const viewports = [

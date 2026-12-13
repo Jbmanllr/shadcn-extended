@@ -8,7 +8,7 @@ import {
 
 const SURFACE_SPLIT_FIXTURES = {
   adaptiveOverlayComposition: `
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Dialog,
   DialogContent,
@@ -64,7 +64,7 @@ export function App() {
 `,
   adaptiveOverlayWithHandle: `
 import { useState } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Dialog,
   DialogContent,
@@ -169,7 +169,7 @@ export function App() {
 `,
   adaptiveOverlayWithStagedValue: `
 import { useState } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Dialog,
   DialogContent,
@@ -229,7 +229,7 @@ import {
   CommandPanelInput,
   CommandPanelItem,
   CommandPanelList,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 
 const ITEMS = [
   { value: "docs", label: "Documentation" },
@@ -260,7 +260,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterTrigger,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const STATUS_ITEMS = createFacetItems([
   { value: "todo", label: "Todo" },
@@ -291,7 +291,7 @@ import {
   TimePickerContent,
   TimePickerTrigger,
   TimePickerValue,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 
 export function App() {
   return (
@@ -314,7 +314,7 @@ import {
   DateTimePickerTimeColumns,
   DateTimePickerTrigger,
   DateTimePickerValue,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 
 export function App() {
   return (
@@ -331,7 +331,7 @@ export function App() {
 }
 `,
   adaptiveBranch: `
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 
 export function App() {
   return (
@@ -343,7 +343,7 @@ export function App() {
 }
 `,
   byInputBranch: `
-import { ByInput } from "@/components/ui/systheme/by-input"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
 
 export function App() {
   return (

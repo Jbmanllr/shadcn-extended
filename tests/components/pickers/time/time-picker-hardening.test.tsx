@@ -18,14 +18,14 @@ import {
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimePickerListBase,
   TimePickerRootBase,
   TimePickerSlotsBase,
   useTimePickerConfig,
   type TimePickerConfigContextValue,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

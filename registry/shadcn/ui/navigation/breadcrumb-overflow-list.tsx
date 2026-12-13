@@ -26,7 +26,7 @@ import {
   useOverflowList,
   type OverflowEntry,
   type OverflowListProps,
-} from "@/components/ui/systheme/overflow-list"
+} from "@/components/ui/shadcn-extended/overflow-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 import { mergeRefs, useMergedRefs } from "@/lib/react-utils"
 

@@ -29,7 +29,7 @@ import {
   DateTimePickerValueBase,
   useDateTimePicker,
   type DateTimePickerRootBaseProps,
-} from "@/components/ui/systheme/date-time-picker-base"
+} from "@/components/ui/shadcn-extended/date-time-picker-base"
 
 afterEach(() => {
   vi.restoreAllMocks()

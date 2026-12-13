@@ -75,7 +75,7 @@ function resolveInDirectories(subpath, directories) {
 
 export function registryAliasPlugin() {
   return {
-    name: "systheme-registry-alias",
+    name: "shadcn-extended-registry-alias",
     enforce: "pre",
     resolveId(source) {
       for (const mapping of ALIAS_ROOTS) {

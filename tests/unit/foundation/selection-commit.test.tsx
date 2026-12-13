@@ -27,7 +27,7 @@ import {
   type SelectionCommitOpenChangeHandler,
   type UseSelectionCommitOpenChangeBridgeResult,
   type UseSelectionCommitResult,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 
 function makeDetails(
   reason = "trigger-press",

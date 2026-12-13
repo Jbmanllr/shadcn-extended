@@ -10,7 +10,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 
 export function documentItems(
   showGrid: boolean,

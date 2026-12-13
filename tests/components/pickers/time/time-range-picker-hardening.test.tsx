@@ -22,12 +22,12 @@ import {
   TimeRangePickerTrigger,
   TimeRangePickerValue,
   useTimeRangePicker,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import {
   useTimeRangeActions,
   type TimeRangePickerActionsContextValue,
-} from "@/components/ui/systheme/time-range-picker-base"
-import type { TimeRangeValue } from "@systheme/time/range"
+} from "@/components/ui/shadcn-extended/time-range-picker-base"
+import type { TimeRangeValue } from "@shadcn-extended/time/range"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

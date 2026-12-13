@@ -13,14 +13,14 @@ import {
 
 const PROD_ENV = {
   SITE_ENV: "production",
-  SITE_URL: "https://systheme.dev",
+  SITE_URL: "https://shadcn-extended.dev",
 } as const
 
 describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () => {
   it("F11: rejects empty registry indexes, malformed /r/*.json items, missing required fields, and missing same-registry dependencies", () => {
     // 1. Empty items array
     const emptyIndexDir = createValidStaticClientFixture()
-    const emptyIndex = JSON.stringify({ name: "systheme", items: [] })
+    const emptyIndex = JSON.stringify({ name: "shadcn-extended", items: [] })
     fs.writeFileSync(path.join(emptyIndexDir, "registry.json"), emptyIndex)
     fs.writeFileSync(path.join(emptyIndexDir, "r", "registry.json"), emptyIndex)
     const emptyRes = auditStaticBuild({
@@ -71,15 +71,15 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     const missingDepDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingDepDir, "r", "responsive-overlay.json"))
     const singleItemRegistry = JSON.stringify({
-      name: "systheme",
-      homepage: "https://systheme.dev",
+      name: "shadcn-extended",
+      homepage: "https://shadcn-extended.dev",
       items: [
         {
           name: "adaptive-dialog",
           type: "registry:ui",
           registryDependencies: [
             "dialog",
-            "https://systheme.dev/r/responsive-overlay.json",
+            "https://shadcn-extended.dev/r/responsive-overlay.json",
           ],
         },
       ],
@@ -108,8 +108,8 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     const missingNsDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingNsDir, "r", "responsive-overlay.json"))
     const nsRegistry = JSON.stringify({
-      name: "systheme",
-      homepage: "https://systheme.dev",
+      name: "shadcn-extended",
+      homepage: "https://shadcn-extended.dev",
       items: [
         {
           name: "adaptive-dialog",
@@ -326,8 +326,8 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://systheme.dev/components",
-        ogImage: "https://systheme.dev/og/components.png",
+        canonical: "https://shadcn-extended.dev/components",
+        ogImage: "https://shadcn-extended.dev/og/components.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         scripts: ["/assets/entry-root.js"],
       }),
@@ -337,8 +337,8 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       buildHtmlDocument({
         title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/playgrounds",
-        ogImage: "https://systheme.dev/og/playgrounds.png",
+        canonical: "https://shadcn-extended.dev/playgrounds",
+        ogImage: "https://shadcn-extended.dev/og/playgrounds.png",
         jsonLdTypes: ["WebApplication", "BreadcrumbList"],
         scripts: ["/assets/playgrounds-root.js"],
       }),
@@ -346,10 +346,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     fs.writeFileSync(
       path.join(flatDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         scripts: ["/assets/missing-entry.js"],
       }),
@@ -398,10 +398,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     fs.writeFileSync(
       path.join(clientDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         stylesheets: ["/assets/app-main.css"],
       }),
@@ -444,10 +444,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     const unquotedAssets = path.join(unquotedDir, "assets")
     fs.mkdirSync(unquotedAssets, { recursive: true })
     const rawIndexHtml = buildHtmlDocument({
-      title: "Systheme",
+      title: "shadcn-extended",
       robots: "index, follow",
-      canonical: "https://systheme.dev/",
-      ogImage: "https://systheme.dev/og/index.png",
+      canonical: "https://shadcn-extended.dev/",
+      ogImage: "https://shadcn-extended.dev/og/index.png",
       jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
       stylesheets: [],
     }).replace(
@@ -493,10 +493,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     fs.writeFileSync(
       path.join(deferredDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         stylesheets: ["/assets/app.css"],
         antiFoucScriptTag: DEFAULT_ANTI_FOUC_SCRIPT.replace(
@@ -520,10 +520,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     fs.writeFileSync(
       path.join(afterStyleDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         stylesheets: ["/assets/app.css"],
         antiFoucAfterStylesheets: true,

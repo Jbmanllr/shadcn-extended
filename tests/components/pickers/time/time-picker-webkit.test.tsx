@@ -19,7 +19,7 @@ import {
   TimePickerPreset,
   TimePickerPresets,
   TimePickerReset,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
   TimeRangePickerDurationPreset,
@@ -28,7 +28,7 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerPreset,
   TimeRangePickerPresets,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import {
   emulateFineDesktop,
   nextFrames,

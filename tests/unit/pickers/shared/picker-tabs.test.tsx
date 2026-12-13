@@ -9,7 +9,7 @@ import {
   PickerTabsTrigger,
   findPickerTabsInitialFocusTarget,
   queryActivePickerTabPanel,
-} from "@/components/ui/systheme/picker-tabs"
+} from "@/components/ui/shadcn-extended/picker-tabs"
 
 describe("PickerTabs", () => {
   it("isolates host stock Tabs, applies min-h-11 on Drawer and Sheet, and defaults PickerTabsPanel to keepMounted", () => {

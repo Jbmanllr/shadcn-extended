@@ -33,13 +33,13 @@ import {
   DateTimePickerValue,
   useDateTimePicker,
   type UseDateTimePickerResult,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 import {
   useDateTimePickerConfig,
   type DateTimePickerConfigContextValue,
-} from "@/components/ui/systheme/date-time-picker-base"
+} from "@/components/ui/shadcn-extended/date-time-picker-base"
 import { Separator } from "@/components/ui/separator"
-import { resolveWallDateTime } from "@systheme/time/dst"
+import { resolveWallDateTime } from "@shadcn-extended/time/dst"
 import { DateTimePickerDemo } from "../../../../registry/shadcn/examples/pickers/datetime/date-time-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {

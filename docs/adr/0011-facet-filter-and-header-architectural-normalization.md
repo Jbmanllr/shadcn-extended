@@ -2,7 +2,7 @@
 
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the adaptive filter and navigation menu wrappers.
 - **Date:** 2026-12-03
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
 The standalone [`FacetedFilter`](../components/faceted-filter.mdx), facet hooks, scroll store and Nav Indicator geometry remain in use. [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md) replaced `ResponsiveHeader` with `Navbar`. The [Nav Indicator classes](../../registry/shadcn/ui/navigation/nav-indicator-classes.ts) belong to the Style Target.
 
@@ -42,7 +42,7 @@ Following the completion of Tiers 1–3, an end-to-end architectural audit acros
 
 ## ADR-0017 Amendments
 
-Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), two historical items in §§2–3 above are superseded to preserve style-agnostic core purity:
+Per [ADR-0017](0017-modular-architecture-and-rebrand.md), two historical items in §§2–3 above are superseded to preserve style-agnostic core purity:
 
 - **Nav-indicator Tailwind classes relocated out of core:** All four `NAV_INDICATOR_*_CLASS` constants (including `NAV_INDICATOR_ELEMENT_CLASS` from §2) are extracted out of `registry/core/lib/navigation/nav-indicator-engine.ts` and no longer re-exported by `registry/core/hooks/use-nav-indicator.ts`; they live in the zero-dependency internal UI item `registry/shadcn/ui/navigation/nav-indicator-classes.ts` (`@ui/nav-indicator-classes.ts`). `nav-indicator-engine.ts` retains pure 2D DOM/priority geometry, `MutationObserver` `childList: true`, and `useRef` re-attachment.
 - **Core Rule C2 replaces `registry/base/lib/` Tailwind scan:** The `registry/base/lib/` scan in `validateNoBaseUiDataSelectedVariant` (§3) is superseded by Core Purity Rule C2's full Tailwind ban across `registry/core/` (`scripts/lib/core-purity-invariants.mjs`) paired with `registry/shadcn/` coverage in `validateNoBaseUiDataSelectedVariant`. Public adaptive component names map to `SysthemeFacetedFilter`, `SysthemeFilters`, and `SysthemeNavigationMenu` per `1A` (`FacetedFilter` and `responsive-filters-context` remain unchanged).

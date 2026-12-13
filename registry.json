@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema/registry.json",
-  "name": "systheme",
+  "name": "shadcn-extended",
   "homepage": "https://github.com/Jbmanllr/shadcn-extended",
   "items": [
     {
@@ -59,7 +59,7 @@
       "title": "Calendar Date Helpers",
       "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
       "dependencies": [
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
@@ -77,7 +77,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@systheme/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `@shadcn-extended/time/dst`, `runtime-primitives`, and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -362,7 +362,7 @@
       "name": "responsive-engine",
       "type": "registry:lib",
       "title": "Responsive Engine",
-      "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.",
+      "description": "Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/responsive-config",
@@ -717,7 +717,7 @@
         {
           "path": "registry/core/providers/responsive-provider.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/responsive-provider.tsx"
+          "target": "@ui/shadcn-extended/responsive-provider.tsx"
         }
       ],
       "categories": [
@@ -860,7 +860,7 @@
         {
           "path": "registry/core/providers/adaptive.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/adaptive.tsx"
+          "target": "@ui/shadcn-extended/adaptive.tsx"
         }
       ],
       "categories": [
@@ -887,7 +887,7 @@
         {
           "path": "registry/core/providers/by-input.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/by-input.tsx"
+          "target": "@ui/shadcn-extended/by-input.tsx"
         }
       ],
       "categories": [
@@ -988,7 +988,7 @@
         {
           "path": "registry/shadcn/ui/navigation/action-bar.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/action-bar.tsx"
+          "target": "@ui/shadcn-extended/action-bar.tsx"
         }
       ],
       "categories": [
@@ -1037,7 +1037,7 @@
         {
           "path": "registry/shadcn/ui/overlays/alert-drawer.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/alert-drawer.tsx"
+          "target": "@ui/shadcn-extended/alert-drawer.tsx"
         }
       ],
       "categories": [
@@ -1069,7 +1069,7 @@
         {
           "path": "registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/breadcrumb-overflow-list.tsx"
+          "target": "@ui/shadcn-extended/breadcrumb-overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1087,7 +1087,7 @@
       "title": "Calendar Adapter",
       "description": "Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.",
       "dependencies": [
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "cn",
         "lucide-react",
         "react-day-picker@^10.0.0"
@@ -1102,7 +1102,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/calendar-adapter.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/calendar-adapter.tsx"
+          "target": "@ui/shadcn-extended/calendar-adapter.tsx"
         }
       ],
       "categories": [
@@ -1139,12 +1139,12 @@
         {
           "path": "registry/shadcn/ui/pickers/command-panel-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/command-panel-core.tsx"
+          "target": "@ui/shadcn-extended/command-panel-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/command-panel.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/command-panel.tsx"
+          "target": "@ui/shadcn-extended/command-panel.tsx"
         }
       ],
       "categories": [
@@ -1164,7 +1164,7 @@
       "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
       "dependencies": [
         "@base-ui/react",
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "cn",
         "react-day-picker@^10.0.0"
       ],
@@ -1181,37 +1181,37 @@
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-core.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-transitions.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-transitions.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-content.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-content.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-controls.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-controls.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-root.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-root.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base-parts.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker-base.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker-base.tsx"
         }
       ],
       "categories": [
@@ -1239,7 +1239,7 @@
         {
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/date-time-picker.tsx"
+          "target": "@ui/shadcn-extended/date-time-picker.tsx"
         }
       ],
       "categories": [
@@ -1276,7 +1276,7 @@
         {
           "path": "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/drawer-keyboard-shell.tsx"
+          "target": "@ui/shadcn-extended/drawer-keyboard-shell.tsx"
         }
       ],
       "categories": [
@@ -1307,7 +1307,7 @@
         {
           "path": "registry/shadcn/ui/overlays/drilldown.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/drilldown.tsx"
+          "target": "@ui/shadcn-extended/drilldown.tsx"
         }
       ],
       "categories": [
@@ -1338,7 +1338,7 @@
         {
           "path": "registry/shadcn/ui/controls/checkbox.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/checkbox.tsx"
+          "target": "@ui/shadcn-extended/checkbox.tsx"
         }
       ],
       "categories": [
@@ -1383,27 +1383,27 @@
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/faceted-filter-context.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter-context.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/faceted-filter-core.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-load-more.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/faceted-filter-load-more.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter-load-more.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/faceted-filter-parts.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/faceted-filter.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter.tsx"
         }
       ],
       "categories": [
@@ -1440,7 +1440,7 @@
         {
           "path": "registry/shadcn/ui/menus/menu-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/menu-list.tsx"
+          "target": "@ui/shadcn-extended/menu-list.tsx"
         }
       ],
       "categories": [
@@ -1471,7 +1471,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-entries.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/nav-entries.tsx"
+          "target": "@ui/shadcn-extended/nav-entries.tsx"
         }
       ],
       "categories": [
@@ -1494,7 +1494,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
           "type": "registry:ui",
-          "target": "@ui/systheme/nav-indicator-classes.ts"
+          "target": "@ui/shadcn-extended/nav-indicator-classes.ts"
         }
       ],
       "categories": [
@@ -1530,7 +1530,7 @@
         {
           "path": "registry/shadcn/ui/navigation/nav-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/nav-list.tsx"
+          "target": "@ui/shadcn-extended/nav-list.tsx"
         }
       ],
       "categories": [
@@ -1627,27 +1627,27 @@
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
           "type": "registry:ui",
-          "target": "@ui/systheme/navbar-backdrop.ts"
+          "target": "@ui/shadcn-extended/navbar-backdrop.ts"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/navbar-core.tsx"
+          "target": "@ui/shadcn-extended/navbar-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/navbar-content.tsx"
+          "target": "@ui/shadcn-extended/navbar-content.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/navbar-parts.tsx"
+          "target": "@ui/shadcn-extended/navbar-parts.tsx"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/navbar.tsx"
+          "target": "@ui/shadcn-extended/navbar.tsx"
         }
       ],
       "categories": [
@@ -1681,7 +1681,7 @@
         {
           "path": "registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/navigation-menu-overflow-list.tsx"
+          "target": "@ui/shadcn-extended/navigation-menu-overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1714,7 +1714,7 @@
         {
           "path": "registry/shadcn/ui/navigation/overflow-list.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/overflow-list.tsx"
+          "target": "@ui/shadcn-extended/overflow-list.tsx"
         }
       ],
       "categories": [
@@ -1742,7 +1742,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/picker-form-field.tsx"
+          "target": "@ui/shadcn-extended/picker-form-field.tsx"
         }
       ],
       "categories": [
@@ -1776,12 +1776,12 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-shell-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/picker-shell-core.tsx"
+          "target": "@ui/shadcn-extended/picker-shell-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/picker-shell.tsx"
+          "target": "@ui/shadcn-extended/picker-shell.tsx"
         }
       ],
       "categories": [
@@ -1810,7 +1810,7 @@
         {
           "path": "registry/shadcn/ui/pickers/shared/picker-tabs.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/picker-tabs.tsx"
+          "target": "@ui/shadcn-extended/picker-tabs.tsx"
         }
       ],
       "categories": [
@@ -1839,7 +1839,7 @@
         {
           "path": "registry/shadcn/ui/navigation/scroll-progress.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/scroll-progress.tsx"
+          "target": "@ui/shadcn-extended/scroll-progress.tsx"
         }
       ],
       "categories": [
@@ -1871,7 +1871,7 @@
         {
           "path": "registry/shadcn/ui/foundation/selection-commit.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/selection-commit.tsx"
+          "target": "@ui/shadcn-extended/selection-commit.tsx"
         }
       ],
       "categories": [
@@ -1892,7 +1892,7 @@
       "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
       "dependencies": [
         "@base-ui/react",
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "cn",
         "lucide-react"
       ],
@@ -1911,22 +1911,22 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-picker-base-core.tsx"
+          "target": "@ui/shadcn-extended/time-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-views.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-picker-base-views.tsx"
+          "target": "@ui/shadcn-extended/time-picker-base-views.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base-items.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-picker-base-items.tsx"
+          "target": "@ui/shadcn-extended/time-picker-base-items.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-picker-base.tsx"
+          "target": "@ui/shadcn-extended/time-picker-base.tsx"
         }
       ],
       "categories": [
@@ -1954,7 +1954,7 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-picker.tsx"
+          "target": "@ui/shadcn-extended/time-picker.tsx"
         }
       ],
       "categories": [
@@ -1975,7 +1975,7 @@
       "description": "Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.",
       "dependencies": [
         "@base-ui/react",
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "cn"
       ],
       "registryDependencies": [
@@ -1990,17 +1990,17 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-core.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-range-picker-base-core.tsx"
+          "target": "@ui/shadcn-extended/time-range-picker-base-core.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base-controls.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-range-picker-base-controls.tsx"
+          "target": "@ui/shadcn-extended/time-range-picker-base-controls.tsx"
         },
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker-base.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-range-picker-base.tsx"
+          "target": "@ui/shadcn-extended/time-range-picker-base.tsx"
         }
       ],
       "categories": [
@@ -2028,7 +2028,7 @@
         {
           "path": "registry/shadcn/ui/pickers/time/time-range-picker.tsx",
           "type": "registry:ui",
-          "target": "@ui/systheme/time-range-picker.tsx"
+          "target": "@ui/shadcn-extended/time-range-picker.tsx"
         }
       ],
       "categories": [
@@ -2238,7 +2238,7 @@
       "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, native HTML form submission (\"iso-utc\" and \"iso-offset\"), Base UI Field.Root, and defaultTime.",
       "dependencies": [
         "@base-ui/react",
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -2592,7 +2592,7 @@
       "description": "Runnable TimePicker demo showcasing Columns Popover, granularity hour/second with hourStep, Base UI Field.Root integration, 2D Slots inline TimePickerPanel with disabledBehavior focusable and custom TimePickerSlot render prop, and tolerant external Input with native HTML form submit/reset.",
       "dependencies": [
         "@base-ui/react",
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "lucide-react"
       ],
       "registryDependencies": [
@@ -2625,7 +2625,7 @@
       "title": "Time Range Picker Demo",
       "description": "Runnable TimeRangePicker demo showcasing dual external Inputs with Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline TimeRangePickerPanel 2-click Slots with minDurationSeconds/maxDurationSeconds.",
       "dependencies": [
-        "@systheme/time@^0.2.0",
+        "@shadcn-extended/time@^0.2.0",
         "lucide-react"
       ],
       "registryDependencies": [

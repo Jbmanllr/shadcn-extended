@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   ContextMenu,
@@ -24,7 +24,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   useMenuListSession,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import {
   Menubar,
   MenubarContent,

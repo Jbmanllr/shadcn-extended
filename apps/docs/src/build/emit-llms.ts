@@ -19,7 +19,7 @@ import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import { assertNoUnexpandedCustomTags } from "./remark-expand-mdx.ts"
 
-const REGISTERED_SOURCE_KEY = Symbol.for("systheme:docs-source")
+const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_DOCS_APP_DIR = path.resolve(BUILD_DIR, "../..")
@@ -236,7 +236,7 @@ async function renderContents(
   }
 
   const docs =
-    (await llmsInstance.full()).trimEnd() || "# Systheme Documentation"
+    (await llmsInstance.full()).trimEnd() || "# shadcn-extended Documentation"
   const config = { ...resolveSiteConfig(), ...siteConfig }
   const index = renderRecipeIndex(config.siteUrl)
   markdownByPath.set("/recipes.md", index)

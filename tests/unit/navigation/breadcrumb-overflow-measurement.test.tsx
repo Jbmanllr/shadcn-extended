@@ -7,7 +7,7 @@ import {
   BreadcrumbLink,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
-import { BreadcrumbOverflowList } from "@/components/ui/systheme/breadcrumb-overflow-list"
+import { BreadcrumbOverflowList } from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
 import { mountOverflow } from "../../setup/overflow-mount"
 
 function Trail({ count }: { count: number }) {

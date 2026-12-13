@@ -9,7 +9,7 @@ import {
 
 const FIXTURES = {
   menuListFlat: `
-import { MenuItem, MenuList } from "@/components/ui/systheme/menu-list"
+import { MenuItem, MenuList } from "@/components/ui/shadcn-extended/menu-list"
 
 export function App() {
   return (
@@ -34,7 +34,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 
 export function App() {
   return (
@@ -61,7 +61,7 @@ export function App() {
 }
 `,
   navListFlat: `
-import { NavLink, NavList } from "@/components/ui/systheme/nav-list"
+import { NavLink, NavList } from "@/components/ui/shadcn-extended/nav-list"
 
 export function App() {
   return (
@@ -73,7 +73,7 @@ export function App() {
 }
 `,
   navListFull: `
-import { NavLink, NavList, NavSection } from "@/components/ui/systheme/nav-list"
+import { NavLink, NavList, NavSection } from "@/components/ui/shadcn-extended/nav-list"
 
 export function App() {
   return (
@@ -94,7 +94,7 @@ import {
   DrilldownTitle,
   DrilldownTrigger,
   DrilldownView,
-} from "@/components/ui/systheme/drilldown"
+} from "@/components/ui/shadcn-extended/drilldown"
 
 export function App() {
   return (
@@ -121,7 +121,7 @@ import {
   ActionBarAction,
   ActionBarContent,
   ActionBarCount,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 
 export function App() {
   return (
@@ -144,7 +144,7 @@ import {
   ActionBarGroup,
   ActionBarInput,
   ActionBarSeparator,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -156,7 +156,7 @@ import {
   MenuList,
   MenuSeparator,
   MenuShortcut,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 
 export function App() {
   return (
@@ -310,8 +310,8 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
       const bundle = await bundleFixture(
         `
       import { NavigationMenu } from "@/components/ui/navigation-menu"
-      import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "@/components/ui/systheme/navigation-menu-overflow-list"
-      import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+      import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
+      import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-entries"
       export function App() {
         ${nested ? "const navigation = useNavigationMenuOverflow()" : ""}
         return <NavigationMenu ${nested ? "{...navigation.root}" : ""} className="min-w-0 max-w-none"><NavigationMenuOverflowList ${nested ? "{...navigation.list}" : ""}>
@@ -342,7 +342,7 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
     async (variant) => {
       const bundle = await bundleFixture(`
       import { NavigationMenu, NavigationMenuList } from "@/components/ui/navigation-menu"
-      import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+      import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-entries"
       export function App() {
         return <NavigationMenu><NavigationMenuList>
           <NavLink href="/home">Home</NavLink>
@@ -746,7 +746,7 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
   it("audits and aggregates modules, symbols, and byte totals across dynamically split secondary chunks", async () => {
     const multiChunk = await bundleFixture(`
       export async function loadLazy() {
-        const mod = await import("@/components/ui/systheme/drilldown")
+        const mod = await import("@/components/ui/shadcn-extended/drilldown")
         return mod.Drilldown
       }
     `)
@@ -760,7 +760,7 @@ describe("menu-list, nav-list, drilldown & action-bar Rolldown tree-shaking gate
 it("retains the standalone breadcrumb dropdown without navigation, Drawer or adaptive runtimes", async () => {
   const bundle = await bundleFixture(`
     import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "@/components/ui/breadcrumb"
-    import { BreadcrumbOverflowList } from "@/components/ui/systheme/breadcrumb-overflow-list"
+    import { BreadcrumbOverflowList } from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
     export function App(){return <Breadcrumb><BreadcrumbOverflowList>
       <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
       <BreadcrumbItem><BreadcrumbPage>Projects</BreadcrumbPage></BreadcrumbItem>

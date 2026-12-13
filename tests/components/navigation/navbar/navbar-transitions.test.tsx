@@ -16,7 +16,7 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   emulateFineDesktop,
   nextFrames,

@@ -21,7 +21,7 @@ const docsRoot = path.resolve(currentDir, "../../..")
 
 describe("astra:F4 — preview postMessage handshake recovery & event.source validation", () => {
   it("supports ping on PreviewSyncMessage and enforces expectedSource === window.parent in readPreviewSyncEvent", () => {
-    const origin = "https://docs.systheme.dev"
+    const origin = "https://docs.shadcn-extended.dev"
     const parentWindow = { name: "parent" }
     const rogueWindow = { name: "rogue" }
 

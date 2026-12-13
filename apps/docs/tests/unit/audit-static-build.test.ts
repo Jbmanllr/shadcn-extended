@@ -18,7 +18,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev/docs?utm=1#top",
+        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
       },
     })
 
@@ -30,7 +30,7 @@ describe("audit-static-build", () => {
 
   it("requires nonempty loader data paired with the HTML of each recipe detail", () => {
     const clientDir = createValidStaticClientFixture()
-    const siteUrl = "https://systheme.dev"
+    const siteUrl = "https://shadcn-extended.dev"
     const expectedRoutes = recipes.map(recipeHref)
     const audit = () =>
       auditStaticBuild({
@@ -97,7 +97,7 @@ describe("audit-static-build", () => {
     const result = auditStaticBuild({
       clientDir,
       expectedRoutes: ["/recipes", "/recipes/edit-profile", "/recipes/unknown"],
-      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+      env: { SITE_ENV: "production", SITE_URL: "https://shadcn-extended.dev" },
     })
     for (const file of files) {
       expect(result.errors).toContain(
@@ -117,7 +117,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -136,8 +136,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://systheme.dev/components",
-        ogImage: "https://systheme.dev/og/components.png",
+        canonical: "https://shadcn-extended.dev/components",
+        ogImage: "https://shadcn-extended.dev/og/components.png",
         jsonLdTypes: ["WebSite"],
       }),
     )
@@ -147,7 +147,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -172,7 +172,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -190,7 +190,7 @@ describe("audit-static-build", () => {
     fs.writeFileSync(
       path.join(clientDir, "registry.json"),
       JSON.stringify({
-        name: "systheme",
+        name: "shadcn-extended",
         homepage: "https://github.com/Jbmanllr/shadcn-extended/tree/main",
         items: [],
       }),
@@ -210,7 +210,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -262,7 +262,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -318,7 +318,7 @@ describe("audit-static-build", () => {
       clientDir: validClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(validResult.errors).toEqual([])
@@ -341,7 +341,7 @@ describe("audit-static-build", () => {
       clientDir: legacyLeakDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(legacyLeakResult.ok).toBe(false)
@@ -376,7 +376,7 @@ describe("audit-static-build", () => {
       clientDir: cliLeakDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(cliLeakResult.ok).toBe(false)
@@ -419,7 +419,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -457,7 +457,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -480,7 +480,7 @@ describe("audit-static-build", () => {
     // Break sitemap parity
     fs.writeFileSync(
       path.join(clientDir, "sitemap.xml"),
-      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://systheme.dev/</loc></url></urlset>',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://shadcn-extended.dev/</loc></url></urlset>',
     )
     // Oversize OG image (> 100 KiB)
     fs.writeFileSync(
@@ -493,7 +493,7 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Preview",
         robots: "index, follow",
-        canonical: "https://systheme.dev/preview/adaptive-dialog-demo",
+        canonical: "https://shadcn-extended.dev/preview/adaptive-dialog-demo",
       }),
     )
     // Bad robots.txt
@@ -511,7 +511,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
 
@@ -541,7 +541,7 @@ describe("audit-static-build", () => {
     )
     const result = auditStaticBuild({
       clientDir,
-      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+      env: { SITE_ENV: "production", SITE_URL: "https://shadcn-extended.dev" },
     })
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0]).toContain("--color-missing")
@@ -561,7 +561,7 @@ describe("audit-static-build", () => {
     )
     const result = auditStaticBuild({
       clientDir,
-      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+      env: { SITE_ENV: "production", SITE_URL: "https://shadcn-extended.dev" },
     })
     expect(result.errors).toEqual([expect.stringContaining(token)])
   })
@@ -587,7 +587,7 @@ describe("audit-static-build", () => {
       clientDir: validClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(validResult.ok, validResult.errors.join("\n")).toBe(true)
@@ -607,7 +607,7 @@ describe("audit-static-build", () => {
       clientDir: brokenClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(brokenResult.ok).toBe(false)
@@ -646,22 +646,22 @@ describe("audit-static-build", () => {
     for (const [rel, canonical, og, title, jsonLd] of [
       [
         "index.html",
-        "https://systheme.dev/",
-        "https://systheme.dev/og/index.png",
-        "Systheme",
+        "https://shadcn-extended.dev/",
+        "https://shadcn-extended.dev/og/index.png",
+        "shadcn-extended",
         ["WebSite", "SoftwareSourceCode"],
       ],
       [
         "components/index.html",
-        "https://systheme.dev/components",
-        "https://systheme.dev/og/components.png",
+        "https://shadcn-extended.dev/components",
+        "https://shadcn-extended.dev/og/components.png",
         "Components",
         ["CollectionPage", "BreadcrumbList"],
       ],
       [
         "playgrounds/index.html",
-        "https://systheme.dev/playgrounds",
-        "https://systheme.dev/og/playgrounds.png",
+        "https://shadcn-extended.dev/playgrounds",
+        "https://shadcn-extended.dev/og/playgrounds.png",
         "Playgrounds",
         ["WebApplication", "BreadcrumbList"],
       ],
@@ -684,7 +684,7 @@ describe("audit-static-build", () => {
       clientDir: validClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(validResult.ok, validResult.errors.join("\n")).toBe(true)
@@ -711,10 +711,10 @@ describe("audit-static-build", () => {
     fs.writeFileSync(
       path.join(brokenClientDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         scripts: ["/assets/recharts-vendor.js"],
       }),
@@ -724,8 +724,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://systheme.dev/components",
-        ogImage: "https://systheme.dev/og/components.png",
+        canonical: "https://shadcn-extended.dev/components",
+        ogImage: "https://shadcn-extended.dev/og/components.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         modulePreloads: ["/assets/data-display-leak.js"],
       }),
@@ -735,8 +735,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/playgrounds",
-        ogImage: "https://systheme.dev/og/playgrounds.png",
+        canonical: "https://shadcn-extended.dev/playgrounds",
+        ogImage: "https://shadcn-extended.dev/og/playgrounds.png",
         jsonLdTypes: ["WebApplication", "BreadcrumbList"],
         scripts: ["/assets/playgrounds-entry.js"],
       }),
@@ -746,7 +746,7 @@ describe("audit-static-build", () => {
       clientDir: brokenClientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(brokenResult.ok).toBe(false)
@@ -819,10 +819,10 @@ describe("audit-static-build", () => {
     fs.writeFileSync(
       path.join(clientDir, "index.html"),
       buildHtmlDocument({
-        title: "Systheme",
+        title: "shadcn-extended",
         robots: "index, follow",
-        canonical: "https://systheme.dev/",
-        ogImage: "https://systheme.dev/og/index.png",
+        canonical: "https://shadcn-extended.dev/",
+        ogImage: "https://shadcn-extended.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         scripts: ["/assets/home-entry.js"],
       }),
@@ -832,8 +832,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Components",
         robots: "index, follow",
-        canonical: "https://systheme.dev/components",
-        ogImage: "https://systheme.dev/og/components.png",
+        canonical: "https://shadcn-extended.dev/components",
+        ogImage: "https://shadcn-extended.dev/og/components.png",
         jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
         scripts: ["/assets/components-entry.js"],
       }),
@@ -843,8 +843,8 @@ describe("audit-static-build", () => {
       buildHtmlDocument({
         title: "Playgrounds",
         robots: "index, follow",
-        canonical: "https://systheme.dev/playgrounds",
-        ogImage: "https://systheme.dev/og/playgrounds.png",
+        canonical: "https://shadcn-extended.dev/playgrounds",
+        ogImage: "https://shadcn-extended.dev/og/playgrounds.png",
         jsonLdTypes: ["WebApplication", "BreadcrumbList"],
         scripts: ["/assets/playgrounds-min.js"],
       }),
@@ -854,7 +854,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(result.ok).toBe(false)
@@ -906,7 +906,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(passResult.errors).toEqual([])
@@ -926,7 +926,7 @@ describe("audit-static-build", () => {
       clientDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
       },
     })
     expect(failResult.ok).toBe(false)

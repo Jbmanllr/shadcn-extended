@@ -37,7 +37,7 @@ export async function loader({ params }: Route.LoaderArgs) {
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData)
     return buildPageMeta({
-      title: "Recipe not found — Systheme",
+      title: "Recipe not found — shadcn-extended",
       description: "The requested recipe could not be found.",
       pathname: "/404.html",
       pageType: "notFound",
@@ -45,7 +45,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     })
   const { recipe } = loaderData
   return buildPageMeta({
-    title: `${recipe.title} — ${recipe.surface} recipe — Systheme`,
+    title: `${recipe.title} — ${recipe.surface} recipe — shadcn-extended`,
     description: recipe.description,
     pathname: recipeHref(recipe),
     pageType: "docs",
@@ -168,7 +168,9 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
                   >
                     {part.title}
                     <span className="text-xs text-muted-foreground">
-                      {part.source === "stock" ? "shadcn/ui" : "Systheme"}
+                      {part.source === "stock"
+                        ? "shadcn/ui"
+                        : "shadcn-extended"}
                     </span>
                   </Link>
                 </li>

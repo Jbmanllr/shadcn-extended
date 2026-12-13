@@ -9,7 +9,7 @@ import {
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
   useFacetedFilterState,
-} from "@/components/ui/systheme/faceted-filter-core"
+} from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
   FacetedFilter,
   FacetedFilterContent,
@@ -25,7 +25,7 @@ import {
   createFacetItems,
   useFacetedFilter,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
 import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 import { runAxe } from "../../../setup/axe"

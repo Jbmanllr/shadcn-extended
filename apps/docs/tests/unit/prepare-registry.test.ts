@@ -53,28 +53,28 @@ describe("site-config and CLI addressing guards", () => {
   it("strips trailing slashes and supports explicit namespace cutover", () => {
     const urlCfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://systheme.dev///",
-      REGISTRY_ORIGIN: "https://cdn.systheme.dev/",
+      SITE_URL: "https://shadcn-extended.dev///",
+      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/",
     })
     expect(urlCfg).toEqual({
       siteEnv: "production",
-      siteUrl: "https://systheme.dev",
-      registryOrigin: "https://cdn.systheme.dev",
+      siteUrl: "https://shadcn-extended.dev",
+      registryOrigin: "https://cdn.shadcn-extended.dev",
       registryCliAddressing: "url",
-      registryDepPrefix: "https://cdn.systheme.dev/r",
+      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
     })
 
     const nsCfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://systheme.dev",
+      SITE_URL: "https://shadcn-extended.dev",
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
     expect(nsCfg.registryCliAddressing).toBe("namespace")
-    expect(nsCfg.registryDepPrefix).toBe("@systheme")
+    expect(nsCfg.registryDepPrefix).toBe("@shadcn-extended")
 
     const customNsCfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://systheme.dev",
+      SITE_URL: "https://shadcn-extended.dev",
       REGISTRY_CLI_ADDRESSING: "namespace",
       REGISTRY_DEP_PREFIX: "@custom",
     })
@@ -139,18 +139,18 @@ describe("site-config and CLI addressing guards", () => {
   it("normalizes query/hash/path inputs to pure origin and rejects invalid schemes", () => {
     const cfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://systheme.dev/docs?utm=1#top",
-      REGISTRY_ORIGIN: "https://cdn.systheme.dev/r/?v=2#cdn",
+      SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
+      REGISTRY_ORIGIN: "https://cdn.shadcn-extended.dev/r/?v=2#cdn",
     })
     expect(cfg).toEqual({
       siteEnv: "production",
-      siteUrl: "https://systheme.dev",
-      registryOrigin: "https://cdn.systheme.dev",
+      siteUrl: "https://shadcn-extended.dev",
+      registryOrigin: "https://cdn.shadcn-extended.dev",
       registryCliAddressing: "url",
-      registryDepPrefix: "https://cdn.systheme.dev/r",
+      registryDepPrefix: "https://cdn.shadcn-extended.dev/r",
     })
     expect(formatRegistryAddCommand("alert-drawer", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add https://cdn.systheme.dev/r/alert-drawer.json",
+      "pnpm dlx shadcn@latest add https://cdn.shadcn-extended.dev/r/alert-drawer.json",
     )
 
     expect(() => resolveSiteConfig({ SITE_URL: "ftp://bad.example" })).toThrow(
@@ -164,11 +164,11 @@ describe("site-config and CLI addressing guards", () => {
     )
   })
 
-  it("fails fast on pre-directory @systheme under url mode, missing/relative prefix, or invalid addressing", () => {
+  it("fails fast on pre-directory @shadcn-extended under url mode, missing/relative prefix, or invalid addressing", () => {
     expect(() =>
       resolveSiteConfig({
         REGISTRY_CLI_ADDRESSING: "url",
-        REGISTRY_DEP_PREFIX: "@systheme",
+        REGISTRY_DEP_PREFIX: "@shadcn-extended",
       }),
     ).toThrow(/@namespace/i)
 
@@ -193,7 +193,7 @@ describe("site-config and CLI addressing guards", () => {
     expect(() =>
       resolveSiteConfig({
         REGISTRY_CLI_ADDRESSING: "namespace",
-        REGISTRY_DEP_PREFIX: "https://systheme.dev/r",
+        REGISTRY_DEP_PREFIX: "https://shadcn-extended.dev/r",
       }),
     ).toThrow(/@/)
 
@@ -225,20 +225,20 @@ describe("site-config and CLI addressing guards", () => {
       REGISTRY_CLI_ADDRESSING: "namespace",
     })
     expect(formatRegistryAddCommand("alert-drawer", "pnpm", {}, nsCfg)).toBe(
-      "pnpm dlx shadcn@latest add @systheme/alert-drawer",
+      "pnpm dlx shadcn@latest add @shadcn-extended/alert-drawer",
     )
 
-    expect(formatPackageInstallCommand("@systheme/time", "pnpm")).toBe(
-      "pnpm add @systheme/time",
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "pnpm")).toBe(
+      "pnpm add @shadcn-extended/time",
     )
-    expect(formatPackageInstallCommand("@systheme/time", "npm")).toBe(
-      "npm install @systheme/time",
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "npm")).toBe(
+      "npm install @shadcn-extended/time",
     )
-    expect(formatPackageInstallCommand("@systheme/time", "yarn")).toBe(
-      "yarn add @systheme/time",
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "yarn")).toBe(
+      "yarn add @shadcn-extended/time",
     )
-    expect(formatPackageInstallCommand("@systheme/time", "bun")).toBe(
-      "bun add @systheme/time",
+    expect(formatPackageInstallCommand("@shadcn-extended/time", "bun")).toBe(
+      "bun add @shadcn-extended/time",
     )
   })
 })
@@ -315,7 +315,7 @@ describe("prepare-registry single-pass orchestrator", () => {
 
     const syntheticRegistry = {
       $schema: "https://ui.shadcn.com/schema/registry.json",
-      name: "systheme",
+      name: "shadcn-extended",
       homepage: "https://docs.example.test",
       items: [
         {
@@ -406,7 +406,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
               type: "registry:ui",
-              target: "@ui/systheme/navbar.tsx",
+              target: "@ui/shadcn-extended/navbar.tsx",
               content: "export function Navbar() { return null }\n",
             },
           ],
@@ -428,7 +428,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/overlays/hybrid-tooltip.tsx",
               type: "registry:ui",
-              target: "@ui/systheme/hybrid-tooltip.tsx",
+              target: "@ui/shadcn-extended/hybrid-tooltip.tsx",
               content: "export function HybridTooltip() { return null }\n",
             },
           ],
@@ -450,13 +450,13 @@ describe("prepare-registry single-pass orchestrator", () => {
             {
               path: "registry/shadcn/ui/pickers/custom/custom-picker-core.tsx",
               type: "registry:ui",
-              target: "@ui/systheme/custom-picker-core.tsx",
+              target: "@ui/shadcn-extended/custom-picker-core.tsx",
               content: "export const core = 1\n",
             },
             {
               path: "registry/shadcn/ui/pickers/custom/custom-picker.tsx",
               type: "registry:ui",
-              target: "@ui/systheme/custom-picker.tsx",
+              target: "@ui/shadcn-extended/custom-picker.tsx",
               content: "export function CustomPicker() { return null }\n",
             },
           ],
@@ -684,12 +684,12 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(checkbox).toMatchObject({
       primaryCategory: "controls",
       entryFilePath: "registry/shadcn/ui/controls/checkbox.tsx",
-      importPath: "@/components/ui/systheme/checkbox",
+      importPath: "@/components/ui/shadcn-extended/checkbox",
       demoName: "extended-checkbox-demo",
       hostDependencies: ["checkbox"],
     })
     expect(REGISTRY_SOURCES["extended-checkbox"]?.files).toContainEqual(
-      expect.objectContaining({ target: "@ui/systheme/checkbox.tsx" }),
+      expect.objectContaining({ target: "@ui/shadcn-extended/checkbox.tsx" }),
     )
     expect(
       CATALOG_ITEMS_BY_NAME["faceted-filter"]?.internalDependencies,
@@ -813,15 +813,15 @@ describe("prepare-registry single-pass orchestrator", () => {
       componentDocsDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev",
+        SITE_URL: "https://shadcn-extended.dev",
         REGISTRY_CLI_ADDRESSING: "namespace",
         REGISTRY_DEP_PREFIX: "@custom",
       },
       previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
       assembleRegistry: () => ({
         $schema: "https://ui.shadcn.com/schema/registry.json",
-        name: "systheme",
-        homepage: "https://systheme.dev",
+        name: "shadcn-extended",
+        homepage: "https://shadcn-extended.dev",
         items: [
           {
             name: "runtime-primitives",
@@ -972,7 +972,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
             assembleRegistry: () => ({
               $schema: "https://ui.shadcn.com/schema/registry.json",
-              name: "systheme",
+              name: "shadcn-extended",
               homepage: "http://localhost:5173",
               items: [],
             }),
@@ -1036,7 +1036,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
           assembleRegistry: () => ({
             $schema: "https://ui.shadcn.com/schema/registry.json",
-            name: "systheme",
+            name: "shadcn-extended",
             homepage: "https://docs.example.test",
             items: [],
           }),
@@ -1079,7 +1079,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         previewTiers: { topAligned: [], smallHeight: [], largeHeight: [] },
         assembleRegistry: () => ({
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "systheme",
+          name: "shadcn-extended",
           homepage: "https://docs.example.test",
           items: [],
         }),
@@ -1219,7 +1219,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           env: { SITE_URL: "https://docs.example.test" },
           assembleRegistry: () => ({
             $schema: "https://ui.shadcn.com/schema/registry.json",
-            name: "systheme",
+            name: "shadcn-extended",
             homepage: "https://docs.example.test",
             items: [],
           }),
@@ -1264,7 +1264,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       componentDocsDir,
       env: {
         SITE_ENV: "production",
-        SITE_URL: "https://systheme.dev/docs?utm=1#top",
+        SITE_URL: "https://shadcn-extended.dev/docs?utm=1#top",
       },
       previewTiers: {
         topAligned: [],
@@ -1276,7 +1276,7 @@ describe("prepare-registry single-pass orchestrator", () => {
         capturedHomepages.push(homepage)
         return {
           $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "systheme",
+          name: "shadcn-extended",
           homepage,
           items: [],
         }
@@ -1296,10 +1296,12 @@ describe("prepare-registry single-pass orchestrator", () => {
       },
     })
 
-    expect(result.config.siteUrl).toBe("https://systheme.dev")
-    expect(result.config.registryDepPrefix).toBe("https://systheme.dev/r")
-    expect(capturedHomepages).toEqual(["https://systheme.dev"])
-    expect(capturedPrefixes).toEqual(["https://systheme.dev/r"])
+    expect(result.config.siteUrl).toBe("https://shadcn-extended.dev")
+    expect(result.config.registryDepPrefix).toBe(
+      "https://shadcn-extended.dev/r",
+    )
+    expect(capturedHomepages).toEqual(["https://shadcn-extended.dev"])
+    expect(capturedPrefixes).toEqual(["https://shadcn-extended.dev/r"])
   })
 
   it("throws before emitting generated files if any preview-tier entry references a stale or unmapped component slug", async () => {
@@ -1320,7 +1322,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       env: { SITE_URL: "https://docs.example.test" },
       assembleRegistry: () => ({
         $schema: "https://ui.shadcn.com/schema/registry.json",
-        name: "systheme",
+        name: "shadcn-extended",
         homepage: "https://docs.example.test",
         items: [],
       }),

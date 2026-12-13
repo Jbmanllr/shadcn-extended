@@ -22,7 +22,7 @@ import {
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
 } from "@/lib/calendar-date-helpers"
-import { getHostTimeZoneCacheKey } from "@systheme/time/dst"
+import { getHostTimeZoneCacheKey } from "@shadcn-extended/time/dst"
 import { areDatesEqual } from "@/lib/selection-commit-core"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -451,7 +451,7 @@ describe("calendar-date-helpers", () => {
           if (spec === "@/lib/runtime-primitives") {
             return pathToFileURL(runtimeOut).href
           }
-          if (spec === "@systheme/time/dst") {
+          if (spec === "@shadcn-extended/time/dst") {
             return pathToFileURL(dstDistPath).href
           }
           const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })

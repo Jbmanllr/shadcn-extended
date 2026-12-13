@@ -773,10 +773,10 @@ export function AdaptiveBuilderPlayground({
                   </div>
                   {requiresTimePackage && (
                     <p className="text-sm text-muted-foreground">
-                      The picker requires <code>@systheme/time</code>.{" "}
+                      The picker requires <code>@shadcn-extended/time</code>.{" "}
                       <a
                         className="font-medium text-foreground underline underline-offset-4"
-                        href="/docs/guides/installation#standalone-systhemetime-package"
+                        href="/docs/guides/installation#standalone-shadcn-extendedtime-package"
                       >
                         Configure the local package
                       </a>{" "}

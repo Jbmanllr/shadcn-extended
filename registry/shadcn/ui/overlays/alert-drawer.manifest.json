@@ -30,7 +30,7 @@
     {
       "path": "registry/shadcn/ui/overlays/alert-drawer.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/alert-drawer.tsx"
+      "target": "@ui/shadcn-extended/alert-drawer.tsx"
     }
   ],
   "categories": ["overlay", "drawer", "alert-dialog"],

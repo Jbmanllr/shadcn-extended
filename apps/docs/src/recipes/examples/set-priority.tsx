@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState, type Ref } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerContent,

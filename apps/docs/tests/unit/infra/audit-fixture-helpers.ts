@@ -258,7 +258,7 @@ export function buildHtmlDocument(options: {
 }
 
 export function createValidStaticClientFixture(
-  siteUrl = "https://systheme.dev",
+  siteUrl = "https://shadcn-extended.dev",
   siteEnv: "production" | "preview" | "development" = "production",
 ): string {
   const clientDir = makeTempDir("audit-client-")
@@ -281,7 +281,7 @@ export function createValidStaticClientFixture(
   )
 
   const registryJson = JSON.stringify({
-    name: "systheme",
+    name: "shadcn-extended",
     homepage: siteUrl,
     items: [
       {
@@ -336,14 +336,14 @@ export function createValidStaticClientFixture(
   write(
     "llms.txt",
     [
-      "# Systheme",
+      "# shadcn-extended",
       "",
       "- [Adaptive Dialog](/docs/components/adaptive-dialog.md)",
       "",
       "## Domain Glossary & Architecture Decisions",
       "",
       "- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md)",
-      "- [ADR-0017](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md)",
+      "- [ADR-0017](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0017-modular-architecture-and-rebrand.md)",
       "",
     ].join("\n"),
   )
@@ -368,7 +368,7 @@ export function createValidStaticClientFixture(
   write(
     "index.html",
     buildHtmlDocument({
-      title: "Systheme",
+      title: "shadcn-extended",
       robots: robotsContent,
       canonical: `${siteUrl}/`,
       ogImage: `${siteUrl}/og/index.png`,

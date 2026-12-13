@@ -12,7 +12,7 @@ import { page, userEvent } from "vitest/browser"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
-} from "@/components/ui/systheme/nav-indicator-classes"
+} from "@/components/ui/shadcn-extended/nav-indicator-classes"
 import {
   useNavIndicator,
   type NavIndicatorActivePolicy,

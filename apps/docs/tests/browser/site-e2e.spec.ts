@@ -424,13 +424,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Action Bar")
 
-      // Search prose indexed from @systheme/time/dst.
+      // Search prose indexed from @shadcn-extended/time/dst.
       await searchInput.fill("TimeClip")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
           timeout: 15_000,
         })
-        .toContain("@systheme/time/dst")
+        .toContain("@shadcn-extended/time/dst")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Documentation")
@@ -491,7 +491,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         siteConfig,
       )
       await page.evaluate(() => {
-        window.localStorage.setItem("systheme:pm", "npm")
+        window.localStorage.setItem("shadcn-extended:pm", "npm")
       })
       const menuCard = page.locator('[data-component-card="menu-list"]')
       const copyBtn = menuCard.locator('[data-action="copy-cli"]')
@@ -511,7 +511,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => bookmarkBtn.getAttribute("aria-pressed"))
         .toBe("true")
       const savedRaw = await page.evaluate(() =>
-        window.localStorage.getItem("systheme:bookmarks"),
+        window.localStorage.getItem("shadcn-extended:bookmarks"),
       )
       expect(savedRaw).toBe('["menu-list"]')
 
@@ -531,7 +531,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await searchInput.fill("TimeClip")
       const dstSearchResult = searchDialog
         .locator('[data-slot="command-panel-item"]')
-        .filter({ hasText: /@systheme\/time\/dst|TimeClip/i })
+        .filter({ hasText: /@shadcn-extended\/time\/dst|TimeClip/i })
         .first()
       await dstSearchResult.waitFor({ state: "visible", timeout: 15_000 })
       await dstSearchResult.click()
@@ -599,7 +599,9 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       expect(await search.inputValue()).toBe("")
       expect(await category.inputValue()).toBe("navigation")
 
-      await page.getByRole("link", { name: "Systheme", exact: true }).click()
+      await page
+        .getByRole("link", { name: "shadcn-extended", exact: true })
+        .click()
       await page.getByRole("link", { name: /^Explore .* Components/ }).click()
       await search.waitFor()
       expect(await category.inputValue()).toBe("all")

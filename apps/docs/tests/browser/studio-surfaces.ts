@@ -73,7 +73,7 @@ export function studioPreview(page: Page) {
     }
     await page.evaluate((payload) => {
       window.postMessage(
-        { type: "systheme:preview-custom-payload", payload },
+        { type: "shadcn-extended:preview-custom-payload", payload },
         location.origin,
       )
     }, config)

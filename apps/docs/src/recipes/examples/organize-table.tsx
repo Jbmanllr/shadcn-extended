@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -22,7 +22,7 @@ import {
   MenuSubContent,
   MenuShortcut,
   useMenuListSession,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function OrganizeTable({ label = "Table" }: { label?: string }) {

@@ -3,7 +3,7 @@
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the command dialog and its page API.
 - **Date:** 2026-12-01
 - **Source:** [Issue #17](https://github.com/Jbmanllr/shadcn-extended/issues/17), [Issue #9](https://github.com/Jbmanllr/shadcn-extended/issues/9)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
 [`CommandPanel`](../components/command-panel.mdx) uses `@base-ui/react/autocomplete` directly. Compose the panel inside a stock overlay and use `Adaptive` when its Surface changes by Breakpoint.
 
@@ -28,7 +28,7 @@ Stock `shadcn/ui` `command.tsx` wraps `cmdk@1.1.1`, which pulls 4 non-tree-shaka
 
 ## ADR-0017 Amendments
 
-Per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), `ResponsiveCommand` (`responsive-command`) is rebranded to **`SysthemeCommand`** (`systheme-command`, targeting `@ui/systheme-command*.tsx`, emitting `data-slot="systheme-command*"`, exporting `useSysthemeCommand`) as the sole documented standalone exception to Rule `1A`'s **Breakpoint**-adaptive prefix rule—preventing collisions with host `command.tsx` while pairing cleanly with **`SysthemeCommandDialog`** (`systheme-command-dialog`, composing `SysthemeDialog`), with a front-loaded `"Standalone Base UI Autocomplete command list (zero cmdk/Radix)..."` manifest description. The semantic boundary with `SysthemeFacetedFilter` remains unchanged.
+Per [ADR-0017](0017-modular-architecture-and-rebrand.md), `ResponsiveCommand` (`responsive-command`) is rebranded to **`SysthemeCommand`** (`systheme-command`, targeting `@ui/systheme-command*.tsx`, emitting `data-slot="systheme-command*"`, exporting `useSysthemeCommand`) as the sole documented standalone exception to Rule `1A`'s **Breakpoint**-adaptive prefix rule—preventing collisions with host `command.tsx` while pairing cleanly with **`SysthemeCommandDialog`** (`systheme-command-dialog`, composing `SysthemeDialog`), with a front-loaded `"Standalone Base UI Autocomplete command list (zero cmdk/Radix)..."` manifest description. The semantic boundary with `SysthemeFacetedFilter` remains unchanged.
 
 ## ADR-0018 Amendments
 

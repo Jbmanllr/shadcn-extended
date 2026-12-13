@@ -18,4 +18,4 @@ This replaces the family routes in [ADR-0016](0016-static-docs-site-and-multi-st
 
 ## Consumer projects
 
-The [Style Target](0017-systheme-modular-architecture-and-rebrand.md) remains `shadcn-systheme`. Installed components use the consumer's Base UI primitives and theme tokens. Keep the separate CLI installation checks across consumer styles and the optional [functional overlay CSS](0019-composable-adaptive-unification-and-wrapper-retirement.md).
+The [Style Target](0017-modular-architecture-and-rebrand.md) remains `shadcn-extended`. Installed components use the consumer's Base UI primitives and theme tokens. Keep the separate CLI installation checks across consumer styles and the optional [functional overlay CSS](0019-composable-adaptive-unification-and-wrapper-retirement.md).

@@ -26,7 +26,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "adaptive",
     name: "Adaptive Composer Studio",
     cardTitle: "Adaptive Composer Studio",
-    pageTitle: "Adaptive Composer Studio — Systheme",
+    pageTitle: "Adaptive Composer Studio — shadcn-extended",
     eyebrow: "Interactive Builder",
     cardDescription:
       "Choose a form, picker, menu or layout. Set a surface for each breakpoint and copy the recipe.",
@@ -72,7 +72,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "navbar",
     name: "Navbar Playground",
     cardTitle: "Navbar Playground",
-    pageTitle: "Navbar Playground — Systheme",
+    pageTitle: "Navbar Playground — shadcn-extended",
     eyebrow: "Chromeless Fullscreen",
     cardDescription:
       "Exercise all four Edge Directions, single-tree Breakpoint transitions, 6 presets, Navigation Rails, virtual-keyboard behavior, and 14 canonical scenarios.",
@@ -97,7 +97,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "time-pickers",
     name: "Time Pickers & DateTime/DST Playground",
     cardTitle: "Time Pickers & DateTime/DST",
-    pageTitle: "Time Pickers & DateTime/DST Playground — Systheme",
+    pageTitle: "Time Pickers & DateTime/DST Playground — shadcn-extended",
     eyebrow: "Temporal Workbench",
     cardDescription:
       "Test Wall Time, Time Views (Columns, Slots, List, Input), Time Range with Sticky Duration and Overnight Window, DateTime, DST Disambiguation, and OSK clearance.",
@@ -121,7 +121,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "faceted-filter",
     name: "Faceted Filter Workbench",
     cardTitle: "Faceted Filter Workbench",
-    pageTitle: "Faceted Filter Workbench — Systheme",
+    pageTitle: "Faceted Filter Workbench — shadcn-extended",
     eyebrow: "Pickers & Virtualization",
     cardDescription:
       "Inspect async remote search and pagination, 1,200-item flat and grouped virtualization, exact selection bounds, and immediate vs staged Selection Commit.",
@@ -140,7 +140,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     slug: "resolution-cascade",
     name: "Resolution Cascade Workbench",
     cardTitle: "Resolution Cascade Workbench",
-    pageTitle: "Resolution Cascade Workbench — Systheme",
+    pageTitle: "Resolution Cascade Workbench — shadcn-extended",
     eyebrow: "Adaptive Engine",
     cardDescription:
       "Configure Breakpoint maps, default Edge Directions, and Input Capability overrides to inspect compiled mobile-first Resolution Cascade tables and live probes.",

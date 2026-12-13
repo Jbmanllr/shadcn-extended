@@ -1,9 +1,9 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
-import { ByInput } from "@/components/ui/systheme/by-input"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 
 describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", () => {

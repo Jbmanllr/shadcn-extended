@@ -833,7 +833,7 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
     unsubscribe()
   })
 
-  it("formats Copy CLI commands using persisted systheme:pm preference", () => {
+  it("formats Copy CLI commands using persisted shadcn-extended:pm preference", () => {
     expect(readStoredPackageManager(createMemoryStorage())).toBe("pnpm")
     expect(
       readStoredPackageManager(

@@ -2,7 +2,7 @@
 import { act, createElement } from "react"
 import { describe, expect, it } from "vitest"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   useAdaptiveOverlay,
   type UseAdaptiveOverlayResult,

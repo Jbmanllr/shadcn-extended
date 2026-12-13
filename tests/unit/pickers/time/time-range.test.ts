@@ -9,7 +9,7 @@ import {
   lastEnabledTime,
   nearestEnabledTime,
   stepEnabledTime,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 import {
   computeAppliedDurationRange,
   computeStickyDurationTarget,
@@ -20,9 +20,9 @@ import {
   parseTimeRangeParts,
   resolveTwoClickSlotTransition,
   type TimeRangeValidationRules,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
-describe("@systheme/time/range hardening", () => {
+describe("@shadcn-extended/time/range hardening", () => {
   const morning = {
     granularity: "second",
     secondStep: 1,

@@ -203,13 +203,13 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
 describe("astra:F9 — split components.json registries vs MCP client config snippets", () => {
   it("emits a components.json registries snippet that passes shadcn rawConfigSchema without mcpServers", () => {
     const registryJson = buildRegistryConfigSnippet({
-      registryOrigin: "https://ui.systheme.dev",
+      registryOrigin: "https://ui.shadcn-extended.dev",
     })
     const parsedRegistry = JSON.parse(registryJson) as Record<string, unknown>
 
     expect(parsedRegistry).toEqual({
       registries: {
-        "@systheme": "https://ui.systheme.dev/r/{name}.json",
+        "@shadcn-extended": "https://ui.shadcn-extended.dev/r/{name}.json",
       },
     })
     expect(Object.hasOwn(parsedRegistry, "mcpServers")).toBe(false)

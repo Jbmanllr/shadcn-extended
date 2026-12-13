@@ -37,7 +37,7 @@ export interface BuildPageMetaInput {
   readonly siteConfig?: Pick<SiteConfig, "siteEnv" | "siteUrl"> | undefined
 }
 
-const SITE_NAME = "Systheme"
+const SITE_NAME = "shadcn-extended"
 const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 export function normalizePathname(rawPath: string): string {

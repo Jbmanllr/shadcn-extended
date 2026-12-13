@@ -158,7 +158,7 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
 
 export function buildAdaptiveDialogSheetCssSmokeSource(componentsJson) {
   return [
-    `import { Adaptive } from "${componentsJson.aliases.ui}/systheme/adaptive"`,
+    `import { Adaptive } from "${componentsJson.aliases.ui}/shadcn-extended/adaptive"`,
     `import { useAdaptiveOverlay } from "${componentsJson.aliases.hooks}/use-adaptive-overlay"`,
     "",
     "export function AdaptiveDialogSheetCssSmoke() {",
@@ -187,7 +187,7 @@ export function buildDrawerKeyboardShellSmokeSource(componentsJson) {
     "import {",
     "  DrawerKeyboardShell,",
     "  DrawerKeyboardShellBody,",
-    `} from "${componentsJson.aliases.ui}/systheme/drawer-keyboard-shell"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/drawer-keyboard-shell"`,
     "",
     "export function DrawerKeyboardShellSmoke() {",
     "  return (",
@@ -301,7 +301,7 @@ export function buildNavbarSmokeSource(componentsJson) {
     "  NavbarProvider,",
     "  NavbarSeparator,",
     "  NavbarTrigger,",
-    `} from "${componentsJson.aliases.ui}/systheme/navbar"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
     "",
     "const mobileNavbarHandle = createNavbarHandle()",
     "",
@@ -374,7 +374,7 @@ export function buildMenuListSmokeSource(componentsJson) {
     "  MenuSub,",
     "  MenuSubContent,",
     "  MenuSubTrigger,",
-    `} from "${componentsJson.aliases.ui}/systheme/menu-list"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/menu-list"`,
     "",
     "export function MenuListSmoke() {",
     "  const items = (",
@@ -423,7 +423,7 @@ export function buildMenuListSmokeSource(componentsJson) {
 
 function buildBreadcrumbOverflowSmokeSource({ aliases }) {
   return `import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "${aliases.ui}/breadcrumb"
-import { BreadcrumbOverflowList } from "${aliases.ui}/systheme/breadcrumb-overflow-list"
+import { BreadcrumbOverflowList } from "${aliases.ui}/shadcn-extended/breadcrumb-overflow-list"
 
 export function BreadcrumbOverflowSmoke() {
   return (
@@ -446,7 +446,7 @@ const NESTED_NAV_SECTION = `<NavSection value="products" title="Products">
         </NavSection>`
 
 function buildNavEntriesSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/systheme/nav-entries"
+  return `import { NavLink, NavSection } from "${aliases.ui}/shadcn-extended/nav-entries"
 import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
 import { isNavLinkActivation } from "${aliases.lib}/dom-utils"
 
@@ -464,9 +464,9 @@ export function NavEntriesSmoke() {
 }
 
 function buildNavigationOverflowSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/systheme/nav-entries"
+  return `import { NavLink, NavSection } from "${aliases.ui}/shadcn-extended/nav-entries"
 import { NavigationMenu } from "${aliases.ui}/navigation-menu"
-import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/systheme/navigation-menu-overflow-list"
+import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/shadcn-extended/navigation-menu-overflow-list"
 
 export function Resources() {
   const navigation = useNavigationMenuOverflow()
@@ -500,7 +500,7 @@ export function buildNavListSmokeSource(componentsJson) {
     "  NavLink,",
     "  NavList,",
     "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/systheme/nav-list"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
     "",
     "export function NavListSmoke() {",
     "  const items = (",
@@ -553,7 +553,7 @@ export function buildNavbarNavListSmokeSource(componentsJson) {
     "  NavbarLabel,",
     "  NavbarLayout,",
     "  NavbarProvider,",
-    `} from "${componentsJson.aliases.ui}/systheme/navbar"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
     "import {",
     "  NavigationMenu,",
     "  NavigationMenuList,",
@@ -562,7 +562,7 @@ export function buildNavbarNavListSmokeSource(componentsJson) {
     "  NavLink,",
     "  NavList,",
     "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/systheme/nav-list"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
     "",
     "export function NavbarNavListSmoke() {",
     "  const navItems = (",
@@ -626,7 +626,7 @@ export function buildTimePickerSmokeSource(componentsJson) {
     "  TimePickerTitle,",
     "  TimePickerTrigger,",
     "  TimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/systheme/time-picker"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/time-picker"`,
     "",
     "export function TimePickerSmoke() {",
     "  return (",
@@ -682,7 +682,7 @@ export function buildTimeRangePickerSmokeSource(componentsJson) {
     "  TimeRangePickerTitle,",
     "  TimeRangePickerTrigger,",
     "  TimeRangePickerValue,",
-    `} from "${componentsJson.aliases.ui}/systheme/time-range-picker"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/time-range-picker"`,
     "",
     "export function TimeRangePickerSmoke() {",
     "  return (",
@@ -742,7 +742,7 @@ export function buildActionBarSmokeSource(componentsJson) {
     "  ActionBarInput,",
     "  ActionBarLink,",
     "  ActionBarSeparator,",
-    `} from "${componentsJson.aliases.ui}/systheme/action-bar"`,
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/action-bar"`,
     "",
     "export function ActionBarSmoke() {",
     "  return (",
@@ -781,8 +781,8 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
     "  DateTimePickerTitle,",
     "  DateTimePickerTrigger,",
     "  DateTimePickerValue,",
-    `} from "${componentsJson.aliases.ui}/systheme/date-time-picker"`,
-    'import { resolveWallDateTime } from "@systheme/time/dst"',
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/date-time-picker"`,
+    'import { resolveWallDateTime } from "@shadcn-extended/time/dst"',
     "",
     "const INITIAL_SCHEDULE = new Date(",
     "  resolveWallDateTime(",
@@ -835,8 +835,8 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
 
 function buildFacetedFilterSmokeSource({ aliases }) {
   return `import { Checkbox as HostCheckbox } from "${aliases.ui}/checkbox"
-import { Checkbox } from "${aliases.ui}/systheme/checkbox"
-import { FacetedFilterSelectAll } from "${aliases.ui}/systheme/faceted-filter"
+import { Checkbox } from "${aliases.ui}/shadcn-extended/checkbox"
+import { FacetedFilterSelectAll } from "${aliases.ui}/shadcn-extended/faceted-filter"
 
 export const host = <HostCheckbox />
 export const mixed = <Checkbox indeterminate />

@@ -754,7 +754,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toBe(true)
 
     // Time-range subpath matcher permits time-range-picker* & its demo, and rejects non-range + retired adaptive-*/systheme-* paths
-    const rangeImport = `import { normalizeTimeRange } from "@systheme/time/range"\nexport const x = normalizeTimeRange\n`
+    const rangeImport = `import { normalizeTimeRange } from "@shadcn-extended/time/range"\nexport const x = normalizeTimeRange\n`
     expect(
       validateTimePackageSubpathIsolation(
         rangeImport,

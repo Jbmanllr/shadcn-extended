@@ -22,13 +22,13 @@ import {
   NavbarProvider,
   NavbarTrigger,
   type NavbarOpenChangeEventDetails,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   ActionBar,
   ActionBarClear,
   ActionBarContent,
   ActionBarCount,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {

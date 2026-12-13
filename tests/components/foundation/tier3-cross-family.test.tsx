@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   ActionBar,
   ActionBarAction,
@@ -11,7 +11,7 @@ import {
   ActionBarCount,
   ActionBarGroup,
   ActionBarSeparator,
-} from "@/components/ui/systheme/action-bar"
+} from "@/components/ui/shadcn-extended/action-bar"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,15 +33,15 @@ import {
   AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
-} from "@/components/ui/systheme/alert-drawer"
+} from "@/components/ui/shadcn-extended/alert-drawer"
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/systheme/by-input"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   Tooltip,
   TooltipContent,

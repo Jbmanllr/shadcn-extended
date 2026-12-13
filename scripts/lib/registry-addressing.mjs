@@ -1,4 +1,4 @@
-export const DEFAULT_NAMESPACE_PREFIX = "@systheme"
+export const DEFAULT_NAMESPACE_PREFIX = "@shadcn-extended"
 
 // The CLI build also supports local paths. Hosted dependencies must match the
 // site's addressing choice. Keep this leaf usable in both Node and the client.

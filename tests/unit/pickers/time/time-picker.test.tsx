@@ -29,7 +29,7 @@ import {
   TimePickerValue,
   useTimePicker,
   type TimeSlotDescriptor,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimePickerActionsContext,
   TimePickerColumnsBase,
@@ -39,13 +39,13 @@ import {
   type TimePickerActionsContextValue,
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TimeRangePicker,
   TimeRangePickerInput,
-} from "@/components/ui/systheme/time-range-picker"
-import { DEFAULT_TIME_PICKER_LABELS } from "@systheme/time/format"
-import { createTimeGrid } from "@systheme/time/grid"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import { DEFAULT_TIME_PICKER_LABELS } from "@shadcn-extended/time/format"
+import { createTimeGrid } from "@shadcn-extended/time/grid"
 
 describe("TimePicker Node SSR & contract", () => {
   it("renders Trigger, Value, hidden form proxy, and locale formatting without warnings or DOM access", () => {
@@ -934,7 +934,7 @@ describe("TimePicker Node SSR & contract", () => {
       const {
         TimePicker: IsolatedTimePicker,
         TimePickerContent: IsolatedTimePickerContent,
-      } = await import("@/components/ui/systheme/time-picker")
+      } = await import("@/components/ui/shadcn-extended/time-picker")
       renderToString(
         <IsolatedTimePicker defaultValue="09:00" defaultOpen>
           <IsolatedTimePickerContent

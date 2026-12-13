@@ -10,7 +10,7 @@ import {
   MAX_TIME_CLIP_MS,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { runIsolatedHostTzProbe } from "../shared/host-time-zone"
 
 afterEach(() => {

@@ -27,9 +27,9 @@ import {
   serializeMatcherSignature,
   stepDateTimeWallTime,
   type DateTimeDraft,
-} from "@/components/ui/systheme/date-time-picker-base"
-import { getWallDateTimeParts } from "@systheme/time/dst"
-import { isTimeEnabled, resolveColumnPick } from "@systheme/time/grid"
+} from "@/components/ui/shadcn-extended/date-time-picker-base"
+import { getWallDateTimeParts } from "@shadcn-extended/time/dst"
+import { isTimeEnabled, resolveColumnPick } from "@shadcn-extended/time/grid"
 
 function toUtcIso(date: Date | undefined): string | undefined {
   return date !== undefined ? Date.prototype.toISOString.call(date) : undefined

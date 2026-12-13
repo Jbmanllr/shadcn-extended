@@ -298,7 +298,7 @@ export function ComponentPreview({
       return
     }
     win.postMessage(
-      { type: "systheme:preview-custom-payload", payload },
+      { type: "shadcn-extended:preview-custom-payload", payload },
       window.location.origin,
     )
   }, [])

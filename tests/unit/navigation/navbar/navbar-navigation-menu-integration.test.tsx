@@ -2,7 +2,7 @@ import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/naviga
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -18,13 +18,13 @@ import {
   NavbarLabel,
   NavbarLayout,
   NavbarProvider,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   NavLink,
   NavList,
   NavSection,
   type NavListMode,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -33,7 +33,7 @@ import {
   NavigationMenuPositioner,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   Sheet,
   SheetContent,

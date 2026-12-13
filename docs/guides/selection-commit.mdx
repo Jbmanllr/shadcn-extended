@@ -51,7 +51,7 @@ Range pickers (`TimeRangePicker`) and combined pickers (`DateTimePicker`) distin
 
 - A **Partial Selection** lives outside committed state and is never emitted to `onValueChange` or serialized into `<form>` submissions until both bounds are complete, cleared, or reset.
 - Lifting `useStagedValue()` above `<Adaptive overlay={overlay} />` preserves work-in-progress **Staged Draft** state across live **Surface Swaps** (for example, resizing between a mobile **Drawer** and a desktop **Popover** or **Sheet**) without dropping or silently committing edits mid-resize.
-- Look up the pure **Time Range** and **Partial Selection** helpers in [`@systheme/time/range`](/docs/packages/time/range).
+- Look up the pure **Time Range** and **Partial Selection** helpers in [`@shadcn-extended/time/range`](/docs/packages/time/range).
 
 ## `<form>` Serialization & Controlled `open` Symmetry
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore, type ReactNode } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -15,13 +15,13 @@ import {
   NavSection,
   useNavListOverflow,
   type NavListMode,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   type NavigationMenuOverflowListProps,
   useNavigationMenuOverflow,
-} from "@/components/ui/systheme/navigation-menu-overflow-list"
+} from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 const defaults = {

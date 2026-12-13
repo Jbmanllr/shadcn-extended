@@ -20,16 +20,16 @@ import {
   type DateTimeFormValueFormat,
   type DateTimePickerLabels,
   type DateTimeSelectionDraft,
-} from "@/components/ui/systheme/date-time-picker-base-core"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-core"
 import {
   usePickerContainerScope,
   type PickerContainerKind,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import type {
   PendingInputController,
   SelectionCommitMode,
   SelectionCommitSelectOptions,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 import {
   TimePickerActionsContext,
   TimePickerCommittedContext,
@@ -48,13 +48,13 @@ import {
   type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
   type TimePickerStore,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   getWallDateTimeParts,
   isValidDate,
   type DstDisambiguation,
   type WallDateParts,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { NOOP, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
@@ -64,12 +64,12 @@ import {
   type TimeParts,
   type TimePeriodPosition,
   type TimeValue,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import type {
   ColumnGoal,
   TimeDisabledPredicate,
   TimeGrid,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 
 // ---------------------------------------------------------------------------
 // Split Contexts & `useDateTimePicker()`

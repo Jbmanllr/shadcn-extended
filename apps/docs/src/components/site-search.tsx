@@ -24,7 +24,7 @@ import {
 } from "react"
 import { useInRouterContext, useNavigate } from "react-router"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   CommandPanel,
   CommandPanelEmpty,
@@ -34,7 +34,7 @@ import {
   CommandPanelItem,
   CommandPanelList,
   CommandPanelSeparator,
-} from "@/components/ui/systheme/command-panel"
+} from "@/components/ui/shadcn-extended/command-panel"
 import {
   Dialog,
   DialogContent,
@@ -48,7 +48,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/systheme/drawer-keyboard-shell"
+import { DrawerKeyboardShell } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import { Kbd } from "@/components/ui/kbd"
 import {
   Sheet,
@@ -87,7 +87,7 @@ export interface SearchDestinationItem {
   readonly kind: "home" | "components" | "recipes" | "docs" | "playgrounds"
 }
 
-export const SITE_SEARCH_DESCRIPTION = `Search documentation, ${recipeCount}, and ${CATALOG_COMPONENTS.length} Systheme components.`
+export const SITE_SEARCH_DESCRIPTION = `Search documentation, ${recipeCount}, and ${CATALOG_COMPONENTS.length} shadcn-extended components.`
 
 export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
@@ -100,7 +100,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-components",
     title: "Components",
-    subtitle: `${CATALOG_COMPONENTS.length} Systheme components for shadcn/ui and Base UI`,
+    subtitle: `${CATALOG_COMPONENTS.length} shadcn-extended components for shadcn/ui and Base UI`,
     url: "/components",
     kind: "components",
   },
@@ -121,7 +121,7 @@ export const DEFAULT_SEARCH_DESTINATIONS: readonly SearchDestinationItem[] = [
   {
     id: "dest-docs",
     title: "Documentation",
-    subtitle: "Guides, API references, and @systheme/time",
+    subtitle: "Guides, API references, and @shadcn-extended/time",
     url: "/docs",
     kind: "docs",
   },
@@ -650,7 +650,7 @@ export function SiteSearchDialog({
               <CommandPanelGroup heading="Components">
                 {catalogHits.map((component) => {
                   const href = componentHref(component)
-                  const subtitle = `${CATEGORY_LABELS[component.primaryCategory]} · Systheme component`
+                  const subtitle = `${CATEGORY_LABELS[component.primaryCategory]} · shadcn-extended component`
                   return (
                     <CommandPanelItem
                       key={component.name}
@@ -713,7 +713,7 @@ export function SiteSearchDialog({
                     <span className="ms-auto shrink-0 rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
                       {hit.kind === "page" &&
                       hit.url.startsWith("/docs/components/")
-                        ? "Systheme component"
+                        ? "shadcn-extended component"
                         : KIND_LABELS[hit.kind]}
                     </span>
                   </CommandPanelItem>

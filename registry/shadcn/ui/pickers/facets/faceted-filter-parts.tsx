@@ -20,7 +20,10 @@ import { CheckIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Checkbox, type CheckboxProps } from "@/components/ui/systheme/checkbox"
+import {
+  Checkbox,
+  type CheckboxProps,
+} from "@/components/ui/shadcn-extended/checkbox"
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
@@ -33,12 +36,12 @@ import {
   useFacetedFilterSelection,
   useFacetedFilterSelectionFlag,
   useFacetedFilterState,
-} from "@/components/ui/systheme/faceted-filter-core"
+} from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
   FacetedFilterLoadMore,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterLoadMoreProps,
-} from "@/components/ui/systheme/faceted-filter-load-more"
+} from "@/components/ui/shadcn-extended/faceted-filter-load-more"
 import {
   InputGroup,
   InputGroupAddon,

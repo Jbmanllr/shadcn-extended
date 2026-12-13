@@ -15,7 +15,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 <ComponentPreview name="faceted-filter-demo" />
 
-`FacetedFilterSelectAll` uses the [Systheme Checkbox](/docs/components/extended-checkbox) to show a minus when only some selectable results are selected. Installing the filter includes the control. Individual options keep a single interactive target with a visual selection indicator.
+`FacetedFilterSelectAll` uses the [shadcn-extended Checkbox](/docs/components/extended-checkbox) to show a minus when only some selectable results are selected. Installing the filter includes the control. Individual options keep a single interactive target with a visual selection indicator.
 
 > Interactive workbench: test async search, pagination, large-list virtualization, and selection bounds in the [Faceted Filter Playground](/playgrounds/faceted-filter).
 
@@ -63,7 +63,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const ITEMS = createFacetItems([
   { value: "todo", label: "Todo", count: 8 },
@@ -118,7 +118,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   Popover,
   PopoverContent,
@@ -223,13 +223,13 @@ import {
   Drilldown,
   DrilldownTrigger,
   DrilldownView,
-} from "@/components/ui/systheme/drilldown"
+} from "@/components/ui/shadcn-extended/drilldown"
 import {
   FacetedFilterInline,
   FacetedFilterItem,
   FacetedFilterList,
   createFacetItems,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import { useStagedValue } from "@/hooks/use-staged-value"
@@ -360,7 +360,7 @@ import {
   FacetedFilterSelectAll,
   FacetedFilterTitle,
   createFacetItems,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const ENVIRONMENT_ITEMS = createFacetItems([
   { value: "production", label: "Production", count: 16 },
@@ -434,7 +434,7 @@ import {
   groupFacetOptions,
   type FacetGroup,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const GROUPED_ITEMS = createFacetItems(
   groupFacetOptions([
@@ -509,7 +509,7 @@ import {
   FacetedFilterReset,
   FacetedFilterTrigger,
   createFacetItems,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 const REGION_ITEMS = createFacetItems([
   { value: "us-east", label: "US East" },
@@ -582,7 +582,7 @@ import {
   FacetedFilterTrigger,
   FacetedFilterViewport,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   useAsyncFacetItems,
   type AsyncFacetFetchParams,
@@ -680,7 +680,7 @@ export function AsyncProductsFilter() {
 
 ### `@tanstack/react-query` `useInfiniteQuery` Integration (`load-more` & `infinite`)
 
-Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-systheme`:
+Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-extended`:
 
 ```tsx
 "use client"
@@ -704,7 +704,7 @@ import {
   createFacetItems,
   mergeFacetPages,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 interface ApiPage {
   items: FacetOption<string>[]
@@ -828,7 +828,7 @@ import {
   useFacetedFilter,
   useFacetedFilterFilteredItems,
   useFacetedFilterVirtualSync,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 const LARGE_ITEMS = createFacetItems(
@@ -930,7 +930,7 @@ import {
   useFacetedFilter,
   useFacetedFilterFilteredItems,
   useFacetedFilterVirtualSync,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 
 export function TanStackVirtualBody({
   itemHeight = 32,

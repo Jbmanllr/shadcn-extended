@@ -32,7 +32,7 @@ export const OG_HEIGHT = 630
 export const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
 export const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
 export const OG_DEFAULT_CONCURRENCY = 4
-export const OG_TEMPLATE_VERSION = 3
+export const OG_TEMPLATE_VERSION = 4
 
 export interface OgCardSpec {
   readonly pathname: string
@@ -239,7 +239,7 @@ export function resolveOgSpecForPathname(
     return {
       pathname: "/",
       eyebrow: "REGISTRY",
-      title: fallback?.title ?? "Systheme",
+      title: fallback?.title ?? "shadcn-extended",
       description:
         fallback?.description ??
         `${CATALOG_STATS.publicComponents} adaptive Base UI components and ${CATALOG_STATS.hooks} standalone hooks with zero Radix UI dependencies.`,
@@ -258,7 +258,7 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Component Catalog",
       description:
         fallback?.description ??
-        `${CATALOG_STATS.publicComponents} Systheme components across ${CATEGORY_ORDER.length} Base UI categories.`,
+        `${CATALOG_STATS.publicComponents} shadcn-extended components across ${CATEGORY_ORDER.length} Base UI categories.`,
       pills: [
         `${CATALOG_STATS.publicComponents} Components`,
         `${CATEGORY_ORDER.length} Categories`,
@@ -293,7 +293,7 @@ export function resolveOgSpecForPathname(
       title: fallback?.title ?? "Documentation",
       description:
         fallback?.description ??
-        "Architecture, responsive primitives, and API reference for Systheme.",
+        "Architecture, responsive primitives, and API reference for shadcn-extended.",
       pills: ["Breakpoint", "Selection Commit", "Base UI"],
     }
   }
@@ -357,8 +357,10 @@ export function resolveOgSpecForPathname(
 
   return {
     pathname: normalized,
-    eyebrow: normalized.startsWith("/docs") ? "DOCUMENTATION" : "SYSTHEME",
-    title: fallback?.title ?? "Systheme",
+    eyebrow: normalized.startsWith("/docs")
+      ? "DOCUMENTATION"
+      : "SHADCN-EXTENDED",
+    title: fallback?.title ?? "shadcn-extended",
     description:
       fallback?.description ??
       "Open-source responsive component registry for shadcn/ui targeting @base-ui/react.",
@@ -370,7 +372,7 @@ export function buildOgNode(spec: OgCardSpec): Node {
   const normalizedPath = normalizePathname(spec.pathname)
   const titleText = clampText(spec.title, 64)
   const descriptionText = clampText(stripMarkdown(spec.description), 165)
-  const eyebrowText = (spec.eyebrow ?? "SYSTHEME").toUpperCase()
+  const eyebrowText = (spec.eyebrow ?? "SHADCN-EXTENDED").toUpperCase()
   const pills = (spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)
 
   return container({
@@ -425,7 +427,7 @@ export function buildOgNode(spec: OgCardSpec): Node {
                       backgroundColor: "#fafafa",
                     },
                   }),
-                  text("Systheme", {
+                  text("shadcn-extended", {
                     fontFamily: "JetBrains Mono, monospace",
                     fontSize: 20,
                     fontWeight: 600,
@@ -550,7 +552,7 @@ export function computeOgContentHash(spec: OgCardSpec): string {
     rendererVersion,
     fontsHash,
     pathname: normalizePathname(spec.pathname),
-    eyebrow: spec.eyebrow ?? "SYSTHEME",
+    eyebrow: spec.eyebrow ?? "SHADCN-EXTENDED",
     title: clampText(spec.title, 64),
     description: clampText(stripMarkdown(spec.description), 165),
     pills: [...(spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)],

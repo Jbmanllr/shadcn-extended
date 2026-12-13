@@ -133,7 +133,7 @@ export function recipeJourneys(getBrowser: () => Browser) {
         const input = panel.getByRole("combobox")
         await input.fill("menu")
         const menuList = panel.getByRole("option", {
-          name: /Menu List.*Systheme component/i,
+          name: /Menu List.*shadcn-extended component/i,
         })
         await menuList.waitFor({ timeout: 3000 })
         const selected = () =>

@@ -16,7 +16,7 @@ import { cn } from "cn"
 import {
   getBarBackdropClasses,
   getNavbarSurfaceTransformClass,
-} from "@/components/ui/systheme/navbar-backdrop"
+} from "@/components/ui/shadcn-extended/navbar-backdrop"
 import {
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
@@ -28,7 +28,7 @@ import {
   useNavbarRuntime,
   useNavbarScroll,
   type NavbarMinimizeBehavior,
-} from "@/components/ui/systheme/navbar-core"
+} from "@/components/ui/shadcn-extended/navbar-core"
 import {
   getBarEdgeOffsetValue,
   type BarBorder,

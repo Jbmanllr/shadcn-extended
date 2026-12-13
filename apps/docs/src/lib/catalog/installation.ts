@@ -44,7 +44,9 @@ export function planInstallation(
     for (const dep of item.internalDependencies) included.add(dep)
     for (const dep of item.hostDependencies) included.add(dep)
     requiresTimePackage ||= item.npmDependencies.some(
-      (dep) => dep === "@systheme/time" || dep.startsWith("@systheme/time@"),
+      (dep) =>
+        dep === "@shadcn-extended/time" ||
+        dep.startsWith("@shadcn-extended/time@"),
     )
   }
   const targets = [...names]

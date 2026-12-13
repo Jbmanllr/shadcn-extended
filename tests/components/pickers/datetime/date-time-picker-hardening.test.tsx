@@ -17,8 +17,8 @@ import {
   DateTimePickerTrigger,
   DateTimePickerValue,
   useDateTimePicker,
-} from "@/components/ui/systheme/date-time-picker"
-import { useDateTimePickerConfig } from "@/components/ui/systheme/date-time-picker-base"
+} from "@/components/ui/shadcn-extended/date-time-picker"
+import { useDateTimePickerConfig } from "@/components/ui/shadcn-extended/date-time-picker-base"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,

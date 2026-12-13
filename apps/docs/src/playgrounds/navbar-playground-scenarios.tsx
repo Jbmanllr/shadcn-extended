@@ -42,8 +42,8 @@ import {
   type BarRailMode,
   type NavbarHandle,
   type NavbarProviderProps,
-} from "@/components/ui/systheme/navbar"
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/navbar"
+import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-list"
 import {
   Sidebar,
   SidebarContent,
@@ -243,7 +243,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       density: "md",
       itemDisplay: { base: "icon", sm: "icon-label" },
     },
-    brandLabel: "Systheme",
+    brandLabel: "shadcn-extended",
     actionLabel: "Get Started",
   },
   "3": {
@@ -314,7 +314,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       landmark: "navigation",
     },
     ariaLabel: "Adaptive site",
-    brandLabel: "Systheme",
+    brandLabel: "shadcn-extended",
     actionLabel: "Dashboard",
   },
 }
@@ -338,7 +338,7 @@ function AppStockSidebar({
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1.5 text-sm font-semibold">
             <CompassIcon aria-hidden="true" className="size-4 text-primary" />
-            <span>Systheme</span>
+            <span>shadcn-extended</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
@@ -828,7 +828,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
           <NavbarContent>
             <NavbarBrand>
               <CompassIcon aria-hidden="true" />
-              <NavbarLabel>Systheme</NavbarLabel>
+              <NavbarLabel>shadcn-extended</NavbarLabel>
             </NavbarBrand>
             <NavbarTrigger
               handle={dualBottomHandle}

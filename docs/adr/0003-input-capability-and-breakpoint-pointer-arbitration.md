@@ -3,7 +3,7 @@
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired `HybridTooltip` and the wrapper-specific input policies.
 - **Date:** 2026-12-01
 - **Source:** [Issue #23](https://github.com/Jbmanllr/shadcn-extended/issues/23), [Issue #21](https://github.com/Jbmanllr/shadcn-extended/issues/21)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
 The three media query hooks and `ResponsiveProvider` override still apply. The `coarseSurface` prop belonged to the retired wrappers. Compose [`ByInput`](../components/by-input.mdx) inside `Adaptive` to choose by Breakpoint first, then by Input Capability. Both can share one overlay controller under [ADR-0020](0020-overlay-session-continuity.md).
 
@@ -20,7 +20,7 @@ Hover- and pointer-dependent components (`HybridTooltip`, `SysthemeHoverCard`, `
    - Each returns a primitive via React 19 `useSyncExternalStore` (never a combined object bag), sharing the singleton client-only `Map<string, MediaQueryStore>` from ADR-0002.
 2. **Deterministic SSR & Subtree Override:**
    - Extend `@/lib/responsive-config.ts` with `ssrInputCapability: "fine"` (aligned with `ssrBreakpoint: "md"`).
-   - Support headless `<ResponsiveProvider inputCapability={...}>` (`registry/core/providers/responsive-provider.tsx`, consumer target `@ui/responsive-provider.tsx` per [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md)) for deterministic previews/tests without mocking `window.matchMedia`.
+   - Support headless `<ResponsiveProvider inputCapability={...}>` (`registry/core/providers/responsive-provider.tsx`, consumer target `@ui/responsive-provider.tsx` per [ADR-0017](0017-modular-architecture-and-rebrand.md)) for deterministic previews/tests without mocking `window.matchMedia`.
    - Always-visible first-paint visual differences (e.g. hiding keyboard shortcuts, expanding `44px` touch targets) use pure CSS interaction media queries (`@media (any-hover: none)`, `@media (pointer: coarse)`).
 3. **2-Stage Breakpoint × Input Capability Arbitration:**
    - Stage 1 resolves **Breakpoint** → **Native Surface** | **Drawer** | **Sheet** (per ADR-0001; strict **Hybrid Components** skip Stage 1).
@@ -31,7 +31,7 @@ Hover- and pointer-dependent components (`HybridTooltip`, `SysthemeHoverCard`, `
      - **`SysthemeContextMenu`**: keep right-click active, no long-press by default, expose explicit touch trigger (`⋮`).
      - **`SysthemeMenubar`**: keep `Menubar` surface, hide `Shortcut` via CSS `@media (any-hover: none)` (preserving shortcuts on iPad + Magic Keyboard).
 4. **Zero Boolean Prop Proliferation:**
-   - Use explicit composition variants plus at most one narrow discriminated prop: `surface?: "auto" | "tooltip" | "popover"` on `HybridTooltip`, and `coarseSurface?: ResponsiveSurfaceSpec<AllowedCoarseSurfaces>` (reusing ADR-0001 / [ADR-0017](0017-systheme-modular-architecture-and-rebrand.md)'s canonical hyphenated `ResponsiveSurfaceSpec<S>` literals, routed through `resolveAdaptedSurfaceVariant` with deduplicated `warnDevOnce` and fallback to the **Default Fallback Surface** `"drawer"`, never right-anchored **Sheet**) on 2-axis overlays.
+   - Use explicit composition variants plus at most one narrow discriminated prop: `surface?: "auto" | "tooltip" | "popover"` on `HybridTooltip`, and `coarseSurface?: ResponsiveSurfaceSpec<AllowedCoarseSurfaces>` (reusing ADR-0001 / [ADR-0017](0017-modular-architecture-and-rebrand.md)'s canonical hyphenated `ResponsiveSurfaceSpec<S>` literals, routed through `resolveAdaptedSurfaceVariant` with deduplicated `warnDevOnce` and fallback to the **Default Fallback Surface** `"drawer"`, never right-anchored **Sheet**) on 2-axis overlays.
 
 ## Consequences
 
@@ -44,5 +44,5 @@ Hover- and pointer-dependent components (`HybridTooltip`, `SysthemeHoverCard`, `
 Per [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), **Input Capability** branching and 2-axis arbitration are extended as follows:
 
 - **Stateless Brick 1 `<ByInput>` (`registry/core/providers/by-input.tsx` → `@ui/by-input.tsx`):** Ships an isolated orthogonal **Input Capability** branch switcher (`<ByInput fine={...} coarse={...} />`) depending strictly on `use-input-capability` (`0 B` `responsive-engine` / **Breakpoint** code, `"layout"` docs family) that composes cleanly inside `<Adaptive>` for declarative two-axis layouts.
-- **Opt-in `sheetSurface` narrowing on `coarseSurface`:** 2-axis overlays (`AdaptiveHoverCard`, `AdaptiveContextMenu`, `AdaptiveMenubar`) restrict `coarseSurface` at compile time to `"drawer"` / `"drawer-*"` (plus any component-specific native coarse option) unless `sheetSurface` is explicitly passed, falling back with one deduplicated `[systheme]` warning to `"drawer"` at runtime if `"sheet"` / `"sheet-*"` is supplied untyped without `sheetSurface`.
+- **Opt-in `sheetSurface` narrowing on `coarseSurface`:** 2-axis overlays (`AdaptiveHoverCard`, `AdaptiveContextMenu`, `AdaptiveMenubar`) restrict `coarseSurface` at compile time to `"drawer"` / `"drawer-*"` (plus any component-specific native coarse option) unless `sheetSurface` is explicitly passed, falling back with one deduplicated `[shadcn-extended]` warning to `"drawer"` at runtime if `"sheet"` / `"sheet-*"` is supplied untyped without `sheetSurface`.
 - **Behavioral `Adaptive*` names:** 2-axis components adopt `AdaptiveHoverCard`, `AdaptiveContextMenu`, and `AdaptiveMenubar` while `HybridTooltip` remains unprefixed.

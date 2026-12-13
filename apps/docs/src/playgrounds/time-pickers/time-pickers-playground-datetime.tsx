@@ -38,19 +38,19 @@ import {
   useDateTimePicker,
   type DateTimeFormValueFormat,
   type DateTimePickerProps,
-} from "@/components/ui/systheme/date-time-picker"
+} from "@/components/ui/shadcn-extended/date-time-picker"
 import {
   getDstGapsForDay,
   getWallDateTimeParts,
   resolveWallDateTime,
   type DstDisambiguation,
   type WallDateParts,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import {
   formatDisplayTime,
   type TimeHourCycle,
   type TimeValue,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 

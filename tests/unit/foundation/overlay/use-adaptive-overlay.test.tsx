@@ -11,7 +11,7 @@ import {
   AlertDrawer,
   AlertDrawerContent,
   AlertDrawerTrigger,
-} from "@/components/ui/systheme/alert-drawer"
+} from "@/components/ui/shadcn-extended/alert-drawer"
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer"
 import {

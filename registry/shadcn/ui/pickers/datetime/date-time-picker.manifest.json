@@ -12,7 +12,7 @@
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker.tsx"
     }
   ],
   "categories": ["overlay", "picker", "datetime"],

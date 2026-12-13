@@ -29,7 +29,7 @@ export function meta({
   loaderData: _loaderData,
 }: Partial<Route.MetaArgs> = {}) {
   return buildPageMeta({
-    title: "Playgrounds — Systheme",
+    title: "Playgrounds — shadcn-extended",
     description:
       "Interactive multi-axis workbenches for Adaptive Composer Studio, Navbar, Time & DateTime Pickers, Faceted Filter, and Resolution Cascade.",
     pathname: "/playgrounds",

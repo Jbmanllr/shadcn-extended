@@ -30,7 +30,7 @@ import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
-} from "@/components/ui/systheme/nav-indicator-classes"
+} from "@/components/ui/shadcn-extended/nav-indicator-classes"
 import {
   getNavbarOffsetTokenStyle,
   MINIMIZED_SLOT_HIDE_CLASSES,
@@ -45,7 +45,7 @@ import {
   useOptionalNavbarRuntime,
   warnRedundantNavigationLabel,
   type NavbarMinimizeBehavior,
-} from "@/components/ui/systheme/navbar-core"
+} from "@/components/ui/shadcn-extended/navbar-core"
 import { Separator } from "@/components/ui/separator"
 import type {
   BarBehavior,
@@ -728,7 +728,7 @@ function warnUnnamedIconOnlyLink(key: string): void {
   warnDevOnce(
     warnedUnnamedLinks,
     key,
-    "[systheme] <NavbarLink> appears to render without an accessible name. Provide a `<NavbarLabel>` child, text content, `aria-label`, or `aria-labelledby`.",
+    "[shadcn-extended] <NavbarLink> appears to render without an accessible name. Provide a `<NavbarLabel>` child, text content, `aria-label`, or `aria-labelledby`.",
     MAX_WARNED_LINK_ENTRIES,
   )
 }

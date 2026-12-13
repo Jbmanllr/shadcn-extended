@@ -25,7 +25,7 @@ import {
   XIcon,
 } from "lucide-react"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,7 +41,7 @@ import {
   NavList,
   NavSection,
   useNavListSession,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   createNavbarHandle,
@@ -67,7 +67,7 @@ import {
   useNavbarScroll,
   type BarRailMode,
   type BarToggleableScrollBehavior,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   NavigationMenu,
   NavigationMenuList,

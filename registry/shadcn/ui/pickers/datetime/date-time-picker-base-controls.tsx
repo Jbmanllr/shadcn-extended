@@ -18,7 +18,7 @@ import {
   type DateTimePickerDisplayContextValue,
   type DateTimePickerSelectOptions,
   type IntentMemory,
-} from "@/components/ui/systheme/date-time-picker-base-content"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-content"
 import {
   EMPTY_DATETIME_DRAFT,
   areDateTimeDraftsEqual,
@@ -31,7 +31,7 @@ import {
   toPublicSelectionDraft,
   type AmbiguousOccurrence,
   type DateTimeDraft,
-} from "@/components/ui/systheme/date-time-picker-base-core"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-core"
 import {
   applyDateTimeAmbiguousOccurrence,
   applyDateTimeDaySelect,
@@ -41,7 +41,7 @@ import {
   computeNextNowBoundaryMs,
   isDateTimeAllowedForConfig,
   resolveDateTimeNowCandidate,
-} from "@/components/ui/systheme/date-time-picker-base-transitions"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-transitions"
 import {
   PickerFormField,
   PickerShellFamilyProvider,
@@ -50,28 +50,28 @@ import {
   usePickerShell,
   type PickerContainerKind,
   type PickerShellFamilyConfig,
-} from "@/components/ui/systheme/picker-shell"
-import { areDatesEqual } from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/picker-shell"
+import { areDatesEqual } from "@/components/ui/shadcn-extended/selection-commit"
 import {
   useTimeInputLifecycle,
   useTimePickerStore,
   type TimePickerResolveTypedWallTimeFn,
   type TimePickerSelectOptions,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
 import {
   isValidDate,
   resolveWallDateTime,
   type WallDateParts,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
-import type { TimeValue } from "@systheme/time/format"
+import type { TimeValue } from "@shadcn-extended/time/format"
 import {
   firstEnabledTime,
   isTimeInWindow,
   type ColumnGoal,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 

@@ -1,16 +1,16 @@
 ---
-title: "@systheme/time/format"
+title: "@shadcn-extended/time/format"
 description: "Canonical 24-hour Wall Time parsing, bounded-cache UTC Intl Hour Cycle detection, label stabilization, and tolerant input parsing."
 ---
 
-The `@systheme/time/format` subpath handles canonical 24-hour **Wall Time** parsing and formatting (`"HH:mm"` / `"HH:mm:ss"`), SSR-safe bounded-cache UTC `Intl.DateTimeFormat` **Hour Cycle** probing (`12` vs `24`, period placement, localized `AM`/`PM` labels), label/locale reference stabilization, and tolerant localized user input parsing.
+The `@shadcn-extended/time/format` subpath handles canonical 24-hour **Wall Time** parsing and formatting (`"HH:mm"` / `"HH:mm:ss"`), SSR-safe bounded-cache UTC `Intl.DateTimeFormat` **Hour Cycle** probing (`12` vs `24`, period placement, localized `AM`/`PM` labels), label/locale reference stabilization, and tolerant localized user input parsing.
 
 ```ts
 import {
   formatDisplayTime,
   parseTimeInput,
   resolveLocaleTimeFormat,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 
 const localeMeta = resolveLocaleTimeFormat("en-US")
 // { hourCycle: 12, intlHourCycle: "h12", periodPosition: "end", amLabel: "AM", pmLabel: "PM" }

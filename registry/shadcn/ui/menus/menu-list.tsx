@@ -32,7 +32,7 @@ import {
   DrilldownHeader,
   DrilldownTitle,
   DrilldownTrigger,
-} from "@/components/ui/systheme/drilldown"
+} from "@/components/ui/shadcn-extended/drilldown"
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,

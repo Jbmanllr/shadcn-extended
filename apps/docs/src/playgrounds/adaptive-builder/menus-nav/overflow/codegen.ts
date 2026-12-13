@@ -32,10 +32,14 @@ export function generateOverflowRecipe(
   if (!declaration) throw new Error("Missing overflow row " + row)
   if (navigation) {
     imports.add("react", "useSyncExternalStore", "type ReactNode")
-    imports.add("@/components/ui/systheme/nav-entries", "NavLink", "NavSection")
+    imports.add(
+      "@/components/ui/shadcn-extended/nav-entries",
+      "NavLink",
+      "NavSection",
+    )
     imports.add("@/components/ui/navigation-menu", "NavigationMenu")
     imports.add(
-      "@/components/ui/systheme/navigation-menu-overflow-list",
+      "@/components/ui/shadcn-extended/navigation-menu-overflow-list",
       "NavigationMenuOverflowList",
       "type NavigationMenuOverflowListProps",
       "useNavigationMenuOverflow",
@@ -49,7 +53,7 @@ export function generateOverflowRecipe(
       "BreadcrumbPage",
     )
     imports.add(
-      "@/components/ui/systheme/breadcrumb-overflow-list",
+      "@/components/ui/shadcn-extended/breadcrumb-overflow-list",
       "BreadcrumbOverflowList",
       "type BreadcrumbOverflowListProps",
     )

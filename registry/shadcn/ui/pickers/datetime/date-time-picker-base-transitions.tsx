@@ -15,7 +15,7 @@ import {
   type AmbiguousOccurrence,
   type DateTimeDraft,
   type DateTimeDstState,
-} from "@/components/ui/systheme/date-time-picker-base-core"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-core"
 import {
   EMPTY_DST_FOLDS,
   EMPTY_DST_GAPS,
@@ -32,7 +32,7 @@ import {
   type ResolveWallDateTimeResult,
   type WallDateParts,
   type WallDateTimeInput,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import {
   SECONDS_PER_DAY,
   areTimePartsEqual,
@@ -45,7 +45,7 @@ import {
   type TimeGranularity,
   type TimeParts,
   type TimeValue,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import {
   createTimeGrid,
   firstEnabledTime,
@@ -53,7 +53,7 @@ import {
   stepEnabledTime,
   type TimeDisabledPredicate,
   type TimeGrid,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 
 const DST_STATE_UNIQUE: DateTimeDstState = Object.freeze({ status: "unique" })
 const DST_STATE_SHIFTED: DateTimeDstState = Object.freeze({ status: "shifted" })

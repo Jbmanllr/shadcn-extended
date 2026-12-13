@@ -46,7 +46,7 @@ Drop `<ScrollProgressBar>` directly into any layout for a GPU-composited reading
 ```tsx
 import type { ReactNode } from "react"
 
-import { ScrollProgressBar } from "@/components/ui/systheme/scroll-progress"
+import { ScrollProgressBar } from "@/components/ui/shadcn-extended/scroll-progress"
 
 export function SiteLayout({ children }: { readonly children: ReactNode }) {
   return (
@@ -68,7 +68,7 @@ import {
   ScrollProgressBar,
   ScrollProgressRing,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 
 export function ArticleProgressBarAndRing() {
   return (
@@ -89,12 +89,12 @@ Switch indicator styles by breakpoint with `<Adaptive>`, or use `useScrollState`
 ```tsx
 "use client"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   ScrollProgressBar,
   ScrollProgressRing,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 import { useScrollState } from "@/hooks/use-scroll-state"
 
 export function AdaptiveScrollIndicator() {
@@ -145,7 +145,7 @@ import {
   ScrollProgressRing,
   ScrollProgressSegments,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 
 export function ArticleProgress() {
   return (
@@ -194,7 +194,7 @@ import {
   ScrollProgressBar,
   ScrollProgressRing,
   ScrollProgressValue,
-} from "@/components/ui/systheme/scroll-progress"
+} from "@/components/ui/shadcn-extended/scroll-progress"
 
 export function ScopedArticleProgress() {
   const containerRef = useRef<HTMLDivElement | null>(null)

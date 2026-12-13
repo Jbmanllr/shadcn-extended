@@ -2,7 +2,7 @@
 
 import { TZDate, type Matcher } from "react-day-picker"
 
-import { areDatesEqual } from "@/components/ui/systheme/selection-commit"
+import { areDatesEqual } from "@/components/ui/shadcn-extended/selection-commit"
 import {
   getWallDateTimeParts,
   isValidDate,
@@ -12,7 +12,7 @@ import {
   type DstGap,
   type WallDateParts,
   type WallDateTimeParts,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 import {
   DEFAULT_TIME_PICKER_LABELS,
@@ -24,7 +24,7 @@ import {
   type TimeIntlHourCycle,
   type TimeParts,
   type TimePickerLabels,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 
 const warnedFormValueFormats = new Set<string>()
 const warnedExternalTimeInput = new Set<string>()
@@ -606,7 +606,7 @@ export function formatDateTimeFormValue(
       warnDevOnce(
         warnedFormValueFormats,
         "iso-offset-missing-timezone",
-        '[systheme] DateTimePicker formValueFormat="iso-offset" requires a valid timeZone prop; falling back to "iso-utc".',
+        '[shadcn-extended] DateTimePicker formValueFormat="iso-offset" requires a valid timeZone prop; falling back to "iso-utc".',
       )
       return Date.prototype.toISOString.call(value)
     }
@@ -636,7 +636,7 @@ export function formatDateTimeFormValue(
   warnDevOnce(
     warnedFormValueFormats,
     `unsupported-format:${String(formValueFormat)}`,
-    `[systheme] DateTimePicker formValueFormat ${JSON.stringify(formValueFormat)} is not supported (use "iso-utc", "iso-offset", or a pure formatter function); falling back to "iso-utc".`,
+    `[shadcn-extended] DateTimePicker formValueFormat ${JSON.stringify(formValueFormat)} is not supported (use "iso-utc", "iso-offset", or a pure formatter function); falling back to "iso-utc".`,
   )
   return Date.prototype.toISOString.call(value)
 }
@@ -691,7 +691,7 @@ export function warnExternalTimeInputOnce(componentName: string): void {
   warnDevOnce(
     warnedExternalTimeInput,
     `${componentName}:external-time-input`,
-    `[systheme] ${componentName}TimeInput is supported only inside Content or inline Panel in v1 and returned null outside them.`,
+    `[shadcn-extended] ${componentName}TimeInput is supported only inside Content or inline Panel in v1 and returned null outside them.`,
   )
 }
 

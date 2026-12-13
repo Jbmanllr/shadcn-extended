@@ -18,8 +18,8 @@ import {
   useActionBarActions,
   useActionBarOpen,
   type ActionBarChangeEventDetails,
-} from "@/components/ui/systheme/action-bar"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+} from "@/components/ui/shadcn-extended/action-bar"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -39,7 +39,7 @@ import {
   MenuItem,
   MenuLabel,
   MenuList,
-} from "@/components/ui/systheme/menu-list"
+} from "@/components/ui/shadcn-extended/menu-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 

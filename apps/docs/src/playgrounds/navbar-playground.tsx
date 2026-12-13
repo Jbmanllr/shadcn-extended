@@ -43,7 +43,7 @@ import {
   useNavbarScroll,
   type BarLandmark,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -52,7 +52,7 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-list"
+import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
@@ -153,7 +153,7 @@ function WorkbenchBarSurface({
           className={layout.edge === "bottom" ? "hidden sm:flex" : undefined}
         >
           <CompassIcon aria-hidden="true" />
-          <NavbarLabel>Systheme</NavbarLabel>
+          <NavbarLabel>shadcn-extended</NavbarLabel>
         </NavbarBrand>
 
         {accessoryChoice === "rail-fab" ? (

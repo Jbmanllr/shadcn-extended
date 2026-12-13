@@ -554,7 +554,7 @@ export function useOverflowList<T extends HTMLElement>({
       warnDevOnce(
         warnings.current,
         "unsupported",
-        "[systheme] Unsupported overflow entry. Showing the full scrollable list.",
+        "[shadcn-extended] Unsupported overflow entry. Showing the full scrollable list.",
       )
   }, [unsupported])
 

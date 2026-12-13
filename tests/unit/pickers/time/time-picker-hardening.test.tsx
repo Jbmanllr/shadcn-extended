@@ -15,12 +15,12 @@ import {
   TimePickerSlots,
   useTimePicker,
   type TimeSlotDescriptor,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimePickerContainerContext,
   TimePickerRootBase,
-} from "@/components/ui/systheme/time-picker-base"
-import type { TimeParts } from "@systheme/time/format"
+} from "@/components/ui/shadcn-extended/time-picker-base"
+import type { TimeParts } from "@shadcn-extended/time/format"
 
 describe("TimePicker hardening regressions", () => {
   it("neon:F1 (mount) — removes fallback aria-label for <label htmlFor> outside Field.Root without extra Field.Root id swap", async () => {

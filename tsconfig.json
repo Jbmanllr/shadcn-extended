@@ -17,7 +17,7 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@/components/ui/*": ["./src/components/ui/*"],
-      "@/components/ui/systheme/*": [
+      "@/components/ui/shadcn-extended/*": [
         "./registry/core/providers/*",
         "./registry/shadcn/ui/controls/*",
         "./registry/shadcn/ui/foundation/*",

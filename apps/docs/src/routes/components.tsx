@@ -10,7 +10,7 @@ import {
 } from "react"
 import { useLocation } from "react-router"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -145,8 +145,8 @@ const ORDERED_COMPONENTS = sortCatalogComponents(CATALOG_COMPONENTS)
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
-    title: "Components — Systheme",
-    description: `Explore ${CATALOG_COMPONENTS.length} Systheme components for shadcn/ui and Base UI.`,
+    title: "Components — shadcn-extended",
+    description: `Explore ${CATALOG_COMPONENTS.length} shadcn-extended components for shadcn/ui and Base UI.`,
     pathname: "/components",
     pageType: "components",
     numberOfItems: CATALOG_COMPONENTS.length,
@@ -268,8 +268,8 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
             Components
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            {CATALOG_COMPONENTS.length} Systheme components for shadcn/ui and
-            Base UI.
+            {CATALOG_COMPONENTS.length} shadcn-extended components for shadcn/ui
+            and Base UI.
           </p>
         </div>
       </div>

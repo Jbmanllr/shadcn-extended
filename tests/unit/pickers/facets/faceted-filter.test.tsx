@@ -40,7 +40,7 @@ import {
   type FacetedFilterInlineProps,
   type FacetedFilterModeProps,
   type FacetedFilterProps,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   areFacetStringArraysEqual,
   buildOrderedFacetData,

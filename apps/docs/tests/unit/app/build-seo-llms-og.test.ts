@@ -92,7 +92,7 @@ describe("dev asset requests", () => {
 })
 
 describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground OG lookup", () => {
-  it("includes guides, @systheme/time package docs, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
+  it("includes guides, @shadcn-extended/time package docs, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
     const routes = getPublicPrerenderRoutes()
     expect(routes).toContain("/docs/guides/getting-started")
     expect(routes).toContain("/docs/packages/time")

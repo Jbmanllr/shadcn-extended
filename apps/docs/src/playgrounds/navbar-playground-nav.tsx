@@ -4,7 +4,7 @@ import { Fragment, type MouseEvent, type ReactNode } from "react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { BookmarkIcon, MenuIcon } from "lucide-react"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -19,7 +19,7 @@ import {
   NavList,
   useNavListSession,
   type NavListMode,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
 import {
   NavbarBadge,
@@ -31,7 +31,7 @@ import {
   NavbarNav,
   NavbarSeparator,
   type NavIndicatorActivePolicy,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import {
   NavigationMenuPositioner,
   NavigationMenuList,

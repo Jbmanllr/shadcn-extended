@@ -5,7 +5,7 @@
   "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
   "dependencies": [
     "@base-ui/react",
-    "@systheme/time@^0.2.0",
+    "@shadcn-extended/time@^0.2.0",
     "cn",
     "react-day-picker@^10.0.0"
   ],
@@ -22,37 +22,37 @@
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-core.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-core.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-core.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-transitions.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-transitions.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-transitions.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-content.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-content.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-content.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-controls.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-controls.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-controls.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-root.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-root.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-root.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base-parts.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base-parts.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base-parts.tsx"
     },
     {
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/date-time-picker-base.tsx"
+      "target": "@ui/shadcn-extended/date-time-picker-base.tsx"
     }
   ],
   "categories": ["overlay", "picker", "datetime"],

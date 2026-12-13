@@ -331,14 +331,14 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
   ) {
     warnDevOnce(
       `invalid:${String(timeZone)}`,
-      `[systheme] Invalid timeZone ${JSON.stringify(timeZone)}; falling back to host time zone.`,
+      `[shadcn-extended] Invalid timeZone ${JSON.stringify(timeZone)}; falling back to host time zone.`,
     )
     return undefined
   }
   if (NEGATIVE_ZERO_OFFSET_RE.test(timeZone)) {
     warnDevOnce(
       `neg-zero:${timeZone}`,
-      `[systheme] Unsupported negative-zero timeZone offset "${timeZone}"; falling back to host time zone.`,
+      `[shadcn-extended] Unsupported negative-zero timeZone offset "${timeZone}"; falling back to host time zone.`,
     )
     return undefined
   }
@@ -347,7 +347,7 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
   if (formatter === null) {
     warnDevOnce(
       `unsupported:${timeZone}`,
-      `[systheme] Invalid timeZone "${timeZone}"; falling back to host time zone.`,
+      `[shadcn-extended] Invalid timeZone "${timeZone}"; falling back to host time zone.`,
     )
     return undefined
   }

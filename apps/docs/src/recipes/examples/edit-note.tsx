@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -13,7 +13,7 @@ import {
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
-} from "@/components/ui/systheme/drawer-keyboard-shell"
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import {

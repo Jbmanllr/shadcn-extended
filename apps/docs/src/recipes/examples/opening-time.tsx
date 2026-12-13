@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -10,7 +10,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { DrawerKeyboardShell } from "@/components/ui/systheme/drawer-keyboard-shell"
+import { DrawerKeyboardShell } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import {
   Popover,
   PopoverContent,
@@ -27,7 +27,7 @@ import {
   TimePickerInput,
   TimePickerPanel,
   TimePickerValue,
-} from "@/components/ui/systheme/time-picker"
+} from "@/components/ui/shadcn-extended/time-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 

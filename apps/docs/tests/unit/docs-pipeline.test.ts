@@ -524,7 +524,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
     )
     const timeFolder = packagesFolder?.children.find(
       (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "@systheme/time",
+        node.type === "folder" && node.name === "@shadcn-extended/time",
     )
     expect(timeFolder?.index?.url).toBe("/docs/packages/time")
     expect(
@@ -586,7 +586,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
             {
               type: "mdxJsxAttribute",
               name: "package",
-              value: "@systheme/time",
+              value: "@shadcn-extended/time",
             },
           ],
           children: [],
@@ -1028,7 +1028,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       source: fakeSource,
       siteConfig: {
         siteEnv: "production",
-        siteUrl: "https://ui.systheme.dev",
+        siteUrl: "https://ui.shadcn-extended.dev",
       },
       assembleRegistry: assembleSpy as never,
       collectCatalogInputs: collectSpy as never,
@@ -1039,7 +1039,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(emitResult.pageCount).toBe(3)
 
     const llmsTxt = await fsPromises.readFile(emitResult.llmsTxtPath, "utf8")
-    expect(llmsTxt).toContain("https://ui.systheme.dev/llms.txt")
+    expect(llmsTxt).toContain("https://ui.shadcn-extended.dev/llms.txt")
     expect(llmsTxt).toContain("## Hosted Documentation & Registry Index")
     expect(llmsTxt).toContain("/docs/components/alert-drawer")
 
@@ -1053,7 +1053,9 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       path.join(clientDir, "recipes/edit-profile.md"),
       "utf8",
     )
-    expect(llmsTxt).toContain("https://ui.systheme.dev/recipes/edit-profile.md")
+    expect(llmsTxt).toContain(
+      "https://ui.shadcn-extended.dev/recipes/edit-profile.md",
+    )
     expect(llmsFullTxt).toContain(recipeMd.trim())
     expect(llmsTxt).not.toContain("/r/edit-profile.json")
 
@@ -1067,7 +1069,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     ).rejects.toThrow()
 
     const options = {
-      siteConfig: { siteUrl: "https://ui.systheme.dev" },
+      siteConfig: { siteUrl: "https://ui.shadcn-extended.dev" },
       getSource: async () => fakeSource,
     }
     const next = vi.fn()
@@ -1229,7 +1231,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(fixturePage).toBeDefined()
       const fixtureMarkdown = await renderDocPageMarkdown(fixturePage!)
       expect(findUnexpandedCustomTags(fixtureMarkdown)).toEqual([])
-      expect(fixtureMarkdown).toContain("@ui/systheme/navbar.tsx")
+      expect(fixtureMarkdown).toContain("@ui/shadcn-extended/navbar.tsx")
       expect(fixtureMarkdown).toContain("NavbarAllEdgesProps")
       expect(fixtureMarkdown).toContain(
         "[Menu List](/docs/components/menu-list)",
@@ -1247,16 +1249,16 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       "/docs/components/alert-drawer.md",
     )
     expect(
-      getRegistryItemJsonUrl("alert-drawer", "https://ui.systheme.dev/"),
-    ).toBe("https://ui.systheme.dev/r/alert-drawer.json")
+      getRegistryItemJsonUrl("alert-drawer", "https://ui.shadcn-extended.dev/"),
+    ).toBe("https://ui.shadcn-extended.dev/r/alert-drawer.json")
 
     const links = buildAiHandoffLinks({
       title: "Alert Drawer",
       pathname: "/docs/components/alert-drawer",
       componentSlug: "alert-drawer",
       siteConfig: {
-        siteUrl: "https://ui.systheme.dev",
-        registryOrigin: "https://ui.systheme.dev",
+        siteUrl: "https://ui.shadcn-extended.dev",
+        registryOrigin: "https://ui.shadcn-extended.dev",
       },
     })
     expect(links.markdownPath).toBe("/docs/components/alert-drawer.md")
@@ -1265,7 +1267,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(links.chatgptUrl).toContain("hints=search")
     expect(links.cursorUrl).toContain("https://cursor.com/link/prompt?text=")
     expect(links.v0Url).toContain(
-      encodeURIComponent("https://ui.systheme.dev/r/alert-drawer.json"),
+      encodeURIComponent("https://ui.shadcn-extended.dev/r/alert-drawer.json"),
     )
 
     expect(
@@ -1275,12 +1277,12 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
 
     const registrySnippet = JSON.parse(
       buildRegistryConfigSnippet({
-        registryOrigin: "https://ui.systheme.dev",
+        registryOrigin: "https://ui.shadcn-extended.dev",
       }),
     ) as Record<string, unknown>
     expect(registrySnippet).toEqual({
       registries: {
-        "@systheme": "https://ui.systheme.dev/r/{name}.json",
+        "@shadcn-extended": "https://ui.shadcn-extended.dev/r/{name}.json",
       },
     })
     expect(Object.hasOwn(registrySnippet, "mcpServers")).toBe(false)
@@ -1340,14 +1342,14 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(html).toContain("Open AI handoff options")
   })
 
-  it("synchronizes package manager preference via systheme:pm and enforces InstallTabs name XOR package", () => {
+  it("synchronizes package manager preference via shadcn-extended:pm and enforces InstallTabs name XOR package", () => {
     const storage = createMemoryStorage()
     const listener = vi.fn()
     const unsubscribe = subscribePackageManager(listener)
 
     expect(readStoredPackageManager(storage)).toBe("pnpm")
     setPackageManagerPreference("bun", storage)
-    expect(storage.dump()["systheme:pm"]).toBe("bun")
+    expect(storage.dump()["shadcn-extended:pm"]).toBe("bun")
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
 
@@ -1359,7 +1361,7 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
           >,
           {
             name: "alert-drawer",
-            package: "@systheme/time",
+            package: "@shadcn-extended/time",
           },
         ),
       ),
@@ -1372,9 +1374,9 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     expect(cliHtml).toContain("menu-list")
 
     const pkgHtml = renderToStaticMarkup(
-      createElement(InstallTabs, { package: "@systheme/time" }),
+      createElement(InstallTabs, { package: "@shadcn-extended/time" }),
     )
-    expect(pkgHtml).toContain("pnpm add @systheme/time")
+    expect(pkgHtml).toContain("pnpm add @shadcn-extended/time")
   })
 
   it("renders RelatedComponents from page context and styles backticked keys inside Keyboard Interactions tables as <kbd>", () => {

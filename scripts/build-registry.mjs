@@ -104,7 +104,7 @@ export function assembleRegistryObject(options = {}) {
 
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
-    name: "systheme",
+    name: "shadcn-extended",
     homepage,
     items,
   }
@@ -400,14 +400,14 @@ export function runRegistryBuild({
   try {
     if (noSync) {
       tempRegistryDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "systheme-registry-input-"),
+        path.join(os.tmpdir(), "shadcn-extended-registry-input-"),
       )
       registryInputPath = path.join(tempRegistryDir, "registry.json")
       fs.writeFileSync(registryInputPath, serialized, "utf8")
     }
 
     stagingOutputDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "systheme-registry-output-"),
+      path.join(os.tmpdir(), "shadcn-extended-registry-output-"),
     )
 
     const result = runCommand(
@@ -449,7 +449,7 @@ export function runRegistryBuild({
     fs.mkdirSync(resolvedOut, { recursive: true })
     if (priorOwnedNames.length > 0) {
       backupOutputDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "systheme-registry-backup-"),
+        path.join(os.tmpdir(), "shadcn-extended-registry-backup-"),
       )
       for (const name of priorOwnedNames) {
         fs.copyFileSync(

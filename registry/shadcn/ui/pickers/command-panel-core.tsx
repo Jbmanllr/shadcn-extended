@@ -35,10 +35,10 @@ const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
 const warnedCommandKeys = new Set<string>()
 
 const VIRTUALIZED_WITHOUT_ITEMS_WARNING =
-  "[systheme] CommandPanel: `virtualized={true}` requires passing `items` (or `filteredItems`) so Base UI `Autocomplete.Root` can register virtualized indices and keyboard navigation. Pass `items` (and optional `filteredItems` / `itemToStringValue`) alongside `CommandPanelItem index={virtualRow.index}`."
+  "[shadcn-extended] CommandPanel: `virtualized={true}` requires passing `items` (or `filteredItems`) so Base UI `Autocomplete.Root` can register virtualized indices and keyboard navigation. Pass `items` (and optional `filteredItems` / `itemToStringValue`) alongside `CommandPanelItem index={virtualRow.index}`."
 
 const ITEMS_WITH_STATIC_CHILDREN_WARNING =
-  "[systheme] CommandPanel: Passing `items` alongside static JSX `CommandPanelItem` children without `CommandPanelCollection` (or `useCommandFilteredItems`) bypasses `items`-driven rendering. Wrap item templates in `<CommandPanelCollection>{(item) => ...}</CommandPanelCollection>` or omit `items` for declarative JSX filtering."
+  "[shadcn-extended] CommandPanel: Passing `items` alongside static JSX `CommandPanelItem` children without `CommandPanelCollection` (or `useCommandFilteredItems`) bypasses `items`-driven rendering. Wrap item templates in `<CommandPanelCollection>{(item) => ...}</CommandPanelCollection>` or omit `items` for declarative JSX filtering."
 
 const ALWAYS_MATCH_ITEM = (): boolean => true
 

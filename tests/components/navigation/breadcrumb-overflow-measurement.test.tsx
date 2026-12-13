@@ -1,5 +1,5 @@
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { createRef, type ComponentProps, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -15,7 +15,7 @@ import {
 import {
   BreadcrumbOverflowList,
   type BreadcrumbOverflowListProps,
-} from "@/components/ui/systheme/breadcrumb-overflow-list"
+} from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
 import {
   Drawer,
   DrawerContent,
@@ -23,7 +23,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
-import { NavList } from "@/components/ui/systheme/nav-list"
+import { NavList } from "@/components/ui/shadcn-extended/nav-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
   nextFrames,

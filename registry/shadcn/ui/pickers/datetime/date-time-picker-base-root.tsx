@@ -19,12 +19,12 @@ import {
   type DateTimePickerFormatFn,
   type DateTimePickerScrollBodyAdapter,
   type DateTimePickerStaticConfig,
-} from "@/components/ui/systheme/date-time-picker-base-content"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-content"
 import {
   DateTimePickerBaseInner,
   watchDateTimeBoundary,
   type IntentMemory,
-} from "@/components/ui/systheme/date-time-picker-base-controls"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-controls"
 import {
   EMPTY_DATETIME_DRAFT,
   areDateTimeDraftsEqual,
@@ -42,17 +42,17 @@ import {
   type DateTimePickerLabels,
   type DateTimeSelectionDraft,
   type DateTimeWallYearMonth,
-} from "@/components/ui/systheme/date-time-picker-base-core"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-core"
 import {
   computeNextCivilMidnightMs,
   isDateTimeAllowedForConfig,
-} from "@/components/ui/systheme/date-time-picker-base-transitions"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-transitions"
 import {
   PickerShell,
   isAriaInvalidActive,
   type PickerShellActionsHandle,
   type PickerShellOverlayRenderProps,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   type SelectionCommitInput,
@@ -60,14 +60,14 @@ import {
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 import {
   DefaultScrollBodyAdapter,
   useStabilizedFlatLabels,
   useStabilizedFlatRecord,
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   formatDateValue,
   getCachedDateTimeFormat,
@@ -80,7 +80,7 @@ import {
   normalizeTimeZone,
   type DstDisambiguation,
   type WallDateParts,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 import type {
@@ -89,8 +89,8 @@ import type {
   TimeLocale,
   TimeParts,
   TimeValue,
-} from "@systheme/time/format"
-import type { TimeDisabledPredicate } from "@systheme/time/grid"
+} from "@shadcn-extended/time/format"
+import type { TimeDisabledPredicate } from "@shadcn-extended/time/grid"
 
 export type DateTimePickerActionsHandle = PickerShellActionsHandle
 

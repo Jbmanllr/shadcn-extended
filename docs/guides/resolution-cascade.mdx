@@ -1,13 +1,13 @@
 ---
 title: Resolution Cascade & Input Capability
-description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration across stock and Systheme components.
+description: Mobile-first Breakpoint inheritance, responsive-config.ts, ResponsiveProvider, and Input Capability arbitration across stock and shadcn-extended components.
 ---
 
 Use **Breakpoints** to choose a layout or **Surface** by viewport width. Use **Input Capability** to choose interactions independently of width. You can combine the two by nesting `ByInput` in an `Adaptive` branch.
 
 ## Breakpoint Tiers & Mobile-First Inheritance
 
-By default, `shadcn-systheme` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
+By default, `shadcn-extended` aligns with Tailwind CSS v4's six ascending tiers (`"base"` at `0px` plus `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`):
 
 1. Start at `"base"` (`0px`). When a Surface map omits `base`, `useResponsiveSurface` and `useAdaptiveOverlay` start with the **Default Fallback Surface** (a Drawer with its configured **Edge Direction**). For stateless [`Adaptive`](/docs/components/adaptive), there is no Default Fallback Surface—tiers below the lowest configured **Breakpoint** render `null`.
 2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).

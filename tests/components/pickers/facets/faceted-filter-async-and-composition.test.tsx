@@ -29,7 +29,7 @@ import {
   createFacetItems,
   type FacetInputChangeDetails,
   type FacetOption,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import { runAxe, runPortalAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

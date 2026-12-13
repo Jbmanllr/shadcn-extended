@@ -253,7 +253,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @systheme/time workspace package
+      - name: Build @shadcn-extended/time workspace package
         run: pnpm time:build
 
       - name: Resolve Playwright version
@@ -307,7 +307,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @systheme/time workspace package
+      - name: Build @shadcn-extended/time workspace package
         run: pnpm time:build
 
       - name: Build registry artifacts
@@ -355,7 +355,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @systheme/time workspace package
+      - name: Build @shadcn-extended/time workspace package
         run: pnpm time:build
 
       - name: Resolve Playwright version
@@ -409,7 +409,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @systheme/time workspace package
+      - name: Build @shadcn-extended/time workspace package
         run: pnpm time:build
 
       - name: Verify multi-style CLI install fixtures
@@ -517,7 +517,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @systheme/time workspace package
+      - name: Build @shadcn-extended/time workspace package
         run: pnpm time:build
 
       - name: Cache TS 7 type-table generator
@@ -563,14 +563,14 @@ jobs:
             site_env="preview"
             registry_cli_addressing="url"
             if [ -n "$CF_SUBDOMAIN" ] && [ -n "$PR_NUMBER" ]; then
-              site_url="https://pr-${PR_NUMBER}-systheme-docs.${CF_SUBDOMAIN}.workers.dev"
+              site_url="https://pr-${PR_NUMBER}-shadcn-extended-docs.${CF_SUBDOMAIN}.workers.dev"
               deployable="true"
             else
               site_url="http://127.0.0.1:8787"
             fi
           else
             site_env="production"
-            site_url="${PROD_SITE_URL:-https://systheme.dev}"
+            site_url="${PROD_SITE_URL:-https://shadcn-extended.dev}"
             registry_cli_addressing="${PROD_CLI_ADDRESSING:-url}"
             if [[ "$site_url" =~ ^https:// ]] && [[ ! "$site_url" =~ ^https://(localhost|127(\.[0-9]{1,3}){3}|\[::1\]|::1|0\.0\.0\.0)(:|/|$) ]] && [[ ! "$site_url" =~ ^https://[^/]+\.localhost(:|/|$) ]]; then
               deployable="true"
@@ -860,10 +860,10 @@ jobs:
           WRANGLER_URL: ${{ steps.cf-preview.outputs.preview-url }}
         run: |
           set -euo pipefail
-          marker="<!-- systheme-docs-preview -->"
+          marker="<!-- shadcn-extended-docs-preview -->"
           target_url="${WRANGLER_URL:-$PREVIEW_URL}"
           body="$(printf '%s\nDocs preview deployed for PR #%s: %s' "$marker" "$PR_NUMBER" "$target_url")"
-          existing_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --jq '[.[][] | select((.body // "") | contains("<!-- systheme-docs-preview -->")) | .id][0] // empty')"
+          existing_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --jq '[.[][] | select((.body // "") | contains("<!-- shadcn-extended-docs-preview -->")) | .id][0] // empty')"
           if [ -n "$existing_id" ]; then
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing_id}" -f body="$body" >/dev/null
           else

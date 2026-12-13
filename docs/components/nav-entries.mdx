@@ -15,7 +15,7 @@ status: new
 
 Use `NavLink` and `NavSection` when you want a stock navigation menu with direct destinations and grouped links. They keep the stock root, list and keyboard controls.
 
-If the same tree also needs an accordion, Drilldown or nested Drawer, install [Nav List](/docs/components/nav-list) and import both entries from `@/components/ui/systheme/nav-list`. Keep the JSX unchanged.
+If the same tree also needs an accordion, Drilldown or nested Drawer, install [Nav List](/docs/components/nav-list) and import both entries from `@/components/ui/shadcn-extended/nav-list`. Keep the JSX unchanged.
 
 ## Installation
 
@@ -30,7 +30,10 @@ Start with a shadcn/ui Base UI project using a `base-*` style. This installs the
 Place entries directly under `NavigationMenuList`. Replace each top-level `NavigationMenuItem` and link with a `NavLink`. Replace a trigger and its panel with a `NavSection` containing links. Each section needs a stable, unique `value`.
 
 ```tsx
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+import {
+  NavLink,
+  NavSection,
+} from "@/components/ui/shadcn-extended/nav-entries"
 import {
   NavigationMenu,
   NavigationMenuList,

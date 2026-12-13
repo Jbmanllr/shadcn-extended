@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -25,7 +25,7 @@ import {
   Drilldown,
   DrilldownTrigger,
   DrilldownView,
-} from "@/components/ui/systheme/drilldown"
+} from "@/components/ui/shadcn-extended/drilldown"
 import { Label } from "@/components/ui/label"
 import {
   Sheet,

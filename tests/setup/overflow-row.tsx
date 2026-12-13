@@ -2,7 +2,7 @@ import {
   useOverflowList,
   overflowLink,
   type OverflowListProps,
-} from "@/components/ui/systheme/overflow-list"
+} from "@/components/ui/shadcn-extended/overflow-list"
 
 function* suffix(count: number) {
   for (let start = count - 1; start >= 0; start--) yield { start, end: count }

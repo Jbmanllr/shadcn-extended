@@ -23,7 +23,7 @@
     {
       "path": "registry/core/providers/responsive-provider.tsx",
       "type": "registry:ui",
-      "target": "@ui/systheme/responsive-provider.tsx"
+      "target": "@ui/shadcn-extended/responsive-provider.tsx"
     }
   ],
   "categories": ["responsive", "hooks"],

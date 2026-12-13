@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button"
 import {
   usePickerContainerActivation,
   usePickerRootIdOwner,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import {
   isEditableEventTarget,
   preventPendingInputBlurOnViewMouseDown,
@@ -34,7 +34,7 @@ import {
   useTimePickerConfig,
   useTimePickerContainer,
   useTimePickerDisplay,
-} from "@/components/ui/systheme/time-picker-base-core"
+} from "@/components/ui/shadcn-extended/time-picker-base-core"
 import { isRtlElement } from "@/lib/dom-utils"
 import {
   createActiveOptionStore,
@@ -54,13 +54,13 @@ import {
   parseTimeValue,
   timePartsToSeconds,
   type TimeParts,
-} from "@systheme/time/format"
+} from "@shadcn-extended/time/format"
 import {
   enumerateGridTimes,
   isTimeEnabled,
   nearestEnabledTime,
   type TimeGrid,
-} from "@systheme/time/grid"
+} from "@shadcn-extended/time/grid"
 
 // ---------------------------------------------------------------------------
 // Shared Constants, Warnings & Types
@@ -345,14 +345,14 @@ export function useGeneratedTimeEntries({
       warnDevOnce(
         warnedTimeViewLimits,
         `${componentName}:${viewName}:large-item-count`,
-        `[systheme] ${componentName} ${viewName} generated ${generated.items.length} items (recommended <= ${TIME_VIEW_LARGE_ITEM_WARNING_THRESHOLD}). Increase minuteStep/secondStep or narrow min/max for large time ranges.`,
+        `[shadcn-extended] ${componentName} ${viewName} generated ${generated.items.length} items (recommended <= ${TIME_VIEW_LARGE_ITEM_WARNING_THRESHOLD}). Increase minuteStep/secondStep or narrow min/max for large time ranges.`,
       )
     }
     if (generated.isCapped) {
       warnDevOnce(
         warnedTimeViewLimits,
         `${componentName}:${viewName}:max-items-capped`,
-        `[systheme] ${componentName} ${viewName} exceeded maxItems (${generated.effectiveMaxItems}) and was capped. Pass an explicit maxItems prop to opt out or widen the step size.`,
+        `[shadcn-extended] ${componentName} ${viewName} exceeded maxItems (${generated.effectiveMaxItems}) and was capped. Pass an explicit maxItems prop to opt out or widen the step size.`,
       )
     }
   }, [

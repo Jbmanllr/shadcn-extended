@@ -43,7 +43,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
   {
     title: "Your shadcn/ui components",
     description:
-      "These examples use Base Nova. In your app, Systheme uses the shadcn/ui components and theme you already have.",
+      "These examples use Base Nova. In your app, shadcn-extended uses the shadcn/ui components and theme you already have.",
   },
   {
     title: "Agent & LLM Ready",
@@ -54,7 +54,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
 
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
-    title: "Systheme — Responsive Base UI Registry",
+    title: "shadcn-extended — Responsive Base UI Registry",
     description: `${CATALOG_STATS.publicComponents} modular Base UI components and composable Breakpoint / Input Capability hooks for shadcn/ui—wrapping your stock primitives unmodified.`,
     pathname: "/",
     pageType: "home",

@@ -3,7 +3,7 @@ import { expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Checkbox } from "@/components/ui/systheme/checkbox"
+import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"
 
 function Selection() {
   const [count, setCount] = useState(1)

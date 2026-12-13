@@ -43,7 +43,7 @@ export const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
 ])
 
 export const CORE_FORBIDDEN_ROOT_BARRELS = Object.freeze(
-  new Set(["@base-ui/react", "date-fns", "@systheme/time"]),
+  new Set(["@base-ui/react", "date-fns", "@shadcn-extended/time"]),
 )
 
 export const CORE_STYLESHEET_IMPORT_RE =

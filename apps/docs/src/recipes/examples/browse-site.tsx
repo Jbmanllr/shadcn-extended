@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useSyncExternalStore } from "react"
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -16,7 +16,7 @@ import {
   NavSection,
   useNavListSession,
   type NavListMode,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,

@@ -124,9 +124,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
     const uiPaths = tsconfig.compilerOptions.paths["@/components/ui/*"] ?? []
     expect(uiPaths).toEqual(["./src/components/ui/*"])
-    const systhemePaths =
-      tsconfig.compilerOptions.paths["@/components/ui/systheme/*"]
-    expect(systhemePaths).toEqual([
+    const extendedPaths =
+      tsconfig.compilerOptions.paths["@/components/ui/shadcn-extended/*"]
+    expect(extendedPaths).toEqual([
       "./registry/core/providers/*",
       "./registry/shadcn/ui/controls/*",
       "./registry/shadcn/ui/foundation/*",
@@ -151,10 +151,11 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     )
 
     expect(
-      ALIAS_ROOTS.find((entry) => entry.prefix === "@/components/ui/systheme/")
-        ?.directories,
+      ALIAS_ROOTS.find(
+        (entry) => entry.prefix === "@/components/ui/shadcn-extended/",
+      )?.directories,
     ).toEqual(
-      systhemePaths.map((target) =>
+      extendedPaths.map((target) =>
         path.resolve(ROOT_DIR, target.replace(/\/\*$/, "")),
       ),
     )
@@ -259,7 +260,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     ).toEqual([])
   })
 
-  it("resolves Systheme UI only within its namespace, independently of stock primitives", () => {
+  it("resolves shadcn-extended UI only within its namespace, independently of stock primitives", () => {
     const resolve = registryAliasPlugin().resolveId as (
       id: string,
     ) => string | null
@@ -272,12 +273,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(resolve("@/components/ui/checkbox")).toBe(
       path.join(ROOT_DIR, "src/components/ui/checkbox.tsx"),
     )
-    expect(resolve("@/components/ui/systheme/checkbox")).toBe(
+    expect(resolve("@/components/ui/shadcn-extended/checkbox")).toBe(
       path.join(ROOT_DIR, "registry/shadcn/ui/controls/checkbox.tsx"),
     )
     expect(resolve("@/components/ui/alert-drawer")).toBeNull()
-    expect(resolve("@/components/ui/systheme/button")).toBeNull()
-    expect(resolve("@/components/ui/systheme/alert-drawer")).toBe(
+    expect(resolve("@/components/ui/shadcn-extended/button")).toBeNull()
+    expect(resolve("@/components/ui/shadcn-extended/alert-drawer")).toBe(
       path.join(ROOT_DIR, "registry/shadcn/ui/overlays/alert-drawer.tsx"),
     )
     expect(resolve("@/components/ui/unknown")).toBeNull()
@@ -413,7 +414,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     withTempDir("shadcn-freshness-", (tmp) => {
       const syntheticRegistry = {
         $schema: "https://ui.shadcn.com/schema/registry.json",
-        name: "systheme",
+        name: "shadcn-extended",
         homepage: "https://github.com/Jbmanllr/shadcn-extended",
         items: [],
       }
@@ -451,7 +452,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   })
 
   it("keeps internal UI items available to components but out of demos and authored docs", () => {
-    const internal = "@/components/ui/systheme/picker-shell"
+    const internal = "@/components/ui/shadcn-extended/picker-shell"
     const demo = "registry/shadcn/examples/pickers/time/time-picker-demo.tsx"
     expect(
       validateLayerImport(
@@ -460,7 +461,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       ),
     ).toBeNull()
     expect(
-      validateLayerImport(demo, "@/components/ui/systheme/time-picker"),
+      validateLayerImport(demo, "@/components/ui/shadcn-extended/time-picker"),
     ).toBeNull()
     expect(validateLayerImport(demo, internal)).toContain("picker-shell")
 
@@ -471,9 +472,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         path.join(dir, "page.ts"),
         [
           'import "@/components/ui/dialog"',
-          'import "@/components/ui/systheme/responsive-provider"',
-          'export * from "@/components/ui/systheme/time-picker"',
-          'export type T = import("@/components/ui/systheme/picker-shell.tsx").Props',
+          'import "@/components/ui/shadcn-extended/responsive-provider"',
+          'export * from "@/components/ui/shadcn-extended/time-picker"',
+          'export type T = import("@/components/ui/shadcn-extended/picker-shell.tsx").Props',
           'const load = () => import("../../../registry/shadcn/ui/navigation/overflow-list")',
         ].join("\n"),
       )
@@ -511,10 +512,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         fs.writeFileSync(
           path.join(root, dir, "fixture.ts"),
           [
-            'import "@/components/ui/systheme/picker-shell"',
-            'import "@systheme/time/grid"',
+            'import "@/components/ui/shadcn-extended/picker-shell"',
+            'import "@shadcn-extended/time/grid"',
             'const expected = "ERR_PACKAGE_PATH_NOT_EXPORTED"',
-            'import("@systheme/time")',
+            'import("@shadcn-extended/time")',
             `import("${shortcut}")`,
           ].join("\n"),
         )
@@ -542,16 +543,16 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       )
       fs.writeFileSync(
         path.join(dir, "routes/page.ts"),
-        'import "react-router"\nimport "@systheme/time/grid"',
+        'import "react-router"\nimport "@shadcn-extended/time/grid"',
       )
       fs.writeFileSync(
         path.join(dir, ".generated/index.ts"),
-        'import "@systheme/time"',
+        'import "@shadcn-extended/time"',
       )
       fs.writeFileSync(
         path.join(dir, "recipes/page.ts"),
         [
-          'import type T = require("@systheme/time/_internal/cache")',
+          'import type T = require("@shadcn-extended/time/_internal/cache")',
           'export * from "../../../../packages/time/src/dst"',
           'import("cmdk")',
         ].join("\n"),
@@ -563,7 +564,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           expect.stringContaining("react-router/dom"),
           expect.stringContaining("fumadocs-typescript"),
           expect.stringContaining("@fumadocs/base-ui"),
-          expect.stringContaining("@systheme/time/_internal/cache"),
+          expect.stringContaining("@shadcn-extended/time/_internal/cache"),
           expect.stringContaining("packages/time/src/dst"),
           expect.stringContaining("cmdk"),
         ]),
@@ -605,41 +606,41 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       // Authored directories that MUST be rejected on non-entry UI imports
       write(
         "apps/docs/src/playgrounds/bad-playground.tsx",
-        'import { x } from "@/components/ui/systheme/navbar-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
       )
       write(
         "apps/docs/src/shared/bad-helper.tsx",
-        'import { x } from "@/components/ui/systheme/navbar-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
       )
       write(
         "apps/docs/src/components/bad-component.tsx",
-        'import { x } from "@/components/ui/systheme/navbar-parts"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-parts"\nexport { x }\n',
       )
       write(
         "apps/docs/src/routes/bad-route.tsx",
-        'import { x } from "@/components/ui/systheme/faceted-filter-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/faceted-filter-core"\nexport { x }\n',
       )
       write(
         "apps/docs/src/lib/bad-lib.ts",
-        'import { x } from "@/components/ui/systheme/navbar-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
       )
       write(
         "apps/docs/src/build/bad-build.ts",
-        'import { x } from "@/components/ui/systheme/faceted-filter-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/faceted-filter-core"\nexport { x }\n',
       )
 
       write(
         "apps/docs/src/recipes/examples/bad-recipe.tsx",
-        'export { x } from "@/components/ui/systheme/navbar-parts.tsx"',
+        'export { x } from "@/components/ui/shadcn-extended/navbar-parts.tsx"',
       )
       write(
         "apps/docs/src/root.tsx",
-        'export const load = () => import("@/components/ui/systheme/navbar-core")',
+        'export const load = () => import("@/components/ui/shadcn-extended/navbar-core")',
       )
 
       write(
         "apps/docs/src/recipes/nested.tsx",
-        'import "@/components/ui/systheme/navbar/navbar-core"',
+        'import "@/components/ui/shadcn-extended/navbar/navbar-core"',
       )
       write(
         "apps/docs/src/recipes/relative.tsx",
@@ -654,17 +655,17 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       // Public entry imports MUST pass
       write(
         "apps/docs/src/shared/good-helper.tsx",
-        'import { Navbar } from "@/components/ui/systheme/navbar"\nimport { FacetedFilter } from "@/components/ui/systheme/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
+        'import { Navbar } from "@/components/ui/shadcn-extended/navbar"\nimport { FacetedFilter } from "@/components/ui/shadcn-extended/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
       )
 
       // Generated directories MUST be skipped
       write(
         "apps/docs/src/.generated/index.ts",
-        'import { x } from "@/components/ui/systheme/navbar-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
       )
       write(
         "apps/docs/src/lib/.generated/registry-index.ts",
-        'import { x } from "@/components/ui/systheme/navbar-core"\nexport { x }\n',
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
       )
 
       const errors = validateWorkspaceConsumers(tmp, sampleItems)

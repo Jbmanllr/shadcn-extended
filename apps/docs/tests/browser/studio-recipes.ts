@@ -51,7 +51,7 @@ export async function checkStudioEntry(browser: Browser, baseUrl: string) {
       await page.getByRole("button", { name: "Reset", exact: true }).click()
       await field.waitFor({ state: "hidden" })
       await edit.click()
-      expect(await field.inputValue()).toBe("Systheme Studio")
+      expect(await field.inputValue()).toBe("shadcn-extended Studio")
       expect(previewRequests).toHaveLength(1)
       await page.goto(baseUrl + "/playgrounds/adaptive?preset=constructor")
       await page

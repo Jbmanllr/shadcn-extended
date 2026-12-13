@@ -16,8 +16,8 @@ import {
   NavbarNav,
   NavbarProvider,
   NavbarSeparator,
-} from "@/components/ui/systheme/navbar"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+} from "@/components/ui/shadcn-extended/navbar"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { getBarEdgeOffsetToken } from "@/lib/bar-axis-engine"
 import {
   syncElementScrollPadding,

@@ -10,7 +10,7 @@ related:
   - drawer-keyboard-shell
 ---
 
-Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, `Input`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@systheme/time`](/docs/packages/time) (see [`@systheme/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
+Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: string } | null`) built over unmodified host `shadcn/ui` `Popover`, `Tabs`, `Button`, `Input`, and `InputGroup` primitives with inline `TimeRangePickerPanel`, all four **Time Views** (`Columns`, `Slots`, `List`, and contextual `Input`), **Sticky Duration**, **Overnight Window** support (`+1d`), **Partial Selection** protection, dual native HTML `<form>` submission (`startName`/`endName`), and `useTimeRangePicker()`, powered by [`@shadcn-extended/time`](/docs/packages/time) (see [`@shadcn-extended/time/dst`](/docs/packages/time/dst) when combining **Wall Time** intervals with calendar dates).
 
 <ComponentPreview name="time-range-picker-demo" />
 
@@ -32,11 +32,11 @@ Standalone static **Wall Time** **Time Range** picker (`{ from: string; to: stri
 
 ## Installation
 
-During the preview, [configure `@systheme/time`](/docs/guides/installation#standalone-systhemetime-package) before installing the picker or its demo.
+During the preview, [configure `@shadcn-extended/time`](/docs/guides/installation#standalone-shadcn-extendedtime-package) before installing the picker or its demo.
 
 <InstallTabs name="time-range-picker" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.2.0` ([package docs](/docs/packages/time)).
+- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@shadcn-extended/time@^0.2.0` ([package docs](/docs/packages/time)).
 - **Strictly capability-isolated**: Zero dependency on responsive overlays (`Drawer`, `Sheet`), `Calendar`, `date-fns`, or `react-day-picker`.
 - **Unmodified host primitives**: Official host primitives (`popover`, `tabs`, `button`, `input`, `input-group`) are resolved from your project's configured `base-*` style and never overwritten (`input` is pulled via `picker-form-field`).
 
@@ -63,8 +63,8 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerSlots,
   TimeRangePickerTitle,
-} from "@/components/ui/systheme/time-range-picker"
-import type { CompleteTimeRange } from "@systheme/time/range"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function InlineTimeRangePicker() {
   const [range, setRange] = useState<CompleteTimeRange | null>({
@@ -125,9 +125,9 @@ import {
   TimeRangePickerCancel,
   TimeRangePickerFooter,
   TimeRangePickerSlots,
-} from "@/components/ui/systheme/time-range-picker"
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import type { TimeRangeValue } from "@systheme/time/range"
+import type { TimeRangeValue } from "@shadcn-extended/time/range"
 
 export function AdaptiveTimeRangePickerExample() {
   const [value, setValue] = useState<TimeRangeValue>(null)
@@ -254,8 +254,8 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerSlots,
   TimeRangePickerTitle,
-} from "@/components/ui/systheme/time-range-picker"
-import type { CompleteTimeRange } from "@systheme/time/range"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import type { CompleteTimeRange } from "@shadcn-extended/time/range"
 
 export function InlineTwoClickSlotsExample() {
   const [range, setRange] = useState<CompleteTimeRange | null>({
@@ -300,7 +300,7 @@ export function InlineTwoClickSlotsExample() {
 - **Standalone 2-click `Slots` & `List` duration hints**: Standalone `TimeRangePickerSlots` (outside `Tabs`, no `bound`) implements 2-click range selection (`aria-pressed="true"` plus `sr-only` `rangeStart`/`rangeEnd`/`inRange` labels; derived disabling never hides), while `TimeRangePickerList` follows `activeBound` and appends duration hints (`09:30 (30 min)` + `+1d`) via `formatDuration`.
 - **Presets, DurationPreset, Now & Selection Commit**: `TimeRangePickerPreset` splits pure `value` (`aria-current="true"`) from click-only `resolveOnSelect({ now, from, to, grid })` (no `aria-current`, validated on click). `TimeRangePickerDurationPreset` computes from the derived grid with `aria-current="true"`, auto-disables when `from === null` or invalid, and passes `{ close: closeOnSelect }`. `TimeRangePickerNow` targets `bound ?? activeBound` with `{ close: false }`. Defaults to `"immediate"` (`IMMEDIATE_COMMIT_DEFAULTS`) with opt-in `commitMode="staged"`.
 - **Dual `<form>` integration**: Requires explicit `startName`/`endName` (warns in development if only one is supplied; no `name` prop), exposes `startInputRef`/`endInputRef`, renders two 24-hour hidden proxies (`data-slot="time-range-picker-field-from"` / `-to`), sets `setCustomValidity(labels.incompleteRangeError)` on the missing visible `<input>` (with proxy fallback), jumps focus from valid external `from` `Enter` to empty `to` (or runs `flushSync` + synchronous DOM sync of both proxies when complete), and resets inputs, **Staged Draft**, **Partial Selection**, `stickyDurationSeconds`, and `ColumnGoal` atomically on `<form>` `reset`.
-- **DST-safe date + range composition**: Pure **Time Range** values store **Wall Time** intervals independent of calendar dates via [`@systheme/time`](/docs/packages/time); when mapping range endpoints onto calendar instants across DST transitions, resolve each bound with [`@systheme/time/dst`](/docs/packages/time/dst).
+- **DST-safe date + range composition**: Pure **Time Range** values store **Wall Time** intervals independent of calendar dates via [`@shadcn-extended/time`](/docs/packages/time); when mapping range endpoints onto calendar instants across DST transitions, resolve each bound with [`@shadcn-extended/time/dst`](/docs/packages/time/dst).
 
 ## API Reference
 

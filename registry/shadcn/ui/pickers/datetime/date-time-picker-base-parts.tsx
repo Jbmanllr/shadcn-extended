@@ -17,7 +17,7 @@ import {
   CalendarAdapter,
   type CalendarAdapterSelectionProps,
   type DatePickerCalendarBaseProps,
-} from "@/components/ui/systheme/calendar-adapter"
+} from "@/components/ui/shadcn-extended/calendar-adapter"
 import {
   DateTimePickerContainerContext,
   useDateTimePickerActions,
@@ -28,19 +28,19 @@ import {
   useDateTimePickerPartial,
   useDateTimePickerSelectedDay,
   useStabilizedMatcher,
-} from "@/components/ui/systheme/date-time-picker-base-content"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-content"
 import {
   createNoonAnchorForYmd,
   readCurrentDateInstant,
   toDateTimeWallYearMonth,
   warnExternalTimeInputOnce,
   type DateTimeDraft,
-} from "@/components/ui/systheme/date-time-picker-base-core"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-core"
 import {
   buildDateTimeDayGrid,
   isDateTimeAllowedForConfig,
   stepDateTimeWallTime,
-} from "@/components/ui/systheme/date-time-picker-base-transitions"
+} from "@/components/ui/shadcn-extended/date-time-picker-base-transitions"
 import {
   PickerApply,
   PickerCancel,
@@ -72,8 +72,8 @@ import {
   type PickerShellTitleProps,
   type PickerShellTriggerProps,
   type PickerValueProps,
-} from "@/components/ui/systheme/picker-shell"
-import { areDatesEqual } from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/picker-shell"
+import { areDatesEqual } from "@/components/ui/shadcn-extended/selection-commit"
 import {
   TimePickerColumnBase,
   TimePickerColumnsBase,
@@ -93,7 +93,7 @@ import {
   type TimePickerListBaseProps,
   type TimePickerSlotBaseProps,
   type TimePickerSlotsBaseProps,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   getTodayInTimeZone,
   resolveCivilDateInTimeZone,
@@ -104,9 +104,9 @@ import {
   isValidDate,
   normalizeTimeZone,
   type WallDateParts,
-} from "@systheme/time/dst"
-import { formatTimeValue } from "@systheme/time/format"
-import { firstEnabledTime, resolveTypedTime } from "@systheme/time/grid"
+} from "@shadcn-extended/time/dst"
+import { formatTimeValue } from "@shadcn-extended/time/format"
+import { firstEnabledTime, resolveTypedTime } from "@shadcn-extended/time/grid"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { normalizeSurfaceKind } from "@/lib/runtime-primitives"
 

@@ -19,8 +19,8 @@ function boot(
 ) {
   const values = new Map([
     [THEME_STORAGE_KEY, "light"],
-    ["systheme:sidebar-variant", "floating"],
-    ["systheme:style", "vega"],
+    ["shadcn-extended:sidebar-variant", "floating"],
+    ["shadcn-extended:style", "vega"],
   ])
   const attributes = new Map<string, string>()
   const documentElement = {
@@ -51,10 +51,12 @@ describe("Docs preferences before hydration", () => {
     expect(host.documentElement.style.colorScheme).toBe("dark")
     expect(host.attributes.has("data-sidebar-variant")).toBe(false)
     expect(host.values.get(THEME_STORAGE_KEY)).toBe("dark")
-    expect(host.values.get("systheme:sidebar-variant")).toBe("floating")
-    expect(host.getItem).not.toHaveBeenCalledWith("systheme:sidebar-variant")
-    expect(host.getItem).not.toHaveBeenCalledWith("systheme:style")
-    expect(host.values.get("systheme:style")).toBe("vega")
+    expect(host.values.get("shadcn-extended:sidebar-variant")).toBe("floating")
+    expect(host.getItem).not.toHaveBeenCalledWith(
+      "shadcn-extended:sidebar-variant",
+    )
+    expect(host.getItem).not.toHaveBeenCalledWith("shadcn-extended:style")
+    expect(host.values.get("shadcn-extended:style")).toBe("vega")
     expect(host.attributes.has("data-style")).toBe(false)
     expect(host.attributes.has("data-docs-scope")).toBe(false)
     expect(host.replaceState).toHaveBeenCalledWith(
@@ -100,7 +102,7 @@ describe("Docs preferences before hydration", () => {
   it("resolves URL -> localStorage -> default precedence and normalizes active query via history.replaceState", () => {
     const store = new Map<string, string>([
       [THEME_STORAGE_KEY, "light"],
-      ["systheme:sidebar-variant", "floating"],
+      ["shadcn-extended:sidebar-variant", "floating"],
     ])
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,

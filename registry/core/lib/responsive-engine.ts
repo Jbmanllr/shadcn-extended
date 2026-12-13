@@ -164,7 +164,7 @@ function warnNonAscendingBreakpoints(
       warnDevOnce(
         warnedBreakpointOrder,
         dedupeKey,
-        `[systheme] Custom Breakpoints must be declared in strictly ascending order: "${prevTier}" (${prevRaw}) is not smaller than "${tier}" (${raw}).`,
+        `[shadcn-extended] Custom Breakpoints must be declared in strictly ascending order: "${prevTier}" (${prevRaw}) is not smaller than "${tier}" (${raw}).`,
         MAX_WARNED_UNKNOWN_BREAKPOINTS,
       )
     }
@@ -203,7 +203,7 @@ function emitInvalidEdgeWarning(
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[systheme] Invalid Edge Direction in "${spec}"${location} in \`${field}\`. Expected one of: "bottom", "top", "left", "right".`,
+    `[shadcn-extended] Invalid Edge Direction in "${spec}"${location} in \`${field}\`. Expected one of: "bottom", "top", "left", "right".`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -214,7 +214,7 @@ function emitNonStringSurfaceWarning(tier: string, entry: unknown): void {
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[systheme] Invalid Surface value ${described} at Breakpoint "${tier}". Expected a Surface string literal (e.g. "drawer", "sheet", "drawer-bottom", "sheet-left").`,
+    `[shadcn-extended] Invalid Surface value ${described} at Breakpoint "${tier}". Expected a Surface string literal (e.g. "drawer", "sheet", "drawer-bottom", "sheet-left").`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -238,7 +238,7 @@ function emitUnknownSurfaceWarning(
   warnDevOnce(
     warnedUnknownSurfaces,
     dedupeKey,
-    `[systheme] Unknown Surface "${surface}" at Breakpoint "${tier}" in \`${field}\`. Expected one of: ${validSurfaces.join(", ")}.`,
+    `[shadcn-extended] Unknown Surface "${surface}" at Breakpoint "${tier}" in \`${field}\`. Expected one of: ${validSurfaces.join(", ")}.`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
@@ -253,7 +253,7 @@ function emitUnknownBreakpointWarning(
   warnDevOnce(
     warnedUnknownBreakpoints,
     dedupeKey,
-    `[systheme] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
+    `[shadcn-extended] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
     MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }

@@ -317,7 +317,7 @@ async function checkForm(
   await name.waitFor()
   expect(await fields.getByRole("group").count()).toBe(2)
   expect(await fields.getByRole("status").innerText()).toContain("Enter")
-  expect(await name.inputValue()).toBe("Systheme Studio")
+  expect(await name.inputValue()).toBe("shadcn-extended Studio")
   expect(await role.inputValue()).toBe("Design Systems Lead")
   const save = scope.getByRole("button", { name: /^Save/ })
   expect(await save.count()).toBe(1)

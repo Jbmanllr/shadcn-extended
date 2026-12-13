@@ -293,7 +293,7 @@ function warnInvalidLocaleOnce(locale: string): void {
   }
   WARNED_INVALID_LOCALES.add(key)
   console.warn(
-    `[systheme] Invalid locale ${JSON.stringify(locale)} for Intl.Collator; falling back to host locale.`,
+    `[shadcn-extended] Invalid locale ${JSON.stringify(locale)} for Intl.Collator; falling back to host locale.`,
   )
 }
 

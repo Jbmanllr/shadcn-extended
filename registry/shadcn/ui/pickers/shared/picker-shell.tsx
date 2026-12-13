@@ -34,7 +34,7 @@ import {
   type PickerContainerKind,
   type PickerShellChromeContextValue,
   type PickerShellTriggerProps,
-} from "@/components/ui/systheme/picker-shell-core"
+} from "@/components/ui/shadcn-extended/picker-shell-core"
 import {
   PopoverContent,
   PopoverDescription,
@@ -53,7 +53,7 @@ import {
   type SelectionCommitActionButtonProps,
   type SelectionCommitFooterProps,
   type SelectionCommitSelectOptions,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -1307,7 +1307,7 @@ export {
   type PickerFormResetContext,
   type ResolvePickerFormTargetOptions,
   type UsePickerFormFieldOptions,
-} from "@/components/ui/systheme/picker-form-field"
+} from "@/components/ui/shadcn-extended/picker-form-field"
 
 export {
   PickerContainerScopeProvider,
@@ -1346,4 +1346,4 @@ export {
   type PickerShellStaticState,
   type PickerShellTriggerProps,
   type UsePickerContainerActivationOptions,
-} from "@/components/ui/systheme/picker-shell-core"
+} from "@/components/ui/shadcn-extended/picker-shell-core"

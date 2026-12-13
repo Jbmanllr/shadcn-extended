@@ -1,4 +1,4 @@
-import { Adaptive } from "@/components/ui/systheme/adaptive"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerTrigger,
@@ -18,20 +18,23 @@ import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { NavLink, NavSection } from "@/components/ui/systheme/nav-entries"
+import {
+  NavLink,
+  NavSection,
+} from "@/components/ui/shadcn-extended/nav-entries"
 import {
   NavLink as AdaptableLink,
   NavSection as AdaptableSection,
   NavList,
   useNavListOverflow,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
   type NavigationMenuOverflowListProps,
   type NavigationMenuOverflowOptions,
-} from "@/components/ui/systheme/navigation-menu-overflow-list"
+} from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 import {
   BarRetractionLockContext,
   createBarRetractionLockController,

@@ -26,7 +26,7 @@ import {
   NavbarList,
   NavbarNav,
   NavbarProvider,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 
 import { CATALOG_STATS } from "../.generated/catalog"
 import { recipes } from "../lib/catalog/recipes"
@@ -138,9 +138,11 @@ export function SiteHeader({
                 aria-hidden="true"
                 className="inline-flex size-6 items-center justify-center rounded-md bg-primary font-mono text-[11px] font-bold text-primary-foreground"
               >
-                sy
+                se
               </span>
-              <span className="truncate max-[360px]:sr-only">Systheme</span>
+              <span className="truncate max-[360px]:sr-only">
+                shadcn-extended
+              </span>
             </Link>
           </NavbarBrand>
 
@@ -212,7 +214,7 @@ export function SiteHeader({
               <DrawerContent finalFocus={desktop ? currentLink : undefined}>
                 <DrawerHeader className="flex flex-row items-center justify-between border-b border-border px-4 py-3 text-left">
                   <div>
-                    <DrawerTitle>Systheme</DrawerTitle>
+                    <DrawerTitle>shadcn-extended</DrawerTitle>
                     <DrawerDescription>
                       Adaptive Base UI Registry
                     </DrawerDescription>

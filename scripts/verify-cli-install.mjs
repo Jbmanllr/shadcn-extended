@@ -851,7 +851,7 @@ function writeConsumerSmokeFile({
   for (const overlay of targets.overlays) {
     const sym = `Overlay${idx}`
     lines.push(
-      `import * as ${sym} from "${componentsJson.aliases.ui}/systheme/${registryUiEntryName(overlay)}"`,
+      `import * as ${sym} from "${componentsJson.aliases.ui}/shadcn-extended/${registryUiEntryName(overlay)}"`,
     )
     refs.push(sym)
     idx += 1
@@ -938,7 +938,9 @@ async function verifyFixture({
   shadcnBin,
   tscBin,
 }) {
-  const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), `systheme-${name}-`))
+  const fixtureDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), `shadcn-extended-${name}-`),
+  )
 
   try {
     console.log(
@@ -1036,7 +1038,7 @@ async function verifyIsolatedCapabilityInstall({
 
   const itemLabel = resolvedItemNames.join(" + ")
   const fixtureDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), `systheme-isolation-${name}-`),
+    path.join(os.tmpdir(), `shadcn-extended-isolation-${name}-`),
   )
 
   try {
@@ -1227,8 +1229,12 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
   let server = null
 
   try {
-    builtDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-built-r-"))
-    timePackDir = fs.mkdtempSync(path.join(os.tmpdir(), "systheme-time-pack-"))
+    builtDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-built-r-"),
+    )
+    timePackDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-time-pack-"),
+    )
     server = await startLoopbackRegistryServer(builtDir)
 
     console.log(

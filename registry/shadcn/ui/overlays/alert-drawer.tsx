@@ -24,7 +24,7 @@ import {
 import {
   DrawerKeyboardShell,
   type DrawerKeyboardShellProps,
-} from "@/components/ui/systheme/drawer-keyboard-shell"
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import {
   useMergedRefs,
   useSyncedFallbackRender,

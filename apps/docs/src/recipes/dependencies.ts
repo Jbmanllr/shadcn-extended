@@ -58,8 +58,8 @@ export function recipeInstallation(
         : "The adaptive-overlay-css style is optional."),
     prerequisite: plan.requiresTimePackage
       ? {
-          text: "The picker requires @systheme/time. Configure the local package before running the command during the preview.",
-          href: "/docs/guides/installation#standalone-systhemetime-package",
+          text: "The picker requires @shadcn-extended/time. Configure the local package before running the command during the preview.",
+          href: "/docs/guides/installation#standalone-shadcn-extendedtime-package",
         }
       : undefined,
   }

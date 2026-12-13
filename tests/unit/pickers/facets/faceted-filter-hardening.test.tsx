@@ -18,12 +18,12 @@ import {
   type FacetItemCollection,
   type FacetOption,
   type FacetedFilterContextValue,
-} from "@/components/ui/systheme/faceted-filter"
+} from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   FacetedFilterCore,
   useFacetedFilterBridge,
   type FacetedFilterCoreProps,
-} from "@/components/ui/systheme/faceted-filter-core"
+} from "@/components/ui/shadcn-extended/faceted-filter-core"
 import type { FacetedFilterInternalBridge } from "@/lib/faceted-filter-helpers"
 
 import { createTestRoot } from "../../../setup/react-client"

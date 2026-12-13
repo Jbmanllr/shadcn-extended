@@ -10,7 +10,7 @@ import {
   NavList,
   NavSection,
   useNavListContext,
-} from "@/components/ui/systheme/nav-list"
+} from "@/components/ui/shadcn-extended/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,
@@ -76,7 +76,7 @@ describe("NavList unit contracts", () => {
       {
         path: "registry/shadcn/ui/navigation/nav-list.tsx",
         type: "registry:ui",
-        target: "@ui/systheme/nav-list.tsx",
+        target: "@ui/shadcn-extended/nav-list.tsx",
       },
     ])
     expect(manifest.registryDependencies).toEqual(

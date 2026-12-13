@@ -1766,7 +1766,7 @@ export function generateStudioRecipe(
 
   const imports = new ImportCollector()
   if (transitionTiers.length > 1)
-    imports.add("@/components/ui/systheme/adaptive", "Adaptive")
+    imports.add("@/components/ui/shadcn-extended/adaptive", "Adaptive")
 
   const ctx: CodegenContext = {
     props: surfaceProps(groups, imports),

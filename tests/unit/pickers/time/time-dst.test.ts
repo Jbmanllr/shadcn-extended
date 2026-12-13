@@ -7,14 +7,14 @@ import {
   MAX_TIME_CLIP_MS,
   resolveWallDateTime,
   wallPartsToUtcMs,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { runIsolatedHostTzProbe } from "../shared/host-time-zone"
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("@systheme/time/dst hardening", () => {
+describe("@shadcn-extended/time/dst hardening", () => {
   it("accepts valid cross-realm Date instances in isValidDate and getWallDateTimeParts while rejecting invalid or spoofed objects", () => {
     const crossRealmDate = vm.runInNewContext(
       'new Date("2026-07-01T12:34:56.789Z")',

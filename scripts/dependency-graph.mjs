@@ -50,7 +50,7 @@ function moduleResolver(configFile) {
     ...config.options,
     paths: {
       ...config.options.paths,
-      "@systheme/time/*": [path.resolve("packages/time/src/*")],
+      "@shadcn-extended/time/*": [path.resolve("packages/time/src/*")],
     },
   }
   const cache = ts.createModuleResolutionCache(

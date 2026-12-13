@@ -1,11 +1,11 @@
-# Systheme
+# shadcn-extended
 
-> Open-source modular adaptive component registry (`shadcn-systheme`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Combines stateless **Breakpoint** (`Adaptive`) and **Input Capability** (`ByInput`) branch primitives, stock-overlay composition hooks & bricks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, `useBreadcrumbCollapse`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`), and standalone domain pickers & 4-edge navigation bars—wrapping unmodified host `shadcn/ui` Base UI (`base-*`) primitives.
+> Open-source modular adaptive component registry (`shadcn-extended`) for `shadcn/ui` targeting `@base-ui/react` exclusively. Combines stateless **Breakpoint** (`Adaptive`) and **Input Capability** (`ByInput`) branch primitives, stock-overlay composition hooks & bricks (`useAdaptiveOverlay`, `useAdaptiveSelection`, `useDrilldown`, `useStagedValue`, `useBreadcrumbCollapse`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`), and standalone domain pickers & 4-edge navigation bars—wrapping unmodified host `shadcn/ui` Base UI (`base-*`) primitives.
 
 ## Requirements & Zero-Config Install
 
 - **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Installed components use your existing Base UI style. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -105,7 +105,7 @@
 - `overlay-surface-contract` (`registry:lib`): Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.
 - `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry store, slot-registration store, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistryStore, useTitleRegistrySelector, useSlotRegistrationStore, useSlotPresence, useRequiredContext).
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
-- `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.
+- `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
@@ -191,8 +191,8 @@
 - [ADR-0014](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0014-composable-time-and-date-time-pickers.md): Composable Time, Time-Range, and Date-Time Pickers, Pure Temporal Engines, and Pure-CSS Mobile Tabs
 - [ADR-0015](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0015-standalone-time-package-and-stock-first-registry.md): Standalone `@shadcn-extended/time` Package, Stock-First Zero-Restyle Registry, and CSS `:has()` Non-Modal Overlays
 - [ADR-0016](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0016-static-docs-site-and-multi-style-preview.md): Static `@shadcn-extended/docs` Site, Multi-Style Base UI Previews, Single-Source MDX Pipeline, and Legacy Showcase Retirement
-- [ADR-0017](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0017-systheme-modular-architecture-and-rebrand.md): Systheme 3-Layer Modular Architecture, shadcn-systheme Rebrand, Canonical Responsive API, and Menu Tree-Shaking
-- [ADR-0018](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): Systheme v2 Three-Brick Adaptive Architecture, Surface-Split Zero-Sheet Foundations, Hardened S1 Overlay Controller, and Behavioral `Adaptive*` Taxonomy
+- [ADR-0017](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0017-modular-architecture-and-rebrand.md): Modular architecture, registry naming, responsive API, and menu tree-shaking
+- [ADR-0018](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0018-adaptive-three-brick-architecture-and-surface-split-foundations.md): shadcn-extended v2 Three-Brick Adaptive Architecture, Surface-Split Zero-Sheet Foundations, Hardened S1 Overlay Controller, and Behavioral `Adaptive*` Taxonomy
 - [ADR-0019](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0019-composable-adaptive-unification-and-wrapper-retirement.md): Composable Adaptive Unification, Polymorphic Bricks, and Legacy Wrapper Retirement
 - [ADR-0020](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0020-overlay-session-continuity.md): Preserve an overlay session across surface changes
 - [ADR-0021](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0021-navigation-overflow.md): Keep Navigation Overflow independent of its Surface
@@ -205,4 +205,4 @@
 - [ADR-0028](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0028-time-rules.md): Keep range validation and wall clock formatting in the time package
 - [ADR-0029](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0029-picker-lifecycle.md): Coordinate time picker lifecycle at the overlay root
 - [ADR-0030](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0030-workspace-verification.md): Share syntax and keep verification policy with each consumer
-- [ADR-0031](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0031-systheme-ui-namespace.md): Install Systheme UI in the host UI directory under systheme/
+- [ADR-0031](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0031-shadcn-extended-ui-namespace.md): Use shadcn-extended for the registry, packages and UI directory

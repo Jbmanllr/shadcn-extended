@@ -22,7 +22,7 @@ import {
   useFacetedFilterMeta,
   useFacetedFilterQueryState,
   useFacetedFilterState,
-} from "@/components/ui/systheme/faceted-filter-context"
+} from "@/components/ui/shadcn-extended/faceted-filter-context"
 import { Spinner } from "@/components/ui/spinner"
 import {
   extractFacetErrorAnnouncement,
@@ -136,7 +136,7 @@ export function FacetedFilterLoadMore({
     }
     warnedMissingViewportRef.current = true
     console.warn(
-      '[systheme] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
+      '[shadcn-extended] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
     )
   }, [isMissingViewport])
 

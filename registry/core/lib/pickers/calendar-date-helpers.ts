@@ -7,7 +7,7 @@ import {
   MAX_FORMATTER_CACHE_SIZE,
   normalizeTimeZone,
   resolveWallDateTime,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
@@ -19,7 +19,7 @@ export { MAX_FORMATTER_CACHE_SIZE }
 
 /**
  * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
- * iframes or `node:vm` contexts) via `@systheme/time/dst`'s `isValidDate`
+ * iframes or `node:vm` contexts) via `@shadcn-extended/time/dst`'s `isValidDate`
  * (checking both intrinsic `[[DateValue]]` and overridden `getTime()` within
  * ECMAScript `TimeClip` bounds). Returns the original same-realm `Date`
  * (preserving `TZDate` subclasses) or a local-realm `Date` wrapper for
@@ -88,7 +88,7 @@ function normalizeLocaleCode(
     warnDevOnce(
       warnedInvalidLocales,
       `invalid-locale:${raw}`,
-      `[systheme] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
+      `[shadcn-extended] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
     )
     return undefined
   }
@@ -144,7 +144,7 @@ function createSafeDateTimeFormat(
       warnDevOnce(
         warnedInvalidLocales,
         `invalid-locale:${safeLocale}`,
-        `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
+        `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
       )
       safeLocale = undefined
     }
@@ -162,7 +162,7 @@ function createSafeDateTimeFormat(
         warnDevOnce(
           warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
-          `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
+          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
         return hostLocaleFormatter
       } catch {
@@ -181,7 +181,7 @@ function createSafeDateTimeFormat(
         warnDevOnce(
           warnedInvalidLocales,
           `invalid-locale:${safeLocale}`,
-          `[systheme] Invalid locale "${safeLocale}"; falling back to host locale.`,
+          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
         )
       }
       return new Intl.DateTimeFormat(undefined, fallbackOptions)

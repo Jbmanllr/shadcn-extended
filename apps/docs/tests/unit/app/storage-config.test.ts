@@ -254,7 +254,7 @@ describe("astra:F7 — vite define parity for REGISTRY_DEP_PREFIX", () => {
 
     const cfg = resolveSiteConfig({
       SITE_ENV: "production",
-      SITE_URL: "https://systheme.dev",
+      SITE_URL: "https://shadcn-extended.dev",
       REGISTRY_CLI_ADDRESSING: "namespace",
       REGISTRY_DEP_PREFIX: "@team",
     })

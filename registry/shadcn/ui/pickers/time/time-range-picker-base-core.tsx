@@ -14,13 +14,13 @@ import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type {
   PickerShellActionsHandle,
   PickerShellProps,
-} from "@/components/ui/systheme/picker-shell"
+} from "@/components/ui/shadcn-extended/picker-shell"
 import type {
   SelectionCommitMode,
   SelectionCommitOpenChangeDetails,
   SelectionCommitSelectOptions,
   StagedDismissPolicy,
-} from "@/components/ui/systheme/selection-commit"
+} from "@/components/ui/shadcn-extended/selection-commit"
 import type {
   TimePickerActionsContextValue,
   TimePickerConfigContextValue,
@@ -29,15 +29,15 @@ import type {
   TimePickerSelectOptions,
   TimePickerStore,
   TimeSlotDescriptor,
-} from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-base"
 import { NOOP, warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
   resolveTimeParts,
   type TimeGranularity,
   type TimeValue,
-} from "@systheme/time/format"
-import type { ColumnGoal, TimeGrid } from "@systheme/time/grid"
+} from "@shadcn-extended/time/format"
+import type { ColumnGoal, TimeGrid } from "@shadcn-extended/time/grid"
 import {
   normalizeTimeRangeValue,
   type CompleteTimeRange,
@@ -47,7 +47,7 @@ import {
   type TimeRangeParts,
   type TimeRangePickerLabels,
   type TimeRangeValue,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
 export const warnedTimeRangeMisuse = new Set<string>()
 
@@ -89,7 +89,7 @@ export function maybeWarnStagedWithoutApply(
     warnDevOnce(
       warnedTimeRangeMisuse,
       `${cfg.componentName}:staged-without-apply`,
-      `[systheme] ${cfg.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${cfg.componentName}Apply or switch dismissPolicy="commit".`,
+      `[shadcn-extended] ${cfg.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${cfg.componentName}Apply or switch dismissPolicy="commit".`,
     )
   }
 }

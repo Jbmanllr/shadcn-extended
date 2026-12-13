@@ -11,7 +11,7 @@ import {
   type DstDisambiguation,
   type WallDateParts,
   type WallDateTimeInput,
-} from "@systheme/time/dst"
+} from "@shadcn-extended/time/dst"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 const execFileAsync = promisify(execFile)
@@ -406,7 +406,7 @@ function getBuiltDstModulePath(): string {
   const distPath = path.join(ROOT_DIR, "packages", "time", "dist", "dst.js")
   if (!fs.existsSync(distPath)) {
     throw new Error(
-      `Missing built @systheme/time/dst module at ${distPath} (run \`pnpm time:build\`)`,
+      `Missing built @shadcn-extended/time/dst module at ${distPath} (run \`pnpm time:build\`)`,
     )
   }
   return distPath

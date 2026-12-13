@@ -721,7 +721,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     generateStudioRecipe(config, (name) =>
       formatRegistryTarget(name, {
         addressing: "namespace",
-        namespacePrefix: "@systheme",
+        namespacePrefix: "@shadcn-extended",
       }),
     ).installCommand
 
@@ -739,8 +739,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(
       namespaceCommand(config)
         .split(" ")
-        .filter((target) => target.startsWith("@systheme/")),
-    ).toEqual(["@systheme/use-responsive-surface"])
+        .filter((target) => target.startsWith("@shadcn-extended/")),
+    ).toEqual(["@shadcn-extended/use-responsive-surface"])
     const code = recipeCode(config)
     expect(code.match(/<Drawer\b/g)).toHaveLength(1)
     expect(code).not.toMatch(/<Adaptive\b/)
@@ -763,10 +763,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         namespaceCommand(value).split(" ").slice(4).sort()
       expect(targets(config)).toEqual(
         ["adaptive", host, "nav-list", "use-adaptive-overlay"]
-          .map((item) => "@systheme/" + item)
+          .map((item) => "@shadcn-extended/" + item)
           .sort(),
       )
-      expect(targets(standalone)).toEqual(["@systheme/" + host])
+      expect(targets(standalone)).toEqual(["@shadcn-extended/" + host])
       expect(configUsesOverlay(config)).toBe(true)
       expect(configUsesOverlay(standalone)).toBe(false)
       expect(configUsesDrilldown(config)).toBe(false)
@@ -833,7 +833,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     const layoutCode = recipeCode(layoutPreset.config)
     expect(layoutCode).toContain(
-      'import { Adaptive } from "@/components/ui/systheme/adaptive"',
+      'import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"',
     )
     expect(layoutCode).not.toContain("useAdaptiveOverlay")
     expect(layoutCode).not.toContain("useAdaptiveSelection")
@@ -846,7 +846,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "add",
     ])
     expect(layoutCommand.slice(4).sort()).toEqual([
-      "@systheme/adaptive",
+      "@shadcn-extended/adaptive",
       "badge",
       "button",
       "card",
@@ -863,7 +863,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(selectionCode).toContain("<Tabs")
     expect(selectionCode).not.toContain("useAdaptiveOverlay")
     expect(namespaceCommand(selectionPreset.config)).toContain(
-      "@systheme/use-adaptive-selection",
+      "@shadcn-extended/use-adaptive-selection",
     )
 
     // Drawer [staged] -> Popover [immediate]
@@ -881,7 +881,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(stagedDateCode).toContain("new Intl.DateTimeFormat(")
     expect(stagedDateCode).not.toContain("date-fns")
     expect(namespaceCommand(stagedDatePreset.config)).toContain(
-      "@systheme/use-staged-value",
+      "@shadcn-extended/use-staged-value",
     )
 
     // Calendar range (Drawer -> Popover) uses Intl.DateTimeFormat with zero date-fns imports
@@ -906,7 +906,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(facetedCode).toContain("<FacetedFilter")
     expect(facetedCode).toContain("useStagedValue")
     expect(namespaceCommand(facetedPreset.config)).toContain(
-      "@systheme/faceted-filter",
+      "@shadcn-extended/faceted-filter",
     )
 
     // MenuList -> DropdownMenu (strict Base UI modal={overlay.modal === true})
@@ -918,11 +918,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuDropdownCode).toContain("<DropdownMenu")
     expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
     expect(menuDropdownCode).toContain(
-      'from "@/components/ui/systheme/menu-list"',
+      'from "@/components/ui/shadcn-extended/menu-list"',
     )
     expect(menuDropdownCode).toContain("useMenuListSession(")
     expect(namespaceCommand(menuDropdownPreset.config)).toContain(
-      "@systheme/menu-list",
+      "@shadcn-extended/menu-list",
     )
 
     const menuContextPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -986,7 +986,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const navCode = recipeCode(navPreset.config)
     expect(navCode).toContain("<NavList")
     expect(navCode).toContain("<NavigationMenu")
-    expect(namespaceCommand(navPreset.config)).toContain("@systheme/nav-list")
+    expect(namespaceCommand(navPreset.config)).toContain(
+      "@shadcn-extended/nav-list",
+    )
 
     // Combobox Inline -> Native Popup (strict Base UI modal={false})
     const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1012,9 +1014,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
     expect(breadcrumbCode).toContain("modal={overlay.modal === true}")
     const breadcrumbCli = namespaceCommand(breadcrumbPreset.config)
-    expect(breadcrumbCli).toContain("@systheme/use-breadcrumb-collapse")
+    expect(breadcrumbCli).toContain("@shadcn-extended/use-breadcrumb-collapse")
     expect(breadcrumbCli).toContain("breadcrumb")
-    expect(breadcrumbCli).toContain("@systheme/menu-list")
+    expect(breadcrumbCli).toContain("@shadcn-extended/menu-list")
 
     // ActionBar + Bulk Actions, Command Palette, Alert, Drilldown, Temporal Pickers, ByInput, Navbar/ScrollProgress
     const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1022,7 +1024,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     expect(recipeCode(actionBarPreset.config)).toContain("<ActionBar")
     expect(namespaceCommand(actionBarPreset.config)).toContain(
-      "@systheme/action-bar",
+      "@shadcn-extended/action-bar",
     )
 
     const commandPalettePreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1032,7 +1034,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "<DrawerKeyboardShell",
     )
     expect(namespaceCommand(commandPalettePreset.config)).toContain(
-      "@systheme/drawer-keyboard-shell",
+      "@shadcn-extended/drawer-keyboard-shell",
     )
 
     const alertPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1070,7 +1072,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     expect(recipeCode(byInputPreset.config)).toContain("<ByInput")
     expect(namespaceCommand(byInputPreset.config)).toContain(
-      "@systheme/by-input",
+      "@shadcn-extended/by-input",
     )
 
     const navbarProgressPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1120,7 +1122,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(unsyncedCode).not.toContain("overlay={overlay}")
     expect(unsyncedCode).not.toContain("{...overlay.root}")
     expect(namespaceCommand(unsyncedConfig)).not.toContain(
-      "@systheme/use-adaptive-overlay",
+      "@shadcn-extended/use-adaptive-overlay",
     )
 
     // Standalone inline Breadcrumb uses useBreadcrumbCollapse with 0 B overlay hook
@@ -1135,11 +1137,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(standaloneBreadcrumbCode).toContain("useBreadcrumbCollapse(")
     expect(standaloneBreadcrumbCode).not.toContain("useAdaptiveOverlay")
     expect(namespaceCommand(standaloneBreadcrumbConfig)).toContain(
-      "@systheme/use-breadcrumb-collapse",
+      "@shadcn-extended/use-breadcrumb-collapse",
     )
   })
 
-  it("emits @systheme/adaptive-overlay-css for multi-tier Dialog/Sheet compositions without DrawerKeyboardShell and omits duplicates", () => {
+  it("emits @shadcn-extended/adaptive-overlay-css for multi-tier Dialog/Sheet compositions without DrawerKeyboardShell and omits duplicates", () => {
     // Multi-tier Sheet -> Dialog without DrawerKeyboardShell emits adaptive-overlay-css
     const sheetDialogConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
@@ -1150,22 +1152,24 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     const sheetDialogCli = namespaceCommand(sheetDialogConfig)
-    expect(sheetDialogCli).toContain("@systheme/adaptive-overlay-css")
-    expect(sheetDialogCli).toContain("@systheme/use-adaptive-overlay")
-    expect(sheetDialogCli).not.toContain("@systheme/drawer-keyboard-shell")
+    expect(sheetDialogCli).toContain("@shadcn-extended/adaptive-overlay-css")
+    expect(sheetDialogCli).toContain("@shadcn-extended/use-adaptive-overlay")
+    expect(sheetDialogCli).not.toContain(
+      "@shadcn-extended/drawer-keyboard-shell",
+    )
 
     // Built-in multi-tier presets using Dialog/Sheet without DrawerKeyboardShell emit adaptive-overlay-css
     const drawerDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-dialog",
     )!
     expect(namespaceCommand(drawerDialogPreset.config)).toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
     const drawerSheetDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-sheet-dialog",
     )!
     expect(namespaceCommand(drawerSheetDialogPreset.config)).toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
 
     // Multi-tier Sheet -> Inline emits adaptive-overlay-css
@@ -1178,7 +1182,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     expect(namespaceCommand(sheetInlineConfig)).toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
 
     // Command Palette preset includes drawer-keyboard-shell (which pulls adaptive-overlay-css transitively) -> no duplicate
@@ -1186,8 +1190,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       (p) => p.id === "command-palette",
     )!
     const commandPaletteCli = namespaceCommand(commandPalettePreset.config)
-    expect(commandPaletteCli).toContain("@systheme/drawer-keyboard-shell")
-    expect(commandPaletteCli).not.toContain("@systheme/adaptive-overlay-css")
+    expect(commandPaletteCli).toContain(
+      "@shadcn-extended/drawer-keyboard-shell",
+    )
+    expect(commandPaletteCli).not.toContain(
+      "@shadcn-extended/adaptive-overlay-css",
+    )
 
     // AlertDrawer -> Dialog pulls drawer-keyboard-shell -> adaptive-overlay-css transitively -> no duplicate
     const alertDrawerDialogConfig: AdaptiveBuilderConfig = {
@@ -1199,8 +1207,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     const alertDrawerDialogCli = namespaceCommand(alertDrawerDialogConfig)
-    expect(alertDrawerDialogCli).toContain("@systheme/alert-drawer")
-    expect(alertDrawerDialogCli).not.toContain("@systheme/adaptive-overlay-css")
+    expect(alertDrawerDialogCli).toContain("@shadcn-extended/alert-drawer")
+    expect(alertDrawerDialogCli).not.toContain(
+      "@shadcn-extended/adaptive-overlay-css",
+    )
 
     // Single-tier modal Dialog and single-tier modal Sheet omit adaptive-overlay-css
     const singleDialogConfig: AdaptiveBuilderConfig = {
@@ -1211,7 +1221,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     expect(namespaceCommand(singleDialogConfig)).not.toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
 
     const singleSheetConfig: AdaptiveBuilderConfig = {
@@ -1222,7 +1232,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     }
     expect(namespaceCommand(singleSheetConfig)).not.toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
 
     // Inline-only composition omits adaptive-overlay-css
@@ -1230,7 +1240,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       (p) => p.id === "cards-table-split",
     )!
     expect(namespaceCommand(layoutPreset.config)).not.toContain(
-      "@systheme/adaptive-overlay-css",
+      "@shadcn-extended/adaptive-overlay-css",
     )
   })
 

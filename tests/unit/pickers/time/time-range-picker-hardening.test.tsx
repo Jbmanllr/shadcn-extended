@@ -8,9 +8,9 @@ import {
   PickerContainerScopeProvider,
   PickerShell,
   type PickerShellProps,
-} from "@/components/ui/systheme/picker-shell"
-import type { SelectionCommitOpenChangeDetails } from "@/components/ui/systheme/selection-commit"
-import { TimePickerContainerContext } from "@/components/ui/systheme/time-picker-base"
+} from "@/components/ui/shadcn-extended/picker-shell"
+import type { SelectionCommitOpenChangeDetails } from "@/components/ui/shadcn-extended/selection-commit"
+import { TimePickerContainerContext } from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TimeRangePicker,
   TimeRangePickerApply,
@@ -25,12 +25,12 @@ import {
   TimeRangePickerTabsList,
   TimeRangePickerTrigger,
   useTimeRangePicker,
-} from "@/components/ui/systheme/time-range-picker"
-import { TimeRangePickerRootBase } from "@/components/ui/systheme/time-range-picker-base"
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import { TimeRangePickerRootBase } from "@/components/ui/shadcn-extended/time-range-picker-base"
 import {
   type CompleteTimeRange,
   type TimeRangeValue,
-} from "@systheme/time/range"
+} from "@shadcn-extended/time/range"
 
 describe("TimeRangePicker hardening regressions", () => {
   it("astra:F1 — does not write a vetoed external end time to form proxies on Enter, and honors reentrant updates", async () => {

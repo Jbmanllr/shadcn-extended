@@ -3,7 +3,7 @@ import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
-import { ResponsiveProvider } from "@/components/ui/systheme/responsive-provider"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { NavbarDemo } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
 import {
@@ -24,7 +24,7 @@ import {
   NavbarSeparator,
   type BarDensity,
   type BarRailMode,
-} from "@/components/ui/systheme/navbar"
+} from "@/components/ui/shadcn-extended/navbar"
 import { runAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,

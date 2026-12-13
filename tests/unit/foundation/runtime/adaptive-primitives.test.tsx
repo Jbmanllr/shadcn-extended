@@ -2,8 +2,8 @@
 import { act, createElement, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { Adaptive } from "@/components/ui/systheme/adaptive"
-import { ByInput } from "@/components/ui/systheme/by-input"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import * as mediaQueryStore from "@/lib/media-query-store"
 import * as responsiveEngine from "@/lib/responsive-engine"
