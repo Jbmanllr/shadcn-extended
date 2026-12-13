@@ -6,7 +6,7 @@ Accepted on 2026-12-13.
 
 The registry mirror, CLI fixtures and docs asset audit need to recognize the same escapes, quoted strings, comments and selector lists. [CSS syntax](../../scripts/lib/css-syntax.mjs) owns those operations without loading TypeScript. The JSX checker still resolves bindings and classes. Pulling that checker into the built asset audit would bring the TypeScript parser into a CSS-only operation.
 
-A mirror compares actual declaration values and retains quoted strings. The [theme audit](../../apps/docs/scripts/lib/css-token-audit.mjs) masks literal content so documentation examples cannot define variables or hide references. It preserves compound selector adjacency and walks nested scopes to track where variables are visible. Flattening the nested scopes into a single declaration map would let private definitions satisfy unrelated rules.
+A mirror compares actual declaration values and retains quoted strings. The [theme audit](../../apps/docs/scripts/lib/css-token-audit.mjs) masks literal content so documentation examples cannot define variables or hide references. The shared block parser skips escaped punctuation when counting braces and preserves property names. The audit keeps compound selectors adjacent and walks nested scopes to track where variables are visible. Flattening the nested scopes into a single declaration map would let private definitions satisfy unrelated rules.
 
 [Surface governance](../../scripts/lib/css-invariants-surfaces.mjs) selects the style and two shell manifests. The runner reads the already loaded manifests. Each mutation fixture reads fresh objects from the same paths. Fixture assertions still name the expected style, selectors, dependencies and independent stylesheet locations.
 

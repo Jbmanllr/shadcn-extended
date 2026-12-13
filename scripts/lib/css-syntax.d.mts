@@ -14,6 +14,13 @@ export declare function parseCssDeclarationMap(
 export declare function splitTopLevelCssSelectors(
   selectorList: string,
 ): string[]
+export declare function splitCssBlock(css: string): {
+  readonly directText: string
+  readonly blocks: readonly {
+    readonly prelude: string
+    readonly body: string
+  }[]
+}
 export declare function extractCssRuleBlocks(
   strippedCss: string,
   atRules?: readonly string[],

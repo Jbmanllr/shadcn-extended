@@ -124,52 +124,54 @@ export function parseCssDeclarationMap(directDecls) {
   return decls
 }
 
+// Split only the current level. The consumer decides which nested rules
+// to visit and whether their declarations are shared or locally scoped.
+export function splitCssBlock(css) {
+  const blocks = []
+  let directText = ""
+  let start = 0
+  let open = 0
+  let depth = 0
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i]
+    if (ch === "\\" || ch === '"' || ch === "'") {
+      i = skipCssLiteral(css, i)
+    } else if (ch === "{") {
+      if (depth === 0) open = i
+      depth += 1
+    } else if (ch === "}" && depth > 0) {
+      depth -= 1
+      if (depth === 0) {
+        blocks.push({
+          prelude: css.slice(start, open).trim(),
+          body: css.slice(open + 1, i),
+        })
+        start = i + 1
+      }
+    } else if (ch === ";" && depth === 0) {
+      directText += css.slice(start, i + 1)
+      start = i + 1
+    }
+  }
+  return { directText: directText + css.slice(start), blocks }
+}
+
 export function extractCssRuleBlocks(strippedCss, atRules = []) {
   const rules = []
-  let headerStart = 0
-  for (let i = 0; i < strippedCss.length; i += 1) {
-    const ch = strippedCss[i]
-    if (ch === "\\" || ch === '"' || ch === "'") {
-      i = skipCssLiteral(strippedCss, i)
-    } else if (ch === ";") {
-      headerStart = i + 1
-    } else if (ch === "{") {
-      const prelude = strippedCss.slice(headerStart, i).trim()
-      const bodyStart = i + 1
-      let depth = 1
-      let directDecls = ""
-      while (depth > 0 && ++i < strippedCss.length) {
-        const c = strippedCss[i]
-        if (c === "\\" || c === '"' || c === "'") {
-          const end = skipCssLiteral(strippedCss, i)
-          if (depth === 1) {
-            directDecls += strippedCss.slice(i, end + 1)
-          }
-          i = end
-        } else if (c === "{") {
-          depth += 1
-        } else if (c === "}") {
-          if (--depth === 1) {
-            directDecls += ";"
-          }
-        } else if (depth === 1) {
-          directDecls += c
-        }
-      }
-      if (depth === 0) {
-        const inner = strippedCss.slice(bodyStart, i)
-        if (/^@(?:layer|media|supports|container)\b/i.test(prelude)) {
-          rules.push(
-            ...extractCssRuleBlocks(inner, [
-              ...atRules,
-              normalizeCssFragment(prelude),
-            ]),
-          )
-        } else if (!prelude.startsWith("@")) {
-          rules.push({ prelude, directDecls, atRules })
-        }
-      }
-      headerStart = i + 1
+  for (const { prelude, body } of splitCssBlock(strippedCss).blocks) {
+    if (/^@(?:layer|media|supports|container)\b/i.test(prelude)) {
+      rules.push(
+        ...extractCssRuleBlocks(body, [
+          ...atRules,
+          normalizeCssFragment(prelude),
+        ]),
+      )
+    } else if (!prelude.startsWith("@")) {
+      rules.push({
+        prelude,
+        directDecls: splitCssBlock(body).directText,
+        atRules,
+      })
     }
   }
   return rules

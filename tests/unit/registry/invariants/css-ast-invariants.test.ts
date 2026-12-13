@@ -335,6 +335,16 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toEqual([])
   })
 
+  it("keeps nested selector text and declarations out of the parent rule", () => {
+    expect(
+      extractCssRuleBlocks(
+        String.raw`.host{color:red;& .x\{ {color:blue}display:block}`,
+      ),
+    ).toEqual([
+      { prelude: ".host", directDecls: "color:red;display:block", atRules: [] },
+    ])
+  })
+
   it("preserves immediately adjacent CSS rule preludes and at-rules in extractCssRuleBlocks", () => {
     expect(extractCssRuleBlocks(".a{color:red}.b{color:blue}")).toEqual([
       { prelude: ".a", directDecls: "color:red", atRules: [] },

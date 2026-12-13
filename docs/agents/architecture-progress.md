@@ -107,6 +107,12 @@ Cumulative review reproduced a Vite alias reaching private time source in both t
 
 The four registry files passed 54 cases. A runner probe returned the two expected diagnostics. Review prompted checking each path and forbidden target together. Type checking caught a direct call to Vite's optional resolver hook in the test. The reproduction uses the real resolver separately so the regression test does not require Vite to keep permitting the shortcut. All 13 workspace cases and TypeScript then passed.
 
+#### 15. CSS scope boundaries · closed
+
+Cumulative review reproduced a false pass when a selector contained an escaped opening brace. Replacing escapes with underscores fixed that input but merged distinct custom properties. Independent reviewers reproduced the collision. Both failures are now covered. A separate failing fixture showed that a nested selector was included in the parent declaration text.
+
+[ADR-0030](../adr/0030-workspace-verification.md#css) now uses one block scanner for docs, the registry and CLI fixtures. It skips escapes while tracking depth and leaves spellings intact. Deleted both previous block walks. The same 63 rules from checked-in stylesheets produced identical selectors, declaration maps and at-rules. Both type checks passed. The affected graph covered 206 root tests across 18 files and 56 docs tests across three files. Both review axes found no outstanding issues in the final parser.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

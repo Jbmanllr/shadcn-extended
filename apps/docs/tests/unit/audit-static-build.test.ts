@@ -548,6 +548,24 @@ describe("audit-static-build", () => {
     expect(result.errors[0]).not.toMatch(/--color-(example|literal|in-comment)/)
   })
 
+  it.each([
+    [String.raw`.x\{ { --color-local: red; }`, "--color-local"],
+    [String.raw`:root { --color-a\+b: red; }`, "--color-a_b"],
+  ])("keeps %s distinct from the missing theme token %s", (rule, token) => {
+    const clientDir = createValidStaticClientFixture()
+    const assets = path.join(clientDir, "assets")
+    fs.mkdirSync(assets, { recursive: true })
+    fs.writeFileSync(
+      path.join(assets, "escaped.css"),
+      `${rule} .outside { color: var(${token}); }`,
+    )
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+    })
+    expect(result.errors).toEqual([expect.stringContaining(token)])
+  })
+
   it("audits built assets/*.css for undeclared unfallback Tailwind theme-token var(--*) references while ignoring runtime vars", () => {
     const validClientDir = createValidStaticClientFixture()
     fs.mkdirSync(path.join(validClientDir, "assets"), { recursive: true })

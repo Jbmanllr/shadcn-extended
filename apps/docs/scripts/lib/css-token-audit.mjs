@@ -2,6 +2,7 @@ import fs from "node:fs"
 
 import {
   maskCssLiterals,
+  splitCssBlock,
   splitTopLevelCssSelectors,
 } from "../../../../scripts/lib/css-syntax.mjs"
 
@@ -41,59 +42,6 @@ function isGlobalScopeSelector(selectorList) {
     }
     return GLOBAL_SELECTOR_PATTERNS.some((pattern) => pattern.test(sel))
   })
-}
-
-function findMatchingBrace(css, openIndex) {
-  let depth = 0
-  for (let i = openIndex; i < css.length; i += 1) {
-    const ch = css[i]
-    if (ch === "{") depth += 1
-    else if (ch === "}") {
-      depth -= 1
-      if (depth === 0) return i
-    }
-  }
-  return -1
-}
-
-function splitDeclarationsAndChildBlocks(css) {
-  const blocks = []
-  let directText = ""
-  let i = 0
-  let tokenStart = 0
-
-  while (i < css.length) {
-    const ch = css[i]
-    if (ch === ";") {
-      directText += css.slice(tokenStart, i + 1)
-      i += 1
-      tokenStart = i
-      continue
-    }
-
-    if (ch === "{") {
-      const closeIdx = findMatchingBrace(css, i)
-      if (closeIdx < 0) {
-        directText += css.slice(tokenStart)
-        tokenStart = css.length
-        break
-      }
-      const preamble = css.slice(tokenStart, i).trim()
-      const body = css.slice(i + 1, closeIdx)
-      blocks.push({ preamble, body })
-      i = closeIdx + 1
-      tokenStart = i
-      continue
-    }
-
-    i += 1
-  }
-
-  if (tokenStart < css.length) {
-    directText += css.slice(tokenStart)
-  }
-
-  return { directText, blocks }
 }
 
 function extractDeclaredCustomProps(declarationText) {
@@ -144,7 +92,7 @@ function parseScopedCssFile(cleanedCss) {
   const usageScopes = []
 
   function walk(content, inheritedLocalVars, isGlobalScope) {
-    const { directText, blocks } = splitDeclarationsAndChildBlocks(content)
+    const { directText, blocks } = splitCssBlock(content)
     const directDecls = extractDeclaredCustomProps(directText)
     if (isGlobalScope) {
       for (const v of directDecls) {
@@ -164,25 +112,25 @@ function parseScopedCssFile(cleanedCss) {
         ? new Set([...inheritedLocalVars, ...directDecls])
         : inheritedLocalVars
 
-    for (const { preamble, body } of blocks) {
-      if (!preamble) continue
+    for (const { prelude, body } of blocks) {
+      if (!prelude) continue
 
-      const propertyMatch = /^@property\s+(--[A-Za-z0-9_-]+)\b/i.exec(preamble)
+      const propertyMatch = /^@property\s+(--[A-Za-z0-9_-]+)\b/i.exec(prelude)
       if (propertyMatch?.[1]) {
         globalVars.add(propertyMatch[1])
         continue
       }
 
-      if (SKIP_BODY_AT_RULE_RE.test(preamble)) {
+      if (SKIP_BODY_AT_RULE_RE.test(prelude)) {
         continue
       }
 
-      if (WRAPPER_AT_RULE_RE.test(preamble)) {
+      if (WRAPPER_AT_RULE_RE.test(prelude)) {
         walk(body, nextInherited, isGlobalScope)
         continue
       }
 
-      walk(body, nextInherited, isGlobalScopeSelector(preamble))
+      walk(body, nextInherited, isGlobalScopeSelector(prelude))
     }
   }
 
