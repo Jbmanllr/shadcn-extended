@@ -4,7 +4,7 @@ import {
   BOOKMARKS_STORAGE_KEY,
   getSafeLocalStorage,
   type StorageLike,
-} from "./style-preference"
+} from "./preferences"
 
 export const EMPTY_BOOKMARKS: readonly string[] = []
 

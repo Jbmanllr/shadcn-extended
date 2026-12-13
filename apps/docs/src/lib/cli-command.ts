@@ -18,7 +18,7 @@ import {
   normalizePackageManager,
   PM_STORAGE_KEY,
   type StorageLike,
-} from "./style-preference.ts"
+} from "./preferences.ts"
 
 export { PACKAGE_MANAGERS, type PackageManager }
 

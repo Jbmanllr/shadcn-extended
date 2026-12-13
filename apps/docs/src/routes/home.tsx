@@ -24,7 +24,7 @@ import {
 } from "../lib/cli-command"
 import { buildPageMeta } from "../lib/seo/seo"
 import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
-import { normalizePackageManager } from "../lib/style-preference"
+import { normalizePackageManager } from "../lib/preferences"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
   "adaptive",
@@ -45,9 +45,9 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
       "Configure per-Breakpoint maps once. Ascending tiers inherit upward while switching Surface resets cleanly to its own default Edge Direction.",
   },
   {
-    title: "5 Base UI Styles Live",
+    title: "Your shadcn/ui components",
     description:
-      "Wraps your unmodified host primitives—automatically inheriting Nova, Vega, Maia, Lyra, or Mira geometry, density, and RTL close controls.",
+      "These examples use Base Nova. In your app, Systheme uses the shadcn/ui components and theme you already have.",
   },
   {
     title: "Agent & LLM Ready",
@@ -214,8 +214,8 @@ export default function HomePage() {
               Built for real adaptive interfaces
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Switch Base UI styles above—every card renders real styled
-              primitives live.
+              Choose a component to try it at different widths and input
+              settings.
             </p>
           </div>
           <Link

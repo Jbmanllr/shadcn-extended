@@ -5,6 +5,8 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { cn } from "cn"
+import { buttonVariants } from "@/components/ui/button"
 import { formatRegistryTarget } from "../../src/lib/cli-command"
 import reactRouterConfig from "../../react-router.config"
 import {
@@ -333,7 +335,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
   })
 
   it(
-    "renders chromeless /playgrounds/navbar with dock style/theme controls and ShowcaseShell-wrapped /playgrounds/{time-pickers,faceted-filter,resolution-cascade}",
+    "renders chromeless /playgrounds/navbar with dock theme controls and ShowcaseShell-wrapped /playgrounds/{time-pickers,faceted-filter,resolution-cascade}",
     { timeout: 15_000 },
     async () => {
       const renderSlug = (slug: string) =>
@@ -356,11 +358,8 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(navbarHtml.match(/<header\b/g) ?? []).toHaveLength(0)
       expect(navbarHtml.match(/<main\b/g) ?? []).toHaveLength(1)
       expect(navbarHtml).toContain('data-testid="playground-control-dock"')
-      expect(navbarHtml).toContain(
-        'data-testid="navbar-playground-style-controls"',
-      )
       expect(navbarHtml).toContain("Back to Playgrounds")
-      expect(navbarHtml).toContain('aria-label="Design style"')
+      expect(navbarHtml).not.toContain('aria-label="Design style"')
       expect(navbarHtml).toContain('aria-label="Theme"')
 
       const timeHtml = await renderSlug("time-pickers")
@@ -395,8 +394,15 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
         playgroundBody,
       )?.[0]
       expect(backLinkTag).toBeDefined()
-      expect(backLinkTag).toContain("cn-button-variant-outline")
-      expect(backLinkTag).toContain("cn-button-size-sm")
+      const smallOutline = renderToStaticMarkup(
+        createElement("a", {
+          className: cn(buttonVariants({ variant: "outline", size: "sm" })),
+        }),
+      )
+      const className = /class="([^"]+)"/
+      expect(backLinkTag?.match(className)?.[1]).toBe(
+        smallOutline.match(className)?.[1],
+      )
       expect(backLinkTag).not.toContain('role="button"')
       expect(backLinkTag).not.toContain('type="button"')
       expect(facetHtml).toContain("<h1")

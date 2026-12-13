@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { InfoIcon, LayersIcon, MousePointerIcon } from "lucide-react"
-import { useState, useSyncExternalStore } from "react"
+import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,54 +20,8 @@ import {
 import { useInputCapability } from "@/hooks/use-input-capability"
 
 import { EditProfile } from "../recipes/examples/edit-profile"
-import {
-  getActiveStyleSnapshot,
-  getServerStyleSnapshot,
-  handleRovingRadioKeyDown,
-  normalizeStyleName,
-  prefetchStyle,
-  setStylePreference,
-  STYLE_NAMES,
-  STYLE_PRESETS,
-  type StyleName,
-  subscribeStylePreference,
-} from "../lib/style-preference"
-import { LAZY_STYLE_STYLESHEET_URLS } from "../lib/style-stylesheets"
 
 type HeroInputOverride = "auto" | "fine" | "coarse"
-
-function subscribeDocumentStyle(listener: () => void): () => void {
-  const unsubStore = subscribeStylePreference(listener)
-  if (
-    typeof document === "undefined" ||
-    typeof MutationObserver === "undefined"
-  ) {
-    return unsubStore
-  }
-  const observer = new MutationObserver(() => {
-    listener()
-  })
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-style"],
-  })
-  return () => {
-    unsubStore()
-    observer.disconnect()
-  }
-}
-
-function getDocumentStyleSnapshot(): StyleName {
-  if (typeof document !== "undefined") {
-    const attrStyle = normalizeStyleName(
-      document.documentElement.getAttribute("data-style"),
-    )
-    if (attrStyle) {
-      return attrStyle
-    }
-  }
-  return getActiveStyleSnapshot()
-}
 
 function HeroByInputCard({
   inputOverride,
@@ -190,25 +144,11 @@ export function LandingHeroDemo() {
   const effectiveInputCapability =
     inputOverride === "auto" ? inheritedInputCapability : inputOverride
 
-  const activeStyle = useSyncExternalStore(
-    subscribeDocumentStyle,
-    getDocumentStyleSnapshot,
-    getServerStyleSnapshot,
-  )
-
-  const handleSelectStyle = (styleName: StyleName) => {
-    void setStylePreference(styleName, {
-      persist: false,
-      stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS,
-    })
-  }
-
   return (
     <div
       data-slot="landing-hero-demo"
       className="flex w-full max-w-4xl flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 text-card-foreground shadow-sm sm:p-4"
     >
-      {/* Main split stage: Adaptive overlay + ByInput on left, live telemetry + 5-style switcher on right */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
           {/* 3-way Adaptive overlay card */}
@@ -241,79 +181,22 @@ export function LandingHeroDemo() {
           </ResponsiveProvider>
         </div>
 
-        {/* Live Resolution Cascade telemetry + inline 5-style switcher */}
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-background p-3.5">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-foreground">
-                Resolution Cascade
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                base-{activeStyle}
-              </span>
-            </div>
-            <div className="grid gap-1.5 font-mono text-[11px]">
-              <p className="font-sans text-sm leading-relaxed">
-                Use the width controls above to try a Drawer, Sheet or Dialog.
-                Change the pointer separately to try a Popover or Tooltip.
-              </p>
-              <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
-                <span className="text-foreground/75">Input Capability</span>
-                <strong className="text-foreground">
-                  {effectiveInputCapability === "coarse"
-                    ? "Coarse Touch · Popover"
-                    : "Fine Pointer · Tooltip"}
-                </strong>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-border pt-2.5">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>Live Base UI Style</span>
-              <span>{STYLE_PRESETS[activeStyle].fontLabel}</span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Simulator Base UI style"
-              className="grid grid-cols-5 gap-1"
-            >
-              {STYLE_NAMES.map((styleName, index) => {
-                const preset = STYLE_PRESETS[styleName]
-                const selected = activeStyle === styleName
-                return (
-                  <button
-                    key={styleName}
-                    type="button"
-                    role="radio"
-                    tabIndex={selected ? 0 : -1}
-                    aria-checked={selected}
-                    onPointerEnter={() =>
-                      prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
-                    }
-                    onFocus={() =>
-                      prefetchStyle(styleName, LAZY_STYLE_STYLESHEET_URLS)
-                    }
-                    onClick={() => handleSelectStyle(styleName)}
-                    onKeyDown={(event) =>
-                      handleRovingRadioKeyDown(
-                        event,
-                        STYLE_NAMES,
-                        index,
-                        handleSelectStyle,
-                      )
-                    }
-                    className={cn(
-                      "inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium transition-[transform,background-color,color,border-color] duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:transform-none",
-                      selected
-                        ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                        : "border-border bg-muted/40 text-foreground/75 hover:bg-accent hover:text-foreground",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                )
-              })}
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-3.5">
+          <span className="text-xs font-semibold text-foreground">
+            Resolution Cascade
+          </span>
+          <div className="grid gap-1.5 font-mono text-[11px]">
+            <p className="font-sans text-sm leading-relaxed">
+              Use the width controls above to try a Drawer, Sheet or Dialog.
+              Change the pointer separately to try a Popover or Tooltip.
+            </p>
+            <div className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5">
+              <span className="text-foreground/75">Input Capability</span>
+              <strong className="text-foreground">
+                {effectiveInputCapability === "coarse"
+                  ? "Coarse Touch · Popover"
+                  : "Fine Pointer · Tooltip"}
+              </strong>
             </div>
           </div>
         </div>

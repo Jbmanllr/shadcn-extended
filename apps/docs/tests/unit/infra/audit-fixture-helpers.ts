@@ -3,6 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import zlib from "node:zlib"
 
+import { buildAntiFoucBootScript } from "../../../src/lib/boot-script"
+
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256)
   for (let n = 0; n < 256; n += 1) {
@@ -206,8 +208,7 @@ export const ALL_FAMILY_SLUGS = [
   "ai",
 ] as const
 
-const DEFAULT_ANTI_FOUC_SCRIPT =
-  '<script>(function(){var r=document.documentElement;r.setAttribute("data-style","nova");r.classList.add("style-nova");})();</script>'
+export const DEFAULT_ANTI_FOUC_SCRIPT = `<script>${buildAntiFoucBootScript()}</script>`
 
 export function buildHtmlDocument(options: {
   readonly title: string

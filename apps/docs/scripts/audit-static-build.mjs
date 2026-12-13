@@ -204,7 +204,8 @@ function auditAntiFoucHeadScript(headHtml, routePath, errors) {
       !hasAsync &&
       !hasDefer &&
       isClassicInline &&
-      body.includes("data-style")
+      body.includes("data-sidebar-variant") &&
+      body.includes("colorScheme")
     ) {
       bootScriptIndex = match.index ?? -1
       break

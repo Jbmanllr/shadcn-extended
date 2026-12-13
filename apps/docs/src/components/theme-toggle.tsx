@@ -9,7 +9,7 @@ import {
   normalizeThemePreference,
   syncActiveQueryParams,
   type ThemePreference,
-} from "../lib/style-preference"
+} from "../lib/preferences"
 
 const THEME_OPTIONS: ReadonlyArray<{
   readonly value: ThemePreference

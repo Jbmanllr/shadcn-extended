@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -27,6 +28,7 @@ import {
 } from "../.generated/catalog"
 import { useCopyFeedback } from "../families/clipboard"
 import {
+  buildPreviewSyncMessage,
   buildPreviewUrl,
   computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
@@ -37,7 +39,6 @@ import {
   PREVIEW_MAX_WIDTH,
   STUDIO_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
-  PREVIEW_SYNC_MESSAGE_TYPE,
   PREVIEW_READY_MESSAGE_TYPE,
   type PreviewAlign,
   type PreviewBreakpointPresetId,
@@ -48,15 +49,9 @@ import {
   type PreviewTheme,
   resetPreviewOverrides,
   resolveBreakpointFromWidth,
-  resolveEffectivePreviewState,
   snapPreviewWidth,
   stepPreviewWidth,
 } from "../lib/preview-protocol"
-import {
-  getActiveStyleSnapshot,
-  getServerStyleSnapshot,
-  subscribeStylePreference,
-} from "../lib/style-preference"
 import {
   ComponentPreviewToolbar,
   type PreviewViewMode,
@@ -224,11 +219,6 @@ export function ComponentPreview({
     inputCapabilityControl ??
     (catalogEntry?.preview.inputCapabilityControl ? "primary" : "override")
 
-  const globalStyle = useSyncExternalStore(
-    subscribeStylePreference,
-    getActiveStyleSnapshot,
-    getServerStyleSnapshot,
-  )
   const { resolvedTheme } = useTheme()
   const mounted = useSyncExternalStore(
     subscribeNoop,
@@ -253,28 +243,17 @@ export function ComponentPreview({
   const [isPeekOpen, setIsPeekOpen] = useState<boolean>(false)
   const { copied, copy: copyCode } = useCopyFeedback()
 
-  const {
-    style: effectiveStyle,
-    theme: effectiveTheme,
-    dir: localDir,
-    inputCapability: localInput,
-    resetNonce,
-  } = resolveEffectivePreviewState(overrides, {
-    style: globalStyle,
-    theme: globalTheme,
+  const syncMessage = useMemo(
+    () => buildPreviewSyncMessage(overrides, globalTheme),
+    [overrides, globalTheme],
+  )
+  const openInNewTabUrl = buildPreviewUrl(demoName, {
+    theme: syncMessage.theme,
+    dir: syncMessage.dir,
+    input: syncMessage.inputCapability,
   })
-  const localStyle = overrides.style
-  const localTheme = overrides.theme
-
-  const [frozenIframeSrc, setFrozenIframeSrc] = useState<string | null>(() =>
-    eager
-      ? buildPreviewUrl(demoName, {
-          style: effectiveStyle,
-          theme: effectiveTheme,
-          dir: localDir,
-          input: localInput,
-        })
-      : null,
+  const [frozenIframeSrc, setFrozenIframeSrc] = useState<string | null>(
+    eager ? openInNewTabUrl : null,
   )
 
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -287,13 +266,7 @@ export function ComponentPreview({
   } | null>(null)
 
   const freezeInitialPreviewUrl = useEffectEvent(() => {
-    const initialUrl = buildPreviewUrl(demoName, {
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      input: localInput,
-    })
-    setFrozenIframeSrc((prev) => prev ?? initialUrl)
+    setFrozenIframeSrc((prev) => prev ?? openInNewTabUrl)
   })
 
   const postSyncToIframe = useCallback((message: PreviewSyncMessage) => {
@@ -366,19 +339,7 @@ export function ComponentPreview({
     }
   }, [])
 
-  const getLatestSyncMessage = useEffectEvent(
-    (
-      options: { readonly ping?: boolean | undefined } = {},
-    ): PreviewSyncMessage => ({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      inputCapability: localInput,
-      resetNonce,
-      ...(options.ping ? { ping: true } : {}),
-    }),
-  )
+  const getLatestSyncMessage = useEffectEvent(() => syncMessage)
 
   const postCustomPayload = useCallback((payload: unknown) => {
     const win = iframeRef.current?.contentWindow
@@ -424,7 +385,7 @@ export function ComponentPreview({
     // Host-initiated handshake recovery for eager SSR iframes that hydrated
     // before this listener mounted.
     if (iframeRef.current?.contentWindow) {
-      postSyncToIframe(getLatestSyncMessage({ ping: true }))
+      postSyncToIframe({ ...getLatestSyncMessage(), ping: true })
     }
     return () => {
       window.removeEventListener("message", handleMessage)
@@ -432,15 +393,7 @@ export function ComponentPreview({
   }, [postSyncToIframe])
 
   const handleIframeLoad = () => {
-    postSyncToIframe({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      inputCapability: localInput,
-      resetNonce,
-      ping: true,
-    })
+    postSyncToIframe({ ...syncMessage, ping: true })
     postCustomPayload(customPayload)
   }
 
@@ -452,28 +405,12 @@ export function ComponentPreview({
     postCustomPayload(customPayload)
   }, [customPayload, postCustomPayload, previewReady])
 
-  // Push live style/theme/dir/input/reset changes over postMessage without mutating iframe.src
+  // Live overrides must preserve the iframe and its open overlay session.
   useEffect(() => {
-    if (!previewReady) {
-      return
+    if (previewReady) {
+      postSyncToIframe(syncMessage)
     }
-    postSyncToIframe({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      style: effectiveStyle,
-      theme: effectiveTheme,
-      dir: localDir,
-      inputCapability: localInput,
-      resetNonce,
-    })
-  }, [
-    effectiveStyle,
-    effectiveTheme,
-    localDir,
-    localInput,
-    postSyncToIframe,
-    previewReady,
-    resetNonce,
-  ])
+  }, [postSyncToIframe, previewReady, syncMessage])
 
   const presetEntry = PREVIEW_BREAKPOINT_PRESETS.find(
     (item) => item.id === selectedPreset,
@@ -582,12 +519,6 @@ export function ComponentPreview({
   }
 
   const hasCode = Boolean(code || highlightedHtml || codeBlock)
-  const openInNewTabUrl = buildPreviewUrl(demoName, {
-    style: effectiveStyle,
-    theme: effectiveTheme,
-    dir: localDir,
-    input: localInput,
-  })
 
   const frameBoxWidth =
     requestedWidth === null
@@ -625,19 +556,14 @@ export function ComponentPreview({
         previewReady={previewReady}
         openInNewTabUrl={openInNewTabUrl}
         inputCapabilityControl={resolvedInputControl}
-        localStyle={localStyle}
-        globalStyle={globalStyle}
-        onLocalStyleChange={(style) =>
-          setOverrides((prev) => ({ ...prev, style }))
-        }
-        localTheme={localTheme}
+        localTheme={overrides.theme}
         globalTheme={globalTheme}
         onLocalThemeChange={(theme) =>
           setOverrides((prev) => ({ ...prev, theme }))
         }
-        localDir={localDir}
+        localDir={overrides.dir}
         onLocalDirChange={(dir) => setOverrides((prev) => ({ ...prev, dir }))}
-        localInput={localInput}
+        localInput={overrides.inputCapability}
         onLocalInputChange={(inputCapability) =>
           setOverrides((prev) => ({ ...prev, inputCapability }))
         }

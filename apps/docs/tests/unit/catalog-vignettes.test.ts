@@ -110,7 +110,7 @@ import {
   BOOKMARKS_STORAGE_KEY,
   PM_STORAGE_KEY,
   type StorageLike,
-} from "../../src/lib/style-preference"
+} from "../../src/lib/preferences"
 import {
   applySourceFilterChange,
   buildFamilyPills,
@@ -1264,7 +1264,7 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
         "content-visibility:auto",
       )
       expect(html, `vignette ${component.name}`).toContain(
-        "docs-preview-surface",
+        'data-slot="vignette-frame"',
       )
       expect(html, `vignette ${component.name}`).toContain('aria-hidden="true"')
       expect(html, `vignette ${component.name}`).toContain("inert")

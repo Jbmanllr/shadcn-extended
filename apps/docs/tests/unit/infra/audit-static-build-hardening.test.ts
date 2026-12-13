@@ -7,6 +7,7 @@ import {
   buildHtmlDocument,
   buildRealValidPng,
   createValidStaticClientFixture,
+  DEFAULT_ANTI_FOUC_SCRIPT,
   VALID_HEADERS,
 } from "./audit-fixture-helpers"
 
@@ -508,8 +509,10 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
         ogImage: "https://systheme.dev/og/index.png",
         jsonLdTypes: ["WebSite", "SoftwareSourceCode"],
         stylesheets: ["/assets/app.css"],
-        antiFoucScriptTag:
-          '<script defer>(function(){document.documentElement.setAttribute("data-style","nova")})();</script>',
+        antiFoucScriptTag: DEFAULT_ANTI_FOUC_SCRIPT.replace(
+          "<script>",
+          "<script defer>",
+        ),
       }),
     )
     const deferredRes = auditStaticBuild({

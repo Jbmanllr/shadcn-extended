@@ -46,20 +46,12 @@ import {
 } from "../lib/preview-protocol"
 import { buildPageMeta } from "../lib/seo/seo"
 import {
-  applyDocsScopeToDocument,
-  DEFAULT_STYLE,
   getSafeLocalStorage,
-  normalizeStyleName,
   normalizeThemePreference,
-  setStylePreference,
-  STYLE_STORAGE_KEY,
-  type StyleName,
   THEME_STORAGE_KEY,
-} from "../lib/style-preference"
-import { LAZY_STYLE_STYLESHEET_URLS } from "../lib/style-stylesheets"
+} from "../lib/preferences"
 
 export interface PreviewRuntimeState {
-  readonly style: StyleName
   readonly theme: PreviewTheme
   readonly dir: PreviewDirection
   readonly inputOverride: PreviewInputOverride
@@ -68,7 +60,6 @@ export interface PreviewRuntimeState {
 }
 
 export const SSR_PREVIEW_STATE: PreviewRuntimeState = {
-  style: DEFAULT_STYLE,
   theme: "light",
   dir: "ltr",
   inputOverride: "auto",
@@ -165,20 +156,6 @@ function findComponentByDemoName(
   return CATALOG_COMPONENTS.find((entry) => entry.demoName === demoName)
 }
 
-function readReadonlyInitialStyle(): StyleName {
-  const storage = getSafeLocalStorage()
-  if (!storage) {
-    return DEFAULT_STYLE
-  }
-  try {
-    return (
-      normalizeStyleName(storage.getItem(STYLE_STORAGE_KEY)) ?? DEFAULT_STYLE
-    )
-  } catch {
-    return DEFAULT_STYLE
-  }
-}
-
 function readReadonlyInitialTheme(): PreviewTheme {
   if (typeof window === "undefined") {
     return "light"
@@ -207,7 +184,6 @@ function resolveInitialClientPreviewState(): PreviewRuntimeState {
   }
   const query = parsePreviewQueryParams(window.location.search)
   return {
-    style: query.style ?? readReadonlyInitialStyle(),
     theme: query.theme ?? readReadonlyInitialTheme(),
     dir: query.dir ?? "ltr",
     inputOverride: query.input ?? "auto",
@@ -251,7 +227,6 @@ export function createPreviewStore(): PreviewStore {
       const prev = getSnapshot()
       const next = updater(prev)
       if (
-        next.style === prev.style &&
         next.theme === prev.theme &&
         next.dir === prev.dir &&
         next.inputOverride === prev.inputOverride &&
@@ -548,7 +523,6 @@ export default function PreviewDemoRoute() {
       return
     }
     const root = document.documentElement
-    applyDocsScopeToDocument("/preview")
     root.setAttribute("dir", runtime.dir)
 
     root.classList.remove("light", "dark")
@@ -560,11 +534,6 @@ export default function PreviewDemoRoute() {
     } else {
       root.setAttribute("data-simulated-input", runtime.inputOverride)
     }
-
-    void setStylePreference(runtime.style, {
-      persist: false,
-      stylesheetUrls: LAZY_STYLE_STYLESHEET_URLS,
-    })
   }, [runtime, store])
 
   useEffect(() => {
@@ -590,7 +559,6 @@ export default function PreviewDemoRoute() {
           nextRemountKey = msg.resetNonce
         }
         return {
-          style: msg.style ?? prev.style,
           theme: msg.theme ?? prev.theme,
           dir: msg.dir ?? prev.dir,
           inputOverride: msg.inputCapability ?? prev.inputOverride,
