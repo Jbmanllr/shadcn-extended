@@ -3,6 +3,7 @@
 import {
   Fragment,
   cloneElement,
+  createRef,
   isValidElement,
   type ComponentProps,
   type ReactNode,
@@ -24,7 +25,7 @@ import {
   type OverflowListProps,
 } from "@/components/ui/overflow-list"
 import { isNavLinkActivation } from "@/lib/dom-utils"
-import { useMergedRefs } from "@/lib/react-utils"
+import { mergeRefs, useMergedRefs } from "@/lib/react-utils"
 
 // Try every root-preserving range before allowing Home into the menu.
 function* ancestors(count: number) {
@@ -71,12 +72,29 @@ function ancestor(
     )
   )
     return null
+  // Only a mounted router knows its final class and inline styles. The
+  // inert probe follows the row in DOM order and retains the last sizing
+  // while the router is unmounted or rendered with menu styling.
+  const source = part.props.render ? createRef<HTMLLIElement>() : null
+  const row = source
+    ? cloneElement(item, { ref: mergeRefs(item.props.ref, source) })
+    : item
   const probe = (
     <span
       className={cn("inline-flex items-center gap-1", item.props.className)}
       {...sizingProps(item.props)}
     >
       <span
+        ref={
+          source
+            ? (node) => {
+                const anchor = source.current?.firstElementChild
+                if (!node || !(anchor instanceof HTMLElement)) return
+                node.className = anchor.className
+                node.style.cssText = anchor.style.cssText
+              }
+            : undefined
+        }
         className={cn(terminal && "font-normal", className)}
         {...sizingProps(part.props)}
       >
@@ -105,7 +123,7 @@ function ancestor(
         },
       })
     : part
-  return overflowLink({ row: item, probe, link: part.props, item: panelLink })
+  return overflowLink({ row, probe, link: part.props, item: panelLink })
 }
 
 export interface BreadcrumbOverflowListProps

@@ -449,6 +449,7 @@ export function NavigationMenuOverflowList({
     className,
     policy: suffix,
     renderTrigger: (button) => <NavigationMenuLink render={button} />,
+    renderTriggerProbe: linkProbe,
     triggerLabel,
     triggerIcon,
     triggerWidth,

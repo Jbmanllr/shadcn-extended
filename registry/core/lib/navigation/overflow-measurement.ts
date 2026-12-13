@@ -64,8 +64,10 @@ export function fitOverflow({
 export interface OverflowBoxes {
   readonly entries: readonly Element[]
   readonly trigger: Element
-  readonly separator?: Element | undefined
-  /** Max-content flex with inherited column-gap, two empty children and nonzero height. */
+  /** A live separator can change padding without changing its content size. */
+  readonly separator?:
+    { element: Element; box: ResizeObserverBoxOptions } | undefined
+  /** Max-content flex with inherited column-gap and two zero-width children. */
   readonly gapProbe: Element
   readonly policy: OverflowPolicy
 }
@@ -109,7 +111,7 @@ export function createOverflowMeasurement(
     const entries = inputs.entries.map((entry) => widths.get(entry) ?? 0)
     const trigger = widths.get(inputs.trigger) ?? 0
     const separator = inputs.separator
-      ? widths.get(inputs.separator)
+      ? widths.get(inputs.separator.element)
       : undefined
     if (
       !(inlineSize > 0) ||
@@ -163,7 +165,7 @@ export function createOverflowMeasurement(
   function update(next: OverflowBoxes) {
     const boxes = new Set(next.entries)
     boxes.add(next.trigger)
-    if (next.separator) boxes.add(next.separator)
+    if (next.separator) boxes.add(next.separator.element)
     for (const box of widths.keys()) {
       if (!boxes.has(box)) {
         observer?.unobserve(box)
@@ -173,7 +175,10 @@ export function createOverflowMeasurement(
     for (const box of boxes) {
       if (widths.has(box)) continue
       widths.set(box, undefined)
-      observer?.observe(box)
+      observer?.observe(
+        box,
+        box === next.separator?.element ? next.separator : undefined,
+      )
     }
     if (inputs?.gapProbe !== next.gapProbe) {
       if (inputs) observer?.unobserve(inputs.gapProbe)

@@ -1014,3 +1014,87 @@ it.each(["dropdown", "drawer"] as const)(
     }
   },
 )
+
+it("Breadcrumb overflow measurement includes live separator padding when the content stays fixed", async () => {
+  const reads = trackOverflowReads()
+  await render(<Trail />)
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+  const separators = row().querySelectorAll<HTMLElement>(
+    "[data-slot=breadcrumb-separator]",
+  )
+  const last = separators[separators.length - 1]
+  reads.reset()
+  for (const separator of separators) separator.style.paddingInline = "10px"
+  await nextFrames()
+  checkOverflow("Breadcrumb", "separator padding", {
+    ...reads.counts(row()),
+    affectedBoxes: new Set([last]),
+    affectedStyles: new Set(),
+  })
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  for (const separator of separators) separator.style.paddingInline = ""
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+})
+
+it.each(["element", "function"])(
+  "Breadcrumb overflow measurement follows sizing on %s router render without mounting a second link",
+  async (kind) => {
+    const ref = createRef<HTMLAnchorElement>()
+    function pathWithStyle(style: React.CSSProperties) {
+      return (
+        <MemoryRouter>
+          <Breadcrumb>
+            <BreadcrumbOverflowList
+              style={{ width: 180, columnGap: 0 }}
+              separator={<Divider />}
+            >
+              <BreadcrumbItem>
+                <BreadcrumbLink
+                  id="router"
+                  ref={ref}
+                  data-adaptive-focus="projects"
+                  render={
+                    kind === "element" ? (
+                      <Link to="/projects" style={style} />
+                    ) : (
+                      (props) => (
+                        <Link {...props} to="/projects" style={style} />
+                      )
+                    )
+                  }
+                >
+                  Projects
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbItem style={{ width: 90 }}>
+                <BreadcrumbPage>Settings</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbOverflowList>
+          </Breadcrumb>
+        </MemoryRouter>
+      )
+    }
+    const { rerender } = await render(pathWithStyle({}))
+    await nextFrames()
+    expect(visible()).toEqual(["Projects", "Settings"])
+    for (const style of [{ paddingInline: 32 }, { fontSize: 28 }]) {
+      await rerender(pathWithStyle(style))
+      await nextFrames()
+      expect(visible()).toEqual(["…", "Settings"])
+      expect(ref.current).toBeNull()
+      expect(document.querySelectorAll("#router")).toHaveLength(0)
+      await resize(300)
+      expect(visible()).toEqual(["Projects", "Settings"])
+      expect(document.querySelectorAll("#router")).toHaveLength(1)
+      expect(ref.current).toBe(
+        page.getByRole("link", { name: "Projects" }).element(),
+      )
+      await rerender(pathWithStyle({}))
+      await resize(180)
+      expect(visible()).toEqual(["Projects", "Settings"])
+    }
+  },
+)
