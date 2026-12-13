@@ -4,20 +4,28 @@
 
 On 2026-12-13 the isolated checkout started at `a4f81f68`. The [map](../architecture.md) was derived afresh from the tracked tree, package contracts, manifests, installed TypeScript resolver and ADRs. Earlier measurements below are historical.
 
-Before docs generation the workspace graph had 570 JS/TS files including declarations and tests, 2,159 local edges and zero reported cycles. The installation graph had 78 items, 165 internal and 100 stock references and zero reported cycles. The frozen install, time build, registry invariants and structural checks passed. The baseline includes 18 public UI entries, 10 internal UI items, 13 hooks, 18 libraries, 18 demos and one style. No stock edits, version changes or new packages are planned.
+Before docs generation the workspace graph had 570 JS/TS files including declarations and tests, 2,159 local edges and zero reported cycles. The installation graph had 78 items, 165 internal and 100 stock references and zero reported cycles. The frozen install, time build, registry invariants and structural checks passed. The baseline includes 18 public UI entries, 10 internal UI items, 13 hooks, 18 libraries, 18 demos and one style. The work preserved stock output, package versions, installed paths and quality limits.
 
 ### Optimization task pool
 
-| Area                     | Finding and disposition                                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Source contracts         | Three AST walks recognize the same import syntax. Test missed forms through the graph, Core purity and time package checks.                                                                                                                |
-| Presentation             | The docs rule checks split filenames. Verify whether an internal UI item's own entry can leak through demos and docs.                                                                                                                      |
-| Docs output              | Recipes and Studio both compute which transitive targets to omit and whether time must be installed. Compare commands for all recipes before sharing a rule.                                                                               |
-| Time                     | Five host timezone probes, environment reads and cache lifetime policy are duplicated in DST and calendar formatting. Retain the four public subpaths and test host changes.                                                               |
-| Verification             | Time tests duplicate child-process isolation. Registry validator tests duplicate AST fixture logic. Compare actual semantics before sharing.                                                                                               |
-| Deliberate separation    | Standalone recipes copy their own navigation subscription. Short no-op subscriptions, array comparisons and development warnings span independently installed items. Sharing would add edges or make examples incomplete.                  |
-| Distinct state lifetimes | Bookmark snapshots survive failed reads. Package manager snapshots read storage directly. Boot runs before React. The shortcut store already delegates editable detection with its own roles. Keep these policies separate.                |
-| Operations               | Source fetch failures are evicted. Facet retries belong to query and pagination controllers. No separate application logging, database, account or permission stack to migrate. Leave deployment authority and quality ceilings unchanged. |
+| Area                  | Finding and disposition                                                                                                                                                                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source contracts      | Closed in rounds 1, 2, 6 and 14. One AST classifier serves workspace, Core, server, time and CLI consumers. Manifest and capability checks share one lookup. Demo and docs rules use the internal UI set.                                                                                                                                 |
+| Presentation          | Closed in rounds 5, 7, 8 and 15. Shared picker and cancellation lifetimes, CSS parsing and fixture inputs. The server-compatible overlay item keeps a separate event factory to preserve its installation closure.                                                                                                                        |
+| Docs output           | Closed in round 3. Studio, recipe pages and Markdown share the catalog planner. The static audit derives expected routes independently so it can catch omissions by the emitter.                                                                                                                                                          |
+| Time                  | Closed in round 4 for range transitions, wall formatting, cache size and child fixtures. **Pending confirmation** on a package release to expose the host timezone probe per [ADR-0028](../adr/0028-time-rules.md#pending-confirmation). Keep the four public subpaths and both local probes until a supported minimum version is agreed. |
+| Verification          | Closed in rounds 8–13. Shared CSS and ESLint policy, child process cleanup, docs temporary directories, calendar queries and facet data. Kept platform, timing and parent-directory differences where a live caller requires them.                                                                                                        |
+| Preferences and state | Bookmarks retain snapshots on failed reads. Package manager snapshots read storage directly. Boot runs before React. The shortcut store delegates editable detection with its own roles. Preserve these separate failure and lifetime rules.                                                                                              |
+| Operations            | Source fetch failures are evicted. Facet retries belong to query and pagination controllers. No separate application logging, database, account or permission stack to migrate. Deployment authority and quality ceilings are unchanged.                                                                                                  |
+
+### Residual duplication review
+
+The closing scan compared named functions, normalized bodies, repeated source blocks, direct callers and installation closures. Short common expressions alone do not justify an installation dependency.
+
+- **Installation boundaries.** Window listener availability, array equality and safe listener iteration recur across scroll, keyboard, navigation and command items. They are small local operations on independent stores. A shared module would couple standalone installations. The time package cannot import registry development warnings. The host timezone probe remains the one larger candidate awaiting a package decision.
+- **Copyable sources.** The two browse recipes each need their own subscription. Shared imports and Drawer markup keep examples complete when copied. Studio's inline and staged facet presentations share input markup but differ in their owning root and actions.
+- **Similar names.** Search defaults to a Command label without platform data. Keyboard dispatch defaults to non-Apple behavior. Preview labels humanize unknown names while the cascade explains a native Surface. The image cache treats a permission error as evidence of a live process. The heavy lock checks for a process owned by its user.
+- **Local probes.** Three small Date Time unit components capture each test's hook state and actions. Moving those variables out of the tests would introduce shared state or an extra fixture API. Keep the render probes local.
 
 ### Verification and decisions
 
@@ -95,7 +103,7 @@ The 68 initial cases, 17 static audit cases and 16 pipeline cases passed before 
 
 Before and after, five Chromium cases and one WebKit case passed. The filters intentionally excluded 26 Chromium and seven WebKit cases. Root TypeScript passed. Independent review confirmed the selectors, scope and fixture values. No runtime, style or test assertion changed.
 
-#### 13. Cumulative gate corrections
+#### 13. Cumulative gate corrections · closed
 
 The first root T1 run rejected an empty catch copied from the old teardown implementations. The first docs T1 run caught the stale latest-ADR link in the README. Updated the index. [Process cleanup](../adr/0030-workspace-verification.md#process-cleanup) now reports an exception through Node's opt-in debug channel while preserving the original failure. A child process probe failed before this change and then proved that default stderr stays quiet, debug output includes the signal and cause, and execution continues.
 
@@ -112,6 +120,21 @@ The four registry files passed 54 cases. A runner probe returned the two expecte
 Cumulative review reproduced a false pass when a selector contained an escaped opening brace. Replacing escapes with underscores fixed that input but merged distinct custom properties. Independent reviewers reproduced the collision. Both failures are now covered. A separate failing fixture showed that a nested selector was included in the parent declaration text.
 
 [ADR-0030](../adr/0030-workspace-verification.md#css) now uses one block scanner for docs, the registry and CLI fixtures. It skips escapes while tracking depth and leaves spellings intact. Deleted both previous block walks. The same 63 rules from checked-in stylesheets produced identical selectors, declaration maps and at-rules. Both type checks passed. The affected graph covered 206 root tests across 18 files and 56 docs tests across three files. Both review axes found no outstanding issues in the final parser.
+
+### Closing verification at b929a1e3
+
+The [reproducible graph queries](../architecture.md#dependency-direction) found 576 tracked JS/TS modules and 2,194 direct local edges. Including the three generated docs modules gives 579 modules and 2,248 edges. Neither graph reported a cycle. The 20 other local references were seven raw-text imports, nine router types, two stylesheets and two JSON files. Computed module names are outside the static scan.
+
+The installation graph still has 78 items, 165 internal edges, 100 stock references and zero cycles. A comparison of every normalized dependency list against `a4f81f68` matched. The registry catalog and upstream output are unchanged. Across registry, packages, scripts and docs application source and scripts, 932 lines were added and 1,432 removed. This count excludes tests and documentation.
+
+- **Root T1.** After correcting the empty catch, `pnpm check:t1` passed the quality floor, formatting, lint, structural checks, time build, types, schema, registry invariants and all 1,015 tests in 111 files.
+- **Docs T1.** Reused the successful stages of `pnpm docs:check:t1` and the 20 passing parity cases. The README correction passed its failing case, both parity files passed in root T1 and all 225 docs tests in 21 files passed. The frozen install required no dependency upgrades.
+- **Final two validator changes.** Reran both type checks and both workspaces' lint and structural checks. Schema and registry checks passed. The reverse dependency selection passed all 206 root and 56 docs tests, including two new root and two new docs cases. These counts overlap the earlier suites. The new rules leave the shipped catalog unchanged.
+- **Browser scope.** The focused runs in rounds 5, 7 and 12 cover picker, event and fixture behavior. Full T2, T3, docs T2, installed-project matrices, deployment, hardware and assistive technology remain outside this local implementer pass. No branch was pushed.
+
+The closing source review distinguished caller-owned controlled values from picker-owned uncontrolled values in the [state map](../architecture.md#state-and-change-ownership). The README, map, log and decision links were checked locally.
+
+All planned safe migrations are committed independently on `codex/system-audit`. The [package decision](../adr/0028-time-rules.md#pending-confirmation) remains open. No quality ceiling or public package surface was changed.
 
 ## Earlier audit
 
