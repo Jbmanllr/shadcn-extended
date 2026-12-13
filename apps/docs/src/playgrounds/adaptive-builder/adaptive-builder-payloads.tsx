@@ -1,6 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { STUDIO_TIME_ZONE } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   ArchiveIcon,
@@ -20,6 +21,8 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ByInput } from "@/components/ui/by-input"
+import { Root } from "react-day-picker"
+import { FocusableDay } from "../../recipes/examples/choose-date"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
@@ -101,7 +104,6 @@ import {
   COMMAND_ITEMS,
   FACET_ITEMS,
   STUDIO_BREADCRUMB_ITEMS,
-  STUDIO_TIME_ZONE,
   formatDateShort,
   formatDateRangeShort,
   formatTimeRangeShort,
@@ -697,6 +699,12 @@ export function renderPayloadContentBody({
         ctx.staged.dateRange,
         pair.staged,
       )
+      const calendar = {
+        "data-slot": "calendar",
+        components: { Root, DayButton: FocusableDay },
+        month: ctx.state.calendarMonth,
+        onMonthChange: (calendarMonth: Date) => ctx.patch({ calendarMonth }),
+      }
       return frame(
         "items-center",
         "Selected",
@@ -712,6 +720,7 @@ export function renderPayloadContentBody({
         >
           {isRange ? (
             <Calendar
+              {...calendar}
               mode="range"
               selected={rangeDate}
               onSelect={setRangeDate}
@@ -719,6 +728,7 @@ export function renderPayloadContentBody({
             />
           ) : (
             <Calendar
+              {...calendar}
               mode="single"
               selected={singleDate}
               onSelect={(next) => {

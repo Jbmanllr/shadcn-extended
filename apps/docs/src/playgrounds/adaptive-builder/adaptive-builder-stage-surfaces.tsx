@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { STUDIO_TIME_ZONE, TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   CalendarClockIcon,
@@ -55,6 +56,8 @@ import {
   DateTimePickerCancel,
   DateTimePickerContent,
   DateTimePickerFooter,
+  DateTimePickerHeader,
+  DateTimePickerTitle,
   DateTimePickerNow,
   DateTimePickerTimeColumns,
   DateTimePickerTrigger,
@@ -136,7 +139,6 @@ import {
   getStagedSummaryForContent,
   renderPayloadContentBody,
   StagedDraftBanner,
-  STUDIO_TIME_ZONE,
   type StudioContentContext,
   type StudioStagedControllers,
 } from "./adaptive-builder-payloads"
@@ -949,6 +951,11 @@ export function renderNativePopoverFastPath(
               <DateTimePickerValue placeholder="Pick date & time" />
             </DateTimePickerTrigger>
             <DateTimePickerContent {...contentProps} side={side} align={align}>
+              <DateTimePickerHeader>
+                <DateTimePickerTitle>
+                  {TEMPORAL_SPECS["date-time-picker"].title}
+                </DateTimePickerTitle>
+              </DateTimePickerHeader>
               {externalBanner}
               <div className="flex flex-col sm:flex-row">
                 <DateTimePickerCalendar className="mx-auto sm:mx-0" />

@@ -90,9 +90,11 @@ async function openStudio(
   search = "",
   width = 1540,
   hasTouch = false,
+  timezoneId?: string,
 ) {
   const session = await createMonitoredPage(browser, {
     hasTouch,
+    timezoneId,
     grantClipboard: browser.browserType().name() === "chromium",
     viewport: { width, height: 844 },
   })
@@ -1065,6 +1067,9 @@ async function checkPair(
     browser,
     baseUrl,
     "?preset=" + preset,
+    undefined,
+    false,
+    preset === "date-time-picker" ? "Europe/Paris" : undefined,
   )
   try {
     await configure?.(page)
@@ -1358,6 +1363,71 @@ export function checkStudioMenu(browser: Browser, baseUrl: string) {
     "menu-list-dropdown",
     exerciseMenu,
   )
+}
+
+export function checkStudioCalendar(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const meeting = preset === "date-time-picker"
+    const name = meeting ? "Schedule event" : "Pick a date"
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.waitFor()
+    if (meeting) await scope.getByText(/10:30/).first().waitFor()
+    await trigger.press("Enter")
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    if (meeting) {
+      await dialog.locator('button[data-slot-value="11:00"]').click()
+    } else {
+      await dialog.getByRole("button", { name: "Go to the Next Month" }).click()
+      const current = dialog.locator('td[data-day="2026-07-14"] button')
+      await current.press("ArrowRight")
+      await expect
+        .poll(() =>
+          dialog.locator('td[data-day="2026-07-15"] button:focus').count(),
+        )
+        .toBe(1)
+      await dialog.locator("button:focus").press("Enter")
+    }
+    await resize(1120)
+    await scope.locator('[data-slot="popover-content"]').waitFor()
+    expect(await scope.getByRole("dialog", { name }).count()).toBe(1)
+    if (meeting) {
+      expect(
+        await dialog
+          .locator('[data-column="hour"] [aria-selected="true"]')
+          .innerText(),
+      ).toBe("11")
+      if (!("setViewportSize" in scope)) {
+        const summary = dialog.getByTestId("adaptive-builder-staged-banner")
+        expect(await summary.innerText()).toContain("11:00")
+        expect(await summary.innerText()).toContain("10:30")
+      }
+    } else {
+      await expect
+        .poll(() =>
+          dialog
+            .locator('td[data-day="2026-07-15"][data-selected] button:focus')
+            .count(),
+        )
+        .toBe(1)
+    }
+    await resize(390)
+    await scope.locator('[data-slot="drawer-popup"]').waitFor()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    if (meeting) {
+      await expect
+        .poll(() => scope.locator("body").innerText())
+        .toContain("11:00")
+      await resize(1120)
+      await expect.poll(() => trigger.innerText()).toContain("11:00")
+    }
+  })
 }
 
 export function checkStudioSlots(

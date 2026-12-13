@@ -11,6 +11,7 @@ import {
   DateTimePickerPresets,
   DateTimePickerTimeColumns,
   DateTimePickerTimeInput,
+  DateTimePickerValue,
   useDateTimePicker,
 } from "@/components/ui/date-time-picker"
 import {
@@ -37,6 +38,24 @@ afterEach(async () => {
 })
 
 describe("DateTimePicker WebKit parity", () => {
+  it.each([
+    ["en-US", "Jun 15, 2026, 10:30"],
+    ["fr-FR", "15 juin 2026, 10:30"],
+  ])("matches the server date-time separator for %s", async (locale, label) => {
+    const view = await render(
+      <DateTimePicker
+        locale={locale}
+        timeZone="America/New_York"
+        hourCycle={24}
+        defaultValue={new Date("2026-06-15T14:30:00Z")}
+      >
+        <DateTimePickerValue />
+      </DateTimePicker>,
+    )
+    await expect.element(page.getByText(label, { exact: true })).toBeVisible()
+    await view.unmount()
+  })
+
   it("matches WebKit Intl and TZDate DST parity across spring-forward, fall-back, and partial-hour gaps", async () => {
     // 1. Pure WebKit Intl.DateTimeFormat DST resolution parity across tricky IANA zones
     const nySpringCompatible = resolveWallDateTime(

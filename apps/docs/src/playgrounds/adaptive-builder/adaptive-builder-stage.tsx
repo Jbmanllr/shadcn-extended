@@ -530,14 +530,10 @@ function renderOverlayShell(
                   : "w-80"
             }
           >
-            {!isCalendar ? (
-              <PopoverHeader>
-                <PopoverTitle>{headerCopy.title}</PopoverTitle>
-                <PopoverDescription>
-                  {headerCopy.description}
-                </PopoverDescription>
-              </PopoverHeader>
-            ) : null}
+            <PopoverHeader>
+              <PopoverTitle>{headerCopy.title}</PopoverTitle>
+              <PopoverDescription>{headerCopy.description}</PopoverDescription>
+            </PopoverHeader>
             {body}
             {footerNodes !== null ? (
               <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
