@@ -1016,6 +1016,39 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
     expect(changed.mock.calls).toEqual([[["products", "tools"]]])
   })
 
+  it("keeps keyboard focus across both Surface Swaps with the pointer resting on Products", async () => {
+    await page.viewport(690, 810)
+    await render(
+      <div className="grid min-h-[80vh] content-center justify-items-center p-4">
+        <BrowseOverflow
+          maxWidth={145}
+          responsive={{ base: "drawer", sm: "dropdown" }}
+        />
+      </div>,
+    )
+    await trigger().click()
+    await item("Products").click()
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Overview")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("SDK")).toHaveFocus()
+    await page.viewport(390, 810)
+    await expect.element(link("SDK")).toHaveFocus()
+    await nextFrames()
+    await expect.element(link("SDK")).toHaveFocus()
+    await page.viewport(690, 810)
+    await expect.element(item("SDK")).toHaveFocus()
+    await nextFrames()
+    await expect.element(item("SDK")).toHaveFocus()
+    await item("Overview").hover()
+    await expect.element(item("Overview")).toHaveFocus()
+    await item("Products").hover()
+    await expect.element(item("Products")).toHaveFocus()
+    await item("Docs").hover()
+    await expect.element(item("Docs")).toHaveFocus()
+  })
+
   it("transfers an expanded pointer-opened submenu with its focused link", async () => {
     await page.viewport(1024, 800)
     await render(<BrowseOverflow />)

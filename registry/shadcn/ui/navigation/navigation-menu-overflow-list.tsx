@@ -208,6 +208,11 @@ function sectionEntry(
             Independent child popups must still defer a Surface Swap. */}
         <DropdownMenuSubTrigger
           data-adaptive-inline={session ? "" : undefined}
+          onMouseEnter={(event) => {
+            // A Surface Swap can put the trigger under a stationary pointer.
+            // Base UI still follows mouse movement and clicks on the trigger.
+            if (session?.handoff.panelKey === key) event.preventBaseUIHandler()
+          }}
           data-adaptive-focus={key}
           data-active={active ? "" : undefined}
           className="data-active:bg-muted"
@@ -490,6 +495,16 @@ export function useNavigationMenuOverflow({
             NonNullable<ComponentProps<typeof DropdownMenuSub>["onOpenChange"]>
           >[1],
         ) {
+          // A delayed hover can arrive after keyboard navigation opened
+          // this section, or after the outgoing submenu lost its pointer.
+          if (
+            details.reason === "trigger-hover" &&
+            (overlay?.swapPhase === "withdrawing" ||
+              (open && path[0] === value))
+          ) {
+            details.cancel()
+            return
+          }
           if (open) {
             setPreview(details.reason === "trigger-hover")
             focused.current = null
