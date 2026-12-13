@@ -14,7 +14,8 @@ import {
 import { FAMILY_PAGE_REGISTRY } from "../families/registry"
 import { getAdjacentFamilies, isFamilySlug } from "../families/taxonomy"
 import { getFamilySummary } from "../families/unified-catalog"
-import { formatUnifiedAddCommand, usePackageManager } from "../lib/cli-command"
+import { formatUnifiedAddCommand } from "../lib/cli-command"
+import { usePackageManager } from "../lib/package-manager-store"
 import { buildPageMeta } from "../lib/seo/seo"
 import { RelatedRecipes } from "../recipes/related"
 

@@ -1,5 +1,3 @@
-export const DEFAULT_NAMESPACE_PREFIX: string
-
 export type SiteEnvironment = "production" | "preview" | "development"
 
 export type RegistryCliAddressing = "url" | "namespace"

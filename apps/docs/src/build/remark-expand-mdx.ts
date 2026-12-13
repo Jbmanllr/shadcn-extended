@@ -12,14 +12,16 @@ import {
   type RegistryItemSource,
 } from "../.generated/sources.ts"
 import {
-  formatPackageInstallCommand,
   formatRegistryAddCommand,
   formatRegistryCssTree,
-  PACKAGE_MANAGERS,
   type RegistryCssTree,
   type RegistryGraphItemLike,
   resolveRegistryItemDependencies,
 } from "../lib/cli-command.ts"
+import {
+  formatPackageInstallCommand,
+  PACKAGE_MANAGERS,
+} from "../families/package-manager.ts"
 import { highlightCodeToHtml } from "../lib/filtered-type-table.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import {

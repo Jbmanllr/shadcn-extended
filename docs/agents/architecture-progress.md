@@ -11,7 +11,6 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 | Priority | Finding                                                                                                    | Decision and evidence needed                                                                  |
 | -------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | 2        | Development SEO and Markdown handlers repeat method and path parsing                                       | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
-| 2        | Command construction, browser storage and build scripts                                                    | Inspect shared decisions and distinguish independent audit or install boundaries.             |
 | 2        | Dependency disclosure in InstallTabs owns the fetch, cache, error state and duplicated file and CSS panels | Exercise retries, cache reuse, source identity and CSS copying in the running docs app.       |
 
 ## Deliberate differences and open decisions
@@ -60,3 +59,9 @@ Before migration, 38 unit cases established the baseline, including new ignored-
 The preview, MDX component source and manual install panels now share one highlighted or escaped source renderer and one pair of copy and expansion controls. Command copy uses the same feedback content. A full panel merger would couple layout, labels and lifetimes. Kept expansion and feedback with the demo across view switches and with each file independently. Removed unused expansion options and the compact preview's no-op toggle.
 
 The baseline and migrated Chromium journey passed. The reviews identified a weak oracle for a wrong file copied verbatim. Tightened the test to compare the displayed and copied text for both files to their own registry payloads including final newlines. The stronger browser journey, 34 unit cases including the unhighlighted fallback, and docs type checking passed.
+
+### Installation commands and preferences
+
+Moved the package manager list, inferred type, default and install syntax out of the stock catalog into a pure family module. Studio, recipe commands, manual host installation, cards and MDX now share command construction. The sample Bash document remains literal content. The registry formatter chooses targets and the React store owns cross-tab listeners and persistence. Bookmarks need in-memory fallback and reattachment reconciliation, so they keep their separate lifecycle.
+
+The graph test initially failed on the formatter's React dependency. Review also caught a proposed reverse import from families into lib. Kept the shared command grammar below both consumers and the default namespace in registry addressing. Removed the client snapshot forwarding function. The expanded graph check follows indirect React and store edges. Compared 804 command and diagnostic outputs for four managers with hosted, namespace and stock targets. All matched. Four tests initially referenced old imports. After migration, 111 docs cases, nine workspace cases, both type checks and focused docs lint passed. Storage tests cover SSR, subscription cleanup and denied access.

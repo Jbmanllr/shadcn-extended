@@ -1,8 +1,8 @@
 import { CATALOG_HOOKS } from "../.generated/catalog.ts"
 import {
-  formatDlxCommand,
+  formatShadcnAddCommand,
   type PackageManager,
-} from "../families/stock-catalog.ts"
+} from "../families/package-manager.ts"
 import { UNIFIED_COMPONENT_MAP } from "../families/unified-catalog.ts"
 import { formatRegistryTarget } from "../lib/cli-command.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
@@ -55,7 +55,7 @@ export function recipeCommand(
     .map(({ name, source }) =>
       source === "stock" ? name : formatRegistryTarget(name, {}, config),
     )
-  return formatDlxCommand(pm, `shadcn@latest add ${targets.join(" ")}`)
+  return formatShadcnAddCommand(targets, pm)
 }
 
 export function recipeSetup(recipe: Recipe) {

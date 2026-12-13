@@ -1,10 +1,12 @@
-import { validateRegistryPrefix } from "../../../../scripts/lib/registry-addressing.mjs"
+import {
+  DEFAULT_NAMESPACE_PREFIX,
+  validateRegistryPrefix,
+} from "../../../../scripts/lib/registry-addressing.mjs"
 
 const VALID_SITE_ENVS = new Set(["production", "preview", "development"])
 const VALID_CLI_ADDRESSINGS = new Set(["url", "namespace"])
 
 const DEFAULT_SITE_URL = "http://localhost:5173"
-export const DEFAULT_NAMESPACE_PREFIX = "@systheme"
 
 const PR_PREVIEW_HOST_PATTERN = /^pr-\d+-.*\.workers\.dev$/i
 const LOOPBACK_HOSTS = new Set([

@@ -24,12 +24,14 @@ import { CATALOG_COMPONENTS_BY_NAME } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
 import { useCopyFeedback } from "./clipboard"
 import {
-  formatDlxCommand,
+  DEFAULT_PACKAGE_MANAGER,
+  formatShadcnAddCommand,
   getStockCliCommand,
-  getStockDocsUrl,
   PACKAGE_MANAGERS,
   type PackageManager,
-} from "./stock-catalog"
+} from "./package-manager"
+import { DEFAULT_NAMESPACE_PREFIX } from "../../../../scripts/lib/registry-addressing.mjs"
+import { getStockDocsUrl } from "./stock-catalog"
 import {
   UNIFIED_COMPONENT_MAP,
   type UnifiedCatalogItem,
@@ -48,17 +50,20 @@ export interface FamilyShowcaseContextValue {
 }
 
 function defaultFormatCliCommand(
-  item: UnifiedCatalogItem,
+  item: Pick<UnifiedCatalogItem, "name" | "source">,
   pm: PackageManager,
 ): string {
   if (item.source === "stock") {
     return getStockCliCommand(item.name, pm)
   }
-  return formatDlxCommand(pm, `shadcn@latest add @systheme/${item.name}`)
+  return formatShadcnAddCommand(
+    [`${DEFAULT_NAMESPACE_PREFIX}/${item.name}`],
+    pm,
+  )
 }
 
 const DEFAULT_FAMILY_SHOWCASE_CONTEXT: FamilyShowcaseContextValue = {
-  pm: "pnpm",
+  pm: DEFAULT_PACKAGE_MANAGER,
   setPm: () => {},
   formatCliCommand: defaultFormatCliCommand,
 }
@@ -97,13 +102,6 @@ function useFamilyPackageManager(): readonly [
   return [pm, setPm] as const
 }
 
-function isPackageManager(value: unknown): value is PackageManager {
-  return (
-    typeof value === "string" &&
-    (PACKAGE_MANAGERS as readonly string[]).includes(value)
-  )
-}
-
 export interface FamilyPackageManagerControlProps {
   readonly className?: string | undefined
 }
@@ -121,8 +119,8 @@ export function FamilyPackageManagerControl({
       spacing={0}
       value={[activePm]}
       onValueChange={(values) => {
-        const next = values[0]
-        if (isPackageManager(next)) {
+        const next = PACKAGE_MANAGERS.find((pm) => pm === values[0])
+        if (next) {
           setActivePm(next)
         }
       }}
@@ -247,9 +245,7 @@ function resolveCardMetadata(
     props.cliCommand ??
     (unified
       ? formatCliCommand(unified, pm)
-      : source === "extended"
-        ? formatDlxCommand(pm, `shadcn@latest add @systheme/${props.slug}`)
-        : getStockCliCommand(props.slug, pm))
+      : defaultFormatCliCommand({ source, name: props.slug }, pm))
 
   return {
     title,

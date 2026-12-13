@@ -35,16 +35,18 @@ import type {
 } from "../build/remark-expand-mdx"
 import { useCopyFeedback } from "../families/clipboard"
 import {
-  formatPackageInstallCommand,
   formatRegistryAddCommand,
   formatRegistryCssTree,
-  PACKAGE_MANAGERS,
-  type PackageManager,
   type RegistryCssTree,
   type RegistryGraphItemLike,
   resolveRegistryItemDependencies,
-  usePackageManager,
 } from "../lib/cli-command"
+import {
+  formatPackageInstallCommand,
+  formatShadcnAddCommand,
+  PACKAGE_MANAGERS,
+} from "../families/package-manager"
+import { usePackageManager } from "../lib/package-manager-store"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
 import { CopyButtonContent, SourceCode, SourceCodeActions } from "./source-code"
@@ -391,23 +393,6 @@ export type InstallTabsProps =
       readonly cssBlocksJson?: undefined
     }
 
-function formatHostPrimitiveAddCommand(
-  hostDeps: readonly string[],
-  pm: PackageManager,
-): string {
-  const joined = hostDeps.join(" ")
-  switch (pm) {
-    case "pnpm":
-      return `pnpm dlx shadcn@latest add ${joined}`
-    case "npm":
-      return `npx shadcn@latest add ${joined}`
-    case "yarn":
-      return `yarn dlx shadcn@latest add ${joined}`
-    case "bun":
-      return `bunx --bun shadcn@latest add ${joined}`
-  }
-}
-
 export function InstallTabs(props: InstallTabsProps) {
   const [activeTab, setActiveTab] = useState<"cli" | "manual">("cli")
   const [activePm, setActivePm] = usePackageManager()
@@ -491,9 +476,7 @@ export function InstallTabs(props: InstallTabsProps) {
       : null
 
   const hostInstallCommand =
-    hostDeps.length > 0
-      ? formatHostPrimitiveAddCommand(hostDeps, activePm)
-      : null
+    hostDeps.length > 0 ? formatShadcnAddCommand(hostDeps, activePm) : null
 
   return (
     <div

@@ -1,27 +1,5 @@
 import type { FamilySlug } from "./taxonomy.ts"
 
-export type PackageManager = "pnpm" | "npm" | "yarn" | "bun"
-
-export const PACKAGE_MANAGERS: readonly PackageManager[] = [
-  "pnpm",
-  "npm",
-  "yarn",
-  "bun",
-] as const
-
-export function formatDlxCommand(pm: PackageManager, args: string): string {
-  switch (pm) {
-    case "pnpm":
-      return `pnpm dlx ${args}`
-    case "npm":
-      return `npx ${args}`
-    case "yarn":
-      return `yarn dlx ${args}`
-    case "bun":
-      return `bunx --bun ${args}`
-  }
-}
-
 export interface StockComponentEntry {
   readonly name: string
   readonly title: string
@@ -50,17 +28,6 @@ export function getStockDocsUrl(slug: string): string {
     return SHADCN_STOCK_DOCS_OVERRIDES[slug]
   }
   return `${SHADCN_BASE_DOCS_PREFIX}${slug}`
-}
-
-export function getStockCliCommand(
-  slug: string,
-  pm: PackageManager = "pnpm",
-): string {
-  const cleanItem = slug.trim().replace(/\.json$/, "")
-  if (cleanItem.length === 0) {
-    throw new Error("Stock component name must not be empty.")
-  }
-  return formatDlxCommand(pm, `shadcn@latest add ${cleanItem}`)
 }
 
 const STOCK_COMPONENT_SEEDS: readonly StockComponentSeed[] = [

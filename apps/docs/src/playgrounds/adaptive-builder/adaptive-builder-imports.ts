@@ -1,4 +1,5 @@
 import { CATALOG_ITEMS_BY_NAME } from "../../.generated/catalog"
+import { formatShadcnAddCommand } from "../../families/package-manager"
 
 export class ImportCollector {
   private readonly mods = new Map<string, Set<string>>()
@@ -42,7 +43,7 @@ export class ImportCollector {
       )
     return {
       requiresTimePackage,
-      installCommand: `pnpm dlx shadcn@latest add ${targets.join(" ")}`,
+      installCommand: formatShadcnAddCommand(targets),
     }
   }
 

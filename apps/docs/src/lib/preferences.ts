@@ -1,4 +1,4 @@
-import { PACKAGE_MANAGERS } from "../families/stock-catalog.ts"
+import { PACKAGE_MANAGERS } from "../families/package-manager.ts"
 
 export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
 export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]

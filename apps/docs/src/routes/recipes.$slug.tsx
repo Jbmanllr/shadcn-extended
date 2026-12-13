@@ -2,7 +2,7 @@ import { CopyIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useCopyFeedback } from "../families/clipboard"
-import { usePackageManager } from "../lib/cli-command"
+import { usePackageManager } from "../lib/package-manager-store"
 import {
   directComposition,
   recipeCommand,

@@ -1,3 +1,5 @@
+export const DEFAULT_NAMESPACE_PREFIX = "@systheme"
+
 // The CLI build also supports local paths. Hosted dependencies must match the
 // site's addressing choice. Keep this leaf usable in both Node and the client.
 const NAMESPACE = /^@[a-z0-9][a-z0-9-]*$/i

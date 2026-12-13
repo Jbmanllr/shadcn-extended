@@ -47,6 +47,27 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       imports["registry/core/lib/pickers/calendar-date-helpers.ts"],
     ).toContain("packages/time/src/dst.ts")
+    // Build-time commands and preference parsing must not pull in React
+    // subscriptions, even indirectly through another helper.
+    const pureModules = [
+      "apps/docs/src/lib/cli-command.ts",
+      "apps/docs/src/lib/preferences.ts",
+      "apps/docs/src/families/package-manager.ts",
+    ]
+    const reachable = new Set(pureModules)
+    for (const name of reachable) {
+      const dependencies: string[] = imports[name] ?? []
+      for (const dependency of dependencies) reachable.add(dependency)
+    }
+    for (const name of pureModules) {
+      expect(imports[name]).not.toContain(
+        "apps/docs/src/families/stock-catalog.ts",
+      )
+    }
+    expect(reachable).not.toContain("react")
+    expect(reachable).not.toContain(
+      "apps/docs/src/lib/package-manager-store.ts",
+    )
   })
 
   it("reports cycles through configured aliases, re-exports, lazy recipes and generated demos", () => {

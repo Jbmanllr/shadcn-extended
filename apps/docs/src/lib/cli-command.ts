@@ -1,109 +1,17 @@
-import { useSyncExternalStore } from "react"
-
 import {
-  formatDlxCommand,
+  DEFAULT_PACKAGE_MANAGER,
+  formatShadcnAddCommand,
   getStockCliCommand,
-  PACKAGE_MANAGERS,
   type PackageManager,
-} from "../families/stock-catalog.ts"
+} from "../families/package-manager.ts"
 import type { UnifiedCatalogItem } from "../families/unified-catalog.ts"
 import {
   SITE_CONFIG,
   type RegistryCliAddressing,
   type SiteConfig,
 } from "./site-config.ts"
-import {
-  DEFAULT_NAMESPACE_PREFIX,
-  normalizeOrigin,
-} from "./site-config-core.mjs"
-import {
-  getSafeLocalStorage,
-  normalizePackageManager,
-  PM_STORAGE_KEY,
-  type StorageLike,
-} from "./preferences.ts"
-
-export { PACKAGE_MANAGERS, type PackageManager }
-
-const pmListeners = new Set<() => void>()
-let detachPmStorageListener: (() => void) | null = null
-
-function notifyPackageManagerListeners(): void {
-  for (const listener of pmListeners) {
-    listener()
-  }
-}
-
-export function readStoredPackageManager(
-  storage?: StorageLike | null,
-): PackageManager {
-  const target = storage !== undefined ? storage : getSafeLocalStorage()
-  if (!target) {
-    return "pnpm"
-  }
-  try {
-    return normalizePackageManager(target.getItem(PM_STORAGE_KEY)) ?? "pnpm"
-  } catch {
-    return "pnpm"
-  }
-}
-
-export function getPackageManagerSnapshot(): PackageManager {
-  return readStoredPackageManager(getSafeLocalStorage())
-}
-
-export function getServerPackageManagerSnapshot(): PackageManager {
-  return "pnpm"
-}
-
-export function subscribePackageManager(listener: () => void): () => void {
-  pmListeners.add(listener)
-  if (typeof window !== "undefined" && detachPmStorageListener === null) {
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === PM_STORAGE_KEY) {
-        notifyPackageManagerListeners()
-      }
-    }
-    window.addEventListener("storage", handleStorage)
-    detachPmStorageListener = () => {
-      window.removeEventListener("storage", handleStorage)
-      detachPmStorageListener = null
-    }
-  }
-  return () => {
-    pmListeners.delete(listener)
-    if (pmListeners.size === 0 && detachPmStorageListener !== null) {
-      detachPmStorageListener()
-    }
-  }
-}
-
-export function setPackageManagerPreference(
-  nextPm: PackageManager,
-  storage?: StorageLike | null,
-): void {
-  const target = storage !== undefined ? storage : getSafeLocalStorage()
-  if (target?.setItem) {
-    try {
-      target.setItem(PM_STORAGE_KEY, nextPm)
-    } catch {
-      // Ignore storage write errors in restricted environments.
-    }
-  }
-  notifyPackageManagerListeners()
-}
-
-export function usePackageManager(): readonly [
-  PackageManager,
-  (pm: PackageManager) => void,
-] {
-  const pm = useSyncExternalStore(
-    subscribePackageManager,
-    getPackageManagerSnapshot,
-    getServerPackageManagerSnapshot,
-  )
-  return [pm, setPackageManagerPreference] as const
-}
+import { normalizeOrigin } from "./site-config-core.mjs"
+import { DEFAULT_NAMESPACE_PREFIX } from "../../../../scripts/lib/registry-addressing.mjs"
 
 export interface CliCommandOptions {
   readonly registryOrigin?: string | undefined
@@ -141,17 +49,17 @@ export function formatRegistryTarget(
 
 export function formatRegistryAddCommand(
   item: string,
-  pm: PackageManager = "pnpm",
+  pm: PackageManager = DEFAULT_PACKAGE_MANAGER,
   options: CliCommandOptions = {},
   config: SiteConfig = SITE_CONFIG,
 ): string {
   const target = formatRegistryTarget(item, options, config)
-  return formatDlxCommand(pm, `shadcn@latest add ${target}`)
+  return formatShadcnAddCommand([target], pm)
 }
 
 export function formatUnifiedAddCommand(
   item: UnifiedCatalogItem,
-  pm: PackageManager = "pnpm",
+  pm: PackageManager = DEFAULT_PACKAGE_MANAGER,
   options: CliCommandOptions = {},
   config: SiteConfig = SITE_CONFIG,
 ): string {
@@ -160,26 +68,6 @@ export function formatUnifiedAddCommand(
       return formatRegistryAddCommand(item.name, pm, options, config)
     case "stock":
       return getStockCliCommand(item.name, pm)
-  }
-}
-
-export function formatPackageInstallCommand(
-  packageName: string,
-  pm: PackageManager = "pnpm",
-): string {
-  const cleanPkg = packageName.trim()
-  if (cleanPkg.length === 0) {
-    throw new Error("Package name must not be empty.")
-  }
-  switch (pm) {
-    case "pnpm":
-      return `pnpm add ${cleanPkg}`
-    case "npm":
-      return `npm install ${cleanPkg}`
-    case "yarn":
-      return `yarn add ${cleanPkg}`
-    case "bun":
-      return `bun add ${cleanPkg}`
   }
 }
 

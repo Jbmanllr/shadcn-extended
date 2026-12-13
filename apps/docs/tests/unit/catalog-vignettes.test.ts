@@ -105,7 +105,7 @@ import {
   toggleBookmarkInList,
   writeBookmarks,
 } from "../../src/lib/bookmarks"
-import { readStoredPackageManager } from "../../src/lib/cli-command"
+import { readStoredPackageManager } from "../../src/lib/package-manager-store"
 import {
   BOOKMARKS_STORAGE_KEY,
   PM_STORAGE_KEY,

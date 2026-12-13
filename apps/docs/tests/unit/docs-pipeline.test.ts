@@ -55,7 +55,7 @@ import {
   readStoredPackageManager,
   setPackageManagerPreference,
   subscribePackageManager,
-} from "../../src/lib/cli-command"
+} from "../../src/lib/package-manager-store"
 import {
   CORE_HTML_PROP_ALLOWLIST,
   createFilteredTypeTableCache,
