@@ -1,4 +1,4 @@
-import { chromium, webkit, type Browser } from "playwright"
+import { chromium, webkit, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import {
@@ -580,6 +580,88 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await page.waitForURL("**/docs/packages/time/dst*")
 
       session.assertZeroErrors("Catalog (/components)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  async function openNavbarAndReturn(page: Page) {
+    const link = page.getByRole("link", { name: "Navbar", exact: true })
+    await link.focus()
+    await expect
+      .poll(() =>
+        link.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+      )
+      .toBe(true)
+    const scroll = await page.evaluate(() => scrollY)
+    expect(scroll).toBeGreaterThan(0)
+    await page.keyboard.press("Enter")
+    await page.getByRole("heading", { name: "Navbar", level: 1 }).waitFor()
+    await page.goBack()
+    await page.getByRole("searchbox", { name: "Search components" }).waitFor()
+    await expect
+      .poll(() => link.evaluate((el) => el.matches(":focus")))
+      .toBe(true)
+    expect(await page.evaluate(() => scrollY)).toBe(scroll)
+    return link
+  }
+
+  it("restores catalog filters and scroll only for the matching history entry", async () => {
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 390, height: 640 },
+    })
+    try {
+      const { page } = session
+      const catalog = baseUrl + "/components?theme=light"
+      await page.goto(catalog, { waitUntil: "networkidle" })
+      const search = page.getByRole("searchbox", { name: "Search components" })
+      const family = page.getByRole("combobox", { name: "Filter by family" })
+      const entries = await page.evaluate(() => history.length)
+      await family.selectOption("navigation")
+      await search.pressSequentially("Navbar")
+      expect(await search.evaluate((el) => el.matches(":focus"))).toBe(true)
+      expect(await page.evaluate(() => history.length)).toBe(entries)
+      expect(page.url()).toBe(catalog)
+
+      await page.getByRole("button", { name: "Bookmark Navbar" }).click()
+      const saved = page.getByRole("button", { name: /^Saved/ })
+      await saved.click()
+      await openNavbarAndReturn(page)
+      expect(await saved.getAttribute("aria-pressed")).toBe("true")
+      expect(await search.inputValue()).toBe("Navbar")
+      expect(await family.inputValue()).toBe("navigation")
+
+      await page.getByRole("button", { name: "Clear search" }).click()
+      await page.goForward()
+      await page.getByRole("heading", { name: "Navbar", level: 1 }).waitFor()
+      await page.goBack()
+      await search.waitFor()
+      expect(await search.inputValue()).toBe("")
+      expect(await family.inputValue()).toBe("navigation")
+
+      await page.getByRole("link", { name: "Systheme", exact: true }).click()
+      await page.getByRole("link", { name: /^Explore .* Components/ }).click()
+      await search.waitFor()
+      expect(await family.inputValue()).toBe("all")
+      session.assertZeroErrors("Catalog history")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("resumes keyboard navigation at the catalog card after Back", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+      const link = await openNavbarAndReturn(page)
+      await page.keyboard.press("Tab")
+      const card = page.locator('[data-component-card="navbar"]')
+      expect(await card.evaluate((el) => el.matches(":focus-within"))).toBe(
+        true,
+      )
+      expect(await link.evaluate((el) => el.matches(":focus"))).toBe(false)
+      session.assertZeroErrors("Catalog keyboard history")
     } finally {
       await session.close()
     }
