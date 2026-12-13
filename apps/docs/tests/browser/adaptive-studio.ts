@@ -1351,6 +1351,36 @@ function isFocused(el: Element) {
   return el.ownerDocument.activeElement === el
 }
 
+export function checkStudioMenuRoundTrip(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const item = (name: string) =>
+      scope.getByRole("menuitem", { name, exact: true })
+    await resize(390)
+    if (preset === "menu-list-context") {
+      await scope
+        .getByText("Right-click or long-press here")
+        .click({ button: "right" })
+    } else await item("File").press("Enter")
+    await item("Share").press("ArrowRight")
+    await item("Export").press("ArrowRight")
+    const pdf = item("Export PDF")
+    await pdf.focus()
+    const drawer = scope.getByRole("dialog")
+    await resize(1120)
+    await drawer.waitFor({ state: "hidden" })
+    await expect.poll(() => pdf.evaluate(isFocused)).toBe(true)
+    await resize(390)
+    await drawer.waitFor()
+    await expect.poll(() => pdf.evaluate(isFocused)).toBe(true)
+    await pdf.press("Enter")
+    await scope.getByText(/^Last: Export PDF/).waitFor()
+  })
+}
+
 export function checkStudioMenu(browser: Browser, baseUrl: string) {
   return studioListVersions(
     browser,

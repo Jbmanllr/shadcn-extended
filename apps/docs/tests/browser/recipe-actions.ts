@@ -1,9 +1,65 @@
 import type { Browser } from "playwright"
 import { describe, expect, it } from "vitest"
-import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
+import {
+  createMonitoredPage,
+  getE2eBaseUrl,
+  waitForPreviewReady,
+} from "./e2e-helpers"
 
 export function actionRecipes(getBrowser: () => Browser) {
   describe("Action menu recipes", () => {
+    it.each([
+      ["label-card", "Label", "Research", "Design"],
+      ["organize-table", "Density", "Compact", "Spacious"],
+    ])(
+      "%s restores the selected command after resizing the recipe frame",
+      async (slug, submenu, first, second) => {
+        const session = await createMonitoredPage(getBrowser(), {
+          hasTouch: true,
+        })
+        const { page } = session
+        try {
+          page.setDefaultTimeout(6500)
+          await page.goto(getE2eBaseUrl() + "/recipes/" + slug, {
+            waitUntil: "networkidle",
+          })
+          const preview = page.locator('[data-slot="component-preview"]')
+          await waitForPreviewReady(preview)
+          const frame = preview.frameLocator("iframe")
+          const resize = (size: string) =>
+            preview.locator('[data-breakpoint-preset="' + size + '"]').click()
+          const item = (name: string) =>
+            frame.getByRole("menuitem", { name, exact: true })
+          const focused = () =>
+            item(second).evaluate((el) => el.ownerDocument.activeElement === el)
+          await resize("lg")
+          await frame
+            .locator("section[data-surface]:not([data-surface=drawer])")
+            .waitFor()
+          if (slug === "label-card") {
+            await frame
+              .getByRole("group", { name: "Project card" })
+              .click({ button: "right" })
+          } else await item("Table").press("ArrowDown")
+          await item(submenu).press("ArrowRight")
+          await item(first).press("ArrowDown")
+          await expect.poll(focused).toBe(true)
+          await resize("base")
+          const drawer = frame.getByRole("dialog")
+          await drawer.waitFor()
+          await expect.poll(focused).toBe(true)
+          await resize("lg")
+          await drawer.waitFor({ state: "hidden" })
+          await expect.poll(focused).toBe(true)
+          await item(second).press("Enter")
+          await frame.getByRole("status").filter({ hasText: second }).waitFor()
+          session.assertZeroErrors(slug)
+        } finally {
+          await session.close()
+        }
+      },
+    )
+
     for (const [slug, triggerName, guard, command, submenu, action] of [
       [
         "move-document",
