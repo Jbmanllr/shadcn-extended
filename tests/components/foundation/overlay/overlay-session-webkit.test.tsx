@@ -877,3 +877,58 @@ it("reserves the painted height of a one-line filter row when opening a Drawer",
   expect(row.offsetHeight).toBeGreaterThan(0)
   expect(reserved).toBe(row.offsetHeight)
 })
+
+it("reports each completion to the controller and only the mounted root", async () => {
+  const dialog = vi.fn()
+  const drawer = vi.fn()
+  const controller = vi.fn()
+  function Host() {
+    const o = useAdaptiveOverlay({ onOpenChangeComplete: controller })
+    return (
+      <Adaptive
+        overlay={o}
+        base={
+          <Drawer {...o.getRootProps({ onOpenChangeComplete: drawer })}>
+            <DrawerTrigger {...o.trigger}>Open drawer</DrawerTrigger>
+            <DrawerContent {...o.content}>
+              <DrawerTitle>Small editor</DrawerTitle>
+              <DrawerDescription>Settings</DrawerDescription>
+            </DrawerContent>
+          </Drawer>
+        }
+        md={
+          <Dialog {...o.getRootProps({ onOpenChangeComplete: dialog })}>
+            <DialogTrigger {...o.trigger}>Open dialog</DialogTrigger>
+            <DialogContent {...o.content}>
+              <DialogTitle>Large editor</DialogTitle>
+              <DialogDescription>Settings</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+    )
+  }
+  await page.viewport(980, 800)
+  await render(
+    <StrictMode>
+      <Host />
+    </StrictMode>,
+  )
+  await page.getByRole("button", { name: "Open dialog" }).click()
+  await expect.poll(() => controller.mock.calls).toEqual([[true]])
+  await userEvent.keyboard("{Escape}")
+  await expect.poll(() => controller.mock.calls).toEqual([[true], [false]])
+  expect(dialog.mock.calls).toEqual([[true], [false]])
+  expect(drawer).not.toHaveBeenCalled()
+  await page.viewport(390, 844)
+  await page.getByRole("button", { name: "Open drawer" }).click()
+  await expect
+    .poll(() => controller.mock.calls)
+    .toEqual([[true], [false], [true]])
+  await userEvent.keyboard("{Escape}")
+  await expect
+    .poll(() => controller.mock.calls)
+    .toEqual([[true], [false], [true], [false]])
+  expect(dialog.mock.calls).toEqual([[true], [false]])
+  expect(drawer.mock.calls).toEqual([[true], [false]])
+})

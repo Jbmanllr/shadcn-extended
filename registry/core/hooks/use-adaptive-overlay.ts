@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  createRef,
   use,
   useCallback,
   useEffect,
@@ -196,15 +197,38 @@ function resolveOverlayModalMode(
   return modal[surface] ?? surfaceDefault
 }
 
+type CloseObserver = (open: false) => void
+
+interface RootBinding {
+  actions: RefObject<AdaptiveOverlayPrimitiveActions | null>
+  complete: CloseObserver
+}
+
 // Each render collects only its own root subscriptions. Only the committed
 // exit owns them, so an abandoned render cannot reset another session.
 function createCloseObservers() {
-  const observers = new Set<(open: false) => void>()
+  const observers = new Set<CloseObserver>()
+  const roots: RootBinding[] = []
+  let selectedNative: CloseObserver | undefined
   return {
-    observeClose(callback: (open: false) => void) {
+    observeClose(callback: CloseObserver) {
       observers.add(callback)
     },
-    notify() {
+    bindRoot(complete: CloseObserver) {
+      const actions = createRef<AdaptiveOverlayPrimitiveActions>()
+      roots.push({ actions, complete })
+      return actions
+    },
+    selectNative(complete: CloseObserver) {
+      selectedNative = complete
+    },
+    // Adaptive evaluates several getters. Only the committed primitive
+    // attaches its actions before the controller captures the exit.
+    mountedRoot() {
+      return roots.find((root) => root.actions.current !== null)
+    },
+    notify(complete = selectedNative) {
+      if (complete) observers.add(complete)
       for (const callback of observers) callback(false)
     },
   }
@@ -692,6 +716,7 @@ export function useAdaptiveOverlay<
   const focusSnapshot = useRef<ReturnType<typeof captureOverlayFocus>>(null)
   const internalPrimitiveActionsRef =
     useRef<AdaptiveOverlayPrimitiveActions | null>(null)
+  const boundRoot = useRef<RootBinding | undefined>(undefined)
 
   const activeHostGenRef = useRef(hostGeneration)
   const transitionGenRef = useRef(transitionGeneration)
@@ -699,7 +724,8 @@ export function useAdaptiveOverlay<
   const closeObservers = createCloseObservers()
   const pendingClose = useRef<{
     generation: number
-    notify: () => void
+    root?: CloseObserver
+    notify: (complete?: CloseObserver) => void
   } | null>(null)
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
@@ -727,7 +753,7 @@ export function useAdaptiveOverlay<
     return triggerRef.current
   }, [])
 
-  const finishClose = useCallback(() => {
+  const finishClose = useCallback((complete?: CloseObserver) => {
     const closing = pendingClose.current
     if (!closing) return
     pendingClose.current = null
@@ -736,12 +762,15 @@ export function useAdaptiveOverlay<
     setOpenTracking((prev) =>
       prev.isExiting ? { ...prev, isExiting: false } : prev,
     )
-    closing.notify()
+    closing.notify(complete ?? closing.root)
     latestCallbacksRef.current.onOpenChangeComplete?.(false)
   }, [])
 
   useIsomorphicLayoutEffect(() => {
     activeHostGenRef.current = hostGeneration
+    const mountedRoot = closeObservers.mountedRoot()
+    if (mountedRoot || !boundRoot.current?.actions.current)
+      boundRoot.current = mountedRoot
     if (transitionGenRef.current !== transitionGeneration) {
       if (effectiveOpen) {
         // Reopening can interrupt a pending exit without a Surface Swap.
@@ -750,6 +779,7 @@ export function useAdaptiveOverlay<
         pendingClose.current = {
           generation: transitionGeneration,
           notify: closeObservers.notify,
+          root: boundRoot.current?.complete,
         }
       }
     }
@@ -1064,11 +1094,17 @@ export function useAdaptiveOverlay<
   }, [applyOpenChange, handle, markPreventUnmount])
 
   // Stable actionsRef proxy surviving Surface Swaps
+  const getPrimitiveActions = useCallback(
+    () =>
+      internalPrimitiveActionsRef.current ?? boundRoot.current?.actions.current,
+    [],
+  )
   const stableActions = useMemo<AdaptiveOverlayActions>(
     () => ({
       close() {
-        if (internalPrimitiveActionsRef.current !== null) {
-          internalPrimitiveActionsRef.current.close()
+        const actions = getPrimitiveActions()
+        if (actions) {
+          actions.close()
           return
         }
         if (!effectiveOpenRef.current) {
@@ -1086,11 +1122,11 @@ export function useAdaptiveOverlay<
       unmount() {
         preventUnmountRequestedRef.current = false
         setPreventUnmountActive(false)
-        internalPrimitiveActionsRef.current?.unmount()
+        getPrimitiveActions()?.unmount()
         if (!effectiveOpenRef.current) finishClose()
       },
     }),
-    [applyOpenChange, finishClose, markPreventUnmount],
+    [applyOpenChange, finishClose, getPrimitiveActions, markPreventUnmount],
   )
 
   const actionsRef = useRef<AdaptiveOverlayActions>(stableActions)
@@ -1157,7 +1193,7 @@ export function useAdaptiveOverlay<
         return
       }
       if (!completedOpen) {
-        finishClose()
+        finishClose(callerOnOpenChangeComplete)
         return
       }
       completedTransitionGenRef.current = transitionGenRef.current
@@ -1173,8 +1209,6 @@ export function useAdaptiveOverlay<
     ) => {
       const callerOnOpenChange = overrides?.onOpenChange
       const callerOnOpenChangeComplete = overrides?.onOpenChangeComplete
-      if (callerOnOpenChangeComplete)
-        closeObservers.observeClose(callerOnOpenChangeComplete)
       const {
         onOpenChange: _ignoredOpenChange,
         onOpenChangeComplete: _ignoredComplete,
@@ -1194,7 +1228,9 @@ export function useAdaptiveOverlay<
         ...rest,
         open: effectiveOpen,
         ...(includeRootModal ? { modal: resolvedModal } : {}),
-        actionsRef: internalPrimitiveActionsRef,
+        actionsRef: callerOnOpenChangeComplete
+          ? closeObservers.bindRoot(callerOnOpenChangeComplete)
+          : internalPrimitiveActionsRef,
         onOpenChange(
           nextOpen: boolean,
           eventDetails?: AdaptiveOverlayChangeEventDetails,
@@ -1241,7 +1277,7 @@ export function useAdaptiveOverlay<
       const isSlotSelected = slotId === undefined || activeTriggerId === slotId
       const nativeOpen = isNativeActive && effectiveOpen && isSlotSelected
       if (isNativeActive && isSlotSelected && callerOnOpenChangeComplete) {
-        closeObservers.observeClose(callerOnOpenChangeComplete)
+        closeObservers.selectNative(callerOnOpenChangeComplete)
       }
       const capturedHostGen = hostGeneration
 
