@@ -34,8 +34,9 @@ interface NativeNavSession {
     readonly confirmIntent: () => void
   }
 }
-export const NativeNavSessionContext =
-  /*#__PURE__*/ createContext<NativeNavSession | null>(null)
+export const NativeNavSessionContext = /*#__PURE__*/ createContext<
+  NativeNavSession | "hidden" | null
+>(null)
 
 export interface NavSectionProps {
   /** Unique identifier for this section across NavigationMenu, Accordion, and Drilldown. */
@@ -61,9 +62,18 @@ export function NavSection({
   const path = useMemo(() => [...parent, value], [parent, value])
   const insideSection = parent.length > 0
   const session = use(NativeNavSessionContext)
+  const previewedSibling = useRef(false)
+  if (session === "hidden") {
+    // The trigger owns the Base UI registration. Keep its element while its
+    // value is in overflow, with no title, content, action or consumer ref.
+    return (
+      <NavigationMenuItem hidden inert value={value}>
+        <NavigationMenuTrigger hidden disabled />
+      </NavigationMenuItem>
+    )
+  }
   const overlay = session?.overlay
   const selected = session?.section === value
-  const previewedSibling = useRef(false)
   const content = <NavPathContext value={path}>{children}</NavPathContext>
   if (insideSection) {
     return (
@@ -154,7 +164,7 @@ export interface NavLinkProps extends Omit<
   readonly ref?: Ref<HTMLAnchorElement> | undefined
 }
 
-export function NavLink({
+export function NativeNavLink({
   href,
   active = false,
   closeOnClick = true,
@@ -166,8 +176,7 @@ export function NavLink({
   children,
   ...props
 }: NavLinkProps) {
-  const insideSection = use(NavPathContext).length > 0
-  const linkNode = (
+  return (
     <NavigationMenuLink
       ref={ref}
       {...(href === undefined ? {} : { href })}
@@ -185,6 +194,11 @@ export function NavLink({
       {children}
     </NavigationMenuLink>
   )
+}
+
+export function NavLink(props: NavLinkProps) {
+  const insideSection = use(NavPathContext).length > 0
+  const linkNode = <NativeNavLink {...props} />
   return insideSection ? (
     linkNode
   ) : (

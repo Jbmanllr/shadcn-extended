@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -17,7 +17,12 @@ function Trail({ count }: { count: number }) {
         <>
           {["Home", "Projects", "API"].slice(0, count - 1).map((name) => (
             <BreadcrumbItem key={name}>
-              <BreadcrumbLink href={"#" + name}>{name}</BreadcrumbLink>
+              <BreadcrumbLink
+                href={"#" + name}
+                data-adaptive-focus={name === "Home" ? "page" : undefined}
+              >
+                {name}
+              </BreadcrumbLink>
             </BreadcrumbItem>
           ))}
         </>
@@ -30,6 +35,7 @@ function Trail({ count }: { count: number }) {
 }
 
 it("Breadcrumb overflow measurement keeps the current page with progressively fewer ancestors and no responsive work per entry", async () => {
+  const errors = vi.spyOn(console, "error")
   const trail = await mountOverflow("Breadcrumb", <Trail count={2} />)
   await trail.add(<Trail count={4} />)
   for (const [width, shown] of [
@@ -50,6 +56,7 @@ it("Breadcrumb overflow measurement keeps the current page with progressively fe
       "Settings",
     )
   }
+  expect(errors).not.toHaveBeenCalled()
 })
 
 it("Breadcrumb overflow measurement reuses the adaptive Surface policy as ancestors move", async () => {

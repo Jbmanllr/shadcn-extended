@@ -6,7 +6,10 @@ import {
   DrawerTitle,
   DrawerHeader,
 } from "@/components/ui/drawer"
-import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
+import {
+  BrowseOverflow,
+  SiteMenu,
+} from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { createRef, useState, useEffect, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { DirectionProvider } from "@base-ui/react/direction-provider"
@@ -22,12 +25,7 @@ import {
   NavList,
   useNavListOverflow,
 } from "@/components/ui/nav-list"
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-} from "@/components/ui/navigation-menu"
+import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
@@ -40,6 +38,7 @@ import {
 } from "@/lib/bar-retraction-lock-context"
 import {
   nextFrames,
+  pressTab,
   withHydratedRoot,
   tapOverflowTrigger,
 } from "../../setup/browser-helpers"
@@ -53,7 +52,9 @@ const item = (name: string) => page.getByRole("menuitem", { name, exact: true })
 const link = (name: string) => page.getByRole("link", { name, exact: true })
 const row = () => document.querySelector("ul")!
 const visible = () =>
-  [...row().querySelectorAll("a,button")].map((node) => node.textContent)
+  [...row().querySelectorAll("a,button:not([hidden])")].map(
+    (node) => node.textContent,
+  )
 async function resize(width: number) {
   document.querySelector("header")!.style.width = width + "px"
   await nextFrames()
@@ -193,16 +194,24 @@ describe("NavigationMenu overflow measurement", () => {
       }
       expect(document.activeElement).toBe(link("Home").element())
     }
-    // A displaced tab stop also exercises the stock composite's focus checks.
-    await resize(40)
+    let step = 0
+    async function allocate(width: number) {
+      reads.reset()
+      await resize(width)
+      checkOverflow(host, "tab stop transition " + ++step, {
+        ...reads.counts(list),
+        widthOnly: true,
+      })
+    }
+    await allocate(40)
     expect(visible()).toEqual(["+"])
     await expect.element(trigger()).toHaveFocus()
-    await resize(39.75)
+    await allocate(39.75)
     expect(visible()).toEqual(names)
     expect(getComputedStyle(list).overflowX).toBe("auto")
     expect(list.scrollWidth).toBeGreaterThan(list.clientWidth)
     await expect.element(link("Home")).toHaveFocus()
-    await resize(40)
+    await allocate(40)
     await trigger().click()
     await expect.element(item("Plans")).toHaveAttribute("aria-current", "page")
     expect(
@@ -427,66 +436,48 @@ it("moves router declarations with one ref and one icon, allowing native alterna
   await expect.element(trigger()).toHaveAttribute("aria-expanded", "false")
 })
 
-it("NavigationMenu overflow measurement adds no reads to the stock tab stop check on displacement and recovery", async () => {
-  function Stock({ collapsed = false }) {
-    return (
-      <NavigationMenu>
-        <NavigationMenuList>
-          {collapsed ? (
-            <NavigationMenuItem>
-              <NavigationMenuLink render={<button type="button">+</button>} />
-            </NavigationMenuItem>
-          ) : (
-            names.map((name) => (
-              <NavigationMenuItem key={name}>
-                <NavigationMenuLink href={"/" + name}>
-                  {name}
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            ))
-          )}
-        </NavigationMenuList>
-      </NavigationMenu>
+it.each([
+  ["Home", false],
+  ["Plans", false],
+  ["Home", true],
+  ["Plans", true],
+  [null, true],
+] as const)(
+  "NavigationMenu overflow measurement transfers %s with outside focus %s without reads",
+  async (start, outside) => {
+    const reads = trackOverflowReads()
+    await render(
+      <>
+        <Header />
+        <input aria-label="Search" />
+      </>,
     )
-  }
-  const reads = trackOverflowReads()
-  function counts() {
-    const sample = reads.counts(row())
-    expect(sample.boxes.size).toBe(0)
-    return [...sample.styles].map(([node, n]) => [node.tagName, n])
-  }
-  const stock = await render(<Stock />)
-  link("Home").element().focus()
-  const stockReads = []
-  for (const collapsed of [true, false]) {
-    reads.reset()
-    await stock.rerender(<Stock collapsed={collapsed} />)
-    stockReads.push(counts())
-    row().querySelector<HTMLElement>("button,a")!.focus()
-  }
-  await stock.unmount()
-  await render(<Header />)
-  await nextFrames()
-  link("Home").element().focus()
-  for (const [index, width] of [40, 39.75].entries()) {
-    reads.reset()
-    await resize(width)
-    const actual = counts()
-    console.info(
-      "Tab stop at",
-      width,
-      "stock",
-      stockReads[index],
-      "with overflow",
-      actual,
-    )
-    expect(actual).toEqual(stockReads[index])
-    expect(actual.length).toBeLessThanOrEqual(1)
-    if (actual.length)
-      expect(actual[0]).toEqual([index === 0 ? "BUTTON" : "A", 1])
-    expect(document.activeElement).toBe(row().querySelector("button,a"))
-  }
-})
+    await nextFrames()
+    const input = page.getByRole("textbox").element()
+    if (start) link(start).element().focus()
+    if (outside) input.focus()
+    const focus = vi.fn()
+    if (outside) row().addEventListener("focusin", focus)
+    for (const [index, width] of [40, 39.75, 40, 292].entries()) {
+      reads.reset()
+      await resize(width)
+      checkOverflow(host, "tab stop " + index + " at " + width, {
+        ...reads.counts(row()),
+        widthOnly: true,
+      })
+      const grouped = width === 40
+      expect(visible()).toEqual(grouped ? ["+"] : names)
+      expect(document.activeElement).toBe(
+        outside
+          ? input
+          : grouped
+            ? trigger().element()
+            : link(start!).element(),
+      )
+      expect(focus).not.toHaveBeenCalled()
+    }
+  },
+)
 
 it("requests close before restoring a focused link and retains the dropdown through a veto", async () => {
   const requests = vi.fn()
@@ -996,6 +987,52 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
     await page.viewport(1280, 900)
   })
 
+  it("publishes one section path for sibling destinations", async () => {
+    const changed = vi.fn()
+    function Site() {
+      const overlay = useAdaptiveOverlay({ nativeSurface: "dropdown" })
+      const navigation = useNavigationMenuOverflow({ overlay })
+      const { path } = navigation.drawer
+      useEffect(() => {
+        changed(path)
+      }, [path])
+      return <SiteMenu navigation={navigation} maxWidth={144} />
+    }
+    await page.viewport(1024, 800)
+    await render(<Site />)
+    await expect.element(trigger()).toBeVisible()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("Products")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.element(item("Overview")).toHaveFocus()
+    changed.mockClear()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("SDK")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("API")).toHaveFocus()
+    await userEvent.keyboard("{ArrowUp}")
+    await expect.element(item("SDK")).toHaveFocus()
+    expect(changed.mock.calls).toEqual([[["products", "tools"]]])
+  })
+
+  it("transfers an expanded pointer-opened submenu with its focused link", async () => {
+    await page.viewport(1024, 800)
+    await render(<BrowseOverflow />)
+    await trigger().click()
+    await item("Products").hover()
+    await item("SDK").hover()
+    await expect.element(item("SDK")).toHaveFocus()
+    await expect
+      .element(item("Products"))
+      .toHaveAttribute("aria-expanded", "true")
+    await page.viewport(390, 800)
+    const panel = page.getByRole("dialog", { name: "More destinations" })
+    await expect
+      .element(panel.getByRole("link", { name: "SDK" }), { timeout: 2000 })
+      .toHaveFocus()
+  })
+
   it("keeps SDK focused in both directions while the recipe width stays fixed", async () => {
     await page.viewport(1024, 800)
     await document.fonts.load('14px "Geist Variable"')
@@ -1059,9 +1096,11 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
         await expect
           .element(link("SDK"))
           .toHaveAttribute("aria-current", "page")
-        expect(row().querySelector("button")?.hasAttribute("data-active")).toBe(
-          true,
-        )
+        expect(
+          row()
+            .querySelector("button:not([hidden])")
+            ?.hasAttribute("data-active"),
+        ).toBe(true)
         expect(visible()).toEqual(["Home", "…"])
         if (!turn) {
           await page.viewport(1024, 800)
@@ -1401,3 +1440,212 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
     await expect.element(trigger()).toHaveFocus()
   })
 })
+
+it("tracks the link following a destination without href", async () => {
+  await render(
+    <Header>
+      <NavLink tabIndex={0} data-adaptive-focus="first" style={{ width: 60 }}>
+        First
+      </NavLink>
+      <NavLink href="#next" style={{ width: 60 }}>
+        Next
+      </NavLink>
+      <NavLink href="#last" style={{ width: 60 }}>
+        Last
+      </NavLink>
+    </Header>,
+  )
+  await nextFrames()
+  link("Next").element().focus()
+  await resize(104)
+  await expect.element(trigger()).toHaveFocus()
+  await resize(292)
+  await expect.element(link("Next")).toHaveFocus()
+})
+it("returns to the trigger after a veto when the next link stays hidden", async () => {
+  let veto = true
+  const close = vi.fn()
+  await render(
+    <Header
+      width={40}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  trigger().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await resize(104)
+  expect(close).toHaveBeenCalledOnce()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Products")).toHaveFocus()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger()).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Products")).toHaveFocus()
+})
+
+function MutableLinks({
+  names,
+  width = 104,
+  ...props
+}: NavigationMenuOverflowListProps & { names: string[]; width?: number }) {
+  return (
+    <Header width={width} {...props}>
+      {names.map((name) => (
+        <NavLink key={name} href={"#" + name} style={{ width: 60 }}>
+          {name}
+        </NavLink>
+      ))}
+    </Header>
+  )
+}
+
+it.each([false, true])(
+  "follows a reordered destination across the same range (open %s)",
+  async (open) => {
+    const { rerender } = await render(<MutableLinks names={["A", "B", "C"]} />)
+    await nextFrames()
+    if (open) {
+      trigger().element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect.element(item("B")).toHaveFocus()
+    } else link("A").element().focus()
+    await rerender(<MutableLinks names={["B", "A", "C"]} />)
+    await nextFrames()
+    await expect.element(open ? link("B") : trigger()).toHaveFocus()
+    await expect.element(trigger()).toHaveAttribute("aria-expanded", "false")
+  },
+)
+
+it.each([false, true])(
+  "removes obsolete links and retains the focused menu link (veto %s)",
+  async (veto) => {
+    const close = vi.fn()
+    const header = (names: string[]) => (
+      <MutableLinks
+        names={names}
+        width={40}
+        onOpenChange={(open, details) => {
+          if (open) return
+          close()
+          if (veto) details.cancel()
+        }}
+      />
+    )
+    const { rerender } = await render(header(["A", "B", "C"]))
+    await nextFrames()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("A")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("B")).toHaveFocus()
+    await rerender(header(["B", "C"]))
+    await nextFrames()
+    expect(
+      [...document.querySelectorAll("[role=menuitem]")].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual(["B", "C"])
+    await expect.element(item("B")).toHaveFocus()
+    expect(close).not.toHaveBeenCalled()
+  },
+)
+
+it("NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger", async () => {
+  const reads = trackOverflowReads()
+  await render(
+    <Header width={104} triggerWidth="max-content" triggerIcon="More links" />,
+  )
+  await nextFrames()
+  expect(visible()).toEqual(["More links"])
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  const width = trigger().element().getBoundingClientRect().width
+  for (const [allocation, shown] of [
+    [width + 64, ["Home", "More links"]],
+    [width + 63.875, ["More links"]],
+    [width - 0.125, names],
+  ] as const) {
+    reads.reset()
+    await resize(allocation)
+    checkOverflow(host, "intrinsic trigger allocation " + allocation, {
+      ...reads.counts(row()),
+      widthOnly: true,
+    })
+    expect(visible()).toEqual(shown)
+  }
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+})
+
+it("keeps a single trigger in Tab order and restores the arrow sequence after collapse", async () => {
+  const { unmount } = await render(
+    <>
+      <input aria-label="Before" />
+      <Header />
+      <input aria-label="After" />
+    </>,
+  )
+  await resize(40)
+  const before = page.getByRole("textbox", { name: "Before" })
+  before.element().focus()
+  await pressTab()
+  await expect.element(trigger()).toHaveFocus()
+  expect(page.getByRole("listitem").elements()).toHaveLength(1)
+  await pressTab()
+  await expect
+    .element(page.getByRole("textbox", { name: "After" }))
+    .toHaveFocus()
+  await resize(292)
+  before.element().focus()
+  await pressTab()
+  for (const name of names) {
+    await expect.element(link(name)).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+  }
+  await expect.element(link("Plans")).toHaveFocus()
+  await resize(160)
+  await expect.element(trigger()).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Products")).toHaveFocus()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger()).toHaveFocus()
+  await userEvent.keyboard("{ArrowLeft}")
+  await expect.element(link("Home")).toHaveFocus()
+  await unmount()
+  expect(document.querySelector("[role=menu]")).toBeNull()
+})
+
+it.each([false, true])(
+  "NavigationMenu overflow measurement transfers a section without reads (outside %s)",
+  async (outside) => {
+    const reads = trackOverflowReads()
+    await render(
+      <MemoryRouter>
+        <Catalog />
+        <input aria-label="Search" />
+      </MemoryRouter>,
+    )
+    await nextFrames()
+    products().element().focus()
+    const input = page.getByRole("textbox").element()
+    if (outside) input.focus()
+    for (const [index, width] of [104, 400, 40, 400].entries()) {
+      reads.reset()
+      await resize(width)
+      checkOverflow(host, "section tab stop " + index + " at " + width, {
+        ...reads.counts(row()),
+        widthOnly: true,
+      })
+      const grouped = width !== 400
+      expect(document.activeElement).toBe(
+        outside ? input : grouped ? trigger().element() : products().element(),
+      )
+      expect(page.getByRole("button").elements()).toHaveLength(1)
+    }
+  },
+)

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { NavLink, NavSection } from "@/components/ui/nav-entries"
 import { NavigationMenu } from "@/components/ui/navigation-menu"
 import {
@@ -16,7 +16,9 @@ function Header({ count }: { count: number }) {
     <NavigationMenu className="min-w-0 max-w-none">
       <NavigationMenuOverflowList>
         <>
-          <NavLink href="/">Home</NavLink>
+          <NavLink href="/" data-adaptive-focus="trigger">
+            Home
+          </NavLink>
           {names.slice(1, count).map((name) => (
             <NavLink key={name} href={"/" + name}>
               {name}
@@ -29,6 +31,7 @@ function Header({ count }: { count: number }) {
 }
 
 it("NavigationMenu overflow measurement keeps a prefix without rebuilding configuration or subscribing per link", async () => {
+  const errors = vi.spyOn(console, "error")
   const list = await mountOverflow("NavigationMenu", <Header count={2} />)
   await list.add(<Header count={4} />)
   for (const [width, shown] of [
@@ -42,6 +45,7 @@ it("NavigationMenu overflow measurement keeps a prefix without rebuilding config
     ).toEqual(names.slice(0, shown))
     expect(list.row.querySelectorAll("button")).toHaveLength(shown < 4 ? 1 : 0)
   }
+  expect(errors).not.toHaveBeenCalled()
 })
 
 it("NavigationMenu overflow measurement treats each section as one entry regardless of depth", async () => {
@@ -70,10 +74,18 @@ it("NavigationMenu overflow measurement treats each section as one entry regardl
   ] as const) {
     await list.allocate(width)
     expect(
-      [...list.row.querySelectorAll("button:not([aria-label])")].map((node) =>
-        node.textContent?.trim(),
+      [...list.row.querySelectorAll("button:not([aria-label],[hidden])")].map(
+        (node) => node.textContent?.trim(),
       ),
     ).toEqual(names.slice(0, shown))
+    const empty = list.row.querySelectorAll(
+      "li[hidden][inert] > button[hidden]",
+    )
+    expect(empty).toHaveLength(names.length - shown)
+    for (const button of empty) {
+      expect(button.textContent?.trim()).toBe("")
+      expect(button.querySelector("a")).toBeNull()
+    }
   }
 })
 
@@ -86,7 +98,9 @@ it("NavigationMenu overflow measurement keeps adaptive configuration and subscri
     </BrowseOverflow>,
   )
   expect(
-    [...list.row.querySelectorAll("a,button")].map((node) => node.textContent),
+    [...list.row.querySelectorAll("a,button:not([hidden])")].map(
+      (node) => node.textContent,
+    ),
   ).toEqual(["Home", "Docs"])
   await list.add(<BrowseOverflow />)
   for (const [width, shown] of [
@@ -96,7 +110,7 @@ it("NavigationMenu overflow measurement keeps adaptive configuration and subscri
   ] as const) {
     await list.allocate(width)
     expect(
-      [...list.row.querySelectorAll("a,button")].map((node) =>
+      [...list.row.querySelectorAll("a,button:not([hidden])")].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(shown)
