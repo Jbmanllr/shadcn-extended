@@ -446,6 +446,23 @@ describe("Drilldown browser contracts", () => {
         ?.getAttribute("data-depth"),
     ).toBe("1")
 
+    const quiet = page.getByRole("button", { name: "Quiet Hours" })
+    await quiet.click()
+    const back = page.getByRole("button", { name: "Notifications" })
+    await expect.element(back).toHaveFocus()
+    await page.viewport(390, 844)
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Drawer Settings" }))
+      .toBeVisible()
+    await expect.element(back).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(quiet).toHaveFocus()
+    await page.viewport(1280, 900)
+    await expect
+      .element(page.getByRole("dialog", { name: "Adaptive Dialog Settings" }))
+      .toBeVisible()
+    await expect.element(quiet).toHaveFocus()
+
     // Escape on incoming Dialog pops depth 1 -> depth 0 and restores focus via fallback selector
     await userEvent.keyboard("{Escape}")
     const notificationsTrigger = page.getByRole("button", {
