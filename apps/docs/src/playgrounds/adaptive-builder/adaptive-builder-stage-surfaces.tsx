@@ -654,6 +654,10 @@ export function renderNativePopoverFastPath(
           value={ctrl.committed.join(", ") || "None"}
         >
           <FacetedFilter
+            inputValue={syncOverlay ? contentCtx.facetQuery : undefined}
+            onInputValueChange={
+              syncOverlay ? contentCtx.setFacetQuery : undefined
+            }
             {...rootProps}
             title="Status"
             items={FACET_ITEMS}
@@ -682,7 +686,10 @@ export function renderNativePopoverFastPath(
                   selected · {ctrl.committed.length} saved
                 </p>
               )}
-              <FacetedFilterInput placeholder="Filter status…" />
+              <FacetedFilterInput
+                data-adaptive-focus="status-search"
+                placeholder="Filter status…"
+              />
               <FacetedFilterSelectAll />
               <FacetedFilterList>
                 {(item) => (
@@ -722,6 +729,15 @@ export function renderNativePopoverFastPath(
           value={ctrl.committed ?? "None"}
         >
           <Combobox
+            inputValue={
+              syncOverlay
+                ? (contentCtx.frameworkQuery ?? ctrl.committed ?? "")
+                : undefined
+            }
+            onInputValueChange={(next, details) => {
+              if (syncOverlay && details.reason !== "none")
+                contentCtx.setFrameworkQuery(next)
+            }}
             {...(syncOverlay
               ? toBooleanModalRootProps(activeOverlay.root, false, pair.staged)
               : { ...ctx.localPicker, modal: false as const })}

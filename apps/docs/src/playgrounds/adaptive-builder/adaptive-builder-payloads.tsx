@@ -493,16 +493,22 @@ export function renderPayloadContentBody({
             )}
           >
             <CommandPanel
+              value={ctx.syncOverlay ? ctx.commandQuery : undefined}
+              onValueChange={ctx.syncOverlay ? ctx.setCommandQuery : undefined}
               items={COMMAND_ITEMS}
               itemToStringValue={(i) => i.label}
             >
-              <CommandPanelInput placeholder="Search workspace commands..." />
+              <CommandPanelInput
+                data-adaptive-focus="command-search"
+                placeholder="Search workspace commands..."
+              />
               <CommandPanelList className="max-h-44">
                 <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
                 <CommandPanelCollection>
                   {(item: CommandActionItem) => (
                     <CommandPanelItem
                       key={item.value}
+                      className="[content-visibility:visible]"
                       value={item}
                       onClick={() => ctx.patch({ lastCommand: item.label })}
                     >
@@ -591,12 +597,17 @@ export function renderPayloadContentBody({
         "Active",
         ctx.staged.facets.committed.join(", ") || "None",
         <FacetedFilterInline
+          inputValue={ctx.syncOverlay ? ctx.facetQuery : undefined}
+          onInputValueChange={ctx.syncOverlay ? ctx.setFacetQuery : undefined}
           title="Status"
           items={FACET_ITEMS}
           value={value}
           onValueChange={onChange}
         >
-          <FacetedFilterInput placeholder="Filter status…" />
+          <FacetedFilterInput
+            data-adaptive-focus="status-search"
+            placeholder="Filter status…"
+          />
           <FacetedFilterSelectAll />
           <FacetedFilterList>
             {(item) => (
@@ -625,6 +636,12 @@ export function renderPayloadContentBody({
         ctx.staged.framework.committed ?? "None",
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
           <Combobox
+            inputValue={
+              ctx.syncOverlay ? (ctx.frameworkQuery ?? "") : undefined
+            }
+            onInputValueChange={
+              ctx.syncOverlay ? ctx.setFrameworkQuery : undefined
+            }
             inline
             open
             items={FRAMEWORK_OPTIONS}

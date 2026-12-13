@@ -1493,6 +1493,55 @@ export function checkStudioSlots(
   })
 }
 
+export function checkStudioSearch(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+  query: string,
+  result: RegExp,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.press("Enter")
+    const input = scope.locator('input[role="combobox"]')
+    await input.fill(query)
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3))
+    const option = scope.getByRole("option", { name: result })
+    await option.waitFor()
+    const drawer = scope.locator("[data-slot=drawer-popup]")
+    for (const width of [1120, 390]) {
+      await resize(width)
+      await drawer.waitFor({ state: width === 390 ? "visible" : "detached" })
+      await expect
+        .poll(() =>
+          input.evaluate((el: HTMLInputElement) => [
+            el.value,
+            el.selectionStart,
+            el.selectionEnd,
+            el.ownerDocument.activeElement === el,
+          ]),
+        )
+        .toEqual([query, 1, 3, true])
+      await option.waitFor()
+      expect(await scope.getByRole("option").count()).toBe(1)
+    }
+    if (preset === "faceted-filter-staged") {
+      // The first Escape clears the filter. Dismiss with a fresh query pending.
+      await input.press("Escape")
+      await expect.poll(() => input.inputValue()).toBe("")
+      await input.fill(query)
+      await drawer.getByRole("button", { name: "Cancel" }).click()
+    } else await input.press("Escape")
+    await drawer.waitFor({ state: "detached" })
+    await trigger.press("Enter")
+    await expect.poll(() => input.inputValue()).toBe("")
+    await expect
+      .poll(() => scope.getByRole("option").count())
+      .toBeGreaterThan(1)
+  })
+}
+
 export function checkStudioCombobox(browser: Browser, baseUrl: string) {
   return checkPair(
     browser,

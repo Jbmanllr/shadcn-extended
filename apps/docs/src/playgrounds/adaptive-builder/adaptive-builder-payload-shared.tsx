@@ -197,6 +197,12 @@ export type StudioDomainPatch =
   | ((prev: StudioDomainState) => Partial<StudioDomainState>)
 
 export interface StudioContentContext {
+  readonly commandQuery: string
+  readonly setCommandQuery: (query: string) => void
+  readonly facetQuery: string
+  readonly setFacetQuery: (query: string) => void
+  readonly frameworkQuery: string | null
+  readonly setFrameworkQuery: (query: string) => void
   readonly projectFormId: string
   readonly syncOverlay: boolean
   readonly overlayOpen: boolean

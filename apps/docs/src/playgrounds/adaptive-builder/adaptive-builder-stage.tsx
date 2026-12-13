@@ -1213,7 +1213,19 @@ function CompositionStage({
   const resolved = useMemo(() => resolveBuilderCascade(config), [config])
   const activePair = resolved[liveBreakpoint].effectivePair
   const nextMode = activePair?.staged ? "staged" : "immediate"
-  const overlay = useAdaptiveOverlay({ commitMode: nextMode })
+  const [commandQuery, setCommandQuery] = useState("")
+  const [facetQuery, setFacetQuery] = useState("")
+  const [frameworkQuery, setFrameworkQuery] = useState<string | null>(null)
+  const overlay = useAdaptiveOverlay({
+    commitMode: nextMode,
+    onOpenChangeComplete(open) {
+      if (!open) {
+        setCommandQuery("")
+        setFacetQuery("")
+        setFrameworkQuery(null)
+      }
+    },
+  })
   const drilldown = useDrilldown<BuilderDrilldownView>({ defaultView: "root" })
   const section = useAdaptiveSelection<string>("overview")
   const staged = useStudioStagedPickers()
@@ -1282,6 +1294,12 @@ function CompositionStage({
   }
 
   const contentCtx: StudioContentContext = {
+    commandQuery,
+    setCommandQuery,
+    facetQuery,
+    setFacetQuery,
+    frameworkQuery,
+    setFrameworkQuery,
     projectFormId: useId(),
     syncOverlay,
     overlayOpen: syncOverlay ? overlay.open : localPicker.open,
