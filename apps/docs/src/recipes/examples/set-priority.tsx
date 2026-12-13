@@ -63,7 +63,11 @@ export function SetPriority({
           md={
             <SelectContent {...overlay.content} alignItemWithTrigger={false}>
               {priorities.map(({ value: option }) => (
-                <SelectItem key={option} value={option}>
+                <SelectItem
+                  key={option}
+                  value={option}
+                  data-adaptive-focus={option}
+                >
                   {option}
                 </SelectItem>
               ))}
@@ -95,7 +99,11 @@ export function SetPriority({
                     key={option}
                     className="flex min-h-11 items-center gap-3 text-sm"
                   >
-                    <RadioGroupItem aria-label={option} value={option} />
+                    <RadioGroupItem
+                      aria-label={option}
+                      value={option}
+                      data-adaptive-focus={option}
+                    />
                     {option}
                   </label>
                 ))}

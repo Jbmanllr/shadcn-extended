@@ -45,7 +45,7 @@ Runnable demo:
 
 ### Adaptive `Drawer` ↔ Stock `NavigationMenu`
 
-The optional `useNavListSession` hook connects the stock Navigation Menu to one shared tree. With `entry="sections"` (the default), each visible section opens its own links and Pricing stays a direct link. With `entry="menu"`, the trigger opens the whole tree at the root. Removing the active section trigger requests closure. If the adapted host remains open, it offers the remaining destinations. When changing to the Native Surface, an open tree without a selected section also requests closure. Pass `nav.native && …` to `Adaptive` or `ByInput` so a refused request leaves the previous controls available.
+The optional `useNavListSession` hook connects the stock Navigation Menu to one shared tree. With `entry="sections"` (the default), each visible section opens its own links and Pricing stays a direct link. With `entry="menu"`, the trigger opens the whole tree at the root. Removing the active section trigger requests closure. If the adapted host remains open, it offers the remaining destinations. When changing to the Native Surface, an open tree requests closure if no section is selected or a direct link has focus. On acceptance, focus follows that link to the bar, even if a section was expanded. Supply a unique `data-adaptive-focus` when the rendered link has no `href` or shares its destination. Pass `nav.native && …` to `Adaptive` or `ByInput` so a refused request leaves the previous controls available.
 
 ```tsx
 "use client"

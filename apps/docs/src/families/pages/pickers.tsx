@@ -1,6 +1,8 @@
 import { XIcon } from "lucide-react"
 import { useId, useState } from "react"
 
+import { Root } from "react-day-picker"
+import { FocusableDay } from "../../recipes/examples/choose-date"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Combobox,
@@ -115,6 +117,8 @@ function CalendarShowcase() {
   return (
     <div className="flex flex-col items-center gap-3">
       <Calendar
+        data-slot="calendar"
+        components={{ Root, DayButton: FocusableDay }}
         mode="single"
         selected={selectedDate}
         onSelect={setSelectedDate}

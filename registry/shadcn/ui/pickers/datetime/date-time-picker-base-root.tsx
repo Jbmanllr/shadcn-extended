@@ -69,6 +69,7 @@ import {
 } from "@/components/ui/time-picker-base"
 import {
   formatDateValue,
+  getCachedDateTimeFormat,
   getTodayInTimeZone,
   resolveCivilDateInTimeZone,
   startOfMonthInTimeZone,
@@ -708,12 +709,34 @@ export function DateTimePickerRootBase<
   )
   const stabilizedFormatOptions = useStabilizedFlatRecord(formatOptionsProp)
 
-  const defaultFormatOptions = useMemo<Intl.DateTimeFormatOptions>(
-    () =>
-      stabilizedFormatOptions ??
+  const defaultFormat = useMemo(() => {
+    if (formatProp || stabilizedFormatOptions) return formatProp
+    const formatter = getCachedDateTimeFormat(
+      timeFmt.locale,
+      resolvedTimeZone,
       buildDefaultDateTimeFormatOptions(granularity, timeFmt.intlHourCycle),
-    [granularity, stabilizedFormatOptions, timeFmt.intlHourCycle],
-  )
+    )
+    // Some ICU versions insert a word (" at ", " à ") where others use
+    // a comma. Only normalize that connector, preserving field order, date
+    // suffixes and direction marks. The pattern is stable for this formatter.
+    const parts = formatter.formatToParts(0)
+    const connector = parts.find(
+      ({ type, value }, i) =>
+        type === "literal" &&
+        (parts[i + 1]?.type === "hour" || parts[i + 1]?.type === "dayPeriod") &&
+        /^\s\p{L}[\p{L}\p{M} ]*\s$/u.test(value),
+    )
+    return connector
+      ? (input: Date) => formatter.format(input).replace(connector.value, ", ")
+      : formatter.format
+  }, [
+    formatProp,
+    granularity,
+    resolvedTimeZone,
+    stabilizedFormatOptions,
+    timeFmt.intlHourCycle,
+    timeFmt.locale,
+  ])
 
   const callbackRefs = useRef({
     onValueChange,
@@ -731,16 +754,16 @@ export function DateTimePickerRootBase<
       if (!isValidDate(input)) {
         return ""
       }
-      if (formatProp !== undefined && overrideOptions === undefined) {
-        return formatProp(input)
+      if (overrideOptions === undefined && defaultFormat) {
+        return defaultFormat(input)
       }
       return formatDateValue(input, {
         locale: timeFmt.locale,
         timeZone: resolvedTimeZone,
-        formatOptions: overrideOptions ?? defaultFormatOptions,
+        formatOptions: overrideOptions ?? stabilizedFormatOptions,
       })
     },
-    [defaultFormatOptions, formatProp, resolvedTimeZone, timeFmt.locale],
+    [defaultFormat, resolvedTimeZone, stabilizedFormatOptions, timeFmt.locale],
   )
 
   const isDraftValid = useCallback(

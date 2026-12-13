@@ -90,9 +90,11 @@ async function openStudio(
   search = "",
   width = 1540,
   hasTouch = false,
+  timezoneId?: string,
 ) {
   const session = await createMonitoredPage(browser, {
     hasTouch,
+    timezoneId,
     grantClipboard: browser.browserType().name() === "chromium",
     viewport: { width, height: 844 },
   })
@@ -1080,6 +1082,9 @@ async function checkPair(
     browser,
     baseUrl,
     "?preset=" + preset,
+    undefined,
+    false,
+    preset === "date-time-picker" ? "Europe/Paris" : undefined,
   )
   try {
     await configure?.(page)
@@ -1366,6 +1371,44 @@ function isFocused(el: Element) {
   return el.ownerDocument.activeElement === el
 }
 
+export function checkStudioMenuRoundTrip(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const item = (name: string) =>
+      scope.getByRole("menuitem", { name, exact: true })
+    const drawer = scope.getByRole("dialog")
+    for (const [width, command] of [
+      [390, "Export PDF"],
+      [1120, "Export Markdown"],
+    ] as const) {
+      await resize(width)
+      if (preset === "menu-list-context") {
+        await scope
+          .getByText("Right-click or long-press here")
+          .click({ button: "right" })
+      } else await item("File").press("Enter")
+      await item("Share").press("ArrowRight")
+      await item("Export").press("ArrowRight")
+      const leaf = item(command)
+      await leaf.focus()
+      if (width === 390) {
+        await resize(1120)
+        await drawer.waitFor({ state: "hidden" })
+        await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      }
+      await resize(390)
+      await drawer.waitFor()
+      await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      await leaf.press("Enter")
+      await drawer.waitFor({ state: "hidden" })
+      await scope.getByText(new RegExp("^Last: " + command)).waitFor()
+    }
+  })
+}
+
 export function checkStudioMenu(browser: Browser, baseUrl: string) {
   return studioListVersions(
     browser,
@@ -1373,6 +1416,71 @@ export function checkStudioMenu(browser: Browser, baseUrl: string) {
     "menu-list-dropdown",
     exerciseMenu,
   )
+}
+
+export function checkStudioCalendar(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    const meeting = preset === "date-time-picker"
+    const name = meeting ? "Schedule event" : "Pick a date"
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.waitFor()
+    if (meeting) await scope.getByText(/10:30/).first().waitFor()
+    await trigger.press("Enter")
+    const dialog = scope.getByRole("dialog")
+    await dialog.waitFor()
+    if (meeting) {
+      await dialog.locator('button[data-slot-value="11:00"]').click()
+    } else {
+      await dialog.getByRole("button", { name: "Go to the Next Month" }).click()
+      const current = dialog.locator('td[data-day="2026-07-14"] button')
+      await current.press("ArrowRight")
+      await expect
+        .poll(() =>
+          dialog.locator('td[data-day="2026-07-15"] button:focus').count(),
+        )
+        .toBe(1)
+      await dialog.locator("button:focus").press("Enter")
+    }
+    await resize(1120)
+    await scope.locator('[data-slot="popover-content"]').waitFor()
+    expect(await scope.getByRole("dialog", { name }).count()).toBe(1)
+    if (meeting) {
+      expect(
+        await dialog
+          .locator('[data-column="hour"] [aria-selected="true"]')
+          .innerText(),
+      ).toBe("11")
+      if (!("setViewportSize" in scope)) {
+        const summary = dialog.getByTestId("adaptive-builder-staged-banner")
+        expect(await summary.innerText()).toContain("11:00")
+        expect(await summary.innerText()).toContain("10:30")
+      }
+    } else {
+      await expect
+        .poll(() =>
+          dialog
+            .locator('td[data-day="2026-07-15"][data-selected] button:focus')
+            .count(),
+        )
+        .toBe(1)
+    }
+    await resize(390)
+    await scope.locator('[data-slot="drawer-popup"]').waitFor()
+    await dialog.getByRole("button", { name: "Apply" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    if (meeting) {
+      await expect
+        .poll(() => scope.locator("body").innerText())
+        .toContain("11:00")
+      await resize(1120)
+      await expect.poll(() => trigger.innerText()).toContain("11:00")
+    }
+  })
 }
 
 export function checkStudioSlots(
@@ -1397,6 +1505,55 @@ export function checkStudioSlots(
     await dialog.locator('button[data-slot-value="11:00"]').click()
     await dialog.getByRole("button", { name: "Apply" }).click()
     await dialog.waitFor({ state: "hidden" })
+  })
+}
+
+export function checkStudioSearch(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+  query: string,
+  result: RegExp,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    const trigger = scope.getByRole("button").first()
+    await trigger.press("Enter")
+    const input = scope.locator('input[role="combobox"]')
+    await input.fill(query)
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3))
+    const option = scope.getByRole("option", { name: result })
+    await option.waitFor()
+    const drawer = scope.locator("[data-slot=drawer-popup]")
+    for (const width of [1120, 390]) {
+      await resize(width)
+      await drawer.waitFor({ state: width === 390 ? "visible" : "detached" })
+      await expect
+        .poll(() =>
+          input.evaluate((el: HTMLInputElement) => [
+            el.value,
+            el.selectionStart,
+            el.selectionEnd,
+            el.ownerDocument.activeElement === el,
+          ]),
+        )
+        .toEqual([query, 1, 3, true])
+      await option.waitFor()
+      expect(await scope.getByRole("option").count()).toBe(1)
+    }
+    if (preset === "faceted-filter-staged") {
+      // The first Escape clears the filter. Dismiss with a fresh query pending.
+      await input.press("Escape")
+      await expect.poll(() => input.inputValue()).toBe("")
+      await input.fill(query)
+      await drawer.getByRole("button", { name: "Cancel" }).click()
+    } else await input.press("Escape")
+    await drawer.waitFor({ state: "detached" })
+    await trigger.press("Enter")
+    await expect.poll(() => input.inputValue()).toBe("")
+    await expect
+      .poll(() => scope.getByRole("option").count())
+      .toBeGreaterThan(1)
   })
 }
 

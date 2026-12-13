@@ -1,4 +1,4 @@
-import { StrictMode, useState, type ReactNode } from "react"
+import { StrictMode, createContext, use, useState, type ReactNode } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
@@ -877,3 +877,166 @@ it("reserves the painted height of a one-line filter row when opening a Drawer",
   expect(row.offsetHeight).toBeGreaterThan(0)
   expect(reserved).toBe(row.offsetHeight)
 })
+
+it("reports each completion to the controller and only the mounted root", async () => {
+  const dialog = vi.fn()
+  const drawer = vi.fn()
+  const controller = vi.fn()
+  function Host() {
+    const o = useAdaptiveOverlay({ onOpenChangeComplete: controller })
+    return (
+      <Adaptive
+        overlay={o}
+        base={
+          <Drawer {...o.getRootProps({ onOpenChangeComplete: drawer })}>
+            <DrawerTrigger {...o.trigger}>Open drawer</DrawerTrigger>
+            <DrawerContent {...o.content}>
+              <DrawerTitle>Small editor</DrawerTitle>
+              <DrawerDescription>Settings</DrawerDescription>
+            </DrawerContent>
+          </Drawer>
+        }
+        md={
+          <Dialog {...o.getRootProps({ onOpenChangeComplete: dialog })}>
+            <DialogTrigger {...o.trigger}>Open dialog</DialogTrigger>
+            <DialogContent {...o.content}>
+              <DialogTitle>Large editor</DialogTitle>
+              <DialogDescription>Settings</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+    )
+  }
+  await page.viewport(980, 800)
+  await render(
+    <StrictMode>
+      <Host />
+    </StrictMode>,
+  )
+  await page.getByRole("button", { name: "Open dialog" }).click()
+  await expect.poll(() => controller.mock.calls).toEqual([[true]])
+  await userEvent.keyboard("{Escape}")
+  await expect.poll(() => controller.mock.calls).toEqual([[true], [false]])
+  expect(dialog.mock.calls).toEqual([[true], [false]])
+  expect(drawer).not.toHaveBeenCalled()
+  await page.viewport(390, 844)
+  await page.getByRole("button", { name: "Open drawer" }).click()
+  await expect
+    .poll(() => controller.mock.calls)
+    .toEqual([[true], [false], [true]])
+  await userEvent.keyboard("{Escape}")
+  await expect
+    .poll(() => controller.mock.calls)
+    .toEqual([[true], [false], [true], [false]])
+  expect(dialog.mock.calls).toEqual([[true], [false]])
+  expect(drawer.mock.calls).toEqual([[true], [false]])
+})
+
+it("keeps a content ref attached across parent renders and cleans it up on replacement", async () => {
+  const detach = vi.fn()
+  const attach = vi.fn(() => detach)
+  const replacement = { current: null as HTMLElement | null }
+  function Host({
+    epoch,
+    replace = false,
+  }: {
+    epoch: number
+    replace?: boolean
+  }) {
+    const o = useAdaptiveOverlay({ defaultOpen: true })
+    return (
+      <Dialog {...o.root}>
+        <DialogContent
+          {...o.getContentProps({ ref: replace ? replacement : attach })}
+        >
+          <DialogTitle>Editor</DialogTitle>
+          <DialogDescription>Revision {epoch}</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  const screen = await render(<Host epoch={0} />)
+  const dialog = page.getByRole("dialog", { name: "Editor" })
+  await expect.element(dialog).toBeVisible()
+  const node = dialog.element()
+  const attachments = attach.mock.calls.length
+  expect(attachments).toBeGreaterThan(0)
+  detach.mockClear()
+  for (const epoch of [1, 2, 3]) await screen.rerender(<Host epoch={epoch} />)
+  expect(detach).not.toHaveBeenCalled()
+  expect(attach).toHaveBeenCalledTimes(attachments)
+  await screen.rerender(<Host epoch={4} replace />)
+  expect(detach).toHaveBeenCalledOnce()
+  expect(replacement.current).toBe(node)
+  await screen.unmount()
+  expect(replacement.current).toBeNull()
+})
+
+const EditorFieldContext = createContext<ReactNode>(null)
+
+function EditorField() {
+  return use(EditorFieldContext)
+}
+
+it.each(["veto", "ignore"])(
+  "keeps parent-owned text live through a refused branch removal (%s)",
+  async (decision) => {
+    const requested = vi.fn()
+    function Host({ available }: { available: boolean }) {
+      const [text, setText] = useState("")
+      const o = useAdaptiveOverlay({
+        defaultOpen: true,
+        open: decision === "ignore" ? true : undefined,
+        onOpenChange(next, details) {
+          requested(next, details.reason)
+          if (decision === "veto") details.cancel()
+        },
+      })
+      const field = (
+        <input
+          aria-label="Owner"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      )
+      return (
+        <EditorFieldContext value={field}>
+          <output data-testid="parent">{text}</output>
+          <Adaptive
+            overlay={o}
+            base={
+              available ? (
+                <Dialog {...o.root}>
+                  <DialogContent {...o.content}>
+                    <DialogTitle>Editor</DialogTitle>
+                    <DialogDescription>Settings</DialogDescription>
+                    <EditorField />
+                  </DialogContent>
+                </Dialog>
+              ) : null
+            }
+          />
+        </EditorFieldContext>
+      )
+    }
+    await page.viewport(980, 800)
+    const screen = await render(<Host available />)
+    const owner = page.getByRole("textbox", { name: "Owner" })
+    await owner.fill("Ada")
+    const node = owner.element() as HTMLInputElement
+    await screen.rerender(<Host available={false} />)
+    await expect
+      .poll(() => requested.mock.calls)
+      .toEqual([[false, "destination-missing"]])
+    expect(owner.element()).toBe(node)
+    node.setSelectionRange(3, 3)
+    await userEvent.keyboard("xy")
+    expect(node.value).toBe("Adaxy")
+    await expect.element(page.getByTestId("parent")).toHaveTextContent("Adaxy")
+    await screen.rerender(<Host available />)
+    expect(owner.element()).toBe(node)
+    expect(node.value).toBe("Adaxy")
+    expect(requested).toHaveBeenCalledOnce()
+  },
+)

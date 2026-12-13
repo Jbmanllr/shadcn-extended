@@ -16,11 +16,14 @@ import {
   checkStudioRange,
   checkStudioLocalRange,
   checkStudioCombobox,
+  checkStudioSearch,
   checkStudioFacets,
   checkStudioWithdrawal,
+  checkStudioCalendar,
   checkStudioSlots,
   checkStudioNavigation,
   checkStudioMenu,
+  checkStudioMenuRoundTrip,
   checkStudioMenubar,
 } from "./adaptive-studio"
 import { overlayRecipes } from "./recipe-overlays"
@@ -126,6 +129,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     },
   )
 
+  it.each(["date-picker-staged", "date-time-picker"])(
+    "Adaptive Studio names the calendar and keeps the selected value for %s",
+    async (preset) => {
+      await checkStudioCalendar(browser, baseUrl, preset)
+    },
+  )
+
   it.each(["time-picker", "date-time-picker"])(
     "Adaptive Studio offers matching half-hour slots for %s",
     async (preset) => {
@@ -137,6 +147,17 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     "Adaptive Studio withdraws the Drawer before rendering the %s layout",
     async (preset) => {
       await checkStudioWithdrawal(browser, baseUrl, preset)
+    },
+  )
+
+  it.each([
+    ["command-palette", "prof", /profile/i],
+    ["combobox-inline-popup", "Ast", /Astro/],
+    ["faceted-filter-staged", "Back", /Backlog/],
+  ] as const)(
+    "Adaptive Studio carries the search through both swaps in %s",
+    async (preset, query, result) => {
+      await checkStudioSearch(browser, baseUrl, preset, query, result)
     },
   )
 
@@ -166,6 +187,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
   it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
     await checkStudioMenu(browser, baseUrl)
   })
+
+  it.each(["menu-list-context", "menu-list-menubar"])(
+    "Adaptive Studio preserves Export PDF across a %s round trip",
+    async (preset) => {
+      await checkStudioMenuRoundTrip(browser, baseUrl, preset)
+    },
+  )
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
     await checkStudioMenubar(browser, baseUrl)
@@ -1187,6 +1215,81 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
 
       session.assertZeroErrors("Families index (/families)")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("hydrates the New York pickers in Paris and moves focus in the stock calendar", async () => {
+    const session = await createMonitoredPage(browser, {
+      timezoneId: "Europe/Paris",
+    })
+    try {
+      const { page } = session
+      await page.goto(baseUrl + "/families/pickers#calendar", {
+        waitUntil: "networkidle",
+      })
+      await waitForFamilyPageReady(page, "pickers")
+      session.assertZeroErrors("Picker hydration")
+      await page.locator('td[data-day="2026-05-14"] button').press("ArrowRight")
+      await expect
+        .poll(() =>
+          page.locator('td[data-day="2026-05-15"] button:focus').count(),
+        )
+        .toBe(1)
+      await page.keyboard.press("Enter")
+      await page
+        .locator('td[data-day="2026-05-15"][data-selected] button:focus')
+        .waitFor()
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("names the date-time form popovers and restores 09:00 after clearing the offset schedule", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      page.setDefaultTimeout(5000)
+      await page.goto(baseUrl + "/preview/date-time-picker-demo", {
+        waitUntil: "networkidle",
+        timeout: 25000,
+      })
+      for (const [action, title] of [
+        ["Submit", "Publish window"],
+        ["Submit Offset", "Offset schedule"],
+      ] as const) {
+        const form = page.locator("form").filter({
+          has: page.getByRole("button", { name: action, exact: true }),
+        })
+        await form.locator('button[aria-haspopup="dialog"]').press("Enter")
+        const dialog = page.getByRole("dialog")
+        await dialog.waitFor()
+        expect
+          .soft(await page.getByRole("dialog", { name: title }).count())
+          .toBe(1)
+        if (action === "Submit Offset") {
+          const clear = dialog.getByRole("button", { name: "Clear" })
+          expect(await clear.isEnabled()).toBe(true)
+          await clear.click()
+          const readOffset = () =>
+            form.evaluate((f) => {
+              const owner = f as HTMLFormElement
+              return [
+                owner.checkValidity(),
+                new FormData(owner).get("publishOffsetAt"),
+              ]
+            })
+          await expect.poll(readOffset).toEqual([true, ""])
+          await dialog.locator('td[data-day="2026-06-19"] button').click()
+          await expect
+            .poll(readOffset)
+            .toEqual([true, "2026-06-19T09:00:00-04:00"])
+        }
+        await page.keyboard.press("Escape")
+        await dialog.waitFor({ state: "hidden" })
+      }
+      session.assertZeroErrors()
     } finally {
       await session.close()
     }

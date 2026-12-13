@@ -79,6 +79,7 @@ export function DrilldownDemo() {
             <Label htmlFor={pushSwitchId}>Push alerts</Label>
             <Switch
               id={pushSwitchId}
+              data-adaptive-focus={pushSwitchId}
               checked={pushEnabled}
               onCheckedChange={setPushEnabled}
             />
@@ -98,6 +99,7 @@ export function DrilldownDemo() {
             <Label htmlFor={quietSwitchId}>Mute after 22:00</Label>
             <Switch
               id={quietSwitchId}
+              data-adaptive-focus={quietSwitchId}
               checked={quietEnabled}
               onCheckedChange={setQuietEnabled}
             />
@@ -106,6 +108,7 @@ export function DrilldownDemo() {
             <Label htmlFor={urgentSwitchId}>Allow urgent mentions</Label>
             <Switch
               id={urgentSwitchId}
+              data-adaptive-focus={urgentSwitchId}
               checked={urgentBypass}
               onCheckedChange={setUrgentBypass}
             />
@@ -124,6 +127,7 @@ export function DrilldownDemo() {
             <Label htmlFor={passkeySwitchId}>Require passkey</Label>
             <Switch
               id={passkeySwitchId}
+              data-adaptive-focus={passkeySwitchId}
               checked={passkeyRequired}
               onCheckedChange={setPasskeyRequired}
             />
