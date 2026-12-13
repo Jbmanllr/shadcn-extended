@@ -1,6 +1,7 @@
 import type { Browser, FrameLocator, Locator, Page } from "playwright"
 import { expect } from "vitest"
 
+import { checkReadingNavbar } from "./studio-reading"
 import { bundleFixture } from "../../../../tests/setup/rolldown-bundle-helper"
 import { createMonitoredPage, waitForPreviewReady } from "./e2e-helpers"
 
@@ -510,6 +511,7 @@ export function checkStudioScroll(browser: Browser, baseUrl: string) {
               ? "Scrollable studio reading preview"
               : "Scrollable studio navigation preview",
         })
+        if (width === 390) await checkReadingNavbar(scope)
         const progress = await region.evaluate((container) => {
           container.scrollTop = 150
           return Math.round(

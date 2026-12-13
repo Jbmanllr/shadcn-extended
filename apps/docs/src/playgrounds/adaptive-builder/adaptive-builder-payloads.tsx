@@ -1,6 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { NavbarMiniPreview } from "./menus-nav/reading-navbar"
 import { STUDIO_TIME_ZONE } from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
@@ -110,7 +111,6 @@ import {
   formatDateTimeShort,
   getStagedSummaryForContent,
   BreakpointSwapper,
-  NavbarMiniPreview,
   ScrollProgressMiniPreview,
   SharedMenuItems,
   SharedNavItems,

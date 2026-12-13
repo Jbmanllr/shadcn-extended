@@ -6,7 +6,10 @@ import {
   frameworkSearch,
 } from "./adaptive-builder-search"
 import { generateOverflowRecipe } from "./menus-nav/overflow/codegen"
-import { readingDeclarations, readingLines } from "./menus-nav/reading"
+import { readingLines } from "./menus-nav/reading"
+import { PREVIEW_CHAPTERS } from "./menus-nav/reading-chapters"
+import chaptersSource from "./menus-nav/reading-chapters.tsx?raw"
+import navbarSource from "./menus-nav/reading-navbar.tsx?raw"
 import calendarSource from "../../recipes/examples/choose-date.tsx?raw"
 import menuSource from "./menus-nav/adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "./menus-nav/adaptive-builder-nav-items.tsx?raw"
@@ -84,6 +87,8 @@ type HelperId =
   | "bulk-rows"
   | "breadcrumb-trail"
   | "breadcrumb-overlay"
+  | "reading-chapters"
+  | "reading-navbar"
   | "scroll-ref"
   | "calendar-day"
   | "date-format"
@@ -623,7 +628,8 @@ function renderInlineContentLines(
 
     case "navbar":
     case "scroll-progress":
-      ctx.helpers.add("scroll-ref")
+      ctx.helpers.add("reading-chapters")
+      ctx.helpers.add(content.id === "navbar" ? "reading-navbar" : "scroll-ref")
       return readingLines(ctx.imports, content.id, content.scrollProgressEdge)
 
     case "by-input":
@@ -1454,8 +1460,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     out.push(`  const FRAMEWORK_OPTIONS = ${JSON.stringify(FRAMEWORK_OPTIONS)}`)
   }
   if (has("scroll-ref")) {
-    ctx.imports.add("react", "useRef")
-    out.push(readingDeclarations())
+    out.push("  const scrollContainerRef = useRef<HTMLDivElement>(null)")
   }
 
   for (const key of ctx.usedStateKeys) {
@@ -1938,11 +1943,19 @@ export function generateStudioRecipe(
     )
   }
 
+  if (ctx.helpers.has("reading-chapters")) {
+    moduleDecls.push(
+      `const PREVIEW_CHAPTERS = ${JSON.stringify(PREVIEW_CHAPTERS, null, 2)} as const`,
+    )
+  }
+
   // Copy the same standalone JSX functions that the preview calls.
   for (const [helper, source] of [
     ["calendar-day", calendarSource],
     ["menu-items", menuSource],
     ["nav-items", navigationSource],
+    ["reading-chapters", chaptersSource],
+    ["reading-navbar", navbarSource],
   ] as const) {
     if (!ctx.helpers.has(helper)) continue
     const declaration = source.split(/^export function /m)[1]
