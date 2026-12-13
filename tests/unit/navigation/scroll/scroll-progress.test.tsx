@@ -1,5 +1,4 @@
-import { act, type ReactElement } from "react"
-import { createRoot } from "react-dom/client"
+import type { ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -12,10 +11,10 @@ import {
   ScrollProgressValue,
 } from "@/components/ui/scroll-progress"
 
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
-import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { ScrollProgressDemo } from "../../../registry/shadcn/examples/navigation/scroll-progress-demo"
+import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
+import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import { ScrollProgressDemo } from "../../../../registry/shadcn/examples/navigation/scroll-progress-demo"
 
 describe("ScrollProgress SSR & capability isolation", () => {
   it("renders ScrollProgressBar across all four edges with deterministic SSR attributes", () => {
@@ -742,146 +741,5 @@ describe("ScrollProgress SSR & capability isolation", () => {
     )
     expect(capturedAnchorProps?.onKeyDown).toBeUndefined()
     expect(capturedAnchorProps?.tabIndex).toBeUndefined()
-  })
-
-  it("clears ScrollProgressValue textContent when format transitions to returning an empty string", async () => {
-    ;(
-      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    ).IS_REACT_ACT_ENVIRONMENT = true
-
-    class FakeSpanElement {
-      readonly nodeType = 1
-      readonly tagName: string
-      readonly namespaceURI = "http://www.w3.org/1999/xhtml"
-      readonly ownerDocument: unknown
-      readonly style: Record<string, string> = {}
-      readonly attributes = new Map<string, string>()
-      parentNode: FakeSpanElement | null = null
-      readonly childNodes: FakeSpanElement[] = []
-      private _textContent = ""
-
-      constructor(tagName: string, ownerDocument: unknown) {
-        this.tagName = tagName.toUpperCase()
-        this.ownerDocument = ownerDocument
-      }
-
-      get textContent(): string {
-        if (this.childNodes.length === 0) {
-          return this._textContent
-        }
-        return this.childNodes.map((child) => child.textContent).join("")
-      }
-
-      set textContent(value: string) {
-        this.childNodes.length = 0
-        this._textContent = value
-      }
-
-      get firstChild(): FakeSpanElement | null {
-        return this.childNodes[0] ?? null
-      }
-
-      appendChild(child: FakeSpanElement): FakeSpanElement {
-        child.parentNode = this
-        this.childNodes.push(child)
-        return child
-      }
-
-      removeChild(child: FakeSpanElement): FakeSpanElement {
-        const idx = this.childNodes.indexOf(child)
-        if (idx >= 0) {
-          this.childNodes.splice(idx, 1)
-        }
-        child.parentNode = null
-        return child
-      }
-
-      setAttribute(name: string, value: string): void {
-        this.attributes.set(name, String(value))
-      }
-
-      removeAttribute(name: string): void {
-        this.attributes.delete(name)
-      }
-
-      addEventListener(): void {}
-      removeEventListener(): void {}
-    }
-
-    const fakeDoc = {
-      nodeType: 9,
-      activeElement: null,
-      documentElement: {
-        scrollHeight: 1000,
-        clientHeight: 500,
-        scrollTop: 0,
-      },
-      createElement(tag: string) {
-        return new FakeSpanElement(tag, fakeDoc)
-      },
-      createTextNode(text: string) {
-        const node = new FakeSpanElement("#text", fakeDoc)
-        ;(node as unknown as { nodeType: number }).nodeType = 3
-        node.textContent = text
-        return node
-      },
-      addEventListener() {},
-      removeEventListener() {},
-    }
-    const fakeWin = {
-      document: fakeDoc,
-      scrollY: 0,
-      innerHeight: 500,
-      HTMLIFrameElement: class {},
-      addEventListener() {},
-      removeEventListener() {},
-      requestAnimationFrame: () => 1,
-      cancelAnimationFrame() {},
-    }
-    ;(fakeDoc as { defaultView?: unknown }).defaultView = fakeWin
-
-    vi.stubGlobal("window", fakeWin)
-    vi.stubGlobal("document", fakeDoc)
-    vi.stubGlobal("requestAnimationFrame", fakeWin.requestAnimationFrame)
-    vi.stubGlobal("cancelAnimationFrame", fakeWin.cancelAnimationFrame)
-
-    const rootEl = new FakeSpanElement("div", fakeDoc)
-    let mountedSpan: HTMLSpanElement | null = null
-    const root = createRoot(rootEl as unknown as HTMLElement)
-    try {
-      await act(async () => {
-        root.render(
-          <ScrollProgressValue
-            ref={(el) => {
-              mountedSpan = el
-            }}
-            format={(p) => `${Math.round(p * 100)}%`}
-          />,
-        )
-      })
-      expect(mountedSpan).not.toBeNull()
-      expect(mountedSpan!.textContent).toBe("0%")
-
-      // Switch formatter to return empty string -> textContent must clear to ""
-      await act(async () => {
-        root.render(
-          <ScrollProgressValue
-            ref={(el) => {
-              mountedSpan = el
-            }}
-            format={() => ""}
-          />,
-        )
-      })
-      expect(mountedSpan!.textContent).toBe("")
-    } finally {
-      await act(async () => {
-        root.unmount()
-      })
-      vi.unstubAllGlobals()
-      ;(
-        globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-      ).IS_REACT_ACT_ENVIRONMENT = undefined
-    }
   })
 })

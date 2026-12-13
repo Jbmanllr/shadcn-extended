@@ -11,130 +11,11 @@ import {
   type ScrollMetrics,
 } from "@/lib/scroll-state-store"
 
-function createFakeScrollElement(initial?: {
-  scrollTop?: number
-  scrollHeight?: number
-  clientHeight?: number
-}) {
-  const listeners = new Set<EventListener>()
-  return {
-    scrollTop: initial?.scrollTop ?? 0,
-    scrollHeight: initial?.scrollHeight ?? 2000,
-    clientHeight: initial?.clientHeight ?? 800,
-    addEventListener(type: string, listener: EventListener) {
-      if (type === "scroll") {
-        listeners.add(listener)
-      }
-    },
-    removeEventListener(type: string, listener: EventListener) {
-      if (type === "scroll") {
-        listeners.delete(listener)
-      }
-    },
-    dispatchScroll() {
-      const event = { type: "scroll" } as Event
-      for (const listener of [...listeners]) {
-        listener(event)
-      }
-    },
-  }
-}
-
-function createFakeWindow(initial?: {
-  scrollY?: number
-  scrollHeight?: number
-  innerHeight?: number
-}) {
-  const listeners = new Set<EventListener>()
-  let nextRafId = 1
-  const rafQueue = new Map<number, FrameRequestCallback>()
-  let currentNow = 0
-
-  const documentElement = {
-    scrollHeight: initial?.scrollHeight ?? 2000,
-    clientHeight: initial?.innerHeight ?? 800,
-    scrollTop: initial?.scrollY ?? 0,
-  }
-
-  const fakeWindow = {
-    scrollY: initial?.scrollY ?? 0,
-    innerHeight: initial?.innerHeight ?? 800,
-    document: { documentElement },
-    addEventListener(type: string, listener: EventListener) {
-      if (type === "scroll") {
-        listeners.add(listener)
-      }
-    },
-    removeEventListener(type: string, listener: EventListener) {
-      if (type === "scroll") {
-        listeners.delete(listener)
-      }
-    },
-    dispatchScroll() {
-      const event = { type: "scroll" } as Event
-      for (const listener of [...listeners]) {
-        listener(event)
-      }
-    },
-    requestAnimationFrame(cb: FrameRequestCallback): number {
-      const id = nextRafId++
-      rafQueue.set(id, cb)
-      return id
-    },
-    cancelAnimationFrame(id: number): void {
-      rafQueue.delete(id)
-    },
-  }
-
-  const raf = {
-    flushNext(timestamp: number) {
-      currentNow = timestamp
-      const first = rafQueue.entries().next()
-      if (first.done) {
-        return
-      }
-      const [id, cb] = first.value
-      rafQueue.delete(id)
-      cb(timestamp)
-    },
-  }
-
-  vi.stubGlobal("window", fakeWindow)
-  vi.stubGlobal("document", fakeWindow.document)
-  vi.stubGlobal("requestAnimationFrame", fakeWindow.requestAnimationFrame)
-  vi.stubGlobal("cancelAnimationFrame", fakeWindow.cancelAnimationFrame)
-  vi.stubGlobal("performance", { now: () => currentNow })
-
-  return { win: fakeWindow, raf }
-}
-
-function createFakeStyleHost() {
-  const props = new Map<string, string>()
-  const setCalls: Array<[string, string]> = []
-
-  const element = {
-    nodeType: 1,
-    style: {
-      setProperty(name: string, value: string) {
-        props.set(name, value)
-        setCalls.push([name, value])
-      },
-      removeProperty(name: string) {
-        props.delete(name)
-        return ""
-      },
-      getPropertyValue(name: string) {
-        return props.get(name) ?? ""
-      },
-    },
-  }
-
-  return {
-    element: element as unknown as HTMLElement,
-    props,
-    setCalls,
-  }
-}
+import {
+  createFakeScrollElement,
+  createFakeWindow,
+  createFakeStyleHost,
+} from "./scroll-fixtures"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -557,7 +438,7 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
       innerHeight: 800,
     })
     const fakeBody = { id: "doc-body" } as unknown as HTMLElement
-    ;(win.document as unknown as { body: HTMLElement | null }).body = fakeBody
+    win.document.body = fakeBody
 
     const observed = new Set<unknown>()
     let disconnected = false

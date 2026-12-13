@@ -172,3 +172,9 @@ All 92 affected cases passed. Review found redundant teardown in the Node engine
 Moved the three remaining picker client probes out of the server and pure suites. Real form ownership, Shadow DOM, tab focus and bubbling PageDown events replace the last picker DOM implementations. The tab suite advances the two animation frames individually. Two connected forms with the same ID ensure reset uses the current form object.
 
 Matched all 21 cases by name and result. The standards review found an overly strict test of the removal options object that could also miss a leaking registration. The second check confirmed the gap. A shared observer now matches event, listener, normalized capture and call order. Migrated mouse, pointer, focus and visibility assertions to it. Passed all 27 affected client cases after the correction, root type checking and focused lint. The external Input warning in the intentionally incomplete overlay fixture is expected.
+
+### Scroll fixtures
+
+The three scroll state suites each implemented a window and animation queue. One fixture now owns those controls, listener counts, intersection delivery and style observation. The separate iframe still has its own document, observer constructor and resize lifecycle. A real span in the shared React fixture replaces the Scroll Progress DOM simulation. The other cases stay in Node. Grouped these tests with their controls under `navigation/scroll` to make room in a directory with 14 of 15 slots occupied.
+
+All 41 cases passed with the original suite and test names. Both reviews confirmed the iframe semantics, cleanup and live counters. Root type checking and focused lint passed.
