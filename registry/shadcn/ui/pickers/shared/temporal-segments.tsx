@@ -11,6 +11,11 @@ import { TimeFieldStateContext } from "react-aria-components/TimeField"
 
 import { InputGroup } from "@/components/ui/input-group"
 
+// Node and browsers can use different ICU spaces, notably before AM and PM.
+export function normalizeTemporalSpaces(text: string) {
+  return text.replace(/[\u00a0\u2009\u202f]/g, " ")
+}
+
 type RegisterIncomplete = (node: HTMLDivElement) => () => void
 export const IncompleteFieldContext = createContext<RegisterIncomplete | null>(
   null,
@@ -70,7 +75,11 @@ export function TemporalSegments({
                 : undefined
             }
             className="rounded-sm outline-none data-placeholder:text-muted-foreground data-focused:bg-primary data-focused:text-primary-foreground data-[type=literal]:px-px"
-          />
+          >
+            {segment.type === "literal"
+              ? normalizeTemporalSpaces(segment.text)
+              : undefined}
+          </DateSegment>
         )}
       </DateInput>
     </InputGroup>

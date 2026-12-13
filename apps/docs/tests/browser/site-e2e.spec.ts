@@ -954,6 +954,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           await expect.poll(readSmallButtonRadius).toBeGreaterThan(0)
         }
         await setColorTheme(page, "light")
+        session.assertZeroErrors(routePath)
       }
 
       // Abort client bundles to exercise the blocking head script before hydration.

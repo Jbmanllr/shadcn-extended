@@ -13,7 +13,10 @@ import {
   type RefObject,
 } from "react"
 import { cn } from "cn"
-import { IncompleteFieldContext } from "@/components/ui/shadcn-extended/temporal-segments"
+import {
+  IncompleteFieldContext,
+  normalizeTemporalSpaces,
+} from "@/components/ui/shadcn-extended/temporal-segments"
 import { I18nProvider } from "react-aria-components/I18nProvider"
 
 import {
@@ -379,9 +382,7 @@ export function TemporalPickerValue<T>(
   props: Omit<PickerValueProps<T | null, T>, "value" | "defaultFormat">,
 ) {
   const { slot, value, format, open } = useTemporalPicker<T, unknown>()
-  // Node and browsers can use different ICU spaces around the same dates.
-  const defaultFormat = (date: T) =>
-    format(date).replace(/[\u00a0\u2009\u202f]/g, " ")
+  const defaultFormat = (date: T) => normalizeTemporalSpaces(format(date))
   return (
     <PickerValue<T | null, T>
       dataSlot={slot + "-value"}
