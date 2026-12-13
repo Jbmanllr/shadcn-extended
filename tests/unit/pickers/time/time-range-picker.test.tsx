@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -1221,5 +1222,57 @@ describe("TimeGrid pure range engine", () => {
     expect(middleSlot).toContain("hover:bg-primary/20")
     expect(middleSlot).not.toContain("bg-muted")
     expect(middleSlot).not.toMatch(/\bdark:(?:bg|border|text)-/)
+  })
+})
+
+describe("TimeRangePicker hardening regressions", () => {
+  it("astra:F28 — formats range slot durations at most once per option in custom List and custom Slots renderers", () => {
+    const formattedDurations = (renderView: () => ReactNode) => {
+      const spy = vi.fn(
+        (seconds: number, granularity: "hour" | "minute" | "second") =>
+          formatDuration(seconds, granularity),
+      )
+      renderToString(
+        <TimeRangePicker
+          defaultValue={{ from: "09:00", to: "10:00" }}
+          min="00:00"
+          max="23:45"
+          minuteStep={15}
+          formatDuration={spy}
+        >
+          <TimeRangePickerPanel>{renderView()}</TimeRangePickerPanel>
+        </TimeRangePicker>,
+      )
+      return spy.mock.calls.map(([seconds]) => seconds).sort((a, b) => a - b)
+    }
+
+    const defaultListCalls = formattedDurations(() => (
+      <TimeRangePickerList bound="to" />
+    ))
+    const customListCalls = formattedDurations(() => (
+      <TimeRangePickerList bound="to">
+        {(slot: TimeRangeSlotDescriptor) => (
+          <span>
+            {slot.label} {slot.durationLabel}
+          </span>
+        )}
+      </TimeRangePickerList>
+    ))
+    const customSlotsCalls = formattedDurations(() => (
+      <TimeRangePickerSlots bound="to">
+        {(slot: TimeRangeSlotDescriptor) => (
+          <TimeRangePickerSlot value={slot.value} />
+        )}
+      </TimeRangePickerSlots>
+    ))
+
+    // Every quarter hour from 09:15 through 23:45 is a valid same-day end.
+    const expected = Array.from(
+      { length: 15 * 4 - 1 },
+      (_, index) => (index + 1) * 15 * 60,
+    )
+    expect(defaultListCalls).toEqual(expected)
+    expect(customListCalls).toEqual(expected)
+    expect(customSlotsCalls).toEqual(expected)
   })
 })

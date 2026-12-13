@@ -1,52 +1,8 @@
 {
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
     "types": ["vite/client", "node"],
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "jsx": "react-jsx",
-    "strict": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "rootDirs": [".", "./.react-router/types"],
-    "paths": {
-      "~/*": ["./src/*"],
-      "@/components/ui/*": [
-        "../../src/components/ui/*",
-        "../../registry/core/providers/*",
-        "../../registry/shadcn/ui/foundation/*",
-        "../../registry/shadcn/ui/overlays/*",
-        "../../registry/shadcn/ui/menus/*",
-        "../../registry/shadcn/ui/pickers/*",
-        "../../registry/shadcn/ui/pickers/facets/*",
-        "../../registry/shadcn/ui/pickers/shared/*",
-        "../../registry/shadcn/ui/pickers/time/*",
-        "../../registry/shadcn/ui/pickers/datetime/*",
-        "../../registry/shadcn/ui/navigation/*",
-        "../../registry/shadcn/ui/navigation/navbar/*"
-      ],
-      "@/lib/*": [
-        "../../src/lib/*",
-        "../../registry/core/lib/*",
-        "../../registry/core/lib/navigation/*",
-        "../../registry/core/lib/overlay/*",
-        "../../registry/core/lib/pickers/*",
-        "../../registry/core/lib/runtime/*"
-      ],
-      "@/hooks/*": [
-        "../../src/hooks/*",
-        "../../registry/core/hooks/*",
-        "../../registry/core/hooks/navigation/*"
-      ],
-      "@/*": ["../../src/*"]
-    }
+    "rootDirs": [".", "./.react-router/types"]
   },
   "include": [
     "src",

@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import { act, createElement } from "react"
-import { createRoot } from "react-dom/client"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Accordion } from "@/components/ui/accordion"
 import { Tabs } from "@/components/ui/tabs"
@@ -11,240 +11,7 @@ import {
   type UseAdaptiveSelectionResult,
 } from "@/hooks/use-adaptive-selection"
 
-interface FakeDomElement {
-  readonly nodeType: 1
-  readonly nodeName: string
-  readonly tagName?: string
-  readonly attributes: Map<string, string>
-  readonly children: FakeDomNode[]
-  parentNode: FakeDomElement | null
-  namespaceURI: string
-  ownerDocument: FakeDocument
-  textContent: string
-  get firstChild(): FakeDomNode | null
-  get lastChild(): FakeDomNode | null
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-  setAttribute(name: string, value: string): void
-  removeAttribute(name: string): void
-  getAttribute(name: string): string | null
-  appendChild(child: FakeDomNode): FakeDomNode
-  insertBefore(child: FakeDomNode, before: FakeDomNode | null): FakeDomNode
-  removeChild(child: FakeDomNode): FakeDomNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-interface FakeTextNode {
-  readonly nodeType: 3
-  nodeValue: string
-  parentNode: FakeDomElement | null
-  ownerDocument: FakeDocument
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-}
-
-type FakeDomNode = FakeDomElement | FakeTextNode
-
-interface FakeDocument {
-  readonly nodeType: number
-  readonly documentElement: {
-    readonly className: string
-    readonly style: { readonly length: number }
-  }
-  readonly defaultView: typeof window
-  createElement(tag: string): FakeDomElement
-  createTextNode(text: string): FakeTextNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-function createFakeElement(
-  tag: string,
-  ownerDocument: FakeDocument,
-): FakeDomElement {
-  const children: FakeDomNode[] = []
-  const attributes = new Map<string, string>()
-  const el: FakeDomElement = {
-    nodeType: 1,
-    nodeName: tag.toUpperCase(),
-    tagName: tag.toUpperCase(),
-    attributes,
-    children,
-    parentNode: null,
-    namespaceURI: "http://www.w3.org/1999/xhtml",
-    ownerDocument,
-    get textContent() {
-      return children
-        .map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent))
-        .join("")
-    },
-    set textContent(next: string) {
-      for (const child of children) {
-        child.parentNode = null
-      }
-      children.length = 0
-      if (next.length > 0) {
-        el.appendChild(ownerDocument.createTextNode(next))
-      }
-    },
-    get firstChild() {
-      return children[0] ?? null
-    },
-    get lastChild() {
-      return children[children.length - 1] ?? null
-    },
-    get nextSibling() {
-      const p = el.parentNode
-      if (p === null) {
-        return null
-      }
-      const idx = p.children.indexOf(el)
-      return idx >= 0 && idx + 1 < p.children.length
-        ? (p.children[idx + 1] ?? null)
-        : null
-    },
-    get previousSibling() {
-      const p = el.parentNode
-      if (p === null) {
-        return null
-      }
-      const idx = p.children.indexOf(el)
-      return idx > 0 ? (p.children[idx - 1] ?? null) : null
-    },
-    setAttribute(name, value) {
-      attributes.set(name, String(value))
-    },
-    removeAttribute(name) {
-      attributes.delete(name)
-    },
-    getAttribute(name) {
-      return attributes.get(name) ?? null
-    },
-    appendChild(child) {
-      if (child.parentNode !== null) {
-        child.parentNode.removeChild(child)
-      }
-      child.parentNode = el
-      children.push(child)
-      return child
-    },
-    insertBefore(child, before) {
-      if (child.parentNode !== null) {
-        child.parentNode.removeChild(child)
-      }
-      child.parentNode = el
-      if (before === null) {
-        children.push(child)
-      } else {
-        const idx = children.indexOf(before)
-        if (idx === -1) {
-          children.push(child)
-        } else {
-          children.splice(idx, 0, child)
-        }
-      }
-      return child
-    },
-    removeChild(child) {
-      const idx = children.indexOf(child)
-      if (idx !== -1) {
-        children.splice(idx, 1)
-        child.parentNode = null
-      }
-      return child
-    },
-    addEventListener() {},
-    removeEventListener() {},
-  }
-  return el
-}
-
-function createFakeDom(): {
-  readonly container: FakeDomElement
-  readonly restore: () => void
-} {
-  const prevWindow = globalThis.window
-  const prevDocument = globalThis.document
-  const prevActEnv = (
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT
-
-  class FakeHTMLElement {}
-  class FakeHTMLIFrameElement {}
-
-  const fakeWin = {
-    HTMLElement: FakeHTMLElement,
-    HTMLIFrameElement: FakeHTMLIFrameElement,
-  } as unknown as typeof window
-  const fakeDoc: FakeDocument = {
-    nodeType: 9,
-    documentElement: { className: "", style: { length: 0 } },
-    defaultView: fakeWin,
-    addEventListener() {},
-    removeEventListener() {},
-    createElement(tag) {
-      return createFakeElement(tag, fakeDoc)
-    },
-    createTextNode(text) {
-      const node: FakeTextNode = {
-        nodeType: 3,
-        nodeValue: text,
-        parentNode: null,
-        ownerDocument: fakeDoc,
-        get nextSibling() {
-          const p = node.parentNode
-          if (p === null) {
-            return null
-          }
-          const idx = p.children.indexOf(node)
-          return idx >= 0 && idx + 1 < p.children.length
-            ? (p.children[idx + 1] ?? null)
-            : null
-        },
-        get previousSibling() {
-          const p = node.parentNode
-          if (p === null) {
-            return null
-          }
-          const idx = p.children.indexOf(node)
-          return idx > 0 ? (p.children[idx - 1] ?? null) : null
-        },
-      }
-      return node
-    },
-  }
-
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: fakeWin,
-  })
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: fakeDoc,
-  })
-  ;(
-    globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true
-
-  const container = fakeDoc.createElement("div")
-  return {
-    container,
-    restore() {
-      Object.defineProperty(globalThis, "window", {
-        configurable: true,
-        value: prevWindow,
-      })
-      Object.defineProperty(globalThis, "document", {
-        configurable: true,
-        value: prevDocument,
-      })
-      ;(
-        globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-      ).IS_REACT_ACT_ENVIRONMENT = prevActEnv
-    },
-  }
-}
+import { createTestRoot, renderHook } from "../../../setup/react-client"
 
 function createCancelableDetails(
   reason = "none",
@@ -269,51 +36,6 @@ function createCancelableDetails(
   }
 }
 
-function mountHook<
-  T extends string | number,
-  TEmpty extends "keep-last" | "allow-null" = "keep-last",
->(initialOptions: UseAdaptiveSelectionOptions<T, TEmpty>) {
-  const dom = createFakeDom()
-  const root = createRoot(dom.container as unknown as Element)
-  let latest!: UseAdaptiveSelectionResult<T, TEmpty>
-
-  function Harness(props: {
-    readonly options: UseAdaptiveSelectionOptions<T, TEmpty>
-  }) {
-    latest = useAdaptiveSelection(props.options)
-    return null
-  }
-
-  act(() => {
-    root.render(createElement(Harness, { options: initialOptions }))
-  })
-
-  return {
-    get current() {
-      return latest
-    },
-    rerender(nextOptions: UseAdaptiveSelectionOptions<T, TEmpty>) {
-      act(() => {
-        root.render(createElement(Harness, { options: nextOptions }))
-      })
-    },
-    unmount() {
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
-    },
-  }
-}
-
-const activeMounts: Array<{ unmount: () => void }> = []
-
-afterEach(() => {
-  while (activeMounts.length > 0) {
-    activeMounts.pop()?.unmount()
-  }
-})
-
 describe("useAdaptiveSelection<T>", () => {
   it("enforces mandatory defaultValue or fallbackValue when uncontrolled (compile-time & runtime)", () => {
     // Compile-time check: omitting value, defaultValue, and fallbackValue is rejected by TypeScript
@@ -324,8 +46,7 @@ describe("useAdaptiveSelection<T>", () => {
     expect(typeof useTypeCheck).toBe("function")
 
     // Runtime check: untyped JS omitting all three throws rather than letting Base UI Tabs flip uncontrolled->controlled
-    const dom = createFakeDom()
-    const root = createRoot(dom.container as unknown as Element)
+    const root = createTestRoot()
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -335,22 +56,17 @@ describe("useAdaptiveSelection<T>", () => {
     }
     try {
       expect(() => {
-        act(() => {
-          root.render(createElement(BadHarness))
-        })
+        root.render(createElement(BadHarness))
       }).toThrow(/defaultValue|fallbackValue/i)
     } finally {
       consoleErrorSpy.mockRestore()
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
     }
   })
 
   it("supports string and numeric values (including falsy 0) without ever producing undefined Tabs value", () => {
-    const numHook = mountHook<0 | 1 | 2>({ defaultValue: 0 })
-    activeMounts.push(numHook)
+    const numHook = renderHook(useAdaptiveSelection<0 | 1 | 2>, {
+      defaultValue: 0,
+    })
 
     expect(numHook.current.value).toBe(0)
     expect(numHook.current.getTabsProps().value).toBe(0)
@@ -378,8 +94,9 @@ describe("useAdaptiveSelection<T>", () => {
     expect(numHook.current.getAccordionProps().value).toEqual([0])
 
     // fallbackValue alone seeds uncontrolled state cleanly
-    const fallbackHook = mountHook<"a" | "b">({ fallbackValue: "b" })
-    activeMounts.push(fallbackHook)
+    const fallbackHook = renderHook(useAdaptiveSelection<"a" | "b">, {
+      fallbackValue: "b",
+    })
     expect(fallbackHook.current.value).toBe("b")
     expect(fallbackHook.current.getTabsProps().value).toBe("b")
     expect(fallbackHook.current.getAccordionProps().value).toEqual(["b"])
@@ -387,11 +104,13 @@ describe("useAdaptiveSelection<T>", () => {
 
   it("reconciles empty accordion collapse under emptyPolicy='keep-last' (default) vs emptyPolicy='allow-null'", () => {
     const keepLastOnChange = vi.fn()
-    const keepLast = mountHook<"overview" | "billing" | "security">({
-      defaultValue: "overview",
-      onValueChange: keepLastOnChange,
-    })
-    activeMounts.push(keepLast)
+    const keepLast = renderHook(
+      useAdaptiveSelection<"overview" | "billing" | "security">,
+      {
+        defaultValue: "overview",
+        onValueChange: keepLastOnChange,
+      },
+    )
 
     // Move to "billing"
     act(() => {
@@ -417,12 +136,14 @@ describe("useAdaptiveSelection<T>", () => {
 
     // emptyPolicy="allow-null": collapsing all accordion items emits null and sets Tabs value to null (still controlled!)
     const allowNullOnChange = vi.fn()
-    const allowNull = mountHook<"overview" | "billing", "allow-null">({
-      defaultValue: "overview",
-      emptyPolicy: "allow-null",
-      onValueChange: allowNullOnChange,
-    })
-    activeMounts.push(allowNull)
+    const allowNull = renderHook(
+      useAdaptiveSelection<"overview" | "billing", "allow-null">,
+      {
+        defaultValue: "overview",
+        emptyPolicy: "allow-null",
+        onValueChange: allowNullOnChange,
+      },
+    )
 
     act(() => {
       allowNull.current
@@ -438,8 +159,9 @@ describe("useAdaptiveSelection<T>", () => {
 
   it("supports multiPolicy='single' (default) vs multiPolicy='preserve-on-return'", () => {
     // Default single policy: keeps only the latest item
-    const single = mountHook<"a" | "b" | "c">({ defaultValue: "a" })
-    activeMounts.push(single)
+    const single = renderHook(useAdaptiveSelection<"a" | "b" | "c">, {
+      defaultValue: "a",
+    })
     expect(single.current.getAccordionProps().multiple).toBe(false)
 
     act(() => {
@@ -451,11 +173,10 @@ describe("useAdaptiveSelection<T>", () => {
     expect(single.current.getAccordionProps().value).toEqual(["b"])
 
     // preserve-on-return: allows multiple open accordion items and preserves them across Tabs visits
-    const multi = mountHook<"a" | "b" | "c">({
+    const multi = renderHook(useAdaptiveSelection<"a" | "b" | "c">, {
       defaultValue: "a",
       multiPolicy: "preserve-on-return",
     })
-    activeMounts.push(multi)
     expect(multi.current.getAccordionProps().multiple).toBe(true)
 
     // Expand "b" alongside "a" -> Tabs primary advances to newly added "b", Accordion holds ["a", "b"]
@@ -500,7 +221,7 @@ describe("useAdaptiveSelection<T>", () => {
     const order: string[] = []
     let blockNext = true
 
-    const hook = mountHook<"a" | "b">({
+    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
       defaultValue: "a",
       onValueChange: (next, details) => {
         order.push(`root:${String(next)}`)
@@ -509,7 +230,6 @@ describe("useAdaptiveSelection<T>", () => {
         }
       },
     })
-    activeMounts.push(hook)
 
     // 1. Vetoed Tabs change must NOT mutate uncontrolled state
     const tabsDetails = createCancelableDetails()
@@ -573,11 +293,10 @@ describe("useAdaptiveSelection<T>", () => {
 
   it("honors controlled value without mutating internal single value when parent refuses update", () => {
     const onValueChange = vi.fn()
-    const hook = mountHook<"a" | "b">({
+    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
       value: "a",
       onValueChange,
     })
-    activeMounts.push(hook)
 
     act(() => {
       hook.current
@@ -628,12 +347,11 @@ describe("useAdaptiveSelection<T>", () => {
       },
     )
 
-    const hook = mountHook<"a" | "b">({
+    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
       value: controlledValue,
       multiPolicy: "preserve-on-return",
       onValueChange,
     })
-    activeMounts.push(hook)
 
     // Expand "b" alongside "a" -> primary moves to "b", accordion holds ["a", "b"]
     act(() => {
@@ -700,11 +418,10 @@ describe("useAdaptiveSelection<T>", () => {
 
   it("always forwards defined synthesized details to caller onValueChange overrides when eventDetails is omitted", () => {
     const rootOnValueChange = vi.fn()
-    const hook = mountHook<"a" | "b">({
+    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
       defaultValue: "a",
       onValueChange: rootOnValueChange,
     })
-    activeMounts.push(hook)
 
     const tabsCaller = vi.fn(
       (
@@ -743,8 +460,7 @@ describe("useAdaptiveSelection<T>", () => {
   })
 
   it("supports positional shorthand defaultValue (string & falsy 0), exposes spread-ready tabs/accordion props, and compiles against unmodified stock Tabs and Accordion", () => {
-    const dom = createFakeDom()
-    const root = createRoot(dom.container as unknown as Element)
+    const root = createTestRoot()
     let latestString!: UseAdaptiveSelectionResult<"infos" | "avis", "keep-last">
     let latestNum!: UseAdaptiveSelectionResult<number, "keep-last">
 
@@ -754,49 +470,40 @@ describe("useAdaptiveSelection<T>", () => {
       return null
     }
 
-    try {
-      act(() => {
-        root.render(createElement(ShorthandHarness))
-      })
+    root.render(createElement(ShorthandHarness))
 
-      expect(latestString.value).toBe("infos")
-      expect(latestString.tabs.value).toBe("infos")
-      expect(latestString.accordion.value).toEqual(["infos"])
-      expect(latestString.accordion.multiple).toBe(false)
+    expect(latestString.value).toBe("infos")
+    expect(latestString.tabs.value).toBe("infos")
+    expect(latestString.accordion.value).toEqual(["infos"])
+    expect(latestString.accordion.multiple).toBe(false)
 
-      expect(latestNum.value).toBe(0)
-      expect(latestNum.tabs.value).toBe(0)
-      expect(latestNum.accordion.value).toEqual([0])
+    expect(latestNum.value).toBe(0)
+    expect(latestNum.tabs.value).toBe(0)
+    expect(latestNum.accordion.value).toEqual([0])
 
-      // Mutate via direct spread-ready `tabs.onValueChange`
-      act(() => {
-        latestString.tabs.onValueChange("avis", createCancelableDetails())
-      })
-      expect(latestString.value).toBe("avis")
-      expect(latestString.tabs.value).toBe("avis")
-      expect(latestString.accordion.value).toEqual(["avis"])
+    // Mutate via direct spread-ready `tabs.onValueChange`
+    act(() => {
+      latestString.tabs.onValueChange("avis", createCancelableDetails())
+    })
+    expect(latestString.value).toBe("avis")
+    expect(latestString.tabs.value).toBe("avis")
+    expect(latestString.accordion.value).toEqual(["avis"])
 
-      // Collapse all via direct spread-ready `accordion.onValueChange` -> keep-last retains "avis"
-      act(() => {
-        latestString.accordion.onValueChange([], createCancelableDetails())
-      })
-      expect(latestString.accordion.value).toEqual([])
-      expect(latestString.value).toBe("avis")
-      expect(latestString.tabs.value).toBe("avis")
+    // Collapse all via direct spread-ready `accordion.onValueChange` -> keep-last retains "avis"
+    act(() => {
+      latestString.accordion.onValueChange([], createCancelableDetails())
+    })
+    expect(latestString.accordion.value).toEqual([])
+    expect(latestString.value).toBe("avis")
+    expect(latestString.tabs.value).toBe("avis")
 
-      // Mutate numeric shorthand via `accordion.onValueChange`
-      act(() => {
-        latestNum.accordion.onValueChange([2], createCancelableDetails())
-      })
-      expect(latestNum.value).toBe(2)
-      expect(latestNum.tabs.value).toBe(2)
-      expect(latestNum.accordion.value).toEqual([2])
-    } finally {
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
-    }
+    // Mutate numeric shorthand via `accordion.onValueChange`
+    act(() => {
+      latestNum.accordion.onValueChange([2], createCancelableDetails())
+    })
+    expect(latestNum.value).toBe(2)
+    expect(latestNum.tabs.value).toBe(2)
+    expect(latestNum.accordion.value).toEqual([2])
 
     // Compile-time check: direct spread onto unmodified stock Tabs & Accordion
     function CompileCheck() {

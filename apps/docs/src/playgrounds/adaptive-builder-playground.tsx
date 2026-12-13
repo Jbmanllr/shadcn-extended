@@ -71,7 +71,6 @@ import {
   contentHasSettings,
   createDefaultContainer,
   createDefaultContent,
-  generateStudioRecipe,
   getEffectiveBreadcrumbMaxItems,
   getGroupedContainersForContent,
   getStudioPreset,
@@ -85,6 +84,7 @@ import {
   type BuilderContentId,
   type ResolvedBuilderTier,
 } from "./adaptive-builder/adaptive-builder-model"
+import { generateStudioRecipe } from "./adaptive-builder/adaptive-builder-codegen"
 import {
   ContainerSettingsPopover,
   ContentSettingsPopover,

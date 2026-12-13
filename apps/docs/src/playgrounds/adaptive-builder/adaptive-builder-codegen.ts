@@ -21,6 +21,7 @@ import {
 } from "./adaptive-builder-temporal"
 import { ImportCollector } from "./adaptive-builder-imports"
 import type { Breakpoint } from "@/lib/responsive-config"
+import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 
 import {
   persistentHostDeclarations,
@@ -37,7 +38,6 @@ import {
   configUsesBreadcrumbCollapse,
   configUsesOverlay,
   isLayoutContainer,
-  edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
   pairUsesNativeStaging,
   pairUsesStagedValueHook,
@@ -1161,7 +1161,7 @@ function renderOverlayShellLines(
     )
 
     const rootExtra = isDrawer
-      ? ` swipeDirection="${edgeToSwipeDirection(container.edge ?? "bottom")}"${(container.showSwipeHandle ?? true) ? " showSwipeHandle" : ""}`
+      ? ` swipeDirection="${edgeToDrawerSwipeDirection(container.edge)}"${(container.showSwipeHandle ?? true) ? " showSwipeHandle" : ""}`
       : ""
     const cornerClose =
       isDrawer && !desc.omitFooter && container.showCloseButton === true

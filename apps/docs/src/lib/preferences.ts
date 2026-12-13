@@ -1,4 +1,4 @@
-import { PACKAGE_MANAGERS } from "../families/stock-catalog.ts"
+import { PACKAGE_MANAGERS } from "../families/package-manager.ts"
 
 export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
 export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
@@ -154,7 +154,10 @@ export function resolveThemeQueryPreference(
   return normalizeThemePreference(routeParams.get("theme"))
 }
 
-function readPreference(storage: StorageLike | null | undefined, key: string) {
+export function readPreference(
+  storage: StorageLike | null | undefined,
+  key: string,
+) {
   try {
     return storage?.getItem(key) ?? null
   } catch {
@@ -163,7 +166,7 @@ function readPreference(storage: StorageLike | null | undefined, key: string) {
 }
 
 // Blocked storage must not prevent the URL or current tab from updating.
-function persistPreference(
+export function persistPreference(
   storage: StorageLike | null,
   key: string,
   value: string,

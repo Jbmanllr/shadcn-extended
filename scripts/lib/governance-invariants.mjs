@@ -7,6 +7,7 @@ import {
   findForbiddenThemeTokensInManifestCss,
   getLineNumber,
   isIdentifierShadowed,
+  isStringChunkNode,
   normalizeCssDeclarationValue,
   normalizeCssFragment,
   parseCssDeclarationMap,
@@ -760,16 +761,6 @@ function getFinalTailwindUtility(token) {
     }
   }
   return lastColon >= 0 ? token.slice(lastColon + 1) : token
-}
-
-function isStringChunkNode(node) {
-  return (
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    ts.isTemplateHead(node) ||
-    ts.isTemplateMiddle(node) ||
-    ts.isTemplateTail(node)
-  )
 }
 
 export function validateStockFirstZeroRestyle(

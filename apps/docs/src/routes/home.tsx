@@ -17,11 +17,9 @@ import { useCopyFeedback } from "../families/clipboard"
 import { FAMILY_ORDER } from "../families/taxonomy"
 import { UNIFIED_COUNTS } from "../families/unified-catalog"
 import { useBookmarks } from "../lib/bookmarks"
-import {
-  formatRegistryAddCommand,
-  PACKAGE_MANAGERS,
-  usePackageManager,
-} from "../lib/cli-command"
+import { formatRegistryAddCommand } from "../lib/cli-command"
+import { PACKAGE_MANAGERS } from "../families/package-manager"
+import { usePackageManager } from "../lib/package-manager-store"
 import { buildPageMeta } from "../lib/seo/seo"
 import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
 import { normalizePackageManager } from "../lib/preferences"

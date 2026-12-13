@@ -37,6 +37,53 @@ export interface SelectionCommitState<T = unknown> {
   readonly canReset: boolean
 }
 
+interface SelectionCommitPolicy<T> {
+  readonly emptyValue: T
+  readonly resetValue: T
+  readonly resolvedMode: SelectionCommitMode
+  readonly isEqual: (a: T, b: T) => boolean
+  readonly isEmpty: ((value: T) => boolean) | undefined
+  readonly isDraftValid: ((value: T) => boolean) | undefined
+  readonly canClear: boolean | undefined
+}
+
+export function deriveCommitSnapshot<T>(
+  {
+    emptyValue,
+    resetValue,
+    resolvedMode,
+    isEqual,
+    isEmpty: isEmptyProp,
+    isDraftValid,
+    canClear: canClearOption,
+  }: SelectionCommitPolicy<T>,
+  committed: T,
+  draft: DraftBuffer<T>,
+) {
+  const value: T = draft.active ? draft.value : committed
+  const isDirty = draft.active && !isEqual(draft.value, committed)
+  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
+  const canCommit = isDraftValid ? isDraftValid(value) : true
+  const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
+  const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
+  const isClearAllowed = (canClearOption ?? true) && isEmptyValid
+  const canClear = isClearAllowed && !isEmpty
+  const canReset = !isEqual(value, resetValue) && isResetValid
+  const mode: SelectionCommitMode =
+    draft.active && draft.staged && isDirty ? "staged" : resolvedMode
+
+  return {
+    value,
+    isDirty,
+    isEmpty,
+    canCommit,
+    canClear,
+    isClearAllowed,
+    canReset,
+    mode,
+  }
+}
+
 export interface SelectionCommitSelectOptions {
   readonly close?: boolean | undefined
 }
@@ -45,6 +92,94 @@ export interface PendingInputController {
   readonly flushPendingInput: () => boolean
   readonly discardPendingInput: () => void
   readonly hasDirtyPendingInput?: (() => boolean) | undefined
+}
+
+export interface SelectionCommitInputGuard {
+  readonly subscribe: (onStoreChange: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+  readonly hasRegisteredPendingInputs: () => boolean
+}
+
+export interface PendingInputRegistry {
+  readonly registerPendingInput: (
+    controller: PendingInputController,
+  ) => () => void
+  readonly flushPendingInputs: () => boolean
+  readonly discardPendingInputs: () => void
+  readonly hasDirtyPendingInputs: () => boolean
+  readonly hasRegisteredPendingInputs: () => boolean
+  readonly inputGuard: SelectionCommitInputGuard
+}
+
+/** A single selection root owns the inputs. Only the discard controls need presence updates. */
+export function createPendingInputRegistry(): PendingInputRegistry {
+  let inputs: Map<PendingInputController, () => void> | undefined
+  let listeners: Set<{ readonly callback: () => void }> | undefined
+
+  function notifyPresenceChange() {
+    if (!listeners?.size) return
+    // Each subscription has its own identity, even for the same callback.
+    for (const entry of [...listeners]) {
+      if (listeners.has(entry)) entry.callback()
+    }
+  }
+
+  function hasRegisteredPendingInputs() {
+    return Boolean(inputs?.size)
+  }
+
+  return {
+    registerPendingInput(controller) {
+      const registry = (inputs ??= new Map())
+      const existing = registry.get(controller)
+      if (existing) return existing
+      const release = () => {
+        // A previous mount of this controller cannot unregister its replacement.
+        if (registry.get(controller) !== release) return
+        registry.delete(controller)
+        if (registry.size === 0) notifyPresenceChange()
+      }
+      registry.set(controller, release)
+      if (registry.size === 1) notifyPresenceChange()
+      return release
+    },
+    flushPendingInputs() {
+      if (!inputs?.size) return true
+      // Every input present at the start must flush, even if a sibling fails or unmounts.
+      let valid = true
+      for (const controller of [...inputs.keys()]) {
+        if (!controller.flushPendingInput()) valid = false
+      }
+      return valid
+    },
+    discardPendingInputs() {
+      if (!inputs?.size) return
+      for (const controller of [...inputs.keys()])
+        controller.discardPendingInput()
+    },
+    hasDirtyPendingInputs() {
+      if (!inputs?.size) return false
+      for (const controller of inputs.keys()) {
+        if (controller.hasDirtyPendingInput?.() === true) return true
+      }
+      return false
+    },
+    hasRegisteredPendingInputs,
+    inputGuard: {
+      subscribe(callback) {
+        const subscriptions = (listeners ??= new Set())
+        const entry = { callback }
+        subscriptions.add(entry)
+        return () => {
+          subscriptions.delete(entry)
+        }
+      },
+      getSnapshot: hasRegisteredPendingInputs,
+      getServerSnapshot: () => false,
+      hasRegisteredPendingInputs,
+    },
+  }
 }
 
 export interface SelectionCommitActions<T = unknown> {

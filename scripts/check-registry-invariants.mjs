@@ -16,6 +16,7 @@ import {
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
+  parseWithParents,
 } from "./lib/css-invariants-ast.mjs"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
@@ -24,8 +25,7 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
@@ -46,6 +46,7 @@ import {
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
+  detectDependencyCycles,
   extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
@@ -81,8 +82,7 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateRegistryJsonFreshness,
   validateSplitSurfaceCssGovernance,
@@ -118,10 +118,6 @@ const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/
-
-function parseWithParents(source, relPosix) {
-  return parseSourceFile(source, relPosix, true)
-}
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
@@ -993,15 +989,6 @@ function collectNonEntryUiAliases(items) {
   return nonEntryUiAliases
 }
 
-const AUTHORED_DOCS_SRC_SUBDIRS = [
-  "playgrounds",
-  "families",
-  "components",
-  "routes",
-  "lib",
-  "build",
-]
-
 export function validateDocsNonEntryUiImports(
   scanRootDir = rootDir,
   { items, nonEntryUiAliases, specifiersByRelPath } = {},
@@ -1012,78 +999,37 @@ export function validateDocsNonEntryUiImports(
   const errors = []
   const docsSrcDir = path.join(scanRootDir, "apps", "docs", "src")
 
-  for (const subdir of AUTHORED_DOCS_SRC_SUBDIRS) {
-    const targetDir = path.join(docsSrcDir, subdir)
-    if (!fs.existsSync(targetDir)) {
+  for (const filePath of walkFiles(docsSrcDir)) {
+    const baseName = path.basename(filePath)
+    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
       continue
     }
-    for (const filePath of walkFiles(targetDir)) {
-      const baseName = path.basename(filePath)
-      if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
-        continue
-      }
-      const relPath = toPosixPath(path.relative(scanRootDir, filePath))
-      if (relPath.split("/").includes(".generated")) {
-        continue
-      }
+    const relPath = toPosixPath(path.relative(scanRootDir, filePath))
+    if (relPath.split("/").includes(".generated")) {
+      continue
+    }
 
-      let specifiers = specifiersByRelPath?.get(relPath)
-      if (specifiers === undefined) {
-        const content = fs.readFileSync(filePath, "utf8")
-        specifiers = extractImportSpecifiers(parseWithParents(content, relPath))
-      }
+    let specifiers = specifiersByRelPath?.get(relPath)
+    if (specifiers === undefined) {
+      const content = fs.readFileSync(filePath, "utf8")
+      specifiers = extractImportSpecifiers(parseWithParents(content, relPath))
+    }
 
-      for (const spec of specifiers) {
-        if (spec.startsWith("@/components/ui/")) {
-          const normalized = stripSourceExtension(spec)
-          const nonEntry = aliases.get(normalized)
-          if (nonEntry) {
-            errors.push(
-              `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
+    for (const spec of specifiers) {
+      const target = spec.split("?")[0]
+      const alias = target.startsWith("@/components/ui/")
+        ? `@/components/ui/${stripSourceExtension(path.posix.basename(target))}`
+        : target.startsWith(".")
+          ? registryPathToConsumerAlias(
+              path.posix.join(path.posix.dirname(relPath), target),
             )
-          }
-        }
+          : null
+      const nonEntry = alias && aliases.get(alias)
+      if (nonEntry) {
+        errors.push(
+          `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
+        )
       }
-    }
-  }
-
-  return errors
-}
-
-function detectInternalDependencyCycles(internalDepsGraph) {
-  const errors = []
-  const state = new Map()
-  const stack = []
-  const reportedCycles = new Set()
-
-  function dfs(node) {
-    state.set(node, 1)
-    stack.push(node)
-
-    for (const dep of internalDepsGraph.get(node) ?? []) {
-      const depState = state.get(dep) ?? 0
-      if (depState === 1) {
-        const startIdx = stack.indexOf(dep)
-        const cycleNodes = [...stack.slice(startIdx), dep]
-        const cycleKey = [...cycleNodes.slice(0, -1)].sort().join("->")
-        if (!reportedCycles.has(cycleKey)) {
-          reportedCycles.add(cycleKey)
-          errors.push(
-            `Cycle detected in internal registryDependencies: ${cycleNodes.join(" -> ")}`,
-          )
-        }
-      } else if (depState === 0) {
-        dfs(dep)
-      }
-    }
-
-    stack.pop()
-    state.set(node, 2)
-  }
-
-  for (const node of internalDepsGraph.keys()) {
-    if ((state.get(node) ?? 0) === 0) {
-      dfs(node)
     }
   }
 
@@ -1358,7 +1304,12 @@ export function validateManifestDependencySync(
     }
   }
 
-  errors.push(...detectInternalDependencyCycles(internalDepsGraph))
+  errors.push(
+    ...detectDependencyCycles(
+      internalDepsGraph,
+      "internal registryDependencies",
+    ),
+  )
 
   return errors
 }
@@ -1488,16 +1439,7 @@ export function runRegistryInvariants() {
       errors.push(
         ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
       )
-      errors.push(
-        ...validateOverflowYAutoHorizontalClearance(
-          content,
-          relPath,
-          parsedSource,
-        ),
-      )
-      errors.push(
-        ...validateOverflowXAutoClearance(content, relPath, parsedSource),
-      )
+      errors.push(...validateOverflowClearance(content, relPath, parsedSource))
       errors.push(
         ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),
       )

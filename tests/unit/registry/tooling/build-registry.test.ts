@@ -10,7 +10,7 @@ import {
   assembleRegistryObject,
   parseBuildRegistryArgs,
   rewriteBuiltOutput,
-  rewriteDependency,
+  createDependencyRewriter,
   runRegistryBuild,
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
@@ -32,52 +32,49 @@ import {
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
     expect(
-      rewriteDependency(
+      createDependencyRewriter("http://127.0.0.1:4123/r")(
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "http://127.0.0.1:4123/r",
       ),
     ).toBe("http://127.0.0.1:4123/r/responsive-engine.json")
 
     expect(
-      rewriteDependency(
+      createDependencyRewriter("https://preview.systheme.dev/r/")(
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "https://preview.systheme.dev/r/",
       ),
     ).toBe("https://preview.systheme.dev/r/responsive-overlay.json")
   })
 
   it("rewrites internal GitHub dependencies to canonical @namespace addresses", () => {
     expect(
-      rewriteDependency(
+      createDependencyRewriter("@systheme")(
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "@systheme",
       ),
     ).toBe("@systheme/responsive-engine")
   })
 
   it("preserves .json suffix for root ('/') and current-directory ('./') prefixes", () => {
-    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "/")).toBe(
-      "/navbar.json",
-    )
-    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "./")).toBe(
-      "./navbar.json",
-    )
-    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "/r/")).toBe(
-      "/r/navbar.json",
-    )
-    expect(rewriteDependency("Jbmanllr/shadcn-extended/navbar", "./r/")).toBe(
-      "./r/navbar.json",
-    )
+    expect(
+      createDependencyRewriter("/")("Jbmanllr/shadcn-extended/navbar"),
+    ).toBe("/navbar.json")
+    expect(
+      createDependencyRewriter("./")("Jbmanllr/shadcn-extended/navbar"),
+    ).toBe("./navbar.json")
+    expect(
+      createDependencyRewriter("/r/")("Jbmanllr/shadcn-extended/navbar"),
+    ).toBe("/r/navbar.json")
+    expect(
+      createDependencyRewriter("./r/")("Jbmanllr/shadcn-extended/navbar"),
+    ).toBe("./r/navbar.json")
   })
 
   it("leaves official bare shadcn registry dependencies untouched", () => {
-    expect(rewriteDependency("dialog", "http://127.0.0.1:4123/r")).toBe(
+    expect(createDependencyRewriter("http://127.0.0.1:4123/r")("dialog")).toBe(
       "dialog",
     )
-    expect(rewriteDependency("drawer", "@systheme")).toBe("drawer")
+    expect(createDependencyRewriter("@systheme")("drawer")).toBe("drawer")
   })
 
-  it("rejects malformed REGISTRY_DEP_PREFIX values across rewriteDependency, rewriteBuiltOutput, and runRegistryBuild", () => {
+  it("rejects malformed REGISTRY_DEP_PREFIX values across createDependencyRewriter, rewriteBuiltOutput, and runRegistryBuild", () => {
     for (const valid of [
       "http://127.0.0.1:4123/r",
       "https://preview.systheme.dev/r/",
@@ -89,7 +86,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
       "./r/",
     ]) {
       expect(() =>
-        rewriteDependency("Jbmanllr/shadcn-extended/navbar", valid),
+        createDependencyRewriter(valid)("Jbmanllr/shadcn-extended/navbar"),
       ).not.toThrow()
     }
 
@@ -115,8 +112,8 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     ]
     for (const bad of malformed) {
       expect(
-        () => rewriteDependency("Jbmanllr/shadcn-extended/navbar", bad),
-        `expected rewriteDependency with ${JSON.stringify(bad)} to throw`,
+        () => createDependencyRewriter(bad)("Jbmanllr/shadcn-extended/navbar"),
+        `expected createDependencyRewriter with ${JSON.stringify(bad)} to throw`,
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
     }
 
@@ -500,7 +497,17 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         "utf8",
       )
 
-      const itemMap = rewriteBuiltOutput(tmpOut, "https://docs.example.com/r")
+      const prefix = "https://docs.example.com/r"
+      const urls = vi.spyOn(globalThis, "URL")
+      let itemMap
+      try {
+        itemMap = rewriteBuiltOutput(tmpOut, prefix)
+        expect(urls.mock.calls.filter(([url]) => url === prefix)).toHaveLength(
+          1,
+        )
+      } finally {
+        urls.mockRestore()
+      }
       expect(itemMap).toBeInstanceOf(Map)
       expect([...itemMap.keys()].sort()).toEqual(["alpha", "beta"])
       expect(itemMap.has("registry")).toBe(false)

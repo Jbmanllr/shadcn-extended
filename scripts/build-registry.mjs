@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { validateRegistryPrefix } from "./lib/registry-addressing.mjs"
 import { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
 import {
   INTERNAL_GITHUB_PREFIX,
@@ -137,88 +138,23 @@ export function validateRegistryJsonFreshness(
   return []
 }
 
-const NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
-
-function assertValidBuildDepPrefix(prefix) {
-  if (typeof prefix !== "string" || prefix.length === 0) {
-    throw new Error("REGISTRY_DEP_PREFIX must be a non-empty string.")
+export function createDependencyRewriter(prefix) {
+  const kind = validateRegistryPrefix(prefix)
+  const base = prefix.replace(/\/+$/, "")
+  const suffix = kind === "namespace" ? "" : ".json"
+  return (dep) => {
+    if (!dep.startsWith(INTERNAL_GITHUB_PREFIX)) return dep
+    const name = dep.slice(INTERNAL_GITHUB_PREFIX.length)
+    return `${base}/${name}${suffix}`
   }
-  if (/[\s?#]/.test(prefix)) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": whitespace, query strings ("?"), and fragments ("#") are not permitted.`,
-    )
-  }
-  if (prefix.startsWith("http://") || prefix.startsWith("https://")) {
-    let parsed
-    try {
-      parsed = new URL(prefix)
-    } catch {
-      throw new Error(
-        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a valid http(s) URL.`,
-      )
-    }
-    if (
-      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-      !parsed.hostname ||
-      parsed.search !== "" ||
-      parsed.hash !== ""
-    ) {
-      throw new Error(
-        `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected a clean http(s) URL without query or fragment.`,
-      )
-    }
-    return prefix
-  }
-  if (prefix.startsWith("@")) {
-    if (!NAMESPACE_PREFIX_RE.test(prefix)) {
-      throw new Error(
-        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
-      )
-    }
-    return prefix
-  }
-  if (
-    (prefix.startsWith("/") && !prefix.startsWith("//")) ||
-    prefix.startsWith("./")
-  ) {
-    return prefix
-  }
-  throw new Error(
-    `Invalid REGISTRY_DEP_PREFIX "${prefix}": expected an http(s):// URL, @namespace, or "/" / "./" path prefix.`,
-  )
 }
 
-export function rewriteDependency(dep, prefix) {
-  assertValidBuildDepPrefix(prefix)
-  if (!dep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-    return dep
-  }
-  const itemName = dep.slice(INTERNAL_GITHUB_PREFIX.length)
-  const isUrlOrPath =
-    prefix.startsWith("http://") ||
-    prefix.startsWith("https://") ||
-    prefix.startsWith("/") ||
-    prefix.startsWith("./")
-  const cleanPrefix = prefix.replace(/\/+$/, "")
-
-  if (isUrlOrPath) {
-    return `${cleanPrefix}/${itemName}.json`
-  }
-
-  return `${cleanPrefix}/${itemName}`
-}
-
-function rewriteItemRegistryDependencies(target, prefix) {
+function rewriteItemRegistryDependencies(target, rewrite) {
   if (!Array.isArray(target.registryDependencies)) {
     return false
   }
-  const next = target.registryDependencies.map((dep) =>
-    rewriteDependency(dep, prefix),
-  )
-  if (
-    next.length === target.registryDependencies.length &&
-    next.every((dep, idx) => dep === target.registryDependencies[idx])
-  ) {
+  const next = target.registryDependencies.map(rewrite)
+  if (next.every((dep, idx) => dep === target.registryDependencies[idx])) {
     return false
   }
   target.registryDependencies = next
@@ -226,7 +162,10 @@ function rewriteItemRegistryDependencies(target, prefix) {
 }
 
 export function rewriteBuiltOutput(outputDir, prefix) {
-  assertValidBuildDepPrefix(prefix)
+  return rewriteRegistryFiles(outputDir, createDependencyRewriter(prefix))
+}
+
+function rewriteRegistryFiles(outputDir, rewrite) {
   const itemsByName = new Map()
   if (!fs.existsSync(outputDir)) {
     return itemsByName
@@ -247,11 +186,11 @@ export function rewriteBuiltOutput(outputDir, prefix) {
     if (!isShadcnRegistryObject(json)) {
       continue
     }
-    let changed = rewriteItemRegistryDependencies(json, prefix)
+    let changed = rewriteItemRegistryDependencies(json, rewrite)
 
     if (Array.isArray(json.items)) {
       for (const item of json.items) {
-        if (rewriteItemRegistryDependencies(item, prefix)) {
+        if (rewriteItemRegistryDependencies(item, rewrite)) {
           changed = true
         }
       }
@@ -450,9 +389,9 @@ export function runRegistryBuild({
 }) {
   const resolvedOut = assertSafeOutputDir(outputDir)
   const trimmedPrefix = typeof depPrefix === "string" ? depPrefix.trim() : ""
-  if (trimmedPrefix.length > 0) {
-    assertValidBuildDepPrefix(trimmedPrefix)
-  }
+  const rewrite = trimmedPrefix
+    ? createDependencyRewriter(trimmedPrefix)
+    : undefined
 
   let tempRegistryDir = null
   let stagingOutputDir = null
@@ -494,8 +433,8 @@ export function runRegistryBuild({
       return status
     }
 
-    if (trimmedPrefix.length > 0) {
-      rewriteBuiltOutput(stagingOutputDir, trimmedPrefix)
+    if (rewrite) {
+      rewriteRegistryFiles(stagingOutputDir, rewrite)
     }
 
     const builtEntries = fs
@@ -591,9 +530,6 @@ function main() {
   }
 
   const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim() || undefined
-  if (depPrefix !== undefined) {
-    assertValidBuildDepPrefix(depPrefix)
-  }
   const exitStatus = runRegistryBuild({
     serialized,
     outputDir,

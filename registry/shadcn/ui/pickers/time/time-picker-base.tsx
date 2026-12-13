@@ -21,6 +21,7 @@ export {
   useTimePickerConfig,
   useTimePickerContainer,
   useTimePickerDisplay,
+  useTimePickerStore,
   type TimePickerActionsContextValue,
   type TimePickerActionsHandle,
   type TimePickerCommittedContextValue,
@@ -36,6 +37,7 @@ export {
   type TimePickerSelectOptions,
   type TimePickerSetOpenOptions,
   type TimePickerShellRenderProps,
+  type TimePickerStore,
 } from "@/components/ui/time-picker-base-core"
 
 export {
@@ -68,6 +70,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type AriaAttributes,
   type ComponentProps,
   type ComponentType,
   type KeyboardEvent,
@@ -126,7 +129,9 @@ import {
   useTimePickerConfig,
   useTimePickerContainer,
   useTimePickerDisplay,
+  type TimePickerConfigContextValue,
   type TimePickerFormatFn,
+  type TimePickerStore,
 } from "@/components/ui/time-picker-base-core"
 import {
   OVERFLOW_FADE_MASK_CLASS,
@@ -157,8 +162,8 @@ import {
 } from "@/lib/picker-roving-navigation"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
-  NOOP,
   normalizeSurfaceKind,
+  subscribeNoop,
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
 import {
@@ -682,8 +687,55 @@ export function TimePickerListBase({
   return listNode
 }
 
-const SUBSCRIBE_NOOP = () => NOOP
 const RETURN_FALSE = () => false
+
+type TimePickerAriaConfig = Pick<
+  TimePickerConfigContextValue,
+  "ariaLabel" | "ariaLabelledBy" | "ariaDescribedBy"
+>
+
+export function resolveTimePickerAria<T extends AriaAttributes>(
+  {
+    "aria-label": label,
+    "aria-labelledby": labelledBy,
+    "aria-describedby": describedBy,
+    ...props
+  }: T,
+  config: TimePickerAriaConfig,
+  hasTrigger = false,
+) {
+  const resolvedLabel = label ?? (hasTrigger ? undefined : config.ariaLabel)
+  const resolvedLabelledBy = labelledBy ?? config.ariaLabelledBy
+  const resolvedDescribedBy = describedBy ?? config.ariaDescribedBy
+  return {
+    ...(resolvedLabel !== undefined ? { "aria-label": resolvedLabel } : {}),
+    ...(resolvedLabelledBy !== undefined
+      ? { "aria-labelledby": resolvedLabelledBy }
+      : {}),
+    ...(resolvedDescribedBy !== undefined
+      ? { "aria-describedby": resolvedDescribedBy }
+      : {}),
+    ...props,
+  }
+}
+
+export function useTimePickerPanelProps(
+  props: TimePickerPanelBaseProps,
+  config: TimePickerAriaConfig,
+  hasTriggerStore: TimePickerStore<boolean> | undefined,
+) {
+  // A mounted Trigger owns the root label. Explicit Panel labels always win.
+  const presence =
+    props["aria-label"] == null && config.ariaLabel !== undefined
+      ? hasTriggerStore
+      : undefined
+  const hasTrigger = useSyncExternalStore(
+    presence?.subscribe ?? subscribeNoop,
+    presence?.getSnapshot ?? RETURN_FALSE,
+    presence?.getServerSnapshot ?? RETURN_FALSE,
+  )
+  return resolveTimePickerAria(props, config, hasTrigger)
+}
 
 function hasTimeValue(value: TimeValue): value is string {
   return typeof value === "string" && value.length > 0
@@ -691,29 +743,13 @@ function hasTimeValue(value: TimeValue): value is string {
 
 export type TimePickerTriggerBaseProps = PickerShellTriggerProps
 
-export function TimePickerTriggerBase({
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
-  ...props
-}: TimePickerTriggerBaseProps) {
+export function TimePickerTriggerBase(props: TimePickerTriggerBaseProps) {
   const config = useTimePickerConfig()
-  const resolvedAriaLabel = ariaLabelProp ?? config.ariaLabel
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
+
   return (
     <PickerTriggerButton
       required={config.required}
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
-      {...props}
+      {...resolveTimePickerAria(props, config)}
     />
   )
 }
@@ -772,47 +808,25 @@ export function TimePickerContentBase({
 export type TimePickerPanelBaseProps = Omit<PickerShellPanelProps, "dataSlot">
 
 export function TimePickerPanelBase({
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  "aria-describedby": ariaDescribedByProp,
   className,
   children,
   ...props
 }: TimePickerPanelBaseProps) {
   const config = useTimePickerConfig()
   const actions = useTimePickerActions()
-  const needsRootAriaLabelGuard =
-    ariaLabelProp === undefined && config.ariaLabel !== undefined
-  const hasTrigger = useSyncExternalStore(
-    needsRootAriaLabelGuard && actions.subscribeTriggerPresence !== undefined
-      ? actions.subscribeTriggerPresence
-      : SUBSCRIBE_NOOP,
-    needsRootAriaLabelGuard && actions.getTriggerPresenceSnapshot !== undefined
-      ? actions.getTriggerPresenceSnapshot
-      : RETURN_FALSE,
-    RETURN_FALSE,
+  const panelProps = useTimePickerPanelProps(
+    props,
+    config,
+    actions.hasTriggerStore,
   )
-  const resolvedAriaLabel =
-    ariaLabelProp ?? (!hasTrigger ? config.ariaLabel : undefined)
-  const resolvedAriaLabelledBy = ariaLabelledByProp ?? config.ariaLabelledBy
-  const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
 
   return (
     <PickerShellPanel
-      {...(resolvedAriaLabel !== undefined
-        ? { "aria-label": resolvedAriaLabel }
-        : {})}
-      {...(resolvedAriaLabelledBy !== undefined
-        ? { "aria-labelledby": resolvedAriaLabelledBy }
-        : {})}
-      {...(resolvedAriaDescribedBy !== undefined
-        ? { "aria-describedby": resolvedAriaDescribedBy }
-        : {})}
       className={cn(
         "sm:has-[>[data-presets-layout=side]]:grid sm:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
-      {...props}
+      {...panelProps}
     >
       <TimePickerContainerContext value="inline">
         {children}

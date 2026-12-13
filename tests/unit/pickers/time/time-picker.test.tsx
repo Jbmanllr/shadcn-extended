@@ -40,6 +40,10 @@ import {
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
 } from "@/components/ui/time-picker-base"
+import {
+  TimeRangePicker,
+  TimeRangePickerInput,
+} from "@/components/ui/time-range-picker"
 import { DEFAULT_TIME_PICKER_LABELS } from "@systheme/time/format"
 import { createTimeGrid } from "@systheme/time/grid"
 
@@ -1068,5 +1072,170 @@ describe("TimePicker Node SSR & contract", () => {
       /<input[^>]*aria-label="Inline input"[^>]*>/,
     )?.[0]
     expect(inlineTag).not.toContain("aria-keyshortcuts")
+  })
+})
+
+describe("TimePicker hardening regressions", () => {
+  it("neon:F1 — isolates TimePickerInputBase from enclosing Field.Root name and disabled", () => {
+    const namedHtml = renderToString(
+      <Field.Root name="meetingTime">
+        <TimePicker defaultValue="14:30" hourCycle={12} locale="en-US">
+          <TimePickerInput aria-label="Meeting time input" />
+        </TimePicker>
+      </Field.Root>,
+    )
+
+    const visibleInput = namedHtml.match(
+      /<input[^>]*aria-label="Meeting time input"[^>]*>/,
+    )?.[0]
+    expect(visibleInput).toBeDefined()
+    expect(visibleInput).not.toContain('name="meetingTime"')
+    expect(visibleInput).not.toMatch(/\sname=/)
+
+    const proxyInput = namedHtml.match(
+      /<input[^>]*data-slot="time-picker-field"[^>]*>/,
+    )?.[0]
+    expect(proxyInput).toBeDefined()
+    expect(proxyInput).toContain('name="meetingTime"')
+    expect(proxyInput).toContain('value="14:30"')
+
+    const disabledFieldHtml = renderToString(
+      <Field.Root name="meetingTime" disabled>
+        <TimePicker defaultValue="14:30">
+          <TimePickerInput aria-label="Isolated disabled input" />
+        </TimePicker>
+      </Field.Root>,
+    )
+    const isolatedVisible = disabledFieldHtml.match(
+      /<input[^>]*aria-label="Isolated disabled input"[^>]*>/,
+    )?.[0]
+    expect(isolatedVisible).toBeDefined()
+    expect(isolatedVisible).not.toContain('disabled=""')
+    expect(isolatedVisible).not.toContain('name="meetingTime"')
+
+    const rangeFieldHtml = renderToString(
+      <Field.Root name="shiftRange">
+        <TimeRangePicker
+          startName="shiftStart"
+          endName="shiftEnd"
+          defaultValue={{ from: "09:00", to: "17:00" }}
+        >
+          <TimeRangePickerInput bound="from" aria-label="Shift start" />
+          <TimeRangePickerInput bound="to" aria-label="Shift end" />
+        </TimeRangePicker>
+      </Field.Root>,
+    )
+    const startInput = rangeFieldHtml.match(
+      /<input[^>]*aria-label="Shift start"[^>]*>/,
+    )?.[0]
+    const endInput = rangeFieldHtml.match(
+      /<input[^>]*aria-label="Shift end"[^>]*>/,
+    )?.[0]
+    expect(startInput).toBeDefined()
+    expect(endInput).toBeDefined()
+    expect(startInput).not.toContain('name="shiftRange"')
+    expect(endInput).not.toContain('name="shiftRange"')
+
+    // Outside Field.Root, TimePickerInput preserves exact explicit SSR id without Field.Root wrapping
+    const standaloneHtml = renderToString(
+      <TimePicker defaultValue="14:30">
+        <TimePickerInput id="standalone-ssr-time" />
+      </TimePicker>,
+    )
+    const standaloneInput = standaloneHtml.match(
+      /<input[^>]*data-slot="input-group-control"[^>]*>/,
+    )?.[0]
+    expect(standaloneInput).toBeDefined()
+    expect(standaloneInput).toContain('id="standalone-ssr-time"')
+  })
+
+  it("enforces out-of-bounds Slot disabling in server markup", () => {
+    const html = renderToString(
+      <TimePicker min="09:00" max="17:00" minuteStep={60}>
+        <TimePickerPanel>
+          <TimePickerSlots>
+            <TimePickerSlot value="08:00" disabled={false} />
+            <TimePickerSlot value="10:00" disabled={false} />
+          </TimePickerSlots>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const outOfBoundsSlot = html.match(
+      /<button[^>]*data-slot-value="08:00"[^>]*>/,
+    )?.[0]
+    expect(outOfBoundsSlot).toBeDefined()
+    expect(outOfBoundsSlot).toMatch(/\sdisabled(?:=""|\s|>)/)
+  })
+  it("renders one default Slot tab stop on the server", () => {
+    const defaultSsr = renderToString(
+      <TimePicker min="09:00" max="11:00" minuteStep={60}>
+        <TimePickerPanel>
+          <TimePickerSlots />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const defaultButtons =
+      defaultSsr.match(/<button[^>]*data-slot="time-picker-slot"[^>]*>/g) ?? []
+    expect(defaultButtons).toHaveLength(3)
+    expect(
+      defaultButtons.filter((tag) => tag.includes('tabindex="0"')),
+    ).toHaveLength(1)
+  })
+  it("marks all server-rendered Time View options for pointer-only discard", () => {
+    const html = renderToString(
+      <TimePicker defaultValue="09:00" min="09:00" max="11:00" minuteStep={60}>
+        <TimePickerPanel>
+          <TimePickerSlots />
+          <TimePickerList />
+          <TimePickerColumns />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const slotTag = html.match(
+      /<button[^>]*data-slot="time-picker-slot"[^>]*data-slot-value="11:00"[^>]*>/,
+    )?.[0]
+    const listTag = html.match(
+      /<div[^>]*data-slot="time-picker-list-item"[^>]*data-list-value="11:00"[^>]*>/,
+    )?.[0]
+    const colTag = html.match(
+      /<div[^>]*data-slot="time-picker-option"[^>]*data-option-key="11"[^>]*>/,
+    )?.[0]
+    expect(slotTag).toContain('data-selection-commit-discard-input="pointer"')
+    expect(listTag).toContain('data-selection-commit-discard-input="pointer"')
+    expect(colTag).toContain('data-selection-commit-discard-input="pointer"')
+  })
+  it("astra:F27 — removes disabled TimePickerList from tab order and exposes aria-disabled", () => {
+    const disabledHtml = renderToString(
+      <TimePicker disabled min="09:00" max="11:00" minuteStep={60}>
+        <TimePickerPanel>
+          <TimePickerList />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const disabledListTag = disabledHtml.match(
+      /<div[^>]*data-slot="time-picker-list"[^>]*>/,
+    )?.[0]
+    expect(disabledListTag).toBeDefined()
+    expect(disabledListTag).toContain('aria-disabled="true"')
+    expect(disabledListTag).toContain('tabindex="-1"')
+
+    const emptyEnabledHtml = renderToString(
+      <TimePicker
+        min="09:00"
+        max="11:00"
+        minuteStep={60}
+        isTimeDisabled={() => true}
+      >
+        <TimePickerPanel>
+          <TimePickerList />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const emptyListTag = emptyEnabledHtml.match(
+      /<div[^>]*data-slot="time-picker-list"[^>]*>/,
+    )?.[0]
+    expect(emptyListTag).toBeDefined()
+    expect(emptyListTag).not.toContain("aria-disabled=")
+    expect(emptyListTag).toContain('tabindex="0"')
   })
 })

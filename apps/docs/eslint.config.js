@@ -5,20 +5,13 @@ import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
-const BUTTON_NATIVE_BUTTON_RESTRICTIONS = [
-  {
-    selector:
-      "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='render'] > JSXExpressionContainer > JSXElement > JSXOpeningElement[name.name=/^(Link|a|div|span)$/]):not(:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]))",
-    message:
-      "Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} to avoid dev console errors and invalid button semantics.",
-  },
-  {
-    selector:
-      "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]):has(JSXAttribute[name.name='type'])",
-    message:
-      "Do not pass HTML button `type` alongside `nativeButton={false}` on <Button> (rendered host element is not a native <button>).",
-  },
-]
+import {
+  BUTTON_NATIVE_BUTTON_RESTRICTIONS,
+  NO_EXIT_BEFORE_CLEANUP,
+  SHADCN_RULES,
+  SHADCN_SETTINGS,
+  TYPESCRIPT_RULES,
+} from "../../scripts/lib/eslint-policy.mjs"
 
 const SIDEBAR_DOM_ATTR_RESTRICTIONS = [
   {
@@ -61,13 +54,7 @@ export default defineConfig(
       },
     },
     rules: {
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        {
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-        },
-      ],
+      ...TYPESCRIPT_RULES,
       "no-restricted-syntax": [
         "error",
         ...BUTTON_NATIVE_BUTTON_RESTRICTIONS,
@@ -89,19 +76,9 @@ export default defineConfig(
     plugins: {
       shadcn,
     },
-    settings: {
-      shadcn: {
-        ui: "@/components/ui",
-        note: "Follow AGENTS.md, GLOSSARY.md, and ADR-0004 (semantic theme tokens only; no raw colors or inline styles).",
-      },
-    },
+    settings: SHADCN_SETTINGS,
     rules: {
-      "shadcn/no-raw-colors": "error",
-      "shadcn/no-unknown-classes": "error",
-      "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],
-      "shadcn/no-inline-styles": "error",
-      "shadcn/require-static-classes": "error",
-      "shadcn/no-restyle": ["error", { allow: ["layout"] }],
+      ...SHADCN_RULES,
     },
   },
   {
@@ -149,15 +126,7 @@ export default defineConfig(
       },
     },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "TryStatement[finalizer] CallExpression[callee.object.name='process'][callee.property.name='exit']",
-          message:
-            "Avoid process.exit() inside try/finally — it skips finally cleanup. Set process.exitCode and return instead.",
-        },
-      ],
+      "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP],
     },
   },
 )

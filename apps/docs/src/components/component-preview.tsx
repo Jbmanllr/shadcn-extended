@@ -1,14 +1,6 @@
 import { cn } from "cn"
 import { useTheme } from "fumadocs-ui/provider/base"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CopyIcon,
-  GripVerticalIcon,
-  Maximize2Icon,
-  Minimize2Icon,
-} from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, GripVerticalIcon } from "lucide-react"
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -56,6 +48,11 @@ import {
   ComponentPreviewToolbar,
   type PreviewViewMode,
 } from "./component-preview-toolbar"
+import {
+  SourceCode,
+  SourceCodeActions,
+  type SourceExpansion,
+} from "./source-code"
 
 const subscribeNoop = () => () => {}
 const getClientMounted = () => true
@@ -90,22 +87,18 @@ interface PreviewCodeSurfaceProps {
   readonly code?: string | undefined
   readonly highlightedHtml?: string | undefined
   readonly codeBlock?: ReactNode | undefined
-  readonly expanded: boolean
-  readonly onToggleExpand: () => void
+  readonly expansion?: SourceExpansion | undefined
   readonly copied: boolean
   readonly onCopy: () => void
-  readonly compact?: boolean | undefined
 }
 
 function PreviewCodeSurface({
   code,
   highlightedHtml,
   codeBlock,
-  expanded,
-  onToggleExpand,
+  expansion,
   copied,
   onCopy,
-  compact = false,
 }: PreviewCodeSurfaceProps) {
   const canCopy = typeof code === "string" && code.length > 0
 
@@ -115,71 +108,29 @@ function PreviewCodeSurface({
       className="relative bg-background text-foreground"
     >
       <div className="flex items-center justify-end gap-1.5 border-b border-border bg-muted/30 px-3 py-1.5">
-        {!compact && (
-          <button
-            type="button"
-            onClick={onToggleExpand}
-            aria-expanded={expanded}
-            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            {expanded ? (
-              <>
-                <Minimize2Icon aria-hidden="true" className="size-3" />
-                <span>Collapse</span>
-              </>
-            ) : (
-              <>
-                <Maximize2Icon aria-hidden="true" className="size-3" />
-                <span>Expand</span>
-              </>
-            )}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onCopy}
-          disabled={!canCopy}
-          aria-label="Copy demo source code"
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-45"
-        >
-          {copied ? (
-            <>
-              <CheckIcon
-                aria-hidden="true"
-                className="size-3 text-emerald-600 dark:text-emerald-400"
-              />
-              <span>Copied</span>
-            </>
-          ) : (
-            <>
-              <CopyIcon aria-hidden="true" className="size-3" />
-              <span>Copy</span>
-            </>
-          )}
-        </button>
+        <SourceCodeActions
+          expansion={expansion}
+          copied={copied}
+          onCopy={onCopy}
+          copyDisabled={!canCopy}
+          copyLabel="Copy demo source code"
+        />
       </div>
 
       <div
         className={cn(
           "overflow-auto text-xs",
-          compact ? "max-h-56" : expanded ? "max-h-[42rem]" : "max-h-80",
+          !expansion
+            ? "max-h-56"
+            : expansion.expanded
+              ? "max-h-[42rem]"
+              : "max-h-80",
         )}
       >
         {codeBlock ? (
           codeBlock
-        ) : highlightedHtml ? (
-          <div
-            className="[&_pre]:m-0 [&_pre]:overflow-x-auto [&_pre]:bg-transparent [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: highlightedHtml }}
-          />
-        ) : code ? (
-          <pre
-            tabIndex={0}
-            className="m-0 overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            <code>{code}</code>
-          </pre>
+        ) : highlightedHtml || code ? (
+          <SourceCode code={code ?? ""} highlightedHtml={highlightedHtml} />
         ) : (
           <div className="p-4 text-xs text-muted-foreground">
             Verbatim source code is provided at MDX compile time.
@@ -679,8 +630,10 @@ export function ComponentPreview({
           code={code}
           highlightedHtml={highlightedHtml}
           codeBlock={codeBlock}
-          expanded={isCodeExpanded}
-          onToggleExpand={() => setIsCodeExpanded((prev) => !prev)}
+          expansion={{
+            expanded: isCodeExpanded,
+            toggle: () => setIsCodeExpanded((prev) => !prev),
+          }}
           copied={copied}
           onCopy={handleCopyCode}
         />
@@ -707,11 +660,8 @@ export function ComponentPreview({
               code={code}
               highlightedHtml={highlightedHtml}
               codeBlock={codeBlock}
-              expanded={false}
-              onToggleExpand={() => {}}
               copied={copied}
               onCopy={handleCopyCode}
-              compact
             />
           )}
         </div>

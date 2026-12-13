@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page, type Route } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
+import { REGISTRY_SOURCES } from "../../src/.generated/sources"
 import { FAMILY_ORDER, type FamilySlug } from "../../src/families/taxonomy"
 import {
   getFamilySummary,
@@ -123,6 +124,120 @@ describe("Live react-router dev regression suite", () => {
       await waitForPreviewReady(page.locator('[data-demo="navbar-demo"]'))
       expect(documents).toEqual([`${baseUrl}/`])
       session.assertZeroErrors("Cold navigation")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("expands and copies the demo and its source file independently", async () => {
+    const session = await createMonitoredPage(browser, { grantClipboard: true })
+    try {
+      const { page } = session
+      await page.goto(`${baseUrl}/docs/components/by-input`, {
+        waitUntil: "networkidle",
+      })
+      const demo = page.locator('[data-demo="by-input-demo"]')
+      await waitForPreviewReady(demo)
+      const source = page
+        .locator(
+          '[data-slot="component-source"] [data-slot="source-file-block"]',
+        )
+        .first()
+      const codeView = demo.getByRole("button", { name: "Code", exact: true })
+      await codeView.click()
+      const block = demo.locator('[data-slot="component-preview-code"]')
+      for (const [region, copyName, item] of [
+        [block, "Copy demo source code", "by-input-demo"],
+        [source, "Copy @ui/by-input.tsx", "by-input"],
+      ] as const) {
+        const expand = region.getByRole("button", {
+          name: "Expand",
+          expanded: false,
+        })
+        await expand.click()
+        const collapse = region.getByRole("button", {
+          name: "Collapse",
+          expanded: true,
+        })
+        await collapse.waitFor()
+        const content = REGISTRY_SOURCES[item]?.files[0]?.content.replaceAll(
+          "\r\n",
+          "\n",
+        )
+        expect(await region.locator("pre code").textContent()).toBe(content)
+        const copy = region.getByRole("button", { name: copyName })
+        await copy.click()
+        await expect.poll(() => copy.textContent()).toBe("Copied")
+        const clipboard = await page.evaluate(() =>
+          navigator.clipboard.readText(),
+        )
+        expect(clipboard.replaceAll("\r\n", "\n")).toBe(content)
+        if (region === block) {
+          await demo
+            .getByRole("button", { name: "Preview", exact: true })
+            .click()
+          await codeView.click()
+          expect(
+            await source
+              .getByRole("button", { name: "Expand", expanded: false })
+              .count(),
+          ).toBe(1)
+        }
+        await collapse.click()
+        await expand.waitFor()
+      }
+      session.assertZeroErrors("Demo and file source controls")
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("loads and copies a CSS-only installation dependency and reuses it on reopen", async () => {
+    const session = await createMonitoredPage(browser, { grantClipboard: true })
+    try {
+      const { page } = session
+      const path = "/r/adaptive-overlay-css.json"
+      let requests = 0
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === path) requests += 1
+      })
+      await page.goto(`${baseUrl}/docs/components/drawer-keyboard-shell`, {
+        waitUntil: "networkidle",
+      })
+      const install = page.locator('[data-slot="install-tabs"]').first()
+      const manual = install.getByRole("tab", { name: "Manual" })
+      await manual.click()
+      const disclosure = install.locator(
+        '[data-dep-disclosure="adaptive-overlay-css"]',
+      )
+      expect(requests).toBe(0)
+      const fetching = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === path,
+      )
+      await disclosure.click()
+      expect((await fetching).status()).toBe(200)
+      const css = install.locator('[data-slot="dependency-required-css"]')
+      await css.waitFor()
+      const content = await css.locator("pre code").textContent()
+      const manualCss = install.locator(
+        '[data-slot="install-required-css"] pre code',
+      )
+      expect(content).toBeTruthy()
+      expect(await manualCss.allTextContents()).toContain(content)
+      await css.getByRole("button", { name: "Copy CSS" }).click()
+      await expect
+        .poll(async () =>
+          (
+            await page.evaluate(() => navigator.clipboard.readText())
+          ).replaceAll("\r\n", "\n"),
+        )
+        .toBe(content)
+      await install.getByRole("tab", { name: "CLI" }).click()
+      await manual.click()
+      await disclosure.click()
+      await css.waitFor()
+      expect(requests).toBe(1)
+      session.assertZeroErrors("CSS-only dependency")
     } finally {
       await session.close()
     }

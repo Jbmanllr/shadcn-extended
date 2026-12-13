@@ -13,11 +13,11 @@ import {
 import {
   INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
-  normalizeRegistryDependencyName,
   parseSourceFile,
   ROOT_DIR,
   toPosixPath,
 } from "../../../scripts/lib/registry-scan.mjs"
+import { collectTransitiveDependencies } from "../src/build/registry-dependencies.ts"
 import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -32,46 +32,6 @@ const VALID_PRIMARY_CATEGORIES = new Set([
 ])
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
-const VALID_NAMESPACE_PREFIX_RE = /^@[a-z0-9][a-z0-9-]*$/i
-
-function assertValidRegistryDepPrefix(prefix, addressing) {
-  if (typeof prefix !== "string" || prefix.length === 0 || /\s/.test(prefix)) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${String(prefix)}": must not be empty or contain whitespace.`,
-    )
-  }
-  if (addressing === "namespace" || prefix.startsWith("@")) {
-    if (!VALID_NAMESPACE_PREFIX_RE.test(prefix)) {
-      throw new Error(
-        `Invalid REGISTRY_DEP_PREFIX "${prefix}": @namespace prefixes must match /^@[a-z0-9][a-z0-9-]*$/i.`,
-      )
-    }
-    return
-  }
-  if (prefix.includes("?") || prefix.includes("#")) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": URL prefix must not contain query strings or hash fragments.`,
-    )
-  }
-  let parsed
-  try {
-    parsed = new URL(prefix)
-  } catch {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a valid http(s) URL.`,
-    )
-  }
-  if (
-    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-    parsed.search.length > 0 ||
-    parsed.hash.length > 0 ||
-    parsed.hostname.length === 0
-  ) {
-    throw new Error(
-      `Invalid REGISTRY_DEP_PREFIX "${prefix}": must be a clean http(s) URL without query or fragment.`,
-    )
-  }
-}
 
 function extractItemCss(item) {
   if (
@@ -198,57 +158,6 @@ function deriveEntryFileAndCategory(item) {
   }
 
   return { entryFilePath, primaryCategory: category }
-}
-
-function collectTransitiveDependencies(
-  startName,
-  itemsByName,
-  { excludeNames = new Set() } = {},
-) {
-  const visited = new Set()
-  const postOrder = []
-  const hostDeps = new Set()
-  const npmDeps = new Set()
-
-  function visit(name, isRoot) {
-    if (excludeNames.has(name) || visited.has(name)) {
-      return
-    }
-    visited.add(name)
-    const item = itemsByName.get(name)
-    if (!item) {
-      return
-    }
-
-    for (const npmDep of item.dependencies ?? []) {
-      if (typeof npmDep === "string" && npmDep.length > 0) {
-        npmDeps.add(npmDep)
-      }
-    }
-
-    for (const regDep of item.registryDependencies ?? []) {
-      if (typeof regDep !== "string" || regDep.length === 0) {
-        continue
-      }
-      const normalized = normalizeRegistryDependencyName(regDep)
-      if (itemsByName.has(normalized)) {
-        visit(normalized, false)
-      } else {
-        hostDeps.add(regDep)
-      }
-    }
-
-    if (!isRoot) {
-      postOrder.push(name)
-    }
-  }
-
-  visit(startName, true)
-  return {
-    internalDependencies: postOrder,
-    hostDependencies: [...hostDeps].sort((a, b) => a.localeCompare(b, "en")),
-    npmDependencies: [...npmDeps].sort((a, b) => a.localeCompare(b, "en")),
-  }
 }
 
 function hasExportModifier(node) {
@@ -653,10 +562,6 @@ export function prepareRegistry(options = {}) {
   const previewTiers = resolvePreviewTiers(options.previewTiers)
 
   const config = resolveSiteConfigFromEnv(env)
-  assertValidRegistryDepPrefix(
-    config.registryDepPrefix,
-    config.registryCliAddressing,
-  )
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
   const serialized = serialize(registryObj)
 

@@ -9,16 +9,13 @@ import {
 import { normalizePathname } from "../lib/seo/seo.ts"
 import { buildRobotsTxt, buildSitemapXml } from "../lib/seo/sitemap-robots.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
+import { handleDevAssetRequest } from "./dev-asset-request.ts"
 import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 
 export interface DevSeoMiddlewareOptions {
   readonly siteConfig?: Pick<SiteConfig, "siteEnv" | "siteUrl"> | undefined
   readonly ogGenerator?: OgGenerator | undefined
   readonly getRoutes?: (() => readonly string[]) | undefined
-}
-
-function defaultDevRoutes(): readonly string[] {
-  return getPublicPrerenderRoutes()
 }
 
 function ogRequestPathToRoutePath(pathname: string): string | null {
@@ -35,63 +32,46 @@ function ogRequestPathToRoutePath(pathname: string): string | null {
   return `/${inner}`
 }
 
-export async function handleDevSeoRequest(
+export function handleDevSeoRequest(
   req: IncomingMessage,
   res: ServerResponse,
   next: (error?: unknown) => void,
   options: DevSeoMiddlewareOptions = {},
 ): Promise<void> {
-  const method = (req.method ?? "GET").toUpperCase()
-  if (method !== "GET" && method !== "HEAD") {
-    next()
-    return
-  }
+  return handleDevAssetRequest(req, next, async (pathname, method) => {
+    const getRoutes = options.getRoutes ?? getPublicPrerenderRoutes
+    const siteConfig = options.siteConfig ?? resolveSiteConfig()
 
-  let pathname: string
-  try {
-    pathname = new URL(req.url ?? "/", "http://localhost").pathname
-  } catch {
-    next()
-    return
-  }
-
-  const siteConfig = options.siteConfig ?? resolveSiteConfig()
-
-  if (pathname === "/robots.txt") {
-    const body = buildRobotsTxt(siteConfig)
-    res.statusCode = 200
-    res.setHeader("Content-Type", "text/plain; charset=utf-8")
-    res.setHeader("Cache-Control", "no-cache")
-    res.end(method === "HEAD" ? undefined : body)
-    return
-  }
-
-  if (pathname === "/sitemap.xml") {
-    const routes = options.getRoutes ? options.getRoutes() : defaultDevRoutes()
-    const body = buildSitemapXml(routes, { siteUrl: siteConfig.siteUrl })
-    res.statusCode = 200
-    res.setHeader("Content-Type", "application/xml; charset=utf-8")
-    res.setHeader("Cache-Control", "no-cache")
-    res.end(method === "HEAD" ? undefined : body)
-    return
-  }
-
-  const targetRoute = ogRequestPathToRoutePath(pathname)
-  if (targetRoute !== null) {
-    const publicRoutes = new Set(
-      (options.getRoutes ? options.getRoutes() : defaultDevRoutes()).map(
-        normalizePathname,
-      ),
-    )
-    const normalizedTarget = normalizePathname(targetRoute)
-    if (!publicRoutes.has(normalizedTarget)) {
-      res.statusCode = 404
+    if (pathname === "/robots.txt") {
+      const body = buildRobotsTxt(siteConfig)
+      res.statusCode = 200
       res.setHeader("Content-Type", "text/plain; charset=utf-8")
       res.setHeader("Cache-Control", "no-cache")
-      res.end(method === "HEAD" ? undefined : "Not Found\n")
+      res.end(method === "HEAD" ? undefined : body)
       return
     }
-    try {
+
+    if (pathname === "/sitemap.xml") {
+      const routes = getRoutes()
+      const body = buildSitemapXml(routes, { siteUrl: siteConfig.siteUrl })
+      res.statusCode = 200
+      res.setHeader("Content-Type", "application/xml; charset=utf-8")
+      res.setHeader("Cache-Control", "no-cache")
+      res.end(method === "HEAD" ? undefined : body)
+      return
+    }
+
+    const targetRoute = ogRequestPathToRoutePath(pathname)
+    if (targetRoute !== null) {
+      const publicRoutes = new Set(getRoutes().map(normalizePathname))
+      const normalizedTarget = normalizePathname(targetRoute)
+      if (!publicRoutes.has(normalizedTarget)) {
+        res.statusCode = 404
+        res.setHeader("Content-Type", "text/plain; charset=utf-8")
+        res.setHeader("Cache-Control", "no-cache")
+        res.end(method === "HEAD" ? undefined : "Not Found\n")
+        return
+      }
       const ogGenerator = options.ogGenerator ?? getDefaultOgGenerator()
       const spec = resolveOgSpecForPathname(normalizedTarget)
       const generated = await ogGenerator.renderCard(spec)
@@ -100,13 +80,10 @@ export async function handleDevSeoRequest(
       res.setHeader("Cache-Control", "no-cache")
       res.end(method === "HEAD" ? undefined : Buffer.from(generated.buffer))
       return
-    } catch (error) {
-      next(error)
-      return
     }
-  }
 
-  next()
+    next()
+  })
 }
 
 export function devSeoMiddleware(

@@ -28,6 +28,9 @@ import {
   type AdaptiveOverlayHandleTriggerMetaSnapshotLike,
   type AdaptiveOverlaySurfaceHandleLike,
   type AdaptiveOverlaySurfaceSnapshot,
+  type OverlaySurfaceChangeEventDetails as AdaptiveOverlayChangeEventDetails,
+  type OverlaySurfaceFinalFocus as AdaptiveOverlayFinalFocus,
+  type OverlaySurfaceFinalFocusInteractionType as AdaptiveOverlayFinalFocusInteractionType,
 } from "@/lib/overlay-surface-contract"
 import {
   canReceiveFocus,
@@ -57,31 +60,24 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  subscribeNoop,
+  warnDevOnce,
+  type DrawerSwipeDirection as AdaptiveOverlayDrawerSwipeDirection,
+} from "@/lib/runtime-primitives"
 
 export { edgeToDrawerSwipeDirection }
 export type {
+  AdaptiveOverlayChangeEventDetails,
+  AdaptiveOverlayDrawerSwipeDirection,
+  AdaptiveOverlayFinalFocus,
+  AdaptiveOverlayFinalFocusInteractionType,
   AdaptiveOverlayHandleLike,
   AdaptiveOverlayHandleRootBridgeLike,
   AdaptiveOverlayHandleStateSnapshotLike,
   AdaptiveOverlayHandleTriggerMetaSnapshotLike,
   AdaptiveOverlaySurfaceHandleLike,
   AdaptiveOverlaySurfaceSnapshot,
-}
-
-/**
- * Structural subset of Base UI `Root.ChangeEventDetails` shared across
- * `Dialog`, `Drawer`, `Popover`, `AlertDialog`, and `Sheet`.
- */
-export interface AdaptiveOverlayChangeEventDetails {
-  readonly reason: string
-  readonly event: Event
-  cancel(): void
-  allowPropagation(): void
-  readonly isCanceled: boolean
-  readonly isPropagationAllowed: boolean
-  readonly preventUnmountOnClose?: (() => void) | undefined
-  readonly trigger?: Element | undefined
 }
 
 export interface AdaptiveOverlayPrimitiveActions {
@@ -92,20 +88,6 @@ export interface AdaptiveOverlayPrimitiveActions {
 export interface AdaptiveOverlayActions extends AdaptiveOverlayPrimitiveActions {
   readonly preventUnmountOnClose: () => void
 }
-
-export type AdaptiveOverlayFinalFocusInteractionType =
-  "mouse" | "touch" | "pen" | "keyboard" | ""
-
-export type AdaptiveOverlayFinalFocus =
-  | boolean
-  | RefObject<HTMLElement | null>
-  | ((
-      closeType: AdaptiveOverlayFinalFocusInteractionType,
-    ) => boolean | HTMLElement | null | void)
-  | undefined
-
-export type AdaptiveOverlayDrawerSwipeDirection =
-  "down" | "up" | "left" | "right"
 
 const IDLE_HANDLE_STATE_SNAPSHOT: AdaptiveOverlayHandleStateSnapshotLike<never> =
   Object.freeze({

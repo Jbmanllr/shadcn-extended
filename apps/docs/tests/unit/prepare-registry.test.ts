@@ -16,10 +16,11 @@ import {
   finalizeStatic404,
   stampStatic404Html,
 } from "../../src/build/finalize-static-404"
+import { formatRegistryAddCommand } from "../../src/lib/cli-command"
 import {
   formatPackageInstallCommand,
-  formatRegistryAddCommand,
-} from "../../src/lib/cli-command"
+  formatShadcnAddCommand,
+} from "../../src/families/package-manager"
 import { resolveSiteConfig } from "../../src/lib/site-config"
 
 const tempDirs: string[] = []
@@ -38,6 +39,20 @@ afterEach(() => {
     }
   }
 })
+
+it.each([
+  ["pnpm", "pnpm dlx"],
+  ["npm", "npx"],
+  ["yarn", "yarn dlx"],
+  ["bun", "bunx --bun"],
+] as const)(
+  "formats one %s command for ordered stock and registry targets",
+  (pm, runner) => {
+    expect(
+      formatShadcnAddCommand(["button", "@custom/menu-list", "separator"], pm),
+    ).toBe(`${runner} shadcn@latest add button @custom/menu-list separator`)
+  },
+)
 
 describe("site-config and CLI addressing guards", () => {
   it("defaults to development localhost URL addressing with zero-config /r suffix", () => {

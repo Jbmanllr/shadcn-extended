@@ -5,76 +5,7 @@ import {
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
 
-interface FakeMediaQueryList {
-  matches: boolean
-  readonly media: string
-  readonly addCalls: number
-  readonly removeCalls: number
-  readonly activeListenerCount: number
-  addEventListener(type: string, listener: EventListener): void
-  removeEventListener(type: string, listener: EventListener): void
-  dispatchChange(nextMatches: boolean): void
-}
-
-function createFakeMatchMedia(initialMatches: Record<string, boolean> = {}) {
-  const created = new Map<string, FakeMediaQueryList[]>()
-
-  const matchMedia = vi.fn((query: string): MediaQueryList => {
-    const listeners = new Set<EventListener>()
-    let addCalls = 0
-    let removeCalls = 0
-
-    const mql: FakeMediaQueryList = {
-      matches: initialMatches[query] ?? false,
-      media: query,
-      get addCalls() {
-        return addCalls
-      },
-      get removeCalls() {
-        return removeCalls
-      },
-      get activeListenerCount() {
-        return listeners.size
-      },
-      addEventListener(type: string, listener: EventListener) {
-        if (type === "change") {
-          addCalls += 1
-          listeners.add(listener)
-        }
-      },
-      removeEventListener(type: string, listener: EventListener) {
-        if (type === "change") {
-          removeCalls += 1
-          listeners.delete(listener)
-        }
-      },
-      dispatchChange(nextMatches: boolean) {
-        mql.matches = nextMatches
-        const event = {
-          type: "change",
-          matches: nextMatches,
-          media: query,
-        } as unknown as MediaQueryListEvent
-        for (const listener of [...listeners]) {
-          listener(event)
-        }
-      },
-    }
-
-    const list = created.get(query) ?? []
-    list.push(mql)
-    created.set(query, list)
-
-    return mql as unknown as MediaQueryList
-  })
-
-  return {
-    matchMedia,
-    getInstances(query: string): readonly FakeMediaQueryList[] {
-      return created.get(query) ?? []
-    },
-  }
-}
+import { createMediaQueries } from "../../../setup/media-queries"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -94,7 +25,7 @@ describe("media-query-store", () => {
     expect(listener).not.toHaveBeenCalled()
 
     // Installing window later proves no stale server entry was cached in the store.
-    const fake = createFakeMatchMedia({ "(min-width: 48rem)": true })
+    const fake = createMediaQueries({ "(min-width: 48rem)": true })
     vi.stubGlobal("window", { matchMedia: fake.matchMedia })
 
     const clientListener = vi.fn()
@@ -109,7 +40,7 @@ describe("media-query-store", () => {
 
   it("shares a single MediaQueryList listener across N concurrent subscribers and tears it down when the last unmounts", () => {
     const query = "(min-width: 48rem)"
-    const fake = createFakeMatchMedia({ [query]: false })
+    const fake = createMediaQueries({ [query]: false })
     vi.stubGlobal("window", { matchMedia: fake.matchMedia })
 
     const listenerA = vi.fn()
@@ -128,7 +59,7 @@ describe("media-query-store", () => {
     expect(mql.removeCalls).toBe(0)
     expect(mql.activeListenerCount).toBe(1)
 
-    mql.dispatchChange(true)
+    fake.setMatches(query, true)
     expect(getMediaQuerySnapshot(query)).toBe(true)
     expect(listenerA).toHaveBeenCalledTimes(1)
     expect(listenerB).toHaveBeenCalledTimes(1)
@@ -141,7 +72,7 @@ describe("media-query-store", () => {
     expect(mql.removeCalls).toBe(0)
     expect(mql.activeListenerCount).toBe(1)
 
-    mql.dispatchChange(false)
+    fake.setMatches(query, false)
     expect(listenerA).toHaveBeenCalledTimes(1)
     expect(listenerB).toHaveBeenCalledTimes(1)
     expect(listenerC).toHaveBeenCalledTimes(2)
@@ -162,7 +93,7 @@ describe("media-query-store", () => {
 
   it("evaluates getMediaQuerySnapshot without leaking listeners when no subscribers exist", () => {
     const query = "(hover: hover) and (pointer: fine)"
-    const fake = createFakeMatchMedia({ [query]: true })
+    const fake = createMediaQueries({ [query]: true })
     vi.stubGlobal("window", { matchMedia: fake.matchMedia })
 
     expect(getMediaQuerySnapshot(query, false)).toBe(true)
@@ -175,7 +106,7 @@ describe("media-query-store", () => {
   it("tracks distinct queries independently", () => {
     const queryA = "(min-width: 40rem)"
     const queryB = "(any-pointer: coarse)"
-    const fake = createFakeMatchMedia({ [queryA]: false, [queryB]: true })
+    const fake = createMediaQueries({ [queryA]: false, [queryB]: true })
     vi.stubGlobal("window", { matchMedia: fake.matchMedia })
 
     const listenerA = vi.fn()
@@ -187,7 +118,7 @@ describe("media-query-store", () => {
     expect(fake.getInstances(queryA)).toHaveLength(1)
     expect(fake.getInstances(queryB)).toHaveLength(1)
 
-    fake.getInstances(queryA)[0]!.dispatchChange(true)
+    fake.setMatches(queryA, true)
     expect(listenerA).toHaveBeenCalledTimes(1)
     expect(listenerB).not.toHaveBeenCalled()
 
@@ -199,9 +130,38 @@ describe("media-query-store", () => {
     expect(fake.getInstances(queryB)[0]!.removeCalls).toBe(1)
   })
 
+  it("observes a consistent viewport in the first listener when one resize crosses two breakpoints", () => {
+    const media = createMediaQueries()
+    media.setWidth(1100)
+    vi.stubGlobal("window", { matchMedia: media.matchMedia })
+    const large = "(min-width: 64rem)"
+    const small = "(min-width: 640px)"
+    const snapshots: boolean[][] = []
+    const observe = () => {
+      snapshots.push([
+        getMediaQuerySnapshot(large),
+        getMediaQuerySnapshot(small),
+      ])
+    }
+    const offLarge = subscribeMediaQuery(large, observe)
+    const offSmall = subscribeMediaQuery(small, observe)
+    try {
+      observe()
+      media.setWidth(400)
+      expect(snapshots).toEqual([
+        [true, true],
+        [false, false],
+        [false, false],
+      ])
+    } finally {
+      offLarge()
+      offSmall()
+    }
+  })
+
   it("isolates duplicate registrations of the same listener callback so unsubscribing one keeps the other active", () => {
     const query = "(min-width: 48rem)"
-    const fake = createFakeMatchMedia({ [query]: false })
+    const fake = createMediaQueries({ [query]: false })
     vi.stubGlobal("window", { matchMedia: fake.matchMedia })
 
     const sharedListener = vi.fn()
@@ -211,7 +171,7 @@ describe("media-query-store", () => {
     const mql = fake.getInstances(query)[0]!
     expect(mql.activeListenerCount).toBe(1)
 
-    mql.dispatchChange(true)
+    fake.setMatches(query, true)
     expect(sharedListener).toHaveBeenCalledTimes(2)
 
     // Unsubscribing only the first registration must NOT drop the second.
@@ -219,7 +179,7 @@ describe("media-query-store", () => {
     expect(mql.removeCalls).toBe(0)
     expect(mql.activeListenerCount).toBe(1)
 
-    mql.dispatchChange(false)
+    fake.setMatches(query, false)
     expect(sharedListener).toHaveBeenCalledTimes(3)
 
     unsubSecond()

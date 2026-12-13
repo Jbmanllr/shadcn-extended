@@ -1,8 +1,12 @@
+import {
+  DEFAULT_NAMESPACE_PREFIX,
+  validateRegistryPrefix,
+} from "../../../../scripts/lib/registry-addressing.mjs"
+
 const VALID_SITE_ENVS = new Set(["production", "preview", "development"])
 const VALID_CLI_ADDRESSINGS = new Set(["url", "namespace"])
 
 const DEFAULT_SITE_URL = "http://localhost:5173"
-const DEFAULT_NAMESPACE_PREFIX = "@systheme"
 
 const PR_PREVIEW_HOST_PATTERN = /^pr-\d+-.*\.workers\.dev$/i
 const LOOPBACK_HOSTS = new Set([
@@ -12,34 +16,6 @@ const LOOPBACK_HOSTS = new Set([
   "[::1]",
   "0.0.0.0",
 ])
-
-const NAMESPACE_PREFIX_PATTERN = /^@[a-z0-9][a-z0-9-]*$/i
-
-function validateHttpDepPrefix(prefix) {
-  if (/\s/.test(prefix) || prefix.includes("?") || prefix.includes("#")) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must be a clean http(s) URL without whitespace, query strings, or fragments (got "${prefix}").`,
-    )
-  }
-  let parsed
-  try {
-    parsed = new URL(prefix)
-  } catch {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must be a valid http(s) URL (got "${prefix}").`,
-    )
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must use http: or https: (got "${prefix}").`,
-    )
-  }
-  if (parsed.search.length > 0 || parsed.hash.length > 0) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must not include query strings or fragments (got "${prefix}").`,
-    )
-  }
-}
 
 export function normalizeOrigin(raw, label = "URL") {
   const trimmed = raw.trim().replace(/\/+$/, "")
@@ -139,44 +115,7 @@ export function resolveSiteConfigFromEnv(env = {}) {
         : DEFAULT_NAMESPACE_PREFIX
   }
 
-  if (
-    registryDepPrefix.startsWith("./") ||
-    registryDepPrefix.startsWith("../") ||
-    registryDepPrefix === "." ||
-    registryDepPrefix === ".." ||
-    (!registryDepPrefix.startsWith("http://") &&
-      !registryDepPrefix.startsWith("https://") &&
-      !registryDepPrefix.startsWith("@"))
-  ) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX must be an absolute http(s) URL or @namespace (got "${registryDepPrefix}").`,
-    )
-  }
-
-  if (registryCliAddressing === "url" && registryDepPrefix.startsWith("@")) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX "${registryDepPrefix}" cannot use @namespace addressing while REGISTRY_CLI_ADDRESSING="url". Set REGISTRY_CLI_ADDRESSING="namespace" once listed in the official shadcn directory.`,
-    )
-  }
-
-  if (
-    registryCliAddressing === "namespace" &&
-    !registryDepPrefix.startsWith("@")
-  ) {
-    throw new Error(
-      `REGISTRY_DEP_PREFIX "${registryDepPrefix}" must start with "@" when REGISTRY_CLI_ADDRESSING="namespace".`,
-    )
-  }
-
-  if (registryDepPrefix.startsWith("@")) {
-    if (!NAMESPACE_PREFIX_PATTERN.test(registryDepPrefix)) {
-      throw new Error(
-        `REGISTRY_DEP_PREFIX "${registryDepPrefix}" must be a valid @namespace (matching /^@[a-z0-9][a-z0-9-]*$/i).`,
-      )
-    }
-  } else {
-    validateHttpDepPrefix(registryDepPrefix)
-  }
+  validateRegistryPrefix(registryDepPrefix, registryCliAddressing)
 
   return {
     siteEnv,

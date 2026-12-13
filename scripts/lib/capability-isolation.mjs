@@ -146,11 +146,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "overlay-surface-contract": {
-    allowedTransitiveRegistryDeps: [
-      "responsive-config",
-      "responsive-engine",
-      "runtime-primitives",
-    ],
+    allowedTransitiveRegistryDeps: ["runtime-primitives"],
     forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
     forbidAllNonReactPackages: true,
   },

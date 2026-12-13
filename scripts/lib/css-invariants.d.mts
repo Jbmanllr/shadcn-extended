@@ -22,13 +22,7 @@ export declare function validateVerticalSeparatorAlignment(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateOverflowYAutoHorizontalClearance(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateOverflowXAutoClearance(
+export declare function validateOverflowClearance(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,

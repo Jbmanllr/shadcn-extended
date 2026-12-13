@@ -27,6 +27,41 @@ import {
 } from "../../../scripts/check-registry-invariants.mjs"
 
 describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants", () => {
+  const forbiddenImports = [
+    'import { cn } from "cn"',
+    'import { cn as hostCn } from "@/lib/utils"',
+    'import { cn as nestedHostCn } from "@/lib/utils/cn"',
+    'import clsx from "clsx"',
+    'import { twMerge } from "tailwind-merge"',
+    'import { cva } from "class-variance-authority"',
+    'import { Star } from "lucide-react"',
+    'import { SearchIcon } from "@hugeicons/core-free-icons"',
+    'import { RiSearchLine } from "@remixicon/react"',
+    'import { BeakerIcon } from "@heroicons/react"',
+    'import { CheckIcon } from "@heroicons/react/24/outline"',
+    'import "./styles.css"',
+    'import type { Sheet } from "@base-ui/react/dialog.css"',
+    'export type { Styles } from "@base-ui/react/dialog.SCSS?inline"',
+    'import { Button } from "@/components/ui/button"',
+    'import { Dialog } from "@base-ui/react/dialog"',
+    'export { Popover } from "@base-ui/react/popover"',
+    'import { format } from "date-fns"',
+    'import { x } from "@systheme/time"',
+    'import type { Menu } from "@base-ui/react"',
+  ]
+
+  const cleanCore = [
+    'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
+    'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
+    'import { startOfMonth } from "date-fns/startOfMonth"',
+    'import { resolveWallDateTime } from "@systheme/time/dst"',
+    'import { mergeRefs } from "@/lib/react-utils"',
+    'import { helper } from "@/lib/utils-extra"',
+    'import { useEffect } from "react"',
+    "export type D = DialogPrimitive.Root.Props",
+    "export { startOfMonth, resolveWallDateTime, mergeRefs, helper, useEffect }",
+  ].join("\n")
+
   it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
     expect(
       validateCoreTargetAgnosticPurity(
@@ -50,44 +85,17 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     ).toBe(true)
 
     const badImports = [
-      'import { cn } from "cn"',
-      'import { cn as hostCn } from "@/lib/utils"',
-      'import { cn as nestedHostCn } from "@/lib/utils/cn"',
-      'import clsx from "clsx"',
-      'import { twMerge } from "tailwind-merge"',
-      'import { cva } from "class-variance-authority"',
-      'import { Star } from "lucide-react"',
-      'import { SearchIcon } from "@hugeicons/core-free-icons"',
-      'import { RiSearchLine } from "@remixicon/react"',
-      'import { BeakerIcon } from "@heroicons/react/24/outline"',
-      'import "./styles.css"',
-      'import { Button } from "@/components/ui/button"',
-      'import { Dialog } from "@base-ui/react/dialog"',
-      'export { Popover } from "@base-ui/react/popover"',
-      'import { format } from "date-fns"',
-      'import { x } from "@systheme/time"',
-      'import type { Menu } from "@base-ui/react"',
+      ...forbiddenImports,
       'const lazy = () => import("@base-ui/react/drawer")',
-      "export { cn, hostCn, nestedHostCn, clsx, twMerge, cva, Star, SearchIcon, RiSearchLine, BeakerIcon, Button, Dialog, format, x, lazy }",
+      "export { cn, hostCn, nestedHostCn, clsx, twMerge, cva, Star, SearchIcon, RiSearchLine, BeakerIcon, CheckIcon, Button, Dialog, format, x, lazy }",
     ].join("\n")
     const importErrors = validateCoreTargetAgnosticPurity(
       badImports,
       "registry/core/hooks/bad-hook.ts",
     )
-    expect(importErrors).toHaveLength(18)
+    expect(importErrors).toHaveLength(forbiddenImports.length + 1)
     expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
 
-    const cleanCore = [
-      'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
-      'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
-      'import { startOfMonth } from "date-fns/startOfMonth"',
-      'import { resolveWallDateTime } from "@systheme/time/dst"',
-      'import { mergeRefs } from "@/lib/react-utils"',
-      'import { helper } from "@/lib/utils-extra"',
-      'import { useEffect } from "react"',
-      "export type D = DialogPrimitive.Root.Props",
-      "export { startOfMonth, resolveWallDateTime, mergeRefs, helper, useEffect }",
-    ].join("\n")
     expect(
       validateCoreTargetAgnosticPurity(
         cleanCore,
@@ -145,49 +153,23 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     async () => {
       const eslint = new ESLint({ cwd: ROOT_DIR })
 
-      const [cleanLib] = await eslint.lintText(
-        [
-          'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
-          'import { startOfMonth } from "date-fns/startOfMonth"',
-          'import { mergeRefs } from "@/lib/react-utils"',
-          'import { helper } from "@/lib/utils-extra"',
-          "export type DialogProps = DialogPrimitive.Root.Props",
-          "export const month = startOfMonth(new Date())",
-          "export { mergeRefs, helper }",
-          "",
-        ].join("\n"),
-        { filePath: path.join(ROOT_DIR, "registry/core/lib/clean-sample.ts") },
-      )
+      const [cleanLib] = await eslint.lintText(cleanCore, {
+        filePath: path.join(ROOT_DIR, "registry/core/lib/clean-sample.ts"),
+      })
+      expect(cleanLib?.fatalErrorCount).toBe(0)
       expect(
-        cleanLib?.messages.filter(
-          (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
-        ),
+        cleanLib?.messages.filter((m) => m.ruleId === "no-restricted-imports"),
       ).toEqual([])
 
-      const [badLib] = await eslint.lintText(
-        [
-          'import { Dialog } from "@base-ui/react/dialog"',
-          'import type { Popover } from "@base-ui/react"',
-          'import { cn } from "cn"',
-          'import { cn as hostCn } from "@/lib/utils"',
-          'import { cn as nestedHostCn } from "@/lib/utils/cn"',
-          'import { Star } from "lucide-react"',
-          'import { SearchIcon } from "@hugeicons/core-free-icons"',
-          'import { RiSearchLine } from "@remixicon/react"',
-          'import { BeakerIcon } from "@heroicons/react"',
-          'import { CheckIcon } from "@heroicons/react/24/outline"',
-          'import { Button } from "@/components/ui/button"',
-          'import "./styles.css"',
-          "export { Dialog, cn, hostCn, nestedHostCn, Star, SearchIcon, RiSearchLine, BeakerIcon, CheckIcon, Button }",
-          "export type P = typeof Popover",
-          "",
-        ].join("\n"),
-        { filePath: path.join(ROOT_DIR, "registry/core/lib/bad-sample.ts") },
-      )
+      const [badLib] = await eslint.lintText(forbiddenImports.join("\n"), {
+        filePath: path.join(ROOT_DIR, "registry/core/lib/bad-sample.ts"),
+      })
       const restrictedHits = (badLib?.messages ?? []).filter(
-        (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+        (m) => m.ruleId === "no-restricted-imports",
       )
-      expect(restrictedHits).toHaveLength(12)
+      expect(restrictedHits.map((hit) => hit.line)).toEqual(
+        forbiddenImports.map((_, index) => index + 1),
+      )
       expect(
         restrictedHits.every((m) => m.message.includes("[core-purity-c1]")),
       ).toBe(true)
@@ -236,7 +218,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
         (cleanProvider?.messages ?? []).filter(
           (m) =>
             m.ruleId === "no-restricted-syntax" ||
-            m.ruleId === "@typescript-eslint/no-restricted-imports",
+            m.ruleId === "no-restricted-imports",
         ),
       ).toEqual([])
     },

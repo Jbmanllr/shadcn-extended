@@ -30,7 +30,11 @@ import {
   useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
+import {
+  drawerSwipeDirectionToEdge,
+  edgeToDrawerSwipeDirection,
+  type EdgeDirection,
+} from "@/lib/runtime-primitives"
 
 type AlertDrawerSwipeDirection = NonNullable<
   DrawerPrimitive.Root.Props["swipeDirection"]
@@ -104,34 +108,6 @@ const AlertDrawerRootContext =
   createContext<AlertDrawerRootContextValue | null>(null)
 const AlertDrawerFocusContext =
   createContext<AlertDrawerFocusContextValue | null>(null)
-
-function edgeToSwipeDirection(edge: EdgeDirection): AlertDrawerSwipeDirection {
-  switch (edge) {
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "down"
-  }
-}
-
-function swipeDirectionToEdge(
-  swipeDirection: AlertDrawerSwipeDirection | undefined,
-): EdgeDirection {
-  switch (swipeDirection) {
-    case "up":
-      return "top"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "bottom"
-  }
-}
 
 function isBlockedAlertDrawerDismissReason(reason: string): boolean {
   return (
@@ -226,9 +202,11 @@ function AlertDrawer({
   ...props
 }: AlertDrawerProps) {
   const resolvedEdge: EdgeDirection =
-    edge ?? swipeDirectionToEdge(swipeDirection)
+    edge ?? drawerSwipeDirectionToEdge(swipeDirection)
   const resolvedSwipeDirection: AlertDrawerSwipeDirection =
-    edge !== undefined ? edgeToSwipeDirection(edge) : (swipeDirection ?? "down")
+    edge !== undefined
+      ? edgeToDrawerSwipeDirection(edge)
+      : (swipeDirection ?? "down")
 
   const guardedOnOpenChange = useCallback(
     (

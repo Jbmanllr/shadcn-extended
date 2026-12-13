@@ -54,7 +54,9 @@ export function validateRegistryJsonFreshness(
     readonly registryPath?: string | undefined
   },
 ): string[]
-export function rewriteDependency(dep: string, prefix: string): string
+export function createDependencyRewriter(
+  prefix: string,
+): (dep: string) => string
 export function rewriteBuiltOutput(
   outputDir: string,
   prefix: string,

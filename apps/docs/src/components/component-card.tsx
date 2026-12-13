@@ -26,8 +26,8 @@ import { useBookmarks } from "../lib/bookmarks"
 import {
   formatRegistryAddCommand,
   formatUnifiedAddCommand,
-  readStoredPackageManager,
 } from "../lib/cli-command"
+import { readStoredPackageManager } from "../lib/package-manager-store"
 import type { StorageLike } from "../lib/preferences"
 import { LiveVignette } from "./vignettes"
 

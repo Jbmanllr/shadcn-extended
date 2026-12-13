@@ -8,7 +8,7 @@ import {
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import {
   validateNoAsNever,
@@ -474,7 +474,7 @@ describe("Gate 1 — hardened AST validators", () => {
         return <div className={cn(BARE_SCROLL, SHARED_PAD)} />
       }
     `
-    const errors = validateOverflowYAutoHorizontalClearance(
+    const errors = validateOverflowClearance(
       badSource,
       "registry/shadcn/ui/overlays/bad-overflow-y.tsx",
     )
@@ -508,7 +508,7 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateOverflowYAutoHorizontalClearance(
+      validateOverflowClearance(
         goodSource,
         "registry/shadcn/ui/overlays/good-overflow-y.tsx",
       ),

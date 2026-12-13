@@ -1120,16 +1120,20 @@ function extractStaticTemplateText(expr) {
   return null
 }
 
+export function isStringChunkNode(node) {
+  return (
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  )
+}
+
 export function collectStringChunks(root) {
   const chunks = []
   function visit(node) {
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
+    if (isStringChunkNode(node)) {
       chunks.push(node)
     }
     ts.forEachChild(node, visit)

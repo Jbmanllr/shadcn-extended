@@ -1,4 +1,13 @@
-export type EdgeDirection = "bottom" | "top" | "left" | "right"
+const DRAWER_SWIPE_DIRECTIONS = {
+  bottom: "down",
+  top: "up",
+  left: "left",
+  right: "right",
+} as const
+
+export type EdgeDirection = keyof typeof DRAWER_SWIPE_DIRECTIONS
+export type DrawerSwipeDirection =
+  (typeof DRAWER_SWIPE_DIRECTIONS)[EdgeDirection]
 
 export type SurfaceKind = "native" | "drawer" | "sheet"
 
@@ -8,11 +17,26 @@ declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
 export function isEdgeDirection(value: unknown): value is EdgeDirection {
   return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
+    typeof value === "string" && Object.hasOwn(DRAWER_SWIPE_DIRECTIONS, value)
   )
+}
+
+/** A drawer anchored to the top dismisses up. Sheets only use the anchor edge. */
+export function edgeToDrawerSwipeDirection(
+  edge: EdgeDirection | undefined,
+): DrawerSwipeDirection {
+  return DRAWER_SWIPE_DIRECTIONS[isEdgeDirection(edge) ? edge : "bottom"]
+}
+
+export function drawerSwipeDirectionToEdge(
+  direction: DrawerSwipeDirection | undefined,
+): EdgeDirection {
+  for (const edge in DRAWER_SWIPE_DIRECTIONS) {
+    if (isEdgeDirection(edge) && DRAWER_SWIPE_DIRECTIONS[edge] === direction) {
+      return edge
+    }
+  }
+  return "bottom"
 }
 
 export function normalizeSurfaceKind(surface: string): SurfaceKind {

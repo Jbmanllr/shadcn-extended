@@ -17,6 +17,15 @@ describe(
   "capability-isolation transitive dependency rules",
   { timeout: 15_000 },
   () => {
+    it("installs the overlay surface contract without a breakpoint engine or config", () => {
+      const graph = resolveTransitiveRegistryGraph(
+        "overlay-surface-contract",
+        getAssembledRegistryMap(),
+        ROOT_DIR,
+      )
+      expect([...graph.registryDependencies]).toEqual(["runtime-primitives"])
+    })
+
     it("enforces zero-dependency capability isolation on bar-retraction-lock-context", () => {
       const itemsByName = getAssembledRegistryMap()
 

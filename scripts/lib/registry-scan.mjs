@@ -246,3 +246,41 @@ export function extractImportSpecifiers(sourceOrFile, fileName = "module.tsx") {
   visit(sourceFile)
   return specifiers
 }
+
+export function detectDependencyCycles(graph, label) {
+  const errors = []
+  const state = new Map()
+  const stack = []
+  const reportedCycles = new Set()
+
+  function dfs(node) {
+    state.set(node, 1)
+    stack.push(node)
+
+    for (const dep of graph.get(node) ?? []) {
+      const depState = state.get(dep) ?? 0
+      if (depState === 1) {
+        const startIdx = stack.indexOf(dep)
+        const cycleNodes = [...stack.slice(startIdx), dep]
+        const cycleKey = [...cycleNodes.slice(0, -1)].sort().join("->")
+        if (!reportedCycles.has(cycleKey)) {
+          reportedCycles.add(cycleKey)
+          errors.push(`Cycle detected in ${label}: ${cycleNodes.join(" -> ")}`)
+        }
+      } else if (depState === 0) {
+        dfs(dep)
+      }
+    }
+
+    stack.pop()
+    state.set(node, 2)
+  }
+
+  for (const node of graph.keys()) {
+    if ((state.get(node) ?? 0) === 0) {
+      dfs(node)
+    }
+  }
+
+  return errors
+}

@@ -24,7 +24,100 @@ import {
 } from "../../../../scripts/lib/vite-aliases.mjs"
 import { withTempDir } from "../../../setup/registry-test-helpers"
 
+import {
+  createCleanGitEnv,
+  initTempGitRepo,
+} from "../tooling/tooling-test-helpers"
+
 describe("workspace manifests, lockfile, and vite alias seam invariants", () => {
+  it("keeps the workspace import graph acyclic across package boundaries and re-exports", () => {
+    const report = spawnSync(
+      process.execPath,
+      ["scripts/dependency-graph.mjs"],
+      {
+        cwd: ROOT_DIR,
+        encoding: "utf8",
+      },
+    )
+    expect(report.status, report.stderr).toBe(0)
+    const { imports } = JSON.parse(report.stdout)
+    expect(imports["registry/core/providers/adaptive.tsx"]).toContain(
+      "registry/core/hooks/use-responsive-surface.ts",
+    )
+    expect(
+      imports["registry/core/lib/pickers/calendar-date-helpers.ts"],
+    ).toContain("packages/time/src/dst.ts")
+    // Build-time commands and preference parsing must not pull in React
+    // subscriptions, even indirectly through another helper.
+    const pureModules = [
+      "apps/docs/src/lib/cli-command.ts",
+      "apps/docs/src/lib/preferences.ts",
+      "apps/docs/src/families/package-manager.ts",
+    ]
+    const reachable = new Set(pureModules)
+    for (const name of reachable) {
+      const dependencies: string[] = imports[name] ?? []
+      for (const dependency of dependencies) reachable.add(dependency)
+    }
+    for (const name of pureModules) {
+      expect(imports[name]).not.toContain(
+        "apps/docs/src/families/stock-catalog.ts",
+      )
+    }
+    expect(reachable).not.toContain("react")
+    expect(reachable).not.toContain(
+      "apps/docs/src/lib/package-manager-store.ts",
+    )
+  })
+
+  it("reports cycles through configured aliases, re-exports, lazy recipes and generated demos", () => {
+    withTempDir("workspace-cycle-", (root) => {
+      initTempGitRepo(root)
+      const docs = path.join(root, "apps/docs")
+      const src = path.join(docs, "src")
+      fs.mkdirSync(path.join(src, ".generated"), { recursive: true })
+      fs.mkdirSync(path.join(src, "recipes"))
+      fs.writeFileSync(path.join(root, ".gitignore"), ".generated/")
+      fs.writeFileSync(path.join(root, "tsconfig.json"), "{}")
+      fs.writeFileSync(
+        path.join(docs, "tsconfig.json"),
+        JSON.stringify({ compilerOptions: { paths: { "~/*": ["./src/*"] } } }),
+      )
+      fs.writeFileSync(path.join(src, "model.ts"), 'export * from "~/preview"')
+      fs.writeFileSync(
+        path.join(src, "preview.ts"),
+        'export const entries = import.meta.glob("./recipes/*.ts")',
+      )
+      fs.writeFileSync(
+        path.join(src, "recipes/recipe.ts"),
+        'import "../.generated/demos"',
+      )
+      fs.writeFileSync(
+        path.join(src, ".generated/demos.ts"),
+        'export const demo = () => import("../model")',
+      )
+
+      const report = spawnSync(
+        process.execPath,
+        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs")],
+        {
+          cwd: root,
+          env: createCleanGitEnv(),
+          encoding: "utf8",
+        },
+      )
+      expect(report.status).toBe(1)
+      for (const file of [
+        "model.ts",
+        "preview.ts",
+        "recipes/recipe.ts",
+        ".generated/demos.ts",
+      ]) {
+        expect(report.stderr).toContain("apps/docs/src/" + file)
+      }
+    })
+  })
+
   it("keeps tsconfig.json and scripts/lib/vite-aliases.mjs alias resolution precedence and picker chunking aligned", () => {
     const tsconfig = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
@@ -397,6 +490,29 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'import { x } from "@/components/ui/faceted-filter-core"\nexport { x }\n',
       )
 
+      write(
+        "apps/docs/src/recipes/examples/bad-recipe.tsx",
+        'export { x } from "@/components/ui/navbar-parts.tsx"',
+      )
+      write(
+        "apps/docs/src/root.tsx",
+        'export const load = () => import("@/components/ui/navbar-core")',
+      )
+
+      write(
+        "apps/docs/src/recipes/nested.tsx",
+        'import "@/components/ui/navbar/navbar-core"',
+      )
+      write(
+        "apps/docs/src/recipes/relative.tsx",
+        'import "../../../../registry/shadcn/ui/navigation/navbar/navbar-parts.tsx"',
+      )
+      write(
+        "apps/docs/src/recipes/navbar-parts.tsx",
+        'export const section = "details"',
+      )
+      write("apps/docs/src/recipes/local.tsx", 'import "./navbar-parts"')
+
       // Public entry imports MUST pass
       write(
         "apps/docs/src/families/pages/good-family.tsx",
@@ -414,7 +530,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       )
 
       const errors = validateDocsNonEntryUiImports(tmp, { items: sampleItems })
-      expect(errors).toHaveLength(6)
+      expect(errors).toHaveLength(10)
       for (const expectedPath of [
         "apps/docs/src/playgrounds/bad-playground.tsx",
         "apps/docs/src/families/pages/bad-family.tsx",
@@ -422,6 +538,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         "apps/docs/src/routes/bad-route.tsx",
         "apps/docs/src/lib/bad-lib.ts",
         "apps/docs/src/build/bad-build.ts",
+        "apps/docs/src/recipes/examples/bad-recipe.tsx",
+        "apps/docs/src/root.tsx",
+        "apps/docs/src/recipes/nested.tsx",
+        "apps/docs/src/recipes/relative.tsx",
       ]) {
         expect(
           errors.some(

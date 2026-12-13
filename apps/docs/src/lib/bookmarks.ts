@@ -3,6 +3,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react"
 import {
   BOOKMARKS_STORAGE_KEY,
   getSafeLocalStorage,
+  persistPreference,
   type StorageLike,
 } from "./preferences"
 
@@ -82,13 +83,7 @@ export function writeBookmarks(
   storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): readonly string[] {
   const normalized = normalizeBookmarkSlugs(slugs)
-  if (storage?.setItem) {
-    try {
-      storage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(normalized))
-    } catch {
-      // Ignore storage quota / restricted environment failures.
-    }
-  }
+  persistPreference(storage, BOOKMARKS_STORAGE_KEY, JSON.stringify(normalized))
   return normalized
 }
 

@@ -46,6 +46,7 @@ import {
   type TimePickerScrollBodyProps,
   type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
+  type TimePickerStore,
 } from "@/components/ui/time-picker-base"
 import {
   getWallDateTimeParts,
@@ -93,18 +94,6 @@ export type DateTimePickerFormatFn = (
   formatOptions?: Intl.DateTimeFormatOptions,
 ) => string
 
-export interface DateTimePickerBooleanStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => boolean
-  readonly getServerSnapshot: () => boolean
-}
-
-export interface DateTimePickerOwnerIdStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => string | null
-  readonly getServerSnapshot: () => string | null
-}
-
 export interface DateTimePickerConfigContextValue {
   readonly id: string | undefined
   readonly granularity: TimeGranularity
@@ -148,9 +137,9 @@ export interface DateTimePickerConfigContextValue {
   readonly scrollBodyAdapter: DateTimePickerScrollBodyAdapter
   readonly componentName: string
   readonly hasLiveRegion: boolean
-  readonly validityOwnershipStore: DateTimePickerOwnerIdStore
-  readonly hasTriggerStore: DateTimePickerBooleanStore
-  readonly nowDisabledStore: DateTimePickerBooleanStore
+  readonly validityOwnershipStore: TimePickerStore<string | null>
+  readonly hasTriggerStore: TimePickerStore<boolean>
+  readonly nowDisabledStore: TimePickerStore<boolean>
 }
 
 export interface DateTimePickerSelectOptions extends SelectionCommitSelectOptions {

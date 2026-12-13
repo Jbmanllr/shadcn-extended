@@ -84,6 +84,25 @@ describe("preview protocol origin & schema validation", () => {
     ).toBeNull()
   })
 
+  it("accepts anchor edges and rejects swipe tokens and prototype keys", () => {
+    const message = {
+      type: PREVIEW_STATE_MESSAGE_TYPE,
+      width: 375,
+      breakpoint: "base",
+      inputCapability: "coarse",
+      surface: "drawer",
+    }
+    for (const edge of ["top", "bottom", "left", "right"]) {
+      expect(parsePreviewHostMessage({ ...message, edge })).toEqual({
+        ...message,
+        edge,
+      })
+    }
+    for (const edge of ["up", "down", "constructor", "__proto__", null]) {
+      expect(parsePreviewHostMessage({ ...message, edge })).toBeNull()
+    }
+  })
+
   it("validates PreviewHostMessage payloads and filters events by origin", () => {
     const origin = "https://docs.systheme.dev"
 

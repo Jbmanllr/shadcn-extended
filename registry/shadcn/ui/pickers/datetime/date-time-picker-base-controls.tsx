@@ -13,11 +13,9 @@ import {
   DateTimePickerTimeBridgeProvider,
   type DateTimePickerActionsContextValue,
   type DateTimePickerBaseInnerProps,
-  type DateTimePickerBooleanStore,
   type DateTimePickerCommittedContextValue,
   type DateTimePickerConfigContextValue,
   type DateTimePickerDisplayContextValue,
-  type DateTimePickerOwnerIdStore,
   type DateTimePickerSelectOptions,
   type IntentMemory,
 } from "@/components/ui/date-time-picker-base-content"
@@ -54,9 +52,10 @@ import {
   type PickerShellFamilyConfig,
 } from "@/components/ui/picker-shell"
 import { areDatesEqual } from "@/components/ui/selection-commit"
-import type {
-  TimePickerResolveTypedWallTimeFn,
-  TimePickerSelectOptions,
+import {
+  useTimePickerStore,
+  type TimePickerResolveTypedWallTimeFn,
+  type TimePickerSelectOptions,
 } from "@/components/ui/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
 import {
@@ -75,67 +74,62 @@ import {
 
 export type { DateTimePickerBaseInnerProps, IntentMemory }
 
-interface MutableBooleanStore extends DateTimePickerBooleanStore {
-  readonly set: (next: boolean) => void
-}
+// Each subscription owns one timer. A custom clock can stand still or move
+// backwards. Wait for focus or visibility to resume it in that case.
+export function watchDateTimeBoundary({
+  initial,
+  refresh,
+  nextBoundaryMs,
+}: {
+  readonly initial: Date
+  readonly refresh: () => Date
+  readonly nextBoundaryMs: (now: Date) => number | null
+}): () => void {
+  const maxTimeoutMs = 2_147_483_647
+  let active = true
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-function createBooleanStore(): MutableBooleanStore {
-  let current = false
-  const listeners = new Set<() => void>()
-  return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot() {
-      return current
-    },
-    getServerSnapshot() {
-      return false
-    },
-    set(next) {
-      if (current === next) {
-        return
-      }
-      current = next
-      for (const listener of listeners) {
-        listener()
-      }
-    },
+  function schedule(now: Date) {
+    if (!active) return
+    const boundary = nextBoundaryMs(now)
+    if (boundary === null) return
+    const previous = now.getTime()
+    const delay = Math.max(1, Math.min(maxTimeoutMs, boundary - previous))
+    timer = setTimeout(() => {
+      timer = undefined
+      if (!active) return
+      const current = refresh()
+      if (current.getTime() > previous) schedule(current)
+    }, delay)
   }
-}
 
-interface MutableOwnerIdStore extends DateTimePickerOwnerIdStore {
-  readonly set: (next: string | null) => void
-}
+  function resume() {
+    if (!active) return
+    clearTimeout(timer)
+    timer = undefined
+    schedule(refresh())
+  }
 
-function createOwnerIdStore(): MutableOwnerIdStore {
-  let current: string | null = null
-  const listeners = new Set<() => void>()
-  return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot() {
-      return current
-    },
-    getServerSnapshot() {
-      return null
-    },
-    set(next) {
-      if (current === next) {
-        return
-      }
-      current = next
-      for (const listener of listeners) {
-        listener()
-      }
-    },
+  function onVisibilityChange() {
+    if (document.visibilityState === "visible") resume()
+  }
+
+  schedule(initial)
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange)
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", resume)
+  }
+  return () => {
+    active = false
+    clearTimeout(timer)
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+    }
+    if (typeof window !== "undefined") {
+      window.removeEventListener("focus", resume)
+    }
   }
 }
 
@@ -234,9 +228,9 @@ export function DateTimePickerBaseInner({
     commit.state.committedValue.resolvedDate,
   )
   const setValueSeqRef = useRef(0)
-  const [validityOwnershipStore] = useState(createOwnerIdStore)
-  const [hasTriggerStore] = useState(createBooleanStore)
-  const [nowDisabledStore] = useState(createBooleanStore)
+  const validityOwnershipStore = useTimePickerStore<string | null>(null, "live")
+  const hasTriggerStore = useTimePickerStore(false, "live")
+  const nowDisabledStore = useTimePickerStore(false, "live")
   const nowConsumerCountRef = useRef(0)
   const [hasNowConsumer, setHasNowConsumer] = useState(false)
 
@@ -1223,10 +1217,6 @@ export function DateTimePickerBaseInner({
     // constraints change, focus/visibility returns, or the clock crosses the next
     // validity boundary; keep SSR and closed pickers free of idle timers/listeners.
     void shell.state.open
-    const MAX_TIMEOUT_MS = 2_147_483_647
-    let active = true
-    let timerId: ReturnType<typeof setTimeout> | null = null
-
     const nowOptions = {
       timeZone,
       granularity,
@@ -1242,81 +1232,19 @@ export function DateTimePickerBaseInner({
       disabledDates: effectiveDisabledDates,
     }
 
-    const clearTimer = () => {
-      if (timerId !== null) {
-        clearTimeout(timerId)
-        timerId = null
-      }
-    }
-
-    const scheduleNextTick = (nowInstant: Date) => {
-      const nextBoundaryMs = computeNextNowBoundaryMs(nowInstant, nowOptions)
-      if (nextBoundaryMs === null) {
-        return
-      }
-      const prevMs = nowInstant.getTime()
-      const delayMs = Math.max(
-        1,
-        Math.min(MAX_TIMEOUT_MS, nextBoundaryMs - prevMs),
-      )
-      timerId = setTimeout(() => {
-        timerId = null
-        if (!active) {
-          return
-        }
-        const currentInstant = readCurrentDateInstant(stableGetNow)
-        nowDisabledStore.set(
-          resolveDateTimeNowCandidate(currentInstant, nowOptions) === null,
-        )
-        if (currentInstant.getTime() > prevMs) {
-          scheduleNextTick(currentInstant)
-        }
-      }, delayMs)
-    }
-
-    const evaluateAndSchedule = () => {
-      clearTimer()
-      if (!active) {
-        return
-      }
-      const nowInstant = readCurrentDateInstant(stableGetNow)
+    const refreshNow = () => {
+      const now = readCurrentDateInstant(stableGetNow)
       nowDisabledStore.set(
-        resolveDateTimeNowCandidate(nowInstant, nowOptions) === null,
+        resolveDateTimeNowCandidate(now, nowOptions) === null,
       )
-      scheduleNextTick(nowInstant)
+      return now
     }
 
-    const handleVisibilityChange = () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "visible"
-      ) {
-        evaluateAndSchedule()
-      }
-    }
-
-    const handleFocus = () => {
-      evaluateAndSchedule()
-    }
-
-    evaluateAndSchedule()
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange)
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", handleFocus)
-    }
-
-    return () => {
-      active = false
-      clearTimer()
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange)
-      }
-      if (typeof window !== "undefined") {
-        window.removeEventListener("focus", handleFocus)
-      }
-    }
+    return watchDateTimeBoundary({
+      initial: refreshNow(),
+      refresh: refreshNow,
+      nextBoundaryMs: (now) => computeNextNowBoundaryMs(now, nowOptions),
+    })
   }, [
     disabled,
     dstDisambiguation,

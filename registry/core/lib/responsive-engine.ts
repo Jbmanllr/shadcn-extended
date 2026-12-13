@@ -12,10 +12,12 @@ import {
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
 import {
+  edgeToDrawerSwipeDirection,
   isDevEnvironment,
   isEdgeDirection,
   normalizeSurfaceKind,
   warnDevOnce,
+  type DrawerSwipeDirection,
   type EdgeDirection,
   type SurfaceKind,
 } from "@/lib/runtime-primitives"
@@ -31,14 +33,13 @@ export {
   type Breakpoint,
   type DefaultResponsiveInput,
   type DefaultResponsiveSurfaceSpec,
+  type DrawerSwipeDirection,
   type EdgeDirection,
   type InputCapability,
   type NamedBreakpoint,
   type ResponsiveConfig,
   type SurfaceKind,
 }
-
-export type DrawerSwipeDirection = "down" | "up" | "left" | "right"
 
 /**
  * Canonical Surface spec for a component's allowed Surface union `S`:
@@ -509,28 +510,21 @@ const BARE_SHEET_ENTRY: ParsedAdaptedSurface = /* @__PURE__ */ Object.freeze({
   edge: undefined,
 })
 
+function drawerVariant(edge: EdgeDirection) {
+  return Object.freeze({
+    surface: "drawer",
+    edge,
+    swipeDirection: edgeToDrawerSwipeDirection(edge),
+  } as const)
+}
+
 const ADAPTED_SURFACE_LITERALS: Readonly<
-  Record<
-    AdaptedSurfaceWithEdge,
-    { readonly surface: AdaptedSurface; readonly edge: EdgeDirection }
-  >
+  Record<AdaptedSurfaceWithEdge, ResolvedSurfaceVariant<AdaptedSurface>>
 > = /* @__PURE__ */ Object.freeze({
-  "drawer-bottom": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "bottom",
-  }),
-  "drawer-top": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "top",
-  }),
-  "drawer-left": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "left",
-  }),
-  "drawer-right": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "right",
-  }),
+  "drawer-bottom": /* @__PURE__ */ drawerVariant("bottom"),
+  "drawer-top": /* @__PURE__ */ drawerVariant("top"),
+  "drawer-left": /* @__PURE__ */ drawerVariant("left"),
+  "drawer-right": /* @__PURE__ */ drawerVariant("right"),
   "sheet-bottom": /* @__PURE__ */ Object.freeze({
     surface: "sheet",
     edge: "bottom",
@@ -569,50 +563,6 @@ function parseAdaptedSurfaceLiteral(
   }
   return undefined
 }
-
-const ADAPTED_SURFACE_VARIANTS: Readonly<
-  Record<
-    `drawer:${EdgeDirection}` | `sheet:${EdgeDirection}`,
-    ResolvedSurfaceVariant<AdaptedSurface>
-  >
-> = /* @__PURE__ */ Object.freeze({
-  "drawer:bottom": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "bottom",
-    swipeDirection: "down",
-  } as const),
-  "drawer:top": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "top",
-    swipeDirection: "up",
-  } as const),
-  "drawer:left": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "left",
-    swipeDirection: "left",
-  } as const),
-  "drawer:right": /* @__PURE__ */ Object.freeze({
-    surface: "drawer",
-    edge: "right",
-    swipeDirection: "right",
-  } as const),
-  "sheet:bottom": /* @__PURE__ */ Object.freeze({
-    surface: "sheet",
-    edge: "bottom",
-  } as const),
-  "sheet:top": /* @__PURE__ */ Object.freeze({
-    surface: "sheet",
-    edge: "top",
-  } as const),
-  "sheet:left": /* @__PURE__ */ Object.freeze({
-    surface: "sheet",
-    edge: "left",
-  } as const),
-  "sheet:right": /* @__PURE__ */ Object.freeze({
-    surface: "sheet",
-    edge: "right",
-  } as const),
-})
 
 export function getResolvedSurfaceEdge(
   variant: ResolvedSurfaceVariant<string> | null | undefined,
@@ -752,14 +702,9 @@ function resolveFrozenVariant(
   explicitEdge: EdgeDirection | undefined,
   defaultEdge: ResponsiveConfig["defaultEdge"],
 ): ResolvedSurfaceVariant<string> {
-  if (surface === "drawer") {
-    return ADAPTED_SURFACE_VARIANTS[
-      `drawer:${explicitEdge ?? defaultEdge.drawer}`
-    ]
-  }
-  if (surface === "sheet") {
-    return ADAPTED_SURFACE_VARIANTS[
-      `sheet:${explicitEdge ?? defaultEdge.sheet}`
+  if (surface === "drawer" || surface === "sheet") {
+    return ADAPTED_SURFACE_LITERALS[
+      `${surface}-${explicitEdge ?? defaultEdge[surface]}`
     ]
   }
   return Object.freeze({ surface })
@@ -872,7 +817,7 @@ export function compileResponsiveTable(
   const compiled = compileBreakpointCascade<ResolvedSurfaceVariant<string>>({
     allTiers,
     fallbackValue:
-      ADAPTED_SURFACE_VARIANTS[`drawer:${config.defaultEdge.drawer}`],
+      ADAPTED_SURFACE_LITERALS[`drawer-${config.defaultEdge.drawer}`],
     getExplicitValue: (tier) => {
       const entry = normalizedByTier.get(tier)
       return entry !== undefined

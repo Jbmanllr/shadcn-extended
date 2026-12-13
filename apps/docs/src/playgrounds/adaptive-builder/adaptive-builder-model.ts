@@ -1,5 +1,4 @@
 import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
-import type { EdgeDirection } from "@/lib/responsive-engine"
 import { overflowPolicy } from "./menus-nav/overflow/policy"
 
 import {
@@ -778,25 +777,6 @@ export function getRealBreakpoints(): typeof responsiveBreakpoints {
   return responsiveBreakpoints
 }
 
-export function edgeToSwipeDirection(
-  edge: EdgeDirection = "bottom",
-): "down" | "up" | "left" | "right" {
-  switch (edge) {
-    case "bottom":
-      return "down"
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default: {
-      const _exhaustive: never = edge
-      return _exhaustive
-    }
-  }
-}
-
 export type PersistentTriggerHostKind = "menubar" | "context-menu" | "select"
 
 const PERSISTENT_ADAPTED_SURFACES = new Set<BuilderContainerId>([
@@ -1142,5 +1122,3 @@ export function getStudioPreset(id: StudioPresetId) {
 
 export const INITIAL_ADAPTIVE_BUILDER_CONFIG =
   getStudioPreset(defaultStudioPreset).config
-
-export { generateStudioRecipe } from "./adaptive-builder-codegen"

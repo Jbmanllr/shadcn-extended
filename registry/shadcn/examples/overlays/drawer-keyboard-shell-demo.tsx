@@ -19,31 +19,11 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
-
-function isEdgeOption(value: string | undefined): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "right" ||
-    value === "left" ||
-    value === "top"
-  )
-}
-
-function edgeToSwipeDirection(
-  edge: EdgeDirection,
-): "down" | "up" | "left" | "right" {
-  switch (edge) {
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "down"
-  }
-}
+import {
+  edgeToDrawerSwipeDirection,
+  isEdgeDirection,
+  type EdgeDirection,
+} from "@/lib/runtime-primitives"
 
 export function DrawerKeyboardShellDemo() {
   const [edge, setEdge] = useState<EdgeDirection>("bottom")
@@ -70,7 +50,7 @@ export function DrawerKeyboardShellDemo() {
           value={[edge]}
           onValueChange={(values) => {
             const next = values[0]
-            if (isEdgeOption(next)) {
+            if (isEdgeDirection(next)) {
               setEdge(next)
             }
           }}
@@ -84,7 +64,7 @@ export function DrawerKeyboardShellDemo() {
         <Drawer
           open={open}
           onOpenChange={setOpen}
-          swipeDirection={edgeToSwipeDirection(edge)}
+          swipeDirection={edgeToDrawerSwipeDirection(edge)}
           showSwipeHandle
         >
           <DrawerTrigger render={<Button variant="outline" />}>

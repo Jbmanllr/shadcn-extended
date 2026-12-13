@@ -14,7 +14,6 @@ import {
 } from "../../src/families/family-section"
 import { FAMILY_PAGE_REGISTRY } from "../../src/families/registry"
 import {
-  getStockCliCommand,
   getStockDocsUrl,
   STOCK_COMPONENT_MAP,
   STOCK_COMPONENTS,
@@ -36,6 +35,7 @@ import {
   UNIFIED_COMPONENTS,
   UNIFIED_COUNTS,
 } from "../../src/families/unified-catalog"
+import { getStockCliCommand } from "../../src/families/package-manager"
 import { formatUnifiedAddCommand } from "../../src/lib/cli-command"
 import routeConfig from "../../src/routes"
 import * as familyDetailRouteModule from "../../src/routes/families.$family"

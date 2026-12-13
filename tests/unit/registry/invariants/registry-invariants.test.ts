@@ -19,8 +19,7 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
-  validateOverflowXAutoClearance,
-  validateOverflowYAutoHorizontalClearance,
+  validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
   validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
@@ -558,7 +557,7 @@ describe(
         )
       }
     `
-      const errors = validateOverflowYAutoHorizontalClearance(
+      const errors = validateOverflowClearance(
         badSource,
         "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
       )
@@ -585,7 +584,7 @@ describe(
       }
     `
       expect(
-        validateOverflowYAutoHorizontalClearance(
+        validateOverflowClearance(
           goodSource,
           "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
         ),
@@ -883,7 +882,7 @@ describe(
         )
       }
     `
-      const scrollErrors = validateOverflowYAutoHorizontalClearance(
+      const scrollErrors = validateOverflowClearance(
         scrollBad,
         "registry/shadcn/ui/overlays/sample.tsx",
       )
@@ -1556,7 +1555,7 @@ describe(
           )
         }
       `
-      const directErrors = validateOverflowXAutoClearance(
+      const directErrors = validateOverflowClearance(
         badDirectAndDuplicates,
         "registry/shadcn/ui/navigation/sample.tsx",
       )
@@ -1584,7 +1583,7 @@ describe(
           )
         }
       `
-      const indirectErrors = validateOverflowXAutoClearance(
+      const indirectErrors = validateOverflowClearance(
         badIndirect,
         "registry/shadcn/ui/navigation/sample.tsx",
       )
@@ -1611,7 +1610,7 @@ describe(
           return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
         }
       `
-      const scopingErrors = validateOverflowXAutoClearance(
+      const scopingErrors = validateOverflowClearance(
         scopingSource,
         "registry/shadcn/ui/navigation/sample.tsx",
       )
@@ -1622,7 +1621,7 @@ describe(
         export const ORPHAN_SCROLL = "flex overflow-x-auto px-2"
       `
       expect(
-        validateOverflowXAutoClearance(
+        validateOverflowClearance(
           exportedUnconsumed,
           "registry/shadcn/ui/navigation/sample.tsx",
         ),
@@ -1660,7 +1659,7 @@ describe(
         }
       `
       expect(
-        validateOverflowXAutoClearance(
+        validateOverflowClearance(
           goodSource,
           "registry/shadcn/ui/navigation/sample.tsx",
         ),
@@ -1668,13 +1667,13 @@ describe(
 
       // Non-registry/shadcn/ui/ paths are ignored
       expect(
-        validateOverflowXAutoClearance(
+        validateOverflowClearance(
           badDirectAndDuplicates,
           "registry/shadcn/examples/navigation/sample-demo.tsx",
         ),
       ).toEqual([])
       expect(
-        validateOverflowXAutoClearance(
+        validateOverflowClearance(
           badDirectAndDuplicates,
           "apps/docs/src/playgrounds/sample.tsx",
         ),

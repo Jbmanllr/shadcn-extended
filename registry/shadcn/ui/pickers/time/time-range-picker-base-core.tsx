@@ -27,9 +27,10 @@ import type {
   TimePickerExternalEnterDetails,
   TimePickerRootBaseProps,
   TimePickerSelectOptions,
+  TimePickerStore,
   TimeSlotDescriptor,
 } from "@/components/ui/time-picker-base"
-import { warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
+import { NOOP, warnDevOnce, type EdgeDirection } from "@/lib/runtime-primitives"
 import {
   formatTimeValue,
   resolveTimeParts,
@@ -48,7 +49,6 @@ import {
   type TimeRangeValue,
 } from "@systheme/time/range"
 
-export const NOOP = () => {}
 export const warnedTimeRangeMisuse = new Set<string>()
 
 export type { TimeRangeBound, TimeRangeDurationPolicy, TimeRangeParts }
@@ -146,33 +146,6 @@ export function createBoundValidityOwnershipStore(): BoundValidityOwnershipStore
       if (fromOwner === nextFromOwner && toOwner === nextToOwner) return
       fromOwner = nextFromOwner
       toOwner = nextToOwner
-      for (const listener of [...listeners]) {
-        listener()
-      }
-    },
-  }
-}
-
-export interface TriggerPresenceStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => boolean
-  readonly setPresent: (present: boolean) => void
-}
-
-export function createTriggerPresenceStore(): TriggerPresenceStore {
-  let present = false
-  const listeners = new Set<() => void>()
-  return {
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getSnapshot: () => present,
-    setPresent(nextPresent: boolean) {
-      if (present === nextPresent) return
-      present = nextPresent
       for (const listener of [...listeners]) {
         listener()
       }
@@ -328,8 +301,7 @@ export interface TimeRangePickerActionsContextValue extends Pick<
   readonly subscribeBoundValidity: (listener: () => void) => () => void
   readonly getFromValidityOwnerSnapshot: () => HTMLInputElement | null
   readonly getToValidityOwnerSnapshot: () => HTMLInputElement | null
-  readonly subscribeTriggerPresence: (listener: () => void) => () => void
-  readonly getTriggerPresenceSnapshot: () => boolean
+  readonly hasTriggerStore: TimePickerStore<boolean>
 }
 
 export const TimeRangePickerConfigContext =

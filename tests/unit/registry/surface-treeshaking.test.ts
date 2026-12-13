@@ -796,3 +796,54 @@ describe("surface-split overlay, hook, picker, and Brick 1 Rolldown 0 B multi-ch
     },
   )
 })
+
+describe("useAdaptiveOverlay", () => {
+  it(
+    "bundles literal 0 B of adaptive-handle.ts in Rolldown when createAdaptiveOverlayHandle is not imported (with positive opt-in control)",
+    { timeout: 15_000 },
+    async () => {
+      const withoutHandle = await bundleFixture(`
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+
+export function App() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer", md: "dialog" },
+  })
+  return overlay.surface
+}
+`)
+
+      const withHandle = await bundleFixture(`
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
+
+const handle = createAdaptiveOverlayHandle<{ id: string }>()
+
+export function App() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer", md: "dialog" },
+    handle,
+  })
+  return overlay.surface + String(overlay.payload?.id ?? "")
+}
+`)
+
+      // Negative assertion: 0 B of adaptive-handle.ts when handle creator is not imported
+      expect(
+        getRenderedLength(
+          withoutHandle,
+          "registry/core/lib/overlay/adaptive-handle.ts",
+        ),
+      ).toBe(0)
+      // Anti-vacuous positive control: importing createAdaptiveOverlayHandle visibly retains > 0 B
+      expect(
+        getRenderedLength(
+          withHandle,
+          "registry/core/lib/overlay/adaptive-handle.ts",
+        ),
+      ).toBeGreaterThan(0)
+    },
+  )
+})

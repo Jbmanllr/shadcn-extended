@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/date-time-picker-base-content"
 import {
   DateTimePickerBaseInner,
+  watchDateTimeBoundary,
   type IntentMemory,
 } from "@/components/ui/date-time-picker-base-controls"
 import {
@@ -590,104 +591,33 @@ export function DateTimePickerRootBase<
 
   // Refresh unpinned `resolvedToday` post-hydration on open, visibility/focus,
   // and at the next local civil midnight in `resolvedTimeZone`.
+  const refreshToday = useCallback(() => {
+    const now = new Date()
+    const next = getTodayInTimeZone(resolvedTimeZone, now)
+    if (next.getTime() !== resolvedTodayRef.current.getTime()) {
+      setTodayTick((n) => n + 1)
+    }
+    return now
+  }, [resolvedTimeZone])
+
   const prevOpenForTodayRef = useRef(openState.open)
   useEffect(() => {
     const prevOpen = prevOpenForTodayRef.current
     prevOpenForTodayRef.current = openState.open
-    if (todayEpochMs !== undefined) {
-      return
+    if (todayEpochMs === undefined && !prevOpen && openState.open) {
+      refreshToday()
     }
-    if (!prevOpen && openState.open) {
-      const next = getTodayInTimeZone(resolvedTimeZone)
-      if (next.getTime() !== resolvedTodayRef.current.getTime()) {
-        setTodayTick((n) => n + 1)
-      }
-    }
-  }, [openState.open, resolvedTimeZone, todayEpochMs])
+  }, [openState.open, refreshToday, todayEpochMs])
 
   useEffect(() => {
-    if (todayEpochMs !== undefined) {
-      return
-    }
-    const MAX_TIMEOUT_MS = 2_147_483_647
-    let active = true
-    let timerId: ReturnType<typeof setTimeout> | null = null
-
-    const clearTimer = () => {
-      if (timerId !== null) {
-        clearTimeout(timerId)
-        timerId = null
-      }
-    }
-
-    const refreshIfDayChanged = () => {
-      const next = getTodayInTimeZone(resolvedTimeZone)
-      if (next.getTime() !== resolvedTodayRef.current.getTime()) {
-        setTodayTick((n) => n + 1)
-      }
-    }
-
-    const scheduleMidnight = () => {
-      clearTimer()
-      if (!active) {
-        return
-      }
-      const now = new Date()
-      const nextMidnightMs = computeNextCivilMidnightMs(now, resolvedTimeZone)
-      if (nextMidnightMs === null) {
-        return
-      }
-      const prevMs = now.getTime()
-      const delayMs = Math.max(
-        1,
-        Math.min(MAX_TIMEOUT_MS, nextMidnightMs - prevMs),
-      )
-      timerId = setTimeout(() => {
-        timerId = null
-        if (!active) {
-          return
-        }
-        refreshIfDayChanged()
-        if (Date.now() > prevMs) {
-          scheduleMidnight()
-        }
-      }, delayMs)
-    }
-
-    const handleVisibilityChange = () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "visible"
-      ) {
-        refreshIfDayChanged()
-        scheduleMidnight()
-      }
-    }
-
-    const handleFocus = () => {
-      refreshIfDayChanged()
-      scheduleMidnight()
-    }
-
-    scheduleMidnight()
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange)
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", handleFocus)
-    }
-
-    return () => {
-      active = false
-      clearTimer()
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", handleVisibilityChange)
-      }
-      if (typeof window !== "undefined") {
-        window.removeEventListener("focus", handleFocus)
-      }
-    }
-  }, [resolvedTimeZone, todayEpochMs])
+    if (todayEpochMs !== undefined) return
+    return watchDateTimeBoundary({
+      initial: new Date(),
+      refresh: refreshToday,
+      nextBoundaryMs: (now) =>
+        computeNextCivilMidnightMs(now, resolvedTimeZone),
+    })
+  }, [refreshToday, resolvedTimeZone, todayEpochMs])
 
   const timeFmt = useTimeLocaleFormatting({
     locale: localeProp as TimeLocale | undefined,

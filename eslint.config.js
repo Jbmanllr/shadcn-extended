@@ -6,9 +6,18 @@ import globals from "globals"
 import tseslint from "typescript-eslint"
 
 import {
+  BUTTON_NATIVE_BUTTON_RESTRICTIONS,
+  NO_EXIT_BEFORE_CLEANUP,
+  SHADCN_RULES,
+  SHADCN_SETTINGS,
+  TYPESCRIPT_RULES,
+} from "./scripts/lib/eslint-policy.mjs"
+
+import {
   CORE_ALWAYS_FORBIDDEN_PACKAGES,
   CORE_FORBIDDEN_ROOT_BARRELS,
   CORE_FORBIDDEN_STYLE_ALIASES,
+  CORE_STYLESHEET_IMPORT_RE,
 } from "./scripts/lib/core-purity-invariants.mjs"
 
 const CORE_RESTRICTED_PATHS = [
@@ -77,26 +86,10 @@ export default defineConfig(
     plugins: {
       shadcn,
     },
-    settings: {
-      shadcn: {
-        ui: "@/components/ui",
-        note: "Follow AGENTS.md, GLOSSARY.md, and ADR-0004 (semantic theme tokens only; no raw colors or inline styles).",
-      },
-    },
+    settings: SHADCN_SETTINGS,
     rules: {
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        {
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-        },
-      ],
-      "shadcn/no-raw-colors": "error",
-      "shadcn/no-unknown-classes": "error",
-      "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],
-      "shadcn/no-inline-styles": "error",
-      "shadcn/require-static-classes": "error",
-      "shadcn/no-restyle": ["error", { allow: ["layout"] }],
+      ...TYPESCRIPT_RULES,
+      ...SHADCN_RULES,
     },
   },
   {
@@ -111,15 +104,7 @@ export default defineConfig(
       },
     },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "TryStatement[finalizer] CallExpression[callee.object.name='process'][callee.property.name='exit']",
-          message:
-            "Avoid process.exit() inside try/finally — it skips finally cleanup. Set process.exitCode and return instead.",
-        },
-      ],
+      "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP],
     },
   },
   {
@@ -151,8 +136,7 @@ export default defineConfig(
     // (type-only `@base-ui/react/*` subpath imports are explicitly allowed).
     files: ["registry/core/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": "off",
-      "@typescript-eslint/no-restricted-imports": [
+      "no-restricted-imports": [
         "error",
         {
           paths: CORE_RESTRICTED_PATHS,
@@ -179,7 +163,8 @@ export default defineConfig(
                 "[core-purity-c1] Style, UI, icon, and forbidden packages are disallowed in style-agnostic registry/core/.",
             },
             {
-              regex: "\\.(?:css|scss|sass|less|styl)(?:\\?.*)?$",
+              regex: CORE_STYLESHEET_IMPORT_RE.source,
+              caseSensitive: !CORE_STYLESHEET_IMPORT_RE.ignoreCase,
               message:
                 "[core-purity-c1] Stylesheet imports are forbidden in style-agnostic registry/core/.",
             },
@@ -348,19 +333,20 @@ export default defineConfig(
     // Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} and forbids button `type`.
     files: ["registry/shadcn/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": [
+      "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],
+    },
+  },
+  {
+    files: ["tests/unit/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
         "error",
         {
-          selector:
-            "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='render'] > JSXExpressionContainer > JSXElement > JSXOpeningElement[name.name=/^(Link|a|div|span)$/]):not(:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]))",
+          name: "react-dom/client",
+          importNames: ["createRoot"],
+          allowTypeImports: true,
           message:
-            "Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} to avoid dev console errors and invalid button semantics.",
-        },
-        {
-          selector:
-            "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='nativeButton'][value.expression.value=false]):has(JSXAttribute[name.name='type'])",
-          message:
-            "Do not pass HTML button `type` alongside `nativeButton={false}` on <Button> (rendered host element is not a native <button>).",
+            "Use createTestRoot() or renderHook() from tests/setup/react-client in a jsdom suite so the root is cleaned up even when rendering fails.",
         },
       ],
     },

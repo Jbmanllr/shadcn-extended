@@ -1,6 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -10,16 +12,18 @@ import {
   subscribeBookmarks,
   toggleBookmark,
 } from "../../../src/lib/bookmarks"
+import { formatRegistryAddCommand } from "../../../src/lib/cli-command"
 import {
-  formatRegistryAddCommand,
-  getPackageManagerSnapshot,
   readStoredPackageManager,
   setPackageManagerPreference,
-} from "../../../src/lib/cli-command"
+  subscribePackageManager,
+  usePackageManager,
+} from "../../../src/lib/package-manager-store"
 import { resolveSiteConfig } from "../../../src/lib/site-config"
 import { resolveSiteConfigFromEnv } from "../../../src/lib/site-config-core.mjs"
 import {
   BOOKMARKS_STORAGE_KEY,
+  PM_STORAGE_KEY,
   initPreferences,
   resolveThemeQueryPreference,
 } from "../../../src/lib/preferences"
@@ -170,8 +174,60 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
   })
 })
 
+describe("package manager preference", () => {
+  it("uses the default for server markup and the stored value in the browser", () => {
+    const { storage } = createMapStorage({ [PM_STORAGE_KEY]: "yarn" })
+    installFakeWindow({ storage })
+    function Selection() {
+      const [manager] = usePackageManager()
+      return manager
+    }
+    expect(renderToStaticMarkup(createElement(Selection))).toBe("pnpm")
+    expect(readStoredPackageManager()).toBe("yarn")
+  })
+
+  it("falls back on denied reads and notifies the current tab even if a write fails", () => {
+    const storage = {
+      getItem() {
+        throw new Error("blocked read")
+      },
+      setItem() {
+        throw new Error("blocked write")
+      },
+    }
+    const listener = vi.fn()
+    const unsubscribe = subscribePackageManager(listener)
+    try {
+      setPackageManagerPreference("bun", storage)
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect(readStoredPackageManager(storage)).toBe("pnpm")
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it("observes only package manager changes and clear events until unsubscribe", () => {
+    const { listeners } = installFakeWindow({})
+    const listener = vi.fn()
+    const unsubscribe = subscribePackageManager(listener)
+    const emit = (key: string | null) => {
+      for (const handle of listeners.get("storage") ?? []) handle({ key })
+    }
+    try {
+      emit(BOOKMARKS_STORAGE_KEY)
+      expect(listener).not.toHaveBeenCalled()
+      emit(PM_STORAGE_KEY)
+      emit(null)
+      expect(listener).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+    }
+    expect(listeners.get("storage")?.size).toBe(0)
+  })
+})
+
 describe("astra:F2 — guarded window.localStorage getter on SecurityError", () => {
-  it("does not throw across initPreferences, cli-command, and bookmarks when window.localStorage getter throws SecurityError", () => {
+  it("does not throw across initPreferences, the package manager store, and bookmarks when window.localStorage getter throws SecurityError", () => {
     vi.stubGlobal("document", { documentElement: { setAttribute: vi.fn() } })
     installFakeWindow({
       pathname: "/docs",
@@ -181,7 +237,6 @@ describe("astra:F2 — guarded window.localStorage getter on SecurityError", () 
     })
 
     expect(() => initPreferences()).not.toThrow()
-    expect(getPackageManagerSnapshot()).toBe("pnpm")
     expect(readStoredPackageManager()).toBe("pnpm")
     expect(() => setPackageManagerPreference("npm")).not.toThrow()
     expect(getBookmarksSnapshot()).toEqual([])

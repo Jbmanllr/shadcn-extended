@@ -1,7 +1,6 @@
+// @vitest-environment jsdom
 import { act, createElement } from "react"
-import { createRoot } from "react-dom/client"
-import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
@@ -11,269 +10,15 @@ import {
   type UseStagedValueResult,
 } from "@/hooks/use-staged-value"
 
-interface FakeDomElement {
-  readonly nodeType: 1
-  readonly nodeName: string
-  readonly tagName: string
-  readonly children: FakeDomNode[]
-  parentNode: FakeDomElement | null
-  namespaceURI: string
-  ownerDocument: FakeDocument
-  get firstChild(): FakeDomNode | null
-  get lastChild(): FakeDomNode | null
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-  appendChild(child: FakeDomNode): FakeDomNode
-  insertBefore(child: FakeDomNode, before: FakeDomNode | null): FakeDomNode
-  removeChild(child: FakeDomNode): FakeDomNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-interface FakeTextNode {
-  readonly nodeType: 3
-  nodeValue: string
-  parentNode: FakeDomElement | null
-  ownerDocument: FakeDocument
-  get nextSibling(): FakeDomNode | null
-  get previousSibling(): FakeDomNode | null
-}
-
-type FakeDomNode = FakeDomElement | FakeTextNode
-
-interface FakeDocument {
-  readonly nodeType: number
-  readonly documentElement: {
-    readonly className: string
-    readonly style: { readonly length: number }
-  }
-  readonly defaultView: typeof window
-  createElement(tag: string): FakeDomElement
-  createTextNode(text: string): FakeTextNode
-  addEventListener(): void
-  removeEventListener(): void
-}
-
-function createFakeElement(
-  tag: string,
-  ownerDocument: FakeDocument,
-): FakeDomElement {
-  const children: FakeDomNode[] = []
-  const el: FakeDomElement = {
-    nodeType: 1,
-    nodeName: tag.toUpperCase(),
-    tagName: tag.toUpperCase(),
-    children,
-    parentNode: null,
-    namespaceURI: "http://www.w3.org/1999/xhtml",
-    ownerDocument,
-    get firstChild() {
-      return children[0] ?? null
-    },
-    get lastChild() {
-      return children[children.length - 1] ?? null
-    },
-    get nextSibling() {
-      const p = el.parentNode
-      if (p === null) return null
-      const idx = p.children.indexOf(el)
-      return idx >= 0 && idx + 1 < p.children.length
-        ? (p.children[idx + 1] ?? null)
-        : null
-    },
-    get previousSibling() {
-      const p = el.parentNode
-      if (p === null) return null
-      const idx = p.children.indexOf(el)
-      return idx > 0 ? (p.children[idx - 1] ?? null) : null
-    },
-    appendChild(child) {
-      if (child.parentNode !== null) child.parentNode.removeChild(child)
-      child.parentNode = el
-      children.push(child)
-      return child
-    },
-    insertBefore(child, before) {
-      if (child.parentNode !== null) child.parentNode.removeChild(child)
-      child.parentNode = el
-      if (before === null) {
-        children.push(child)
-      } else {
-        const idx = children.indexOf(before)
-        if (idx === -1) children.push(child)
-        else children.splice(idx, 0, child)
-      }
-      return child
-    },
-    removeChild(child) {
-      const idx = children.indexOf(child)
-      if (idx !== -1) {
-        children.splice(idx, 1)
-        child.parentNode = null
-      }
-      return child
-    },
-    addEventListener() {},
-    removeEventListener() {},
-  }
-  return el
-}
-
-function createFakeDom(): {
-  readonly container: FakeDomElement
-  readonly restore: () => void
-} {
-  const prevWindowDesc = Object.getOwnPropertyDescriptor(globalThis, "window")
-  const prevDocumentDesc = Object.getOwnPropertyDescriptor(
-    globalThis,
-    "document",
-  )
-  const prevActEnvDesc = Object.getOwnPropertyDescriptor(
-    globalThis,
-    "IS_REACT_ACT_ENVIRONMENT",
-  )
-
-  class FakeHTMLElement {}
-  class FakeHTMLIFrameElement {}
-
-  const fakeWin = {
-    HTMLElement: FakeHTMLElement,
-    HTMLIFrameElement: FakeHTMLIFrameElement,
-  } as unknown as typeof window
-
-  const fakeDoc: FakeDocument = {
-    nodeType: 9,
-    documentElement: { className: "", style: { length: 0 } },
-    defaultView: fakeWin,
-    addEventListener() {},
-    removeEventListener() {},
-    createElement(tag: string) {
-      return createFakeElement(tag, fakeDoc)
-    },
-    createTextNode(text: string): FakeTextNode {
-      const node: FakeTextNode = {
-        nodeType: 3,
-        nodeValue: text,
-        parentNode: null,
-        ownerDocument: fakeDoc,
-        get nextSibling() {
-          const p = node.parentNode
-          if (p === null) return null
-          const idx = p.children.indexOf(node)
-          return idx >= 0 && idx + 1 < p.children.length
-            ? (p.children[idx + 1] ?? null)
-            : null
-        },
-        get previousSibling() {
-          const p = node.parentNode
-          if (p === null) return null
-          const idx = p.children.indexOf(node)
-          return idx > 0 ? (p.children[idx - 1] ?? null) : null
-        },
-      }
-      return node
-    },
-  }
-
-  Object.defineProperty(globalThis, "window", {
-    value: fakeWin,
-    configurable: true,
-    writable: true,
-  })
-  Object.defineProperty(globalThis, "document", {
-    value: fakeDoc,
-    configurable: true,
-    writable: true,
-  })
-  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-    value: true,
-    configurable: true,
-    writable: true,
-  })
-
-  const container = createFakeElement("div", fakeDoc)
-
-  return {
-    container,
-    restore() {
-      if (prevWindowDesc === undefined) {
-        Reflect.deleteProperty(globalThis, "window")
-      } else {
-        Object.defineProperty(globalThis, "window", prevWindowDesc)
-      }
-      if (prevDocumentDesc === undefined) {
-        Reflect.deleteProperty(globalThis, "document")
-      } else {
-        Object.defineProperty(globalThis, "document", prevDocumentDesc)
-      }
-      if (prevActEnvDesc === undefined) {
-        Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT")
-      } else {
-        Object.defineProperty(
-          globalThis,
-          "IS_REACT_ACT_ENVIRONMENT",
-          prevActEnvDesc,
-        )
-      }
-    },
-  }
-}
-
-interface MountedHook<T> {
-  readonly current: UseStagedValueResult<T>
-  readonly rerender: (nextOptions: UseStagedValueOptions<T>) => void
-  readonly unmount: () => void
-}
-
-const activeCleanups: Array<() => void> = []
-
-afterEach(() => {
-  while (activeCleanups.length > 0) {
-    activeCleanups.pop()?.()
-  }
-})
+import { createTestRoot, renderHook } from "../../setup/react-client"
 
 function mountStagedValue<T>(
   initialOptions: UseStagedValueOptions<T>,
   renderOptions = (options: UseStagedValueOptions<T>) => options,
-): MountedHook<T> {
-  const dom = createFakeDom()
-  let latest!: UseStagedValueResult<T>
-  let currentOptions = initialOptions
-
-  function Host({ options }: { readonly options: UseStagedValueOptions<T> }) {
-    latest = useStagedValue<T>(renderOptions(options))
-    return null
-  }
-
-  const root = createRoot(dom.container as unknown as Element)
-  act(() => {
-    root.render(createElement(Host, { options: currentOptions }))
-  })
-
-  let unmounted = false
-  const cleanup = () => {
-    if (unmounted) return
-    unmounted = true
-    act(() => {
-      root.unmount()
-    })
-    dom.restore()
-  }
-  activeCleanups.push(cleanup)
-
-  return {
-    get current() {
-      return latest
-    },
-    rerender(nextOptions) {
-      currentOptions = nextOptions
-      act(() => {
-        root.render(createElement(Host, { options: currentOptions }))
-      })
-    },
-    unmount: cleanup,
-  }
+) {
+  return renderHook(function useValue(options: UseStagedValueOptions<T>) {
+    return useStagedValue<T>(renderOptions(options))
+  }, initialOptions)
 }
 
 describe("useStagedValue — uncontrolled lifecycle", () => {
@@ -666,7 +411,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
   })
 
   it("syncs draft on false -> true open transitions, respects onOpenChange cancellation, and avoids premature exit flash", () => {
-    const dom = createFakeDom()
     const rawOnOpenChange = vi.fn()
     const rawOnOpenChangeComplete = vi.fn()
     const onValueChange = vi.fn()
@@ -689,26 +433,16 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
       return null
     }
 
-    const root = createRoot(dom.container as unknown as Element)
-    activeCleanups.push(() => {
-      act(() => {
-        root.unmount()
-      })
-      dom.restore()
-    })
+    const root = createTestRoot()
 
     // Start closed, mutate draft while closed, then transition open false -> true
-    act(() => {
-      root.render(createElement(BoundHost, { open: false }))
-    })
+    root.render(createElement(BoundHost, { open: false }))
     act(() => {
       staged.setDraft("stale-while-closed")
     })
     expect(staged.draft).toBe("stale-while-closed")
 
-    act(() => {
-      root.render(createElement(BoundHost, { open: true }))
-    })
+    root.render(createElement(BoundHost, { open: true }))
     expect(staged.draft).toBe("v1")
     expect(staged.isDirty).toBe(false)
 
@@ -716,9 +450,7 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     act(() => {
       staged.setDraft("editing")
     })
-    act(() => {
-      root.render(createElement(BoundHost, { open: true }))
-    })
+    root.render(createElement(BoundHost, { open: true }))
     expect(staged.draft).toBe("editing")
     expect(staged.isDirty).toBe(true)
 
@@ -732,9 +464,7 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     expect(staged.draft).toBe("editing")
 
     // Transition open true -> false (exit animation running) still preserves draft
-    act(() => {
-      root.render(createElement(BoundHost, { open: false }))
-    })
+    root.render(createElement(BoundHost, { open: false }))
     expect(staged.draft).toBe("editing")
 
     // Canceled open request does NOT discard draft
@@ -772,36 +502,5 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
       }
     }
     expect(typeof VerifyTypes).toBe("function")
-  })
-
-  it("renders deterministically under SSR renderToString with zero console warnings", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-
-    function SsrFixture({ value }: { readonly value: string }) {
-      const controlled = useStagedValue({ value })
-      const uncontrolled = useStagedValue({ defaultValue: "draft-default" })
-      const bound = uncontrolled.bindOverlay({
-        root: {
-          open: false,
-          onOpenChangeComplete() {},
-        },
-      })
-      return createElement(
-        "div",
-        null,
-        `${controlled.committed}:${controlled.draft}:${String(controlled.isDirty)}|${uncontrolled.committed}:${uncontrolled.draft}:${String(bound.root.open)}`,
-      )
-    }
-
-    const first = renderToString(createElement(SsrFixture, { value: "ssr" }))
-    const second = renderToString(createElement(SsrFixture, { value: "ssr" }))
-
-    expect(first).toBe(
-      "<div>ssr:ssr:false|draft-default:draft-default:false</div>",
-    )
-    expect(second).toBe(first)
-    expect(warnSpy).not.toHaveBeenCalled()
-    expect(errorSpy).not.toHaveBeenCalled()
   })
 })

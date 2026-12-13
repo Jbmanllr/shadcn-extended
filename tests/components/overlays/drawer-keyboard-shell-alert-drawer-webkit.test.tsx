@@ -29,7 +29,10 @@ import {
   DrawerKeyboardShellBody,
 } from "@/components/ui/drawer-keyboard-shell"
 import { Input } from "@/components/ui/input"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
+import {
+  edgeToDrawerSwipeDirection,
+  type EdgeDirection,
+} from "@/lib/runtime-primitives"
 
 import { runAxe } from "../../setup/axe"
 import {
@@ -45,21 +48,6 @@ import {
   supportsCdp,
   waitForNoEndingOverlays,
 } from "../../setup/browser-helpers"
-
-function edgeToSwipeDirection(
-  edge: EdgeDirection,
-): "down" | "up" | "left" | "right" {
-  switch (edge) {
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "down"
-  }
-}
 
 function getSwipeVector(edge: EdgeDirection): {
   readonly dx: number
@@ -236,7 +224,7 @@ describe("DrawerKeyboardShell", () => {
           <Drawer
             open={open}
             onOpenChange={setOpen}
-            swipeDirection={edgeToSwipeDirection(edge)}
+            swipeDirection={edgeToDrawerSwipeDirection(edge)}
           >
             <DrawerTrigger render={<Button variant="outline" />}>
               Open keyboard shell ({edge})
@@ -484,7 +472,12 @@ describe("AlertDrawer", () => {
   it("blocks drag movement, swipe, outside-press, and focus-out across all 4 edges with role=alertdialog", async () => {
     await page.viewport(390, 844)
 
-    for (const edge of ["top", "bottom", "left", "right"] as const) {
+    for (const [edge, direction] of [
+      ["top", "up"],
+      ["bottom", "down"],
+      ["left", "left"],
+      ["right", "right"],
+    ] as const) {
       const openChanges: Array<{
         readonly open: boolean
         readonly reason: string
@@ -495,6 +488,7 @@ describe("AlertDrawer", () => {
           <StrictMode>
             <AlertDrawer
               edge={edge}
+              swipeDirection="left"
               defaultOpen
               onOpenChange={(nextOpen, details) => {
                 openChanges.push({ open: nextOpen, reason: details.reason })
@@ -532,6 +526,7 @@ describe("AlertDrawer", () => {
       expect(popup?.getAttribute("role")).toBe("alertdialog")
       expect(popup?.hasAttribute("data-base-ui-swipe-ignore")).toBe(true)
       expect(popup?.getAttribute("data-edge")).toBe(edge)
+      expect(popup?.getAttribute("data-swipe-direction")).toBe(direction)
       expect(
         document.querySelector('[data-slot="drawer-swipe-handle"]'),
       ).toBeNull()

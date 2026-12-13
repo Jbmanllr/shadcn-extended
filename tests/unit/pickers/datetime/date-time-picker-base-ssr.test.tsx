@@ -358,3 +358,39 @@ describe("DateTimePickerBase composable parts & deterministic Node SSR", () => {
     expect(_validProps).toBeDefined()
   })
 })
+
+describe("DateTimePickerRootBase hardening — docs, month, bounds, zone, intent, clock", () => {
+  it("projects the root month into a westward Calendar time zone during server rendering", () => {
+    // Westward Calendar timeZone override projects root June 2026 (UTC) into America/New_York without slipping back to May 2026
+    const westwardHtml = renderToString(
+      <DateTimePickerRootBase
+        timeZone="UTC"
+        defaultMonth={new Date("2026-06-01T00:00:00.000Z")}
+      >
+        <DateTimePickerPanelBase>
+          <DateTimePickerCalendarBase timeZone="America/New_York" />
+        </DateTimePickerPanelBase>
+      </DateTimePickerRootBase>,
+    )
+    expect(westwardHtml).toContain("June 2026")
+    expect(westwardHtml).not.toContain("May 2026")
+  })
+  it("astra:F30 — Calendar-level today override controls the default year-dropdown horizon", () => {
+    const html = renderToString(
+      <DateTimePickerRootBase
+        timeZone="UTC"
+        today={new Date("2026-06-15T12:00:00.000Z")}
+        defaultMonth={new Date("2040-06-01T00:00:00.000Z")}
+      >
+        <DateTimePickerPanelBase>
+          <DateTimePickerCalendarBase
+            today={new Date("2040-06-15T12:00:00.000Z")}
+            captionLayout="dropdown-years"
+          />
+        </DateTimePickerPanelBase>
+      </DateTimePickerRootBase>,
+    )
+    // With Calendar today=2040, default endMonth horizon is 2040 + 10 = 2050 (not 2026 + 10 = 2036).
+    expect(html).toContain(">2050</option>")
+  })
+})

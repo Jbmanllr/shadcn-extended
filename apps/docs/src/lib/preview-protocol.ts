@@ -1,3 +1,5 @@
+import { isEdgeDirection, type EdgeDirection } from "@/lib/runtime-primitives"
+
 export const PREVIEW_SYNC_MESSAGE_TYPE = "systheme:preview-sync" as const
 export const PREVIEW_READY_MESSAGE_TYPE = "systheme:preview-ready" as const
 export const PREVIEW_STATE_MESSAGE_TYPE = "systheme:preview-state" as const
@@ -15,9 +17,6 @@ export type InputCapability = "fine" | "coarse"
 
 export const BREAKPOINTS = ["base", "sm", "md", "lg", "xl", "2xl"] as const
 export type Breakpoint = (typeof BREAKPOINTS)[number]
-
-export const EDGE_DIRECTIONS = ["top", "bottom", "left", "right"] as const
-export type EdgeDirection = (typeof EDGE_DIRECTIONS)[number]
 
 export type PreviewHeightTier = "sm" | "md" | "lg"
 export type PreviewAlign = "center" | "start" | "flush"
@@ -213,7 +212,6 @@ const THEME_SET = new Set<string>(PREVIEW_THEMES)
 const DIR_SET = new Set<string>(PREVIEW_DIRECTIONS)
 const INPUT_OVERRIDE_SET = new Set<string>(PREVIEW_INPUT_OVERRIDES)
 const BREAKPOINT_SET = new Set<string>(BREAKPOINTS)
-const EDGE_SET = new Set<string>(EDGE_DIRECTIONS)
 
 const SURFACE_LABELS: Readonly<Record<string, string>> = {
   drawer: "Drawer",
@@ -395,12 +393,9 @@ export function parsePreviewHostMessage(
     surface = data.surface
   }
 
-  let edge: EdgeDirection | undefined
-  if (data.edge !== undefined) {
-    if (typeof data.edge !== "string" || !EDGE_SET.has(data.edge)) {
-      return null
-    }
-    edge = data.edge as EdgeDirection
+  const { edge } = data
+  if (edge !== undefined && !isEdgeDirection(edge)) {
+    return null
   }
 
   const { deferred, sessionNonce, openingMode } = data
