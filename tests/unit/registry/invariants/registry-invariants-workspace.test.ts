@@ -157,35 +157,20 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     ).toEqual([])
   })
 
-  it("prepends override directories in registryAliasPlugin without mutating ALIAS_ROOTS", () => {
-    const uiBefore = [
-      ...(ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")
-        ?.directories ?? []),
-    ]
-    withTempDir("shadcn-alias-prepend-", (tmpDir) => {
-      const overrideDir = path.join(tmpDir, "styled-ui")
-      fs.mkdirSync(overrideDir, { recursive: true })
-      const overrideDialog = path.join(overrideDir, "dialog.tsx")
-      fs.writeFileSync(overrideDialog, "export const Dialog = () => null\n")
-
-      const custom = registryAliasPlugin({
-        prependDirectories: { "@/components/ui/": [overrideDir] },
-      }).resolveId as (id: string) => string | null
-      const stock = registryAliasPlugin().resolveId as (
-        id: string,
-      ) => string | null
-
-      expect(custom("@/components/ui/dialog")).toBe(overrideDialog)
-      expect(custom("@/components/ui/button")).toBe(
-        path.join(ROOT_DIR, "src/components/ui/button.tsx"),
-      )
-      expect(stock("@/components/ui/dialog")).toBe(
-        path.join(ROOT_DIR, "src/components/ui/dialog.tsx"),
-      )
-    })
-    expect(
-      ALIAS_ROOTS.find((e) => e.prefix === "@/components/ui/")?.directories,
-    ).toEqual(uiBefore)
+  it("resolves stock primitives and registry companions from the same UI alias", () => {
+    const resolve = registryAliasPlugin().resolveId as (
+      id: string,
+    ) => string | null
+    expect(resolve("@/components/ui/dialog")).toBe(
+      path.join(ROOT_DIR, "src/components/ui/dialog.tsx"),
+    )
+    expect(resolve("@/components/ui/button")).toBe(
+      path.join(ROOT_DIR, "src/components/ui/button.tsx"),
+    )
+    expect(resolve("@/components/ui/alert-drawer")).toBe(
+      path.join(ROOT_DIR, "registry/shadcn/ui/overlays/alert-drawer.tsx"),
+    )
+    expect(resolve("@/components/ui/unknown")).toBeNull()
   })
 
   it("rejects forbidden packages across workspace manifests and pnpm-lock.yaml", () => {
@@ -355,7 +340,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(cliBadFlag.status).not.toBe(0)
   })
 
-  it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping styled-ui and .generated", () => {
+  it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping .generated", () => {
     expect(validateDocsNonEntryUiImports(ROOT_DIR)).toEqual([])
 
     const sampleItems = [
@@ -418,11 +403,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'import { Navbar } from "@/components/ui/navbar"\nimport { FacetedFilter } from "@/components/ui/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
       )
 
-      // Read-only / generated directories MUST be skipped
-      write(
-        "apps/docs/src/styled-ui/nova/navbar-core.tsx",
-        'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
-      )
+      // Generated directories MUST be skipped
       write(
         "apps/docs/src/.generated/index.ts",
         'import { x } from "@/components/ui/navbar-core"\nexport { x }\n',
@@ -451,7 +432,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           `Expected non-entry UI violation for ${expectedPath}, got: ${errors.join("; ")}`,
         ).toBe(true)
       }
-      expect(errors.some((e) => e.includes("styled-ui"))).toBe(false)
       expect(errors.some((e) => e.includes(".generated"))).toBe(false)
       expect(errors.some((e) => e.includes("good-family.tsx"))).toBe(false)
     })

@@ -1002,8 +1002,6 @@ const AUTHORED_DOCS_SRC_SUBDIRS = [
   "build",
 ]
 
-const SKIPPED_DOCS_SRC_SEGMENTS = new Set(["styled-ui", ".generated"])
-
 export function validateDocsNonEntryUiImports(
   scanRootDir = rootDir,
   { items, nonEntryUiAliases, specifiersByRelPath } = {},
@@ -1025,11 +1023,7 @@ export function validateDocsNonEntryUiImports(
         continue
       }
       const relPath = toPosixPath(path.relative(scanRootDir, filePath))
-      if (
-        relPath
-          .split("/")
-          .some((segment) => SKIPPED_DOCS_SRC_SEGMENTS.has(segment))
-      ) {
+      if (relPath.split("/").includes(".generated")) {
         continue
       }
 
