@@ -887,11 +887,13 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
         if (routePath === "/playgrounds/time-pickers") {
           // Both examples start on the first occurrence of 02:30 in Paris.
-          expect(await page.getByTestId("datetime-instant").innerText()).toBe(
+          const instant = await page.getByTestId("datetime-instant").innerText()
+          expect(instant).toBe("2026-10-25T00:30:00.000Z")
+          expect(
             await page
               .getByTestId("adaptive-datetime-picker-committed")
               .innerText(),
-          )
+          ).toBe(instant)
           await page.getByTestId("adaptive-time-picker-trigger").click()
           const drawerPopup = page.locator(
             '[data-testid="adaptive-time-picker-drawer"]',
