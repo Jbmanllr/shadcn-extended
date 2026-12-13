@@ -123,3 +123,9 @@ Review found that a policy change before an action would miss a stale configurat
 A failing regression reproduced a stale cleanup removing a newer registration for the same controller. A subsequent flush returned success even though the active input rejected the edit. The registry now keeps one release function per active controller and checks its identity before removing the entry. A local released flag would not distinguish two old handles for a deduplicated controller. The replacement continues to block the edit and only its own release notifies the guard.
 
 Both reviews confirmed registration order and independent subscription lifetimes. Passed 79 focused unit cases, root type checking, registry sync and checks, and both affected Chromium input journeys.
+
+### Installation metadata and React compilation
+
+Docs T1 caught a React Compiler lint error when the CSS memo depended on a catalog object passed to other helpers. Compute the lookup and CSS together from the item name and the two optional CSS inputs. This avoids an extra memo for a single lookup. Explicit blocks still take precedence over JSON, then catalog CSS.
+
+Both reviews found no regressions. Reused the successful time build and docs format check, checked the edited file with Prettier, then passed all docs T1 steps from lint onward, including the 21 registry documentation tests and 257 docs tests. The CSS-only installation journey passed again in Chromium.

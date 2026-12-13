@@ -362,29 +362,27 @@ export function InstallTabs(props: InstallTabsProps) {
     throw new Error('<InstallTabs /> accepts "name" XOR "package", not both.')
   }
 
-  const item = itemName
-    ? getOwnRecordValue(CATALOG_ITEMS_BY_NAME, itemName)
-    : undefined
+  const { item, resolvedCssBlocks } = useMemo(() => {
+    const item = itemName
+      ? getOwnRecordValue(CATALOG_ITEMS_BY_NAME, itemName)
+      : undefined
+    const supplied = props.cssBlocks?.length
+      ? props.cssBlocks
+      : parseCssBlocksJson(props.cssBlocksJson)
+    const resolvedCssBlocks =
+      supplied.length || !item
+        ? supplied
+        : manualCssBlocks(
+            item.name,
+            item.internalDependencies,
+            CATALOG_ITEMS_BY_NAME,
+          )
+    return { item, resolvedCssBlocks }
+  }, [itemName, props.cssBlocks, props.cssBlocksJson])
+
   const npmDeps = item?.npmDependencies ?? []
   const hostDeps = item?.hostDependencies ?? []
   const internalDeps = item?.internalDependencies ?? []
-
-  const resolvedCssBlocks = useMemo<readonly ManualCssBlockPayload[]>(() => {
-    if (props.cssBlocks && props.cssBlocks.length > 0) {
-      return props.cssBlocks
-    }
-    const fromJson = parseCssBlocksJson(props.cssBlocksJson)
-    if (fromJson.length > 0) {
-      return fromJson
-    }
-    return item
-      ? manualCssBlocks(
-          item.name,
-          item.internalDependencies,
-          CATALOG_ITEMS_BY_NAME,
-        )
-      : []
-  }, [item, props.cssBlocks, props.cssBlocksJson])
 
   const resolvedSourceFiles = useMemo(
     () => props.sourceFiles ?? parseSourceFilesJson(props.sourceFilesJson),
