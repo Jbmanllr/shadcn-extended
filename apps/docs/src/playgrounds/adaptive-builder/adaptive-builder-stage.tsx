@@ -128,6 +128,7 @@ import { useDrilldown } from "@/hooks/use-drilldown"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import type { Breakpoint } from "@/lib/responsive-config"
+import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 import type { TimeValue } from "@systheme/time/format"
 import type { CompleteTimeRange } from "@systheme/time/range"
 import {
@@ -138,7 +139,6 @@ import {
   buildSimulatedBreakpoints,
   configUsesOverlay,
   isLayoutContainer,
-  edgeToSwipeDirection,
   getEffectiveBreadcrumbCollapseMap,
   getRealBreakpoints,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
@@ -425,7 +425,7 @@ function renderOverlayShell(
       return wrapHost(
         <Drawer
           {...rootProps}
-          swipeDirection={edgeToSwipeDirection(edge)}
+          swipeDirection={edgeToDrawerSwipeDirection(edge)}
           showSwipeHandle={container.showSwipeHandle ?? true}
         >
           {overrides.hideTrigger ? null : (

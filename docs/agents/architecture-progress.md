@@ -8,15 +8,15 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                                            | Decision and evidence needed                                                                                                           |
-| -------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 2        | Drawer edge validation and swipe direction repeat in Core, UI, examples and Studio | Use the existing runtime leaf. Check generated source, all four edges, public exports, isolation and direct installation dependencies. |
+| Priority | Finding                            | Decision and evidence needed                                                                                                       |
+| -------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 2        | Shared cleanup in Selection Commit | Migrate the remaining no-op subscription that already installs runtime primitives. Recheck all standalone installation boundaries. |
 
 ## Deliberate differences and open decisions
 
 - Keep direct stock compositions in demos and copyable recipes. A shared private wrapper would force consumers to install an extra implementation. Keep the independent static audit's expected routes separate from the renderer.
 - The standalone time package and calendar integration probe the same host timezone offsets. A shared exported cache key would add a public package capability and a consumer version requirement. Defer that contract decision. Keep the distinct formatter caches and their invalidation tests.
-- Keep the zero-dependency hooks and separate installation closures documented in [ADR-0019](../adr/0019-composable-adaptive-unification-and-wrapper-retirement.md). Sharing small array, environment and edge helpers across them can introduce runtime or installation dependencies.
+- Keep the zero-dependency hooks and separate installation closures documented in [ADR-0019](../adr/0019-composable-adaptive-unification-and-wrapper-retirement.md). Sharing small array or environment helpers across them can introduce runtime or installation dependencies. The editable responsive config owns its standalone Edge Direction union. A type test checks it against the runtime mapping.
 - No account service, database migration or production logging system is needed by the static app. Retain the current deployment and credential boundaries.
 
 ## Completed rounds
@@ -94,3 +94,11 @@ Passed 42 tests and the docs type check. Both reviews found the fixture's defaul
 All three time picker families now use one internal store for per-root scalar state, one resolver for Trigger and Panel attributes and one Panel subscription. Paired range validity, element maps and focus ordering remain family responsibilities. The shell's count-based slot registry cannot express trigger ID replacement. Time and Time Range keep fixed recipients during a notification. Date Time keeps its live listener set. Subscriptions are unnecessary when the Panel has its own label. The public component and hook contracts are unchanged.
 
 The baseline passed 48 tests, including a new three-family handover test. Passed 100 cases, the root type check, registry sync and checks, and 10 focused Chromium journeys covering focus, axe, hydration, validity and Now. Independent review identified missing labels in the fixture and a nullish label regression for untyped range users. Reproduced the latter with a JavaScript-style fixture in all three families. All three now treat null as omitted. Matching visible text and real ID targets make the typed fixture unambiguous. Reused the existing no-op subscription and cleanup primitives in both time pickers. After review, the same 100 cases, focused lint, root type checking, registry checks and six relevant browser journeys passed. Existing fake DOM button warnings were present before the migration.
+
+### Drawer direction and overlay boundaries
+
+[ADR-0001](../adr/0001-responsive-resolution-engine-and-api.md) specifies the four anchor and swipe pairs. Routing the standalone controls through the overlay engine would install an unnecessary responsive configuration. The runtime leaf already reaches all of them. A single map now supplies both directions and the validator. The engine parses and resolves against one frozen table of eight variants. The hook uses the contract's existing event and focus types and keeps its exported names.
+
+Migrated the alert, demos, preview messages, Studio stage and exporter, and time playground. The new isolation test initially found the engine and config in the overlay contract's closure. Tightened the rule to the runtime leaf. Compared all 78 items to the baseline. Only the standalone overlay contract lost those two dependencies. All targets, third-party packages and CSS matched.
+
+Baseline checks passed 53 root tests, 38 docs tests and the four-edge Chromium case. Passed 74 root cases including bundle isolation, 47 docs cases, both type checks and registry checks. The three drawer cases passed in each of Chromium and WebKit, including explicit edge precedence. Added reverse mapping and config type parity tests and checked rejected prototype keys. Review found horizontal-only Studio coverage could miss a raw vertical anchor. The added bottom-to-down assertion, 26 playground tests, seven runtime tests, 12 preview tests and affected type checks passed.

@@ -239,7 +239,7 @@
       "description": "Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
         {
@@ -412,7 +412,7 @@
       "name": "runtime-primitives",
       "type": "registry:lib",
       "title": "Runtime Primitives",
-      "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
+      "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [

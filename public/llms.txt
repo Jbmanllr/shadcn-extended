@@ -104,7 +104,7 @@
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for Systheme Base UI components.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
-- `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
+- `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
 ## Tier 2 Registry Catalog (26 Items)
 

@@ -18,16 +18,7 @@ import { DrawerKeyboardShellBody } from "@/components/ui/drawer-keyboard-shell"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { EdgeDirection } from "@/lib/runtime-primitives"
-
-function isEdgeOption(value: string | undefined): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "right" ||
-    value === "left" ||
-    value === "top"
-  )
-}
+import { isEdgeDirection, type EdgeDirection } from "@/lib/runtime-primitives"
 
 export function AlertDrawerDemo() {
   const [edge, setEdge] = useState<EdgeDirection>("bottom")
@@ -55,7 +46,7 @@ export function AlertDrawerDemo() {
           value={[edge]}
           onValueChange={(values) => {
             const next = values[0]
-            if (isEdgeOption(next)) {
+            if (isEdgeDirection(next)) {
               setEdge(next)
             }
           }}

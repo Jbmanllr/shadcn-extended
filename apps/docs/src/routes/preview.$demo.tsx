@@ -20,7 +20,12 @@ import {
   useCompiledBreakpointValue,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
-import { compileBreakpointCascade } from "@/lib/responsive-engine"
+import {
+  compileBreakpointCascade,
+  getResolvedSurfaceEdge,
+  isEdgeDirection,
+  type EdgeDirection,
+} from "@/lib/responsive-engine"
 
 import { recipes, recipeSourcePath } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
@@ -32,8 +37,6 @@ import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
 import {
   type Breakpoint,
   BREAKPOINTS,
-  EDGE_DIRECTIONS,
-  type EdgeDirection,
   parsePreviewQueryParams,
   isDeferredReason,
   PREVIEW_READY_MESSAGE_TYPE,
@@ -84,8 +87,6 @@ const EXPANDED_TRIGGER_SURFACE_SELECTOR = [
   '[data-surface][aria-expanded="true"]',
   "[data-surface][data-popup-open]",
 ].join(", ")
-
-const EDGE_SET = new Set<string>(EDGE_DIRECTIONS)
 
 interface CustomPreviewDemoEntry {
   readonly title: string
@@ -268,8 +269,7 @@ function extractSurfaceFromElement(
     return null
   }
   const rawEdge = el.getAttribute("data-edge")
-  const edge =
-    rawEdge && EDGE_SET.has(rawEdge) ? (rawEdge as EdgeDirection) : undefined
+  const edge = isEdgeDirection(rawEdge) ? rawEdge : undefined
   return {
     surface,
     ...(edge !== undefined ? { edge } : {}),
@@ -363,10 +363,7 @@ function PreviewTelemetryProbe({
         mode === "staged" || mode === "immediate" ? mode : undefined
       const reason = stage?.getAttribute("data-adaptive-deferred")
       const deferred = isDeferredReason(reason) ? reason : undefined
-      const fallbackEdge =
-        "edge" in fallbackVariant && EDGE_SET.has(fallbackVariant.edge)
-          ? (fallbackVariant.edge as EdgeDirection)
-          : undefined
+      const fallbackEdge = getResolvedSurfaceEdge(fallbackVariant)
       const resolvedSurface =
         domSurface?.surface ??
         (surfaceProbe ? fallbackVariant.surface : "native")

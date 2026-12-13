@@ -1,8 +1,10 @@
 import fs from "node:fs"
 import path from "node:path"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import type { EdgeDirection as ConfigEdgeDirection } from "@/lib/responsive-config"
 import {
+  drawerSwipeDirectionToEdge,
   isDevEnvironment,
   isEdgeDirection,
   NOOP,
@@ -21,6 +23,7 @@ afterEach(() => {
 describe("runtime-primitives", () => {
   describe("isEdgeDirection and normalizeSurfaceKind", () => {
     it("narrows valid EdgeDirection literals and rejects non-edge values", () => {
+      expectTypeOf<EdgeDirection>().toEqualTypeOf<ConfigEdgeDirection>()
       const valid: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
       for (const edge of valid) {
         expect(isEdgeDirection(edge)).toBe(true)
@@ -32,6 +35,8 @@ describe("runtime-primitives", () => {
         "up",
         "down",
         "BOTTOM",
+        "constructor",
+        "__proto__",
         null,
         undefined,
         42,
@@ -39,6 +44,14 @@ describe("runtime-primitives", () => {
       ]) {
         expect(isEdgeDirection(invalid)).toBe(false)
       }
+    })
+
+    it("infers the anchor edge from the stock Drawer direction", () => {
+      expect(drawerSwipeDirectionToEdge("up")).toBe("top")
+      expect(drawerSwipeDirectionToEdge("down")).toBe("bottom")
+      expect(drawerSwipeDirectionToEdge("left")).toBe("left")
+      expect(drawerSwipeDirectionToEdge("right")).toBe("right")
+      expect(drawerSwipeDirectionToEdge(undefined)).toBe("bottom")
     })
 
     it("normalizes drawer and sheet surfaces verbatim and folds all other surfaces to native", () => {

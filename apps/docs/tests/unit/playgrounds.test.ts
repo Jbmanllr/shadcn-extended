@@ -1121,6 +1121,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     }
     const hoverCardCode = recipeCode(hoverCardConfig)
     expect(hoverCardCode).toContain("<HoverCard")
+    expect(hoverCardCode).toContain('swipeDirection="down"')
     expect(hoverCardCode).toContain("overlay.hoverCardContent")
 
     const unsyncedConfig: AdaptiveBuilderConfig = {

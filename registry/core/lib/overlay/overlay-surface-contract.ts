@@ -1,9 +1,7 @@
 import type { RefObject } from "react"
 
-import type {
-  DrawerSwipeDirection,
-  EdgeDirection,
-} from "@/lib/responsive-engine"
+import type { EdgeDirection } from "@/lib/runtime-primitives"
+export { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 
 export interface OverlaySurfaceChangeEventDetails {
   readonly reason: string
@@ -172,25 +170,6 @@ export type OverlaySurfaceFinalFocus =
       closeType: OverlaySurfaceFinalFocusInteractionType,
     ) => boolean | HTMLElement | null | void)
   | undefined
-
-/**
- * Maps a domain Edge Direction (`"bottom" | "top" | "left" | "right"`) to
- * Base UI stock `Drawer`'s `swipeDirection` (`"down" | "up" | "left" | "right"`).
- */
-export function edgeToDrawerSwipeDirection(
-  edge: EdgeDirection | undefined,
-): DrawerSwipeDirection {
-  switch (edge) {
-    case "top":
-      return "up"
-    case "left":
-      return "left"
-    case "right":
-      return "right"
-    default:
-      return "down"
-  }
-}
 
 export function isVerticalEdge(edge: EdgeDirection | undefined): boolean {
   return edge === "bottom" || edge === "top"

@@ -90,7 +90,10 @@ import {
   useAdaptiveOverlay,
   type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import {
+  edgeToDrawerSwipeDirection,
+  type EdgeDirection,
+} from "@/lib/runtime-primitives"
 import {
   getWallDateTimeParts,
   resolveWallDateTime,
@@ -496,15 +499,13 @@ function ComposedAdaptiveOverlayShell({
   Apply,
   renderBody,
 }: ComposedAdaptiveOverlayShellProps) {
-  const swipeDirection = drawerEdge === "right" ? "right" : "down"
-
   return (
     <Adaptive<AdaptivePreviewTier>
       overlay={overlay}
       base={
         <Drawer
           {...overlay.root}
-          swipeDirection={swipeDirection}
+          swipeDirection={edgeToDrawerSwipeDirection(drawerEdge)}
           showSwipeHandle
         >
           <DrawerTrigger {...overlay.trigger} render={trigger} />
