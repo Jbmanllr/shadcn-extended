@@ -1,4 +1,5 @@
 import { generateOverflowRecipe } from "./menus-nav/overflow/codegen"
+import { readingDeclarations, readingLines } from "./menus-nav/reading"
 import menuSource from "./menus-nav/adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "./menus-nav/adaptive-builder-nav-items.tsx?raw"
 import {
@@ -56,6 +57,7 @@ type GenericOverlayId =
 
 type HelperId =
   | "facet-items"
+  | "confirm-delete"
   | "save-count"
   | "local-picker"
   | "frameworks"
@@ -456,7 +458,7 @@ function renderInlineContentLines(
     <CardTitle>Delete project?</CardTitle>
     <CardDescription>This action cannot be undone.</CardDescription>
   </CardHeader>
-  <CardFooter><Button variant="destructive" size="sm">Delete</Button></CardFooter>
+  <CardFooter><Button variant="destructive" size="sm" onClick={confirmDelete}>Delete</Button></CardFooter>
 </Card>`)
 
     case "faceted-filter":
@@ -617,35 +619,9 @@ function renderInlineContentLines(
 </div>`)
 
     case "navbar":
+    case "scroll-progress":
       ctx.helpers.add("scroll-ref")
-      uiP(
-        ctx,
-        "navbar",
-        "Navbar",
-        ". Brand Content Inset Item Label Layout Link List Nav Provider",
-      )
-      return splitBlock(`<NavbarProvider container={scrollContainerRef} edge="top" behavior="retractable" chrome="pill">
-  <NavbarLayout>
-    <Navbar aria-label="Studio preview navbar">
-      <NavbarContent>
-        <NavbarBrand>Systheme</NavbarBrand>
-        <NavbarNav><NavbarList><NavbarItem><NavbarLink active href="#overview"><NavbarLabel>Overview</NavbarLabel></NavbarLink></NavbarItem></NavbarList></NavbarNav>
-      </NavbarContent>
-    </Navbar>
-    <NavbarInset><div ref={scrollContainerRef} className="h-48 overflow-y-auto p-4">Scrollable page content</div></NavbarInset>
-  </NavbarLayout>
-</NavbarProvider>`)
-
-    case "scroll-progress": {
-      const edge = content.scrollProgressEdge ?? "top"
-      ctx.helpers.add("scroll-ref")
-      uiP(ctx, "scroll-progress", "ScrollProgress", ". Bar Ring Value")
-      return splitBlock(`<ScrollProgress container={scrollContainerRef}>
-  <ScrollProgressBar edge="${edge}" position="sticky" size="sm" aria-label="Reading progress" />
-  <ScrollProgressRing size="sm" aria-label="Reading ring"><ScrollProgressValue /></ScrollProgressRing>
-  <div ref={scrollContainerRef} className="h-48 overflow-y-auto">Scrollable chapters</div>
-</ScrollProgress>`)
-    }
+      return readingLines(ctx.imports, content.id, content.scrollProgressEdge)
 
     case "by-input":
       ui(ctx, "by-input", "ByInput")
@@ -795,11 +771,7 @@ interface OverlayDesc {
   readonly title: string
   readonly description: string
   readonly bodyLines: readonly string[]
-  readonly primaryAction?: {
-    readonly label: string
-    readonly submitForm?: boolean
-    readonly variant?: "destructive"
-  }
+  readonly primaryAction?: "save" | "delete"
   readonly omitFooter?: boolean
   readonly binding: ValueBinding
 }
@@ -838,7 +810,7 @@ function describeOverlay(
         "Edit project",
         BUILDER_CONTENT_BY_ID.form.description,
         ["{projectForm}"],
-        { primaryAction: { label: "Save changes", submitForm: true } },
+        { primaryAction: "save" },
       )
     }
 
@@ -869,7 +841,7 @@ function describeOverlay(
         [],
         {
           triggerRender: 'render={<Button variant="destructive" />}',
-          primaryAction: { label: "Delete", variant: "destructive" },
+          primaryAction: "delete",
         },
       )
 
@@ -1082,37 +1054,35 @@ function buildOverlayFooter(
     if (ctx.syncOverlay && (container.showFooterClose ?? true)) {
       uiP(ctx, pkg, P, "Close")
       btns.push(
-        `{!isStaged && <${P}Close render={<Button variant="outline" />}>Close</${P}Close>}`,
+        `{!isStaged && <${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>}`,
       )
     }
     uiP(ctx, pkg, P, "Footer")
     return [`<${P}Footer>`, ...indent(btns, "  "), `</${P}Footer>`]
   }
 
-  const wantsClose = isPop
-    ? ctx.syncOverlay && (container.showFooterClose ?? true)
-    : (container.showFooterClose ?? true)
+  const wantsClose =
+    primaryAction === "delete" ||
+    (isPop
+      ? ctx.syncOverlay && (container.showFooterClose ?? true)
+      : (container.showFooterClose ?? true))
   if (!wantsClose && !primaryAction) return []
 
-  const primary = primaryAction
-    ? (ui(ctx, "button", "Button"),
-      `<Button${primaryAction.submitForm ? ' type="submit" form={formId}' : ""}${primaryAction.variant ? ` variant="${primaryAction.variant}"` : ""}${isPop ? ' size="sm"' : ""}>${primaryAction.label}</Button>`)
-    : null
-
-  if (cid === "dialog") {
-    ui(ctx, "dialog", "DialogFooter")
-    const attr = wantsClose ? " showCloseButton" : ""
-    return primary
-      ? [`<DialogFooter${attr}>`, `  ${primary}`, "</DialogFooter>"]
-      : [`<DialogFooter${attr} />`]
-  }
+  const size = isPop ? ' size="sm"' : ""
+  const primary =
+    primaryAction === "save"
+      ? `<Button data-adaptive-focus="save" type="submit" form={formId}${size}>Save changes</Button>`
+      : primaryAction === "delete"
+        ? `<Button data-adaptive-focus="delete" variant="destructive" onClick={confirmDelete}${size}>Delete</Button>`
+        : null
+  const closeLabel = primaryAction === "delete" ? "Cancel" : "Close"
 
   if (isPop) {
     ui(ctx, "button", "Button")
     const items = [
       ...(wantsClose
         ? [
-            '<Button variant="outline" size="sm" onClick={overlay.close}>Close</Button>',
+            `<Button data-adaptive-focus="${closeLabel.toLowerCase()}" variant="outline" size="sm" onClick={${ctx.syncOverlay ? "overlay.close" : "() => setOpenedAt(null)"}}>${closeLabel}</Button>`,
           ]
         : []),
       ...(primary ? [primary] : []),
@@ -1130,7 +1100,7 @@ function buildOverlayFooter(
     uiP(ctx, pkg, P, "Close")
     ui(ctx, "button", "Button")
     items.push(
-      `<${P}Close render={<Button variant="outline" />}>Close</${P}Close>`,
+      `<${P}Close data-adaptive-focus="${closeLabel.toLowerCase()}" render={<Button variant="outline" />}>${closeLabel}</${P}Close>`,
     )
   }
   if (primary) items.push(primary)
@@ -1184,7 +1154,9 @@ function renderOverlayShellLines(
       : " {...drilldown.bindOverlay({})}"
     : ctx.syncOverlay
       ? ` {...${session}.root}`
-      : session !== "overlay" || CONTENT_STATE_KEY[content.id]
+      : session !== "overlay" ||
+          content.id === "alert-confirm" ||
+          CONTENT_STATE_KEY[content.id]
         ? " {...localPicker}"
         : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
@@ -1312,7 +1284,7 @@ function renderAlertLines(
 ): string[] {
   const P = isDrawer ? "AlertDrawer" : "AlertDialog"
   const edge = isDrawer ? ` edge="${container.edge ?? "bottom"}"` : ""
-  const rootS = ctx.syncOverlay ? " {...overlay.root}" : ""
+  const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
   ui(ctx, "button", "Button")
@@ -1330,8 +1302,8 @@ function renderAlertLines(
       <${P}Description>This action cannot be undone.</${P}Description>
     </${P}Header>
     <${P}Footer>
-      <${P}Cancel>Cancel</${P}Cancel>
-      <${P}Action variant="destructive">Delete</${P}Action>
+      <${P}Cancel data-adaptive-focus="cancel">Cancel</${P}Cancel>
+      <${P}Action data-adaptive-focus="delete" variant="destructive" onClick={confirmDelete}>Delete</${P}Action>
     </${P}Footer>
   </${P}Content>
 </${P}>`)
@@ -1342,6 +1314,11 @@ function renderPairLines(
   ctx: CodegenContext,
 ): string[] {
   const { container, content } = pair
+  if (content.id === "alert-confirm") {
+    ctx.helpers.add("confirm-delete")
+    if (!ctx.syncOverlay && container.id !== "inline")
+      ctx.helpers.add("local-picker")
+  }
   if (container.id === "inline") return renderInlineContentLines(pair, ctx)
   if (pair.usesNativePopup && !ctx.sharedRange)
     return renderNativePopupLines(pair, ctx)
@@ -1512,7 +1489,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   }
   if (has("scroll-ref")) {
     ctx.imports.add("react", "useRef")
-    out.push("  const scrollContainerRef = useRef<HTMLDivElement>(null)")
+    out.push(readingDeclarations())
   }
 
   for (const key of ctx.usedStateKeys) {
@@ -1569,6 +1546,20 @@ ${discard}
     out.push(`  const overlay = ${expr}`)
     if (ctx.stagedHookOrder.length || ctx.sharedRange)
       out.push('  const isStaged = overlay.commitMode === "staged"')
+  }
+
+  if (has("confirm-delete")) {
+    ctx.imports.add("react", "useState")
+    const close = ctx.syncOverlay
+      ? "overlay.close()"
+      : has("local-picker")
+        ? "setOpenedAt(null)"
+        : ""
+    out.push(`  const [confirmedCount, setConfirmedCount] = useState(0)
+  function confirmDelete() {
+    setConfirmedCount(count => count + 1)
+    ${close}
+  }`)
   }
 
   if (has("save-count")) {
@@ -1908,15 +1899,20 @@ export function generateStudioRecipe(
         tier.effectivePair === null
           ? ["null"]
           : renderPairLines(tier.effectivePair, ctx)
-      const branch =
-        tier.effectivePair?.content.id === "menu-list"
-          ? [
-              '<div className="flex flex-col items-center gap-2">',
-              ...indent(lines, "  "),
-              "  {menuStatus}",
-              "</div>",
-            ]
-          : lines
+      const status =
+        tier.effectivePair?.content.id === "alert-confirm"
+          ? "{confirmedCount > 0 && <output>Confirmed ({confirmedCount})</output>}"
+          : tier.effectivePair?.content.id === "menu-list"
+            ? "{menuStatus}"
+            : null
+      const branch = status
+        ? [
+            '<div className="flex flex-col items-center gap-2">',
+            ...indent(lines, "  "),
+            "  " + status,
+            "</div>",
+          ]
+        : lines
       const layout =
         syncOverlay &&
         tier.effectivePair &&

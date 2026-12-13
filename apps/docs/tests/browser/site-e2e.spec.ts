@@ -9,6 +9,10 @@ import {
   checkStudioLayouts,
   checkStudioViewport,
   checkStudioEntry,
+  checkStudioFormAction,
+  checkStudioAlert,
+  checkStudioDrilldown,
+  checkStudioScroll,
   checkStudioForm,
   checkStudioSelect,
   checkStudioOpening,
@@ -169,6 +173,28 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
     await checkStudioMenubar(browser, baseUrl)
+  })
+
+  it.each(["drawer-dialog", "drawer-sheet-dialog", "drawer-popover"])(
+    "Adaptive Studio preserves Close and Save through %s in preview and copy",
+    async (preset) => {
+      await checkStudioFormAction(browser, baseUrl, preset)
+    },
+  )
+
+  it.each([false, true])(
+    "Adaptive Studio confirms Delete exactly once and preserves Cancel in preview and copy (swap %s)",
+    async (swap) => {
+      await checkStudioAlert(browser, baseUrl, swap)
+    },
+  )
+
+  it("Adaptive Studio keeps the Drilldown back action through both swaps in preview and copy", async () => {
+    await checkStudioDrilldown(browser, baseUrl)
+  })
+
+  it("Adaptive Studio scrolls the Navbar and updates all three reading indicators in preview and copy", async () => {
+    await checkStudioScroll(browser, baseUrl)
   })
 
   it("Adaptive Studio project form submits the same edits after a resize", async () => {

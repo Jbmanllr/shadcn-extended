@@ -502,6 +502,7 @@ export function resolveDrilldownRootProps(
   if (!ctx.syncOverlay)
     return id === "nav-list" ||
       id === "menu-list" ||
+      id === "alert-confirm" ||
       getStagedActions(id, ctx.contentCtx.staged)
       ? ctx.localPicker
       : {}
@@ -569,8 +570,14 @@ export function StudioAlertSurface({
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={handleConfirm}>
+              <AlertDialogCancel data-adaptive-focus="cancel">
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction
+                data-adaptive-focus="delete"
+                variant="destructive"
+                onClick={handleConfirm}
+              >
                 Delete
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -595,8 +602,14 @@ export function StudioAlertSurface({
               </AlertDrawerDescription>
             </AlertDrawerHeader>
             <AlertDrawerFooter>
-              <AlertDrawerCancel>Cancel</AlertDrawerCancel>
-              <AlertDrawerAction variant="destructive" onClick={handleConfirm}>
+              <AlertDrawerCancel data-adaptive-focus="cancel">
+                Cancel
+              </AlertDrawerCancel>
+              <AlertDrawerAction
+                data-adaptive-focus="delete"
+                variant="destructive"
+                onClick={handleConfirm}
+              >
                 Delete
               </AlertDrawerAction>
             </AlertDrawerFooter>

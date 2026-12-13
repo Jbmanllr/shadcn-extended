@@ -20,6 +20,7 @@ import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MenuList, MenuItem } from "@/components/ui/menu-list"
+import { PREVIEW_CHAPTERS } from "./menus-nav/reading"
 import { documentItems } from "./menus-nav/adaptive-builder-menu-items"
 import { navigationItems } from "./menus-nav/adaptive-builder-nav-items"
 import {
@@ -638,29 +639,6 @@ export function StudioBreadcrumbTrailHost({
   )
 }
 
-const PREVIEW_CHAPTERS = [
-  {
-    id: "overview",
-    title: "1. Responsive Adaptation",
-    body: "Scroll this preview container to test sticky, floating pill, or hide-on-scroll Navbar and ScrollProgress tracking.",
-  },
-  {
-    id: "overlays",
-    title: "2. Unified Overlay Runtime",
-    body: "Drawer, Sheet, Dialog, Popover, and HoverCard share open state and focus restoration via useAdaptiveOverlay().",
-  },
-  {
-    id: "pickers",
-    title: "3. Staged Draft Commits",
-    body: "Use useStagedValue() to buffer mobile edits with Apply/Cancel and discard drafts on dismiss.",
-  },
-  {
-    id: "menus",
-    title: "4. Polymorphic Menus & Nav",
-    body: "One MenuItem or NavSection subtree renders inside Drawer lists on phones and native menus on desktop.",
-  },
-] as const
-
 function PreviewChapterCards({ muted = false }: { readonly muted?: boolean }) {
   return (
     <div className={cn("flex flex-col gap-3 p-4", muted ? "pb-28" : "pb-40")}>
@@ -715,6 +693,9 @@ export function NavbarMiniPreview() {
       </div>
       <div
         ref={scrollRef}
+        role="region"
+        tabIndex={0}
+        aria-label="Scrollable studio navigation preview"
         className="relative h-56 w-full overflow-y-auto rounded-xl border border-border bg-card"
       >
         <NavbarProvider

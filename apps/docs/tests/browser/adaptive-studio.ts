@@ -360,6 +360,179 @@ async function checkForm(
   expect(await role.inputValue()).toBe("Designer")
 }
 
+export function checkStudioFormAction(
+  browser: Browser,
+  baseUrl: string,
+  preset: string,
+) {
+  return checkPair(browser, baseUrl, preset, async (scope, resize) => {
+    await resize(390)
+    const opener = scope.getByRole("button", { name: /Edit (project|profile)/ })
+    await opener.press("Enter")
+    const field = scope.getByLabel("Project name", { exact: true })
+    await field.fill("Unsaved work")
+    await field.press("Tab")
+    await scope.getByLabel("Owner role").press("Tab")
+    const close = scope
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+    const save = scope.getByRole("button", {
+      name: "Save changes",
+      exact: true,
+    })
+    const widths = preset === "drawer-sheet-dialog" ? [710, 1120] : [1120]
+    for (const width of widths) {
+      await resize(width)
+      const surface =
+        width === 710
+          ? "sheet"
+          : preset === "drawer-popover"
+            ? "popover"
+            : "dialog"
+      await scope.locator("[data-slot=" + surface + "-content]").waitFor()
+      await expect.poll(() => close.evaluate(isFocused)).toBe(true)
+    }
+    await close.press("Enter")
+    await field.waitFor({ state: "hidden" })
+    await opener.press("Enter")
+    expect(await field.inputValue()).toBe("Unsaved work")
+    expect(await scope.getByText(/^Saved/).count()).toBe(0)
+    await save.focus()
+    await resize(390)
+    await scope.locator("[data-slot=drawer-popup]").waitFor()
+    await expect.poll(() => save.evaluate(isFocused)).toBe(true)
+    await save.press("Enter")
+    await scope.getByText("Saved (1)", { exact: true }).waitFor()
+  })
+}
+
+export function checkStudioAlert(
+  browser: Browser,
+  baseUrl: string,
+  swap: boolean,
+) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "alert-drawer-dialog",
+    async (scope, resize) => {
+      const opener = scope.getByRole("button", { name: /^Delete project/ })
+      const panel = scope.getByRole("alertdialog")
+      const cancel = panel.getByRole("button", { name: "Cancel" })
+      const confirm = panel.getByRole("button", { name: "Delete", exact: true })
+      await resize(390)
+      await opener.press("Enter")
+      await cancel.press("Enter")
+      await panel.waitFor({ state: "hidden" })
+      expect(await scope.getByText(/^Confirmed/).count()).toBe(0)
+      for (const [index, width] of [390, 1120, 390].entries()) {
+        if (!swap) await resize(width)
+        await opener.press("Enter")
+        await expect.poll(() => cancel.evaluate(isFocused)).toBe(true)
+        await cancel.press("Tab")
+        if (swap && index > 0) {
+          await resize(width)
+          await scope
+            .locator(
+              width === 390
+                ? "[data-slot=drawer-popup]"
+                : "[data-slot=alert-dialog-content]",
+            )
+            .waitFor()
+        }
+        await expect.poll(() => confirm.evaluate(isFocused)).toBe(true)
+        await confirm.press("Enter")
+        await panel.waitFor({ state: "hidden" })
+        await scope
+          .getByText("Confirmed (" + (index + 1) + ")", { exact: true })
+          .waitFor()
+      }
+    },
+    swap
+      ? undefined
+      : async (page) => {
+          await page.getByRole("switch", { name: /Sync overlay/ }).click()
+        },
+  )
+}
+
+export function checkStudioDrilldown(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "drilldown-drawer-sheet-dialog",
+    async (scope, resize) => {
+      await resize(390)
+      await scope
+        .getByRole("button", { name: /Workspace settings/ })
+        .press("Enter")
+      const notifications = scope.getByRole("button", {
+        name: "Notifications",
+        exact: true,
+      })
+      const quiet = scope.getByRole("button", {
+        name: "Quiet hours",
+        exact: true,
+      })
+      await notifications.press("Enter")
+      await quiet.press("Enter")
+      for (const [width, slot] of [
+        [710, "sheet-content"],
+        [1120, "dialog-content"],
+        [390, "drawer-popup"],
+      ] as const) {
+        await resize(width)
+        await scope.locator("[data-slot=" + slot + "]").waitFor()
+        await expect.poll(() => notifications.evaluate(isFocused)).toBe(true)
+        if (width !== 710) {
+          await notifications.press("Enter")
+          await expect.poll(() => quiet.evaluate(isFocused)).toBe(true)
+          if (width === 1120) await quiet.press("Enter")
+        }
+      }
+    },
+  )
+}
+
+export function checkStudioScroll(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "navbar-scroll-progress",
+    async (scope, resize) => {
+      for (const width of [390, 1120, 390]) {
+        await resize(width)
+        const bars = scope.getByRole("progressbar")
+        const region = scope.getByRole("region", {
+          name:
+            width === 1120
+              ? "Scrollable studio reading preview"
+              : "Scrollable studio navigation preview",
+        })
+        const progress = await region.evaluate((container) => {
+          container.scrollTop = 150
+          return Math.round(
+            (container.scrollTop /
+              (container.scrollHeight - container.clientHeight)) *
+              100,
+          )
+        })
+        expect(progress).toBeGreaterThan(0)
+        if (width === 1120) {
+          expect(progress).toBeLessThan(100)
+          await expect
+            .poll(() =>
+              bars.evaluateAll((els) =>
+                els.map((el) => Number(el.getAttribute("aria-valuenow"))),
+              ),
+            )
+            .toEqual([progress, progress, progress])
+        }
+      }
+    },
+  )
+}
+
 export async function checkStudioForm(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
