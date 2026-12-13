@@ -39,7 +39,7 @@ import {
 
 import { AiPatternCard } from "./ai-pattern-card"
 
-type TerminalPresetId = "t1" | "sync"
+type TerminalPresetId = "t1" | "registry"
 
 const TERMINAL_PRESETS: Readonly<
   Record<
@@ -62,31 +62,30 @@ const TERMINAL_PRESETS: Readonly<
       "✓ eslint --cache . (0 warnings, 0 errors)",
       "✓ deslop-please: ok",
       "✓ tsc --noEmit (0 errors)",
-      "✓ sync:styles --check (63 primitives × 5 styles verified)",
+      "✓ registry:check",
       "✓ vitest run (11 test files, 84 passed)",
     ].join("\n"),
   },
-  sync: {
-    label: "Style sync",
-    command: "pnpm --filter @systheme/docs sync:styles --check",
+  registry: {
+    label: "Registry check",
+    command: "pnpm registry:check",
     duration: "exit 0 · 0.6s",
     output: [
-      "$ node scripts/sync-styles.mjs --check",
-      "Verified SHA-256 parity for 63 stock Base UI primitives.",
-      "Styles verified: nova, vega, maia, lyra, mira.",
-      "Drift detected: 0 files.",
+      "$ node scripts/check-registry-invariants.mjs",
+      "Registry freshness passed (registry.json matches per-item manifests).",
+      "Registry invariants passed (78 item manifest(s) verified).",
     ].join("\n"),
   },
 }
 
 function isTerminalPresetId(value: unknown): value is TerminalPresetId {
-  return value === "t1" || value === "sync"
+  return value === "t1" || value === "registry"
 }
 
 const STACK_TRACE_OUTPUT = [
   "Error: Base UI <DropdownMenuLabel> must be rendered inside <DropdownMenuGroup> or <DropdownMenuRadioGroup>.",
   "    at MenuGroupLabel (node_modules/@base-ui/react/menu/group-label/MenuGroupLabel.js:28:15)",
-  "    at DropdownMenuLabel (apps/docs/src/styled-ui/dropdown-menu.tsx:61:5)",
+  "    at DropdownMenuLabel (src/components/ui/dropdown-menu.tsx:53:5)",
   "    at ModelSelectorMenu (apps/docs/src/families/pages/ai/ai-elements-chat.tsx:346:19)",
   "    at AiElementsChatSection (apps/docs/src/families/pages/ai/ai-elements-chat.tsx:284:9)",
 ].join("\n")
@@ -315,8 +314,8 @@ function TerminalCard() {
           <ToggleGroupItem value="t1">
             {TERMINAL_PRESETS.t1.label}
           </ToggleGroupItem>
-          <ToggleGroupItem value="sync">
-            {TERMINAL_PRESETS.sync.label}
+          <ToggleGroupItem value="registry">
+            {TERMINAL_PRESETS.registry.label}
           </ToggleGroupItem>
         </ToggleGroup>
       }

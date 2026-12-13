@@ -4,7 +4,7 @@
 
 ## Requirements & Zero-Config Install
 
-- **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+- **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Keep your existing Base UI style when installing components. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 - **Unmodified host primitives**: `shadcn-systheme` never overwrites stock `@/components/ui/*` primitives (`accordion`, `alert`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `checkbox`, `dialog`, `drawer`, `dropdown-menu`, `field`, `input`, `input-group`, `kbd`, `label`, `navigation-menu`, `popover`, `separator`, `sheet`, `spinner`, `switch`, `table`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
@@ -194,3 +194,4 @@
 - [ADR-0020](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0020-overlay-session-continuity.md): Preserve an overlay session across surface changes
 - [ADR-0021](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0021-navigation-overflow.md): Keep Navigation Overflow independent of its Surface
 - [ADR-0022](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0022-shared-path-cost-contracts.md): Cost contracts for shared paths
+- [ADR-0023](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0023-single-nova-docs.md): Use the same Nova primitives in the docs and tests

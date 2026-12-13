@@ -18,9 +18,9 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
 > = {
   "alert-dialog": () => (
     <div className="relative flex h-[88%] w-[90%] items-center justify-center rounded-lg bg-foreground/8 p-2">
-      <div className="cn-card w-full p-0 shadow-md">
+      <div className="vignette-card w-full p-0 shadow-md">
         <div className="p-2.5">
-          <div className="cn-font-heading text-[10.5px] font-semibold text-foreground">
+          <div className="text-[10.5px] font-semibold text-foreground">
             Delete workspace?
           </div>
           <div className="mt-1 text-[9px] leading-snug text-muted-foreground">
@@ -28,10 +28,10 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
           </div>
         </div>
         <div className="flex justify-end gap-1.5 border-t border-border bg-muted/40 px-2.5 py-1.5">
-          <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
+          <span className="vignette-button border border-border bg-background h-5 px-2 text-[9px]">
             Cancel
           </span>
-          <span className="cn-button cn-button-variant-destructive inline-flex h-5 items-center px-2 text-[9px]">
+          <span className="vignette-button bg-destructive/10 text-destructive h-5 px-2 text-[9px]">
             Continue
           </span>
         </div>
@@ -41,10 +41,10 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
 
   dialog: () => (
     <div className="relative flex h-[88%] w-[90%] items-center justify-center rounded-lg bg-foreground/8 p-2">
-      <div className="cn-card w-full p-0 shadow-md">
+      <div className="vignette-card w-full p-0 shadow-md">
         <div className="p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="cn-font-heading text-[10.5px] font-semibold text-foreground">
+            <span className="text-[10.5px] font-semibold text-foreground">
               Share link
             </span>
             <span className="text-[10px] text-muted-foreground">×</span>
@@ -53,7 +53,7 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
             <div className="flex h-5 flex-1 items-center truncate rounded-md border border-input bg-background px-2 font-mono text-[8.5px] text-muted-foreground">
               ui.shadcn.com/r/…
             </div>
-            <span className="cn-button cn-button-variant-default inline-flex h-5 items-center px-2 text-[9px]">
+            <span className="vignette-button bg-primary text-primary-foreground h-5 px-2 text-[9px]">
               Copy
             </span>
           </div>
@@ -67,7 +67,7 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
       <div className="flex flex-col gap-2 rounded-t-xl border-t border-border bg-popover px-3 pt-1.5 pb-2.5 shadow-md">
         <div className="mx-auto h-1 w-9 rounded-full bg-muted-foreground/35" />
         <div className="flex items-baseline justify-between gap-2">
-          <span className="cn-font-heading text-[10.5px] font-semibold text-foreground">
+          <span className="text-[10.5px] font-semibold text-foreground">
             Daily goal
           </span>
           <span className="font-mono text-[11px] font-bold text-foreground">
@@ -90,12 +90,12 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
       <span className="text-[10px] font-medium text-foreground underline underline-offset-3">
         @shadcn
       </span>
-      <div className="cn-popover-content flex w-full items-start gap-2 p-2.5 shadow-sm">
+      <div className="vignette-popup flex w-full items-start gap-2 p-2.5 shadow-sm">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-[9px] font-bold text-background">
           ui
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="cn-font-heading text-[10px] font-semibold text-foreground">
+          <span className="text-[10px] font-semibold text-foreground">
             shadcn/ui
           </span>
           <span className="text-[8.5px] leading-snug text-muted-foreground">
@@ -108,11 +108,11 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
 
   popover: () => (
     <div className="flex w-[84%] flex-col items-center gap-1.5">
-      <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-2 text-[9px]">
+      <span className="vignette-button border border-border bg-background h-5 px-2 text-[9px]">
         Open popover
       </span>
-      <div className="cn-popover-content flex w-full flex-col gap-1.5 p-2 shadow-sm">
-        <div className="cn-font-heading text-[9.5px] font-semibold text-foreground">
+      <div className="vignette-popup flex w-full flex-col gap-1.5 p-2 shadow-sm">
+        <div className="text-[9.5px] font-semibold text-foreground">
           Layer settings
         </div>
         <div className="grid grid-cols-[1fr_auto] items-center gap-1.5 text-[8.5px]">
@@ -134,7 +134,7 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
       <div className="flex w-[56%] flex-col justify-between border-l border-border bg-popover p-2.5 shadow-md">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="cn-font-heading text-[10px] font-semibold text-foreground">
+            <span className="text-[10px] font-semibold text-foreground">
               Edit settings
             </span>
             <span className="text-[9px] text-muted-foreground">×</span>
@@ -147,7 +147,7 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
           </div>
         </div>
         <div className="flex justify-end">
-          <span className="cn-button cn-button-variant-default inline-flex h-4.5 items-center px-2 text-[8.5px]">
+          <span className="vignette-button bg-primary text-primary-foreground h-4.5 px-2 text-[8.5px]">
             Save
           </span>
         </div>
@@ -161,7 +161,7 @@ const STOCK_OVERLAYS_VIGNETTES: Readonly<
         Add to library
         <span className="absolute -bottom-1 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-foreground" />
       </div>
-      <span className="cn-button cn-button-variant-outline inline-flex h-6 items-center px-2.5 text-[9.5px]">
+      <span className="vignette-button border border-border bg-background h-6 px-2.5 text-[9.5px]">
         Hover
       </span>
     </div>

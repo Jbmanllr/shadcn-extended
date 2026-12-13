@@ -70,11 +70,13 @@ pnpm dev
 
 ## Documentation & Agent Discovery
 
+The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as the tests. Installed components inherit your project's Base UI style and theme tokens.
+
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides & `@systheme/time` reference: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [`@systheme/time`](./docs/packages/time/index.mdx)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0022](./docs/adr/0022-shared-path-cost-contracts.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0023](./docs/adr/0023-single-nova-docs.md))
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification
@@ -84,7 +86,7 @@ pnpm time:build          # Build @systheme/time dist exports (automatic in root 
 pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
-pnpm docs:check:t1       # time:build + @systheme/docs format, lint, deslop, tsc, sync:styles --check, root registry:check, doc parity, docs unit
+pnpm docs:check:t1       # time:build + @systheme/docs format, lint, deslop, tsc, root registry:check, doc parity, docs unit including stock resolution
 pnpm docs:check:t2       # time:build + @systheme/docs build, static audit, wrangler dev E2E (test:e2e), live react-router dev smoke (test:e2e:dev)
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm test:browser:webkit # Targeted Playwright WebKit suite: 4-edge Navbar, time/datetime pickers, adaptive overlay race-matrix, DrawerKeyboardShell/AlertDrawer parity

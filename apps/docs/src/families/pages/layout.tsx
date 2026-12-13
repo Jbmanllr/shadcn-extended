@@ -71,7 +71,7 @@ const ASPECT_PRESETS: readonly AspectPreset[] = [
 ] as const
 
 const SCROLL_AREA_RELEASES = [
-  { version: "v0.9.4", summary: "Multi-style Base UI token parity" },
+  { version: "v0.9.4", summary: "Base UI previews in Nova" },
   { version: "v0.9.3", summary: "Resizable split-panel handle states" },
   { version: "v0.9.2", summary: "DirectionProvider RTL logical utilities" },
   { version: "v0.9.1", summary: "ScrollArea overlay thumb transitions" },
@@ -98,11 +98,11 @@ function AccordionShowcase() {
           Sheet—using a mobile-first Resolution Cascade across Breakpoints.
         </AccordionContent>
       </AccordionItem>
-      <AccordionItem value="visual-styles">
-        <AccordionTrigger>Are all five visual styles synced?</AccordionTrigger>
+      <AccordionItem value="nova">
+        <AccordionTrigger>Does my project need to use Nova?</AccordionTrigger>
         <AccordionContent>
-          Every stock primitive is mirrored across Nova, Vega, Maia, Lyra, and
-          Mira so switching styles in the header updates all cards live.
+          No. The examples here use Nova. Installed components use the Base UI
+          primitives and theme tokens in your own project.
         </AccordionContent>
       </AccordionItem>
       <AccordionItem value="locked-spec" disabled>
@@ -166,7 +166,7 @@ function CardShowcase() {
       <CardHeader>
         <CardTitle>Release Checklist</CardTitle>
         <CardDescription>
-          Confirm synced styles and layout checks before tagging.
+          Review the layout checks before tagging a release.
         </CardDescription>
         <CardAction>
           <Badge variant={published ? "default" : "secondary"}>
@@ -177,7 +177,7 @@ function CardShowcase() {
       <CardContent>
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground">Synced primitives</span>
+            <span className="text-muted-foreground">Stock primitives</span>
             <span className="font-mono text-xs text-foreground">63 / 63</span>
           </div>
           <Separator />
@@ -219,7 +219,7 @@ function CollapsibleShowcase() {
     >
       <div className="flex items-center justify-between gap-3 px-1">
         <span className="text-sm font-medium text-foreground">
-          3 synced layout files
+          3 layout files
         </span>
         <CollapsibleTrigger
           render={
@@ -227,7 +227,7 @@ function CollapsibleShowcase() {
               type="button"
               variant="outline"
               size="icon-sm"
-              aria-label={open ? "Hide synced files" : "Show synced files"}
+              aria-label={open ? "Hide layout files" : "Show layout files"}
             />
           }
           className="data-disabled:pointer-events-none data-disabled:opacity-50"
@@ -455,7 +455,7 @@ export default function LayoutFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={8}
-        description="Official @shadcn Base UI layout primitives synced across all 5 visual styles."
+        description="Official @shadcn Base UI layout primitives in Nova."
       >
         <FamilyShowcaseCard slug="accordion">
           <AccordionShowcase />

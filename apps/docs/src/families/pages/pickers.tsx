@@ -314,7 +314,7 @@ export default function PickersFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={4}
-        description="Official @shadcn Base UI calendar, select, combobox, and native select primitives synced across all 5 visual styles."
+        description="Official @shadcn Base UI calendar, select, combobox, and native select primitives in Nova."
       >
         <FamilyShowcaseCard slug="calendar">
           <CalendarShowcase />
