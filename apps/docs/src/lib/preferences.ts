@@ -1,6 +1,7 @@
 export const SIDEBAR_VARIANTS = ["sidebar", "floating", "inset"] as const
 export type SidebarVariant = (typeof SIDEBAR_VARIANTS)[number]
-export type ThemePreference = (typeof THEME_OPTIONS)[number]
+export const THEME_PREFERENCES = ["light", "dark", "system"] as const
+export type ThemePreference = (typeof THEME_PREFERENCES)[number]
 export type PackageManagerName = "pnpm" | "npm" | "yarn" | "bun"
 
 export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = "sidebar"
@@ -37,8 +38,7 @@ export const SIDEBAR_VARIANT_META: Readonly<
 }
 
 const VALID_SIDEBAR_VARIANT_SET = new Set<string>(SIDEBAR_VARIANTS)
-export const THEME_OPTIONS = ["light", "dark", "system"] as const
-const VALID_THEME_SET = new Set<string>(THEME_OPTIONS)
+const VALID_THEME_SET = new Set<string>(THEME_PREFERENCES)
 const VALID_PM_SET = new Set<string>(["pnpm", "npm", "yarn", "bun"])
 
 export function normalizeSidebarVariant(
@@ -181,6 +181,27 @@ export function resolveThemeQueryPreference(
   return normalizeThemePreference(routeParams.get("theme"))
 }
 
+function readPreference(storage: StorageLike | null | undefined, key: string) {
+  try {
+    return storage?.getItem(key) ?? null
+  } catch {
+    return null
+  }
+}
+
+// Blocked storage must not prevent the URL or current tab from updating.
+function persistPreference(
+  storage: StorageLike | null,
+  key: string,
+  value: string,
+) {
+  try {
+    storage?.setItem?.(key, value)
+  } catch {
+    return
+  }
+}
+
 interface ResolvedPreferences {
   readonly theme: ThemePreference
   readonly sidebarVariant: SidebarVariant
@@ -199,23 +220,19 @@ export function resolveInitialPreferences(options: {
   const queryTheme = normalizeThemePreference(rawQueryTheme)
   const querySidebarVariant = normalizeSidebarVariant(rawQuerySidebarVariant)
 
-  let storageTheme: ThemePreference | null = null
-  let storageSidebarVariant: SidebarVariant | null = null
-  try {
-    storageTheme = normalizeThemePreference(
-      options.storage?.getItem(THEME_STORAGE_KEY),
-    )
-    storageSidebarVariant = normalizeSidebarVariant(
-      options.storage?.getItem(SIDEBAR_VARIANT_STORAGE_KEY),
-    )
-  } catch {
-    // Ignore storage access failures in restricted environments.
-  }
-
   return {
-    theme: queryTheme ?? storageTheme ?? DEFAULT_THEME,
+    theme:
+      queryTheme ??
+      normalizeThemePreference(
+        readPreference(options.storage, THEME_STORAGE_KEY),
+      ) ??
+      DEFAULT_THEME,
     sidebarVariant:
-      querySidebarVariant ?? storageSidebarVariant ?? DEFAULT_SIDEBAR_VARIANT,
+      querySidebarVariant ??
+      normalizeSidebarVariant(
+        readPreference(options.storage, SIDEBAR_VARIANT_STORAGE_KEY),
+      ) ??
+      DEFAULT_SIDEBAR_VARIANT,
     themeFromQuery: queryTheme !== null,
     sidebarVariantFromQuery: querySidebarVariant !== null,
   }
@@ -319,12 +336,11 @@ export function setSidebarVariantPreference(
 
   if (typeof window !== "undefined" && persist) {
     if (!isPreviewRoute(window.location.pathname)) {
-      const storage = getSafeLocalStorage()
-      try {
-        storage?.setItem?.(SIDEBAR_VARIANT_STORAGE_KEY, nextVariant)
-      } catch {
-        // Ignore storage write errors.
-      }
+      persistPreference(
+        getSafeLocalStorage(),
+        SIDEBAR_VARIANT_STORAGE_KEY,
+        nextVariant,
+      )
       syncActiveQueryParams({ sidebarVariant: nextVariant })
     }
   }
@@ -348,15 +364,15 @@ export function initPreferences(): () => void {
   setSidebarVariantPreference(resolved.sidebarVariant, { persist: false })
 
   if (!isPreviewRoute(window.location.pathname)) {
-    try {
-      if (resolved.themeFromQuery) {
-        storage?.setItem?.(THEME_STORAGE_KEY, resolved.theme)
-      }
-      if (resolved.sidebarVariantFromQuery) {
-        storage?.setItem?.(SIDEBAR_VARIANT_STORAGE_KEY, resolved.sidebarVariant)
-      }
-    } catch {
-      // Ignore storage write errors.
+    if (resolved.themeFromQuery) {
+      persistPreference(storage, THEME_STORAGE_KEY, resolved.theme)
+    }
+    if (resolved.sidebarVariantFromQuery) {
+      persistPreference(
+        storage,
+        SIDEBAR_VARIANT_STORAGE_KEY,
+        resolved.sidebarVariant,
+      )
     }
     syncActiveQueryParams({
       theme: resolved.themeFromQuery ? resolved.theme : undefined,

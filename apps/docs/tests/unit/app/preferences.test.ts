@@ -78,6 +78,20 @@ describe("Docs preferences before hydration", () => {
     expect(preview.replaceState).not.toHaveBeenCalled()
   })
 
+  it("keeps the stored sidebar when theme storage is inaccessible", () => {
+    const storage = {
+      getItem(key: string) {
+        if (key === THEME_STORAGE_KEY)
+          throw new DOMException("Storage denied", "SecurityError")
+        return "inset"
+      },
+    }
+    expect(resolveInitialPreferences({ storage })).toMatchObject({
+      theme: "system",
+      sidebarVariant: "inset",
+    })
+  })
+
   it("normalizes sidebar and theme preferences", () => {
     expect(normalizeThemePreference("DARK")).toBe("dark")
     expect(normalizeThemePreference("light")).toBe("light")

@@ -3,14 +3,14 @@ import {
   DEFAULT_THEME,
   SIDEBAR_VARIANT_STORAGE_KEY,
   SIDEBAR_VARIANTS,
-  THEME_OPTIONS,
+  THEME_PREFERENCES,
   THEME_STORAGE_KEY,
 } from "./preferences"
 
 // This runs synchronously before CSS or the React bundle can load.
 export function buildAntiFoucBootScript(): string {
   const config = JSON.stringify({
-    themes: THEME_OPTIONS,
+    themes: THEME_PREFERENCES,
     sidebarVariants: SIDEBAR_VARIANTS,
     defaultSidebarVariant: DEFAULT_SIDEBAR_VARIANT,
     defaultTheme: DEFAULT_THEME,
@@ -40,7 +40,7 @@ export function buildAntiFoucBootScript(): string {
           params.set(name, query);
           changed = true;
         }
-        try { localStorage.setItem(key, query); } catch { /* Storage may be blocked. */ }
+        try { localStorage.setItem(key, query); } catch { return query; }
       }
       if (query) return query;
       try {
