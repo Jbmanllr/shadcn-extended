@@ -1418,7 +1418,13 @@ export function checkStudioSearch(
       await option.waitFor()
       expect(await scope.getByRole("option").count()).toBe(1)
     }
-    await input.press("Escape")
+    if (preset === "faceted-filter-staged") {
+      // The first Escape clears the filter. Dismiss with a fresh query pending.
+      await input.press("Escape")
+      await expect.poll(() => input.inputValue()).toBe("")
+      await input.fill(query)
+      await drawer.getByRole("button", { name: "Cancel" }).click()
+    } else await input.press("Escape")
     await drawer.waitFor({ state: "detached" })
     await trigger.press("Enter")
     await expect.poll(() => input.inputValue()).toBe("")
