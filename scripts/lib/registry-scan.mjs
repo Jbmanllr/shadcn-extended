@@ -212,39 +212,86 @@ export function parseSourceFile(
   )
 }
 
+export function unwrapTypeExpressions(expr) {
+  let current = expr
+  while (current) {
+    if (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current)
+    ) {
+      current = current.expression
+      continue
+    }
+    break
+  }
+  return current
+}
+
+// Keep syntax recognition independent of the policies that consume an edge.
+export function moduleReference(node) {
+  let literal
+  let isTypeOnly = false
+  let isDynamicImport = false
+  if (ts.isImportDeclaration(node)) {
+    literal = node.moduleSpecifier
+    const clause = node.importClause
+    const bindings = clause?.namedBindings
+    isTypeOnly =
+      !!clause?.isTypeOnly ||
+      (!clause?.name &&
+        !!bindings &&
+        ts.isNamedImports(bindings) &&
+        bindings.elements.length > 0 &&
+        bindings.elements.every((item) => item.isTypeOnly))
+  } else if (ts.isExportDeclaration(node)) {
+    literal = node.moduleSpecifier
+    const bindings = node.exportClause
+    isTypeOnly =
+      node.isTypeOnly ||
+      (!!bindings &&
+        ts.isNamedExports(bindings) &&
+        bindings.elements.length > 0 &&
+        bindings.elements.every((item) => item.isTypeOnly))
+  } else if (
+    ts.isImportEqualsDeclaration(node) &&
+    ts.isExternalModuleReference(node.moduleReference)
+  ) {
+    literal = node.moduleReference.expression
+    isTypeOnly = node.isTypeOnly
+  } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+    literal = node.argument.literal
+    isTypeOnly = true
+  } else if (
+    ts.isCallExpression(node) &&
+    node.expression.kind === ts.SyntaxKind.ImportKeyword
+  ) {
+    literal = unwrapTypeExpressions(node.arguments[0])
+    isDynamicImport = true
+  }
+  if (!literal || !ts.isStringLiteralLike(literal)) return null
+  return { specifier: literal.text, node: literal, isTypeOnly, isDynamicImport }
+}
+
+export function collectModuleSpecifierSites(sourceFile) {
+  const sites = []
+  function visit(node) {
+    const site = moduleReference(node)
+    if (site) sites.push(site)
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return sites
+}
+
 export function extractImportSpecifiers(sourceOrFile, fileName = "module.tsx") {
   const sourceFile =
     typeof sourceOrFile === "string"
       ? parseSourceFile(sourceOrFile, fileName, false)
       : sourceOrFile
-  const specifiers = []
-
-  function visit(node) {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      specifiers.push(node.moduleSpecifier.text)
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      specifiers.push(node.arguments[0].text)
-    } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteralLike(node.argument.literal)
-    ) {
-      specifiers.push(node.argument.literal.text)
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return specifiers
+  return collectModuleSpecifierSites(sourceFile).map((site) => site.specifier)
 }
 
 export function detectDependencyCycles(graph, label) {

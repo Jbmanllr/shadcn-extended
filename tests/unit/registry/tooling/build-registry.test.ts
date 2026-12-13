@@ -17,7 +17,6 @@ import {
 import {
   parseWithParents,
   resolveLexicalBindings,
-  unwrapTypeExpressions,
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   INTERNAL_UI_ITEMS,
@@ -27,6 +26,7 @@ import {
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
   walkFiles,
+  unwrapTypeExpressions,
 } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {

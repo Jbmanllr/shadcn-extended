@@ -1,6 +1,6 @@
 import ts from "typescript"
 
-import { parseSourceFile } from "./registry-scan.mjs"
+import { parseSourceFile, unwrapTypeExpressions } from "./registry-scan.mjs"
 
 const ZERO_CSS_LENGTH_RE =
   /^[+-]?(?:0+(?:\.0+)?|\.0+)(?:px|rem|em|ex|ch|lh|rlh|vw|vh|vmin|vmax|vi|vb|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax|cm|mm|q|in|pt|pc|%)?$/i
@@ -92,24 +92,6 @@ export function getLineNumber(sourceFile, node) {
   return (
     sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
   )
-}
-
-export function unwrapTypeExpressions(expr) {
-  let current = expr
-  while (current) {
-    if (
-      ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isSatisfiesExpression(current) ||
-      ts.isTypeAssertionExpression(current) ||
-      ts.isNonNullExpression(current)
-    ) {
-      current = current.expression
-      continue
-    }
-    break
-  }
-  return current
 }
 
 function isStatementScope(node) {

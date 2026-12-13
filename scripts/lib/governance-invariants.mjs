@@ -17,9 +17,10 @@ import {
   resolveStaticKeyExpr,
   splitTopLevelCssSelectors,
   stripCssComments,
-  unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import {
+  collectModuleSpecifierSites,
+  moduleReference,
   getNpmPackageName,
   isPackageMatch,
   isRegistryExamplePath,
@@ -29,6 +30,7 @@ import {
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
   toPosixPath,
+  unwrapTypeExpressions,
 } from "./registry-scan.mjs"
 
 const REACT_CLIENT_HOOKS_AND_CONTEXT = new Set([
@@ -71,6 +73,7 @@ const FORBIDDEN_TIME_PACKAGE_DEPS = Object.freeze([
 ])
 
 const REGISTRY_TS_FILE_RE = /\.(ts|tsx)$/
+const TIME_SOURCE_ROOT = "packages/time/src/"
 const TIME_SRC_TS_FILE_RE = /\.(ts|tsx|mts|cts)$/
 
 const FORBIDDEN_RAW_JSX_TAGS = new Map([
@@ -118,44 +121,6 @@ export function hasUseClientDirective(sourceFile) {
       continue
     }
     break
-  }
-  return false
-}
-
-function isValueImportDeclaration(stmt) {
-  const clause = stmt.importClause
-  if (!clause) {
-    return true
-  }
-  if (clause.isTypeOnly) {
-    return false
-  }
-  if (clause.name) {
-    return true
-  }
-  const nb = clause.namedBindings
-  if (!nb) {
-    return false
-  }
-  if (ts.isNamespaceImport(nb)) {
-    return true
-  }
-  if (ts.isNamedImports(nb)) {
-    return nb.elements.some((elem) => !elem.isTypeOnly)
-  }
-  return false
-}
-
-function isValueExportDeclaration(stmt) {
-  if (stmt.isTypeOnly || !stmt.moduleSpecifier) {
-    return false
-  }
-  const clause = stmt.exportClause
-  if (!clause || ts.isNamespaceExport(clause)) {
-    return true
-  }
-  if (ts.isNamedExports(clause)) {
-    return clause.elements.some((elem) => !elem.isTypeOnly)
   }
   return false
 }
@@ -405,14 +370,10 @@ export function validateRscBoundaryPurity(
     const usedImports = new Set()
 
     for (const stmt of sourceFile.statements) {
-      if (
-        ts.isImportDeclaration(stmt) &&
-        ts.isStringLiteralLike(stmt.moduleSpecifier)
-      ) {
-        if (!isValueImportDeclaration(stmt)) {
-          continue
-        }
-        const spec = stmt.moduleSpecifier.text
+      const site = moduleReference(stmt)
+      if (!site || site.isTypeOnly) continue
+      const spec = site.specifier
+      if (ts.isImportDeclaration(stmt) || ts.isImportEqualsDeclaration(stmt)) {
         checkClientModuleSpecifier(
           spec,
           stmt,
@@ -423,6 +384,11 @@ export function validateRscBoundaryPurity(
           "value-imports",
           errors,
         )
+        if (ts.isImportEqualsDeclaration(stmt)) {
+          if (spec === "react") reactNamespaces.add(stmt.name.text)
+          if (spec === "react-dom") reactDomNamespaces.add(stmt.name.text)
+          continue
+        }
         const clause = stmt.importClause
         if (!clause || (spec !== "react" && spec !== "react-dom")) {
           continue
@@ -453,15 +419,7 @@ export function validateRscBoundaryPurity(
             }
           }
         }
-      } else if (
-        ts.isExportDeclaration(stmt) &&
-        stmt.moduleSpecifier &&
-        ts.isStringLiteralLike(stmt.moduleSpecifier)
-      ) {
-        if (!isValueExportDeclaration(stmt)) {
-          continue
-        }
-        const spec = stmt.moduleSpecifier.text
+      } else if (ts.isExportDeclaration(stmt)) {
         checkClientModuleSpecifier(
           spec,
           stmt,
@@ -568,13 +526,10 @@ export function validateRscBoundaryPurity(
           }
         }
       } else if (ts.isCallExpression(node)) {
-        if (
-          node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-          node.arguments.length > 0 &&
-          ts.isStringLiteralLike(node.arguments[0])
-        ) {
+        const site = moduleReference(node)
+        if (site) {
           checkClientModuleSpecifier(
-            node.arguments[0].text,
+            site.specifier,
             node,
             sourceFile,
             relPosix,
@@ -636,51 +591,10 @@ export function validateRscBoundaryPurity(
   return errors
 }
 
-function collectModuleSpecifierSites(sourceFile) {
-  const sites = []
-  function visit(node) {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      sites.push({
-        specifier: node.moduleSpecifier.text,
-        node: node.moduleSpecifier,
-        isDynamicImport: false,
-      })
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      sites.push({
-        specifier: node.arguments[0].text,
-        node: node.arguments[0],
-        isDynamicImport: true,
-      })
-    } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteralLike(node.argument.literal)
-    ) {
-      sites.push({
-        specifier: node.argument.literal.text,
-        node: node.argument.literal,
-        isDynamicImport: false,
-      })
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sourceFile)
-  return sites
-}
-
 export function validateTimePackagePurity(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith("packages/time/src/") ||
+    !relPosix.startsWith(TIME_SOURCE_ROOT) ||
     !TIME_SRC_TS_FILE_RE.test(relPosix)
   ) {
     return []
@@ -711,7 +625,12 @@ export function validateTimePackagePurity(source, relPath, parsedSourceFile) {
       errors.push(
         `[rsc-boundary-purity] Forbidden "${matchedForbidden}" import "${specifier}" in pure @systheme/time source ${relPosix}:${line}.`,
       )
-    } else if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+    } else if (
+      (!specifier.startsWith("./") && !specifier.startsWith("../")) ||
+      !path.posix
+        .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
+        .startsWith(TIME_SOURCE_ROOT)
+    ) {
       const line = getLineNumber(sourceFile, node)
       errors.push(
         `[rsc-boundary-purity] Forbidden external import "${specifier}" in zero-dependency @systheme/time source ${relPosix}:${line}.`,

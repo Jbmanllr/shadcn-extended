@@ -43,6 +43,20 @@ export declare function parseSourceFile(
   setParentNodes?: boolean,
 ): ts.SourceFile
 
+export declare function unwrapTypeExpressions(
+  expr: ts.Expression | undefined,
+): ts.Expression | undefined
+
+interface ModuleReference {
+  readonly specifier: string
+  readonly node: ts.StringLiteralLike
+  readonly isTypeOnly: boolean
+  readonly isDynamicImport: boolean
+}
+export declare function moduleReference(node: ts.Node): ModuleReference | null
+export declare function collectModuleSpecifierSites(
+  sourceFile: ts.SourceFile,
+): ModuleReference[]
 export declare function extractImportSpecifiers(
   sourceOrFile: string | ts.SourceFile,
   fileName?: string,

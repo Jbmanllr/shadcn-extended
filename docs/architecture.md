@@ -4,26 +4,37 @@ A consumer installs selected source files into a Base UI project. The installed 
 
 ## Dependency direction
 
-Arrows point from consumer to dependency. This map was rebuilt from tracked files, TypeScript resolution, manifests and the workspace scripts at `a4f81f68`. Direct edges matter. In particular, pickers can consume time subpaths directly and a demo can compose stock primitives without a registry wrapper.
+Arrows group source dependencies by consumer. The file-level queries below include tooling and individual test imports. This map was rebuilt from tracked files, TypeScript resolution, manifests and the workspace scripts at `a4f81f68`. Direct edges matter. In particular, pickers can consume time subpaths directly and a demo can compose stock primitives without a registry wrapper.
 
 ```mermaid
 flowchart TD
-  site[Docs routes and previews] --> recipes[Recipes and playgrounds]
+  site[Docs routes, previews and components] --> recipes[Recipes and playgrounds]
   site --> generated[Generated catalog, sources and demos]
   generated --> demos[Registry examples]
+  recipes --> generated
   recipes --> demos
   recipes --> ui[Style Target UI]
   demos --> ui
+  site --> ui
   ui --> stock[Stock Nova and src/lib/utils]
   ui --> core[Core hooks and libraries]
   demos --> providers[Adaptive, ByInput, ResponsiveProvider]
+  site --> providers
+  site --> stock
+  site --> core
+  demos --> core
+  demos --> stock
+  recipes --> stock
   recipes --> providers
   providers --> core
   recipes --> core
   core --> time[Time subpaths]
+  demos --> time
   ui --> time
   recipes --> time
-  build[Docs preparation] --> registry[Registry assembly and manifest scan]
+  build[Docs preparation and static build] --> registry[Registry assembly and manifest scan]
+  build --> generated
+  build --> recipes
   build --> content[MDX and recipe metadata]
   checks[Unit, browser and CLI checks] --> registry
   checks --> site

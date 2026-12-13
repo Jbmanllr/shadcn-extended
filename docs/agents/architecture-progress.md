@@ -23,6 +23,12 @@ Before docs generation the workspace graph had 570 JS/TS files including declara
 
 The agreed checks use public APIs, components, registry and workspace validators and output artifacts. Each round runs focused checks. Cumulative root and docs T1 cover the final tree. Full browser, CLI and static deployment checks belong to the ready gate.
 
+#### 1. Source contracts · closed
+
+[ADR-0026](../adr/0026-module-references.md) records the shared classifier. The baseline passed 37 focused cases, then missed four literal references and admitted both out-of-tree relative imports. The server check missed both a React alias and a wrapped client import. Removed separate syntax recognition from time, Core and server validators. The TypeScript wrapper helper moved down to the shared scanner with every caller. The graph, manifest and CLI paths already use that scanner.
+
+The registry and time contract selection passed 217 tests during migration. The expanded Core and governance files passed 9 and 19 cases respectively. Root TypeScript, targeted lint and the 78-item registry check passed. Standards and spec review caught utility-looking module strings, missing static checker and server coverage and omitted diagram edges. Fixed them and verified the literal, ESLint, shadowing and graph cases. No runtime or measurement path changed.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

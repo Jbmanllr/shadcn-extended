@@ -25,9 +25,6 @@ export declare function getLineNumber(
   sourceFile: ts.SourceFile,
   node: ts.Node,
 ): number
-export declare function unwrapTypeExpressions(
-  expr: ts.Expression | undefined,
-): ts.Expression | undefined
 export declare function isIdentifierShadowed(
   identifierName: string,
   fromNode: ts.Node | undefined,
