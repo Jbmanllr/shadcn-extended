@@ -8,9 +8,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                              | Decision and evidence needed                                                                  |
-| -------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 2        | Development SEO and Markdown handlers repeat method and path parsing | Check fallthrough, malformed URLs, HEAD, caching, failed responses and production separation. |
+| Priority | Finding                                                            | Decision and evidence needed                                                                     |
+| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| 2        | Picker trigger subscriptions and leaf state repeat snapshot stores | Preserve notification order, owner identity, trigger handovers, SSR and installation boundaries. |
 
 ## Deliberate differences and open decisions
 
@@ -82,3 +82,9 @@ The loader in `lib/catalog/dependency-source.ts` validates name and file fields,
 The catalog generator owns the precomputed dependency lists. InstallTabs reads its name index directly. Moved traversal out of the browser and CLI formatting and into the docs build. Both registry preparation and source-only MDX inputs share the postorder walk. Manifest preparation uses the repository normalizer, host names and English sorting. Published inputs recognize registry URLs and skip unknown external references. The compiler and UI share dependency-first CSS formatting and payload types.
 
 Compared 312 Markdown and source-attribute results over full, catalog-only, source-only and mixed inputs. All matched. All three generated module hashes matched after preparation. Passed 51 tests, docs type checking and both Chromium source journeys. Both reviews called for a distinct source fixture and exact CSS order. Added a source-only prerequisite, a CSS override and the ordered style, shell and root assertions. Reran all 12 affected tests and type checking.
+
+### Development requests
+
+Consolidated the two Vite handlers' URL and method filtering and error delivery. The renderers still own routing, caching, HEAD and status semantics. An end-to-end router abstraction would tie unrelated Markdown and SEO responses together. A test first reproduced a rejected sitemap request that never reached Vite's error handler. It now reaches `next(error)`. Three suites use a single HTTP fixture.
+
+Passed 42 tests and the docs type check. Both reviews found the fixture's default 200 could hide a missing index or a full-text request returning the index. Added body and HEAD assertions and compared the full text and individual Markdown responses byte for byte with their emitted files. The 27 tests in the two edited suites and docs type check passed.

@@ -1,13 +1,12 @@
-import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
-import type { IncomingMessage, ServerResponse } from "node:http"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs"
+import { createMockHttp } from "../infra/mock-http"
 import { handleDevLlmsRequest } from "../../../src/build/dev-llms-middleware"
 import { handleDevSeoRequest } from "../../../src/build/dev-seo-middleware"
 import { getPublicPrerenderRoutes } from "../../../src/build/docs-routes"
@@ -51,48 +50,58 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function createMockHttp(url: string, method = "GET") {
-  const req = new EventEmitter() as IncomingMessage
-  req.url = url
-  req.method = method
-  req.headers = {}
+describe("dev asset requests", () => {
+  it.each([
+    { handler: handleDevSeoRequest, path: "/robots.txt" },
+    { handler: handleDevLlmsRequest, path: "/recipes.md" },
+  ])(
+    "passes through unsupported requests and serves HEAD without a body for $path",
+    async ({ handler, path }) => {
+      for (const [url, method] of [
+        [path, "POST"],
+        ["http://[", "GET"],
+        ["/unrelated", "GET"],
+      ] as const) {
+        const pair = createMockHttp(url, method)
+        const next = vi.fn()
+        await handler(pair.req, pair.res, next)
+        expect(next).toHaveBeenCalledExactlyOnceWith()
+        expect(pair.getResult().ended).toBe(false)
+      }
+      const next = vi.fn()
+      const pair = createMockHttp(`${path}?uncached`, "head")
+      await handler(pair.req, pair.res, next)
+      expect(next).not.toHaveBeenCalled()
+      expect(pair.getResult()).toMatchObject({
+        ended: true,
+        statusCode: 200,
+        body: undefined,
+      })
+    },
+  )
 
-  const headers = new Map<string, string>()
-  let body: Buffer | undefined
-  let ended = false
-  const res = new EventEmitter() as ServerResponse
-  res.statusCode = 200
-  res.setHeader = ((
-    name: string,
-    value: string | number | readonly string[],
-  ) => {
-    headers.set(
-      name.toLowerCase(),
-      Array.isArray(value) ? value.join(",") : String(value),
-    )
-    return res
-  }) as ServerResponse["setHeader"]
-  res.end = ((chunk?: unknown) => {
-    ended = true
-    if (typeof chunk === "string") {
-      body = Buffer.from(chunk, "utf8")
-    } else if (Buffer.isBuffer(chunk)) {
-      body = chunk
-    }
-    return res
-  }) as ServerResponse["end"]
-
-  return {
-    req,
-    res,
-    getResult: () => ({
-      statusCode: res.statusCode,
-      headers,
-      body,
-      ended,
-    }),
-  }
-}
+  it("passes routing and source failures to Vite without ending the response", async () => {
+    const failure = new Error("Cannot read routes")
+    const next = vi.fn()
+    const sitemap = createMockHttp("/sitemap.xml")
+    const markdown = createMockHttp("/llms.txt")
+    await handleDevSeoRequest(sitemap.req, sitemap.res, next, {
+      getRoutes() {
+        throw failure
+      },
+    })
+    expect(next).toHaveBeenCalledExactlyOnceWith(failure)
+    expect(sitemap.getResult().ended).toBe(false)
+    next.mockClear()
+    await handleDevLlmsRequest(markdown.req, markdown.res, next, {
+      getSource: async () => {
+        throw failure
+      },
+    })
+    expect(next).toHaveBeenCalledExactlyOnceWith(failure)
+    expect(markdown.getResult().ended).toBe(false)
+  })
+})
 
 describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground OG lookup", () => {
   it("includes guides, @systheme/time package docs, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
@@ -223,6 +232,19 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
       getSource,
     })
     expect(indexPair.getResult().statusCode).toBe(200)
+    expect(indexPair.getResult().body?.toString("utf8")).toContain(
+      "/recipes/edit-profile.md",
+    )
+
+    const fullHead = createMockHttp("/llms-full.txt", "HEAD")
+    await handleDevLlmsRequest(fullHead.req, fullHead.res, vi.fn(), {
+      getSource,
+    })
+    expect(fullHead.getResult()).toMatchObject({
+      statusCode: 200,
+      ended: true,
+      body: undefined,
+    })
     expect(page1GetText).not.toHaveBeenCalled()
     expect(page2GetText).not.toHaveBeenCalled()
   })

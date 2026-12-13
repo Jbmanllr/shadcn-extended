@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, ViteDevServer } from "vite"
 
+import { handleDevAssetRequest } from "./dev-asset-request.ts"
 import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
 import { renderRecipeIndex, renderRecipeMarkdown } from "./recipe-markdown.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
@@ -29,32 +30,18 @@ function isHandledLlmsPath(pathname: string): boolean {
   )
 }
 
-export async function handleDevLlmsRequest(
+export function handleDevLlmsRequest(
   req: IncomingMessage,
   res: ServerResponse,
   next: (error?: unknown) => void,
   options: DevLlmsMiddlewareOptions = {},
 ): Promise<void> {
-  const method = (req.method ?? "GET").toUpperCase()
-  if (method !== "GET" && method !== "HEAD") {
-    next()
-    return
-  }
+  return handleDevAssetRequest(req, next, async (pathname, method) => {
+    if (!isHandledLlmsPath(pathname)) {
+      next()
+      return
+    }
 
-  let pathname: string
-  try {
-    pathname = new URL(req.url ?? "/", "http://localhost").pathname
-  } catch {
-    next()
-    return
-  }
-
-  if (!isHandledLlmsPath(pathname)) {
-    next()
-    return
-  }
-
-  try {
     const siteConfig = { ...resolveSiteConfig(), ...options.siteConfig }
     if (pathname === "/recipes.md") {
       res.statusCode = 200
@@ -86,24 +73,13 @@ export async function handleDevLlmsRequest(
 
     const source = await options.getSource()
 
-    if (pathname === "/llms.txt") {
-      res.statusCode = 200
-      res.setHeader("Content-Type", "text/plain; charset=utf-8")
-      res.setHeader("Cache-Control", "no-cache")
-      if (method === "HEAD") {
-        res.end()
-        return
-      }
-      const llmsTxt = renderLlmsIndexTxt({
+    const renderIndex = () =>
+      renderLlmsIndexTxt({
         source,
         rootDir: options.rootDir,
         siteConfig,
       })
-      res.end(llmsTxt)
-      return
-    }
-
-    if (pathname === "/llms-full.txt") {
+    if (pathname === "/llms.txt" || pathname === "/llms-full.txt") {
       res.statusCode = 200
       res.setHeader("Content-Type", "text/plain; charset=utf-8")
       res.setHeader("Cache-Control", "no-cache")
@@ -111,8 +87,11 @@ export async function handleDevLlmsRequest(
         res.end()
         return
       }
-      const llmsFullTxt = await renderLlmsFullTxt(source, siteConfig)
-      res.end(llmsFullTxt)
+      res.end(
+        pathname === "/llms.txt"
+          ? renderIndex()
+          : await renderLlmsFullTxt(source, siteConfig),
+      )
       return
     }
 
@@ -134,15 +113,9 @@ export async function handleDevLlmsRequest(
 
     const markdown = matchingPage
       ? await renderSingleDocPageMarkdown(source, matchingPage)
-      : renderLlmsIndexTxt({
-          source,
-          rootDir: options.rootDir,
-          siteConfig,
-        })
+      : renderIndex()
     res.end(markdown)
-  } catch (error) {
-    next(error)
-  }
+  })
 }
 
 export function devLlmsMiddleware(

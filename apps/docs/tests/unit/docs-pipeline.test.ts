@@ -1,7 +1,6 @@
 import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
-import type { IncomingMessage, ServerResponse } from "node:http"
 import os from "node:os"
 import path from "node:path"
 
@@ -25,6 +24,7 @@ import {
   CATALOG_ITEMS,
 } from "../../src/.generated/catalog"
 import { REGISTRY_SOURCES } from "../../src/.generated/sources"
+import { createMockHttp } from "./infra/mock-http"
 import { handleDevLlmsRequest } from "../../src/build/dev-llms-middleware"
 import {
   emitLlmsArtifacts,
@@ -100,43 +100,6 @@ function createMemoryStorage(
     dump() {
       return Object.fromEntries(store.entries())
     },
-  }
-}
-
-function createMockHttpPair(url: string, method = "GET") {
-  const req = new EventEmitter() as IncomingMessage
-  req.url = url
-  req.method = method
-  req.headers = {}
-
-  const headers = new Map<string, string>()
-  let body = ""
-  const res = new EventEmitter() as ServerResponse
-  res.statusCode = 200
-  res.setHeader = ((
-    name: string,
-    value: string | number | readonly string[],
-  ) => {
-    headers.set(
-      name.toLowerCase(),
-      Array.isArray(value) ? value.join(",") : String(value),
-    )
-    return res
-  }) as ServerResponse["setHeader"]
-  res.end = ((chunk?: unknown) => {
-    if (typeof chunk === "string") {
-      body += chunk
-    } else if (Buffer.isBuffer(chunk)) {
-      body += chunk.toString("utf8")
-    }
-    return res
-  }) as ServerResponse["end"]
-
-  return {
-    req,
-    res,
-    getBody: () => body,
-    getHeaders: () => headers,
   }
 }
 
@@ -1110,29 +1073,29 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       fsPromises.access(path.join(clientDir, "docs/stale.md.data")),
     ).rejects.toThrow()
 
-    // Dev middleware serves the exact same bundle parity.
-    const { req, res, getBody, getHeaders } = createMockHttpPair(
-      "/docs/components/alert-drawer.md",
-    )
-    const next = vi.fn()
-    await handleDevLlmsRequest(req, res, next, {
+    const options = {
       siteConfig: { siteUrl: "https://ui.systheme.dev" },
       getSource: async () => fakeSource,
-    })
-    expect(res.statusCode).toBe(200)
-    expect(getHeaders().get("content-type")).toBe(
-      "text/markdown; charset=utf-8",
-    )
-    expect(getBody()).toContain("# Alert Drawer")
-    expect(next).not.toHaveBeenCalled()
+    }
+    const next = vi.fn()
+    for (const [url, type, body] of [
+      ["/docs/components/alert-drawer.md", "text/markdown", nestedMd],
+      ["/llms-full.txt", "text/plain", llmsFullTxt],
+    ] as const) {
+      const { req, res, getResult } = createMockHttp(url)
+      await handleDevLlmsRequest(req, res, next, options)
+      expect(res.statusCode).toBe(200)
+      expect(getResult().headers.get("content-type")).toBe(
+        `${type}; charset=utf-8`,
+      )
+      expect(getResult().body?.toString("utf8")).toBe(body)
+      expect(next).not.toHaveBeenCalled()
+    }
 
-    const { req: missingReq, res: missingRes } = createMockHttpPair(
+    const { req: missingReq, res: missingRes } = createMockHttp(
       "/docs/does-not-exist.md",
     )
-    await handleDevLlmsRequest(missingReq, missingRes, next, {
-      siteConfig: { siteUrl: "https://ui.systheme.dev" },
-      getSource: async () => fakeSource,
-    })
+    await handleDevLlmsRequest(missingReq, missingRes, next, options)
     expect(missingRes.statusCode).toBe(404)
   })
 

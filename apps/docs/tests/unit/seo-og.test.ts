@@ -1,12 +1,11 @@
-import { EventEmitter } from "node:events"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import type { IncomingMessage, ServerResponse } from "node:http"
 import type { MetaDescriptor } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { createMockHttp } from "./infra/mock-http"
 import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
 import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
 import { FAMILY_META, FAMILY_ORDER } from "../../src/families/taxonomy"
@@ -952,41 +951,10 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     }
 
     async function invoke(url: string) {
-      const headers = new Map<string, string>()
-      let body: Buffer | undefined
-      let ended = false
-      let nextCalled = false
-
-      const req = Object.assign(new EventEmitter(), {
-        method: "GET",
-        url,
-      }) as IncomingMessage
-
-      const res = {
-        statusCode: 0,
-        setHeader(key: string, value: string) {
-          headers.set(key.toLowerCase(), value)
-        },
-        end(chunk?: unknown) {
-          if (chunk !== undefined) {
-            body = Buffer.isBuffer(chunk)
-              ? chunk
-              : Buffer.from(String(chunk), "utf8")
-          }
-          ended = true
-        },
-      } as unknown as ServerResponse
-
-      await handleDevSeoRequest(
-        req,
-        res,
-        () => {
-          nextCalled = true
-        },
-        { siteConfig, ogGenerator },
-      )
-
-      return { statusCode: res.statusCode, headers, body, ended, nextCalled }
+      const { req, res, getResult } = createMockHttp(url)
+      const next = vi.fn()
+      await handleDevSeoRequest(req, res, next, { siteConfig, ogGenerator })
+      return { ...getResult(), nextCalled: next.mock.calls.length > 0 }
     }
 
     const robotsRes = await invoke("/robots.txt")
