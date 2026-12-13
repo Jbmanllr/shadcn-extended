@@ -1359,25 +1359,33 @@ export function checkStudioMenuRoundTrip(
   return checkPair(browser, baseUrl, preset, async (scope, resize) => {
     const item = (name: string) =>
       scope.getByRole("menuitem", { name, exact: true })
-    await resize(390)
-    if (preset === "menu-list-context") {
-      await scope
-        .getByText("Right-click or long-press here")
-        .click({ button: "right" })
-    } else await item("File").press("Enter")
-    await item("Share").press("ArrowRight")
-    await item("Export").press("ArrowRight")
-    const pdf = item("Export PDF")
-    await pdf.focus()
     const drawer = scope.getByRole("dialog")
-    await resize(1120)
-    await drawer.waitFor({ state: "hidden" })
-    await expect.poll(() => pdf.evaluate(isFocused)).toBe(true)
-    await resize(390)
-    await drawer.waitFor()
-    await expect.poll(() => pdf.evaluate(isFocused)).toBe(true)
-    await pdf.press("Enter")
-    await scope.getByText(/^Last: Export PDF/).waitFor()
+    for (const [width, command] of [
+      [390, "Export PDF"],
+      [1120, "Export Markdown"],
+    ] as const) {
+      await resize(width)
+      if (preset === "menu-list-context") {
+        await scope
+          .getByText("Right-click or long-press here")
+          .click({ button: "right" })
+      } else await item("File").press("Enter")
+      await item("Share").press("ArrowRight")
+      await item("Export").press("ArrowRight")
+      const leaf = item(command)
+      await leaf.focus()
+      if (width === 390) {
+        await resize(1120)
+        await drawer.waitFor({ state: "hidden" })
+        await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      }
+      await resize(390)
+      await drawer.waitFor()
+      await expect.poll(() => leaf.evaluate(isFocused)).toBe(true)
+      await leaf.press("Enter")
+      await drawer.waitFor({ state: "hidden" })
+      await scope.getByText(new RegExp("^Last: " + command)).waitFor()
+    }
   })
 }
 

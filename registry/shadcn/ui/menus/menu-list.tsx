@@ -1061,11 +1061,10 @@ export function MenuSub({
   const open =
     openProp ?? (path ? session?.overlay.open && expanded : undefined)
   const change: MenuSubProps["onOpenChange"] = (next, details) => {
-    // Base UI also reports sibling-open when a persistent parent popup
-    // closes for a Surface Swap. Only an open menu can change siblings.
+    // Base UI relays a persistent parent's last open reason as it closes.
+    // That popup is withdrawing while its session continues in the Drawer.
     if (
       !next &&
-      details.reason === "sibling-open" &&
       session?.overlay.open &&
       session.nativeRoot.current?.hasAttribute("data-closed")
     )
