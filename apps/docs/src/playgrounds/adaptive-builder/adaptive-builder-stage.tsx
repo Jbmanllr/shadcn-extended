@@ -516,12 +516,12 @@ function renderOverlayShell(
       const side = container.edge ?? "bottom"
       const align = container.align ?? "start"
       const footerNodes = buildFooter(
-        syncOverlay ? (
+        syncOverlay || isConfirm ? (
           <Button
             data-adaptive-focus={isConfirm ? "cancel" : "close"}
             size="sm"
             variant="outline"
-            onClick={activeOverlay.close}
+            onClick={contentCtx.onCloseOverlay}
           >
             {isConfirm ? "Cancel" : "Close"}
           </Button>
