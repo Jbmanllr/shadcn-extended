@@ -1,12 +1,13 @@
 import fs from "node:fs"
 import path from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   areDateRangesEqual,
   areDatesEqual,
   areSetValuesEqual,
   areValuesEqual,
+  createPendingInputRegistry,
   createSelectionEquality,
   IMMEDIATE_COMMIT_DEFAULTS,
   isUpdater,
@@ -15,6 +16,30 @@ import {
 } from "@/lib/selection-commit-core"
 
 describe("selection-commit-core", () => {
+  it("ignores an old cleanup after the same pending input registers again", () => {
+    const registry = createPendingInputRegistry()
+    const input = {
+      flushPendingInput: vi.fn(() => false),
+      discardPendingInput: vi.fn(),
+    }
+    const release = registry.registerPendingInput(input)
+    const releaseDuplicate = registry.registerPendingInput(input)
+    release()
+    const releaseCurrent = registry.registerPendingInput(input)
+    const listener = vi.fn()
+    const unsubscribe = registry.inputGuard.subscribe(listener)
+
+    release()
+    releaseDuplicate()
+    expect(registry.flushPendingInputs()).toBe(false)
+    expect(input.flushPendingInput).toHaveBeenCalledOnce()
+    expect(listener).not.toHaveBeenCalled()
+    releaseCurrent()
+    expect(registry.hasRegisteredPendingInputs()).toBe(false)
+    expect(listener).toHaveBeenCalledOnce()
+    unsubscribe()
+  })
+
   it("resolves immediate and staged commit modes across surfaces without depending on responsive-engine", () => {
     expect(resolveCommitMode(undefined, "popover")).toBe("immediate")
     expect(

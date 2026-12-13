@@ -8,9 +8,10 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                 | Decision and evidence needed                                                        |
-| -------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 2        | Input cleanup after the same controller registers again | Verify idempotent release cannot clear a later registration or drop a pending edit. |
+| Status               | Finding                         | Decision and evidence                                                                                                        |
+| -------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Verification         | Cross-workspace regression risk | Run cumulative T1 for the root and docs. Review the final graph and registry closure.                                        |
+| Pending confirmation | Timezone offset probe           | Keep the standalone package interface stable unless its owner opts into a new supported export and minimum consumer version. |
 
 ## Deliberate differences and open decisions
 
@@ -116,3 +117,9 @@ Moved the derivation of the current draft, validity, Clear, Reset and latched mo
 A new Chromium case passed before and after the migration. It changes the reset target, validity predicate and callback while the picker remains mounted and checks the rendered availability and the value actually emitted. The 78 affected unit cases, nine Chromium Selection Commit cases, root type checking, focused lint, registry sync and checks passed.
 
 Review found that a policy change before an action would miss a stale configuration during the action. Added a tenth browser case exercising an owner disabling close synchronously inside the value change callback. The edit commits and the overlay stays open. That case and type checking passed.
+
+### Registration lifetime
+
+A failing regression reproduced a stale cleanup removing a newer registration for the same controller. A subsequent flush returned success even though the active input rejected the edit. The registry now keeps one release function per active controller and checks its identity before removing the entry. A local released flag would not distinguish two old handles for a deduplicated controller. The replacement continues to block the edit and only its own release notifies the guard.
+
+Both reviews confirmed registration order and independent subscription lifetimes. Passed 79 focused unit cases, root type checking, registry sync and checks, and both affected Chromium input journeys.

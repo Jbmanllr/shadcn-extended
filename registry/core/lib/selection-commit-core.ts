@@ -114,7 +114,7 @@ export interface PendingInputRegistry {
 
 /** A single selection root owns the inputs. Only the discard controls need presence updates. */
 export function createPendingInputRegistry(): PendingInputRegistry {
-  let inputs: Set<PendingInputController> | undefined
+  let inputs: Map<PendingInputController, () => void> | undefined
   let listeners: Set<{ readonly callback: () => void }> | undefined
 
   function notifyPresenceChange() {
@@ -131,32 +131,36 @@ export function createPendingInputRegistry(): PendingInputRegistry {
 
   return {
     registerPendingInput(controller) {
-      const registry = (inputs ??= new Set())
-      const wasEmpty = registry.size === 0
-      registry.add(controller)
-      if (wasEmpty) notifyPresenceChange()
-      return () => {
-        if (registry.delete(controller) && registry.size === 0) {
-          notifyPresenceChange()
-        }
+      const registry = (inputs ??= new Map())
+      const existing = registry.get(controller)
+      if (existing) return existing
+      const release = () => {
+        // A previous mount of this controller cannot unregister its replacement.
+        if (registry.get(controller) !== release) return
+        registry.delete(controller)
+        if (registry.size === 0) notifyPresenceChange()
       }
+      registry.set(controller, release)
+      if (registry.size === 1) notifyPresenceChange()
+      return release
     },
     flushPendingInputs() {
       if (!inputs?.size) return true
       // Every input present at the start must flush, even if a sibling fails or unmounts.
       let valid = true
-      for (const controller of [...inputs]) {
+      for (const controller of [...inputs.keys()]) {
         if (!controller.flushPendingInput()) valid = false
       }
       return valid
     },
     discardPendingInputs() {
       if (!inputs?.size) return
-      for (const controller of [...inputs]) controller.discardPendingInput()
+      for (const controller of [...inputs.keys()])
+        controller.discardPendingInput()
     },
     hasDirtyPendingInputs() {
       if (!inputs?.size) return false
-      for (const controller of inputs) {
+      for (const controller of inputs.keys()) {
         if (controller.hasDirtyPendingInput?.() === true) return true
       }
       return false
