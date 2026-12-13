@@ -36,6 +36,7 @@ import {
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
   useTimePickerStore,
+  type RegisterTimeOverlayLifecycle,
   type TimePickerSetOpenOptions,
 } from "@/components/ui/time-picker-base"
 import {
@@ -105,11 +106,6 @@ function isEligibleRangeValidityInput(
   )
 }
 
-type TimeRangeLifecycleHooks = {
-  readonly onBeforeOpen: (triggerId?: string) => void
-  readonly onAfterClose: () => void
-}
-
 interface TimeRangePickerBaseInnerProps<
   TDetails extends SelectionCommitOpenChangeDetails,
 > {
@@ -125,7 +121,7 @@ interface TimeRangePickerBaseInnerProps<
     options?: TimePickerSetOpenOptions,
   ) => void
   readonly isDraftValid: (draft: TimeRangeValue) => boolean
-  readonly lifecycleHooksRef: React.RefObject<TimeRangeLifecycleHooks | null>
+  readonly registerLifecycle: RegisterTimeOverlayLifecycle
   readonly overlayDraftsRef: React.RefObject<Map<string, string>>
   readonly shellVetoedRef: React.RefObject<boolean>
   readonly stickyDurationSecondsRef: React.RefObject<number | null>
@@ -152,7 +148,7 @@ function TimeRangePickerBaseInner<
   setActiveBound,
   setOpenImperative,
   isDraftValid,
-  lifecycleHooksRef,
+  registerLifecycle,
   overlayDraftsRef,
   shellVetoedRef,
   stickyDurationSecondsRef,
@@ -450,7 +446,7 @@ function TimeRangePickerBaseInner<
   ])
 
   useIsomorphicLayoutEffect(() => {
-    lifecycleHooksRef.current = {
+    return registerLifecycle({
       onBeforeOpen: (triggerId) => {
         const prePartial = externalPartialRef.current
         if (latestRef.current.open && prePartial !== null) {
@@ -494,7 +490,7 @@ function TimeRangePickerBaseInner<
         stickyDurationSecondsRef.current = null
         overlayDraftsRef.current.clear()
       },
-    }
+    })
   }, [
     commit.actions,
     defaultFromInputTriggerId,
@@ -502,7 +498,7 @@ function TimeRangePickerBaseInner<
     defaultToInputTriggerId,
     defaultToTriggerId,
     externalPartialRef,
-    lifecycleHooksRef,
+    registerLifecycle,
     overlayDraftsRef,
     resetColumnGoal,
     setPartialBlurErrorState,
@@ -1313,7 +1309,6 @@ export function TimeRangePickerRootBase<
     useState<TimeRangeBound>(defaultActiveBound)
   const activeBound = isBoundControlled ? props.activeBound! : internalBound
   const stableOnActiveBoundChange = useLatestCallback(props.onActiveBoundChange)
-  const lifecycleHooksRef = useRef<TimeRangeLifecycleHooks | null>(null)
   const overlayDraftsRef = useRef<Map<string, string>>(new Map())
   const stickyDurationSecondsRef = useRef<number | null>(null)
   const [externalPartialState, setExternalPartialState] =
@@ -1337,8 +1332,6 @@ export function TimeRangePickerRootBase<
     actionsRef: props.actionsRef,
     disabled,
     readOnly,
-    onBeforeOpen: (tid) => lifecycleHooksRef.current?.onBeforeOpen(tid),
-    onAfterClose: () => lifecycleHooksRef.current?.onAfterClose(),
   })
   const fmt = useTimeLocaleFormatting({
     locale: props.locale,
@@ -1534,7 +1527,7 @@ export function TimeRangePickerRootBase<
         setActiveBound={setActiveBound}
         setOpenImperative={openState.setOpenImperative}
         isDraftValid={isDraftValid}
-        lifecycleHooksRef={lifecycleHooksRef}
+        registerLifecycle={openState.registerLifecycle}
         overlayDraftsRef={overlayDraftsRef}
         shellVetoedRef={shellVetoedRef}
         stickyDurationSecondsRef={stickyDurationSecondsRef}

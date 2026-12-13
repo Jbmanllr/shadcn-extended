@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest"
 import {
   parseWithParents,
   resolveLexicalBindings,
-  unwrapTypeExpressions,
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
@@ -19,6 +18,7 @@ import {
   validateStockFirstZeroRestyle,
   validateTimePackagePurity,
 } from "../../../../scripts/lib/governance-invariants.mjs"
+import { unwrapTypeExpressions } from "../../../../scripts/lib/registry-scan.mjs"
 
 function findLastIdentifier(sourceFile: ts.SourceFile, name: string) {
   let found: ts.Identifier | undefined
@@ -583,6 +583,26 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     expect(errors).toEqual([])
   })
 
+  it("distinguishes client references from erased aliases at a server boundary", () => {
+    const errors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/importer.ts",
+        source: [
+          'import R = require("react")',
+          "R.useState(0)",
+          'import(("@/lib/client" as const))',
+          'import type Client = require("@/lib/client")',
+          "function local(R: { useState(): void }) { R.useState() }",
+        ].join("\n"),
+      },
+      { relPath: "registry/core/lib/client.ts", source: '"use client"' },
+    ])
+    expect(errors).toEqual([
+      expect.stringContaining("importer.ts:2"),
+      expect.stringContaining("importer.ts:3"),
+    ])
+  })
+
   it("forbids non-'use client' registry files from value-importing or value-re-exporting 'use client' modules while allowing type-only imports", () => {
     const errors = validateRscBoundaryPurity(
       [
@@ -618,6 +638,21 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     expect(errors.some((e) => e.includes("bad-importer.ts"))).toBe(true)
     expect(errors.some((e) => e.includes("bad-reexporter.ts"))).toBe(true)
     expect(errors.some((e) => e.includes("bad-stock-importer.ts"))).toBe(true)
+  })
+
+  it("keeps relative time imports inside the independently built source tree", () => {
+    const source = [
+      'import { cache } from "../_internal/cache.js"',
+      'export type { Zone } from "../dst.js"',
+      'import type Host = require("../../../../registry/core/lib/runtime/dom-utils")',
+      'export const load = () => import(("../../src-other/adapter.js" as const))',
+    ].join("\n")
+    expect(
+      validateTimePackagePurity(source, "packages/time/src/_internal/probe.ts"),
+    ).toEqual([
+      expect.stringContaining("probe.ts:3"),
+      expect.stringContaining("probe.ts:4"),
+    ])
   })
 
   it("forbids 'use client', React, Base UI, and date-fns imports in packages/time/src/**/*.ts", () => {

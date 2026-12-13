@@ -163,9 +163,6 @@ importers:
         specifier: ^2.22.1
         version: 2.22.1(csstype@3.2.4)(react@19.3.1)
     devDependencies:
-      '@eslint/js':
-        specifier: ^10.0.1
-        version: 10.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
       '@react-router/dev':
         specifier: ^8.5.3
         version: 8.5.3(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(supports-color@10.2.2)(typescript@5.9.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(wrangler@4.171.1(@types/node@26.6.11)(vitest@5.1.2))
@@ -190,12 +187,6 @@ importers:
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
-      eslint-plugin-react-hooks:
-        specifier: ^7.1.1
-        version: 7.1.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
-      globals:
-        specifier: ^17.15.0
-        version: 17.15.0
       playwright:
         specifier: ^1.65.1
         version: 1.65.1
@@ -214,9 +205,6 @@ importers:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
-      typescript-eslint:
-        specifier: ^8.74.0
-        version: 8.74.0(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       vite:
         specifier: ^8.4.0
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)

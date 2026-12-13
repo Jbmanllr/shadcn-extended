@@ -1,7 +1,3 @@
-import { execFile } from "node:child_process"
-import path from "node:path"
-import { pathToFileURL } from "node:url"
-import { promisify } from "node:util"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -15,9 +11,7 @@ import {
   normalizeTimeZone,
   resolveWallDateTime,
 } from "@systheme/time/dst"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
-
-const execFileAsync = promisify(execFile)
+import { runIsolatedHostTzProbe } from "../shared/host-time-zone"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -847,36 +841,6 @@ describe("getDstFoldsForDay", () => {
     expect(formatToPartsSpy).not.toHaveBeenCalled()
   })
 })
-
-/**
- * Runs dynamic `process.env.TZ` mutation checks inside an isolated Node child
- * process so mutating process-wide `TZ` never races with sibling Vitest worker
- * threads sharing this process (`pool: "threads"`, `isolate: false`).
- */
-async function runIsolatedHostTzProbe<T>(body: string): Promise<T> {
-  const dstModuleUrl = pathToFileURL(
-    path.join(ROOT_DIR, "packages", "time", "dist", "dst.js"),
-  ).href
-  const script = `
-import {
-  getDstFoldsForDay,
-  getDstGapsForDay,
-  getWallDateTimeParts,
-  resolveWallDateTime,
-} from ${JSON.stringify(dstModuleUrl)};
-
-const result = (() => {
-${body}
-})();
-process.stdout.write(JSON.stringify(result));
-`
-  const { stdout } = await execFileAsync(process.execPath, [
-    "--input-type=module",
-    "-e",
-    script,
-  ])
-  return JSON.parse(stdout) as T
-}
 
 describe("dynamic host TZ cache invalidation", () => {
   it("refreshes getWallDateTimeParts and resolveWallDateTime when process.env.TZ shifts or is deleted", async () => {

@@ -1,4 +1,4 @@
-import type ts from "typescript"
+import type { RegistrySources } from "./registry-scan.mjs"
 
 export interface RegistryItemLike {
   readonly name?: unknown
@@ -50,16 +50,11 @@ export declare function resolveTransitiveRegistryGraph(
 export declare function validateCapabilityIsolation(
   itemsOrMap:
     ReadonlyMap<string, RegistryItemLike> | readonly RegistryItemLike[],
-  options?: {
-    readonly rootDir?: string | undefined
+  options?: RegistrySources & {
     readonly rules?:
       Readonly<Record<string, CapabilityIsolationRule>> | undefined
     readonly strictRuleKeys?: boolean | undefined
     readonly allowedRegistryDepUrlPrefix?: string | null | undefined
-    readonly parsedSourceByRelPath?:
-      ReadonlyMap<string, ts.SourceFile> | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
   },
 ): string[]
 

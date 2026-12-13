@@ -2,10 +2,8 @@ import {
   CATALOG_COMPONENTS_BY_NAME,
   CATALOG_HOOKS,
 } from "../.generated/catalog.ts"
-import {
-  formatShadcnAddCommand,
-  type PackageManager,
-} from "../shared/package-manager.ts"
+import type { PackageManager } from "../shared/package-manager.ts"
+import { planInstallation } from "../lib/catalog/installation.ts"
 import { componentHref } from "../shared/catalog.ts"
 import { formatRegistryTarget } from "../lib/cli-command.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
@@ -41,48 +39,24 @@ export function recipeParts(recipe: Recipe) {
   })
 }
 
-export function recipeCommand(
+export function recipeInstallation(
   recipe: Recipe,
   pm: PackageManager,
   config: SiteConfig = SITE_CONFIG,
 ) {
-  const parts = recipeParts(recipe)
-  const included = new Set<string>()
-  for (const { name } of parts) {
-    const entry =
-      CATALOG_COMPONENTS_BY_NAME[name] ??
-      CATALOG_HOOKS.find((hook) => hook.name === name)
-    if (entry)
-      for (const dep of [
-        ...entry.hostDependencies,
-        ...entry.internalDependencies,
-      ])
-        included.add(dep)
-  }
-  const targets = parts
-    .filter(({ name }) => !included.has(name))
-    .map(({ name, source }) =>
-      source === "stock" ? name : formatRegistryTarget(name, {}, config),
-    )
-  return formatShadcnAddCommand(targets, pm)
-}
-
-export function recipeSetup(recipe: Recipe) {
-  const localTime = recipe.dependencies.some((name) => {
-    return CATALOG_COMPONENTS_BY_NAME[name]?.npmDependencies.some((specifier) =>
-      specifier.startsWith("@systheme/time@"),
-    )
-  })
-  const needsStyles = recipe.dependencies.some(
-    (name) => name === "drawer-keyboard-shell" || name === "alert-drawer",
+  const plan = planInstallation(
+    recipe.dependencies,
+    (name) => formatRegistryTarget(name, {}, config),
+    pm,
   )
   return {
+    command: plan.installCommand,
     text:
       "Start in a shadcn Base UI project with the default @/ aliases. " +
-      (needsStyles
+      (plan.includesOverlayCss
         ? "The CLI includes the required styles. Run this command once."
         : "The adaptive-overlay-css style is optional."),
-    prerequisite: localTime
+    prerequisite: plan.requiresTimePackage
       ? {
           text: "The picker requires @systheme/time. Configure the local package before running the command during the preview.",
           href: "/docs/guides/installation#standalone-systhemetime-package",

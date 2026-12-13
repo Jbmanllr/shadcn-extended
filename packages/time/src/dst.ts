@@ -171,7 +171,7 @@ interface CachedHostWallPartsState {
   readonly tzEnv: string | undefined
   readonly offsetSignature: string
   readonly formatter: Intl.DateTimeFormat
-  readonly resolvedZone: string
+  readonly cacheKey: string
 }
 
 const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
@@ -235,6 +235,22 @@ function warnDevOnce(key: string, message: string): void {
   console.warn(message)
 }
 
+function createWallPartsFormatter(timeZone?: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    calendar: "gregory",
+    numberingSystem: "latn",
+    era: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+}
+
 function getOrCreateTimeZoneFormatter(
   timeZone: string,
 ): Intl.DateTimeFormat | null {
@@ -244,19 +260,7 @@ function getOrCreateTimeZoneFormatter(
   }
 
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      calendar: "gregory",
-      numberingSystem: "latn",
-      era: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    })
+    const formatter = createWallPartsFormatter(timeZone)
     setBoundedMapEntry(
       wallPartsFormatterCache,
       timeZone,
@@ -359,41 +363,43 @@ function getHostWallPartsState(): CachedHostWallPartsState {
     cachedHostWallPartsState.tzEnv !== currentTzEnv ||
     cachedHostWallPartsState.offsetSignature !== currentOffsetSignature
   ) {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      calendar: "gregory",
-      numberingSystem: "latn",
-      era: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    })
+    const formatter = createWallPartsFormatter()
+    let resolvedZone: string
+    try {
+      resolvedZone = formatter.resolvedOptions().timeZone ?? ""
+    } catch {
+      // Some runtimes can format dates without reporting the zone name.
+      resolvedZone = ""
+    }
     cachedHostWallPartsState = {
       tzEnv: currentTzEnv,
       offsetSignature: currentOffsetSignature,
       formatter,
-      resolvedZone: formatter.resolvedOptions().timeZone,
+      // A missing TZ and an explicitly empty setting can share all offsets.
+      cacheKey: `host:${JSON.stringify([currentTzEnv, resolvedZone, currentOffsetSignature])}`,
     }
   }
   return cachedHostWallPartsState
 }
 
-function getHostWallPartsFormatter(): Intl.DateTimeFormat {
-  return getHostWallPartsState().formatter
+/**
+ * Opaque key for in-memory caches that use the implicit host time zone.
+ * Recheck it on lookup. Explicit time zones should use their own identifier.
+ * The key can contain environment data. Never log, persist or parse it.
+ */
+export function getHostTimeZoneCacheKey(): string {
+  return getHostWallPartsState().cacheKey
 }
 
 function getWallPartsFormatterForResolvedZone(
   resolvedTimeZone: string | undefined,
 ): Intl.DateTimeFormat {
   if (resolvedTimeZone === undefined) {
-    return getHostWallPartsFormatter()
+    return getHostWallPartsState().formatter
   }
   return (
     getOrCreateTimeZoneFormatter(resolvedTimeZone) ??
-    getHostWallPartsFormatter()
+    getHostWallPartsState().formatter
   )
 }
 
@@ -848,7 +854,7 @@ function getDstEnvelopeForDay(
   let hostFormatter: Intl.DateTimeFormat | undefined
   if (resolvedTimeZone === undefined) {
     const hostState = getHostWallPartsState()
-    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|host:${hostState.resolvedZone}|${hostState.offsetSignature}`
+    cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${hostState.cacheKey}`
     hostFormatter = hostState.formatter
   } else {
     cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone}`

@@ -2,6 +2,8 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
+
 import {
   assembleRegistryObject,
   discoverManifestPaths,
@@ -24,17 +26,6 @@ import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
 const ADAPTIVE_OVERLAY_CSS_REL =
   "registry/shadcn/styles/adaptive-overlay-css.manifest.json"
-const DRAWER_KEYBOARD_SHELL_REL =
-  "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json"
-const ALERT_DRAWER_REL =
-  "registry/shadcn/ui/overlays/alert-drawer.manifest.json"
-
-function readJsonRecord(relPath: string): Record<string, unknown> {
-  return JSON.parse(
-    fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
-  ) as Record<string, unknown>
-}
-
 describe("registry:style manifests & adaptive-overlay-css governance (#370)", () => {
   it("installs the adaptive rules with the multi-surface Drilldown demo only", () => {
     const items = new Map(
@@ -299,11 +290,12 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
       ),
     ).toBe(true)
 
-    const adaptiveOverlayCssManifest = readJsonRecord(ADAPTIVE_OVERLAY_CSS_REL)
-    const drawerKeyboardShellManifest = readJsonRecord(
-      DRAWER_KEYBOARD_SHELL_REL,
-    )
-    const alertDrawerOverlayManifest = readJsonRecord(ALERT_DRAWER_REL)
+    const {
+      adaptiveOverlayCssManifest,
+      drawerKeyboardShellManifest,
+      alertDrawerOverlayManifest,
+      entries: overlayManifestEntries,
+    } = loadOverlayManifests()
     const indexCssSource = fs.readFileSync(
       path.join(ROOT_DIR, "src/index.css"),
       "utf8",
@@ -339,23 +331,7 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
     }
     expect(validateSplitSurfaceCssGovernance(inputs)).toEqual([])
     expect(
-      validateManifestCssMirrorSync(
-        [
-          {
-            relPath: ADAPTIVE_OVERLAY_CSS_REL,
-            item: adaptiveOverlayCssManifest,
-          },
-          {
-            relPath: DRAWER_KEYBOARD_SHELL_REL,
-            item: drawerKeyboardShellManifest,
-          },
-          {
-            relPath: ALERT_DRAWER_REL,
-            item: alertDrawerOverlayManifest,
-          },
-        ],
-        indexCssSource,
-      ),
+      validateManifestCssMirrorSync(overlayManifestEntries, indexCssSource),
     ).toEqual([])
     expect(
       validateManifestCssMirrorSync(

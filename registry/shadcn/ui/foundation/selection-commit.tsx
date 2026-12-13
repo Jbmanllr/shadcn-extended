@@ -729,51 +729,32 @@ export function useSelectionCommit<T>({
         return
       }
 
-      if (explicitCloseRef.current) {
-        if (latestConfigRef.current.isOpenControlled) {
-          const scheduled = schedulePendingControlledClose(details, true)
-          try {
-            notifyOpenChange?.(nextOpen, details)
-          } catch (error) {
-            if (pendingControlledCloseRef.current === scheduled) {
-              clearPendingControlledClose()
-            }
-            throw error
-          }
-          if (
-            details.isCanceled &&
-            pendingControlledCloseRef.current === scheduled
-          ) {
-            clearPendingControlledClose()
-          }
+      const explicit = explicitCloseRef.current
+      if (!explicit) {
+        const { config, snapshot } = readCurrentSnapshot()
+
+        if (snapshot.mode === "staged" && details.reason === "item-press") {
+          details.cancel()
           return
         }
-        notifyOpenChange?.(nextOpen, details)
-        return
+
+        const hasDirtyInput = hasDirtyPendingInputs()
+
+        if (
+          config.dismissPolicy === "prevent" &&
+          (PREVENTABLE_DISMISS_REASONS.has(details.reason) ||
+            (details.reason === "none" && details.event?.type === "keydown")) &&
+          ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
+        ) {
+          details.cancel()
+          config.onDirtyDismissAttempt?.(details)
+          return
+        }
       }
 
-      const { config, snapshot } = readCurrentSnapshot()
-
-      if (snapshot.mode === "staged" && details.reason === "item-press") {
-        details.cancel()
-        return
-      }
-
-      const hasDirtyInput = hasDirtyPendingInputs()
-
-      if (
-        config.dismissPolicy === "prevent" &&
-        (PREVENTABLE_DISMISS_REASONS.has(details.reason) ||
-          (details.reason === "none" && details.event?.type === "keydown")) &&
-        ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
-      ) {
-        details.cancel()
-        config.onDirtyDismissAttempt?.(details)
-        return
-      }
-
-      if (config.isOpenControlled) {
-        const scheduled = schedulePendingControlledClose(details, false)
+      if (latestConfigRef.current.isOpenControlled) {
+        // The consumer can synchronously close or start a different request.
+        const scheduled = schedulePendingControlledClose(details, explicit)
         try {
           notifyOpenChange?.(nextOpen, details)
         } catch (error) {
@@ -792,11 +773,9 @@ export function useSelectionCommit<T>({
       }
 
       notifyOpenChange?.(nextOpen, details)
-      if (details.isCanceled) {
-        return
+      if (!explicit && !details.isCanceled) {
+        settleDismissal(details)
       }
-
-      settleDismissal(details)
     },
     [
       clearPendingControlledClose,

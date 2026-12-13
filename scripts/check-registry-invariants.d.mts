@@ -1,7 +1,6 @@
-import type ts from "typescript"
-
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
+import type { RegistrySources } from "./lib/registry-scan.mjs"
 
 export {
   validateCoreManifestPurity,
@@ -17,9 +16,9 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
+export { validateSplitSurfaceCssGovernance } from "./lib/css-invariants-surfaces.mjs"
 export {
   validateNoAsNever,
   validateNoDirectMatchMedia,
@@ -64,29 +63,14 @@ export declare function validateManifestFilesCoverage(
 
 export declare function validateManifestDependencySync(
   items: readonly RegistryItemLike[],
-  options?: {
-    readonly rootDir?: string | undefined
+  options?: RegistrySources & {
     readonly stockUiNames?: ReadonlySet<string> | undefined
-    readonly parsedSourceByRelPath?:
-      ReadonlyMap<string, ts.SourceFile> | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
   },
 ): string[]
 
-export declare function validateDocsNonEntryUiImports(
+export declare function validateWorkspaceConsumers(
   scanRootDir?: string,
-  options?: {
-    readonly items?: readonly RegistryItemLike[] | undefined
-    readonly nonEntryUiAliases?:
-      | ReadonlyMap<
-          string,
-          { readonly owner: string; readonly baseName: string }
-        >
-      | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
-  },
+  items?: readonly RegistryItemLike[],
 ): string[]
 
 export declare function validateRegistryJsonFreshness(

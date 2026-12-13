@@ -1,5 +1,11 @@
 import fs from "node:fs"
 
+import {
+  maskCssLiterals,
+  splitCssBlock,
+  splitTopLevelCssSelectors,
+} from "../../../../scripts/lib/css-syntax.mjs"
+
 const TAILWIND_THEME_TOKEN_RE =
   /^--(spacing|text-|radius-|font-|tracking-|leading-|shadow-|inset-shadow-|drop-shadow-|blur-|color-|breakpoint-|container-|ease-|animate-)/
 
@@ -22,48 +28,8 @@ const GLOBAL_SELECTOR_PATTERNS = [
   /^\.(?:dark|light)(?:\b|[:.[#]|$)/,
 ]
 
-function stripCssComments(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, "")
-}
-
-function splitTopLevelSelectors(selectorList) {
-  const parts = []
-  let parenDepth = 0
-  let bracketDepth = 0
-  let inSingle = false
-  let inDouble = false
-  let start = 0
-
-  for (let i = 0; i < selectorList.length; i += 1) {
-    const ch = selectorList[i]
-    if (ch === "'" && !inDouble && selectorList[i - 1] !== "\\") {
-      inSingle = !inSingle
-      continue
-    }
-    if (ch === '"' && !inSingle && selectorList[i - 1] !== "\\") {
-      inDouble = !inDouble
-      continue
-    }
-    if (inSingle || inDouble) {
-      continue
-    }
-    if (ch === "(") parenDepth += 1
-    else if (ch === ")" && parenDepth > 0) parenDepth -= 1
-    else if (ch === "[") bracketDepth += 1
-    else if (ch === "]" && bracketDepth > 0) bracketDepth -= 1
-    else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
-      const part = selectorList.slice(start, i).trim()
-      if (part.length > 0) parts.push(part)
-      start = i + 1
-    }
-  }
-  const tail = selectorList.slice(start).trim()
-  if (tail.length > 0) parts.push(tail)
-  return parts
-}
-
 function isGlobalScopeSelector(selectorList) {
-  const selectors = splitTopLevelSelectors(selectorList)
+  const selectors = splitTopLevelCssSelectors(selectorList)
   return selectors.some((rawSel) => {
     const sel = rawSel.trim()
     // Must not contain descendant/child/sibling combinators targeting a scoped sub-element
@@ -76,87 +42,6 @@ function isGlobalScopeSelector(selectorList) {
     }
     return GLOBAL_SELECTOR_PATTERNS.some((pattern) => pattern.test(sel))
   })
-}
-
-function findMatchingBrace(css, openIndex) {
-  let depth = 0
-  let inSingle = false
-  let inDouble = false
-  for (let i = openIndex; i < css.length; i += 1) {
-    const ch = css[i]
-    if (ch === "'" && !inDouble && css[i - 1] !== "\\") {
-      inSingle = !inSingle
-      continue
-    }
-    if (ch === '"' && !inSingle && css[i - 1] !== "\\") {
-      inDouble = !inDouble
-      continue
-    }
-    if (inSingle || inDouble) continue
-    if (ch === "{") depth += 1
-    else if (ch === "}") {
-      depth -= 1
-      if (depth === 0) return i
-    }
-  }
-  return -1
-}
-
-function splitDeclarationsAndChildBlocks(css) {
-  const blocks = []
-  let directText = ""
-  let i = 0
-  let tokenStart = 0
-  let inSingle = false
-  let inDouble = false
-
-  while (i < css.length) {
-    const ch = css[i]
-    if (ch === "'" && !inDouble && css[i - 1] !== "\\") {
-      inSingle = !inSingle
-      i += 1
-      continue
-    }
-    if (ch === '"' && !inSingle && css[i - 1] !== "\\") {
-      inDouble = !inDouble
-      i += 1
-      continue
-    }
-    if (inSingle || inDouble) {
-      i += 1
-      continue
-    }
-
-    if (ch === ";") {
-      directText += css.slice(tokenStart, i + 1)
-      i += 1
-      tokenStart = i
-      continue
-    }
-
-    if (ch === "{") {
-      const closeIdx = findMatchingBrace(css, i)
-      if (closeIdx < 0) {
-        directText += css.slice(tokenStart)
-        tokenStart = css.length
-        break
-      }
-      const preamble = css.slice(tokenStart, i).trim()
-      const body = css.slice(i + 1, closeIdx)
-      blocks.push({ preamble, body })
-      i = closeIdx + 1
-      tokenStart = i
-      continue
-    }
-
-    i += 1
-  }
-
-  if (tokenStart < css.length) {
-    directText += css.slice(tokenStart)
-  }
-
-  return { directText, blocks }
 }
 
 function extractDeclaredCustomProps(declarationText) {
@@ -207,7 +92,7 @@ function parseScopedCssFile(cleanedCss) {
   const usageScopes = []
 
   function walk(content, inheritedLocalVars, isGlobalScope) {
-    const { directText, blocks } = splitDeclarationsAndChildBlocks(content)
+    const { directText, blocks } = splitCssBlock(content)
     const directDecls = extractDeclaredCustomProps(directText)
     if (isGlobalScope) {
       for (const v of directDecls) {
@@ -227,25 +112,25 @@ function parseScopedCssFile(cleanedCss) {
         ? new Set([...inheritedLocalVars, ...directDecls])
         : inheritedLocalVars
 
-    for (const { preamble, body } of blocks) {
-      if (!preamble) continue
+    for (const { prelude, body } of blocks) {
+      if (!prelude) continue
 
-      const propertyMatch = /^@property\s+(--[A-Za-z0-9_-]+)\b/i.exec(preamble)
+      const propertyMatch = /^@property\s+(--[A-Za-z0-9_-]+)\b/i.exec(prelude)
       if (propertyMatch?.[1]) {
         globalVars.add(propertyMatch[1])
         continue
       }
 
-      if (SKIP_BODY_AT_RULE_RE.test(preamble)) {
+      if (SKIP_BODY_AT_RULE_RE.test(prelude)) {
         continue
       }
 
-      if (WRAPPER_AT_RULE_RE.test(preamble)) {
+      if (WRAPPER_AT_RULE_RE.test(prelude)) {
         walk(body, nextInherited, isGlobalScope)
         continue
       }
 
-      walk(body, nextInherited, isGlobalScopeSelector(preamble))
+      walk(body, nextInherited, isGlobalScopeSelector(prelude))
     }
   }
 
@@ -287,7 +172,7 @@ export function auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors) {
 
   const parsedByRel = new Map()
   for (const entry of cssFiles) {
-    const cleaned = stripCssComments(fs.readFileSync(entry.fullPath, "utf8"))
+    const cleaned = maskCssLiterals(fs.readFileSync(entry.fullPath, "utf8"))
     parsedByRel.set(entry.relPosix, parseScopedCssFile(cleaned))
   }
 

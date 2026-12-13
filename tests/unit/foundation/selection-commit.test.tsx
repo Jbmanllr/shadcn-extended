@@ -29,6 +29,21 @@ import {
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 
+function makeDetails(
+  reason = "trigger-press",
+): SelectionCommitOpenChangeDetails {
+  let canceled = false
+  return {
+    reason,
+    get isCanceled() {
+      return canceled
+    },
+    cancel() {
+      canceled = true
+    },
+  }
+}
+
 describe("selection-commit resolveCommitMode", () => {
   it("resolves scalar commitMode across all Surfaces", () => {
     expect(resolveCommitMode("staged", "popover")).toBe("staged")
@@ -428,17 +443,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
 
     renderToString(<Probe />)
 
-    const makeDetails = (reason = "trigger-press") => {
-      const details = {
-        reason,
-        isCanceled: false,
-        cancel() {
-          details.isCanceled = true
-        },
-      }
-      return details
-    }
-
     const blockedDetails = makeDetails()
     blockedBridge!.onOverlayOpenChange(true, blockedDetails)
     expect(blockedDetails.isCanceled).toBe(true)
@@ -589,16 +593,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(captured!.hasDirtyPendingInputs()).toBe(true)
 
     // dismissPolicy="prevent" blocks outside-press when any registered input reports dirty, even before draft changes.
-    const makeDetails = (reason: string) => {
-      const details = {
-        reason,
-        isCanceled: false,
-        cancel() {
-          details.isCanceled = true
-        },
-      }
-      return details
-    }
     const preventDetails = makeDetails("outside-press")
     const consumerOnOpenChange = vi.fn()
     captured!.handleOpenChange(false, preventDetails, consumerOnOpenChange)
@@ -717,26 +711,14 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       discardPendingInput: vi.fn(),
     })
 
-    const vetoDetails = {
-      reason: "outside-press",
-      isCanceled: false,
-      cancel() {
-        this.isCanceled = true
-      },
-    }
+    const vetoDetails = makeDetails("outside-press")
     captured!.handleOpenChange(false, vetoDetails, (_open, details) => {
       details.cancel()
     })
     expect(flushSpy).not.toHaveBeenCalled()
     expect(onValueChange).not.toHaveBeenCalled()
 
-    const allowDetails = {
-      reason: "outside-press",
-      isCanceled: false,
-      cancel() {
-        this.isCanceled = true
-      },
-    }
+    const allowDetails = makeDetails("outside-press")
     captured!.handleOpenChange(false, allowDetails, () => {})
     expect(flushSpy).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenCalledWith("15:00")
@@ -823,13 +805,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
 
     // Stage a draft and fire a dismissal request while controlled open remains true
     captured!.actions.select("15:00")
-    const escapeDetails = {
-      reason: "escape-key",
-      isCanceled: false,
-      cancel() {
-        this.isCanceled = true
-      },
-    }
+    const escapeDetails = makeDetails("escape-key")
     captured!.handleOpenChange(false, escapeDetails, () => {})
 
     // Parent kept open={true} -> draft & pending inputs MUST NOT be discarded, zero callbacks!
@@ -972,14 +948,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       captured!.actions.select("15:00")
       setTimeoutSpy.mockClear()
 
-      const makeDetails = (reason: string) => ({
-        reason,
-        isCanceled: false,
-        cancel() {
-          this.isCanceled = true
-        },
-      })
-
       captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
       expect(setTimeoutSpy).not.toHaveBeenCalled()
       expect(rafSpy).toHaveBeenCalledTimes(1)
@@ -1049,14 +1017,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       captured!.actions.select("15:00")
       setTimeoutSpy.mockClear()
       microtaskSpy.mockClear()
-
-      const makeDetails = (reason: string) => ({
-        reason,
-        isCanceled: false,
-        cancel() {
-          this.isCanceled = true
-        },
-      })
 
       // Rejected controlled close schedules microtask cleanup (never setTimeout)
       captured!.handleOpenChange(false, makeDetails("escape-key"), () => {})
@@ -1191,13 +1151,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       hasDirtyPendingInput: () => pendingText !== null,
     })
 
-    const dismissDetails = {
-      reason: "outside-press",
-      isCanceled: false,
-      cancel() {
-        this.isCanceled = true
-      },
-    }
+    const dismissDetails = makeDetails("outside-press")
     captured!.handleOpenChange(false, dismissDetails, () => {})
 
     expect(flushPendingInput).toHaveBeenCalledTimes(1)
@@ -1353,6 +1307,74 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(fallbackHtml).not.toContain("data-selection-commit-discard-input")
   })
 
+  it("bypasses staged item dismissal for an explicit close and rolls back a veto or throw", () => {
+    let lastId = 0
+    const pending = new Set<number>()
+    vi.stubGlobal("requestAnimationFrame", () => {
+      pending.add(++lastId)
+      return lastId
+    })
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => pending.delete(id))
+    try {
+      let picker: UseSelectionCommitResult<string | null>
+      const notify = vi.fn(
+        (_open: boolean, details: SelectionCommitOpenChangeDetails) => {
+          expect(pending.size).toBe(1)
+          details.cancel()
+        },
+      )
+
+      function Probe() {
+        picker = useSelectionCommit<string | null>({
+          emptyValue: null,
+          open: true,
+          isOpenControlled: true,
+          surface: "drawer",
+          defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+          closeOnCommit: true,
+          requestClose() {
+            picker.handleOpenChange(false, makeDetails("item-press"), notify)
+          },
+        })
+        return null
+      }
+
+      renderToString(<Probe />)
+      picker!.actions.select("09:00")
+      expect(picker!.actions.commit()).toBe(true)
+      expect(notify).toHaveBeenCalledTimes(1)
+      expect(pending.size).toBe(0)
+
+      notify.mockImplementationOnce(() => {
+        expect(pending.size).toBe(1)
+        throw new Error("consumer failed")
+      })
+      picker!.actions.select("10:00")
+      expect(() => picker.actions.commit()).toThrow("consumer failed")
+      expect(pending.size).toBe(0)
+
+      // A veto applies only to its own request, even during reentrant notification.
+      for (const outcome of ["veto", "throw"]) {
+        notify.mockImplementationOnce((_open, details) => {
+          picker.handleOpenChange(false, makeDetails("outside-press"))
+          if (outcome === "throw") throw new Error("outer close failed")
+          details.cancel()
+        })
+        picker!.actions.select("11:00")
+        if (outcome === "throw") {
+          expect(() => picker.actions.commit()).toThrow("outer close failed")
+        } else {
+          expect(picker!.actions.commit()).toBe(true)
+        }
+        expect(pending).toEqual(new Set([lastId]))
+        picker!.actions.select("12:00")
+        expect(pending.size).toBe(0)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("arms pending controlled close before notifyOpenChange (supporting flushSync) and clears it on cancel or throw for dismissPolicy='commit' and 'discard' (astra:F2)", () => {
     for (const dismissPolicy of ["commit", "discard"] as const) {
       const queuedFrames = new Map<number, FrameRequestCallback>()
@@ -1392,38 +1414,16 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         // 1. Pending close MUST already be armed when notifyOpenChange executes
         //    (so flushSync(() => setOpen(false)) inside notifyOpenChange settles dismissal)
         let armedDuringNotify = false
-        let canceled1 = false
-        captured!.handleOpenChange(
-          false,
-          {
-            reason: "outside-press",
-            get isCanceled() {
-              return canceled1
-            },
-            cancel() {
-              canceled1 = true
-            },
-          },
-          () => {
-            armedDuringNotify = queuedFrames.size === 1
-          },
-        )
+        captured!.handleOpenChange(false, makeDetails("outside-press"), () => {
+          armedDuringNotify = queuedFrames.size === 1
+        })
         expect(armedDuringNotify).toBe(true)
         expect(queuedFrames.size).toBe(1)
 
         // 2. If notifyOpenChange cancels details, the armed pending close is cleared immediately
-        let canceled2 = false
         captured!.handleOpenChange(
           false,
-          {
-            reason: "escape-key",
-            get isCanceled() {
-              return canceled2
-            },
-            cancel() {
-              canceled2 = true
-            },
-          },
+          makeDetails("escape-key"),
           (_open, details) => {
             expect(queuedFrames.size).toBe(1)
             details.cancel()
@@ -1433,19 +1433,10 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         expect(cafSpy).toHaveBeenCalled()
 
         // 3. If notifyOpenChange throws, the armed pending close is cleared before rethrowing
-        let canceled3 = false
         expect(() =>
           captured!.handleOpenChange(
             false,
-            {
-              reason: "outside-press",
-              get isCanceled() {
-                return canceled3
-              },
-              cancel() {
-                canceled3 = true
-              },
-            },
+            makeDetails("outside-press"),
             () => {
               expect(queuedFrames.size).toBe(1)
               throw new Error("consumer boom")

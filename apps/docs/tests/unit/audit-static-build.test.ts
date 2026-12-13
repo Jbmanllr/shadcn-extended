@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
 import { recipeHref, recipes } from "../../src/lib/catalog/recipes"
@@ -8,26 +8,8 @@ import {
   buildHtmlDocument,
   buildRealValidPng,
   buildValidSearchIndexJson,
-  createValidStaticClientFixture as createFixture,
+  createValidStaticClientFixture,
 } from "./infra/audit-fixture-helpers"
-
-const tempDirs: string[] = []
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
-
-function createValidStaticClientFixture(
-  siteUrl = "https://systheme.dev",
-  siteEnv: "production" | "preview" | "development" = "production",
-): string {
-  return createFixture(tempDirs, siteUrl, siteEnv)
-}
 
 describe("audit-static-build", () => {
   it("passes cleanly on a compliant static build/client fixture with legitimate LLM appendix repo links and normalizes SITE_URL query/hash/path to origin", () => {
@@ -543,6 +525,47 @@ describe("audit-static-build", () => {
     expect(result.errors.some((e) => e.includes("_headers"))).toBe(true)
   })
 
+  it("keeps quoted comment markers and example text out of CSS token analysis", () => {
+    const clientDir = createValidStaticClientFixture()
+    const assets = path.join(clientDir, "assets")
+    fs.mkdirSync(assets, { recursive: true })
+    fs.writeFileSync(
+      path.join(assets, "literals.css"),
+      [
+        '.example::before { content: "var(--color-example) /*"; }',
+        ".example { color: var(--color-missing); }",
+        ".example::after { content: '*/'; }",
+        "/* .comment { color: var(--color-in-comment); } */",
+        '.label { content: "var(--color-literal)"; }',
+      ].join("\n"),
+    )
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+    })
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]).toContain("--color-missing")
+    expect(result.errors[0]).not.toMatch(/--color-(example|literal|in-comment)/)
+  })
+
+  it.each([
+    [String.raw`.x\{ { --color-local: red; }`, "--color-local"],
+    [String.raw`:root { --color-a\+b: red; }`, "--color-a_b"],
+  ])("keeps %s distinct from the missing theme token %s", (rule, token) => {
+    const clientDir = createValidStaticClientFixture()
+    const assets = path.join(clientDir, "assets")
+    fs.mkdirSync(assets, { recursive: true })
+    fs.writeFileSync(
+      path.join(assets, "escaped.css"),
+      `${rule} .outside { color: var(${token}); }`,
+    )
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: "https://systheme.dev" },
+    })
+    expect(result.errors).toEqual([expect.stringContaining(token)])
+  })
+
   it("audits built assets/*.css for undeclared unfallback Tailwind theme-token var(--*) references while ignoring runtime vars", () => {
     const validClientDir = createValidStaticClientFixture()
     fs.mkdirSync(path.join(validClientDir, "assets"), { recursive: true })
@@ -550,6 +573,9 @@ describe("audit-static-build", () => {
       path.join(validClientDir, "assets", "app-valid.css"),
       [
         ":root { --radius-md: 0.5rem; --text-2xl: 1.5rem; --color-popover: #fff; }",
+        ':root/**/[data-theme="dark"] { --color-ink: black; }',
+        String.raw`.foo\',:root { --color-paper: white; }`,
+        ".label { color: var(--color-ink); background: var(--color-paper); }",
         "@property --spacing { syntax: '<length>'; inherits: true; initial-value: 0.25rem; }",
         "@supports (backdrop-filter: var(--tw)) { .x { width: var(--anchor-width); color: var(--shiki-dark); } }",
         ".chart-swatch { background-color: var(--color-bg); border-color: var(--color-border); }",

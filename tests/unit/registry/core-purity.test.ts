@@ -14,6 +14,7 @@ import {
 } from "../../../scripts/lib/capability-isolation.mjs"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
+  extractImportSpecifiers,
   REGISTRY_CORE_DIR,
   registryPathToConsumerAlias,
   ROOT_DIR,
@@ -28,6 +29,7 @@ import {
 
 describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants", () => {
   const forbiddenImports = [
+    'import type Styles = require("theme.css")',
     'import { cn } from "cn"',
     'import { cn as hostCn } from "@/lib/utils"',
     'import { cn as nestedHostCn } from "@/lib/utils/cn"',
@@ -51,6 +53,8 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
   ]
 
   const cleanCore = [
+    'import type DialogModule = require("@base-ui/react/dialog")',
+    'import type Typography = require("text-sm")',
     'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
     'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
     'import { startOfMonth } from "date-fns/startOfMonth"',
@@ -61,6 +65,30 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     "export type D = DialogPrimitive.Root.Props",
     "export { startOfMonth, resolveWallDateTime, mergeRefs, helper, useEffect }",
   ].join("\n")
+
+  it("sees the same dependencies through wrapped lazy imports and type aliases", () => {
+    const source = [
+      'import type Typography = require("text-sm")',
+      'const font = () => import(("text-sm" as const) satisfies string)',
+      'const open = () => import(("@base-ui/react/drawer" as const) satisfies string)',
+      'const another = () => import(("@base-ui/react/drawer"))',
+      'function unrelated(require: (name: string) => void) { require("local") }',
+    ].join("\n")
+    expect(extractImportSpecifiers(source, "sample.ts")).toEqual([
+      "text-sm",
+      "text-sm",
+      "@base-ui/react/drawer",
+      "@base-ui/react/drawer",
+    ])
+    const errors = validateCoreTargetAgnosticPurity(
+      source,
+      "registry/core/lib/sample.ts",
+    )
+    expect(errors).toEqual([
+      expect.stringContaining("sample.ts:3"),
+      expect.stringContaining("sample.ts:4"),
+    ])
+  })
 
   it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
     expect(

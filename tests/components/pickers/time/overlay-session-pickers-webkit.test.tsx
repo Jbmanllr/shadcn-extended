@@ -41,6 +41,7 @@ import {
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+import { getCalendarDayButton } from "../datetime/calendar-day"
 
 afterEach(async () => {
   await page.viewport(1280, 800)
@@ -448,12 +449,7 @@ it.each(["range", "date"] as const)(
     await edit().click()
     if (kind === "range") await slot("09:00").click()
     else {
-      const day = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(
-          '[data-slot="calendar"] td:not([data-outside="true"]) button[data-day]',
-        ),
-      ).find((el) => el.textContent?.trim() === "15")!
-      await userEvent.click(day)
+      await userEvent.click(getCalendarDayButton(15))
     }
     await resize(1100)
     expect(form.checkValidity()).toBe(false)

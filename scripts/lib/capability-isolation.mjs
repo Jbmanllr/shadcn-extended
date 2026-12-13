@@ -3,11 +3,10 @@ import path from "node:path"
 
 import {
   ALLOWED_REACT_PACKAGES,
-  extractImportSpecifiers,
+  readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   isPackageMatch,
   normalizeRegistryDependencyName,
-  toPosixPath,
 } from "./registry-scan.mjs"
 
 export const ICON_LIBRARY_PACKAGES = Object.freeze([
@@ -976,52 +975,13 @@ export const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-function collectItemSourceSpecifiers(
-  item,
-  rootDir,
-  specifierCache,
-  parsedSourceByRelPath,
-  specifiersByRelPath,
-) {
-  if (specifierCache?.has(item)) {
-    return specifierCache.get(item)
-  }
+function collectItemSourceSpecifiers(item, sources, specifierCache) {
+  const cached = specifierCache?.get(item)
+  if (cached !== undefined) return cached
   const specifiers = new Set()
   for (const file of item.files ?? []) {
-    if (typeof file.content === "string") {
-      for (const spec of extractImportSpecifiers(
-        file.content,
-        file.path ?? "module.tsx",
-      )) {
-        specifiers.add(spec)
-      }
-      continue
-    }
-    if (typeof file.path === "string") {
-      const filePosix = toPosixPath(file.path)
-      const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
-      if (cachedSpecifiers !== undefined) {
-        for (const spec of cachedSpecifiers) {
-          specifiers.add(spec)
-        }
-        continue
-      }
-      const parsedSource = parsedSourceByRelPath?.get(filePosix)
-      if (parsedSource !== undefined) {
-        for (const spec of extractImportSpecifiers(parsedSource, file.path)) {
-          specifiers.add(spec)
-        }
-        continue
-      }
-      if (rootDir) {
-        const fullPath = path.join(rootDir, file.path)
-        if (fs.existsSync(fullPath)) {
-          const content = fs.readFileSync(fullPath, "utf8")
-          for (const spec of extractImportSpecifiers(content, file.path)) {
-            specifiers.add(spec)
-          }
-        }
-      }
+    for (const spec of readRegistryFileSpecifiers(file, sources)) {
+      specifiers.add(spec)
     }
   }
   specifierCache?.set(item, specifiers)
@@ -1031,10 +991,8 @@ function collectItemSourceSpecifiers(
 function resolveTransitiveRegistryGraphInternal(
   itemName,
   itemsByName,
-  rootDir,
+  sources,
   specifierCache,
-  parsedSourceByRelPath,
-  specifiersByRelPath,
   allowedRegistryDepUrlPrefix = null,
 ) {
   const rootItem = itemsByName.get(itemName)
@@ -1082,10 +1040,8 @@ function resolveTransitiveRegistryGraphInternal(
     }
     for (const spec of collectItemSourceSpecifiers(
       currentItem,
-      rootDir,
+      sources,
       specifierCache,
-      parsedSourceByRelPath,
-      specifiersByRelPath,
     )) {
       if (isRoot) {
         directDependencies.add(spec)
@@ -1131,7 +1087,9 @@ function resolveTransitiveRegistryGraphInternal(
 }
 
 export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
-  return resolveTransitiveRegistryGraphInternal(itemName, itemsByName, rootDir)
+  return resolveTransitiveRegistryGraphInternal(itemName, itemsByName, {
+    rootDir,
+  })
 }
 
 function toItemsMap(itemsOrMap) {
@@ -1150,12 +1108,10 @@ function toItemsMap(itemsOrMap) {
 export function validateCapabilityIsolation(
   itemsOrMap,
   {
-    rootDir,
     rules = ALL_CAPABILITY_ISOLATION_RULES,
     strictRuleKeys = false,
     allowedRegistryDepUrlPrefix = null,
-    parsedSourceByRelPath,
-    specifiersByRelPath,
+    ...sources
   } = {},
 ) {
   const itemsByName = toItemsMap(itemsOrMap)
@@ -1175,10 +1131,8 @@ export function validateCapabilityIsolation(
     const graph = resolveTransitiveRegistryGraphInternal(
       itemName,
       itemsByName,
-      rootDir,
+      sources,
       specifierCache,
-      parsedSourceByRelPath,
-      specifiersByRelPath,
       allowedRegistryDepUrlPrefix,
     )
 

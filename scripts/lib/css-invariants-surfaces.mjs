@@ -1,7 +1,4 @@
-import {
-  extractCssRuleBlocks,
-  stripCssComments,
-} from "./css-invariants-ast.mjs"
+import { extractCssRuleBlocks, stripCssComments } from "./css-syntax.mjs"
 import { normalizeRegistryDependencyName } from "./registry-scan.mjs"
 
 const NON_MODAL_SHEET_HAS_RULE_RE =
@@ -285,6 +282,21 @@ function validateAdaptiveOverlayCssManifest(
   }
 }
 
+const ADAPTIVE_OVERLAY_CSS_PATH =
+  "registry/shadcn/styles/adaptive-overlay-css.manifest.json"
+const DRAWER_KEYBOARD_SHELL_PATH =
+  "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json"
+const ALERT_DRAWER_PATH =
+  "registry/shadcn/ui/overlays/alert-drawer.manifest.json"
+
+export function readOverlayManifests(read) {
+  return {
+    adaptiveOverlayCssManifest: read(ADAPTIVE_OVERLAY_CSS_PATH),
+    drawerKeyboardShellManifest: read(DRAWER_KEYBOARD_SHELL_PATH),
+    alertDrawerOverlayManifest: read(ALERT_DRAWER_PATH),
+  }
+}
+
 /**
  * Fail-fast distributed manifest CSS governance validator for the opt-in
  * shared overlay style manifest (`adaptive-overlay-css`), isolated overlay
@@ -296,9 +308,9 @@ export function validateSplitSurfaceCssGovernance({
   drawerKeyboardShellManifest,
   alertDrawerOverlayManifest,
   indexCssSource,
-  adaptiveOverlayCssManifestPath = "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-  drawerKeyboardShellManifestPath = "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-  alertDrawerOverlayManifestPath = "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+  adaptiveOverlayCssManifestPath = ADAPTIVE_OVERLAY_CSS_PATH,
+  drawerKeyboardShellManifestPath = DRAWER_KEYBOARD_SHELL_PATH,
+  alertDrawerOverlayManifestPath = ALERT_DRAWER_PATH,
   indexCssPath = "src/index.css",
 } = {}) {
   const errors = []

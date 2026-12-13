@@ -25,6 +25,7 @@ import {
   isLabeledItemGroup,
 } from "@/lib/picker-value-utils"
 import {
+  createCancelableChangeDetails,
   useIsomorphicLayoutEffect,
   useRequiredContext,
 } from "@/lib/react-utils"
@@ -52,30 +53,6 @@ function warnItemsWithStaticChildren(): void {
 function resetCommandListScroll(listEl: HTMLDivElement | null): void {
   if (listEl !== null) {
     listEl.scrollTop = 0
-  }
-}
-
-function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
-  let canceled = false
-  let propagationAllowed = false
-  const event = new Event("command-search-reset")
-
-  return {
-    reason: "none",
-    event,
-    trigger: undefined,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
   }
 }
 
@@ -395,7 +372,11 @@ export function useCommandSearch({
       if (next === searchRef.current) {
         return
       }
-      const eventDetails = createProgrammaticSearchChangeEventDetails()
+      const eventDetails = createCancelableChangeDetails({
+        reason: "none",
+        event: new Event("command-search-reset"),
+        trigger: undefined,
+      })
       onValueChangeRef.current?.(next, eventDetails)
       if (eventDetails.isCanceled) {
         return

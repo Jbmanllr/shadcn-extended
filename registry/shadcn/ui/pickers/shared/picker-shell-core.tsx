@@ -31,7 +31,10 @@ import {
   type StagedDismissPolicy,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  createCancelableChangeDetails,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 import {
   NOOP,
   normalizeSurfaceKind,
@@ -58,31 +61,17 @@ export function makeSyntheticOpenDetails<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
 >(dismissKey?: KeyboardEvent): TDetails {
-  let canceled = false
-  let propagationAllowed = false
   const event =
     typeof Event === "function"
       ? new Event("none")
       : ({ type: "none" } as Event)
 
-  return {
+  return createCancelableChangeDetails({
     reason: "none",
     event: dismissKey ?? event,
     trigger: undefined,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
     preventUnmountOnClose: NOOP,
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  } as unknown as TDetails
+  }) as unknown as TDetails
 }
 
 interface OverlayContentStore {

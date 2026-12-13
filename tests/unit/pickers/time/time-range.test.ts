@@ -332,6 +332,52 @@ describe("@systheme/time/range hardening", () => {
     ).toBeNull()
   })
 
+  it("restarts within an overnight window only when the earlier slot can start a range", () => {
+    const { rules, isRangeDisabled } = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "22:00",
+      maxKey: "03:00",
+      allowOvernight: true,
+      minDurationSeconds: 3600,
+    })
+    const currentRange = { from: "01:00", to: null }
+    const select = (clickedValue: string) =>
+      resolveTwoClickSlotTransition({
+        currentRange,
+        clickedValue,
+        rules,
+        isRangeDisabled,
+      })
+
+    expect(select("23:00")).toEqual({
+      handled: true,
+      nextRange: { from: "23:00", to: null },
+      completed: false,
+      resetStickyDuration: false,
+    })
+    // An end can be valid even when it cannot start another full range.
+    expect(select("02:30")).toEqual({
+      handled: true,
+      nextRange: { from: "01:00", to: "02:30" },
+      completed: true,
+      resetStickyDuration: false,
+    })
+    expect(
+      resolveTwoClickSlotTransition({
+        currentRange: { from: "03:00", to: null },
+        clickedValue: "02:30",
+        rules,
+        isRangeDisabled,
+      }),
+    ).toEqual({
+      handled: false,
+      nextRange: { from: "03:00", to: null },
+      completed: false,
+      resetStickyDuration: false,
+    })
+  })
+
   it("handles malformed controlled from without throwing and compares equivalent wall-time spellings in slot transitions and slot state", () => {
     const set = createTimeRangeGridSet({
       granularity: "minute",

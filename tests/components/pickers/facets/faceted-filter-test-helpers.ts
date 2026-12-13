@@ -15,3 +15,17 @@ export const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
     keywords: ["coffee", "triage"],
   },
 ])
+
+export function buildFlatOptions(
+  count: number,
+  offset = 0,
+): readonly FacetOption<string>[] {
+  return Array.from({ length: count }, (_, idx) => {
+    const n = offset + idx
+    return {
+      value: `opt-${n}`,
+      label: `Option ${String(n).padStart(4, "0")}`,
+      count: n % 10,
+    }
+  })
+}

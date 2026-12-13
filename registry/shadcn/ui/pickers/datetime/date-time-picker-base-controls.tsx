@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/picker-shell"
 import { areDatesEqual } from "@/components/ui/selection-commit"
 import {
+  useTimeInputLifecycle,
   useTimePickerStore,
   type TimePickerResolveTypedWallTimeFn,
   type TimePickerSelectOptions,
@@ -169,8 +170,7 @@ export function DateTimePickerBaseInner({
   onApplyCountChange,
   setOpenImperative,
   setIntentMemory,
-  bindFlushOnOpen,
-  bindResetColumnGoal,
+  registerLifecycle,
   overlayDraftsRef,
   children,
 }: DateTimePickerBaseInnerProps) {
@@ -521,15 +521,11 @@ export function DateTimePickerBaseInner({
     latest.setIntentMemory = setIntentMemory
   })
 
-  useIsomorphicLayoutEffect(() => {
-    bindFlushOnOpen(shell.actions.flushPendingInputs)
-    bindResetColumnGoal(resetColumnGoal)
-  }, [
-    bindFlushOnOpen,
-    bindResetColumnGoal,
-    resetColumnGoal,
+  useTimeInputLifecycle(
+    registerLifecycle,
     shell.actions.flushPendingInputs,
-  ])
+    resetColumnGoal,
+  )
 
   // W2 partial-validity form ownership (Coding Standards §8, ADR-0014 §6):
   // Delegate to a visible TimeInput ONLY when connected, active, not hidden/inert,

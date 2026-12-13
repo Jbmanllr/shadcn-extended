@@ -1,5 +1,7 @@
 import type ts from "typescript"
 
+import type { RegistrySources } from "./registry-scan.mjs"
+
 export declare const CORE_FORBIDDEN_STYLE_ALIASES: readonly string[]
 export declare const CORE_ALWAYS_FORBIDDEN_PACKAGES: readonly string[]
 export declare const CORE_FORBIDDEN_ROOT_BARRELS: ReadonlySet<string>
@@ -36,11 +38,5 @@ export declare function validateCoreManifestPurity(
 
 export declare function validateCrossTargetIsolation(
   manifestEntries: readonly CoreIsolationManifestEntry[],
-  options?: {
-    readonly rootDir?: string | undefined
-    readonly parsedSourceByRelPath?:
-      ReadonlyMap<string, ts.SourceFile> | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
-  },
+  options?: RegistrySources,
 ): string[]

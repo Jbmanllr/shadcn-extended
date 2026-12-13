@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import ts from "typescript"
 
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
@@ -11,10 +9,10 @@ import {
   resolveLexicalBindings,
   resolveLexicalPropertyName,
   resolveStaticKeyExpr,
-  unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import {
-  extractImportSpecifiers,
+  readRegistryFileSpecifiers,
+  moduleReference,
   FORBIDDEN_PACKAGES,
   getRegistryLayerRoot,
   INTERNAL_GITHUB_PREFIX,
@@ -24,6 +22,7 @@ import {
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
   toPosixPath,
+  unwrapTypeExpressions,
 } from "./registry-scan.mjs"
 
 const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
@@ -116,49 +115,6 @@ function getCoreModuleKind(relPosix) {
     return "providers"
   }
   return null
-}
-
-function isTypeOnlyImportDeclaration(stmt) {
-  const clause = stmt.importClause
-  if (!clause) {
-    return false
-  }
-  if (clause.isTypeOnly) {
-    return true
-  }
-  if (clause.name) {
-    return false
-  }
-  const nb = clause.namedBindings
-  if (!nb) {
-    return false
-  }
-  if (ts.isNamespaceImport(nb)) {
-    return false
-  }
-  if (ts.isNamedImports(nb)) {
-    return (
-      nb.elements.length > 0 && nb.elements.every((elem) => elem.isTypeOnly)
-    )
-  }
-  return false
-}
-
-function isTypeOnlyExportDeclaration(stmt) {
-  if (stmt.isTypeOnly) {
-    return true
-  }
-  const clause = stmt.exportClause
-  if (!clause || ts.isNamespaceExport(clause)) {
-    return false
-  }
-  if (ts.isNamedExports(clause)) {
-    return (
-      clause.elements.length > 0 &&
-      clause.elements.every((elem) => elem.isTypeOnly)
-    )
-  }
-  return false
 }
 
 function isTypeOrModuleSpecifierContext(node) {
@@ -374,93 +330,37 @@ export function validateCoreTargetAgnosticPurity(
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const reportedStitchChunks = new Set()
+  const moduleLiterals = new Set()
   const stringChunks = []
 
   function visit(node) {
-    // Rule C1: Import/export/dynamic-import specifiers
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
+    const site = moduleReference(node)
+    if (site) {
+      moduleLiterals.add(site.node)
       const err = validateCoreSpecifier(
-        node.moduleSpecifier.text,
-        isTypeOnlyImportDeclaration(node),
-        node.moduleSpecifier,
+        site.specifier,
+        site.isTypeOnly,
+        site.node,
         sourceFile,
         relPosix,
       )
-      if (err !== null) {
-        errors.push(err)
-      }
-      return
+      if (err !== null) errors.push(err)
     }
     if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
+      ts.isCallExpression(node) &&
+      node.arguments.length >= 2 &&
+      isSetPropertyCallee(node.expression)
     ) {
-      const err = validateCoreSpecifier(
-        node.moduleSpecifier.text,
-        isTypeOnlyExportDeclaration(node),
-        node.moduleSpecifier,
-        sourceFile,
-        relPosix,
-      )
-      if (err !== null) {
-        errors.push(err)
-      }
-      return
-    }
-    if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteralLike(node.argument.literal)
-    ) {
-      const err = validateCoreSpecifier(
-        node.argument.literal.text,
-        true,
-        node.argument.literal,
-        sourceFile,
-        relPosix,
-      )
-      if (err !== null) {
-        errors.push(err)
-      }
-      return
-    }
-
-    // Rule C1 (dynamic import) & Rule C3 (style.setProperty Stitch prefix check)
-    if (ts.isCallExpression(node)) {
-      if (
-        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-        node.arguments.length > 0 &&
-        ts.isStringLiteralLike(node.arguments[0])
-      ) {
-        const err = validateCoreSpecifier(
-          node.arguments[0].text,
-          false,
-          node.arguments[0],
-          sourceFile,
-          relPosix,
-        )
-        if (err !== null) {
-          errors.push(err)
-        }
-      } else if (
-        node.arguments.length >= 2 &&
-        isSetPropertyCallee(node.expression)
-      ) {
-        for (const { text, chunkNode } of resolveStaticStringNodes(
-          node.arguments[0],
-        )) {
-          const trimmed = text.trim()
-          if (isStitchTokenName(trimmed)) {
-            reportedStitchChunks.add(chunkNode)
-            const line = getLineNumber(sourceFile, node)
-            errors.push(
-              `[core-purity-c3] Forbidden Google Stitch @theme token declaration "${trimmed}" via setProperty() in core module ${relPosix}:${line}.`,
-            )
-          }
+      for (const { text, chunkNode } of resolveStaticStringNodes(
+        node.arguments[0],
+      )) {
+        const trimmed = text.trim()
+        if (isStitchTokenName(trimmed)) {
+          reportedStitchChunks.add(chunkNode)
+          const line = getLineNumber(sourceFile, node)
+          errors.push(
+            `[core-purity-c3] Forbidden Google Stitch @theme token declaration "${trimmed}" via setProperty() in core module ${relPosix}:${line}.`,
+          )
         }
       }
     }
@@ -506,7 +406,7 @@ export function validateCoreTargetAgnosticPurity(
       }
     }
 
-    if (isStringChunkNode(node)) {
+    if (isStringChunkNode(node) && !moduleLiterals.has(node)) {
       stringChunks.push(node)
     }
 
@@ -620,8 +520,9 @@ export function validateCoreManifestPurity(item, relManifest) {
 
 export function validateCrossTargetIsolation(
   manifestEntries,
-  { rootDir = ROOT_DIR, parsedSourceByRelPath, specifiersByRelPath } = {},
+  { rootDir = ROOT_DIR, ...cache } = {},
 ) {
+  const sources = { rootDir: rootDir || ".", ...cache }
   const errors = []
   const ownerLayerByItemName = new Map()
   const ownerLayersByAlias = new Map()
@@ -709,31 +610,7 @@ export function validateCrossTargetIsolation(
         continue
       }
       const filePosix = toPosixPath(file.path)
-      let specifiers
-      if (typeof file.content === "string") {
-        specifiers = extractImportSpecifiers(file.content, file.path)
-      } else {
-        const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
-        if (cachedSpecifiers !== undefined) {
-          specifiers = cachedSpecifiers
-        } else {
-          const parsedSource = parsedSourceByRelPath?.get(filePosix)
-          if (parsedSource !== undefined) {
-            specifiers = extractImportSpecifiers(parsedSource, file.path)
-          } else {
-            const fullPath = path.join(rootDir, file.path)
-            if (!fs.existsSync(fullPath)) {
-              continue
-            }
-            specifiers = extractImportSpecifiers(
-              fs.readFileSync(fullPath, "utf8"),
-              file.path,
-            )
-          }
-        }
-      }
-
-      for (const spec of specifiers) {
+      for (const spec of readRegistryFileSpecifiers(file, sources)) {
         if (!spec.startsWith("@/")) {
           continue
         }

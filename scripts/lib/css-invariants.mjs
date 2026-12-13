@@ -20,16 +20,14 @@ import {
   resolveLexicalBindings,
   resolveLexicalPropertyName,
   resolveStaticKeyExpr,
-  unwrapTypeExpressions,
 } from "./css-invariants-ast.mjs"
 import {
   isRegistryPath,
   isRegistryUiPath,
   ROOT_DIR,
   toPosixPath,
+  unwrapTypeExpressions,
 } from "./registry-scan.mjs"
-
-export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
 

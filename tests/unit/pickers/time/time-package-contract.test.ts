@@ -51,7 +51,7 @@ describe("@systheme/time package contract", () => {
     }
 
     expect(pkg.name).toBe("@systheme/time")
-    expect(pkg.version).toBe("0.1.0")
+    expect(pkg.version).toBe("0.2.0")
     expect(pkg.type).toBe("module")
     expect(pkg.license).toBe("MIT")
     expect(pkg.author).toBe("Jean-Baptiste Manillier")
@@ -163,6 +163,7 @@ describe("@systheme/time package contract", () => {
     >
 
     expect(loaded.dst).toContain("resolveWallDateTime")
+    expect(loaded.dst).toContain("getHostTimeZoneCacheKey")
     expect(loaded.dst).toContain("getDstGapsForDay")
     expect(loaded.dst).toContain("getDstFoldsForDay")
     expect(loaded.dst).toContain("wallPartsToUtcMs")

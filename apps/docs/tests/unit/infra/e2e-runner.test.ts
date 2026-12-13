@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { makeTempDir } from "./temp-directory"
 
 import {
   buildVitestTestArgs,
@@ -20,13 +21,6 @@ const DOCS_DIR = path.resolve(
   "../../..",
 )
 const SCRIPTS_DIR = path.join(DOCS_DIR, "scripts")
-const tempDirs: string[] = []
-
-function makeTempDir(prefix = "docs-e2e-runner-"): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 function isProcessAlive(pid: number): boolean {
   try {
@@ -40,12 +34,6 @@ function isProcessAlive(pid: number): boolean {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  }
 })
 
 describe("e2e-runner cross-platform CLI resolution (F29)", () => {
@@ -376,8 +364,23 @@ describe("e2e-runner child tracking and signal cleanup (F25)", () => {
     ).toBe(true)
   })
 
+  it("stops a child that shares the parent process group", async () => {
+    const child = spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 2500)"],
+      {
+        cwd: DOCS_DIR,
+        detached: false,
+        stdio: "ignore",
+      },
+    )
+    await stopProcess(child)
+    expect(child.killed).toBe(true)
+    expect(child.exitCode).not.toBe(0)
+  })
+
   it("terminates an active child process cleanly when parent receives SIGTERM with handleSignals: true", async () => {
-    const tempDir = makeTempDir()
+    const tempDir = makeTempDir("docs-e2e-runner-")
     const pidFile = path.join(tempDir, "grandchild.pid")
     const runnerUrl = pathToFileURL(
       path.join(SCRIPTS_DIR, "e2e-runner.mjs"),

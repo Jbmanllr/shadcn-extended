@@ -26,6 +26,38 @@ import {
 export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
+export interface ChangeEventControls {
+  cancel(): void
+  allowPropagation(): void
+  readonly isCanceled: boolean
+  readonly isPropagationAllowed: boolean
+}
+
+/** Each synthetic change owns live flags. Forward native details unchanged. */
+export function createCancelableChangeDetails<
+  const Fields extends { readonly reason: string; readonly event: Event },
+>(
+  fields: Fields,
+): Omit<Fields, keyof ChangeEventControls> & ChangeEventControls {
+  let canceled = false
+  let propagationAllowed = false
+  return {
+    ...fields,
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+}
+
 /**
  * Merges multiple React 19 callback or object refs into a single callback ref
  * that preserves React 19 callback ref cleanup return values (falling back to

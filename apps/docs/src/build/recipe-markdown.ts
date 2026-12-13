@@ -12,9 +12,8 @@ import {
 } from "../lib/catalog/recipes.ts"
 import {
   directComposition,
-  recipeCommand,
+  recipeInstallation,
   recipeParts,
-  recipeSetup,
 } from "../recipes/dependencies.ts"
 
 export async function renderRecipeMarkdown(
@@ -22,7 +21,11 @@ export async function renderRecipeMarkdown(
   config: SiteConfig = SITE_CONFIG,
 ) {
   const file = new URL(`../${recipeSourcePath(recipe)}`, import.meta.url)
-  const { text, prerequisite } = recipeSetup(recipe)
+  const { text, prerequisite, command } = recipeInstallation(
+    recipe,
+    "pnpm",
+    config,
+  )
   const studio = studioLink(recipe)
   const source = await readFile(file, "utf8")
   const parts = recipeParts(recipe).map(
@@ -39,7 +42,7 @@ export async function renderRecipeMarkdown(
     ...(prerequisite
       ? [`[${prerequisite.text}](${config.siteUrl}${prerequisite.href})`]
       : []),
-    `\`\`\`bash\n${recipeCommand(recipe, "pnpm", config)}\n\`\`\``,
+    `\`\`\`bash\n${command}\n\`\`\``,
     parts.join(", "),
     "## Copy recipe",
     `Save the TSX as \`${recipe.slug}.tsx\` and render \`<${recipe.component} />\`.`,

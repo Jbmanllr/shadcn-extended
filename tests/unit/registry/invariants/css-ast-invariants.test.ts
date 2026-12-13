@@ -3,6 +3,8 @@ import path from "node:path"
 import { ESLint } from "eslint"
 import { describe, expect, it } from "vitest"
 
+import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
+
 import {
   isOverlayShellTagName,
   validateNoBaseUiDataSelectedVariant,
@@ -14,10 +16,10 @@ import {
   validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
-  extractCssRuleBlocks,
   hasHorizontalPadding,
   hasVerticalPadding,
 } from "../../../../scripts/lib/css-invariants-ast.mjs"
+import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
@@ -333,6 +335,16 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toEqual([])
   })
 
+  it("keeps nested selector text and declarations out of the parent rule", () => {
+    expect(
+      extractCssRuleBlocks(
+        String.raw`.host{color:red;& .x\{ {color:blue}display:block}`,
+      ),
+    ).toEqual([
+      { prelude: ".host", directDecls: "color:red;display:block", atRules: [] },
+    ])
+  })
+
   it("preserves immediately adjacent CSS rule preludes and at-rules in extractCssRuleBlocks", () => {
     expect(extractCssRuleBlocks(".a{color:red}.b{color:blue}")).toEqual([
       { prelude: ".a", directDecls: "color:red", atRules: [] },
@@ -388,15 +400,47 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ).toEqual([])
   })
 
-  it("removes the ineffective !apps/docs/src/playgrounds/** negation from root eslint.config.js", () => {
-    const rootEslintConfig = fs.readFileSync(
-      path.join(ROOT_DIR, "eslint.config.js"),
-      "utf8",
-    )
-    expect(rootEslintConfig).not.toContain("!apps/docs/src/playgrounds/**")
-    expect(rootEslintConfig).not.toContain(
-      "apps/docs/src/playgrounds/**/*.{ts,tsx}",
-    )
+  it("applies the same hook, TypeScript, button and script checks in each workspace", async () => {
+    const docsDir = path.join(ROOT_DIR, "apps", "docs")
+    // Pin the root config here. Normal per-file lookup finds the nearer docs config.
+    const root = new ESLint({
+      cwd: ROOT_DIR,
+      overrideConfigFile: path.join(ROOT_DIR, "eslint.config.js"),
+    })
+    const docs = new ESLint({ cwd: docsDir })
+    const playground = path.join(docsDir, "src/playgrounds/example.tsx")
+    expect(await root.isPathIgnored(playground)).toBe(true)
+    expect(await docs.isPathIgnored(playground)).toBe(false)
+
+    for (const [eslint, filePath] of [
+      [root, "registry/shadcn/examples/example.tsx"],
+      [docs, playground],
+    ] as const) {
+      const [component] = await eslint.lintText(
+        "export function Example({ active }: Props) { const extra = 1; if (active) useState(0); return <Button render={<a />} /> }",
+        { filePath },
+      )
+      const errors = component.messages.filter(
+        (message) => message.severity === 2,
+      )
+      expect(errors.map((message) => message.ruleId)).toEqual(
+        expect.arrayContaining([
+          "@typescript-eslint/no-unused-vars",
+          "react-hooks/rules-of-hooks",
+          "no-restricted-syntax",
+        ]),
+      )
+      const [script] = await eslint.lintText(
+        "try { process.exit(1) } finally { cleanup() }",
+        { filePath: "scripts/example.mjs" },
+      )
+      expect(script.messages).toContainEqual(
+        expect.objectContaining({
+          severity: 2,
+          ruleId: "no-restricted-syntax",
+        }),
+      )
+    }
   })
 
   it(
@@ -439,22 +483,15 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   )
 
   it("keeps overlay manifest CSS in sync with both stylesheets", () => {
-    const readJson = (relPath: string) =>
-      JSON.parse(
-        fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8"),
-      ) as Record<string, unknown>
     const readText = (relPath: string) =>
       fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
 
-    const adaptiveOverlayCssManifest = readJson(
-      "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-    )
-    const drawerKeyboardShellManifest = readJson(
-      "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-    )
-    const alertDrawerOverlayManifest = readJson(
-      "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-    )
+    const {
+      adaptiveOverlayCssManifest,
+      drawerKeyboardShellManifest,
+      alertDrawerOverlayManifest,
+      entries: overlayManifestEntries,
+    } = loadOverlayManifests()
     const indexCssSource = readText("src/index.css")
     const docsAppCssSource = readText("apps/docs/src/app.css")
 
@@ -468,21 +505,6 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     // Positive control: live overlay manifests pass full governance + stylesheet mirror sync
     expect(validateSplitSurfaceCssGovernance(allGovernanceInputs)).toEqual([])
 
-    const overlayManifestEntries = [
-      {
-        relPath: "registry/shadcn/styles/adaptive-overlay-css.manifest.json",
-        item: adaptiveOverlayCssManifest,
-      },
-      {
-        relPath:
-          "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json",
-        item: drawerKeyboardShellManifest,
-      },
-      {
-        relPath: "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
-        item: alertDrawerOverlayManifest,
-      },
-    ]
     expect(
       validateManifestCssMirrorSync(overlayManifestEntries, indexCssSource),
     ).toEqual([])

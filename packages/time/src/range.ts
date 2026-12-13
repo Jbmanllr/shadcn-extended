@@ -757,42 +757,18 @@ export function resolveTwoClickSlotTransition(
     current !== null && current.to === null ? current.from : null
   const fromParts = fromValue !== null ? parseTimeValue(fromValue) : null
 
-  if (fromValue === null || fromParts === null) {
-    if (isRangeDisabled(clickedParts, clickedValue)) {
+  if (fromValue !== null && fromParts !== null) {
+    if (areTimePartsEqual(clickedParts, fromParts)) {
+      const allowZero = rules.minDurationSeconds === 0
       return {
-        handled: false,
-        nextRange: currentRange,
-        completed: false,
+        handled: true,
+        nextRange: allowZero ? { from: clickedValue, to: clickedValue } : null,
+        completed: allowZero,
         resetStickyDuration: false,
       }
     }
-    return {
-      handled: true,
-      nextRange: { from: clickedValue, to: null },
-      completed: false,
-      resetStickyDuration: true,
-    }
-  }
 
-  if (areTimePartsEqual(clickedParts, fromParts)) {
-    const allowZero = rules.minDurationSeconds === 0
-    return {
-      handled: true,
-      nextRange: allowZero ? { from: clickedValue, to: clickedValue } : null,
-      completed: allowZero,
-      resetStickyDuration: false,
-    }
-  }
-
-  const clickedBeforeFrom = rules.baseGrid.isOvernight
-    ? (offsetInWindow(rules.baseGrid, clickedParts) ?? -1) <
-      (offsetInWindow(rules.baseGrid, fromParts) ?? -1)
-    : timePartsToSeconds(clickedParts) < timePartsToSeconds(fromParts)
-
-  if (clickedBeforeFrom) {
     if (
-      !rules.baseGrid.isOvernight &&
-      rules.effectiveAllowOvernight &&
       computeValidatedTimeRangeDuration(
         rules,
         fromParts,
@@ -807,32 +783,6 @@ export function resolveTwoClickSlotTransition(
         resetStickyDuration: false,
       }
     }
-    if (!isRangeDisabled(clickedParts, clickedValue)) {
-      return {
-        handled: true,
-        nextRange: { from: clickedValue, to: null },
-        completed: false,
-        resetStickyDuration: false,
-      }
-    }
-    return {
-      handled: false,
-      nextRange: currentRange,
-      completed: false,
-      resetStickyDuration: false,
-    }
-  }
-
-  if (
-    computeValidatedTimeRangeDuration(rules, fromParts, clickedParts, true) !==
-    null
-  ) {
-    return {
-      handled: true,
-      nextRange: { from: fromValue, to: clickedValue },
-      completed: true,
-      resetStickyDuration: false,
-    }
   }
 
   if (!isRangeDisabled(clickedParts, clickedValue)) {
@@ -840,7 +790,7 @@ export function resolveTwoClickSlotTransition(
       handled: true,
       nextRange: { from: clickedValue, to: null },
       completed: false,
-      resetStickyDuration: false,
+      resetStickyDuration: fromParts === null,
     }
   }
   return {

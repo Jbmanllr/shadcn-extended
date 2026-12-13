@@ -1,3 +1,9 @@
+export declare function readOverlayManifests<T>(read: (relPath: string) => T): {
+  readonly adaptiveOverlayCssManifest: T
+  readonly drawerKeyboardShellManifest: T
+  readonly alertDrawerOverlayManifest: T
+}
+
 export declare function validateSplitSurfaceCssGovernance(options?: {
   readonly adaptiveOverlayCssManifest?: Record<string, unknown> | undefined
   readonly drawerKeyboardShellManifest?: Record<string, unknown> | undefined

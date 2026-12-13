@@ -5,9 +5,8 @@ import { useCopyFeedback } from "../shared/clipboard"
 import { usePackageManager } from "../lib/package-manager-store"
 import {
   directComposition,
-  recipeCommand,
+  recipeInstallation,
   recipeParts,
-  recipeSetup,
 } from "../recipes/dependencies"
 import { data, Link } from "react-router"
 
@@ -94,8 +93,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
   const { recipe, source, highlightedHtml } = loaderData
   const [pm] = usePackageManager()
   const studio = studioLink(recipe)
-  const setup = recipeSetup(recipe)
-  const command = recipeCommand(recipe, pm)
+  const setup = recipeInstallation(recipe, pm)
   return (
     <ShowcaseShell
       activeNav="recipes"
@@ -146,12 +144,12 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
                 {setup.prerequisite.text}
               </Link>
             )}
-            <CopyAction label="Install dependencies" value={command} />
+            <CopyAction label="Install dependencies" value={setup.command} />
             <pre
               tabIndex={0}
               className="rounded-lg bg-muted p-4 text-sm leading-6 wrap-anywhere whitespace-pre-wrap"
             >
-              <code>{command}</code>
+              <code>{setup.command}</code>
             </pre>
             <p>
               Save the TSX as <code>{recipe.slug}.tsx</code> and render{" "}

@@ -5,6 +5,8 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { signalProcessGroup } from "./lib/process-group.mjs"
+
 const DEFAULT_POLL_INTERVAL_MS = 200
 const STALE_CORRUPT_GRACE_MS = 5_000
 const RECLAIM_STALE_MS = 2_000
@@ -469,27 +471,6 @@ async function checkPlaywrightBrowserInstalled(browserKey, displayName) {
 function signalExitCode(signal) {
   const num = os.constants.signals[signal]
   return typeof num === "number" ? 128 + num : 1
-}
-
-function signalProcessGroup(child, signal) {
-  if (!child) {
-    return
-  }
-  if (process.platform !== "win32" && typeof child.pid === "number") {
-    try {
-      process.kill(-child.pid, signal)
-      return
-    } catch (error) {
-      if (error && typeof error === "object" && error.code === "ESRCH") {
-        return
-      }
-    }
-  }
-  try {
-    child.kill(signal)
-  } catch {
-    // Process already exited.
-  }
 }
 
 function runChild(command, args, env, onChildSpawn) {

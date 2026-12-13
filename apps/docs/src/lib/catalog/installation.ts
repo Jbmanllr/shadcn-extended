@@ -1,5 +1,13 @@
-import type { CatalogItemSummary } from "../../.generated/catalog.ts"
+import {
+  CATALOG_ITEMS_BY_NAME,
+  type CatalogItemSummary,
+} from "../../.generated/catalog.ts"
 import type { RegistryItemSource } from "../../.generated/sources.ts"
+
+import {
+  formatShadcnAddCommand,
+  type PackageManager,
+} from "../../shared/package-manager.ts"
 
 export interface HighlightedSourceFilePayload {
   readonly path: string
@@ -18,6 +26,38 @@ export function getOwnRecordValue<T>(
   key: string,
 ): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+// The catalog already holds the transitive closure. Only explicit roots go
+// on the command line, in the order the author first requested them.
+export function planInstallation(
+  requested: Iterable<string>,
+  formatTarget: (name: string) => string,
+  pm?: PackageManager,
+) {
+  const names = new Set(requested)
+  const included = new Set<string>()
+  let requiresTimePackage = false
+  for (const name of names) {
+    const item = getOwnRecordValue(CATALOG_ITEMS_BY_NAME, name)
+    if (!item) continue
+    for (const dep of item.internalDependencies) included.add(dep)
+    for (const dep of item.hostDependencies) included.add(dep)
+    requiresTimePackage ||= item.npmDependencies.some(
+      (dep) => dep === "@systheme/time" || dep.startsWith("@systheme/time@"),
+    )
+  }
+  const targets = [...names]
+    .filter((name) => !included.has(name))
+    .map((name) =>
+      Object.hasOwn(CATALOG_ITEMS_BY_NAME, name) ? formatTarget(name) : name,
+    )
+  return {
+    installCommand: formatShadcnAddCommand(targets, pm),
+    requiresTimePackage,
+    includesOverlayCss:
+      names.has("adaptive-overlay-css") || included.has("adaptive-overlay-css"),
+  }
 }
 
 function isPlainRecord(

@@ -23,6 +23,7 @@ import {
   useCommandShortcut,
 } from "@/lib/keyboard-shortcut-store"
 import {
+  createCancelableChangeDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useRequiredContext,
@@ -103,30 +104,6 @@ const ActionBarConfigContext =
   /*#__PURE__*/ createContext<ActionBarConfigValue | null>(null)
 const ActionBarActionsContext =
   /*#__PURE__*/ createContext<ActionBarActions | null>(null)
-
-function createChangeDetails(
-  reason: ActionBarOpenChangeReason,
-  nativeEvent?: Event,
-): ActionBarChangeEventDetails {
-  let canceled = false
-  let propagationAllowed = false
-  return {
-    reason,
-    event: nativeEvent ?? new Event("change"),
-    cancel: () => {
-      canceled = true
-    },
-    allowPropagation: () => {
-      propagationAllowed = true
-    },
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
-}
 
 function useActionBarFocusRestoration(
   open: boolean,
@@ -280,7 +257,10 @@ export function ActionBar({
     ): boolean => {
       const rt = runtimeRef.current
       if (nextOpen === rt.isOpen) return false
-      const details = createChangeDetails(reason, nativeEvent)
+      const details = createCancelableChangeDetails({
+        reason,
+        event: nativeEvent ?? new Event("change"),
+      })
       rt.onOpenChange?.(nextOpen, details)
       if (details.isCanceled) return false
       if (!rt.isControlled) setUncontrolledOpen(nextOpen)

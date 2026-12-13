@@ -45,5 +45,3 @@ export declare function validateNoMergePropsUndefinedKeys(
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
 ): string[]
-
-export { validateSplitSurfaceCssGovernance } from "./css-invariants-surfaces.mjs"

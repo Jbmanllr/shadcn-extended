@@ -1,5 +1,4 @@
-import { CATALOG_ITEMS_BY_NAME } from "../../.generated/catalog"
-import { formatShadcnAddCommand } from "../../shared/package-manager"
+import { planInstallation } from "../../lib/catalog/installation"
 
 export class ImportCollector {
   private readonly mods = new Map<string, Set<string>>()
@@ -17,34 +16,18 @@ export class ImportCollector {
     formatRegistryTarget: (name: string) => string,
     visibleTiers: number,
   ) {
-    let requiresTimePackage = false
     const names = new Set<string>()
-    const included = new Set<string>()
     for (const specifier of this.mods.keys()) {
-      if (!specifier.startsWith("@/")) continue
-      const name = specifier.slice(specifier.lastIndexOf("/") + 1)
-      names.add(name)
-      const entry = CATALOG_ITEMS_BY_NAME[name]
-      if (!entry) continue
-      requiresTimePackage ||= entry.npmDependencies.some(
-        (name) =>
-          name === "@systheme/time" || name.startsWith("@systheme/time@"),
-      )
-      for (const dependency of entry.internalDependencies)
-        included.add(dependency)
-      for (const dependency of entry.hostDependencies) included.add(dependency)
+      if (specifier.startsWith("@/"))
+        names.add(specifier.slice(specifier.lastIndexOf("/") + 1))
     }
     if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
       names.add("adaptive-overlay-css")
-    const targets = [...names]
-      .filter((name) => !included.has(name))
-      .map((name) =>
-        CATALOG_ITEMS_BY_NAME[name] ? formatRegistryTarget(name) : name,
-      )
-    return {
-      requiresTimePackage,
-      installCommand: formatShadcnAddCommand(targets),
-    }
+    const { installCommand, requiresTimePackage } = planInstallation(
+      names,
+      formatRegistryTarget,
+    )
+    return { installCommand, requiresTimePackage }
   }
 
   format(): string[] {

@@ -5,6 +5,11 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { validateImportSpecifier } from "../../../../scripts/check-registry-invariants.mjs"
+import {
+  extractImportSpecifiers,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
 import { formatRegistryTarget } from "../../src/lib/cli-command"
@@ -234,12 +239,10 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
 
     for (const file of files) {
       const content = fs.readFileSync(path.join(playgroundsDir, file), "utf8")
-      expect(content, `${file} must not import react-router`).not.toMatch(
-        /from\s+["']react-router(?:\/[^"']*)?["']/,
-      )
-      expect(content, `${file} must not import fumadocs-*`).not.toMatch(
-        /from\s+["'](?:fumadocs-|@fumadocs\/)[^"']*["']/,
-      )
+      const relPath = path.relative(ROOT_DIR, path.join(playgroundsDir, file))
+      for (const specifier of extractImportSpecifiers(content, file)) {
+        expect(validateImportSpecifier(specifier, relPath), file).toBeNull()
+      }
     }
   })
 })

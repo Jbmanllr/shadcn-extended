@@ -71,6 +71,41 @@ it("publishes copyable profile TSX and only installable dependencies in both add
   }
 })
 
+it("recognizes direct, transitive and absent overlay styles from catalog dependencies", async () => {
+  const { planInstallation } =
+    await import("../../../src/lib/catalog/installation")
+  const install = (...names: string[]) =>
+    planInstallation(names, (name) => "@local/" + name)
+  expect(install("dialog").includesOverlayCss).toBe(false)
+  expect(install("adaptive-overlay-css").includesOverlayCss).toBe(true)
+  expect(install("alert-drawer").includesOverlayCss).toBe(true)
+  expect(
+    install("drawer", "alert-drawer", "adaptive-overlay-css").installCommand,
+  ).toBe("pnpm dlx shadcn@latest add @local/alert-drawer")
+})
+
+it("plans the selected package manager and time setup together", async () => {
+  const { recipes } = await import("../../../src/lib/catalog/recipes")
+  const { recipeInstallation } =
+    await import("../../../src/recipes/dependencies")
+  const { resolveSiteConfig } = await import("../../../src/lib/site-config")
+  const recipe = recipes.find(({ slug }) => slug === "choose-time")!
+  const setup = recipeInstallation(
+    recipe,
+    "npm",
+    resolveSiteConfig({
+      REGISTRY_CLI_ADDRESSING: "namespace",
+      REGISTRY_DEP_PREFIX: "@local",
+    }),
+  )
+  expect(setup.command).toBe(
+    "npx shadcn@latest add @local/use-adaptive-overlay @local/drawer-keyboard-shell field @local/time-picker",
+  )
+  expect(setup.prerequisite?.href).toBe(
+    "/docs/guides/installation#standalone-systhemetime-package",
+  )
+})
+
 it("publishes recipe metadata, without assigning registry slugs to examples", async () => {
   const { recipes, recipeHref } =
     await import("../../../src/lib/catalog/recipes")
@@ -201,7 +236,8 @@ it.each([
   "publishes %s as a copyable, installable recipe with its own preview",
   async (slug, host) => {
     const { loader } = await import("../../../src/routes/recipes.$slug")
-    const { recipeCommand } = await import("../../../src/recipes/dependencies")
+    const { recipeInstallation } =
+      await import("../../../src/recipes/dependencies")
     const { renderRecipeMarkdown } =
       await import("../../../src/build/recipe-markdown")
     const { resolveSiteConfig } = await import("../../../src/lib/site-config")
@@ -219,7 +255,9 @@ it.each([
         REGISTRY_CLI_ADDRESSING: mode,
         REGISTRY_ORIGIN: "https://registry.example",
       })
-      const targets = recipeCommand(recipe, "pnpm", config).split(" ").slice(4)
+      const targets = recipeInstallation(recipe, "pnpm", config)
+        .command.split(" ")
+        .slice(4)
       expect(targets.sort()).toEqual(
         ["adaptive", host, "nav-list", "use-adaptive-overlay"]
           .sort()

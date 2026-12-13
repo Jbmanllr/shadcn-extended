@@ -14,6 +14,7 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
+import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
   BARREL_FILENAMES,
   extractImportSpecifiers,
@@ -401,24 +402,6 @@ export async function startLoopbackRegistryServer(outputDir) {
   }
 }
 
-function killProcessGroup(child, signal) {
-  if (process.platform !== "win32" && typeof child.pid === "number") {
-    try {
-      process.kill(-child.pid, signal)
-      return
-    } catch (error) {
-      if (error && typeof error === "object" && error.code === "ESRCH") {
-        return
-      }
-    }
-  }
-  try {
-    child.kill(signal)
-  } catch {
-    // Process already exited.
-  }
-}
-
 export function runCommandOrThrow(command, args, options = {}) {
   const { timeout: timeoutMs = 180_000, stdinFeed, ...spawnOptions } = options
 
@@ -473,9 +456,9 @@ export function runCommandOrThrow(command, args, options = {}) {
     const timer = setTimeout(() => {
       timedOut = true
       stopFeed()
-      killProcessGroup(child, "SIGTERM")
+      signalProcessGroup(child, "SIGTERM")
       killEscalationTimer = setTimeout(() => {
-        killProcessGroup(child, "SIGKILL")
+        signalProcessGroup(child, "SIGKILL")
       }, 2_000)
       killEscalationTimer.unref()
     }, timeoutMs)
@@ -502,7 +485,7 @@ export function runCommandOrThrow(command, args, options = {}) {
       stopFeed()
       clearTimers()
       if (timedOut) {
-        killProcessGroup(child, "SIGKILL")
+        signalProcessGroup(child, "SIGKILL")
         reject(
           new Error(
             [

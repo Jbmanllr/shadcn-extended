@@ -43,10 +43,40 @@ export declare function parseSourceFile(
   setParentNodes?: boolean,
 ): ts.SourceFile
 
+export declare function unwrapTypeExpressions(
+  expr: ts.Expression | undefined,
+): ts.Expression | undefined
+
+export interface ModuleReference {
+  readonly specifier: string
+  readonly node: ts.StringLiteralLike
+  readonly isTypeOnly: boolean
+  readonly isDynamicImport: boolean
+}
+export declare function moduleReference(node: ts.Node): ModuleReference | null
+export declare function collectModuleSpecifierSites(
+  sourceFile: ts.SourceFile,
+): ModuleReference[]
 export declare function extractImportSpecifiers(
   sourceOrFile: string | ts.SourceFile,
   fileName?: string,
 ): string[]
+
+export interface RegistrySources {
+  readonly rootDir?: string | undefined
+  readonly parsedSourceByRelPath?:
+    ReadonlyMap<string, ts.SourceFile> | undefined
+  readonly specifiersByRelPath?:
+    ReadonlyMap<string, readonly string[]> | undefined
+}
+
+export declare function readRegistryFileSpecifiers(
+  file: {
+    readonly path?: string | undefined
+    readonly content?: string | undefined
+  },
+  sources: RegistrySources,
+): readonly string[]
 
 export declare function detectDependencyCycles(
   graph: ReadonlyMap<string, Iterable<string>>,

@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, type RefObject } from "react"
 
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  createCancelableChangeDetails,
+  type ChangeEventControls,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 
 const DOCUMENT_POSITION_FOLLOWING = 4
 const TOUCH_DISMISS_SLOP_PX = 10
@@ -53,13 +57,9 @@ function isElementInDocumentRealm(
   return typeof Element !== "undefined" && target instanceof Element
 }
 
-export interface OverlayOutsideDismissChangeDetails {
+export interface OverlayOutsideDismissChangeDetails extends ChangeEventControls {
   readonly reason: "outside-press"
   readonly event: PointerEvent
-  cancel(): void
-  allowPropagation(): void
-  readonly isCanceled: boolean
-  readonly isPropagationAllowed: boolean
   readonly preventUnmountOnClose: () => void
   readonly trigger: Element | undefined
 }
@@ -135,31 +135,6 @@ const outsideDismissStacksByDocument = /* @__PURE__ */ new WeakMap<
   Document,
   DocumentOutsideDismissStack
 >()
-
-function createOutsidePressDetails(
-  event: PointerEvent,
-): OverlayOutsideDismissChangeDetails {
-  let canceled = false
-  let propagationAllowed = false
-  return {
-    reason: "outside-press",
-    event,
-    trigger: undefined,
-    cancel() {
-      canceled = true
-    },
-    allowPropagation() {
-      propagationAllowed = true
-    },
-    preventUnmountOnClose() {},
-    get isCanceled() {
-      return canceled
-    },
-    get isPropagationAllowed() {
-      return propagationAllowed
-    },
-  }
-}
 
 function isEntryTriggerInsideContainer(
   entry: OutsideDismissStackEntry,
@@ -380,7 +355,12 @@ function dispatchOutsideDismiss(
   entry: OutsideDismissStackEntry,
   event: PointerEvent,
 ): void {
-  const details = createOutsidePressDetails(event)
+  const details = createCancelableChangeDetails({
+    reason: "outside-press",
+    event,
+    trigger: undefined,
+    preventUnmountOnClose() {},
+  })
   entry.onOpenChange?.(false, details)
   entry.onDismiss?.(details)
 }

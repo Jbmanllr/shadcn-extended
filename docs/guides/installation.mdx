@@ -130,7 +130,7 @@ For lightweight, stateless visual chrome where hiding a few inert DOM nodes intr
 
 ## Standalone `@systheme/time` Package
 
-The three time pickers request `@systheme/time@^0.1.0` through `shadcn add`. During the preview this package is available from the Systheme repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
+The three time pickers request `@systheme/time@^0.2.0` through `shadcn add`. During the preview this package is available from the Systheme repository. Configure it before you run the picker command. The shadcn namespace alone does not configure npm.
 
 If your team already serves this package, point the `@systheme` npm scope at your registry. For a local pnpm workspace you can use the matching source release.
 
@@ -139,7 +139,7 @@ If your team already serves this package, point the `@systheme` npm scope at you
 
 ```bash
 mkdir -p packages/time
-tar -xzf systheme-time-0.1.0.tgz -C packages/time --strip-components=1
+tar -xzf systheme-time-0.2.0.tgz -C packages/time --strip-components=1
 ```
 
 3. Include the package alongside your app in `pnpm-workspace.yaml`. Merge these settings with any existing entries and replace `app` with your app directory.

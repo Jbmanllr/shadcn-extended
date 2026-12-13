@@ -1,8 +1,10 @@
 import { TZDate, type Locale } from "react-day-picker"
 
 import {
+  getHostTimeZoneCacheKey,
   getWallDateTimeParts,
   isValidDate,
+  MAX_FORMATTER_CACHE_SIZE,
   normalizeTimeZone,
   resolveWallDateTime,
 } from "@systheme/time/dst"
@@ -13,7 +15,7 @@ export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
     dateStyle: "full",
   })
 
-export const MAX_FORMATTER_CACHE_SIZE = 64
+export { MAX_FORMATTER_CACHE_SIZE }
 
 /**
  * Validates same-realm and cross-realm `Date` instances (e.g. from same-origin
@@ -31,67 +33,6 @@ export function normalizeValidDate(value: unknown): Date | undefined {
     return value
   }
   return new Date(Date.prototype.getTime.call(value))
-}
-
-interface CachedImplicitHostTimeZoneKey {
-  readonly tzEnv: string | undefined
-  readonly offsetSignature: string
-  readonly cacheKey: string
-}
-
-const HOST_TZ_PROBE_HIST = new Date(Date.UTC(2018, 11, 1, 12, 0, 0))
-const HOST_TZ_PROBE_JAN = new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
-const HOST_TZ_PROBE_MAR = new Date(Date.UTC(2026, 2, 20, 12, 0, 0))
-const HOST_TZ_PROBE_JUL = new Date(Date.UTC(2026, 6, 1, 12, 0, 0))
-const HOST_TZ_PROBE_OCT = new Date(Date.UTC(2026, 9, 28, 12, 0, 0))
-
-let cachedImplicitHostTimeZoneKey: CachedImplicitHostTimeZoneKey | undefined
-
-function readRuntimeHostTzEnv(): string | undefined {
-  const runtimeProcess = (
-    globalThis as {
-      readonly process?: {
-        readonly env?: Readonly<Record<string, string | undefined>>
-      }
-    }
-  ).process
-  if (
-    runtimeProcess !== undefined &&
-    typeof runtimeProcess.env === "object" &&
-    runtimeProcess.env !== null
-  ) {
-    return runtimeProcess.env.TZ
-  }
-  return undefined
-}
-
-function readHostOffsetSignature(): string {
-  return `${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_HIST)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JAN)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_MAR)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_JUL)}|${Date.prototype.getTimezoneOffset.call(HOST_TZ_PROBE_OCT)}`
-}
-
-function resolveImplicitHostTimeZoneKey(): string {
-  const tzEnv = readRuntimeHostTzEnv()
-  const offsetSignature = readHostOffsetSignature()
-  if (
-    cachedImplicitHostTimeZoneKey !== undefined &&
-    cachedImplicitHostTimeZoneKey.tzEnv === tzEnv &&
-    cachedImplicitHostTimeZoneKey.offsetSignature === offsetSignature
-  ) {
-    return cachedImplicitHostTimeZoneKey.cacheKey
-  }
-  let resolvedZone: string
-  try {
-    resolvedZone = new Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""
-  } catch {
-    resolvedZone = ""
-  }
-  const cacheKey = `host:${tzEnv ?? ""}:${resolvedZone}:${offsetSignature}`
-  cachedImplicitHostTimeZoneKey = {
-    tzEnv,
-    offsetSignature,
-    cacheKey,
-  }
-  return cacheKey
 }
 
 function isPlainFormatOptions(options: Intl.DateTimeFormatOptions): boolean {
@@ -332,7 +273,7 @@ export function getCachedDateTimeFormat(
   const timeZoneCacheKey =
     resolvedTimeZone !== undefined
       ? `tz:${resolvedTimeZone}`
-      : resolveImplicitHostTimeZoneKey()
+      : getHostTimeZoneCacheKey()
   const cacheKey = `${localeCode ?? ""}|${timeZoneCacheKey}|${optionsSuffix}`
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)

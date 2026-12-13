@@ -32,27 +32,13 @@ import {
   nextFrames,
   resetEmulation,
 } from "../../../setup/browser-helpers"
+import { getCalendarDayButton } from "./calendar-day"
 
 afterEach(async () => {
   vi.restoreAllMocks()
   await resetEmulation()
   await emulateFineDesktop(1280, 900)
 })
-
-function getCalendarDayButton(dayNumber: number): HTMLButtonElement {
-  const buttons = Array.from(
-    document.querySelectorAll<HTMLButtonElement>(
-      '[data-slot="calendar"] td:not([data-outside="true"]) button[data-day]',
-    ),
-  )
-  const found = buttons.find(
-    (btn) => btn.textContent?.trim() === String(dayNumber),
-  )
-  if (found === undefined) {
-    throw new Error(`Calendar day button "${dayNumber}" not found`)
-  }
-  return found
-}
 
 describe("DateTimePicker day clicks, Partial Selection & DST Disambiguation", () => {
   it("preserves out-of-grid Wall Time seconds on day click, treats same-day re-click as no-op, and distinguishes defaultTime vs Partial Selection", async () => {
