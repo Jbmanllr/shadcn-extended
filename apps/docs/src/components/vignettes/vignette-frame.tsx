@@ -47,7 +47,7 @@ export function VignetteFrame({
         aria-hidden="true"
         inert={true}
         className={cn(
-          "docs-preview-surface pointer-events-none flex h-full w-full items-center justify-center overflow-hidden p-3.5 select-none [contain:layout_style_paint]",
+          "pointer-events-none flex h-full w-full items-center justify-center overflow-hidden p-3.5 select-none [contain:layout_style_paint]",
           stageClassName,
         )}
       >

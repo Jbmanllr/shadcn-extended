@@ -41,14 +41,16 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
 
   badge: () => (
     <div className="flex flex-wrap items-center justify-center gap-1.5 px-3">
-      <span className="cn-badge cn-badge-variant-default text-[9px]">New</span>
-      <span className="cn-badge cn-badge-variant-secondary text-[9px]">
+      <span className="vignette-badge bg-primary text-primary-foreground text-[9px]">
+        New
+      </span>
+      <span className="vignette-badge bg-secondary text-secondary-foreground text-[9px]">
         Beta
       </span>
-      <span className="cn-badge cn-badge-variant-outline text-[9px]">
+      <span className="vignette-badge border border-border text-foreground text-[9px]">
         v1.9.0
       </span>
-      <span className="cn-badge cn-badge-variant-destructive text-[9px]">
+      <span className="vignette-badge bg-destructive/10 text-destructive text-[9px]">
         Deprecated
       </span>
     </div>
@@ -60,13 +62,13 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
         ‹
       </span>
       <div className="grid flex-1 grid-cols-3 gap-1.5">
-        <div className="cn-card flex h-16 items-center justify-center p-1 text-[10px] text-muted-foreground">
+        <div className="vignette-card flex h-16 items-center justify-center p-1 text-[10px] text-muted-foreground">
           1
         </div>
-        <div className="cn-card flex h-16 items-center justify-center border-primary/50 bg-accent/40 p-1 text-[11px] font-semibold text-foreground shadow-xs">
+        <div className="vignette-card flex h-16 items-center justify-center border-primary/50 bg-accent/40 p-1 text-[11px] font-semibold text-foreground shadow-xs">
           2
         </div>
-        <div className="cn-card flex h-16 items-center justify-center p-1 text-[10px] text-muted-foreground">
+        <div className="vignette-card flex h-16 items-center justify-center p-1 text-[10px] text-muted-foreground">
           3
         </div>
       </div>
@@ -77,7 +79,7 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
   ),
 
   chart: () => (
-    <div className="cn-card flex w-[88%] flex-col gap-1.5 p-2.5 shadow-sm">
+    <div className="vignette-card flex w-[88%] flex-col gap-1.5 p-2.5 shadow-sm">
       <div className="flex items-center justify-between text-[8.5px]">
         <span className="font-semibold text-foreground">Weekly requests</span>
         <span className="font-mono text-muted-foreground">+18.4%</span>
@@ -156,7 +158,7 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
   ),
 
   item: () => (
-    <div className="cn-card flex w-[88%] flex-col divide-y divide-border p-0 shadow-xs">
+    <div className="vignette-card flex w-[88%] flex-col divide-y divide-border p-0 shadow-xs">
       <div className="flex items-center justify-between gap-2 p-2">
         <div className="flex items-center gap-2">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-[9px] font-semibold text-foreground">
@@ -167,11 +169,11 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
               Design tokens
             </span>
             <span className="text-[8px] text-muted-foreground">
-              Synced across 5 styles
+              Light and dark modes
             </span>
           </div>
         </div>
-        <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center px-1.5 text-[8px]">
+        <span className="vignette-button border border-border bg-background h-5 px-1.5 text-[8px]">
           Open
         </span>
       </div>
@@ -192,11 +194,11 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
   kbd: () => (
     <div className="flex flex-col items-center gap-2">
       <div className="flex items-center gap-1 font-mono text-[10px] font-medium">
-        <span className="cn-kbd inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-border bg-background px-1.5 text-foreground shadow-2xs">
+        <span className="font-sans font-medium inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-border bg-background px-1.5 text-foreground shadow-2xs">
           ⌘
         </span>
         <span className="text-[9px] text-muted-foreground">+</span>
-        <span className="cn-kbd inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-border bg-background px-1.5 text-foreground shadow-2xs">
+        <span className="font-sans font-medium inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-border bg-background px-1.5 text-foreground shadow-2xs">
           K
         </span>
       </div>
@@ -215,7 +217,7 @@ const STOCK_DATA_DISPLAY_VIGNETTES: Readonly<
   ),
 
   table: () => (
-    <div className="cn-card w-[90%] overflow-hidden p-0 shadow-xs">
+    <div className="vignette-card w-[90%] p-0 shadow-xs">
       <div className="grid grid-cols-[1.2fr_1fr_auto] border-b border-border bg-muted/50 px-2.5 py-1 text-[8px] font-semibold text-muted-foreground">
         <span>Invoice</span>
         <span>Status</span>

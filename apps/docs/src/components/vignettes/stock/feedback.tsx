@@ -17,12 +17,12 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
   Record<StockFeedbackVignetteSlug, () => ReactNode>
 > = {
   alert: () => (
-    <div className="cn-card flex w-[88%] items-start gap-2 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[88%] items-start gap-2 p-2.5 shadow-xs">
       <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-[9px] font-bold text-foreground">
         !
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="cn-font-heading text-[10px] font-semibold text-foreground">
+        <span className="text-[10px] font-semibold text-foreground">
           Heads up!
         </span>
         <span className="text-[8.5px] leading-snug text-muted-foreground">
@@ -37,17 +37,17 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
       <span className="flex size-6 items-center justify-center rounded-md border border-border bg-muted text-[10px] text-muted-foreground">
         ∅
       </span>
-      <span className="cn-font-heading text-[9.5px] font-semibold text-foreground">
+      <span className="text-[9.5px] font-semibold text-foreground">
         No results found
       </span>
-      <span className="cn-button cn-button-variant-outline inline-flex h-4.5 items-center px-2 text-[8px]">
+      <span className="vignette-button border border-border bg-background h-4.5 px-2 text-[8px]">
         Reset filters
       </span>
     </div>
   ),
 
   progress: () => (
-    <div className="cn-card flex w-[86%] flex-col gap-2 p-3 shadow-xs">
+    <div className="vignette-card flex w-[86%] flex-col gap-2 p-3 shadow-xs">
       <div className="flex items-center justify-between text-[9px]">
         <span className="font-medium text-foreground">Uploading bundle</span>
         <span className="font-mono text-muted-foreground">72%</span>
@@ -59,7 +59,7 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
   ),
 
   skeleton: () => (
-    <div className="cn-card flex w-[86%] items-center gap-2.5 p-2.5 shadow-xs">
+    <div className="vignette-card flex w-[86%] items-center gap-2.5 p-2.5 shadow-xs">
       <div className="size-8 shrink-0 rounded-full bg-muted" />
       <div className="flex flex-1 flex-col gap-1.5">
         <div className="h-2.5 w-3/4 rounded-sm bg-muted" />
@@ -71,7 +71,7 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
   sonner: () => (
     <div className="relative flex w-[86%] flex-col items-center pt-3">
       <div className="h-4 w-[86%] rounded-t-lg border border-b-0 border-border bg-card/60" />
-      <div className="cn-card -mt-1.5 flex w-full items-center justify-between gap-2 p-2.5 shadow-md">
+      <div className="vignette-card -mt-1.5 flex w-full items-center justify-between gap-2 p-2.5 shadow-md">
         <div className="flex min-w-0 flex-col">
           <span className="text-[9.5px] font-semibold text-foreground">
             Event created
@@ -80,7 +80,7 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
             Monday, Dec 14 at 09:30
           </span>
         </div>
-        <span className="cn-button cn-button-variant-default inline-flex h-5 shrink-0 items-center px-2 text-[8.5px]">
+        <span className="vignette-button bg-primary text-primary-foreground h-5 shrink-0 px-2 text-[8.5px]">
           Undo
         </span>
       </div>
@@ -114,22 +114,22 @@ const STOCK_FEEDBACK_VIGNETTES: Readonly<
         />
       </svg>
       <span className="text-[9.5px] font-medium text-foreground">
-        Syncing styles…
+        Uploading…
       </span>
     </div>
   ),
 
   toast: () => (
-    <div className="cn-card flex w-[88%] items-center justify-between gap-2 p-2.5 shadow-sm">
+    <div className="vignette-card flex w-[88%] items-center justify-between gap-2 p-2.5 shadow-sm">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="cn-font-heading text-[9.5px] font-semibold text-foreground">
+        <span className="text-[9.5px] font-semibold text-foreground">
           Changes saved
         </span>
         <span className="truncate text-[8px] text-muted-foreground">
           Synced to Base UI workspace.
         </span>
       </div>
-      <span className="cn-button cn-button-variant-outline inline-flex h-5 shrink-0 items-center px-2 text-[8.5px]">
+      <span className="vignette-button border border-border bg-background h-5 shrink-0 px-2 text-[8.5px]">
         Dismiss
       </span>
     </div>

@@ -73,13 +73,13 @@ export function triggerBaseToast(kind: BaseToastKind): string {
       return toast.add({
         type: "success",
         title: "Registry parity verified",
-        description: "All 63 Base UI primitives match across 5 visual styles.",
+        description: "The registry matches the item manifests.",
       })
     case "action": {
       const toastId = toast.add({
         type: "info",
-        title: "Style preset updated",
-        description: "Preview surfaces now reflect the active design tokens.",
+        title: "Snapshot archived",
+        description: "The previous preview is in your archive.",
         actionProps: {
           children: "Undo",
           onClick: () => {
@@ -105,12 +105,12 @@ export function triggerSonnerToast(kind: SonnerToastKind): string | number {
         description: "Accessibility and contrast checks queued for next build.",
       })
     case "success":
-      return sonnerToast.success("Style mirror synced", {
-        description: "Nova, Vega, Maia, Lyra, and Mira tokens are up to date.",
+      return sonnerToast.success("Audit complete", {
+        description: "All previews passed the accessibility checks.",
       })
     case "error":
-      return sonnerToast.error("Token parity check failed", {
-        description: "Re-run sync:styles to regenerate mirrored CSS tokens.",
+      return sonnerToast.error("Registry check failed", {
+        description: "Run pnpm registry:sync to rebuild the registry.",
       })
     default: {
       const _exhaustive: never = kind
@@ -124,10 +124,9 @@ function AlertShowcase() {
     <div className="grid w-full grid-cols-1 gap-3 md:grid-cols-2">
       <Alert>
         <InfoIcon aria-hidden="true" />
-        <AlertTitle>Multi-style mirror active</AlertTitle>
+        <AlertTitle>Preview in Nova</AlertTitle>
         <AlertDescription>
-          Switch Nova, Vega, Maia, Lyra, or Mira in the header to inspect live
-          alert typography and radius tokens.
+          Change the color theme to compare these alerts in light and dark mode.
         </AlertDescription>
       </Alert>
 
@@ -196,7 +195,7 @@ function ProgressShowcase() {
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
       <Progress value={value} className="w-full">
-        <ProgressLabel>Style sync progress</ProgressLabel>
+        <ProgressLabel>Audit progress</ProgressLabel>
         <ProgressValue />
       </Progress>
 
@@ -390,7 +389,7 @@ export default function FeedbackFamilyPage() {
         id="stock"
         title="Stock shadcn/ui Components"
         count={summary.stockCount}
-        description="Official @shadcn Base UI feedback primitives rendered live across all 5 visual styles."
+        description="Official @shadcn Base UI feedback primitives in Nova."
       >
         <FamilyShowcaseCard slug="alert" fullWidth>
           <AlertShowcase />

@@ -379,7 +379,7 @@ export function renderRootLlmsTxt({
     "",
     "## Requirements & Zero-Config Install",
     "",
-    "- **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.",
+    "- **Base UI only**. Use a `shadcn/ui` project configured with a `base-*` style and `@base-ui/react`. The docs use Nova (`base-nova`). Keep your existing Base UI style when installing components. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.",
     `- **Unmodified host primitives**: \`shadcn-systheme\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",

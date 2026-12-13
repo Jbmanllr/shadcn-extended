@@ -349,14 +349,14 @@ describe("AI family page (/families/ai)", () => {
       expect(approved).toEqual({
         decision: "approved",
         traceStatus: undefined,
-        summary: "Approved shell command: sync:styles --check",
+        summary: "Approved shell command: pnpm registry:check",
       })
 
       const denied = resolveToolConfirmation("denied")
       expect(denied).toEqual({
         decision: "denied",
         traceStatus: "error",
-        summary: "Denied shell command: sync:styles --check",
+        summary: "Denied shell command: pnpm registry:check",
       })
 
       const nextPlan = advancePlanSteps(INITIAL_PLAN_STEPS)

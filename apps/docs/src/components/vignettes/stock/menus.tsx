@@ -14,7 +14,7 @@ const STOCK_MENUS_VIGNETTES: Readonly<
   "context-menu": () => (
     <div className="relative flex h-[88%] w-[90%] items-center justify-center rounded-lg border border-dashed border-border bg-background/50">
       <span className="text-[9px] text-muted-foreground">Right click here</span>
-      <div className="cn-popover-content absolute right-2.5 bottom-2 flex w-30 flex-col gap-0.5 p-1 shadow-md">
+      <div className="vignette-popup absolute right-2.5 bottom-2 flex w-30 flex-col gap-0.5 p-1 shadow-md">
         <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
           <span>Back</span>
           <span className="font-mono text-[8px] text-muted-foreground">⌘[</span>
@@ -34,10 +34,10 @@ const STOCK_MENUS_VIGNETTES: Readonly<
 
   "dropdown-menu": () => (
     <div className="flex w-[76%] flex-col items-start gap-1.5">
-      <span className="cn-button cn-button-variant-outline inline-flex h-5 items-center gap-1 px-2 text-[9px]">
+      <span className="vignette-button border border-border bg-background h-5 gap-1 px-2 text-[9px]">
         Account <span className="text-[8px] opacity-60">▾</span>
       </span>
-      <div className="cn-popover-content flex w-full flex-col gap-0.5 p-1 shadow-sm">
+      <div className="vignette-popup flex w-full flex-col gap-0.5 p-1 shadow-sm">
         <div className="px-2 py-0.5 text-[8px] font-semibold text-muted-foreground">
           My Account
         </div>
@@ -66,7 +66,7 @@ const STOCK_MENUS_VIGNETTES: Readonly<
           View
         </span>
       </div>
-      <div className="cn-popover-content ml-7 flex w-34 flex-col gap-0.5 p-1 shadow-sm">
+      <div className="vignette-popup ml-7 flex w-34 flex-col gap-0.5 p-1 shadow-sm">
         <div className="flex items-center justify-between rounded-sm bg-accent px-2 py-0.5 text-[9px] font-medium text-accent-foreground">
           <span>Undo</span>
           <span className="font-mono text-[8px] text-muted-foreground">⌘Z</span>

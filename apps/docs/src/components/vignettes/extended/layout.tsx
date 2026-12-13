@@ -8,16 +8,16 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
   {
     adaptive: () => (
       <div className="flex w-[88%] items-stretch gap-2">
-        <div className="cn-card flex w-[38%] flex-col gap-1.5 p-2 shadow-xs">
-          <span className="cn-badge cn-badge-variant-outline w-fit text-[8px]">
+        <div className="vignette-card flex w-[38%] flex-col gap-1.5 p-2 shadow-xs">
+          <span className="vignette-badge border border-border text-foreground w-fit text-[8px]">
             base
           </span>
           <div className="h-2.5 rounded-xs bg-muted" />
           <div className="h-2.5 rounded-xs bg-muted" />
         </div>
-        <div className="cn-card flex flex-1 flex-col gap-1.5 p-2 shadow-xs">
+        <div className="vignette-card flex flex-1 flex-col gap-1.5 p-2 shadow-xs">
           <div className="flex items-center justify-between gap-1">
-            <span className="cn-badge cn-badge-variant-secondary text-[8px]">
+            <span className="vignette-badge bg-secondary text-secondary-foreground text-[8px]">
               md+
             </span>
             <span className="font-mono text-[8px] text-muted-foreground">
@@ -40,17 +40,17 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
 
     "by-input": () => (
       <div className="flex w-[88%] flex-col gap-2">
-        <div className="cn-card flex items-center justify-between gap-2 px-2.5 py-1.5 shadow-xs">
+        <div className="vignette-card flex items-center justify-between gap-2 px-2.5 py-1.5 shadow-xs">
           <span className="text-[9.5px] font-medium text-foreground">Fine</span>
           <span className="rounded-xs border border-border bg-muted px-1.5 py-0.5 font-mono text-[8px] text-foreground">
             ⌘S
           </span>
         </div>
-        <div className="cn-card flex items-center justify-between gap-2 px-2.5 py-2 shadow-xs">
+        <div className="vignette-card flex items-center justify-between gap-2 px-2.5 py-2 shadow-xs">
           <span className="text-[9.5px] font-medium text-foreground">
             Coarse
           </span>
-          <span className="cn-button cn-button-variant-default inline-flex h-5 items-center px-2 text-[8.5px]">
+          <span className="vignette-button bg-primary text-primary-foreground h-5 px-2 text-[8.5px]">
             Tap 44px
           </span>
         </div>

@@ -95,7 +95,7 @@ export function MessageDemo() {
           <MessageHeader>You</MessageHeader>
           <Bubble variant="default" align="end">
             <BubbleContent>
-              Share the synced AI family module layout with attachments.
+              Share the AI family module layout with attachments.
             </BubbleContent>
           </Bubble>
           <MessageFooter>14:21</MessageFooter>
@@ -646,7 +646,7 @@ const TRACE_STATUS_COPY: Readonly<Record<TraceDemoStatus, string>> = {
 
 const TRACE_TOOL_OUTPUT = [
   "Checked 63 stock Base UI primitives (0 Radix imports, 0 cmdk imports).",
-  "Verified 5 synced style mirrors (nova, vega, maia, lyra, mira).",
+  "Verified the registry against its item manifests.",
 ].join("\n")
 
 export function TraceDemo() {

@@ -295,8 +295,7 @@ const STOCK_COMPONENT_SEEDS: readonly StockComponentSeed[] = [
   {
     name: "input",
     title: "Input",
-    description:
-      "Single-line text input styled across all Base UI visual styles and validation states.",
+    description: "Single-line text input with disabled and invalid states.",
     family: "forms",
   },
   {

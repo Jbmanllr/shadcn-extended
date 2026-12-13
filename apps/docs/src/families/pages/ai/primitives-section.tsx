@@ -445,13 +445,13 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
       "  return (",
       "    <Adaptive",
       "      overlay={overlay}",
-      '      base={<Drawer {...overlay.root} swipeDirection="down"><DrawerContent {...overlay.content}>Sync 63 stock primitives.</DrawerContent></Drawer>}',
+      '      base={<Drawer {...overlay.root} swipeDirection="down"><DrawerContent {...overlay.content}>Preview the new colors.</DrawerContent></Drawer>}',
       "      md={",
       "        <Dialog {...overlay.root}>",
       "          <DialogContent",
       '            className="sm:max-w-md"',
       "          >",
-      "            Sync all 63 stock Base UI primitives across styles.",
+      "            Preview the new colors.",
       "          </DialogContent>",
       "        </Dialog>",
       "      }",
@@ -474,10 +474,9 @@ const CODE_SNIPPETS: Readonly<Record<AiShikiLanguage, CodeSnippet>> = {
       "# Install official Base UI AI, chat, and code primitives",
       "pnpm dlx shadcn@latest add attachment bubble code-block marker",
       "pnpm dlx shadcn@latest add message message-scroller questionnaire trace",
-      "pnpm --filter @systheme/docs sync:styles",
     ].join("\n"),
     lineVariants: {
-      3: "highlighted",
+      2: "highlighted",
     },
   },
   json: {
@@ -613,9 +612,7 @@ function MarkerDemo() {
         <MarkerIcon>
           <CheckCircle2Icon aria-hidden="true" />
         </MarkerIcon>
-        <MarkerContent>
-          Synced 63 stock Base UI primitives across 5 visual styles
-        </MarkerContent>
+        <MarkerContent>Loaded 63 stock Base UI primitives</MarkerContent>
       </Marker>
 
       <Marker variant="default">
@@ -643,7 +640,7 @@ export function AiPrimitivesSection() {
       id="stock"
       title="Stock shadcn/ui Components"
       count={8}
-      description="All 8 official @shadcn Base UI AI, chat, and code primitives installed locally and synced across all 5 visual styles."
+      description="All 8 official @shadcn Base UI AI, chat, and code primitives in the Nova catalog."
     >
       <FamilyShowcaseCard
         slug="attachment"

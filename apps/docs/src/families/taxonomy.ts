@@ -82,7 +82,7 @@ export const FAMILY_META: Readonly<Record<FamilySlug, FamilyMeta>> = {
     label: "Data Display",
     shortLabel: "Data Display",
     description:
-      "Avatars, badges, keyboard shortcuts, tables, carousels, list items, and Recharts-powered charts styled across all 5 Base UI themes.",
+      "Avatars, badges, keyboard shortcuts, tables, carousels, list items, and Recharts-powered charts.",
     order: 6,
   },
   feedback: {

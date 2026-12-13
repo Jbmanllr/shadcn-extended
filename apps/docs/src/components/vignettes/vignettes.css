@@ -1,0 +1,18 @@
+/* The catalog thumbnails are inert illustrations, independent of the interactive stock components. */
+@layer components {
+  .vignette-card {
+    @apply overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10;
+  }
+
+  .vignette-popup {
+    @apply rounded-lg bg-popover text-popover-foreground ring-1 ring-foreground/10;
+  }
+
+  .vignette-badge {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 font-medium;
+  }
+
+  .vignette-button {
+    @apply inline-flex items-center rounded-lg font-medium;
+  }
+}
