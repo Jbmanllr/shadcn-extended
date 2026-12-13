@@ -436,7 +436,7 @@
       "name": "selection-commit-core",
       "type": "registry:lib",
       "title": "Selection Commit Core",
-      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
+      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode and draft resolution, pending input registration, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/runtime-primitives"
@@ -452,7 +452,7 @@
         "picker",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit types and comparators with zero UI or npm dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit policy, pending inputs, types and comparators with zero UI or npm dependencies.",
       "meta": {
         "base": "base",
         "tier": 2

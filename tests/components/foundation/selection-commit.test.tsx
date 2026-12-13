@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -1004,6 +1005,86 @@ describe("selection-commit in real Chromium", () => {
     expect(resetBtn.disabled).toBe(true)
 
     await view.unmount()
+  })
+
+  it("shares current reset policy and callbacks between the rendered controls and stable actions", async () => {
+    const original = vi.fn()
+    const updated = vi.fn()
+    function ResetHarness() {
+      const [changed, setChanged] = useState(false)
+      const commit = useSelectionCommit<string>({
+        value: "09:00",
+        resetValue: changed ? "12:00" : "10:00",
+        emptyValue: "",
+        surface: "popover",
+        isDraftValid: (value) =>
+          value === "09:00" || (changed && value === "12:00"),
+        onValueChange: changed ? updated : original,
+      })
+      return (
+        <>
+          <button type="button" onClick={() => setChanged(true)}>
+            Update policy
+          </button>
+          <button
+            type="button"
+            disabled={!commit.state.canReset}
+            onClick={commit.actions.reset}
+          >
+            Reset time
+          </button>
+        </>
+      )
+    }
+
+    const view = await render(<ResetHarness />)
+    try {
+      const reset = page.getByRole("button", { name: "Reset time" })
+      await expect.element(reset).toBeDisabled()
+      await page.getByRole("button", { name: "Update policy" }).click()
+      await expect.element(reset).toBeEnabled()
+      await reset.click()
+      expect(updated).toHaveBeenCalledExactlyOnceWith("12:00")
+      expect(original).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("honors a synchronous change to closeOnCommit during onValueChange", async () => {
+    const requestClose = vi.fn()
+    const committed = vi.fn()
+    function CommitHarness() {
+      const [closeOnCommit, setCloseOnCommit] = useState(true)
+      const { actions } = useSelectionCommit<string>({
+        emptyValue: "",
+        surface: "drawer",
+        commitMode: "staged",
+        closeOnCommit,
+        requestClose,
+        onValueChange: () => flushSync(() => setCloseOnCommit(false)),
+      })
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            actions.select("12:00")
+            actions.commit(committed)
+          }}
+        >
+          Schedule
+        </button>
+      )
+    }
+
+    const view = await render(<CommitHarness />)
+    try {
+      await page.getByRole("button", { name: "Schedule" }).click()
+      expect(committed).toHaveBeenCalledExactlyOnceWith("12:00")
+      expect(requestClose).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
   })
 
   it("keeps actions and handleOpenChange referentially stable across controlled value updates and honors consumer onOpenChange details.cancel() before draft settlement", async () => {

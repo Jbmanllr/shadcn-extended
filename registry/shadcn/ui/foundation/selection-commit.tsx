@@ -32,6 +32,7 @@ import {
   areValuesEqual,
   createPendingInputRegistry,
   createSelectionEquality,
+  deriveCommitSnapshot,
   IMMEDIATE_COMMIT_DEFAULTS,
   isUpdater,
   resolveCommitMode,
@@ -222,53 +223,6 @@ export interface UseSelectionCommitResult<T>
   readonly setCommittedValue: (next: T | ((prev: T) => T)) => void
 }
 
-interface DeriveCommitSnapshotInput<T> {
-  readonly draft: DraftBuffer<T>
-  readonly committed: T
-  readonly emptyValue: T
-  readonly resetValue: T
-  readonly resolvedMode: SelectionCommitMode
-  readonly isEqual: (a: T, b: T) => boolean
-  readonly isEmptyProp: ((value: T) => boolean) | undefined
-  readonly isDraftValid: ((value: T) => boolean) | undefined
-  readonly canClearOption: boolean | undefined
-}
-
-function deriveCommitSnapshot<T>({
-  draft,
-  committed,
-  emptyValue,
-  resetValue,
-  resolvedMode,
-  isEqual,
-  isEmptyProp,
-  isDraftValid,
-  canClearOption,
-}: DeriveCommitSnapshotInput<T>) {
-  const value: T = draft.active ? draft.value : committed
-  const isDirty = draft.active && !isEqual(draft.value, committed)
-  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
-  const canCommit = isDraftValid ? isDraftValid(value) : true
-  const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
-  const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
-  const isClearAllowed = (canClearOption ?? true) && isEmptyValid
-  const canClear = isClearAllowed && !isEmpty
-  const canReset = !isEqual(value, resetValue) && isResetValid
-  const mode: SelectionCommitMode =
-    draft.active && draft.staged && isDirty ? "staged" : resolvedMode
-
-  return {
-    value,
-    isDirty,
-    isEmpty,
-    canCommit,
-    canClear,
-    isClearAllowed,
-    canReset,
-    mode,
-  }
-}
-
 /**
  * Pure render-time derivation and event-handler Selection Commit engine.
  * - Derives `value`, `resetValue`, `isDirty`, `isEmpty`, `canCommit`, `canClear`,
@@ -351,59 +305,33 @@ export function useSelectionCommit<T>({
     resolveCommitMode(commitMode, activeSurface, defaultCommitMode),
   )
 
-  const { value, isDirty, isEmpty, canCommit, canClear, canReset, mode } =
-    deriveCommitSnapshot({
-      draft: draftBuffer,
-      committed: committedValue,
-      emptyValue,
-      resetValue: resolvedResetValue,
-      resolvedMode,
-      isEqual,
-      isEmptyProp,
-      isDraftValid,
-      canClearOption,
-    })
-
-  const latestConfigRef = useRef({
+  const renderConfig = {
     isControlled,
     isOpenControlled,
     controlledCommittedValue,
     emptyValue,
-    resolvedResetValue,
+    resetValue: resolvedResetValue,
     resolvedMode,
     dismissPolicy,
     isEqual,
-    isEmptyProp,
+    isEmpty: isEmptyProp,
     isDraftValid,
-    canClearOption,
+    canClear: canClearOption,
     closeOnCommit,
     closeOnImmediateSelect,
     requestClose,
     onValueChange,
     onCancel,
     onDirtyDismissAttempt,
-  })
+  }
+  const { value, isDirty, isEmpty, canCommit, canClear, canReset, mode } =
+    deriveCommitSnapshot(renderConfig, committedValue, draftBuffer)
+  const latestConfigRef = useRef(renderConfig)
 
   useIsomorphicLayoutEffect(() => {
     commitGenRef.current += 1
-    const cfg = latestConfigRef.current
-    cfg.isControlled = isControlled
-    cfg.isOpenControlled = isOpenControlled
-    cfg.controlledCommittedValue = controlledCommittedValue
-    cfg.emptyValue = emptyValue
-    cfg.resolvedResetValue = resolvedResetValue
-    cfg.resolvedMode = resolvedMode
-    cfg.dismissPolicy = dismissPolicy
-    cfg.isEqual = isEqual
-    cfg.isEmptyProp = isEmptyProp
-    cfg.isDraftValid = isDraftValid
-    cfg.canClearOption = canClearOption
-    cfg.closeOnCommit = closeOnCommit
-    cfg.closeOnImmediateSelect = closeOnImmediateSelect
-    cfg.requestClose = requestClose
-    cfg.onValueChange = onValueChange
-    cfg.onCancel = onCancel
-    cfg.onDirtyDismissAttempt = onDirtyDismissAttempt
+    // A reentrant commit must update the config held by an in-flight action.
+    Object.assign(latestConfigRef.current, renderConfig)
   })
 
   const clearPendingControlledClose = useCallback(() => {
@@ -488,17 +416,7 @@ export function useSelectionCommit<T>({
       config,
       currentDraft,
       currentCommitted,
-      snapshot: deriveCommitSnapshot({
-        draft: currentDraft,
-        committed: currentCommitted,
-        emptyValue: config.emptyValue,
-        resetValue: config.resolvedResetValue,
-        resolvedMode: config.resolvedMode,
-        isEqual: config.isEqual,
-        isEmptyProp: config.isEmptyProp,
-        isDraftValid: config.isDraftValid,
-        canClearOption: config.canClearOption,
-      }),
+      snapshot: deriveCommitSnapshot(config, currentCommitted, currentDraft),
     }
   }, [])
 
@@ -663,7 +581,7 @@ export function useSelectionCommit<T>({
       return
     }
     discardPendingInputs()
-    applyValueTransition(config.resolvedResetValue, false)
+    applyValueTransition(config.resetValue, false)
   }, [
     applyValueTransition,
     clearPendingControlledClose,

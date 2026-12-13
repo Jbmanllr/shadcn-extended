@@ -8,9 +8,9 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Priority | Finding                                                    | Decision and evidence needed                                                                                            |
-| -------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 2        | Selection policy is copied into render and event snapshots | Share one configuration and move snapshot calculation into Core. Retain the timing and identity of committed callbacks. |
+| Priority | Finding                                                 | Decision and evidence needed                                                        |
+| -------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 2        | Input cleanup after the same controller registers again | Verify idempotent release cannot clear a later registration or drop a pending edit. |
 
 ## Deliberate differences and open decisions
 
@@ -108,3 +108,11 @@ Baseline checks passed 53 root tests, 38 docs tests and the four-edge Chromium c
 Moved the pending input registry out of the Selection Commit React hook into its existing Core library. Each mounted root owns one registry with lazily allocated sets. The root keeps the public guard and method names. It uses the runtime leaf's existing no-op subscription when there is no guard. Independent hooks and navbar helpers without this direct dependency keep local no-ops to preserve their install boundaries.
 
 A count-only store cannot flush edits in registration order. A set of callbacks cannot distinguish subscriptions that use the same callback. The new hook-level test establishes the difference between a flush, which includes inputs present at its start even after removal, and a notification, which skips removed subscriptions. Both reviews confirmed that distinction. The baseline passed 27 tests plus the new case. The migrated code passed 78 unit tests, targeted lint, registry sync and checks, root type checking and three Chromium journeys. Registration produced zero root renders, zero guard identity changes and zero Apply subscriptions.
+
+### Selection Commit decisions
+
+Moved the derivation of the current draft, validity, Clear, Reset and latched mode into the framework-independent Selection Commit Core library. The React adapter supplies the same configuration to rendering and event handling. Updating the committed object in place preserves access to the latest callbacks during reentrant transitions. Replacing the ref wholesale could leave an action with an earlier callback. Keep controlled close scheduling and cancellation order in the hook.
+
+A new Chromium case passed before and after the migration. It changes the reset target, validity predicate and callback while the picker remains mounted and checks the rendered availability and the value actually emitted. The 78 affected unit cases, nine Chromium Selection Commit cases, root type checking, focused lint, registry sync and checks passed.
+
+Review found that a policy change before an action would miss a stale configuration during the action. Added a tenth browser case exercising an owner disabling close synchronously inside the value change callback. The edit commits and the overlay stays open. That case and type checking passed.

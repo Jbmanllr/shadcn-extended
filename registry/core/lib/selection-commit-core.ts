@@ -37,6 +37,53 @@ export interface SelectionCommitState<T = unknown> {
   readonly canReset: boolean
 }
 
+interface SelectionCommitPolicy<T> {
+  readonly emptyValue: T
+  readonly resetValue: T
+  readonly resolvedMode: SelectionCommitMode
+  readonly isEqual: (a: T, b: T) => boolean
+  readonly isEmpty: ((value: T) => boolean) | undefined
+  readonly isDraftValid: ((value: T) => boolean) | undefined
+  readonly canClear: boolean | undefined
+}
+
+export function deriveCommitSnapshot<T>(
+  {
+    emptyValue,
+    resetValue,
+    resolvedMode,
+    isEqual,
+    isEmpty: isEmptyProp,
+    isDraftValid,
+    canClear: canClearOption,
+  }: SelectionCommitPolicy<T>,
+  committed: T,
+  draft: DraftBuffer<T>,
+) {
+  const value: T = draft.active ? draft.value : committed
+  const isDirty = draft.active && !isEqual(draft.value, committed)
+  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
+  const canCommit = isDraftValid ? isDraftValid(value) : true
+  const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
+  const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
+  const isClearAllowed = (canClearOption ?? true) && isEmptyValid
+  const canClear = isClearAllowed && !isEmpty
+  const canReset = !isEqual(value, resetValue) && isResetValid
+  const mode: SelectionCommitMode =
+    draft.active && draft.staged && isDirty ? "staged" : resolvedMode
+
+  return {
+    value,
+    isDirty,
+    isEmpty,
+    canCommit,
+    canClear,
+    isClearAllowed,
+    canReset,
+    mode,
+  }
+}
+
 export interface SelectionCommitSelectOptions {
   readonly close?: boolean | undefined
 }
