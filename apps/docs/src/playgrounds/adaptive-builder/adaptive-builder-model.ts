@@ -780,6 +780,14 @@ function overflowPreset(
 export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
   Object.freeze([
     definePreset(
+      "drawer-right-dialog",
+      "Dialog",
+      "Edit the same form in a bottom Drawer, a right Drawer from 768 px and a Dialog from 1024 px.",
+      DEFAULT_DRAWER,
+      "form",
+      { md: { ...DEFAULT_DRAWER, edge: "right" }, lg: DEFAULT_DIALOG },
+    ),
+    definePreset(
       "drawer-sheet-dialog",
       "Dialog",
       "Use a bottom Drawer, a right Sheet from 640 px and a Dialog from 1024 px.",

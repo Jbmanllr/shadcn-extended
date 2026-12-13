@@ -1,6 +1,7 @@
 export const studioPresetNames = {
+  "drawer-right-dialog": "Edit a project",
   "drawer-dialog": "Edit a project in two sizes",
-  "drawer-sheet-dialog": "Edit a project",
+  "drawer-sheet-dialog": "Edit a project with a Sheet",
   "drilldown-drawer-sheet-dialog": "Explore workspace settings",
   "drawer-popover": "Quick-edit a project",
   "accordion-tabs": "Browse workspace sections",
@@ -26,7 +27,7 @@ export const studioPresetNames = {
 } as const
 export type StudioPresetId = keyof typeof studioPresetNames
 
-export const defaultStudioPreset: StudioPresetId = "drawer-sheet-dialog"
+export const defaultStudioPreset: StudioPresetId = "drawer-right-dialog"
 
 export function isStudioPresetId(value: string): value is StudioPresetId {
   return Object.hasOwn(studioPresetNames, value)

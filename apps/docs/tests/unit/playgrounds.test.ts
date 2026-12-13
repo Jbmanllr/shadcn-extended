@@ -443,15 +443,17 @@ const recipeCode = (config: AdaptiveBuilderConfig) =>
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("exports a single editable Drawer when only its direction changes before a Dialog", () => {
-    const code = recipeCode({
-      content: { id: "form" },
-      surfaces: {
-        base: { id: "drawer", edge: "bottom" },
-        sm: { id: "drawer", edge: "right" },
-        md: { id: "dialog" },
-      },
-      includeOverlaySync: true,
+    const config = INITIAL_ADAPTIVE_BUILDER_CONFIG
+    expect(config.content.id).toBe("form")
+    expect(resolveBuilderCascade(config)).toMatchObject({
+      base: { container: { value: { id: "drawer", edge: "bottom" } } },
+      sm: { container: { sourceBreakpoint: "base" } },
+      md: { container: { value: { id: "drawer", edge: "right" } } },
+      lg: { container: { value: { id: "dialog" } } },
+      xl: { container: { sourceBreakpoint: "lg" } },
+      "2xl": { container: { sourceBreakpoint: "lg" } },
     })
+    const code = recipeCode(config)
     expect(code.match(/<Drawer\b/g)).toHaveLength(1)
     expect(code.match(/<Dialog\b/g)).toHaveLength(1)
   })
@@ -492,7 +494,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("groups only surfaces compatible with the selected content", () => {
     expect(BUILDER_CONTAINER_CATALOG).toHaveLength(15)
     expect(BUILDER_CONTENT_CATALOG).toHaveLength(24)
-    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(24)
+    expect(ADAPTIVE_BUILDER_PRESETS).toHaveLength(25)
     expect(ADAPTIVE_BUILDER_PRESETS.map((preset) => preset.id).sort()).toEqual(
       Object.keys(studioPresetNames).sort(),
     )
@@ -563,7 +565,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
   it("shares the chosen content across every surface and never changes it on a surface edit", () => {
     const { config } = reconcileContentEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
+      getStudioPreset("drawer-sheet-dialog").config,
       "time-picker",
     )
     const updated = reconcileContainerEdit(config, "md", "popover")
@@ -582,7 +584,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   })
 
   it("inherits surfaces mobile-first and retains the content when hidden", () => {
-    const resolved = resolveBuilderCascade(INITIAL_ADAPTIVE_BUILDER_CONFIG)
+    const form = getStudioPreset("drawer-sheet-dialog").config
+    const resolved = resolveBuilderCascade(form)
     expect(resolved.base.container.value.id).toBe("drawer")
     expect(resolved.base.container.isExplicit).toBe(true)
     expect(resolved.base.effectivePair?.content.id).toBe("form")
@@ -627,11 +630,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(layout.xl.effectivePair?.content.id).toBe("split-workbench")
     expect(layout.xl.isTransition).toBe(true)
 
-    const hiddenTierConfig = reconcileContainerEdit(
-      INITIAL_ADAPTIVE_BUILDER_CONFIG,
-      "md",
-      "none",
-    )
+    const hiddenTierConfig = reconcileContainerEdit(form, "md", "none")
     const hiddenResolved = resolveBuilderCascade(hiddenTierConfig)
     expect(hiddenResolved.md.effectivePair).toBeNull()
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
@@ -1329,7 +1328,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(tabsTriggerHtml).toContain("bg-primary")
   })
 
-  it("renders all 24 presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
+  it("renders all presets and all 15 containers / 24 contents cleanly via renderToStaticMarkup without SSR errors", () => {
     for (const preset of ADAPTIVE_BUILDER_PRESETS) {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(

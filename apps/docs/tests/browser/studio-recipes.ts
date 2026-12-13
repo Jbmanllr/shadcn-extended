@@ -1,6 +1,7 @@
 import type { Browser } from "playwright"
 import { expect, it } from "vitest"
 
+import { studioPresetNames } from "../../src/lib/studio-presets"
 import { getE2eBaseUrl } from "./e2e-helpers"
 import { checkPair, openStudio } from "./adaptive-studio"
 
@@ -22,7 +23,9 @@ export async function checkStudioEntry(browser: Browser, baseUrl: string) {
       await section.waitFor()
       await recipes.click()
       const list = page.getByRole("listbox")
-      await expect.poll(() => list.getByRole("option").count()).toBe(24)
+      await expect
+        .poll(() => list.getByRole("option").count())
+        .toBe(Object.keys(studioPresetNames).length)
       await list
         .getByRole("group", { name: "Popover", exact: true })
         .getByRole("option", { name: "Choose a date", exact: true })

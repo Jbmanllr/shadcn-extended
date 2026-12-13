@@ -288,7 +288,7 @@ async function checkForm(
   resize: (width: number) => Promise<void>,
   direct: boolean,
 ) {
-  const widths = direct ? [1150, 390, 1150] : [390, 800, 1150, 800, 390]
+  const widths = direct ? [1024, 375, 1024] : [375, 768, 1024, 768, 375]
   await resize(widths[0]!)
   const body = scope.locator("body")
   await body.evaluate((el) => {
@@ -331,11 +331,11 @@ async function checkForm(
   if (direct) expect(scroll).toBeGreaterThan(0)
   for (const width of widths.slice(1)) {
     await resize(width)
-    const surface = width < 640 ? "drawer" : width < 1024 ? "sheet" : "dialog"
-    await scope
-      .locator(`[data-slot="${surface}-content"]`)
-      .getByLabel("Project name")
-      .waitFor()
+    const panel =
+      width >= 1024
+        ? '[data-slot="dialog-content"]'
+        : `[data-slot="drawer-popup"][data-swipe-direction="${width < 768 ? "down" : "right"}"]`
+    await scope.locator(panel).getByLabel("Project name").waitFor()
     expect(await name.inputValue()).toBe("Private workspace")
     expect(await role.inputValue()).toBe("Designer")
     await expect
@@ -540,7 +540,6 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
   const { session, preview, page, frame } = await openStudio(browser, baseUrl)
   try {
     const styles = await previewStyles(frame)
-    const input = preview.getByRole("spinbutton")
     const telemetry = preview.locator('[data-slot="preview-telemetry"]')
     for (const direct of [false, true]) {
       const height = direct ? 320 : 600
@@ -554,7 +553,11 @@ export async function checkStudioForm(browser: Browser, baseUrl: string) {
       await checkForm(
         frame,
         async (width) => {
-          await input.fill(String(width))
+          // Resize without moving focus from the form to the toolbar's number input.
+          const bp = width === 375 ? "base" : width === 768 ? "md" : "lg"
+          await preview
+            .locator(`[data-breakpoint-preset="${bp}"]`)
+            .dispatchEvent("click")
           await expect
             .poll(() => telemetry.innerText())
             .toContain(`${width} px`)
@@ -747,10 +750,10 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     for (const [width, bp, surface, edge] of [
       [375, "base", "Drawer", "bottom"],
       [639, "base", "Drawer", "bottom"],
-      [640, "sm", "Sheet", "right"],
-      [767, "sm", "Sheet", "right"],
-      [768, "md", "Sheet", "right"],
-      [1023, "md", "Sheet", "right"],
+      [640, "sm", "Drawer", "bottom"],
+      [767, "sm", "Drawer", "bottom"],
+      [768, "md", "Drawer", "right"],
+      [1023, "md", "Drawer", "right"],
       [1024, "lg", "Dialog", ""],
       [1150, "lg", "Dialog", ""],
       [1279, "lg", "Dialog", ""],
@@ -794,7 +797,8 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     await role.focus()
     await role.dispatchEvent("compositionstart")
     await resize(1150)
-    await expect.poll(() => readout.innerText()).toContain("Drawer (bottom)")
+    // Direction changes in place. Only the swap to Dialog waits for composition.
+    await expect.poll(() => readout.innerText()).toContain("Drawer (right)")
     await preview.getByText(/Finish composing/).waitFor()
     await role.dispatchEvent("compositionend")
     await expect.poll(() => readout.innerText()).toContain("Dialog")
@@ -811,7 +815,7 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     await preview.locator('[data-breakpoint-preset="sm"]').click()
     await expect
       .poll(() => readout.innerText())
-      .toContain("640 px · sm · Sheet (right)")
+      .toContain("640 px · sm · Drawer (bottom)")
     const box = (await handle.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
@@ -821,7 +825,7 @@ export async function checkStudioViewport(browser: Browser, baseUrl: string) {
     await page.mouse.up()
     await expect
       .poll(() => readout.innerText())
-      .toContain("768 px · md · Sheet (right)")
+      .toContain("768 px · md · Drawer (right)")
     await expect.poll(() => input.inputValue()).toBe("768")
     await page.getByRole("combobox", { name: /Starting recipe/ }).click()
     await page
