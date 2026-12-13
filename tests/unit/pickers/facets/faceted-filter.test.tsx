@@ -1329,3 +1329,65 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(explicitCheckboxTag).toContain('aria-labelledby="custom-label-id"')
   })
 })
+
+describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
+  const ITEMS = createFacetItems([
+    { value: "a", label: "Alpha" },
+    { value: "b", label: "Beta" },
+    { value: "c", label: "Gamma" },
+    { value: "d", label: "Delta" },
+  ])
+
+  it("omits generated aria-label on FacetedFilterTriggerClear when custom visible text children are provided (astra:F28)", () => {
+    const defaultIconHtml = renderToString(
+      <FacetedFilter title="Status" items={ITEMS} defaultValue={["a"]}>
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+    expect(defaultIconHtml).toContain('aria-label="Clear Status"')
+
+    const customTextHtml = renderToString(
+      <FacetedFilter title="Status" items={ITEMS} defaultValue={["a"]}>
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear>Remove filters</FacetedFilterTriggerClear>
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+    expect(customTextHtml).toContain(">Remove filters<")
+    expect(customTextHtml).not.toContain('aria-label="Clear Status"')
+
+    const explicitAriaHtml = renderToString(
+      <FacetedFilter title="Status" items={ITEMS} defaultValue={["a"]}>
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear aria-label="Remove status filters">
+            Remove
+          </FacetedFilterTriggerClear>
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+    expect(explicitAriaHtml).toContain('aria-label="Remove status filters"')
+  })
+
+  it("forwards function-form style on FacetedFilterTrigger when custom render is provided (astra:F26)", () => {
+    const html = renderToString(
+      <FacetedFilter title="Status" items={ITEMS} disabled>
+        <FacetedFilterTrigger
+          render={<button type="button" data-custom-trigger="" />}
+          style={(triggerState) => ({
+            opacity: triggerState.disabled ? 0.42 : 1,
+          })}
+        >
+          Status
+        </FacetedFilterTrigger>
+      </FacetedFilter>,
+    )
+
+    expect(html).toContain('data-custom-trigger=""')
+    expect(html).toContain("opacity:0.42")
+  })
+})

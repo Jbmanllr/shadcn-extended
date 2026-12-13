@@ -148,3 +148,9 @@ Collected all 996 unit case names with expanded parameters before changing the h
 Migrated the three responsive client suites to the same React fixture. Made the store's controllable media lists the shared source for width, pointer and listener controls. Connected triggers are real buttons. Kept Adaptive SSR and compile-time guards in Node. Moved the handle opt-in and 0 B opt-out case to the existing surface suite with its production Rolldown helper. It uses the same minification, target and alias resolution and accounts for every reachable chunk. The extra external development JSX runtime has no role in the production fixture.
 
 All 23 existing cases passed with identical suite and test names. Type checking caught a cleanup callback returning the Vitest API. Review caught a temporary mixed viewport when two breakpoints change together. Reproduced that read in the first listener on a resize from 1,100 to 400 pixels. All lists now read the same viewport before callbacks. Preserved width notifications even on unchanged branches to test spurious swaps. Passed all 18 affected client and store cases including the new one, root type checking and focused lint. Reused the Node server and bundle cases after the media-only edit.
+
+### Faceted Filter test environment
+
+Removed the filter's private DOM. Kept two Trigger render cases in the existing Node suite. The seven client cases use the shared root. Load More now receives keyboard and click events on an enabled button instead of reaching into private React props. The Intersection Observer fixture still supplies the visibility signal unavailable in jsdom.
+
+The pagination case caught an early assertion before the queued load check. Returning React's act result lets callers await effects while synchronous hook tests keep their current behavior. All 36 tests across the two files passed with the same suite and test names. Root type checking, focused lint and both reviews passed.

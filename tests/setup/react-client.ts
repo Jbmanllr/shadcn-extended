@@ -31,7 +31,7 @@ export function createTestRoot() {
     container,
     unmount,
     render(element: ReactElement) {
-      act(() => root.render(element))
+      return act(() => root.render(element))
     },
   }
 }
