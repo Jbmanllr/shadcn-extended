@@ -1401,3 +1401,28 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
     await expect.element(trigger()).toHaveFocus()
   })
 })
+
+it("NavigationMenu overflow measurement reserves the intrinsic width of the labelled trigger", async () => {
+  const reads = trackOverflowReads()
+  await render(
+    <Header width={104} triggerWidth="max-content" triggerIcon="More links" />,
+  )
+  await nextFrames()
+  expect(visible()).toEqual(["More links"])
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  const width = trigger().element().getBoundingClientRect().width
+  for (const [allocation, shown] of [
+    [width + 64, ["Home", "More links"]],
+    [width + 63.875, ["More links"]],
+    [width - 0.125, names],
+  ] as const) {
+    reads.reset()
+    await resize(allocation)
+    checkOverflow(host, "intrinsic trigger allocation " + allocation, {
+      ...reads.counts(row()),
+      widthOnly: true,
+    })
+    expect(visible()).toEqual(shown)
+  }
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+})

@@ -5,6 +5,7 @@ import {
   cloneElement,
   isValidElement,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -201,6 +202,10 @@ interface ListOptions extends OverflowListProps {
   renderTrigger?: (
     button: ReactElement<ComponentProps<"button">>,
   ) => ReactElement
+  renderTriggerProbe?: (props: {
+    className: string
+    children: ReactNode
+  }) => ReactNode
   separator?: ReactElement<ComponentProps<"li">>
 }
 
@@ -449,6 +454,8 @@ function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
     const gap = container.children[0] as HTMLElement
     container.style.columnGap = "inherit"
     gap.style.columnGap = "inherit"
+    for (const child of gap.querySelectorAll("span"))
+      child.style.columnGap = "inherit"
     const current = createOverflowMeasurement(ref.current!, setTarget)
     measurement.current = current
     return () => current.disconnect()
@@ -460,7 +467,9 @@ function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
       trigger,
       gapProbe,
       policy,
-      separator: boundary.current ?? undefined,
+      separator: boundary.current
+        ? { element: boundary.current, box: "border-box" }
+        : undefined,
     })
   })
   return { ref, probes, target, boundary }
@@ -476,6 +485,7 @@ export function useOverflowList<T extends HTMLElement>({
   triggerWidth = "2.25rem",
   overflow,
   renderTrigger,
+  renderTriggerProbe,
   separator,
   ...options
 }: ListOptions) {
@@ -516,6 +526,14 @@ export function useOverflowList<T extends HTMLElement>({
         ? String(triggerWidth) + "px"
         : triggerWidth,
   } as CSSProperties
+  const triggerProbe = useMemo(
+    () =>
+      renderTriggerProbe?.({
+        className: triggerProbeClassName,
+        children: triggerIcon,
+      }) ?? <span className={triggerProbeClassName} />,
+    [renderTriggerProbe, triggerIcon],
+  )
   const control = (
     <Button
       {...triggerAppearance}
@@ -595,12 +613,19 @@ export function useOverflowList<T extends HTMLElement>({
           ref={probes}
           className="invisible absolute inset-0 overflow-hidden"
         >
-          <span className="flex h-px w-max">
-            <span />
+          {/* A percentage gap and zero both contribute zero intrinsic width.
+              The fixed grid gives percentages a basis so its square changes
+              the sensor height, without changing its measured inline size. */}
+          <span className="flex min-h-px w-max">
+            <span className="w-0">
+              <span className="grid w-[1024px] grid-cols-2">
+                <span className="aspect-square w-full" />
+              </span>
+            </span>
             <span />
           </span>
-          <span className="flex w-max">
-            <span className={triggerProbeClassName} style={dimensions} />
+          <span className="flex w-max" style={dimensions}>
+            {triggerProbe}
           </span>
           {entries.map((entry) => (
             <span className="flex w-max" key={entry.key}>
