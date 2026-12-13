@@ -83,6 +83,7 @@ export function LabelCard({ label = "Project card" }: { label?: string }) {
       aria-label={label}
       data-surface={overlay.surface}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return
         if (event.altKey && event.code === "KeyL" && !event.repeat) {
           event.preventDefault()
           setLocked((current) => !current)

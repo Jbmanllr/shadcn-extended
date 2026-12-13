@@ -52,6 +52,16 @@ export function actionRecipes(getBrowser: () => Browser) {
             const lock = page.getByRole("menuitemcheckbox", {
               name: new RegExp(guard),
             })
+            const shortcut = slug === "move-document" ? "Alt+p" : "Alt+l"
+            async function toggleTwice(initial: boolean) {
+              for (const checked of [String(!initial), String(initial)]) {
+                await lock.press(shortcut)
+                await expect
+                  .poll(() => lock.getAttribute("aria-checked"))
+                  .toBe(checked)
+              }
+            }
+            await toggleTwice(true)
             await item(command).click()
             expect(await lock.getAttribute("aria-checked")).toBe("true")
             await lock.press("Space")
@@ -69,6 +79,7 @@ export function actionRecipes(getBrowser: () => Browser) {
                 drawer.locator("[aria-disabled=true],[disabled]").count(),
               )
               .toBeGreaterThan(0)
+            await toggleTwice(false)
             await item(submenu).tap()
             await item(action).waitFor()
             await page.keyboard.press("Escape")
@@ -80,7 +91,7 @@ export function actionRecipes(getBrowser: () => Browser) {
               .poll(() => trigger.evaluate((el) => el.matches(":focus")))
               .toBe(true)
             await page.getByRole("status").filter({ hasText: action }).waitFor()
-            await trigger.press(slug === "move-document" ? "Alt+p" : "Alt+l")
+            await trigger.press(shortcut)
             await page
               .getByRole("status")
               .filter({ hasText: /Pinned|Locked/ })
