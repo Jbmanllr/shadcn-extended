@@ -31,6 +31,8 @@ Standalone static date-and-time picker (`Date | undefined`) pairing unmodified h
 
 ## Installation
 
+During the preview, [configure `@systheme/time`](/docs/guides/installation#standalone-systhemetime-package) before installing the picker or its demo.
+
 <InstallTabs name="date-time-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `react-day-picker@^10.0.0` and `@systheme/time@^0.1.0` ([package docs](/docs/packages/time), [DST reference](/docs/packages/time/dst)).
@@ -43,9 +45,9 @@ Runnable demo:
 
 ## Usage
 
-### Standalone Inline (0 B Overlay)
+### Inline panel
 
-Render `<DateTimePickerPanel>` directly with `0 B` overlay or breakpoint overhead (or swap it for `<DateTimePickerTrigger>` + `<DateTimePickerContent>` for a static desktop-only `Popover`).
+Render `<DateTimePickerPanel>` inside `<DateTimePicker>` for an always-visible panel. The picker keeps its Popover root. Use `<DateTimePickerTrigger>` and `<DateTimePickerContent>` in place of the panel to open a Popover at any width.
 
 ```tsx
 "use client"
@@ -345,7 +347,7 @@ export function FormExample() {
   - `DateTimePickerTimeSlots` / `DateTimePickerTimeSlot`: 2D spatial-roving slot grid (`aria-pressed`), supporting unified `children(slot)` or explicit `<DateTimePickerTimeSlot value />`, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeList`: Single-line WAI-ARIA `listbox`/`option` view with `Intl.Collator` typeahead, honoring `closeOnSelect` once date + time are complete.
   - `DateTimePickerTimeInput`: Contextual tolerant text input strictly supported inside `DateTimePickerContent` or `DateTimePickerPanel` (never external in v1; mounting outside returns `null` with `warnDevOnce`), always passing `{ close: false }`.
-- **Hardened DST Disambiguation**: Powered by zero-dependency `DateTimeHelpers` (`resolveWallDateTime` + `getDstGapsForDay` from [`@systheme/time/dst`](/docs/packages/time/dst)), bit-identical across host time zones:
+- **DST Disambiguation** uses `resolveWallDateTime` and `getDstGapsForDay` from [`@systheme/time/dst`](/docs/packages/time/dst). Set a valid `timeZone` to resolve the same Wall Time independently of the host time zone.
   - **Wall-intent anti-drift**: Stores wall intent `(ymd, wallTime, occurrencePreference)` so moving across a spring-forward gap (for example March 7 `02:30` -> March 8 `03:30` EDT -> March 9) restores `02:30` on March 9.
   - **Partial-hour spring-forward (`Australia/Lord_Howe`)**: Keeps hour `02` enabled while disabling nonexistent minutes `00..29` (`aria-disabled="true"`, `data-dst-nonexistent=""`) and snapping to `02:30` via `nearestEnabledTime`. Nonexistent `TimeSlots` and `TimeList` rows carry the same attributes.
   - **Policies**: `dstDisambiguation` supports `"compatible"` (default), `"earlier"`, `"later"`, and `"reject"` (under `"reject"`, nonexistent transitions drop cleanly to date-only **Partial Selection** with `state.dst.status === "rejected-nonexistent"`).
@@ -440,7 +442,7 @@ export function FormExample() {
 | ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `DateTimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                        | Defaults to `DateTimePickerClear` + `DateTimePickerApply` when given no children. |
 | `DateTimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, snaps via `nearestEnabledTime`, aligns `month`.                                                                  | Keeps overlays open (`{ close: false }`).                                         |
-| `DateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes; disabled when `!canCommit` or partial.                                              | Returns `null` in `"immediate"` mode.                                             |
+| `DateTimePickerApply`  | Staged mode only                              | Commits complete date-time **Staged Draft** and closes by default (`closeOnCommit`). Disabled when `!canCommit` or partial.                 | Returns `null` in `"immediate"` mode.                                             |
 | `DateTimePickerClear`  | Immediate & staged                            | Empties date, time, **Partial Selection**, and pending `TimeInput` without closing.                                                         | Disabled when `required` or empty (`!canClear`).                                  |
 | `DateTimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `undefined`, and aligns `month` without closing. | Disabled when `!canReset`.                                                        |
 | `DateTimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                              | Use `actions.discard()` programmatically to discard without closing.              |

@@ -72,7 +72,15 @@ Omit either prop (or pass `null`) to render empty on the other pointer modality 
 import { ByInput } from "@/components/ui/by-input"
 
 export function ShortcutLegend() {
-  return <ByInput fine={<KeyboardShortcutLegend />} />
+  return (
+    <ByInput
+      fine={
+        <p>
+          Press <kbd>E</kbd> to archive
+        </p>
+      }
+    />
+  )
 }
 ```
 
@@ -84,7 +92,7 @@ For both inputs, place `ByInput` directly in the wide tier of `<Adaptive overlay
 
 ### Composing Orthogonally Inside `Adaptive`
 
-Pair `ByInput` inside `Adaptive` so wide tablets (`md+` + `coarse`) keep wide desktop layout geometry while switching interactive affordances to touch-safe controls.
+Nest `ByInput` inside `Adaptive` to show file details on wide screens and give touch users a larger download target.
 
 ```tsx
 import { Adaptive } from "@/components/ui/adaptive"
@@ -93,12 +101,27 @@ import { ByInput } from "@/components/ui/by-input"
 export function FileBrowser() {
   return (
     <Adaptive
-      base={<CompactFileList />}
+      base={<a href="/files/report.pdf">Report</a>}
       md={
-        <ByInput
-          fine={<DesktopFileTableWithHoverMenus />}
-          coarse={<TabletFileTableWithExplicitButtons />}
-        />
+        <div className="flex items-center justify-between">
+          <span>Report.pdf (2 MB)</span>
+          <ByInput
+            fine={
+              <a href="/files/report.pdf" download>
+                Download
+              </a>
+            }
+            coarse={
+              <a
+                className="inline-flex min-h-11 items-center px-4"
+                href="/files/report.pdf"
+                download
+              >
+                Download PDF
+              </a>
+            }
+          />
+        </div>
       }
     />
   )
@@ -109,9 +132,9 @@ export function FileBrowser() {
 
 `ByInput` subscribes to `(hover: hover) and (pointer: fine)` via `useInputCapability()` using React 19's `useSyncExternalStore`:
 
-- **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts`, or via `<ResponsiveProvider ssrInputCapability="coarse" />` when `use-responsive-surface` or `adaptive` is also installed), hydrating cleanly with zero hydration mismatch warnings on both desktop and touch devices.
+- **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts`, or via `<ResponsiveProvider ssrInputCapability="coarse" />` when `use-responsive-surface` or `adaptive` is also installed). The initial client render uses this same snapshot before checking the live media query.
 - **Testing & preview overrides:** Because `by-input` ships with zero `responsive-engine` or `use-responsive-surface` dependencies, install `use-responsive-surface` (or `adaptive`) to wrap a subtree in `<ResponsiveProvider inputCapability="coarse">` and force the coarse branch deterministically without registering a media-query listener.
-- **Next.js App Router:** Hoist any shared Server Component element passed to both `fine` and `coarse` into one `const` variable so React 19 Flight executes and serializes it once (`1×`), and keep unmodified stock `Drawer` imports inside `"use client"` modules.
+- **Next.js App Router:** Hoist any shared Server Component element passed to both `fine` and `coarse` into one `const` variable so React can reuse the element in the server payload. Keep unmodified stock `Drawer` imports inside `"use client"` modules.
 
 ## API Reference
 

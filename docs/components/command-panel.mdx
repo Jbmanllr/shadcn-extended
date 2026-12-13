@@ -82,11 +82,12 @@ export function Example() {
 
 A Drawer or Sheet gives the embedded search field and results a minimum height of 44 px each. Mount the panel directly inside the body to share the surface frame.
 
-Compose `<CommandPanel>` inside stock `Drawer` (`<DrawerKeyboardShell>`) and `Dialog` via `<Adaptive overlay={overlay}>`, and optionally buffer selection in `useStagedValue()` when users should confirm a choice with **Apply** / **Cancel** (or pair with [`<Drilldown>`](/docs/components/drilldown) for nested sub-pages):
+Keep the query and draft above `Adaptive` so a resize preserves both. Selecting a command updates the draft. Apply commits the choice and Cancel closes the overlay without applying it.
 
 ```tsx
 "use client"
 
+import { useState } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
@@ -95,8 +96,18 @@ import {
   CommandPanelItem,
   CommandPanelList,
 } from "@/components/ui/command-panel"
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog"
-import { Drawer, DrawerFooter, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerFooter,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
 import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
@@ -105,29 +116,50 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
 export function AdaptiveModalCommandPanel() {
+  const [query, setQuery] = useState("")
   const staged = useStagedValue<string | null>({ defaultValue: null })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
-      nativeSurface: "dialog",
-      responsive: { base: "drawer", md: "dialog" },
+      onOpenChangeComplete(open) {
+        if (!open) setQuery("")
+      },
     }),
   )
   const trigger = <Button variant="outline" />
   const panel = (
-    <CommandPanel>
-      <CommandPanelInput placeholder="Search commands..." />
+    <CommandPanel value={query} onValueChange={setQuery}>
+      <CommandPanelInput
+        aria-label="Search commands"
+        placeholder="Search commands..."
+      />
       <CommandPanelList>
-        <CommandPanelItem
-          value="calendar"
-          onSelect={() => {
-            staged.commit("calendar")
-            overlay.close()
-          }}
-        >
-          Calendar
-        </CommandPanelItem>
+        {["Calendar", "Settings"].map((command) => (
+          <CommandPanelItem
+            key={command}
+            value={command}
+            onSelect={staged.setDraft}
+          >
+            {command}
+          </CommandPanelItem>
+        ))}
       </CommandPanelList>
     </CommandPanel>
+  )
+  const actions = (
+    <>
+      <Button variant="outline" onClick={overlay.close}>
+        Cancel
+      </Button>
+      <Button
+        disabled={!staged.isDirty}
+        onClick={() => {
+          staged.commit()
+          overlay.close()
+        }}
+      >
+        Apply {staged.draft}
+      </Button>
+    </>
   )
 
   return (
@@ -136,24 +168,25 @@ export function AdaptiveModalCommandPanel() {
       base={
         <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
           <DrawerTrigger {...overlay.trigger} render={trigger}>
-            Open
+            {staged.committed ?? "Choose a command"}
           </DrawerTrigger>
           <DrawerKeyboardShell {...overlay.content} edge="bottom">
+            <DrawerTitle>Choose a command</DrawerTitle>
             <DrawerKeyboardShellBody>{panel}</DrawerKeyboardShellBody>
-            <DrawerFooter>
-              <Button variant="outline" onClick={overlay.close}>
-                Cancel
-              </Button>
-            </DrawerFooter>
+            <DrawerFooter>{actions}</DrawerFooter>
           </DrawerKeyboardShell>
         </Drawer>
       }
       md={
         <Dialog {...overlay.root}>
           <DialogTrigger {...overlay.trigger} render={trigger}>
-            Open
+            {staged.committed ?? "Choose a command"}
           </DialogTrigger>
-          <DialogContent {...overlay.content}>{panel}</DialogContent>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Choose a command</DialogTitle>
+            {panel}
+            <div className="flex justify-end gap-2">{actions}</div>
+          </DialogContent>
         </Dialog>
       }
     />
@@ -240,7 +273,7 @@ export function VirtualizedCommandExample() {
 
 ### Custom Filter & Determinate / Indeterminate Loading
 
-Combine `filter`, `shouldFilter={false}`, and `CommandPanelLoading` (with optional `progress` for determinate indexing indicators) outside `CommandPanelList`.
+Pass `filter` for custom matching or `shouldFilter={false}` when the results are already filtered. Render `CommandPanelLoading` outside `CommandPanelList` and supply `progress` when you know how much work is complete.
 
 ```tsx
 import {
@@ -277,7 +310,7 @@ export function LoadingCommandExample() {
 
 ### Filtering, Accessibility & Keyboard Behavior
 
-- **Fixed Native Surface (no Drawer/Sheet adaptation)**: `CommandPanel` renders inline as an embedded panel (`data-surface="embedded"` when standalone, or inheriting the parent **Surface** when composed inside stock `Dialog`, `Sheet`, or `Drawer` via `CommandPanelBody`).
+- `CommandPanel` uses `data-surface="embedded"` even inside a stock overlay. If you use `CommandPanelBody` directly, pass the `surface` explicitly along with `nav` and `closeDialog`.
 - **Zero-DOM-mutation declarative filtering**: an internal `useSyncExternalStore` visibility registry registers items and groups in the commit phase and hides empty groups via `hidden` (zero DOM mutation, zero `useEffect`). Default filtering uses accent- and punctuation-insensitive `Intl.Collator` (`Autocomplete.useFilter`) across `value` and `keywords`, with custom `filter`, `shouldFilter={false}`, and `virtualized` escape hatches.
 - **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes cleanly.
 - **Base UI & `axe-core` hygiene**: `CommandPanelEmpty` and indeterminate `CommandPanelLoading` render Base UI `<Autocomplete.Status>` outside `CommandPanelList` (`role="listbox"`), and `CommandPanelSeparator` composes stock `<Separator role="presentation" aria-hidden="true" />` so `role="listbox"` stays free of `aria-required-children` violations.
@@ -332,7 +365,7 @@ export function LoadingCommandExample() {
 | `CommandPanelSeparator`                                                                                     | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.                                        |
 | `CommandPanelShortcut`                                                                                      | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                                                          |
 | `CommandPanelFooter`                                                                                        | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                                                      |
-| `CommandPanelBody`                                                                                          | Overlay bridge  | Internal composition bridge for hosting inside custom modal overlays.                                                              |
+| `CommandPanelBody`                                                                                          | Overlay bridge  | Call `useCommandSearch({})` above the hosts and pass its result as `nav`, along with `surface` and `closeDialog`.                  |
 | `useCommandPanel` / `useCommandActions` / `useCommandMeta` / `useCommandSearch` / `useCommandFilteredItems` | Hooks           | Access full command context, stable action callbacks, panel metadata, search slice, and filtered items list without prop drilling. |
 
 ## Data Attributes
@@ -340,7 +373,7 @@ export function LoadingCommandExample() {
 | Attribute                   | Element / Part           | Values                                                                                                                                                                                                                                                                                              | Notes                                                                                                                                      |
 | --------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `data-slot`                 | All command parts        | `"command-panel"`, `"command-panel-input-wrapper"`, `"command-panel-list"`, `"command-panel-group"`, `"command-panel-group-heading"`, `"command-panel-item"`, `"command-panel-empty"`, `"command-panel-loading"`, `"command-panel-separator"`, `"command-panel-shortcut"`, `"command-panel-footer"` | Canonical slot selectors for styling and testing; the inner search `<input>` preserves host `"input-group-control"` (ADR-0013).            |
-| `data-surface`              | Root, list, item, footer | `"embedded"` (or inherited `"dialog" \| "drawer" \| "sheet"`)                                                                                                                                                                                                                                       | Identifies standalone embedded vs overlay presentation.                                                                                    |
+| `data-surface`              | Root, list, item, footer | `"embedded"` (or explicit `"dialog" \| "drawer" \| "sheet"`)                                                                                                                                                                                                                                        | Identifies standalone embedded vs overlay presentation.                                                                                    |
 | `data-virtualized`          | `CommandPanel`           | `""`                                                                                                                                                                                                                                                                                                | Present when `virtualized` mode is active.                                                                                                 |
 | `data-highlighted`          | `CommandPanelItem`       | `""`                                                                                                                                                                                                                                                                                                | Present on the active auto-highlighted or navigated item.                                                                                  |
 | `data-disabled`             | `CommandPanel` / `Item`  | `""`                                                                                                                                                                                                                                                                                                | Present when root or command item is disabled.                                                                                             |

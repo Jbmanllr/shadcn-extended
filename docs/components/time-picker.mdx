@@ -32,6 +32,8 @@ Standalone static **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) built ove
 
 ## Installation
 
+During the preview, [configure `@systheme/time`](/docs/guides/installation#standalone-systhemetime-package) before installing the picker or its demo.
+
 <InstallTabs name="time-picker" />
 
 - **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`, plus `@systheme/time@^0.1.0` ([package docs](/docs/packages/time)).
@@ -44,9 +46,9 @@ Runnable demo:
 
 ## Usage
 
-### Standalone Inline (0 B Overlay)
+### Inline panel
 
-Render `<TimePickerPanel>` directly with `0 B` overlay or breakpoint overhead (or swap it for `<TimePickerTrigger>` + `<TimePickerContent>` for a static desktop-only `Popover`).
+Render `<TimePickerPanel>` inside `<TimePicker>` for an always-visible panel. The picker keeps its Popover root. Use `<TimePickerTrigger>` and `<TimePickerContent>` in place of the panel to open a Popover at any width.
 
 ```tsx
 "use client"
@@ -408,7 +410,7 @@ export function FormExample() {
 | ------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `TimePickerFooter` | `visibility="staged"` (default) or `"always"` | Renders footer action bar; returns `null` when `"staged"` resolves to `"immediate"`.                                                          | Defaults to `TimePickerClear` + `TimePickerApply` when given no children.                               |
 | `TimePickerNow`    | Always when mounted                           | Reads `getNow()` on click, truncates to **Time Granularity**, snaps via `nearestEnabledTime`.                                                 | Keeps overlays open (`{ close: false }`).                                                               |
-| `TimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes; disabled when `!canCommit`.                                                          | Returns `null` in `"immediate"` mode.                                                                   |
+| `TimePickerApply`  | Staged mode only                              | Commits **Staged Draft** to `committedValue` and closes by default (`closeOnCommit`). Disabled when `!canCommit`.                             | Returns `null` in `"immediate"` mode.                                                                   |
 | `TimePickerClear`  | Immediate & staged                            | Empties selection to `null` without closing; disabled when `required` or empty.                                                               | Clears draft in staged mode or committed value in immediate mode.                                       |
 | `TimePickerReset`  | Immediate & staged                            | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `null` without closing; disabled when `!canReset`. | Active whenever baseline differs from current value; explicit `resetValue={null}` beats `defaultValue`. |
 | `TimePickerCancel` | Staged mode only                              | Discards **Staged Draft** back to `committedValue` and closes.                                                                                | Use `actions.discard()` programmatically to discard without closing.                                    |

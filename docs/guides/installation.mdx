@@ -17,7 +17,7 @@ description: Install shadcn-systheme via hosted registry URLs, @systheme namespa
 />
 ```
 
-3. Add Base UI's recommended root stacking isolation in your global stylesheet (`src/index.css` or `app/globals.css`):
+3. Isolate the app root in your global stylesheet (`src/index.css` or `app/globals.css`). Replace `.root` with the selector for your app container.
 
 ```css
 body {
@@ -60,10 +60,11 @@ pnpm dlx shadcn@latest add @systheme/action-bar
 
 ## Option 3: GitHub Repository Fallback
 
-When working offline from the hosted site or targeting the [Systheme GitHub repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md#quickstart) directly, `shadcn` can fetch checked-in manifests straight from [GitHub `registry.json`](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json) using `<owner>/<repo>/<item>` syntax (replace `<owner>/<repo>` with the repository path):
+If the hosted registry is unavailable, you can use the [checked-in registry](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json). The CLI accepts `<owner>/<repo>/<item>`. This example installs Action Bar from GitHub.
 
 ```bash
-pnpm dlx shadcn@latest add <owner>/<repo>/action-bar
+repo=Jbmanllr/shadcn-extended
+pnpm dlx shadcn@latest add "$repo/action-bar"
 ```
 
 ## Opt-in Overlay CSS (`adaptive-overlay-css`)
@@ -72,55 +73,45 @@ pnpm dlx shadcn@latest add <owner>/<repo>/action-bar
 
 <InstallTabs name="adaptive-overlay-css" />
 
-`adaptive-overlay-css` is a zero-file, zero-runtime-JS `registry:style` item (0 B React, 0 B stock `Drawer`) that adds only the four functional overlay CSS rule groups: `[data-adaptive-swapped]` enter-animation suppression during live **Surface Swaps**, non-modal `:has(~ ...[data-non-modal])` backdrop hiding, coarse-pointer `44×44 px` close-button hit targets, and `prefers-reduced-motion` `Dialog` overlay suppression.
+`adaptive-overlay-css` is a CSS-only `registry:style` item. It suppresses enter animations during a **Surface Swap** and keeps a deferred panel within the viewport. It also hides non-modal backdrops, extends coarse-pointer close targets to at least `2.75rem` and respects reduced motion on the Dialog backdrop.
 
 If your project already installs `drawer-keyboard-shell` (or `alert-drawer`, which depends on `drawer-keyboard-shell`), `adaptive-overlay-css` installs automatically via `registryDependencies`—no separate install step is required.
 
 ## Next.js App Router & React Server Components
 
-Interactive `shadcn-systheme` components (`Adaptive`, `ByInput`, `DrawerKeyboardShell`, `AlertDrawer`, `Drilldown`, `MenuList`, `NavList`, `ActionBar`, `CommandPanel`, `FacetedFilter`, `TimePicker`, `TimeRangePicker`, `DateTimePicker`, `Navbar`, `ScrollProgress`) and hooks declare `"use client"` and use React 19's `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)` with deterministic SSR snapshots (`ssrBreakpoint` and `ssrInputCapability`), hydrating cleanly with **zero hydration mismatch warnings** across mobile, desktop, and touch-tablet viewports. Pure `@systheme/time` subpaths and `registry/core/lib/` helpers remain RSC-safe.
+Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import the pure `@systheme/time` subpaths and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.
 
 ### 1. Slot Server Components as `children`
 
-Prefer passing Server Component content once as `children` into `"use client"` shells (`<MyClientOverlay>{<ServerPanel />}</MyClientOverlay>`). The Server Component executes **1×**, serializes **1×** in React 19 Flight, and leaks **zero** `"server-only"` modules into client chunks.
+Pass Server Component content as `children` to a client shell, for example `<MyClientOverlay><ServerPanel /></MyClientOverlay>`. Keep the import of `ServerPanel` in the Server Component that renders the shell.
 
 ### 2. Share One Server Component Across `<Adaptive>` Branches
 
-When rendering the same Server Component subtree inside multiple `<Adaptive>` (or `<ByInput>`) branches from a Server Component, **hoist the JSX element into a shared `const` variable**. React 19 Flight tracks element object identity and emits a path back-reference (`1×` server execution, `1×` Flight payload bytes), whereas duplicating the JSX expression executes and serializes it twice:
+Create one element and pass it to both branches. React can reuse that element in the server payload. Creating separate elements or cloning one gives React two different identities.
 
 ```tsx
-// Good: 1x server execution, 1x Flight payload (React 19 back-reference)
+import { Adaptive } from "@/components/ui/adaptive"
+
+function ServerOrderDetails({ orderId }: { orderId: string }) {
+  return <p>Order {orderId}</p>
+}
+
 export default function OrderPage({ id }: { id: string }) {
   const details = <ServerOrderDetails orderId={id} />
 
   return (
     <Adaptive
-      base={<MobileDrawerFrame>{details}</MobileDrawerFrame>}
-      md={<DesktopPanelFrame>{details}</DesktopPanelFrame>}
-    />
-  )
-}
-
-// Avoid: 2x server execution, 2x Flight payload bytes
-export default function DuplicatedOrderPage({ id }: { id: string }) {
-  return (
-    <Adaptive
       base={
-        <MobileDrawerFrame>
-          <ServerOrderDetails orderId={id} />
-        </MobileDrawerFrame>
+        <details>
+          <summary>Order details</summary>
+          {details}
+        </details>
       }
-      md={
-        <DesktopPanelFrame>
-          <ServerOrderDetails orderId={id} />
-        </DesktopPanelFrame>
-      }
+      md={<aside aria-label="Order details">{details}</aside>}
     />
   )
 }
 ```
-
-> Avoid `React.cloneElement(details, ...)` on shared Server Component elements—cloning creates a new element identity and breaks React 19 Flight deduplication.
 
 ### 3. Deduplicate Shared Queries with `React.cache()` Across Distinct Branches
 
@@ -135,7 +126,7 @@ Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits a t
 
 ### 5. Prefer Pure CSS (`md:hidden` / `@container`) for Passive Layouts
 
-For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). Pure CSS avoids shipping a `"use client"` boundary altogether and produces zero client layout shift on mobile. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Case 2 stock compositions).
+For lightweight, stateless visual chrome where hiding a few inert DOM nodes introduces no duplicate `<input name>`, focus, media-playback, or stateful-component conflict, prefer pure CSS (`md:hidden`, `hidden md:block`, or `@container`). CSS media queries apply without a client boundary or a branch change after hydration. Reach for `<Adaptive>` whenever you need a single mounted branch (form inputs, charts, heavy interactive widgets, distinct component trees, or Case 2 stock compositions).
 
 ## Standalone `@systheme/time` Package
 
@@ -161,7 +152,7 @@ linkWorkspacePackages: true
 preferWorkspacePackages: true
 ```
 
-4. Run the recipe command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @systheme/time`.
+4. Run the picker or recipe installation command in the app directory. The package manager resolves the requested version from the workspace. Check with `pnpm why @systheme/time`.
 
 With the package configured, you can also install the **Wall Time**, **Time Range**, **Hour Cycle**, and **DST Disambiguation** helpers directly.
 
