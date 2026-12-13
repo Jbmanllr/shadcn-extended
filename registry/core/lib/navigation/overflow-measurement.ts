@@ -81,23 +81,31 @@ export function createOverflowMeasurement(
 ) {
   let inputs: OverflowBoxes | undefined
   let layout = SCROLLABLE_OVERFLOW
+  let order: readonly Element[] = []
   let inlineSize = 0
   let gap = NaN
-  const widths = new Map<Element, number>()
+  const widths = new Map<Element, number | undefined>()
 
   function publish(next: OverflowLayout) {
     if (
       layout.start === next.start &&
       layout.end === next.end &&
-      layout.scrollable === next.scrollable
+      layout.scrollable === next.scrollable &&
+      order.length === inputs?.entries.length &&
+      order.every((box, i) => box === inputs?.entries[i])
     )
       return
+    order = inputs?.entries ?? []
     layout = next
     onChange(layout)
   }
 
   function fit() {
     if (!inputs) return
+    // A newly inserted probe has no width until its first observer delivery.
+    // Do not request dismissal for that transient state. A delivered zero
+    // still requires the scrollable fallback.
+    if (inputs.entries.some((entry) => widths.get(entry) === undefined)) return
     const entries = inputs.entries.map((entry) => widths.get(entry) ?? 0)
     const trigger = widths.get(inputs.trigger) ?? 0
     const separator = inputs.separator
@@ -164,7 +172,7 @@ export function createOverflowMeasurement(
     }
     for (const box of boxes) {
       if (widths.has(box)) continue
-      widths.set(box, 0)
+      widths.set(box, undefined)
       observer?.observe(box)
     }
     if (inputs?.gapProbe !== next.gapProbe) {

@@ -872,3 +872,111 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     await expect.element(trigger).toHaveFocus()
   })
 })
+
+it("tracks the link following a destination without href", async () => {
+  await render(
+    <Trail
+      links={[
+        { href: undefined, tabIndex: 0, ...{ "data-adaptive-focus": "first" } },
+      ]}
+    />,
+  )
+  await nextFrames()
+  const next = page.getByRole("link", { name: "Projects" })
+  next.element().focus()
+  await resize(236)
+  await expect.element(button()).toHaveFocus()
+  await resize(480)
+  await expect.element(next).toHaveFocus()
+})
+it("returns to the trigger after a veto when the next link stays hidden", async () => {
+  let veto = true
+  const close = vi.fn()
+  await render(
+    <Trail
+      width={136}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  button().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await resize(236)
+  expect(close).toHaveBeenCalledOnce()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Projects")).toHaveFocus()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(button()).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Projects")).toHaveFocus()
+})
+
+it.each(["dropdown", "drawer"] as const)(
+  "follows a reordered destination across the same range in the %s recipe",
+  async (surface) => {
+    const folders = path.map((name) => [name, "#" + name] as const)
+    const trail = (ancestors: typeof folders) => (
+      <BrowseAncestors
+        responsive={{ base: surface }}
+        maxWidth={208}
+        ancestors={ancestors}
+      />
+    )
+    const { rerender } = await render(trail(folders))
+    await nextFrames()
+    page
+      .getByRole("button", { name: "Show project ancestors" })
+      .element()
+      .focus()
+    await userEvent.keyboard("{Enter}")
+    const atlas = page.getByRole(surface === "dropdown" ? "menuitem" : "link", {
+      name: "Atlas",
+    })
+    await expect.element(atlas).toBeVisible()
+    atlas.element().focus()
+    await rerender(trail([folders[2], folders[1], folders[0], folders[3]]))
+    await expect
+      .poll(
+        () => row().querySelector('[href="#Atlas"]') === document.activeElement,
+      )
+      .toBe(true)
+  },
+)
+
+it.each(["dropdown", "drawer"] as const)(
+  "keeps Atlas focused when the path changes length in the %s recipe",
+  async (surface) => {
+    const trail = (names: string[]) => (
+      <BrowseAncestors
+        responsive={{ base: surface }}
+        maxWidth={208}
+        ancestors={names.map((name) => [name, "#" + name])}
+      />
+    )
+    const { rerender } = await render(trail(path))
+    await nextFrames()
+    page
+      .getByRole("button", { name: "Show project ancestors" })
+      .element()
+      .focus()
+    await userEvent.keyboard("{Enter}")
+    const atlas = page.getByRole(surface === "dropdown" ? "menuitem" : "link", {
+      name: "Atlas",
+    })
+    await expect.element(atlas).toBeVisible()
+    const focused = atlas.element()
+    focused.focus()
+    for (const names of [[...path, "Bench"], path.slice(0, -1)]) {
+      await rerender(trail(names))
+      await nextFrames()
+      expect(document.activeElement).toBe(focused)
+      expect(row().querySelector("button")?.ariaExpanded).toBe("true")
+    }
+  },
+)

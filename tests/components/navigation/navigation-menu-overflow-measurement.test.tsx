@@ -1401,3 +1401,119 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
     await expect.element(trigger()).toHaveFocus()
   })
 })
+
+it("tracks the link following a destination without href", async () => {
+  await render(
+    <Header>
+      <NavLink tabIndex={0} data-adaptive-focus="first" style={{ width: 60 }}>
+        First
+      </NavLink>
+      <NavLink href="#next" style={{ width: 60 }}>
+        Next
+      </NavLink>
+      <NavLink href="#last" style={{ width: 60 }}>
+        Last
+      </NavLink>
+    </Header>,
+  )
+  await nextFrames()
+  link("Next").element().focus()
+  await resize(104)
+  await expect.element(trigger()).toHaveFocus()
+  await resize(292)
+  await expect.element(link("Next")).toHaveFocus()
+})
+it("returns to the trigger after a veto when the next link stays hidden", async () => {
+  let veto = true
+  const close = vi.fn()
+  await render(
+    <Header
+      width={40}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  trigger().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await resize(104)
+  expect(close).toHaveBeenCalledOnce()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Products")).toHaveFocus()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(trigger()).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Products")).toHaveFocus()
+})
+
+function MutableLinks({
+  names,
+  width = 104,
+  ...props
+}: NavigationMenuOverflowListProps & { names: string[]; width?: number }) {
+  return (
+    <Header width={width} {...props}>
+      {names.map((name) => (
+        <NavLink key={name} href={"#" + name} style={{ width: 60 }}>
+          {name}
+        </NavLink>
+      ))}
+    </Header>
+  )
+}
+
+it.each([false, true])(
+  "follows a reordered destination across the same range (open %s)",
+  async (open) => {
+    const { rerender } = await render(<MutableLinks names={["A", "B", "C"]} />)
+    await nextFrames()
+    if (open) {
+      trigger().element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect.element(item("B")).toHaveFocus()
+    } else link("A").element().focus()
+    await rerender(<MutableLinks names={["B", "A", "C"]} />)
+    await nextFrames()
+    await expect.element(open ? link("B") : trigger()).toHaveFocus()
+    await expect.element(trigger()).toHaveAttribute("aria-expanded", "false")
+  },
+)
+
+it.each([false, true])(
+  "removes obsolete links and retains the focused menu link (veto %s)",
+  async (veto) => {
+    const close = vi.fn()
+    const header = (names: string[]) => (
+      <MutableLinks
+        names={names}
+        width={40}
+        onOpenChange={(open, details) => {
+          if (open) return
+          close()
+          if (veto) details.cancel()
+        }}
+      />
+    )
+    const { rerender } = await render(header(["A", "B", "C"]))
+    await nextFrames()
+    trigger().element().focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(item("A")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(item("B")).toHaveFocus()
+    await rerender(header(["B", "C"]))
+    await nextFrames()
+    expect(
+      [...document.querySelectorAll("[role=menuitem]")].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual(["B", "C"])
+    await expect.element(item("B")).toHaveFocus()
+    expect(close).not.toHaveBeenCalled()
+  },
+)

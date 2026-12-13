@@ -208,8 +208,31 @@ function inPanel(layout: OverflowLayout, index: number) {
   return index >= layout.start && index < layout.end
 }
 
-function rowEntries(entries: OverflowEntry[], layout: OverflowLayout) {
-  return entries.filter((_, index) => !inPanel(layout, index))
+function rowEntries(
+  entries: (OverflowEntry | undefined)[],
+  layout: OverflowLayout,
+) {
+  return entries.filter(
+    (entry, index): entry is OverflowEntry =>
+      !!entry && !inPanel(layout, index),
+  )
+}
+
+// A range belongs to the order that was measured. Keep surviving destinations
+// in their previous locations until handoff, even when the bounds are unchanged.
+interface Placement extends OverflowLayout {
+  readonly keys?: readonly string[]
+}
+
+function orderedEntries(entries: OverflowEntry[], layout: Placement) {
+  if (
+    !layout.keys ||
+    (layout.keys.length === entries.length &&
+      layout.keys.every((key, index) => key === entries[index]?.key))
+  )
+    return entries
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+  return layout.keys.map((key) => byKey.get(key))
 }
 
 function useOverflowSession({
@@ -219,7 +242,7 @@ function useOverflowSession({
   onOpenChangeComplete,
   handoff,
 }: OverflowListProps & Pick<ListOptions, "handoff">) {
-  const [layout, setLayout] = useState(SCROLLABLE_OVERFLOW)
+  const [layout, setLayout] = useState<Placement>(SCROLLABLE_OVERFLOW)
   const hasTrigger = layout.start !== layout.end
   const [uncontrolled, setOpen] = useState(false)
   const open = hasTrigger && (controlled ?? uncontrolled)
@@ -269,17 +292,21 @@ function useOverflowSession({
 function useOverflowFocus(
   entries: OverflowEntry[],
   row: React.RefObject<HTMLElement | null>,
-  target: OverflowLayout,
+  target: Placement,
   session: ReturnType<typeof useOverflowSession>,
   overlay?: OverflowOverlay,
   handoff?: OverflowHandoff,
 ) {
   const { layout, setLayout, following, setFollowing } = session
+  const placed = orderedEntries(entries, layout)
   const localButton = useRef<HTMLButtonElement>(null)
   const localContent = useRef<HTMLDivElement>(null)
   const button = overlay?.triggerRef ?? localButton
   const content = overlay?.contentRef ?? localContent
-  const pending = useRef<{ target: OverflowLayout; key: string } | null>(null)
+  const pending = useRef<{
+    target: OverflowLayout
+    key: string | undefined
+  } | null>(null)
   const closingRow = useRef<string | null>(null)
   const displaced = useRef<string | null>(null)
   const restore = useRef<
@@ -294,9 +321,9 @@ function useOverflowFocus(
       return
     }
     const controls = Array.from(
-      list.querySelectorAll<HTMLElement>("a[href],button"),
+      list.querySelectorAll<HTMLElement>("a,button"),
     ).filter((node) => node !== button.current)
-    const visible = rowEntries(entries, layout)
+    const visible = rowEntries(placed, layout)
     const focus = restore.current
     if (focus) {
       restore.current = null
@@ -363,11 +390,11 @@ function useOverflowFocus(
     ) {
       if (pending.current?.target === target) {
         // After a veto the user can keep navigating until close is accepted.
-        if (returning) pending.current.key = returning.key
+        if (panelKey) pending.current.key = panelKey
       } else if (session.open) {
         pending.current = {
           target,
-          key: (returning ?? entries[layout.start]).key,
+          key: returning?.key ?? entries[layout.start]?.key,
         }
         if (
           returning &&
@@ -383,7 +410,7 @@ function useOverflowFocus(
     const accepted =
       !session.mounted && pending.current
         ? (restored.find((item) => item.key === pending.current?.key) ??
-          restored[layout.start])
+          (removeTrigger ? restored[layout.start] : "trigger"))
         : null
     pending.current = null
     const closed = closingRow.current
@@ -395,6 +422,8 @@ function useOverflowFocus(
       !restored.some((e) => e.key === closed)
     ) {
       restore.current = { key: closed, destination: "panel" }
+    } else if (accepted === "trigger") {
+      restore.current = "trigger"
     } else if (accepted) {
       restore.current =
         accepted.key === following
@@ -413,6 +442,7 @@ function useOverflowFocus(
   }, [
     row,
     layout,
+    placed,
     target,
     entries,
     content,
@@ -426,6 +456,7 @@ function useOverflowFocus(
   ])
   return {
     layout,
+    placed,
     button: localButton,
     content: localContent,
     onBlur() {
@@ -434,8 +465,12 @@ function useOverflowFocus(
   }
 }
 
-function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
-  const [target, setTarget] = useState(SCROLLABLE_OVERFLOW)
+function useMeasurement<T extends HTMLElement>(
+  policy: OverflowPolicy,
+  entries: OverflowEntry[],
+) {
+  const keys = useRef<string[]>([])
+  const [target, setTarget] = useState<Placement>(SCROLLABLE_OVERFLOW)
   const ref = useRef<T>(null)
   const probes = useRef<HTMLLIElement>(null)
   const boundary = useRef<HTMLLIElement>(null)
@@ -449,12 +484,15 @@ function useMeasurement<T extends HTMLElement>(policy: OverflowPolicy) {
     const gap = container.children[0] as HTMLElement
     container.style.columnGap = "inherit"
     gap.style.columnGap = "inherit"
-    const current = createOverflowMeasurement(ref.current!, setTarget)
+    const current = createOverflowMeasurement(ref.current!, (layout) =>
+      setTarget({ ...layout, keys: keys.current }),
+    )
     measurement.current = current
     return () => current.disconnect()
   }, [])
   useLayoutEffect(() => {
     const [gapProbe, trigger, ...boxes] = Array.from(probes.current!.children)
+    keys.current = entries.map((entry) => entry.key)
     measurement.current!.update({
       entries: boxes,
       trigger,
@@ -479,7 +517,6 @@ export function useOverflowList<T extends HTMLElement>({
   separator,
   ...options
 }: ListOptions) {
-  const { ref, probes, target, boundary } = useMeasurement<T>(policy)
   const session = useOverflowSession(options)
   const warnings = useRef(new Set<string>())
   const unsupported = parsed.includes(null)
@@ -492,14 +529,11 @@ export function useOverflowList<T extends HTMLElement>({
       )
   }, [unsupported])
 
-  const supported = parsed.filter((entry) => entry !== null)
-  const [opening, setOpening] = useState<OverflowEntry[] | null>(null)
-  if (session.mounted && !opening && !unsupported) setOpening(supported)
-  if (!session.mounted && opening) setOpening(null)
-  const retain = opening && (unsupported || supported.length < opening.length)
-  const entries = retain ? opening : supported
-  const next = retain || unsupported ? SCROLLABLE_OVERFLOW : target
-  const { layout, button, content, onBlur } = useOverflowFocus(
+  const entries = parsed.filter((entry) => entry !== null)
+  const retain = unsupported && session.mounted
+  const { ref, probes, target, boundary } = useMeasurement<T>(policy, entries)
+  const next = unsupported ? SCROLLABLE_OVERFLOW : target
+  const { layout, placed, button, content, onBlur } = useOverflowFocus(
     entries,
     ref,
     next,
@@ -508,7 +542,7 @@ export function useOverflowList<T extends HTMLElement>({
     options.handoff,
   )
   const { start, end } = layout
-  const hidden = entries.slice(start, end)
+  const hidden = placed.slice(start, end).filter((entry) => entry !== undefined)
   const active = hidden.some((entry) => entry.active)
   const dimensions = {
     "--overflow-trigger-width":
@@ -549,15 +583,15 @@ export function useOverflowList<T extends HTMLElement>({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-  const visible = entries.map((entry, i) => {
+  const visible = placed.map((entry, i) => {
     const replaces = inPanel(layout, i)
-    if (replaces && i !== start) return null
+    if (replaces ? i !== start : !entry) return null
     return (
-      <Fragment key={replaces ? "trigger" : entry.key}>
+      <Fragment key={replaces ? "trigger" : entry?.key}>
         {/* The terminal page never moves. Observe its live separator so a
             custom separator mounts once per boundary, even during sizing. */}
         {i > 0 && separator
-          ? i === entries.length - 1
+          ? i === placed.length - 1
             ? cloneElement(separator, { ref: boundary })
             : separator
           : null}
@@ -572,7 +606,7 @@ export function useOverflowList<T extends HTMLElement>({
               : dropdown}
           </li>
         ) : (
-          entry.row
+          entry?.row
         )}
       </Fragment>
     )
