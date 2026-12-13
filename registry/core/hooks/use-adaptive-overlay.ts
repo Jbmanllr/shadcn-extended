@@ -197,6 +197,24 @@ function resolveOverlayModalMode(
   return modal[surface] ?? surfaceDefault
 }
 
+// Multiple content getters can share one controller. Cache by caller
+// without keeping discarded inline refs alive.
+function createContentRefGetter() {
+  type Binding = AdaptiveOverlayContentProps["ref"]
+  const bindings = new WeakMap<
+    NonNullable<Ref<HTMLElement>>,
+    { attach: Binding; merged: Binding }
+  >()
+  return (attach: Binding, ref?: Ref<HTMLElement>) => {
+    if (!ref) return attach
+    const cached = bindings.get(ref)
+    if (cached?.attach === attach) return cached.merged
+    const merged = mergeRefs<HTMLElement>(attach, ref)
+    bindings.set(ref, { attach, merged })
+    return merged
+  }
+}
+
 type CloseObserver = (open: false) => void
 
 interface RootBinding {
@@ -1578,22 +1596,7 @@ export function useAdaptiveOverlay<
     [attachDefaultTriggerRef, handle, watchEditableTrigger],
   )
 
-  // Multiple content getters can share one controller. Cache by caller
-  // without keeping discarded inline refs alive.
-  const getContentRef = useMemo(() => {
-    const merged = new WeakMap<
-      NonNullable<Ref<HTMLElement>>,
-      typeof attachContentRef
-    >()
-    return (ref?: Ref<HTMLElement>) => {
-      if (!ref) return attachContentRef
-      const cached = merged.get(ref)
-      if (cached) return cached
-      const binding = mergeRefs<HTMLElement>(attachContentRef, ref)
-      merged.set(ref, binding)
-      return binding
-    }
-  }, [attachContentRef])
+  const [getContentRef] = useState(createContentRefGetter)
 
   const getContentProps = useCallback(
     <
@@ -1610,7 +1613,7 @@ export function useAdaptiveOverlay<
         ...rest
       } = (overrides ?? {}) as AdaptiveOverlayContentPropOverrides
 
-      const mergedRef = getContentRef(callerRef)
+      const mergedRef = getContentRef(attachContentRef, callerRef)
 
       // Phase 1 withdrawal: pass `finalFocus: false` so departing FloatingFocusManager
       // updates `returnFocusRef.current = false` before Phase 2 unmounts it.
@@ -1635,6 +1638,7 @@ export function useAdaptiveOverlay<
         AdaptiveOverlayContentProps
     },
     [
+      attachContentRef,
       getContentRef,
       deferred,
       needsTwoPhaseSwap,
