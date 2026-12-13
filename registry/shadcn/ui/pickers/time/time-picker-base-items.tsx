@@ -29,6 +29,7 @@ import {
   isEditableEventTarget,
   preventPendingInputBlurOnViewMouseDown,
   shouldIgnorePickerKeyEvent,
+  timeViewOptionRef,
   useTimePickerActions,
   useTimePickerConfig,
   useTimePickerContainer,
@@ -602,6 +603,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   return (
     <TimeSlotButtonView
       {...slotProps}
+      ref={timeViewOptionRef}
       id={id}
       type="button"
       isActive={isActive}
@@ -671,6 +673,7 @@ export interface TimePickerSlotBaseProps extends Omit<
 
 export function TimePickerSlotBase({
   id: idProp,
+  ref,
   value,
   variant,
   size = "lg",
@@ -691,6 +694,7 @@ export function TimePickerSlotBase({
   const display = useTimePickerDisplay()
   const slotsCtx = use(TimePickerSlotsContext)
   const localId = useId()
+  const mergedRef = useMergedRefs(timeViewOptionRef, ref)
 
   const parsed = useMemo(() => parseTimeValue(value), [value])
   const normalizedValue = useMemo(
@@ -885,6 +889,7 @@ export function TimePickerSlotBase({
 
   return (
     <TimeSlotButtonView
+      ref={mergedRef}
       id={resolvedId}
       variant={variant}
       size={size}
