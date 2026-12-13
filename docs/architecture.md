@@ -37,6 +37,16 @@ flowchart TD
 
 [ADR-0017](adr/0017-systheme-modular-architecture-and-rebrand.md) sets the layer rules. [ADR-0019](adr/0019-composable-adaptive-unification-and-wrapper-retirement.md) retires the older wrapper taxonomy. [ADR-0023](adr/0023-single-nova-docs.md) replaces the docs mirrors with the same CLI-owned stock files that tests load. Consumer installs still target the consumer's own primitives. Historical counts and retired names in earlier decisions describe those revisions.
 
+## Build and runtime boundaries
+
+- **Workspace.** The private Node and pnpm workspace uses ES modules. [Root TypeScript paths](../tsconfig.json) define local aliases. Docs inherit the paths and add React Router types. The two ESLint configs share [baseline rules](../scripts/lib/eslint-policy.mjs) and apply their own file scopes. [ADR-0024](adr/0024-workspace-dependencies.md) separates source checks from installer checks.
+- **Distribution.** The [time package](../packages/time/package.json) builds four typed, zero-dependency ES module entry points. The registry distributes source. Its per-item manifests own file targets, dependencies and optional CSS. [Assembly](../scripts/build-registry.mjs) produces the flat index and rewrites internal addresses for a build. Consumers supply their Base UI stock primitives and theme.
+- **Components.** Core contains pure engines and React adapters. Keep decisions such as draft validity in the engines. Hooks bind them to subscriptions and React lifetimes. Providers and the Style Target compose the result. The application owns controlled values, data fetchers and persistence. React 19, Base UI and Tailwind supply rendering, interaction and styling.
+- **Docs.** [Preparation](../apps/docs/scripts/prepare-registry.mjs) reads the assembled registry and builds the catalog, demos and source modules. Vite and React Router build the static site with Fumadocs MDX and Shiki. During development, [asset request handling](../apps/docs/src/build/dev-asset-request.ts) validates the method and URL and forwards errors to Vite. Each renderer owns its response and caching policy.
+- **Hosting.** [Site config](../apps/docs/src/lib/site-config-core.mjs) resolves `SITE_ENV`, `SITE_URL`, `REGISTRY_ORIGIN`, `REGISTRY_CLI_ADDRESSING` and `REGISTRY_DEP_PREFIX`. Vite exposes the resolved public values to the site. Deployment credentials stay with the CI job. Only eligible production sites are indexable. The browser reads registry payloads as data.
+
+For parallel changes, start from the owner below and check its inbound imports in the graph. Use the item manifest to identify installation dependencies even when a shared file has no direct UI caller. Edit the sources and regenerate the catalog. Generated files and the stock primitives have separate owners.
+
 ## State and change ownership
 
 | Change                                                | Authoritative module and interface                                                                                                             | State lifetime and constraints                                                                                                                                                                                                                                                                                                        |
@@ -63,6 +73,6 @@ flowchart TD
 
 ## Where to prove a change
 
-- Exercise domain and store contracts in root Vitest. Use the existing browser projects for DOM behavior and the [device checklist](testing/adaptive-device-checks.md) for physical-device claims.
+- Use Node Vitest for domain logic, stores and server rendering. For mounted unit behavior, [ADR-0025](adr/0025-unit-test-mounts.md) covers the shared [React fixture](../tests/setup/react-client.ts) and [controlled media queries](../tests/setup/media-queries.ts). Use the browser projects for layout, input, focus trapping and accessibility. Use the [device checklist](testing/adaptive-device-checks.md) for physical-device claims.
 - For new registry files, update the owning manifest and run `pnpm registry:sync`. The scanner checks direct imports, dependency closure, layers, capability isolation, CSS and stock boundaries. Bundle fixtures check what survives tree shaking. The CLI fixtures install into real consumer layouts.
 - Docs units check generated catalogs, exported recipes, preference persistence, routing and assets. The ready gate adds the static audit and browser journeys. Follow [testing policy](testing.md) for exact commands and scope.

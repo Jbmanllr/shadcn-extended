@@ -8,11 +8,15 @@ The first import inventory covered 598 authored, stock, test, configuration and 
 
 ## Optimization task pool
 
-| Status               | Finding                         | Decision and evidence                                                                                                        |
-| -------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Investigating        | Client test fixtures            | Use the installed jsdom environment for client behavior. Preserve Node server rendering and isolated media controls.         |
-| Verification         | Cross-workspace regression risk | Run cumulative T1 for the root and docs. Review the final graph and registry closure.                                        |
-| Pending confirmation | Timezone offset probe           | Keep the standalone package interface stable unless its owner opts into a new supported export and minimum consumer version. |
+| Status               | Finding                            | Decision and evidence                                                                                                        |
+| -------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Complete             | Source and installation boundaries | Removed the Studio cycle and enforced source direction, installation closure and Core import restrictions.                   |
+| Complete             | Registry tooling and configuration | Shared addressing, compiler paths and lint policy. Combined the clearance syntax walks.                                      |
+| Complete             | Component and domain state         | Centralized keyboard navigation, trigger labels, drawer directions, draft policy, input lifetimes and clock scheduling.      |
+| Complete             | Docs and manual installation       | Unified source display, commands, guarded storage, dependency order, loading and development request handling.               |
+| Complete             | Client test fixtures               | Migrated all 16 direct unit mounts. Preserved Node and browser responsibilities. Lint protects the shared fixture.           |
+| Complete             | Cross-workspace verification       | Both T1 gates passed. The closing audit records later checks, reuse and exclusions.                                          |
+| Pending confirmation | Timezone offset probe              | Keep the standalone package interface stable unless its owner opts into a new supported export and minimum consumer version. |
 
 ## Deliberate differences and open decisions
 
@@ -196,3 +200,37 @@ The live config initially accepted all 16 former root imports. It now flags all 
 The registry rejected stylesheet imports through Base UI subpaths. The lint extension stopped checking a type-only statement as soon as any matching pattern allowed type imports. The regression showed 12 violations where the two new stylesheet cases required 14. A second exclusion on the Base UI pattern would duplicate the stylesheet policy. Moved lint to the installed ESLint rule and referenced the registry checker's expression and case sensitivity directly. Both gates now use the same allowed example and the same 20 forbidden static imports and re-exports. The registry checker also rejects the dynamic example.
 
 Both reviews confirmed the rule change and the narrower exception. A 224-statement comparison with the original lint configuration retained all 167 prior diagnostics and added five type-only stylesheet diagnostics. The React mount probes still passed. Passed eight Core Purity cases and 95 related catalog, documentation and architecture cases, type checking, lint, structural checks and registry invariants. [ADR-0024](../adr/0024-workspace-dependencies.md) documents the implementation change to C1.
+
+## Closing audit
+
+Independent reviews checked the map and this record against the project standards, agreed scope, saved graph and verification output. No further high-value refactor with a known caller and a safe migration remains in the task pool. The open package decision does not block the other changes.
+
+### Graph and installation
+
+- The final source graph contains 622 files including three generated docs modules and 2,471 direct local edges. The starting Studio cycle is gone. Neither the source graph nor the installer reports a cycle. The [graph command and scope](../architecture.md#dependency-direction) cover literal imports and the lazy recipe glob. Generated router declarations, JSON and CSS remain inputs outside this set of files.
+- The separate baseline scan counted 2,464 local references at the end, up from 2,388. That scan follows raw source references and omits the Vite recipe glob. Server and client test files are now separate. Counts measure reach and do not assess coupling on their own.
+- The assembled registry and [domain inventory](domain.md) agree on 78 items. These are 18 public UI items including Adaptive and ByInput, ten internal UI items, 18 demos, 13 hooks, 18 libraries and one style. Item order, targets, package dependencies and CSS matched the merged base. Of the 78 transitive installation sets, only the standalone overlay contract changed. It now installs only the runtime primitives.
+- Against the merged base, the JavaScript and TypeScript diff removes a net 936 lines outside test directories and 4,080 inside them. The changes added no package dependency, storage key, public command syntax or data migration.
+
+### Remaining duplicate candidates
+
+The review compared top-level function bodies longer than 65 characters after collapsing whitespace. It excluded tests, stock source, declarations and generated modules. Eleven groups matched at the start and seven at the end. This is a candidate search. Different code can implement the same behavior.
+
+| Remaining matches                                                                                                             | Decision                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two groups of object guards across the static audit, Date Time Picker, installation metadata, preview protocol and bar engine | Keep small predicates beside independent input contracts. The audit must validate the published result independently. A shared package would couple unrelated installations to the docs build. |
+| Hash change subscriptions in the Browse Site and Browse Overflow recipes                                                      | Each recipe must work when copied alone.                                                                                                                                                       |
+| Host timezone signature in the time package and calendar helpers                                                              | Pending the package decision above. Keep both implementations private for now.                                                                                                                 |
+| Development mode in the time package and runtime primitives                                                                   | The standalone package has no registry dependency. Preserve the environment check in each distribution.                                                                                        |
+| Window availability in the scroll runtime and keyboard shortcuts                                                              | Separate installable features test for the browser APIs they use.                                                                                                                              |
+| Shallow array comparison in the scroll runtime and React utilities                                                            | Sharing a short comparison would change the dependency boundary for standalone consumers.                                                                                                      |
+
+Also compared repeated blocks of twelve lines. The remaining candidates include public prop declarations, imports, recipe composition and layout classes. The list and column keyboard policies have different paging and horizontal movement. The CLI installer and heavy lock have separate child lifetimes. The Core string scanner exempts dynamic import arguments while the styling scanner checks them. Combining those paths would change behavior or require extra policy options.
+
+### Verification record
+
+- On the completed runtime and test migration, `pnpm check:t1` passed 1,001 cases in 111 files. All 996 case names from before the fixture migration remain, including expanded rows. Four server checks now run separately and one new case covers two breakpoints changing together. Two intentionally incomplete picker fixtures still emit their expected missing-overlay warnings.
+- `pnpm docs:check:t1` passed 257 docs cases in 26 files and 21 registry documentation cases. The latter also run in the root suite. The gate rebuilt the time package and prepared all 78 registry items. Earlier compiler and quality failures are recorded with their fixes above.
+- After the final lint and Core changes, reran the affected formatting, lint, structural, TypeScript, registry and quality checks, Core tests and dependent suites. Reused the other T1 results. The cumulative quality check initially required restoring the server coverage reference in the Time Picker commit trailer. The corrected trailer passed. No enforced limit or exception changed.
+- Targeted Chromium cases covered keyboard and picker interactions, selection, registration, clocks, accessibility and two docs installation and source journeys. The drawer checks also passed in WebKit. Reused these results after test-only and lint changes.
+- The full T2 and T3 gates, complete browser matrices, production static build and audit, CLI installations and device checklist remain outside this local implementer pass. See [testing policy](../testing.md). The baseline CI result applies to the starting tree.
