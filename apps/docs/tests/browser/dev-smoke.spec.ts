@@ -129,6 +129,40 @@ async function verifyDevFamilyRoutes(
 }
 
 describe("Live react-router dev regression suite", () => {
+  it("keeps the home heading readable and the simulator in view across the desktop breakpoint", async () => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.goto(baseUrl, { waitUntil: "networkidle" })
+      const heading = page.getByRole("heading", { level: 1 })
+      const preview = page.locator('[data-demo="landing-hero"]')
+      await waitForPreviewReady(preview)
+      await page.evaluate(() => document.fonts.ready)
+
+      const height = 768
+      for (const width of [390, 1023, 1024, 1440]) {
+        await page.setViewportSize({ width, height })
+        const lines = await heading.evaluate((el) =>
+          Math.round(
+            el.getBoundingClientRect().height /
+              Number.parseFloat(getComputedStyle(el).lineHeight),
+          ),
+        )
+        expect(lines, `heading lines at ${width}px`).toBeLessThanOrEqual(2)
+        expect(
+          await preview.evaluate((el) => el.getBoundingClientRect().top),
+          `simulator top at ${width}px`,
+        ).toBeLessThan(height / 2)
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(width)
+      }
+      session.assertZeroErrors("Home layout")
+    } finally {
+      await session.close()
+    }
+  })
+
   it("keeps a modal draft through theme changes without offering a style switcher", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1440, height: 900 },

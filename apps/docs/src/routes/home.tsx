@@ -94,8 +94,8 @@ export default function HomePage() {
       mainClassName="mx-auto w-full max-w-[1280px] px-4 pt-8 pb-16 sm:px-6 sm:pt-10"
     >
       {/* Asymmetric typographic hero */}
-      <section className="grid grid-cols-1 items-end gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="max-w-2xl">
+      <section className="grid grid-cols-1 items-center gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_34rem]">
+        <div className="max-w-2xl text-balance">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.06]">
             One form across every width.
           </h1>
