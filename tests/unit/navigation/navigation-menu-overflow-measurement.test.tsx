@@ -79,7 +79,7 @@ it("NavigationMenu overflow measurement treats each section as one entry regardl
       ),
     ).toEqual(names.slice(0, shown))
     const empty = list.row.querySelectorAll(
-      "li[hidden][inert] > button[hidden]",
+      "li[hidden][aria-hidden=true] > button[hidden]",
     )
     expect(empty).toHaveLength(names.length - shown)
     for (const button of empty) {
