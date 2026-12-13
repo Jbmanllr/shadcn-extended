@@ -4,6 +4,72 @@ import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
 
 export function schedulingRecipes(getBrowser: () => Browser) {
   describe("Scheduling recipes", () => {
+    it.each([390, 980])(
+      "explains rejected meeting times at %i px",
+      async (width) => {
+        const session = await createMonitoredPage(getBrowser(), {
+          viewport: { width, height: 760 },
+          hasTouch: width === 390,
+        })
+        try {
+          const { page } = session
+          page.setDefaultTimeout(5000)
+          await page.goto(getE2eBaseUrl() + "/preview/choose-time", {
+            waitUntil: "networkidle",
+          })
+          await page.getByRole("button", { name: "Choose time" }).press("Enter")
+          const input = page.getByRole("textbox", { name: "Meeting time" })
+          const error = page.getByRole("alert")
+          const submit = () =>
+            width === 390
+              ? page.getByRole("button", { name: "Apply" }).tap()
+              : input.press("Enter")
+          const value = () =>
+            page
+              .locator("form")
+              .first()
+              .evaluate((el) => new FormData(el as HTMLFormElement).get("time"))
+          for (const invalid of ["", "12:00", "xx:yy"]) {
+            await input.fill(invalid)
+            await error.waitFor({ state: "hidden" })
+            await submit()
+            await expect
+              .poll(() => input.getAttribute("aria-invalid"))
+              .toBe("true")
+            expect(await value()).toBe("09:00")
+            await error.waitFor()
+            const message = await input.evaluate(
+              (el: HTMLInputElement) => el.validationMessage,
+            )
+            expect(message).not.toBe("")
+            expect(await error.innerText()).toContain(message)
+            const id = await error.getAttribute("id")
+            expect(id).toBeTruthy()
+            expect(await input.getAttribute("aria-errormessage")).toBe(id)
+          }
+          await page.setViewportSize({
+            width: width === 390 ? 980 : 390,
+            height: 760,
+          })
+          await page
+            .locator(
+              width === 390
+                ? "[data-slot=popover-content]"
+                : "[data-slot=drawer-popup]",
+            )
+            .waitFor()
+          await error.waitFor()
+          await input.fill("10:30")
+          await error.waitFor({ state: "hidden" })
+          await submit()
+          await expect.poll(value).toBe("10:30")
+          session.assertZeroErrors()
+        } finally {
+          await session.close()
+        }
+      },
+    )
+
     for (const { slug, button, complete } of [
       {
         slug: "choose-time",
