@@ -21,6 +21,53 @@ export function schedulingRecipes(getBrowser: () => Browser) {
         complete: { at: "2027-06-15T10:00:00.000Z" },
       },
     ]) {
+      it(
+        slug + " keeps keyboard navigation on the focused time slot",
+        async () => {
+          const session = await createMonitoredPage(getBrowser(), {
+            viewport: { width: 390, height: 760 },
+          })
+          try {
+            const { page } = session
+            page.setDefaultTimeout(5000)
+            await page.goto(getE2eBaseUrl() + "/preview/" + slug, {
+              waitUntil: "networkidle",
+            })
+            await page
+              .getByRole("button", { name: button, exact: true })
+              .press("Enter")
+            const meeting = slug === "schedule-meeting"
+            if (meeting)
+              await page
+                .getByRole("button")
+                .filter({ hasText: /^15$/ })
+                .press("Enter")
+            const selected = meeting ? "10:00" : "09:30"
+            const next = meeting ? "10:30" : "10:00"
+            const focusedSlot = () =>
+              page.evaluate(() =>
+                document.activeElement?.getAttribute("data-slot-value"),
+              )
+            await page
+              .locator(`button[data-slot-value="${selected}"]`)
+              .press("Enter")
+            await page.setViewportSize({ width: 980, height: 760 })
+            await page.locator("[data-slot=popover-content]").waitFor()
+            await expect.poll(focusedSlot).toBe(selected)
+            await page.keyboard.press("ArrowRight")
+            await expect.poll(focusedSlot).toBe(next)
+            await page.setViewportSize({ width: 390, height: 760 })
+            await page.locator("[data-slot=drawer-popup]").waitFor()
+            await expect.poll(focusedSlot).toBe(next)
+            await page.keyboard.press("ArrowLeft")
+            await expect.poll(focusedSlot).toBe(selected)
+            session.assertZeroErrors()
+          } finally {
+            await session.close()
+          }
+        },
+      )
+
       it.each(["staged", "immediate"] as const)(
         slug + " keeps %s edits through a resize",
         async (policy) => {

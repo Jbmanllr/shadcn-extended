@@ -514,6 +514,7 @@ function TimeSlotButtonView({
       aria-pressed={ariaPressed}
       data-slot={`${slotPrefix}-slot`}
       data-slot-value={value}
+      data-adaptive-focus={`${slotPrefix}-slot-${bound ?? "time"}-${value}`}
       data-surface={surface}
       data-bound={bound}
       data-selected={selected ? "" : undefined}
