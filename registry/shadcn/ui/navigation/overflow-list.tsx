@@ -544,11 +544,6 @@ export function useOverflowList<T extends HTMLElement>({
       {...triggerAppearance}
       ref={button}
       {...options.overlay?.trigger}
-      render={
-        triggerRef && !session.mounted ? (
-          <button ref={preserveFocus} />
-        ) : undefined
-      }
       onBlur={onBlur}
       type="button"
       className="w-(--overflow-trigger-width) transition-colors data-active:bg-muted"
@@ -559,7 +554,10 @@ export function useOverflowList<T extends HTMLElement>({
       {triggerIcon}
     </Button>
   )
-  const trigger = renderTrigger ? renderTrigger(control) : control
+  const trigger = useRender({
+    render: renderTrigger ? renderTrigger(control) : control,
+    ref: triggerRef && !session.mounted ? preserveFocus : null,
+  })
   const dropdown = (
     <DropdownMenu {...session.root}>
       <DropdownMenuTrigger render={trigger} />
